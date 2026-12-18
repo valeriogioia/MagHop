@@ -1,0 +1,108 @@
+# MagHop for Mac
+
+[Interactive prototype](../MagHop-macOS.html) · [Screen gallery](Boards.html) · [Desktop design system](Boards.html#system) · [SwiftUI reference](MagHopMacKit.swift) · [iOS specifications](../README.md)
+
+This is the proposed desktop experience for macOS 26. Keep the product’s one-to-one messaging model, network behavior and privacy choices. Keep one primary window, a collapsible conversation list, one selected thread and an optional trailing inspector. Settings has its own window. The Mac app uses a local identity. There is no paired-device sign-in or synchronized chat history in this proposal.
+
+## Try it
+
+1. Open `design/MagHop-macOS.html` in a browser. Use the center title to search the screen library. The arrows step through states. The header above the wallpaper belongs to the design reference. The expansion button hides it and Esc brings it back.
+2. Start in [Chats](../MagHop-macOS.html?screen=chat). Drag the divider, open Maya’s details, play the voice note and click **Transcribe**. Type a draft, switch chats and return. Secondary-click the photo to reply or react. Use the paperclip or paste an image to review example attachments.
+3. Try [first run](../MagHop-macOS.html?screen=onboarding). Enter a sample name, select the suggested local host and continue through the local network explanation. Use **New chat** or **Show my code** in the empty window.
+4. Open [Appearance](../MagHop-macOS.html?screen=appearance) and switch themes and schemes independently. Try [the narrow window](../MagHop-macOS.html?screen=compact) and [Glass with details](../MagHop-macOS.html?screen=contact&theme=glass&scheme=dark).
+5. Choose [Connection](../MagHop-macOS.html?screen=connection), inspect a paused server and try a different relay. Filter [Activity log](../MagHop-macOS.html?screen=activity) by **Contacts only**, search for Maya and review a sample export.
+
+The gallery has 42 named states and 168 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+
+| Review | Interactive states |
+| --- | --- |
+| Window and navigation | [Chats](../MagHop-macOS.html?screen=chat), [narrow](../MagHop-macOS.html?screen=compact), [contact](../MagHop-macOS.html?screen=contact), [search](../MagHop-macOS.html?screen=search), [unread](../MagHop-macOS.html?screen=unread), [empty](../MagHop-macOS.html?screen=empty) |
+| Write and receive | [New chat](../MagHop-macOS.html?screen=new), [add contact](../MagHop-macOS.html?screen=add), [actions](../MagHop-macOS.html?screen=menu), [reply](../MagHop-macOS.html?screen=reply), [offline check](../MagHop-macOS.html?screen=offline), [receipts](../MagHop-macOS.html?screen=delivery), [message info](../MagHop-macOS.html?screen=info) |
+| Media and safety | [Full photo](../MagHop-macOS.html?screen=photo), [attachments](../MagHop-macOS.html?screen=attachment), [recording](../MagHop-macOS.html?screen=record), [transcript](../MagHop-macOS.html?screen=transcript), [audio files](../MagHop-macOS.html?screen=audio), [invalid signature](../MagHop-macOS.html?screen=invalid), [report](../MagHop-macOS.html?screen=safety) |
+| First run | [Public name](../MagHop-macOS.html?screen=onboarding), [server](../MagHop-macOS.html?screen=setup), [LAN](../MagHop-macOS.html?screen=lan), [restore](../MagHop-macOS.html?screen=restore), [import](../MagHop-macOS.html?screen=import) |
+| Connectivity | [Servers](../MagHop-macOS.html?screen=connection), [retry](../MagHop-macOS.html?screen=retry), [relay](../MagHop-macOS.html?screen=relay), [activity](../MagHop-macOS.html?screen=activity), [export](../MagHop-macOS.html?screen=diagnostics) |
+| Preferences | [Profile](../MagHop-macOS.html?screen=profile), [appearance](../MagHop-macOS.html?screen=appearance), [voice](../MagHop-macOS.html?screen=voice), [notifications](../MagHop-macOS.html?screen=notifications), [privacy](../MagHop-macOS.html?screen=privacy), [blocked](../MagHop-macOS.html?screen=blocked) |
+| Access and identity | [App Lock](../MagHop-macOS.html?screen=appLock), [locked](../MagHop-macOS.html?screen=locked), [identity](../MagHop-macOS.html?screen=identity), [card](../MagHop-macOS.html?screen=card), [backup](../MagHop-macOS.html?screen=backup), [deletion](../MagHop-macOS.html?screen=deleteIdentity) |
+
+## Native layout
+
+Use Swift with SwiftUI for scenes, settings, selection and the primary [NavigationSplitView](https://developer.apple.com/documentation/swiftui/navigationsplitview). Use AppKit where the editor needs marked text, the responder chain, drag destinations or precise selection behavior. Follow the [Mac split-view conventions](https://developer.apple.com/design/human-interface-guidelines/split-views). Keep server routing, persistence and delivery in the shared Swift modules. A Rust boundary would require a measured benefit in a specific isolated operation and test vectors for both implementations. There is no new runtime in this handoff.
+
+| Region | Sizing in points | Behavior |
+| --- | --- | --- |
+| Window | Initial 1,240 × 756 where it fits. Proposed minimum 540 × 500 | Respect the visible frame and the last useful size. Keep the title bar draggable outside controls. Standard close, minimize, zoom and full screen are system-owned. |
+| Chats | 260 minimum, 310 ideal, 400 maximum | Resize with a real split divider. Follow the pointer directly. Remember width separately from collapsed state. Show a sidebar toggle and system traffic lights only once. |
+| Conversation | 482 minimum in split view, 820 maximum for the centered reading column | Let the toolbar span the full width. Limit messages to 76% of the column and 540 pt. Keep the latest composer visible through resizing and text growth. |
+| Inspector | 282 | Reserve space only if the list and thread still fit. Below 1,025 pt with the list visible, show details as a temporary overlay. Below 745 pt collapse the list and allow temporary reveal. |
+| Settings | 756 × 542 initial, scroll each pane as needed | Show Profile first. Preserve the active thread and its drafts. Connection and Activity log are also available directly from the window. |
+| Chat row | 63 minimum, avatar 40 in Pop or 36 in Glass | Keep names more prominent than previews. Use a single baseline for the name and time. Collapse the preview first. At large text sizes allow growth. |
+| Message | 15 pt body, 11.5–12 pt secondary, 17/5 corners | Incoming aligns leading, outgoing trailing. The compact tail corner points to the author. Show retry or delete next to a failed receipt. |
+| Editor | 44 minimum, about five text lines before internal scrolling | Grow upward without losing focus, selection or the last message. File review and the reply strip sit above the editor. |
+
+Use semantic colors from [the app palette](../../Sources/MessengerUI/DesignSystem/MagHopDesignSystem.swift) and [theme roles](../../Sources/MessengerUI/DesignSystem/MagHopThemeRoles.swift). The [interactive swatches](Boards.html#system) show the four combinations. Use SF Pro, SF Symbols and native menus. Use monospaced text only for raw events and addresses. Use tabular numerals for time. Standard icon targets are 32–36 pt, with a larger interactive area around small indicators.
+
+- Pop Light uses the warm canvas, cobalt conversation header and selection, lime outgoing bubbles, white incoming bubbles with an ink edge and the Chats rays. Pop Dark uses the graphite header, cobalt outgoing bubbles and lime actions.
+- Glass uses native material on navigation, toolbar groups and floating controls. Use the system’s contrast adaptations and a solid reading surface when transparency is reduced. Keep dense text and waveforms readable over any wallpaper.
+- Use `maghop.theme` and `reticulum.appearance` locally. Defaults are Pop and System. Theme changes preserve focus, scroll anchors, selection, drafts, playback position and transfers. Reuse the approved mark for both themes. The website and its short links play no role in setup.
+
+## Menus and keyboard
+
+| Menu / control | Shortcut | Result |
+| --- | --- | --- |
+| MagHop → Settings… | ⌘, | Focus the Settings window. |
+| File → New Chat… | ⌘N | Search saved contacts and known peers. The plus menu also contains Add contact and Show my code. |
+| File → Attach… | ⇧⌘A | Review a selection from Finder. A drop or image paste uses the same tray. |
+| Edit → Find | ⌘F / Return | Search the current thread and move to the next match. |
+| Edit → Search Chats | ⇧⌘F | Search names, addresses and visible message text. Return opens a result. |
+| View → Show Sidebar | ⌃⌘S | Preserve the selected address across collapse. |
+| View → Contact Details | ⌘I | Toggle the inspector for this thread. |
+| Conversation → Check for Messages | ⌘R | Coalesce with any active offline check. Show determinate progress only with a real count. |
+| Message | Secondary click / Shift-F10 | Present reactions and state-specific commands. Keep selection and standard copy available for text. |
+| Composer | Return / Shift-Return | Send or insert a line break. Let an input method confirm marked text first. |
+| Current layer | Esc | Dismiss one menu, viewer or sheet, then return focus to its source. Never bypass App Lock. |
+| Window | ⌘W / ⌘Q | Close the focused window or quit the process. Preserve drafts and queued work. Keep receiving while the process runs. |
+
+Only the native menu owns system commands. A browser may intercept shortcuts. Provide visible equivalents, contextual help and accessibility actions. Opening or dismissing a transient surface must never confirm a destructive action. Suppress chat shortcuts while a sheet is active.
+
+## Messaging and safety
+
+- Give the thread, scroll anchor and draft stable destination IDs. Mark the first unread using the stored message ID. Keep arrival order across batches. Within one batch only, sort by sent time, with arrival order as a stable tie break. Preserve the viewport if the reader scrolled away and offer a jump to new arrivals. Global search excludes transcripts and untrusted or hidden bodies.
+- The sidebar status describes the whole transport. One healthy server keeps it connected during another server’s backoff. The avatar dot requires an established direct link. Show **Connected** alongside it. Use a 12 pt badge with a 2 pt ring matching the surrounding surface. Header and details revert to the iOS last-heard tiers on closure. A path belongs in details. It makes no promise of presence.
+- A local draft stays intact until enqueue succeeds. Apply the 16,000 UTF-8 byte limit. Show the ring at 80%, an exclamation at 95%, and a cross with the exact grapheme removal count above the limit. Keep Send disabled while over. Never trim a pasted draft automatically.
+- Preserve the 24-hour retry deadline across launches. A closed window may keep working while the app runs. Sleep and quit preserve deadlines and pending items. Restart or wake reconciles them. Offer **Stop sending** for pending sends. Provide **Try again** and confirmed local **Delete message** after stop or expiry. **Stored for delivery** and **Delivered** are different. The latter confirms device receipt only. Never infer a read time.
+- Use the existing limits and compression rules from the [attachment specifications](../README.md). Check serialized size with protocol overhead in production. Warn over the direct recommendation and enforce the chosen relay’s announced limit on relay delivery. A direct route still permits a send within the client’s bounds. Fit the full oriented photo with a 4 pt inset. Keep the original file and captions together under one receipt. Suppress synthetic image titles.
+- Scrubbing and elapsed time follow media time. Keep a single active transport. Check audio contents before playback. Use the voice-only playback and on-device transcript policies. Preserve the original through Save and Share. Stop playback on lock. Never read a pasteboard just to draw the composer.
+- For a failed signature, conceal the body and disable copying until **Show message**. Warn before revealing and retain the warning. Keep blocking local. Review a report’s recipient, reason, both addresses, optional note and selected evidence. Moderators may reply. Include only approved public proof and evidence. **Also block** defaults on for an unblocked contact. Apply it only on successful submission. Follow the existing backend review, retry and privacy specifications.
+- Request local network or microphone permission in context. For contact exchange, prefer opening a QR image or pasting an address on Mac. Always review the decoded destination. Keep the public card export free of the photo and personal status. A raw key import requires an explicit warning. For replacement or deletion, offer **Back up first** and require separate confirmation.
+- App Lock starts with a PIN. Offer Touch ID only when available and authorized. Use the existing failed-attempt delays. Cover all app windows, previews and secondary content when locked. Restore focus after authentication. Notification previews remain independent with **Name and message** as the default. Do not copy iOS device-backup or app-switcher wording onto macOS. Review Mac backup policy separately before shipping.
+
+## Motion, accessibility and performance
+
+Use immediate pressed feedback. Reveal actions on hover and keyboard focus. Open context menus at the target. For a new outgoing message use at most 7 pt of travel over 180 ms. Reactions settle over 230 ms. The inspector travels 10 pt over 170 ms. A direct link fades in over 120 ms and vanishes on closure. Keep actions available during all transitions. Reduce Motion removes travel, scaling and animated waveforms. Preserve static progress and focus. Respect Increase Contrast, Reduce Transparency and system text settings.
+
+Expose the contact, latest safe preview, time and unread count as one list item. Read the contact label with direct link state or last heard. Offer message actions without a mouse. Label media with its type, duration, name where applicable, position, rate and available actions. Announce playback errors and completion, never every tick. Read one meaningful update per limit crossing. Avoid speaking every item during batch receipt. Trap keyboard focus in modal panels and return it to the originating control. Test long names, non-Latin initials, right-to-left layout and mixed-direction addresses with VoiceOver on a real Mac.
+
+These are proposed acceptance targets for a release build, to measure with Instruments on the oldest supported Mac.
+
+| Interaction | Target | Verification |
+| --- | --- | --- |
+| Scroll and split drag | 16.7 ms at 60 Hz, 8.3 ms at 120 Hz | Measure hitches with 10,000 mixed messages and live arrivals. Use stable IDs, bounded pages and pre-sized media. Decode thumbnails off the main actor. |
+| Switch chats | 95th percentile below 100 ms to cached content or a usable placeholder | Switch rapidly while attachments download. Cancel stale tasks and apply results only to the same identity and contact. |
+| Type and search | Visual echo on the next frame, 95th percentile under 150 ms for warm local results | Measure a 16 KB paste, emoji deletion and rapid queries. Incrementally update editor state and cancel older searches. |
+| Send, receive and replay | Show local feedback immediately and preserve scroll position | Stress 100 arrivals, drag a divider and play audio together. Coalesce UI changes, limit waveform repaints to the active player and keep signing, networking and transcription off the main actor. |
+
+Use SwiftUI observation at the row or message level. If tracing identifies layout stalls with a large history, isolate that list behind a native AppKit view and measure again. Preserve the shared model. Profile before adding an FFI layer.
+
+## Integration and limits
+
+[MagHopMacKit.swift](MagHopMacKit.swift) is an isolated example for the text conversation, status, selection, draft bindings, sidebar and inspector. In the native module, provide the palette adapter under the macOS guard.
+
+```swift
+#if os(macOS)
+extension MagHopPalette: MagHopMacRoles {}
+#endif
+```
+
+Pass `roles: theme.palette(for: scheme)` and `pop: theme == .pop` at the window root. Use the app module’s cross-platform palette. The older iOS designer kit imports UIKit. Let the host supply validation, filtered and selected contacts, the plus menu, focus, real controls and asynchronous work. Connect the existing identity, network, messaging, verification and storage policies. The sample does not add a target or change the historical Phase 0 preview.
+
+The browser fixture reuses the app mark, portraits, cabin image, public QR and local recording from the iOS design reference. No service is contacted. It keeps temporary state in memory. Sample attachments stand in for dropped or pasted files. Playback uses the local clip. The transcript is prewritten. The preview simulates system panels, recording, QR decoding, storage, permissions, PIN, Touch ID, delivery, timings and reports. Explicit copy and download actions can write sample data to the clipboard or Downloads. Use only example information. Native performance, VoiceOver, drag security, lock coverage, key handling, permissions and real transport need validation in the future app. Calls, group chat, radio setup and multi-device sync are outside this design.

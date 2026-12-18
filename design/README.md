@@ -1,4 +1,10 @@
-# MagHop for iOS
+# MagHop design
+
+## macOS
+
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 42 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. These are design proposals for macOS 26. The app target is unchanged.
+
+## iOS
 
 > The [website design hand-off](https://github.com/valeriogioia/maghop-website/blob/main/design/website/README.md) and [contact email](https://github.com/valeriogioia/maghop-website/blob/main/design/email/README.md) live in the private `maghop-website` repository.
 
