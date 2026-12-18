@@ -1,0 +1,325 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import RNSKit
+
+/// Timings and limits of `LXMFMessengerEngine`. The defaults are what the app
+/// uses; tests shorten the timings.
+public struct EngineConfiguration: Sendable, Equatable {
+    /// Link cost that LXMF 1.3.2 announces for delivery destinations
+    /// (`LXMF.LXMRouter.DELIVERY_LINK_COST`).
+    public static let lxmfDeliveryLinkCost = 3.25
+
+    /// Shortest time between two path requests on one connection. A node allows 3 per second
+    /// on a connection younger than 2 hours and slows down the requests of whoever exceeds it.
+    public var pathRequestSpacing: TimeInterval = 0.5
+
+    /// How long after a connection is ready the first path request waits, so that the
+    /// requests of the queued messages do not arrive together with the announce.
+    public var pathRequestConnectDelay: TimeInterval = 3
+
+    /// Shortest time, in seconds, between two answers to path requests for our own
+    /// destination. A transport node that lost our path asks again on behalf of every client
+    /// looking for us; one answer per interval keeps us reachable without flooding announces.
+    public var pathResponseInterval: TimeInterval = 30
+
+    /// Seconds between a connect and the first announce on that connection.
+    public var announceDelay: TimeInterval = 2
+    /// Shortest time, in seconds, between an announce on a server and the automatic announce
+    /// after the next connect to it. A reconnect or relaunch sooner than this waits for the
+    /// rest of the gap before announcing, so reconnects and app restarts never send announces
+    /// in a burst. An announce the user asks for (`announce()`) only follows the node's rate
+    /// limit. Nil (the default) follows `announceInterval`, so the first announce after a
+    /// reconnect comes when the next periodic one would have; zero announces after every
+    /// connect. See `effectiveReconnectAnnounceGap`.
+    public var reconnectAnnounceGap: TimeInterval?
+    /// Seconds between two periodic announces on one connection.
+    public var announceInterval: TimeInterval = AnnounceSchedule.defaultInterval
+
+    /// The gap the engine applies after a reconnect or relaunch: `reconnectAnnounceGap` when
+    /// set, else `announceInterval`, or `AnnounceSchedule.minimumInterval` when periodic
+    /// announces are off (an interval of zero or less), so a relaunch still never announces
+    /// in a burst.
+    public var effectiveReconnectAnnounceGap: TimeInterval {
+        if let reconnectAnnounceGap { return reconnectAnnounceGap }
+        return announceInterval > 0 ? announceInterval : AnnounceSchedule.minimumInterval
+    }
+    /// Value the announce stamp is generated for, when no stamp is given.
+    public var announceStampValue: Double = Stamp.defaultDestinationValue
+    /// Key stamp cost announced for link requests, and required from initiators.
+    public var linkCost: Double = EngineConfiguration.lxmfDeliveryLinkCost
+    /// Seconds to wait for the delivery proof of one transmission.
+    public var proofTimeout: TimeInterval = 30
+    /// Transmissions of one message before it fails: the first plus the retransmissions.
+    public var maximumTransmissions = 3
+    /// Seconds a proof is still awaited after the recipient announced again on
+    /// the current connection, when the transmission used a route from an
+    /// earlier connection. Then the message is sent again on the fresh route.
+    public var freshRouteGrace: TimeInterval = 5
+    /// Seconds to wait for a new announce of the recipient when every
+    /// transmission of a message used a route from an earlier connection and
+    /// none was proved: the node probably restarted and forgot the path, so
+    /// the message waits for the recipient to announce again (once), then
+    /// gets a new set of transmissions.
+    public var staleRouteWait: TimeInterval = 300
+    /// Seconds to wait for the announce of an unknown recipient after the path request.
+    public var pathTimeout: TimeInterval = 60
+    /// Seconds after the first path request for an unknown recipient at which the next ones
+    /// go (0, 50, 110 s in all): each lands just after the 45 s gate of Python
+    /// transport nodes, which ignore a repeated request for the same destination before it.
+    public var pathRequestRetryTimes: [TimeInterval] = [50, 110]
+    /// Delay after the last of `pathRequestRetryTimes` before the next path request. It
+    /// doubles after every request, up to `maximumRetryInterval`.
+    public var pathRequestBackoff: TimeInterval = 240
+    /// Shortest time between two path requests for the same destination, across all
+    /// messages: Python transport nodes ignore a repeated request within about 45 s.
+    public var pathRequestGate: TimeInterval = 45
+    /// Seconds a message keeps trying from its send time, when `send` gives no deadline. Zero
+    /// turns the retry window off: a message then fails at its first failure.
+    public var deliveryWindow: TimeInterval = 24 * 3600
+    /// First delay before trying a message again after a failed attempt (no relay, relay
+    /// unreachable or declined, storage unconfirmed). It doubles after every failed attempt.
+    public var retryInterval: TimeInterval = 60
+    /// Longest delay between two attempts for one message, and between two path requests for a
+    /// recipient that does not answer.
+    public var maximumRetryInterval: TimeInterval = 15 * 60
+    /// Highest message stamp cost a recipient may require. The work doubles
+    /// with every unit; above this the message fails instead of searching for minutes.
+    public var maximumMessageStampCost: Double = 28
+    /// First delay before reconnecting, in seconds. The next delays follow
+    /// `reconnectSchedule`, as multiples of it.
+    public var reconnectInitialDelay: TimeInterval = 1
+    /// The delays before reconnecting after failures in a row, as multiples of
+    /// `reconnectInitialDelay`: 1, 2, 5, 10, 30 and 60 s, then 120 and 300 s for a server that
+    /// keeps refusing the client. Each delay is capped by `reconnectMaximumDelay` (by
+    /// `refusedReconnectMaximumDelay` while the server refuses the client); past the end the last
+    /// step repeats.
+    public var reconnectSchedule: [Double] = [1, 2, 5, 10, 30, 60, 120, 300]
+    /// Longest delay before reconnecting after an ordinary failure, in seconds.
+    public var reconnectMaximumDelay: TimeInterval = 60
+    /// Shortest time, in seconds, between the starts of two attempts on one server when the
+    /// engine reconnects at once, ignoring the backoff: on a return to the foreground and on a
+    /// change of the network path. It keeps several such events in a row from hammering a
+    /// server.
+    public var reconnectMinimumGap: TimeInterval = 3
+    /// Relative jitter applied to every reconnect delay: 0.2 means plus or minus 20 %.
+    public var reconnectJitter: Double = 0.2
+    /// Seconds a connection must last to reset the reconnect delay to its first value.
+    public var stableConnectionDuration: TimeInterval = 30
+    /// A connection that the server closes within this many seconds of accepting it, before
+    /// sending a single byte, counts as refused: the server accepts the TCP connection but
+    /// does not want the client (for example a per-address block).
+    public var refusedConnectionWindow: TimeInterval = 5
+    /// Refused connections in a row after which the server counts as refusing the client:
+    /// the engine then reports `ConnectionStatus.refusedReason` and waits longer between
+    /// attempts, up to `refusedReconnectMaximumDelay`.
+    public var refusedConnectionThreshold = 3
+    /// Longest delay before reconnecting to a server that keeps refusing the client, in
+    /// seconds. A connection that lasts `stableConnectionDuration`, a return to the foreground,
+    /// and a change of the network path reset it; starting the engine again keeps it.
+    public var refusedReconnectMaximumDelay: TimeInterval = 300
+    /// Shortest life, in seconds, of a connection the engine closes itself (stop, restart,
+    /// background suspension, server removed). A Python `BackboneInterface`, which public hubs
+    /// run, refuses a client's IP address for 12 hours after more than 5 sessions shorter than
+    /// 20 s from it, whichever client made them; a younger connection therefore stays open
+    /// (sending keepalives) until it is this old (`TCPClientInterface.minimumSessionDuration`).
+    /// Zero closes at once.
+    public var minimumSessionDuration: TimeInterval = 25
+    /// Sessions shorter than `minimumSessionDuration` (closed by the server or lost) that the
+    /// engine accepts on one host before it pauses that host. The backbone blocks at the sixth;
+    /// the margin covers short sessions the engine cannot see (another app on the same
+    /// network, an earlier install). Zero turns the pause off.
+    public var shortSessionLimit = 4
+    /// How long the short sessions of a host are remembered, counted from the latest one: the
+    /// backbone forgets an address 12 hours after its latest short session
+    /// (`fast_flapping_block_time`), and the engine's count follows the same rule. A host at
+    /// its limit is paused for `shortSessionPauseInitial` (growing up to
+    /// `shortSessionPauseMaximum`), never for the whole memory.
+    public var shortSessionMemory: TimeInterval = 12 * 3600
+    /// `shortSessionLimit` for public hubs (`HubScope.public`). The user's public address is
+    /// shared with every device at home (another Reticulum app, computers), whose short sessions
+    /// the engine cannot see, so it allows fewer of its own there. Zero turns the pause off.
+    public var shortSessionLimitPublic = 2
+    /// How long a host is paused once it reached its short-session limit, counted from the
+    /// latest short session. Each short session past the limit doubles it, up to
+    /// `shortSessionPauseMaximum`: 60, 120, 240, then 300 s. A return to the foreground and a
+    /// change of the network path give a paused host one careful attempt at once.
+    public var shortSessionPauseInitial: TimeInterval = 60
+    /// Longest pause of a host after short sessions (see `shortSessionPauseInitial`).
+    public var shortSessionPauseMaximum: TimeInterval = 300
+    /// Sessions shorter than this, in seconds, count as flaps for a Python backbone
+    /// (`fast_flapping_threshold`). A session cut by the end of the process counts at the next
+    /// start when it was seen open for less than this (see `sessionHeartbeatInterval`).
+    public var backboneFlapThreshold: TimeInterval = 20
+    /// Seconds between two refreshes of the saved record of each open socket (its last-alive
+    /// time), so that the next launch can tell a session cut by the end of the process within
+    /// `backboneFlapThreshold` from a longer one. A record older than the threshold is dropped.
+    public var sessionHeartbeatInterval: TimeInterval = 5
+    /// A connection that becomes ready and then ends (end of stream or reset) within this many
+    /// seconds without a single byte from the server looks like a backbone that blocks the
+    /// address: it accepts the TCP connection and closes it at once.
+    public var hubBlockSignatureWindow: TimeInterval = 1
+    /// Such connections in a row, to one host or address, after which the engine takes the
+    /// host as blocked by the hub and stops connecting to it for `hubBlockDuration`. Zero
+    /// turns the detection off.
+    public var hubBlockSignatureThreshold = 2
+    /// How long a blocked host is left alone, counted from the first connection of the series.
+    /// The backbone's own block lasts 12 hours (`fast_flapping_block_time`), but a backbone that
+    /// blocks an address closes its connections before they become sessions, so an attempt
+    /// neither counts as a short session nor makes the block longer: the engine checks again
+    /// every 5 minutes, and sees at once when the block ends or the network changes.
+    public var hubBlockDuration: TimeInterval = 300
+    /// How many short sessions a Python backbone tolerates from one address before it blocks
+    /// it for 12 hours (`BackboneInterface` blocks at the sixth). The delay before a socket to
+    /// a public hub (see `PublicHubDelay`) protects what is left of that budget.
+    public var hubTolerance = 5
+    /// Short sessions of the hub's budget left to other apps on the same address (another
+    /// Reticulum client behind the same network address), never spent by this engine.
+    public var hubSafetyMargin = 3
+    /// The wait before a socket to a public hub, after a launch or a return to the foreground,
+    /// when exactly one short session of the budget is left (`hubTolerance` minus
+    /// `hubSafetyMargin` minus the short sessions recorded for the hub). It is scaled by the
+    /// share of quick visits (`quickVisitDuration`), so the delay grows with the recorded short
+    /// sessions and shrinks for users who stay in the app. With two or more left there is no
+    /// wait; with none the hub is paused (`shortSessionLimitPublic`).
+    public var publicHubBudgetDelay: TimeInterval = 20
+    /// No two sessions to the same public hub start within this many seconds of each other: a
+    /// reconnect right after a drop waits until this long after the previous session started.
+    public var publicHubSessionSpacing: TimeInterval = 20
+    /// The longest wait before a socket to a public hub, whatever the budget and the spacing
+    /// say. Zero connects at once.
+    public var publicHubMaximumDelay: TimeInterval = 30
+    /// A stay in the foreground shorter than this counts as a quick visit: a socket opened
+    /// during it could be cut short by the user leaving and the system ending the app.
+    public var quickVisitDuration: TimeInterval = 20
+    /// How many foreground stays the engine remembers to learn the share of quick visits.
+    public var visitHistoryLength = 20
+    /// Below this many remembered stays every visit counts as quick (a factor of 1).
+    public var visitHistoryMinimum = 5
+    /// Whether the engine watches the network path (`NWPathMonitor`) and gives paused servers
+    /// one careful attempt when it changes (see `EngineCore+PauseWaivers`).
+    public var monitorsNetworkPath = true
+    /// How servers are told apart as public hubs or local hosts.
+    public var hubScopePolicy: HubScopePolicy = .automatic
+    /// Whether the engine refuses to connect to public hubs at all. It does in builds for the
+    /// iOS simulator, where agents and scripts launch and kill the app many times in a row,
+    /// unless the environment variable `RETICULUM_ALLOW_PUBLIC_HUBS` is `1`
+    /// (`refusesPublicHubsByDefault(isSimulator:environment:)`).
+    public var refusesPublicHubs = EngineConfiguration.refusesPublicHubsByDefault(
+        isSimulator: EngineConfiguration.isSimulatorBuild,
+        environment: ProcessInfo.processInfo.environment
+    )
+    /// Seconds between two runs of the timers (announces, timeouts, links).
+    public var tickInterval: TimeInterval = 1
+    /// Seconds without any byte from the node after which the connection is
+    /// considered dead and reopened. Armed only once the node has sent a
+    /// keepalive frame on the connection: RGNode sends one every 30 seconds,
+    /// while a Python node sends nothing on a quiet network. Zero turns it off.
+    public var silenceTimeout: TimeInterval = 75
+    /// Seconds between two keepalive frames sent to the node.
+    public var keepaliveInterval: TimeInterval = TCPClientInterface.defaultKeepaliveInterval
+    /// Most peers kept in memory, with the announced key needed to send to them. Larger than
+    /// the 5000 peers the app keeps (`StoreLimits.peers`), so every peer
+    /// the app hands back at start fits; bounded, since every announce is untrusted. When full,
+    /// the peer heard longest ago is forgotten.
+    public var peerCapacity = PathTable.defaultCapacity
+    /// Most events buffered for a consumer that falls behind. When full, the oldest are dropped.
+    public var eventBufferLimit = 4096
+
+    // MARK: Links
+
+    /// Links opened to a recipient for one message before it goes to a propagation node.
+    public var directLinkAttempts = 2
+    /// Most links the engine keeps open at the same time (to peers and propagation nodes).
+    /// A message that needs another link waits for one to close.
+    public var maximumOutboundLinks = 4
+    /// Seconds an outbound link may stay unused before the engine closes it. Ten minutes, so
+    /// a conversation with pauses between replies reuses its link instead of opening a new one.
+    public var linkIdleTimeout: TimeInterval = 600
+    /// Seconds to wait for the proof of a link we open; nil for the reference's 6 s plus 6 s per hop.
+    public var linkEstablishmentTimeout: TimeInterval?
+    /// Largest resource received on a link (a long message, or a download), in bytes. It is
+    /// also the largest message with attachments this device accepts; the app shows it when it
+    /// refuses a larger one. It stays at LXMF's default delivery limit (1000 KB) unless an app
+    /// configures more.
+    public var maximumIncomingResourceSize = 1_000_000
+    /// Largest packed message, attachments included, that `send` accepts, in bytes. Above
+    /// 1 MiB the resource travels in segments.
+    public var maximumOutgoingMessageSize = 16_000_000
+    /// Seconds to wait for a current relay path, or to choose a server for a direct link,
+    /// counted from when the path request leaves. Only direct links may fall back to a stored
+    /// route when the wait ends; a relay counts one failure and backs off instead.
+    public var linkPathWait: TimeInterval = 5
+
+    // MARK: Offline delivery and inbox checks
+
+    /// How propagation nodes are chosen. The stamp cost cap (26) was approved for phones.
+    public var relaySelection = PropagationNodeSelector.Configuration()
+    /// Seconds the propagation stamp may take before `.preparing` is reported.
+    public var preparingReportDelay: TimeInterval = 1
+    /// Propagation nodes tried in one relay attempt before the message fails as unreachable.
+    public var maximumRelayNodesPerAttempt = 3
+    /// Seconds to wait for a node to confirm a deposit sent as one packet.
+    public var depositProofTimeout: TimeInterval = 30
+    /// Seconds after a connect during which an inbox check waits for a propagation node to be
+    /// heard before it reports that none is available.
+    public var relayDiscoveryWait: TimeInterval = 20
+    /// Seconds to wait for the answer to a `/get` request.
+    public var syncRequestTimeout: TimeInterval = 45
+    /// Most messages asked for in one download request.
+    public var syncBatchSize = 10
+    /// Kilobytes a propagation node may put in one download response (the third element of
+    /// the `/get` request), before `InboxBatchPlan.transferLimit` raises it to the node's
+    /// announced per-message limit plus 1 KB. 256 KB is LXMF's default per-message limit
+    /// (`PROPAGATION_LIMIT`): large messages then come one per response, so a link drop costs
+    /// at most about one of them, while short text messages still come `syncBatchSize` at a
+    /// time. The reference client sends 1000 KB.
+    public var syncTransferLimit: Double = 256
+    /// Shortest time, in seconds, between two reports of the progress of the inbox response in
+    /// flight (`InboxSyncState.transferring`); the advertisement is always reported at once.
+    public var inboxProgressInterval: TimeInterval = 0.25
+    /// Failed resumed inbox checks, within `inboxResumeFailureWindow`, after which an
+    /// interrupted check no longer resumes at once on connect but waits for the normal
+    /// schedule and the relay back-off. Failures while offline, suspended, or stopped do not
+    /// count.
+    public var maximumInboxResumeFailures = 3
+    /// Seconds over which `maximumInboxResumeFailures` counts.
+    public var inboxResumeFailureWindow: TimeInterval = 1800
+    /// Shortest time between two automatic inbox checks, in seconds. Checks the user asks for
+    /// are not limited.
+    public var automaticSyncInterval: TimeInterval = 60
+    /// Seconds between periodic inbox checks while the app stays in the foreground and
+    /// connected, counted from the latest check of any kind, so a manual or automatic check
+    /// postpones the next periodic one and the node is never asked twice in a row. Zero or less
+    /// turns the periodic check off; there is none in the background.
+    public var inboxCheckInterval: TimeInterval = 300
+    /// Seconds between the automatic path requests for a chosen relay that was never heard:
+    /// the first counts from the request sent on the choice, on a connect or on Try again, each
+    /// next one from the one before, and the last repeats. Every delay is longer than
+    /// `pathRequestGate`, so no request is ignored by the nodes, and none is longer than
+    /// `inboxCheckInterval` (when positive): 0, 50, 170, 470 s, then every 5 minutes.
+    public var chosenRelayLookupDelays: [TimeInterval] = [50, 120, 300]
+
+    /// Creates the default configuration.
+    public init() {}
+
+    /// The environment variable that lets a simulator build connect to public hubs.
+    public static let allowPublicHubsVariable = "RETICULUM_ALLOW_PUBLIC_HUBS"
+
+    /// Whether this is a build for the iOS simulator.
+    public static var isSimulatorBuild: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// Whether public hubs are refused: in a simulator build, unless `environment` sets
+    /// `allowPublicHubsVariable` to `1`.
+    public static func refusesPublicHubsByDefault(isSimulator: Bool, environment: [String: String]) -> Bool {
+        isSimulator && environment[allowPublicHubsVariable] != "1"
+    }
+}

@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+# MagHop - Copyright (c) 2026 Valerio Gioia
+# SPDX-License-Identifier: GPL-3.0-or-later
+# See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+"""Counting TCP proxy for measuring what a Reticulum client sends to a server.
+
+Listens on 127.0.0.1 and, for every client connection, either forwards the bytes to an
+upstream node (a local rnsd) or accepts and closes the connection after a short delay
+without sending anything, as a node that refuses a client does.
+
+Every event goes to a JSON Lines log: connections, closes, and each HDLC frame the client
+sent, classified from its Reticulum header (announce, path request, link request, link
+data, other data, proof, keepalive). `tools/netrate_report.py` turns the logs into rates.
+
+Usage:
+    netrate_proxy.py --label good --listen 47001 --upstream 47000 --log good.jsonl
+    netrate_proxy.py --label closing --listen 47002 --close-after 0.04 --log closing.jsonl
+
+With --replay FILE (JSON files of the app's stored peers and relays, `announcePacket` in
+base64, comma-separated), a forwarding proxy also plays a busy hub: it streams those
+announces to each new client at --replay-rate per second, and answers every path request for
+one of them with its announce, as a hub that knows the path does.
+
+Only the Python standard library is used. Everything stays on 127.0.0.1.
+"""
+
+import argparse
+import asyncio
+import base64
+import hashlib
+import json
+import time
+
+FLAG = 0x7E
+ESC = 0x7D
+ESC_MASK = 0x20
+
+# Destination hash of the PLAIN destination "rnstransport.path.request".
+_NAME_HASH = hashlib.sha256(b"rnstransport.path.request").digest()[:10]
+PATH_REQUEST_HASH = hashlib.sha256(_NAME_HASH).digest()[:16]
+# Destination hash of the PLAIN destination "rnstransport.tunnel.synthesize" (RNS 1.6.1+).
+TUNNEL_SYNTHESIS_HASH = hashlib.sha256(hashlib.sha256(b"rnstransport.tunnel.synthesize").digest()[:10]).digest()[:16]
+
+
+def hdlc(packet: bytes) -> bytes:
+    """Frames one packet with HDLC, as RNS TCPInterface does."""
+    escaped = packet.replace(bytes([ESC]), bytes([ESC, ESC ^ ESC_MASK])).replace(bytes([FLAG]), bytes([ESC, FLAG ^ ESC_MASK]))
+    return bytes([FLAG]) + escaped + bytes([FLAG])
+
+
+def load_replay(paths: str):
+    """Reads stored announces, keyed by destination hash."""
+    announces = {}
+    for path in paths.split(","):
+        with open(path) as handle:
+            for entry in json.load(handle):
+                raw = base64.b64decode(entry["announcePacket"])
+                destination = base64.b64decode(entry["destination"])
+                announces[destination] = raw
+    return announces
+
+
+def requested_destination(frame: bytes):
+    """The destination a path request asks for, or None."""
+    if len(frame) < 19 + 16 or (frame[0] >> 6) & 1:
+        return None
+    return frame[19:35]
+
+
+def classify(frame: bytes) -> str:
+    """Returns the kind of one de-framed packet."""
+    if len(frame) == 0:
+        return "keepalive"
+    if len(frame) < 19:
+        return "malformed"
+    flags = frame[0]
+    header_type = (flags >> 6) & 0x01
+    destination_type = (flags >> 2) & 0x03
+    packet_type = flags & 0x03
+    offset = 2 + (16 if header_type == 1 else 0)
+    if len(frame) < offset + 17:
+        return "malformed"
+    destination = frame[offset:offset + 16]
+    context = frame[offset + 16]
+    if packet_type == 1:
+        return "announce"
+    if packet_type == 2:
+        return "link_request"
+    if packet_type == 3:
+        return "link_proof" if context == 0xFF else "proof"
+    if destination == PATH_REQUEST_HASH:
+        return "path_request"
+    if destination == TUNNEL_SYNTHESIS_HASH:
+        return "tunnel_synthesis"
+    if destination_type == 3:
+        return "link_data"
+    return "data"
+
+
+class Deframer:
+    """Removes HDLC framing from a byte stream, as RNS TCPInterface does."""
+
+    def __init__(self):
+        self.buffer = bytearray()
+
+    def feed(self, data: bytes):
+        """Adds bytes and returns the complete frames found."""
+        self.buffer.extend(data)
+        frames = []
+        while True:
+            start = self.buffer.find(bytes([FLAG]))
+            if start < 0:
+                self.buffer.clear()
+                break
+            end = self.buffer.find(bytes([FLAG]), start + 1)
+            if end < 0:
+                del self.buffer[:start]
+                break
+            raw = bytes(self.buffer[start + 1:end])
+            del self.buffer[:end]
+            out = bytearray()
+            escaped = False
+            for byte in raw:
+                if escaped:
+                    out.append(byte ^ ESC_MASK)
+                    escaped = False
+                elif byte == ESC:
+                    escaped = True
+                else:
+                    out.append(byte)
+            frames.append(bytes(out))
+        return frames
+
+
+class Log:
+    """Appends one JSON object per line, flushed at once."""
+
+    def __init__(self, path: str, label: str):
+        self.file = open(path, "a", buffering=1)
+        self.label = label
+
+    def write(self, **fields):
+        """Writes one event with the current time."""
+        fields["t"] = round(time.time(), 4)
+        fields["label"] = self.label
+        self.file.write(json.dumps(fields) + "\n")
+
+
+async def main():
+    """Parses the arguments and serves until killed."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--label", required=True)
+    parser.add_argument("--listen", type=int, required=True)
+    parser.add_argument("--upstream", type=int)
+    parser.add_argument("--close-after", type=float)
+    parser.add_argument("--cut-after", type=float,
+                        help="forwarding mode: the proxy closes each session after this many seconds, as a server that drops clients")
+    parser.add_argument("--log", required=True)
+    parser.add_argument("--replay")
+    parser.add_argument("--replay-rate", type=float, default=5)
+    args = parser.parse_args()
+    replay = load_replay(args.replay) if args.replay else {}
+    if (args.upstream is None) == (args.close_after is None):
+        parser.error("give exactly one of --upstream and --close-after")
+    log = Log(args.log, args.label)
+    counter = {"n": 0}
+
+    async def handle(reader, writer):
+        counter["n"] += 1
+        number = counter["n"]
+        opened = time.time()
+        log.write(ev="connect", conn=number)
+        deframer = Deframer()
+        totals = {"up": 0, "down": 0}
+
+        def note_client_bytes(data):
+            totals["up"] += len(data)
+            for frame in deframer.feed(data):
+                kind = classify(frame)
+                log.write(ev="frame", conn=number, kind=kind, size=len(frame) + 2,
+                          head=frame[:2].hex())
+                if kind == "path_request" and replay:
+                    wanted = requested_destination(frame)
+                    if wanted in replay:
+                        asyncio.get_running_loop().call_later(0.3, inject, replay[wanted], "path_response")
+
+        if args.close_after is not None:
+            # Accept, wait, close. Record what the client managed to send meanwhile.
+            try:
+                data = await asyncio.wait_for(reader.read(65536), timeout=args.close_after)
+                if data:
+                    note_client_bytes(data)
+            except asyncio.TimeoutError:
+                pass
+            writer.close()
+            log.write(ev="close", conn=number, by="server", duration=round(time.time() - opened, 4),
+                      up=totals["up"], down=0)
+            return
+
+        def inject(raw, why):
+            if writer.is_closing():
+                return
+            writer.write(hdlc(raw))
+            log.write(ev="inject", conn=number, kind=why, size=len(raw) + 2)
+
+        async def stream_announces():
+            for raw in list(replay.values()):
+                await asyncio.sleep(1 / max(0.01, args.replay_rate))
+                if writer.is_closing():
+                    return
+                inject(raw, "announce")
+
+        try:
+            up_reader, up_writer = await asyncio.open_connection("127.0.0.1", args.upstream)
+        except OSError as error:
+            log.write(ev="upstream_failed", conn=number, error=str(error))
+            writer.close()
+            return
+
+        ended = {"first": None}
+
+        async def pump(source, sink, client_side):
+            try:
+                while True:
+                    data = await source.read(65536)
+                    if not data:
+                        break
+                    if client_side:
+                        note_client_bytes(data)
+                    else:
+                        totals["down"] += len(data)
+                    sink.write(data)
+                    await sink.drain()
+            except (ConnectionError, OSError):
+                pass
+            finally:
+                if ended["first"] is None:
+                    ended["first"] = "client" if client_side else "server"
+                try:
+                    sink.close()
+                except Exception:
+                    pass
+
+        def cut():
+            if ended["first"] is None:
+                ended["first"] = "proxy"
+            for stream in (writer, up_writer):
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+
+        streamer = asyncio.ensure_future(stream_announces()) if replay else None
+        cutter = asyncio.get_running_loop().call_later(args.cut_after, cut) if args.cut_after else None
+        await asyncio.gather(pump(reader, up_writer, True), pump(up_reader, writer, False))
+        if streamer:
+            streamer.cancel()
+        if cutter:
+            cutter.cancel()
+        # "by" is the side whose stream ended first: the client, the upstream server, or the proxy (--cut-after).
+        log.write(ev="close", conn=number, by=ended["first"] or "either", duration=round(time.time() - opened, 4),
+                  up=totals["up"], down=totals["down"])
+
+    server = await asyncio.start_server(handle, "127.0.0.1", args.listen)
+    log.write(ev="listening", port=args.listen,
+              mode="forward" if args.upstream is not None else "close %.3f s" % args.close_after)
+    async with server:
+        await server.serve_forever()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

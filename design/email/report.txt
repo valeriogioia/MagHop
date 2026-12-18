@@ -1,0 +1,38 @@
+Harassment · MagHop report
+Reported 3 times in the last hour
+Received 16 Dec 2026, 13:28:28 UTC
+
+Reported LXMF address · 7ef6…8d41
+7ef6a11f58aa1d9a24ccf5cba6158d41
+
+Selected messages (3)
+16 Dec 2026 · All times UTC
+
+13:15 · Reported contact · Incoming
+| I asked you a question.
+
+13:17 · Reporter · Outgoing
+| Please stop messaging me.
+
+13:23 · Reported contact · Incoming
+| I’ll keep writing until you answer.
+
+Attachment details only
+| screen-01.png · image/png · 184 KB
+
+Reporter’s note
+| I asked them to stop yesterday. They’ve contacted me again today.
+
+Reply to the reporter via LXMF · a268…ac66
+a268d3ecdd7bfabbfb0aac529a78ac66
+
+Report ID
+ad43a32f-d552-4ef4-b6a0-a031ded1c5de
+
+Reporter identity hash
+64d0f390c37a12edb45674197ad2e62b
+
+Reporter identity public key
+49a286b9c50d17438fb6e3ad75d9fe17e7b1230fb4ce8579a054bd689e217acd618ac59278e3bf0d590fa6c3e42d17b8b2714f05cea893d62ac567f80c4b391d
+
+Sent by the MagHop report relay. The relay keeps no copy of this report.

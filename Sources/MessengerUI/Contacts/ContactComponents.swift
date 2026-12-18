@@ -1,0 +1,465 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import MessengerCore
+import RNSKit
+import SwiftUI
+
+/// A screen of the contact flows, as in the `mvp-add`, `mvp-save`, and `mvp-person` boards: an
+/// optional hero icon, a large title with helper text, scrolling content, and an optional footer
+/// (primary or quiet actions) anchored above the bottom safe area.
+struct ContactScreen<Content: View, Footer: View>: View {
+    let title: String?
+    var message: String?
+    var hero: String?
+    /// The name of the screen for navigation and VoiceOver; the title by default.
+    var barTitle: String?
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let footer: () -> Footer
+
+    /// The scrolling content with the footer below.
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
+                if let hero {
+                    ContactHero(systemImage: hero)
+                }
+                if let title {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(title)
+                            .magHopLargeTitle()
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        if let message {
+                            Text(message)
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, MagHopStyle.screenInset)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) {
+            if Footer.self != EmptyView.self {
+                VStack(spacing: 4) {
+                    footer()
+                }
+                .padding(.horizontal, MagHopStyle.screenInset)
+                .padding(.vertical, 8)
+            }
+        }
+        .contactNavigationTitle(barTitle ?? title ?? "")
+    }
+}
+
+extension ContactScreen where Footer == EmptyView {
+    /// Creates a screen without a footer.
+    init(
+        title: String?,
+        message: String? = nil,
+        hero: String? = nil,
+        barTitle: String? = nil,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.message = message
+        self.hero = hero
+        self.barTitle = barTitle
+        self.content = content
+        self.footer = { EmptyView() }
+    }
+}
+
+/// The rounded tile with a symbol above the title of a step (`mvHero` in the HTML).
+struct ContactHero: View {
+    let systemImage: String
+
+    @Environment(\.magHopTheme) private var theme
+
+    /// The tinted tile.
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 30, weight: .regular))
+            .foregroundStyle(MagHopThemedStyle.accent)
+            .frame(width: 72, height: 72)
+            .background(
+                // Pop: the soft cobalt tile of the boards; Glass: the original tint.
+                theme == .pop ? AnyShapeStyle(MagHopThemedStyle.infoFill) : AnyShapeStyle(MagHopStyle.accent.opacity(0.12)),
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+/// A titled group of the contact screens (`mvSection` in the HTML).
+struct ContactSection<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    /// The header above the content.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+}
+
+/// One row of a group: a symbol or an avatar, a title, an optional subtitle, and a chevron when
+/// it navigates. At accessibility text sizes the leading element moves above the text.
+struct ContactRow<Leading: View>: View {
+    let title: String
+    var subtitle: String?
+    var showsChevron = true
+    var titleIsSecondary = false
+    /// A peer's personal status, on its own line between the title and the subtitle: inert,
+    /// direction-isolated text that truncates at standard sizes and wraps at accessibility sizes.
+    var status: PeerPersonalStatus?
+    @ViewBuilder let leading: () -> Leading
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// The row content.
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        HStack(alignment: .center, spacing: 10) {
+            layout {
+                leading()
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(titleIsSecondary ? .secondary : .primary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let status {
+                        Text(verbatim: status.isolatedText)
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let subtitle {
+                        subtitleText(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget + 12, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    /// The subtitle, led by "Public · " in the accent color when the status is public.
+    private func subtitleText(_ subtitle: String) -> Text {
+        guard status?.isPublic == true else { return Text(subtitle) }
+        return Text("\(Text("Public").fontWeight(.semibold).foregroundStyle(MagHopThemedStyle.accent)) · \(subtitle)")
+    }
+}
+
+extension ContactRow where Leading == ContactRowSymbol {
+    /// Creates a row led by an SF Symbol.
+    init(systemImage: String, title: String, subtitle: String? = nil, showsChevron: Bool = true) {
+        self.title = title
+        self.subtitle = subtitle
+        self.showsChevron = showsChevron
+        self.leading = { ContactRowSymbol(systemImage: systemImage) }
+    }
+}
+
+/// The accent symbol at the start of a row, hidden from VoiceOver.
+struct ContactRowSymbol: View {
+    let systemImage: String
+
+    /// The symbol in a fixed-width column.
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.title3)
+            .foregroundStyle(MagHopThemedStyle.accent)
+            .frame(width: 28)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The separator between the rows of a group, inset from the leading edge.
+struct ContactRowDivider: View {
+    /// The inset line.
+    var body: some View {
+        Divider()
+            .padding(.leading, 16)
+    }
+}
+
+/// A row for a saved contact or a heard peer: avatar, name, the personal status when there is one
+/// (`mvp-status-contacts-*`), and the 8…7 address with the last announce, which tells apart peers
+/// with the same name; a public status is marked "Public" on that line. VoiceOver reads the name,
+/// the status with its source, the last four address digits one by one, and the last announce.
+struct CandidateRow: View {
+    /// The active theme, for the list avatar size.
+    @Environment(\.magHopTheme) private var theme
+
+    let candidate: ContactCandidate
+    let now: Date
+    /// The peer's personal status, shown under the name; nil leaves no placeholder.
+    var status: PeerPersonalStatus?
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// The row.
+    var body: some View {
+        ContactRow(
+            title: candidate.label,
+            subtitle: candidate.isBlocked ? blockedSubtitle : subtitle,
+            showsChevron: !candidate.isBlocked,
+            titleIsSecondary: candidate.name == nil,
+            // A blocked contact shows no personal status or reachability (`bcContacts`).
+            status: candidate.isBlocked ? nil : status
+        ) {
+            PeerAvatar(peer: StoredPeer(destination: candidate.destination, displayName: candidate.name), size: theme.listAvatarSize, tones: .candidates)
+        }
+        .overlay(alignment: .trailing) {
+            if candidate.isBlocked {
+                BlockedLabel()
+                    .font(.subheadline)
+                    .padding(.trailing, 16)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    /// The second line of a blocked contact: the address only, without reachability.
+    private var blockedSubtitle: String {
+        dynamicTypeSize.isAccessibilitySize
+            ? ContactFormatting.compactAddress(candidate.destination)
+            : ContactFormatting.shortAddress(candidate.destination)
+    }
+
+    /// The second line; the address is shortened to 4…4 at accessibility sizes.
+    private var subtitle: String {
+        let address = dynamicTypeSize.isAccessibilitySize
+            ? ContactFormatting.compactAddress(candidate.destination)
+            : ContactFormatting.shortAddress(candidate.destination)
+        return "\(address) · \(ContactFormatting.lastAnnounce(candidate.lastHeard, now: now))"
+    }
+
+    /// Name, status with its source, address ending, last announce, and saved state for
+    /// VoiceOver.
+    private var accessibilityText: Text {
+        let name = candidate.name ?? "Unnamed"
+        let note = status.map { ", \($0.accessibilityDescription)" } ?? ""
+        let ending = Text(verbatim: String(candidate.destination.hex.suffix(4))).speechSpellsOutCharacters()
+        let heard = ContactFormatting.lastAnnounce(candidate.lastHeard, now: now)
+        let saved = candidate.isSaved ? ", saved contact" : ""
+        if candidate.isBlocked {
+            return Text("\(Text(verbatim: name)), blocked, address ending \(ending)\(saved)")
+        }
+        return Text("\(Text(verbatim: name + note)), address ending \(ending), last announce \(heard)\(saved)")
+    }
+}
+
+/// The full 32-digit address in a monospaced, wrapping card that copies it when tapped
+/// (`mvAddressCard` in the HTML). The copy is the unbroken lowercase address; the confirmation
+/// is shown and announced after the clipboard was written.
+struct AddressCopyCard: View {
+    let address: Data
+
+    @ViewState private var copied = false
+
+    /// The card.
+    var body: some View {
+        Button(action: copy) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ContactFormatting.wrappingAddress(address))
+                        .font(.system(.callout, design: .monospaced).weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .environment(\.layoutDirection, .leftToRight)
+                    Text(copied ? "Copied to clipboard" : "Copy address")
+                        .font(.subheadline)
+                        .foregroundStyle(copied ? MagHopStyle.connected : .secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 18))
+                    .foregroundStyle(.primary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Copy full LXMF address, \(Text(verbatim: address.hex).speechSpellsOutCharacters())"))
+        .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
+                .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
+        }
+    }
+
+    /// Writes the address to the clipboard, then confirms it for 2.6 seconds.
+    private func copy() {
+        guard Clipboard.copy(address.hex) else {
+            AccessibilityNotification.Announcement("The address could not be copied.").post()
+            return
+        }
+        copied = true
+        AccessibilityNotification.Announcement("Address copied to clipboard.").post()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            copied = false
+        }
+    }
+}
+
+/// A notice in the accent tint with a leading symbol (`mvCallout` in the HTML).
+struct ContactCallout: View {
+    let systemImage: String
+    let text: String
+
+    /// The tinted notice.
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: systemImage)
+                .accessibilityHidden(true)
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(MagHopThemedStyle.accent)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MagHopStyle.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A secondary text action in the accent color, at least 44 points tall (`mv-quiet`).
+struct QuietButtonLabel: View {
+    let title: String
+
+    /// The label.
+    var body: some View {
+        Text(title)
+            .font(.headline)
+            .foregroundStyle(MagHopThemedStyle.accent)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: MagHopStyle.actionHeight)
+            .contentShape(Rectangle())
+    }
+}
+
+/// The capsule search field of the contact lists.
+struct ContactSearchField: View {
+    let label: String
+    let prompt: String
+    @Binding var text: String
+
+    /// The field with its clear button.
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField(label, text: $text, prompt: Text(prompt))
+                .autocorrectionDisabled()
+                .accessibilityLabel(label)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 4)
+        .frame(minHeight: MagHopStyle.fieldHeight)
+        .background(MagHopSurface.field, in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
+        }
+    }
+}
+
+/// The empty state of a search: a hero, a title, and a line of help (`mvEmpty`).
+struct ContactEmptyState: View {
+    let systemImage: String
+    let title: String
+    let message: String
+
+    /// The centered message.
+    var body: some View {
+        VStack(spacing: 10) {
+            ContactHero(systemImage: systemImage)
+            Text(title)
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// Names the screen for navigation and VoiceOver while the large title in the content stands
+    /// in for the bar title, as in the boards (only the back button shows in the bar).
+    func contactNavigationTitle(_ title: String) -> some View {
+        #if os(iOS)
+        self
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .accessibilityHidden(true)
+                }
+            }
+        #else
+        self.navigationTitle(title)
+        #endif
+    }
+}

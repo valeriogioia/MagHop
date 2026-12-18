@@ -1,0 +1,168 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import RNSKit
+
+/// The private copies of attachment bytes, one file per attachment under
+/// `<store directory>/Attachments/<message id>/<attachment id>`. Nothing here is visible
+/// to other apps; the user exports a copy with an explicit save or share.
+public struct AttachmentFileStore: Sendable {
+    /// The root directory of the attachment files.
+    public let directory: URL
+
+    /// Creates the store under a messenger store directory.
+    public init(storeDirectory: URL) {
+        directory = storeDirectory.appendingPathComponent("Attachments", isDirectory: true)
+    }
+
+    /// The file of one attachment.
+    public func url(messageID: UUID, attachmentID: UUID) -> URL {
+        directory.appendingPathComponent(messageID.uuidString, isDirectory: true)
+            .appendingPathComponent(attachmentID.uuidString, isDirectory: false)
+    }
+
+    /// Writes the bytes of one attachment, replacing an earlier copy.
+    public func write(_ data: Data, messageID: UUID, attachmentID: UUID) throws {
+        let file = url(messageID: messageID, attachmentID: attachmentID)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #if os(iOS)
+        // Readable after the first unlock, so that a send can resume in the background.
+        try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
+        try data.write(to: file, options: .atomic)
+        #endif
+    }
+
+    /// The bytes of one attachment, or nil when they were removed or never stored.
+    public func read(messageID: UUID, attachmentID: UUID) -> Data? {
+        try? Data(contentsOf: url(messageID: messageID, attachmentID: attachmentID))
+    }
+
+    /// Removes every file of a message. Returns the number of bytes freed.
+    @discardableResult
+    public func removeAll(messageID: UUID) -> Int {
+        let folder = directory.appendingPathComponent(messageID.uuidString, isDirectory: true)
+        let freed = bytes(in: folder)
+        try? FileManager.default.removeItem(at: folder)
+        return freed
+    }
+
+    /// Bytes held for a message.
+    public func bytes(messageID: UUID) -> Int {
+        bytes(in: directory.appendingPathComponent(messageID.uuidString, isDirectory: true))
+    }
+
+    /// Removes the files of messages that are not in `keep` (after messages were trimmed or
+    /// deleted).
+    public func removeAll(except keep: Set<UUID>) {
+        guard let folders = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        for folder in folders {
+            guard let id = UUID(uuidString: folder.lastPathComponent), !keep.contains(id) else { continue }
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
+    /// Stores the bytes of outgoing attachments and returns their records, in field order:
+    /// the photo, then the files, then the voice note.
+    public func store(_ attachments: OutgoingAttachments, messageID: UUID) throws -> [StoredAttachment] {
+        var records: [StoredAttachment] = []
+        let fields = attachments.fields
+        if let image = fields.image {
+            let record = StoredAttachment(
+                kind: .image, name: attachments.photoName ?? StoredAttachment.photoName(format: image.format), size: image.data.count,
+                format: image.format, quality: attachments.photoQuality, geometry: PhotoGeometry.read(image.data)
+            )
+            try write(image.data, messageID: messageID, attachmentID: record.id)
+            records.append(record)
+        }
+        for file in fields.files {
+            let record = StoredAttachment(kind: .file, name: file.name, size: file.data.count)
+            try write(file.data, messageID: messageID, attachmentID: record.id)
+            records.append(record)
+        }
+        if let audio = fields.audio {
+            let record = StoredAttachment(
+                kind: .audio, name: StoredAttachment.voiceNoteName(mode: audio.mode), size: audio.data.count,
+                audioMode: audio.mode, duration: attachments.voiceDuration,
+                usability: ReceivedAttachments.audioUsability(mode: audio.mode, data: audio.data).usability,
+                trimmedLead: attachments.voiceTrimmedLead
+            )
+            try write(audio.data, messageID: messageID, attachmentID: record.id)
+            records.append(record)
+        }
+        return records
+    }
+
+    /// The fields of a stored outgoing message, read back from its files, so that a retry or a
+    /// resumed send carries the same bytes (and the same message hash). Nil when a file is
+    /// missing.
+    public func fields(for records: [StoredAttachment], messageID: UUID) -> LXMFAttachmentFields? {
+        var fields = LXMFAttachmentFields()
+        for record in records {
+            guard !record.isRemoved, let data = read(messageID: messageID, attachmentID: record.id) else { return nil }
+            switch record.kind {
+            case .image:
+                fields.image = .init(format: record.format ?? "jpg", data: data)
+            case .file:
+                fields.files.append(.init(name: record.name, data: data))
+            case .audio:
+                fields.audio = .init(mode: record.audioMode ?? LXMFAudioMode.opusOgg, data: data)
+            }
+        }
+        return fields
+    }
+
+    /// The total size of the regular files under a directory. Hidden files (the local
+    /// transcripts of voice notes) are not attachment bytes.
+    private func bytes(in folder: URL) -> Int {
+        guard let enumerator = FileManager.default.enumerator(
+            at: folder, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total = 0
+        for case let file as URL in enumerator {
+            total += (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        }
+        return total
+    }
+}
+
+/// Checks the attachments of a received message before anything previews them.
+public enum ReceivedAttachments {
+    /// The records and bytes of a received message's attachments, each checked: images must
+    /// decode, Opus voice notes must parse as Ogg Opus, other audio is kept as unsupported.
+    /// Files are kept as named; Quick Look decides later whether it can preview them.
+    public static func records(for fields: LXMFAttachmentFields) -> [(record: StoredAttachment, data: Data)] {
+        var result: [(StoredAttachment, Data)] = []
+        if let image = fields.image {
+            let usable = PhotoEncoder.validate(image.data) != nil
+            result.append((StoredAttachment(
+                kind: .image, name: StoredAttachment.photoName(format: image.format), size: image.data.count, format: image.format,
+                usability: usable ? .ready : .unreadableImage,
+                // Measured only from bytes that passed the check, after the whole file arrived.
+                geometry: usable ? PhotoGeometry.read(image.data) : nil
+            ), image.data))
+        }
+        for file in fields.files {
+            result.append((StoredAttachment(kind: .file, name: LXMFAttachmentFields.safeFileName(file.name), size: file.data.count), file.data))
+        }
+        if let audio = fields.audio {
+            let check = audioUsability(mode: audio.mode, data: audio.data)
+            result.append((StoredAttachment(
+                kind: .audio, name: StoredAttachment.voiceNoteName(mode: audio.mode), size: audio.data.count, audioMode: audio.mode,
+                duration: check.duration, usability: check.usability
+            ), audio.data))
+        }
+        return result
+    }
+
+    /// Whether a voice note can be played here: Opus in Ogg that parses, with audio packets.
+    public static func audioUsability(mode: UInt8, data: Data) -> (usability: AttachmentUsability, duration: Double?) {
+        guard mode == LXMFAudioMode.opusOgg, let stream = try? OggOpusStream.read(data), !stream.packets.isEmpty,
+              stream.channels <= 2 else {
+            return (.unsupportedAudio, nil)
+        }
+        return (.ready, stream.duration)
+    }
+}

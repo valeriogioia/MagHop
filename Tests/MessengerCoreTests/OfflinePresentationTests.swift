@@ -1,0 +1,404 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import MessengerCore
+import RNSKit
+import Testing
+
+@Suite("Presentation of offline delivery")
+struct OfflinePresentationTests {
+    /// A Gregorian calendar in UTC, so times read the same on every machine.
+    static var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    /// A UTC time on 11 December 2026 (or `day`).
+    static func time(_ hour: Int, _ minute: Int, day: Int = 11) -> Date {
+        utc.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    /// A received message as the store keeps it.
+    static func received(sent: Date, received: Date?, route: DeliveryRoute? = .propagated, usesReceiveTime: Bool? = nil) -> StoredMessage {
+        StoredMessage(
+            peer: Fixture.destination(0xA1),
+            direction: .inbound,
+            text: "I left the map in the cabin.",
+            date: usesReceiveTime == true ? (received ?? sent) : sent,
+            senderDate: sent,
+            signature: .valid,
+            messageHash: Fixture.hash(0xA1),
+            receivedAt: received,
+            route: route,
+            usesReceiveTime: usesReceiveTime
+        )
+    }
+
+    // MARK: - Receipts
+
+    @Test("Offline receipts: texts, notes, Try again, and the two transition announcements")
+    func offlineReceipts() {
+        let date = Date(timeIntervalSince1970: 0)
+        #expect(DeliveryReceipt(.preparing).text == "Preparing for offline delivery…")
+        #expect(DeliveryReceipt(.sendingToRelay).text == "Sending to relay…")
+        let stored = DeliveryReceipt(.storedForDelivery(at: date), recipientName: "Alice")
+        #expect(stored.kind == .stored)
+        #expect(stored.text == "Stored for delivery")
+        #expect(stored.note == "Encrypted and ready for Alice to collect.")
+        #expect(!stored.canRetry)
+        #expect(DeliveryReceipt(.storedForDelivery(at: date), recipientName: nil).note
+            == "Encrypted and ready for the recipient to collect.")
+        let unconfirmed = DeliveryReceipt(.storageUnconfirmed)
+        #expect(unconfirmed.text == "Storage unconfirmed")
+        #expect(unconfirmed.note == "The relay stopped responding before confirming storage. Retrying while the app is open.")
+        // Inside the window the engine retries an unconfirmed deposit by itself.
+        #expect(!unconfirmed.canRetry)
+        let noRelay = DeliveryReceipt(.relayFailed(.noRelay))
+        #expect(noRelay.text == "Not delivered")
+        #expect(noRelay.note == "No relay is available for offline delivery. Your message is saved on this device.")
+        #expect(noRelay.canRetry)
+        #expect(DeliveryReceipt(.relayFailed(.declined)).note
+            == "The relay declined this message. Your message is saved on this device.")
+        #expect(DeliveryReceipt(.failed(reason: "No path")).canRetry)
+        #expect(stored.spokenText == "Stored for delivery. Encrypted and ready for Alice to collect.")
+        #expect(DeliveryReceipt.transitionAnnouncement(for: .storedForDelivery(at: date)) == "Message stored for delivery.")
+        #expect(DeliveryReceipt.transitionAnnouncement(for: .delivered(at: date)) == "Message delivered.")
+        #expect(DeliveryReceipt.transitionAnnouncement(for: .sendingToRelay) == nil)
+    }
+
+    // MARK: - Inbox sync line
+
+    @Test("The sync line: checking after 400 ms, progress, summary, then nothing (no last-update row)")
+    func syncLine() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let earlier = start.addingTimeInterval(-120)
+        #expect(InboxSyncLine.make(progress: .idle, lastSuccess: nil, now: start) == .none)
+        #expect(InboxSyncLine.make(progress: .idle, lastSuccess: earlier, now: start) == .none)
+        #expect(InboxSyncLine.make(progress: .checking(since: start), lastSuccess: nil, now: start.addingTimeInterval(0.3)) == .none)
+        #expect(InboxSyncLine.make(progress: .checking(since: start), lastSuccess: earlier, now: start.addingTimeInterval(0.3))
+            == .none)
+        #expect(InboxSyncLine.make(progress: .checking(since: start), lastSuccess: nil, now: start.addingTimeInterval(0.5)) == .checking)
+        let downloading = InboxSyncLine.make(progress: .downloading(completed: 8, total: 12), lastSuccess: nil, now: start)
+        #expect(downloading.title(now: start) == "Downloading messages…")
+        #expect(downloading.countText == "8 of 12")
+        #expect(InboxSyncLine.downloading(completed: 3, total: 0).countText == nil)
+        let summary = InboxSyncLine.make(progress: .finished(at: start, newMessages: 12, chats: 3), lastSuccess: start, now: start)
+        #expect(summary.title(now: start) == "12 new messages in 3 chats")
+        let settled = InboxSyncLine.make(progress: .finished(at: earlier, newMessages: 12, chats: 3), lastSuccess: earlier, now: start)
+        #expect(settled == .none)
+        #expect(settled.title(now: start) == nil)
+        // An empty foreground check leaves no line either.
+        let empty = InboxSyncLine.make(progress: .finished(at: start, newMessages: 0, chats: 0), lastSuccess: start, now: start)
+        #expect(empty == .none)
+    }
+
+    @Test("Sync failures: titles, explanations, and the last successful time only after a success")
+    func syncFailures() {
+        let earlier = Date(timeIntervalSince1970: 880)
+        let none = InboxSyncLine.make(progress: .failed(.noRelay), lastSuccess: nil, now: earlier)
+        #expect(none.isProblem)
+        #expect(none.title(now: earlier) == "Offline messages unavailable")
+        #expect(none.detail == "No relay is available. You can still chat directly.")
+        #expect(none.lastUpdated == nil)
+        let interrupted = InboxSyncLine.make(progress: .failed(.interrupted), lastSuccess: earlier, now: earlier)
+        #expect(interrupted.title(now: earlier) == "Couldn’t finish downloading")
+        #expect(interrupted.detail == "The relay stopped responding. Downloaded messages are safe on this device.")
+        #expect(interrupted.lastUpdated == earlier)
+    }
+
+    @Test("Relays known but not answering: its own title, the time of the next check, and Try again")
+    func syncUnreachable() {
+        let now = Self.time(14, 7)
+        let retryAt = Self.time(14, 12)
+        let line = InboxSyncLine.make(progress: .relayUnreachable(retryAt: retryAt), lastSuccess: nil, now: now)
+        #expect(line == .unreachable(retryAt: retryAt, lastUpdated: nil))
+        #expect(line.isProblem)
+        #expect(line.title(now: now) == "Relay not responding")
+        let detail = try? #require(line.detail(now: now))
+        #expect(detail?.hasPrefix("No relay answered. Checking again at ") == true)
+        #expect(detail?.hasSuffix(" You can still chat directly.") == true)
+        #expect(line.detail(now: retryAt.addingTimeInterval(1)) == "No relay answered. Checking again shortly. You can still chat directly.")
+        #expect(!InboxSyncProgress.relayUnreachable(retryAt: retryAt).isActive)
+    }
+
+    @MainActor
+    @Test("Automatic relay retries that fail again stay quiet; a new failure is announced once")
+    func unreachableAnnouncements() throws {
+        let directory = try TemporaryDirectory()
+        let store = try MessengerStore(directory: directory.url)
+        let model = MessengerModel(engine: MockMessengerEngine(ownDestination: Fixture.destination(0x99)), store: store)
+        model.handle(.inboxSync(.checking))
+        model.handle(.inboxSync(.relayUnreachable(retryAt: Date(timeIntervalSince1970: 2_000))))
+        #expect(model.announcement?.text == "Relay not responding.")
+        let first = model.announcement?.id
+        model.handle(.inboxSync(.relayUnreachable(retryAt: Date(timeIntervalSince1970: 3_000))))
+        #expect(model.announcement?.id == first)
+        #expect(model.inboxSync == .relayUnreachable(retryAt: Date(timeIntervalSince1970: 3_000)))
+    }
+
+    // MARK: - Retry window
+
+    /// An outgoing message sent at `sent`, in `state`.
+    static func outgoing(sent: Date, state: DeliveryState, lastAttempt: Date? = nil) -> StoredMessage {
+        var message = StoredMessage(peer: Fixture.destination(0xB4), direction: .outbound, text: "I'll leave the cabin key.",
+                                    date: sent, delivery: state)
+        message.retryStartedAt = sent
+        message.retryUntil = sent.addingTimeInterval(24 * 3600)
+        message.lastAttemptAt = lastAttempt
+        return message
+    }
+
+    @Test("Retry receipts: neutral while trying, Trying until after one hour, red with the reason at the end, Sending stopped")
+    func retryReceipts() {
+        let sent = Self.time(14, 6)
+        let locale = Locale(identifier: "en_GB")
+        let waiting = Self.outgoing(sent: sent, state: .waitingForPath)
+        let early = DeliveryReceipt(message: waiting, now: sent.addingTimeInterval(59 * 60), calendar: Self.utc, locale: locale)
+        #expect(early.text == "Waiting for path")
+        #expect(early.deadlineText == nil)
+        let late = DeliveryReceipt(message: waiting, now: Self.time(20, 6), calendar: Self.utc, locale: locale)
+        #expect(late.deadlineText == "Trying until tomorrow at 14:06")
+        #expect(late.spokenText == "Waiting for path. Trying until tomorrow at 14:06")
+        let retrying = DeliveryReceipt(.retrying(.noRelay))
+        #expect(retrying.kind == .retrying)
+        #expect(retrying.text == "Retrying delivery")
+        #expect(retrying.note == "No relay is available. Retrying while the app is open.")
+        #expect(DeliveryReceipt(.retrying(.declined)).note == "The relay declined this attempt. Retrying while the app is open.")
+        let expired = DeliveryReceipt(.failed(reason: "No path to the recipient after 24 hours"))
+        #expect(expired.kind == .failed)
+        #expect(expired.text == "Not delivered: No path to the recipient after 24 hours.")
+        #expect(expired.canRetry)
+        #expect(DeliveryReceipt(.failed(reason: "Delivery was not confirmed within 24 hours")).text
+            == "Not delivered: Delivery was not confirmed within 24 hours.")
+        let stopped = DeliveryReceipt(.stopped)
+        #expect(stopped.kind == .stopped)
+        #expect(stopped.text == "Not delivered: Sending stopped.")
+        #expect(stopped.canRetry)
+        #expect(DeliveryReceipt.transitionAnnouncement(for: .stopped) == "Sending stopped.")
+    }
+
+    @Test("Message menus follow the board: actions and order by state")
+    func messageActions() {
+        let sent = Self.time(14, 6)
+        func actions(_ state: DeliveryState) -> [MessageAction] {
+            MessageAction.actions(for: Self.outgoing(sent: sent, state: state))
+        }
+        #expect(actions(.queued) == [.copy, .stopSending, .info])
+        #expect(actions(.waitingForPath) == [.copy, .stopSending, .info])
+        #expect(actions(.preparing) == [.copy, .stopSending, .info])
+        #expect(actions(.sendingToRelay) == [.copy, .stopSending, .info])
+        #expect(actions(.storageUnconfirmed) == [.copy, .stopSending, .info])
+        #expect(actions(.retrying(.noRelay)) == [.copy, .stopSending, .info])
+        #expect(actions(.sent(at: sent)) == [.copy, .info])
+        #expect(actions(.storedForDelivery(at: sent)) == [.copy, .info])
+        #expect(actions(.delivered(at: sent)) == [.copy, .info])
+        #expect(actions(.failed(reason: "No path to the recipient after 24 hours")) == [.copy, .tryAgain, .info, .deleteMessage])
+        #expect(actions(.stopped) == [.copy, .tryAgain, .info, .deleteMessage])
+        let valid = Self.received(sent: sent, received: sent)
+        #expect(MessageAction.actions(for: valid) == [.copy, .info])
+        var invalid = valid
+        invalid.signature = .invalid
+        #expect(MessageAction.actions(for: invalid) == [.showMessage, .info])
+        #expect(MessageAction.actions(for: invalid, isRevealed: true) == [.copy, .hideMessage, .info])
+        #expect(MessageAction.stopSending.title == "Stop sending")
+    }
+
+    @Test("Message info of a retrying message: send time, deadline, last attempt, and the foreground hint")
+    func outboundInfo() {
+        let sent = Self.time(14, 6)
+        let locale = Locale(identifier: "en_GB")
+        let now = Self.time(20, 6)
+        let fresh = OutboundMessageInfo(message: Self.outgoing(sent: sent, state: .queued), now: sent, calendar: Self.utc, locale: locale)
+        #expect(fresh.sent == "Today at 14:06")
+        #expect(fresh.tryingUntil == "Tomorrow at 14:06")
+        #expect(fresh.lastAttempt == "No attempts yet")
+        #expect(fresh.hint == "MagHop retries while the app is open.")
+        let waiting = OutboundMessageInfo(
+            message: Self.outgoing(sent: sent, state: .waitingForPath, lastAttempt: Self.time(20, 2)), now: now,
+            calendar: Self.utc, locale: locale
+        )
+        #expect(waiting.status == "Waiting for path")
+        #expect(waiting.lastAttempt == "Today at 20:02")
+        var legacy = Self.outgoing(sent: sent, state: .waitingForPath)
+        legacy.retryStartedAt = nil
+        #expect(OutboundMessageInfo(message: legacy, now: now, calendar: Self.utc, locale: locale).lastAttempt == "Unavailable")
+        let expired = OutboundMessageInfo(
+            message: Self.outgoing(sent: sent, state: .failed(reason: "No path to the recipient after 24 hours")),
+            now: Self.time(15, 0, day: 12), calendar: Self.utc, locale: locale
+        )
+        #expect(expired.tryingUntil == nil)
+        #expect(expired.hint == nil)
+        #expect(expired.windowEnded == "Today at 14:06")
+    }
+
+    @MainActor
+    @Test("A partial download, then Try again: 8 messages kept, 4 more in 2 chats, then up to date")
+    func partialDownloadRetry() async throws {
+        let directory = try TemporaryDirectory()
+        let store = try MessengerStore(directory: directory.url)
+        let engine = MockMessengerEngine(ownDestination: Fixture.destination(0x99))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let model = MessengerModel(engine: engine, store: store, now: { now })
+        let batch = DemoNetwork.offlineBatch
+        func deliver(_ items: [DemoNetwork.OfflineItem]) {
+            for item in items {
+                model.handle(.received(item.inboundMessage(now: now, route: .propagated, receivedAt: now)))
+            }
+        }
+        model.handle(.connection(.connected))
+
+        model.handle(.inboxSync(.checking))
+        deliver(batch.filter(\.isInPartialDownload))
+        model.handle(.inboxSync(.failed(.interrupted)))
+        #expect(model.announcement?.text == "Couldn’t finish downloading.")
+        #expect(model.peers.reduce(0) { $0 + $1.unreadCount } == 8)
+
+        await model.retryInboxSync()
+        model.handle(.inboxSync(.checking))
+        // The relay sends the whole batch again; only the four missing messages are new.
+        deliver(batch)
+        model.handle(.inboxSync(.finished(at: now, downloaded: batch.count)))
+        #expect(model.announcement?.text == "4 new messages in 2 chats.")
+        #expect(model.inboxSyncLine(now: now) == .summary(messages: 4, chats: 2))
+        #expect(model.peers.reduce(0) { $0 + $1.unreadCount } == 12)
+
+        await model.retryInboxSync()
+        model.handle(.inboxSync(.checking))
+        model.handle(.inboxSync(.finished(at: now, downloaded: 0)))
+        #expect(model.announcement?.text == "Up to date.")
+        // An empty manual check shows Up to date for two seconds, then leaves no last-update row.
+        #expect(model.inboxSyncLine(now: now) == .upToDate)
+        #expect(model.inboxSyncLine(now: now.addingTimeInterval(1.9)) == .upToDate)
+        #expect(model.inboxSyncLine(now: now.addingTimeInterval(2)) == .none)
+        #expect(model.inboxSyncLine(now: now.addingTimeInterval(120)) == .none)
+    }
+
+    @MainActor
+    @Test("The inbox summary follows the unread counts: reading the chat removes it and clears the badge")
+    func summaryClearsWhenRead() async throws {
+        let directory = try TemporaryDirectory()
+        let store = try MessengerStore(directory: directory.url)
+        let engine = MockMessengerEngine(ownDestination: Fixture.destination(0x99))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let model = MessengerModel(engine: engine, store: store, now: { now })
+        let notifier = RecordingNotifier()
+        model.enableNotifications(notifier)
+        let alice = Fixture.destination(0xA1)
+
+        model.handle(.inboxSync(.checking))
+        model.handle(.received(InboundMessage(
+            messageHash: Fixture.hash(0xA1), source: alice, sentAt: now.addingTimeInterval(-600),
+            receivedAt: now, title: "", content: "I left the map in the cabin.", signature: .valid,
+            route: .propagated
+        )))
+        model.handle(.inboxSync(.finished(at: now, downloaded: 1)))
+        let line = model.inboxSyncLine(now: now)
+        #expect(line == .summary(messages: 1, chats: 1))
+        #expect(line.title(now: now) == "1 new message in 1 chat")
+        await expectEventually { notifier.badges.last == 1 }
+
+        model.openConversation(with: alice)
+        model.closeConversation(with: alice)
+        #expect(model.inboxSyncLine(now: now) == .none)
+        #expect(model.inboxSyncLine(now: now.addingTimeInterval(10)).title(now: now) == nil)
+        #expect(model.totalUnreadCount == 0)
+        await expectEventually { notifier.badges.last == 0 }
+        await expectEventually { notifier.removed == [alice] }
+    }
+
+    @Test("The unread summary counts at most the unread messages of each chat of the batch")
+    func unreadSummaryCounts() {
+        let a = Fixture.destination(1), b = Fixture.destination(2), c = Fixture.destination(3)
+        let batch = [a: 3, b: 2, c: 1]
+        #expect(InboxSyncLine.unreadSummary(batch: batch, unread: [a: 5, b: 2, c: 1]) == .summary(messages: 6, chats: 3))
+        #expect(InboxSyncLine.unreadSummary(batch: batch, unread: [a: 1, b: 0]) == .summary(messages: 1, chats: 1))
+        #expect(InboxSyncLine.unreadSummary(batch: batch, unread: [:]) == .none)
+        #expect(InboxSyncLine.unreadSummary(batch: [:], unread: [a: 4]) == .none)
+    }
+
+    // MARK: - Message info
+
+    @Test("Message info on one day: Today at both times, route and signature")
+    func messageInfoSameDay() {
+        let message = Self.received(sent: Self.time(8, 46), received: Self.time(9, 41))
+        let info = MessageInfo(message: message, now: Self.time(9, 45), calendar: Self.utc, locale: Locale(identifier: "en_GB"))
+        // The time style follows the locale's data ("8:46" or "08:46").
+        #expect(info.sent?.hasPrefix("Today at ") == true && info.sent?.hasSuffix("8:46") == true)
+        #expect(info.received?.hasPrefix("Today at ") == true && info.received?.hasSuffix("9:41") == true)
+        #expect(info.route == "Offline delivery")
+        #expect(info.signature == "Valid signature")
+        #expect(message.isLate)
+    }
+
+    @Test("Message info across midnight shows the local date of both times")
+    func messageInfoAcrossDays() throws {
+        let message = Self.received(sent: Self.time(23, 50, day: 10), received: Self.time(0, 5))
+        let info = MessageInfo(message: message, now: Self.time(0, 10), calendar: Self.utc, locale: Locale(identifier: "en_GB"))
+        let sent = try #require(info.sent)
+        let received = try #require(info.received)
+        #expect(!sent.hasPrefix("Yesterday") && !received.hasPrefix("Today"))
+        #expect(sent.contains("10") && sent.contains("Dec") && sent.contains("2026") && sent.hasSuffix("23:50"))
+        #expect(received.contains("11") && received.contains("Dec") && received.hasSuffix(":05"))
+    }
+
+    @Test("An unusable sender time is replaced by the receive time, labelled Received")
+    func messageInfoUnusableTime() {
+        let message = Self.received(sent: Self.time(9, 41, day: 14), received: Self.time(9, 41), usesReceiveTime: true)
+        let info = MessageInfo(message: message, now: Self.time(9, 45), calendar: Self.utc, locale: Locale(identifier: "en_GB"))
+        #expect(info.sent == nil)
+        #expect(info.received?.hasPrefix("Today at ") == true && info.received?.hasSuffix("9:41") == true)
+        #expect(MessageInfo.timeLabel(for: message, time: "09:41") == "Received 09:41")
+        #expect(MessageInfo.timeLabel(for: Self.received(sent: Self.time(8, 46), received: Self.time(9, 41)), time: "08:46") == "08:46")
+    }
+
+    @Test("Route and signature texts, including unknown values")
+    func routeAndSignature() {
+        #expect(MessageInfo.routeText(.direct) == "Direct link")
+        #expect(MessageInfo.routeText(.opportunistic) == "Direct")
+        #expect(MessageInfo.routeText(nil) == "Not recorded")
+        #expect(MessageInfo.signatureText(.invalid) == "Invalid signature")
+        #expect(MessageInfo.signatureText(.unknownSender) == "Not verified yet")
+    }
+
+    // MARK: - Relay row
+
+    @Test("The Offline delivery row: named, unnamed, none, and disconnected")
+    func relayRow() {
+        let named = RelayStatusPresentation(relay: DemoNetwork.northRidge, isConnected: true)
+        #expect(named.title == "Via North Ridge")
+        #expect(named.detail == "Relay selected automatically.")
+        #expect(named.isAvailable)
+        let unnamed = RelayStatusPresentation(relay: RelaySelection(destination: Fixture.destination(1), name: "  ", hops: 1), isConnected: true)
+        #expect(unnamed.title == "Via an automatic relay")
+        let none = RelayStatusPresentation(relay: nil, isConnected: true)
+        #expect(none.title == "Not available")
+        #expect(none.detail == "Direct messaging is still available.")
+        let offline = RelayStatusPresentation(relay: DemoNetwork.northRidge, isConnected: false)
+        #expect(offline.title == "Not available")
+        #expect(offline.detail == "Connect to check for a relay.")
+    }
+
+    // MARK: - Demo scenarios
+
+    @Test("Every board scenario is reachable by name")
+    func scenarioNames() {
+        let names = [
+            "off-direct", "off-prepare", "off-upload", "off-stored", "off-proof", "off-no-relay", "off-unconfirmed",
+            "off-declined", "off-check", "off-batch", "off-done", "off-updated", "off-sync-none", "off-sync-fail",
+            "off-late", "off-info", "off-received", "off-overnight", "off-route", "off-auto-route", "off-no-route", "composer",
+        ]
+        for name in names {
+            let scenario = DemoScenario(rawValue: name)
+            #expect(scenario?.usesOfflineNetwork == true, "\(name)")
+        }
+        #expect(DemoScenario.offSyncNone.relay == nil)
+        #expect(DemoScenario.offAutoRoute.relay?.name == nil)
+        #expect(DemoNetwork.offlineBatch.filter(\.isInPartialDownload).count == 8)
+        let remaining = DemoNetwork.offlineBatch.filter { !$0.isInPartialDownload }
+        #expect(remaining.count == 4)
+        #expect(Set(remaining.map(\.peerIndex)).count == 2)
+    }
+}

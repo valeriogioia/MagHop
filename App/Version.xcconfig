@@ -1,0 +1,9 @@
+// The app's version, read by both configurations of the MagHop target (see App/project.yml).
+//
+// MARKETING_VERSION is the version users see (CFBundleShortVersionString).
+// CURRENT_PROJECT_VERSION is the build number (CFBundleVersion): raise it by one for every
+// upload to App Store Connect, since a build number can be uploaded only once per version.
+// tools/release.py sets both values for a release (see docs/releasing.md).
+// Editing this file needs no `xcodegen generate`.
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1

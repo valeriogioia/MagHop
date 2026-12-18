@@ -1,0 +1,153 @@
+{
+  "generator": "tools/gen_status_vectors.py",
+  "versions": {
+    "rns": "1.6.2",
+    "lxmf": "1.3.2",
+    "python": "3.9.6"
+  },
+  "custom_type": "rnskit.profile.v1",
+  "messages": [
+    {
+      "name": "marker",
+      "kind": "marker",
+      "sender_private_key": "c4f63351f7aaa8a3accd96847f9ccc936b14ff5ad7cb8e0ab5377343b0e8af8ee1173e48cc054373f4109c190e5c45dbcd4c530365d124989038a736a5d06bbe",
+      "source_hash": "30f6415574e8e3a12a1da391c1facbb1",
+      "destination_hash": "089b51124532a9bb27bd60acf37b9094",
+      "timestamp": 1800000000.5,
+      "content": "Status marker",
+      "custom_data": null,
+      "revision": null,
+      "text": null,
+      "message_hash": "bd589d5debf99ea2b525ee26ebce2d63a60f219bc5c7e40c1d35649e7c29ff69",
+      "packed": "089b51124532a9bb27bd60acf37b909430f6415574e8e3a12a1da391c1facbb144e810061387175f50357e3715f6166a934d085194ce8c035932c16d5932b37ac3037140508267cdca650fedb24812334536c48c5f58b28ad7ce5e0db2abe60994cb41dad27480200000c400c40d537461747573206d61726b657281ccfd81b1726e736b69742e70726f66696c652e763102"
+    },
+    {
+      "name": "request_none",
+      "kind": "request",
+      "sender_private_key": "9b5c316d50336a459622f28da41d615d91beb2cab680079d1b5683c9fd451dcd96cfda4cd18bd8bf0f33bf3ebf58489832f1b960fd76b57621e8590289b58463",
+      "source_hash": "089b51124532a9bb27bd60acf37b9094",
+      "destination_hash": "30f6415574e8e3a12a1da391c1facbb1",
+      "timestamp": 1800000001.0,
+      "content": "",
+      "custom_data": "920600",
+      "revision": 0,
+      "text": null,
+      "message_hash": "d2bcb13f7e6615b63d5babc257993282abe762b836a7e7adc40a574677dd4052",
+      "packed": "30f6415574e8e3a12a1da391c1facbb1089b51124532a9bb27bd60acf37b9094660c099f3b874a5776295013b9119e06c47561124ec840d150a73cce8031a33257118c36dffd5d203c5504f7aad8156bcfb71f16e9587fffa4b2366c17e85d0a94cb41dad27480400000c400c40082ccfbb1726e736b69742e70726f66696c652e7631ccfcc403920600"
+    },
+    {
+      "name": "status",
+      "kind": "status",
+      "sender_private_key": "c4f63351f7aaa8a3accd96847f9ccc936b14ff5ad7cb8e0ab5377343b0e8af8ee1173e48cc054373f4109c190e5c45dbcd4c530365d124989038a736a5d06bbe",
+      "source_hash": "30f6415574e8e3a12a1da391c1facbb1",
+      "destination_hash": "089b51124532a9bb27bd60acf37b9094",
+      "timestamp": 1800000002.0,
+      "content": "",
+      "custom_data": "9304cf000001a3185c57d0ba48696b696e6720756e74696c2053756e64617920e29bb0efb88f",
+      "revision": 1800000002000,
+      "text": "Hiking until Sunday ⛰️",
+      "message_hash": "4e96b62ff78871fb465815094dc2bd079ad74d2b4cdcb7b00af1e3265470a7a3",
+      "packed": "089b51124532a9bb27bd60acf37b909430f6415574e8e3a12a1da391c1facbb1047691ab9e587ebcad6204181ae53386dc5b1482a3d1cb5cd3e058acf67b410f36f3ebd03e60e67239e6c9cbc6ef20fac6efb7c104bda15c75ead5d09f56350994cb41dad27480800000c400c40082ccfbb1726e736b69742e70726f66696c652e7631ccfcc4269304cf000001a3185c57d0ba48696b696e6720756e74696c2053756e64617920e29bb0efb88f"
+    },
+    {
+      "name": "status_longest",
+      "kind": "status",
+      "sender_private_key": "c4f63351f7aaa8a3accd96847f9ccc936b14ff5ad7cb8e0ab5377343b0e8af8ee1173e48cc054373f4109c190e5c45dbcd4c530365d124989038a736a5d06bbe",
+      "source_hash": "30f6415574e8e3a12a1da391c1facbb1",
+      "destination_hash": "089b51124532a9bb27bd60acf37b9094",
+      "timestamp": 1800000003.0,
+      "content": "",
+      "custom_data": "9304cf000001a3185c5bb8d9327878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878",
+      "revision": 1800000003000,
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "message_hash": "7e39e5bfe9770a19378d30482cd81da8e037d19f881756c5edf059c24f4d88ad",
+      "packed": "089b51124532a9bb27bd60acf37b909430f6415574e8e3a12a1da391c1facbb1333da9a9e30ce7b1b63320a99f0a0a3ad51be5a450a918be9eb4317ebe3a2b5f1e4209b92bd9b05efa8b3d41f802730ca2a3b66bc4d9f919c017172590bfd70b94cb41dad27480c00000c400c40082ccfbb1726e736b69742e70726f66696c652e7631ccfcc43f9304cf000001a3185c5bb8d9327878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878"
+    },
+    {
+      "name": "removal",
+      "kind": "removal",
+      "sender_private_key": "c4f63351f7aaa8a3accd96847f9ccc936b14ff5ad7cb8e0ab5377343b0e8af8ee1173e48cc054373f4109c190e5c45dbcd4c530365d124989038a736a5d06bbe",
+      "source_hash": "30f6415574e8e3a12a1da391c1facbb1",
+      "destination_hash": "089b51124532a9bb27bd60acf37b9094",
+      "timestamp": 1800000004.0,
+      "content": "",
+      "custom_data": "9205cf000001a3185c5fa0",
+      "revision": 1800000004000,
+      "text": null,
+      "message_hash": "623ca4dc005a6126c98ae3276ca90d02244b8c400cbf7ba8bd37b6fac73c18a7",
+      "packed": "089b51124532a9bb27bd60acf37b909430f6415574e8e3a12a1da391c1facbb12decb7d2aa5845aae161f93582a83cdd37a03f39345859188bb59cd6fc1cb8adf361afc0b4a77fc82e57dd5664d661b7823472f6d7fd3cb740f8820199499b0394cb41dad27481000000c400c40082ccfbb1726e736b69742e70726f66696c652e7631ccfcc40b9205cf000001a3185c5fa0"
+    }
+  ],
+  "app_data": [
+    {
+      "name": "legacy_two",
+      "app_data": "92c405416c696365c0",
+      "status": null
+    },
+    {
+      "name": "legacy_three",
+      "app_data": "93c405416c6963650d9100",
+      "status": null
+    },
+    {
+      "name": "reference_float_cost",
+      "app_data": "94c405416c6963650d9100cb4029000000000000",
+      "status": null
+    },
+    {
+      "name": "extension_status",
+      "app_data": "94c405416c6963650d910093010381a173a9417661696c61626c65",
+      "status": "Available"
+    },
+    {
+      "name": "extension_status_bin",
+      "app_data": "94c405416c6963650d910093010381a173c40441776179",
+      "status": "Away"
+    },
+    {
+      "name": "extension_cleared",
+      "app_data": "94c405416c6963650d910093010381a173a0",
+      "status": ""
+    },
+    {
+      "name": "extension_sanitized",
+      "app_data": "94c405416c6963650d910093010381a173af20204f6e0d0a746865097761790020",
+      "status": "On  the way"
+    },
+    {
+      "name": "extension_longest",
+      "app_data": "94c405416c6963650d910093010381a173d9327979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979",
+      "status": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+    },
+    {
+      "name": "extension_too_long",
+      "app_data": "94c405416c6963650d910093010381a173d933797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979",
+      "status": "invalid"
+    },
+    {
+      "name": "extension_other_version",
+      "app_data": "94c405416c6963650d910093020381a173a442757379",
+      "status": "invalid"
+    },
+    {
+      "name": "extension_float_version",
+      "app_data": "94c405416c6963650d910093cb3ff00000000000000381a173a442757379",
+      "status": "invalid"
+    },
+    {
+      "name": "extension_no_status_key",
+      "app_data": "94c405416c6963650d910093010381a174a442757379",
+      "status": "invalid"
+    },
+    {
+      "name": "extension_integer_status",
+      "app_data": "94c405416c6963650d910093010381a17307",
+      "status": "invalid"
+    },
+    {
+      "name": "extension_short",
+      "app_data": "94c405416c6963650d9100920103",
+      "status": "invalid"
+    }
+  ]
+}

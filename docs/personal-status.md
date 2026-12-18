@@ -1,0 +1,51 @@
+# Personal status: model API for the UI phase (RM-063)
+
+The core is in place (RNSKit and MessengerCore). No screen binds to it yet. This note maps the
+design boards (`mvp-personal-status`, `mvp-status-limits`, `mvp-status-contacts`, and
+"Personal status" in `design/README.md`) to the `MessengerModel` API. The protocol notes are in
+`README.md` under "Personal status".
+
+## Owner: Settings → Edit profile → Personal status
+
+| Board element | API |
+| --- | --- |
+| Row under Display name, the saved note and audience | `model.ownStatus` (`OwnPersonalStatus`: `text`, `audience`, `updatedAt`, `hasText`) |
+| Open the editor | `var draft = model.makeStatusDraft()` (`PersonalStatusDraft`) |
+| Free text | `draft.text`, kept exactly as typed or pasted (line breaks included) |
+| Suggestions Available, Busy, Away, Back later | `MessengerModel.statusSuggestions`; `draft.applySuggestion(_:)` replaces the text |
+| Clear | `draft.clear()` (saving empty or whitespace-only text sends a removal) |
+| Counter from 40 bytes | `draft.measure.showsCounter`, `draft.measure.byteCount`, `draft.measure.limit` (50) |
+| Over the limit: keep the draft, disable Save, "Remove N characters" | `draft.canSave`, `draft.measure.charactersToRemove` (whole extended grapheme clusters, emoji included) |
+| Save (text and audience together) | `model.saveStatusDraft(draft)`, false when over the limit; `draft.hasChanges` for the Save state |
+| Cancel | Drop the draft. Nothing changes in the model. |
+| Status privacy: My Contacts (default), Everyone I chat with, Nobody | `draft.audience`, `StatusAudience.allCases` with `title` and `explanation` (the board's strings) |
+| Clear from elsewhere | `model.clearOwnStatus()` |
+
+Measuring outside a draft: `model.statusDraftMeasure(_:)` or `StatusDraftMeasure(_:)`. Leave
+marked text alone while the input method composes, and measure only the committed text.
+
+The status audience is independent of `profilePhotoAudience`. A private status has no automatic
+expiry.
+
+## Peers: New chat, Find by name, contact details
+
+| Board element | API |
+| --- | --- |
+| One line under the name, when available | `model.personalStatus(for: destination)?.text` |
+| Public notes marked **Public**; lock or broadcast symbol | `status.provenance`: `.privateContact` (lock) or `.publicAnnounce` (broadcast) |
+| Explicit source and age on the contact | `status.updatedAt` and `status.age(at:)`: local receipt time (private) or when the announce was heard (public) |
+| Hide at 24 hours, or on revocation, with no placeholder | `personalStatus(for:at:)` returns nil. Pass the time from a `TimelineView` so the row goes at 24 h. `model.publicStatuses` and `model.privateStatuses` are observable, and a revocation removes the entry. |
+
+Render the text as inert plain text in an isolated direction (for example
+`Text(verbatim:)`, with no link detection). Let it wrap and truncate only the note, keep the
+address suffix on its own line, and search by name and address only. The text is already
+validated, bounded to 50 bytes, and stripped of control and bidirectional characters.
+
+VoiceOver reads the name, then the status with its source ("Public" or private), then
+reachability. Leave Chats, its grouped summary, ordering, unread counts, notifications and
+receipts as they are: a status update creates none of them.
+
+## Demo data
+
+`MockMessengerEngine` in the demo behavior gives Alice a private status and Bob's Pi a public
+one, so the screens can be previewed.

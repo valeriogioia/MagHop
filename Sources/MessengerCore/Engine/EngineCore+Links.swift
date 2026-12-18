@@ -1,0 +1,481 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import RNSKit
+
+/// Links the engine opens: to a recipient for direct delivery, and to a propagation node for
+/// deposits and inbox checks.
+///
+/// Links are opened on demand, at most `maximumOutboundLinks` at a time, reused while they
+/// last, closed after `linkIdleTimeout` without use, and closed politely (LINKCLOSE) when the
+/// engine stops. Each link is bound to the server it was opened on: every packet of the link
+/// goes there, and packets of the link from another server are dropped. They die with the
+/// connection of that server.
+extension EngineCore {
+    /// What `ensureLink` found.
+    enum LinkAvailability: Equatable {
+        /// An established link.
+        case active(Data)
+        /// A link is being opened or waits for its proof.
+        case pending
+        /// No link can be opened now (too many links, or no key for the destination).
+        case unavailable
+    }
+
+    /// The established link for `purpose`, or starts opening one.
+    ///
+    /// - Parameters:
+    ///   - purpose: What the link is for.
+    ///   - publicKey: The 64-byte public key of the destination's identity.
+    ///   - linkCost: The key stamp cost the destination announced.
+    ///   - nextHop: The transport ID to address the request to, or nil, when no server knows
+    ///     a path; otherwise the path's next hop is used.
+    ///   - hops: Hops to the destination, when no server knows a path.
+    func ensureLink(
+        _ purpose: OutboundLinkPurpose,
+        publicKey: Data,
+        linkCost: Double?,
+        nextHop: Data?,
+        hops: Int
+    ) -> LinkAvailability {
+        if let (linkID, link) = links.first(where: { $0.value.purpose == purpose }) {
+            if link.initiator.isActive {
+                links[linkID]?.lastActivity = now()
+                return .active(linkID)
+            }
+            if link.initiator.state == .pending {
+                return .pending
+            }
+        }
+        if openingLinks[purpose] != nil {
+            return .pending
+        }
+        guard isConnected else { return .unavailable }
+        guard let (interface, nextHop, hops) = linkRoute(for: purpose, nextHop: nextHop, hops: hops) else {
+            return .pending
+        }
+        guard let connection = connections[interface] else { return .unavailable }
+        if links.count + openingLinks.count >= max(1, configuration.maximumOutboundLinks) {
+            // Make room by closing a link nobody uses.
+            guard let idle = links.first(where: { !isInUse($0.key) })?.key else {
+                // Every link is busy: wait for one to close (`resumeLinkWaiters`).
+                return .pending
+            }
+            closeLink(idle, reason: "making room for another link")
+        }
+        let run = runNumber
+        let number = connection.number
+        let mtu = LinkRequest.defaultMTU
+        let transfers = LinkTransfers.Configuration(maximumResourceSize: configuration.maximumIncomingResourceSize)
+        let establishmentTimeout = configuration.linkEstablishmentTimeout
+        log("LINK opening to \(purpose.destination.hex) (\(hops) hops\(nextHop.map { ", via \($0.hex)" } ?? "")"
+            + "\(servers.count > 1 ? ", through \(interface)" : ""))")
+        let route = LinkRoute(interface: interface, connection: number, nextHop: nextHop, hops: hops)
+        let task = Task { [weak self] in
+            let initiator = try? await LinkInitiator.open(
+                destinationHash: purpose.destination,
+                destinationPublicKey: publicKey,
+                linkCost: linkCost,
+                nextHop: nextHop,
+                hops: max(1, hops),
+                mtu: mtu,
+                establishmentTimeout: establishmentTimeout,
+                configuration: transfers
+            )
+            await self?.linkOpened(initiator, purpose: purpose, run: run, route: route)
+        }
+        openingLinks[purpose] = OpeningLink(route: route, task: task)
+        return .pending
+    }
+
+    /// Adopts a newly learned path without interrupting an established link or resending
+    /// a deposit that could already be on the relay.
+    func refreshRelayRoute(_ node: Data, at time: Date) {
+        guard router.hasFreshPath(to: node, at: time), let path = router.path(to: node, at: time),
+              let connection = connections[path.interface] else { return }
+        let route = LinkRoute(interface: path.interface, connection: connection.number, nextHop: path.nextHop, hops: path.hops)
+        let purpose = OutboundLinkPurpose.relay(node)
+        if let opening = openingLinks[purpose], !opening.route.usesSameTransport(as: route) {
+            opening.task.cancel()
+            openingLinks[purpose] = nil
+            resumePathWaiters(for: node)
+        } else if let (id, link) = links.first(where: { $0.value.purpose == purpose }),
+                  link.initiator.state == .pending, !link.route.usesSameTransport(as: route) {
+            // No data has left on this link. Ignore a late proof for its old link ID.
+            links[id] = nil
+            log("LINK to \(node.hex) restarting on the new relay path")
+            resumePathWaiters(for: node)
+        }
+
+        guard let failure = relays[node]?.routeFailure else { return }
+        switch failure {
+        case .unanswered(let previous):
+            // A repeated broadcast on the failed route cannot waive the relay backoff.
+            guard previous.interface != route.interface || previous.nextHop != route.nextHop else { return }
+        case .missing:
+            // Any current path ends a missing one: it comes from a path response or an announce.
+            break
+        }
+        relayFailures.recordSuccess(of: node)
+        relays[node]?.routeFailure = nil
+        guard chosenRelay == nil || chosenRelay == node else { return }
+        if syncRetryAt != nil, syncRetryNodes.contains(node) {
+            syncRetryAt = time
+            tickSyncRetry(at: time)
+            startInboxSyncIfWanted()
+        }
+        for id in outboundOrder {
+            guard let message = outbound[id], case .retryWait = message.phase,
+                  message.stage == .relay, message.lastRelayFailure == .unreachable,
+                  message.unreachableNodes.contains(node), !message.depositUnconfirmed,
+                  isWithinWindow(message) else { continue }
+            retryNow(id, direct: false)
+        }
+    }
+
+    /// Uses only a path learned on a live connection for a relay. Direct links can fall
+    /// back to the stored route after giving multiple servers time to answer.
+    func linkRoute(for purpose: OutboundLinkPurpose, nextHop: Data?, hops: Int) -> (InterfaceID, Data?, Int)? {
+        let destination = purpose.destination
+        let time = now()
+        let online = onlineInterfaces
+        if case .relay = purpose, !router.hasFreshPath(to: destination, at: time) {
+            if linkPathWaits[purpose] == nil {
+                linkPathWaits[purpose] = time.addingTimeInterval(max(0, configuration.linkPathWait))
+                log("LINK to \(destination.hex) waits for a current relay path")
+                requestPath(for: destination)
+            }
+            return nil
+        }
+        switch router.route(to: destination, at: time) {
+        case .path(let interface, let pathHops, let pathNextHop):
+            linkPathWaits[purpose] = nil
+            return (interface, pathNextHop, pathHops)
+        case .unknown:
+            guard let first = online.first else { return nil }
+            if online.count > 1 {
+                if let until = linkPathWaits[purpose] {
+                    guard time >= until else { return nil }
+                } else if configuration.linkPathWait > 0 {
+                    linkPathWaits[purpose] = time.addingTimeInterval(configuration.linkPathWait)
+                    log("LINK to \(destination.hex) waits for a path to choose a server")
+                    requestPath(for: destination)
+                    return nil
+                }
+            }
+            linkPathWaits[purpose] = nil
+            let heard = online.compactMap { id in router.lastHeard(destination, on: id).map { (id, $0) } }
+            let chosen = heard.max { $0.1 < $1.1 }?.0 ?? first
+            return (chosen, nextHop, hops)
+        }
+    }
+
+    /// Registers a link whose request is ready and sends the request on its server; a link
+    /// that could not be prepared fails its waiters.
+    func linkOpened(_ initiator: LinkInitiator?, purpose: OutboundLinkPurpose, run: Int, route: LinkRoute) {
+        // A cancelled search can finish after the replacement has started on the same connection.
+        guard !Task.isCancelled, isCurrent(run), connections[route.interface]?.number == route.connection,
+              openingLinks[purpose]?.route == route else { return }
+        openingLinks[purpose] = nil
+        guard let initiator else {
+            log("LINK to \(purpose.destination.hex) could not be prepared")
+            linkFailed(purpose, linkID: nil, established: false, reason: "the link request could not be prepared")
+            return
+        }
+        links[initiator.linkID] = OutboundLink(
+            purpose: purpose, initiator: initiator, route: route, lastActivity: now()
+        )
+        enqueue(initiator.requestPacket, purpose: .link("LINKREQUEST to \(purpose.destination.hex)"), on: [route.interface])
+    }
+
+    /// Whether a packet is addressed to one of our outbound links.
+    func isOutboundLinkPacket(_ packet: Packet) -> Bool {
+        links[packet.destinationHash]?.initiator.isAddressed(packet) ?? false
+    }
+
+    /// Hands a packet to its outbound link, when it came from the link's server.
+    func receiveOnLink(_ packet: Packet, from interface: InterfaceID, at time: Date) {
+        let linkID = packet.destinationHash
+        guard var link = links[linkID] else { return }
+        guard link.interface == interface else {
+            log("LINK \(linkID.hex): packet received through another server dropped")
+            return
+        }
+        // Keepalives and proofs do not count as use: only transfers keep a link from going idle.
+        let output = link.initiator.receive(packet, at: time)
+        links[linkID] = link
+        process(output, linkID: linkID)
+    }
+
+    /// Runs the timers of the outbound links and closes the idle ones.
+    func tickLinks(at time: Date) {
+        for linkID in Array(links.keys) {
+            guard var link = links[linkID] else { continue }
+            let output = link.initiator.tick(at: time)
+            links[linkID] = link
+            process(output, linkID: linkID)
+            guard let current = links[linkID], current.initiator.isActive else { continue }
+            if !isInUse(linkID), time.timeIntervalSince(current.lastActivity) >= configuration.linkIdleTimeout {
+                closeLink(linkID, reason: "idle")
+            }
+        }
+        resumeLinkWaiters()
+    }
+
+    /// Whether a message or an inbox check uses the link.
+    func isInUse(_ linkID: Data) -> Bool {
+        guard let link = links[linkID] else { return false }
+        if let run = inboxSync, link.purpose == .relay(run.node) { return true }
+        return outboundOrder.contains { id in
+            guard let message = outbound[id] else { return false }
+            switch message.phase {
+            case .linking:
+                return link.purpose == .delivery(message.destination)
+            case .directSending(let used):
+                return used == linkID
+            case .depositing(let node):
+                return link.purpose == .relay(node)
+            default:
+                return false
+            }
+        }
+    }
+
+    /// Closes one outbound link with LINKCLOSE.
+    func closeLink(_ linkID: Data, reason: String) {
+        guard var link = links[linkID] else { return }
+        log("LINK \(linkID.hex) to \(link.purpose.destination.hex) closing: \(reason)")
+        let output = link.initiator.close(at: now())
+        links[linkID] = link
+        process(output, linkID: linkID)
+        links[linkID] = nil
+    }
+
+    /// Sends LINKCLOSE on every link, ours and those peers opened to us, and waits briefly
+    /// for the packets to be written. Called when the engine stops.
+    func closeLinksPolitely() async {
+        guard isConnected else { return }
+        for linkID in Array(links.keys) {
+            closeLink(linkID, reason: "the messenger stops")
+        }
+        for id in onlineInterfaces {
+            if let output = responders[id]?.closeAll(at: now()) {
+                apply(output, on: id)
+            }
+        }
+        let senders = connections.values.map(\.sender)
+        for current in connections.values {
+            current.queue.finish()
+        }
+        // Give the queues half a second to drain; the connections close right after.
+        let drained = Task {
+            for sender in senders {
+                await sender.value
+            }
+        }
+        let timeout = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            drained.cancel()
+        }
+        await drained.value
+        timeout.cancel()
+    }
+
+    /// Forgets the outbound links of the connection `number` (nil: of every connection), when
+    /// it is gone. Their work fails or requeues; links on other servers go on.
+    func dropLinks(onConnection number: Int?) {
+        let opening = openingLinks.keys.filter { purpose in
+            number == nil || openingLinks[purpose]?.route.connection == number
+        }
+        for purpose in opening {
+            openingLinks.removeValue(forKey: purpose)?.task.cancel()
+        }
+        let dropped = links.filter { number == nil || $0.value.connection == number }
+        for linkID in dropped.keys {
+            links[linkID] = nil
+        }
+        for purpose in opening {
+            if case .relay = purpose { continue }
+            linkFailed(purpose, linkID: nil, established: false, reason: "the connection was lost")
+        }
+        for (linkID, link) in dropped {
+            // Pending relay work can resume on the next transport without blaming the relay.
+            if case .relay = link.purpose, link.initiator.state == .pending { continue }
+            linkFailed(link.purpose, linkID: linkID, established: link.initiator.isActive || link.initiator.activatedAt != nil,
+                       reason: "the connection was lost")
+        }
+    }
+
+    /// Sends the packets of a link and handles its events.
+    func process(_ output: LinkInitiator.Output, linkID: Data) {
+        if let interface = links[linkID]?.interface {
+            for packet in output.packets {
+                enqueue(packet, purpose: .link(Self.label(ofLinkPacket: packet)), on: [interface])
+            }
+        }
+        for event in output.events {
+            guard let purpose = links[linkID]?.purpose else { break }
+            switch event {
+            case .established(let rtt, let mtu):
+                log(String(format: "LINK %@ to %@ established, rtt %.3f s, mtu %d", linkID.hex, purpose.destination.hex, rtt, mtu))
+                linkEstablished(linkID, purpose: purpose)
+            case .stale:
+                log("LINK \(linkID.hex) stale")
+            case .closed(let reason):
+                let wasActive = links[linkID]?.initiator.activatedAt != nil
+                if !wasActive, case .relay(let node) = purpose, let route = links[linkID]?.route {
+                    relays[node]?.routeFailure = .unanswered(route)
+                }
+                log("LINK \(linkID.hex) to \(purpose.destination.hex) closed: \(reason)")
+                links[linkID] = nil
+                linkFailed(purpose, linkID: linkID, established: wasActive, reason: "the link closed (\(reason))")
+            case .transfer(let transfer):
+                links[linkID]?.lastActivity = now()
+                linkTransfer(transfer, linkID: linkID, purpose: purpose)
+            case .dropped(let reason):
+                log("LINK \(linkID.hex): packet dropped: \(reason)")
+            }
+        }
+    }
+
+    /// Resumes the work that waited for a link.
+    func linkEstablished(_ linkID: Data, purpose: OutboundLinkPurpose) {
+        if case .relay(let node) = purpose { relays[node]?.routeFailure = nil }
+        for id in outboundOrder {
+            guard let message = outbound[id] else { continue }
+            switch (message.phase, purpose) {
+            case (.linking, .delivery(let destination)) where destination == message.destination:
+                sendDirect(id, on: linkID)
+            case (.depositing(let node), .relay(let destination)) where node == destination && message.depositTransfer == nil:
+                sendDeposit(id, on: linkID)
+            default:
+                break
+            }
+        }
+        if case .relay(let node) = purpose, let run = inboxSync, run.node == node, run.phase == .linking {
+            requestInboxList(on: linkID)
+        }
+    }
+
+    /// Settles the work of a link that failed to open, or closed.
+    ///
+    /// - Parameters:
+    ///   - purpose: What the link was for.
+    ///   - linkID: The link, when it had been registered.
+    ///   - established: Whether the link had been established.
+    ///   - reason: Why, for the log.
+    ///
+    /// A relay link that never opened counts as one relay failure, whether its handshake went
+    /// unanswered or no current path arrived within `linkPathWait`: a relay that ignores our
+    /// path requests then backs off like one that ignores our link requests (5 minutes,
+    /// doubling up to 60), instead of being asked for its path at every path request gate.
+    /// A new route waives that back-off (see `refreshRelayRoute`).
+    func linkFailed(_ purpose: OutboundLinkPurpose, linkID: Data?, established: Bool, reason: String) {
+        // Count one failure even when an inbox check and several deposits share the link.
+        if case .relay(let node) = purpose, !established, running {
+            relayFailures.recordFailure(of: node, at: now())
+        }
+        for id in outboundOrder {
+            guard let message = outbound[id] else { continue }
+            switch (message.phase, purpose) {
+            case (.linking, .delivery(let destination)) where destination == message.destination:
+                directAttemptFailed(id, reason: reason)
+            case (.directSending(let used), _) where used == linkID:
+                directAttemptFailed(id, reason: reason)
+            case (.depositing(let node), .relay(let destination)) where node == destination:
+                if message.depositTransfer != nil, message.depositLink == linkID {
+                    depositUnconfirmed(id, node: node, reason: reason)
+                } else if message.depositTransfer == nil {
+                    relayUnreachable(id, node: node, reason: reason, recordFailure: false)
+                }
+            default:
+                break
+            }
+        }
+        if case .relay(let node) = purpose, let run = inboxSync, run.node == node {
+            if run.phase == .linking {
+                // No link: the next node, or a later check.
+                inboxNodeFailed(node, reason: reason, recordFailure: false)
+            } else {
+                endInboxSync(failure: .interrupted, resumable: true)
+                updateRelaySelection()
+            }
+        }
+    }
+
+    /// Routes an event of a link's transfers to the message or the inbox check it concerns.
+    func linkTransfer(_ event: LinkTransfers.Event, linkID: Data, purpose: OutboundLinkPurpose) {
+        switch event {
+        case .data(let plaintext, _, _):
+            switch purpose {
+            case .relay(let node):
+                if let code = LXMFPropagationSync.depositRejection(plaintext) {
+                    depositRejected(on: linkID, node: node, code: code)
+                }
+            case .delivery(let destination):
+                // A reply on the backchannel of a link we opened: signed by the recipient.
+                let key = peers.entry(for: destination)?.recipient.publicKey
+                deliver(plaintext, linkID: linkID, linkIdentity: key, route: .direct, at: now())
+            }
+        case .resourceReceived(let resource):
+            if case .delivery(let destination) = purpose,
+               let result = receiver.receive(resource: resource, linkID: linkID,
+                                             linkIdentityPublicKey: peers.entry(for: destination)?.recipient.publicKey, at: now()) {
+                report(result, route: .direct, at: now())
+            }
+        case .response(let requestID, let response, _):
+            inboxResponse(requestID: requestID, response: response, linkID: linkID)
+        case .requestFailed(let requestID, let failure):
+            inboxRequestFailed(requestID: requestID, failure: failure)
+        case .packetDelivered, .packetTimedOut, .resourceSent, .resourceFailed:
+            transferOutcome(event, linkID: linkID)
+        case .resourceOffered(let advertisement, let accepted):
+            log("LINK \(linkID.hex): resource of \(advertisement.dataSize) B offered, \(accepted ? "accepted" : "refused")")
+            if case .relay(let node) = purpose {
+                inboxTransfer(event, node: node)
+            }
+        case .resourceProgress:
+            if case .relay(let node) = purpose {
+                inboxTransfer(event, node: node)
+            }
+        case .resourceAdvertised, .duplicate:
+            break
+        case .dropped(let reason):
+            log("LINK \(linkID.hex): \(reason)")
+        }
+    }
+
+    /// Applies the outcome of a packet or resource we sent on a link to its message.
+    func transferOutcome(_ event: LinkTransfers.Event, linkID: Data) {
+        for id in outboundOrder {
+            guard let message = outbound[id] else { continue }
+            if case .directSending(let used) = message.phase, used == linkID, let transfer = message.directTransfer,
+               let outcome = transfer.outcome(of: event) {
+                directOutcome(id, outcome: outcome, linkID: linkID)
+                return
+            }
+            if case .depositing(let node) = message.phase, message.depositLink == linkID,
+               let transfer = message.depositTransfer {
+                switch event {
+                case .packetDelivered(let hash) where hash == transfer, .resourceSent(let hash) where hash == transfer:
+                    depositStored(id, node: node)
+                    return
+                case .packetTimedOut(let hash) where hash == transfer:
+                    depositUnconfirmed(id, node: node, reason: "no confirmation from the node in time")
+                    return
+                case .resourceFailed(let hash, true, let reason) where hash == transfer:
+                    if reason == .rejected {
+                        depositDeclined(id, node: node, reason: "the node refused the resource")
+                    } else {
+                        depositUnconfirmed(id, node: node, reason: "the upload failed: \(reason)")
+                    }
+                    return
+                default:
+                    break
+                }
+            }
+        }
+    }
+}

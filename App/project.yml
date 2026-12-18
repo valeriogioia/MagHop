@@ -1,0 +1,112 @@
+# XcodeGen specification of the iOS app.
+#
+# Regenerate the Xcode project after editing this file:
+#   cd App && xcodegen generate
+# The generated MagHop.xcodeproj is committed, so XcodeGen is only
+# needed to change the project, not to open or build it.
+name: MagHop
+options:
+  bundleIdPrefix: com.valeriogioia
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+packages:
+  # The Swift package at the repository root (RNSKit, MessengerCore, MessengerUI).
+  LocalPackage:
+    path: ..
+targets:
+  MagHop:
+    type: application
+    platform: iOS
+    sources:
+      - path: MagHop
+      # The designer's iOS Settings entry (Appearance), shared with the in-app picker.
+      - path: ../design/kit/Settings.bundle
+        buildPhase: resources
+      # Settings → Licenses reads the same documents that ship with the source.
+      - path: ../LICENSE
+        buildPhase: resources
+      - path: ../LICENSE-EXCEPTION
+        buildPhase: resources
+      - path: ../NOTICE
+        buildPhase: resources
+    dependencies:
+      - package: LocalPackage
+        product: MessengerUI
+    info:
+      path: MagHop/Info.plist
+      properties:
+        CFBundleDisplayName: MagHop
+        CFBundleName: MagHop
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        # Export compliance: end-to-end encryption with standard algorithms (docs/compliance.md).
+        ITSAppUsesNonExemptEncryption: true
+        # Background App Refresh: checks the relay and retries pending messages (see
+        # MessengerAppDelegate in MessengerUI).
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.valeriogioia.maghop.refresh
+        NSCameraUsageDescription: Scan a contact's LXMF QR code, or take a photo to send in a chat.
+        NSPhotoLibraryAddUsageDescription: Save photos from your chats to your library.
+        NSMicrophoneUsageDescription: Record a voice note for this chat.
+        NSLocalNetworkUsageDescription: Connects to Reticulum nodes on your local network.
+        # Voice note transcription on this device (RM-088); SpeechAnalyzer, never a server.
+        NSSpeechRecognitionUsageDescription: Turn voice notes into text on this device. Your audio and transcripts stay here.
+        # Settings → App lock → Unlock with Face ID (AppLockController in MessengerCore).
+        NSFaceIDUsageDescription: Use Face ID to unlock MagHop on this device.
+        # Static launch screen: the mark where the first screen draws it (see the storyboard).
+        UIBackgroundModes:
+          - fetch
+        UILaunchStoryboardName: LaunchScreen
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        # Encrypted identity backups (IdentityBackup in MessengerCore, UTType.reticulumIdentityBackup).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.valeriogioia.maghop.identity-backup
+            UTTypeDescription: MagHop identity backup
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - reticulumbackup
+    # The version and build number live in Version.xcconfig, the one place to bump them
+    # (see "Release builds and TestFlight" in TECHNICAL.md).
+    configFiles:
+      Debug: Version.xcconfig
+      Release: Version.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.valeriogioia.maghop
+        # Valerio Gioia (Personal Team). Change it to sign with another team.
+        DEVELOPMENT_TEAM: 2GXUWGST8J
+        CODE_SIGN_IDENTITY: Apple Development
+        PRODUCT_NAME: MagHop
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        DEAD_CODE_STRIPPING: YES
+      configs:
+        # What ships: optimized whole-module code, no testability, a dSYM for crash reports,
+        # and stripped symbols. The package's demo and debug paths are `#if DEBUG` and compile out.
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          SWIFT_COMPILATION_MODE: wholemodule
+          ENABLE_TESTABILITY: NO
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_SWIFT_SYMBOLS: YES
+          VALIDATE_PRODUCT: YES
+schemes:
+  MagHop:
+    build:
+      targets:
+        MagHop: all
+    run:
+      config: Debug
+    archive:
+      config: Release

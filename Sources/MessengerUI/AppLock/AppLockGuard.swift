@@ -1,0 +1,343 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import MessengerCore
+import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
+
+/// Where the app lock lives for a launch: the Keychain item (a separate one for the mock engine),
+/// the sensor, and the screenshot states of `--screen app-lock…`.
+@MainActor
+enum AppLockEnvironment {
+    /// The Keychain account of the lock used with the mock engine, apart from the real one.
+    static let mockAccount = "app-lock.mock"
+    /// The sample PIN of the screenshot states (the boards' standalone example). It lives in an
+    /// in-memory store only.
+    static let screenshotPIN = "246810"
+
+    /// The screenshot states (`--screen`), all on a throwaway in-memory store.
+    enum Screenshot: String {
+        /// Settings → Privacy with the App Lock row, off (`lkPrivacy`).
+        case privacy = "app-lock-privacy"
+        /// Settings → Privacy → App Lock, off (`lkOff`).
+        case settings = "app-lock"
+        /// Create PIN (`lkCreate`).
+        case setup = "app-lock-setup"
+        /// App Lock on with PIN & Face ID (`lkOn`).
+        case settingsOn = "app-lock-on"
+        /// Enter current PIN before Change PIN (`lkVerify`).
+        case verify = "app-lock-verify"
+        /// Lock after (`lkDelay`).
+        case delay = "app-lock-delay"
+        /// MagHop is locked, with Unlock with Face ID (`lkFace`).
+        case locked = "app-lock-locked"
+        /// Enter PIN without Face ID (`lkUnlock`).
+        case pin = "app-lock-pin"
+        /// Enter PIN after Face ID could not run (`lkFallback`).
+        case unavailable = "app-lock-unavailable"
+        /// The wait after six wrong PINs (`lkWait`).
+        case delayed = "app-lock-delayed"
+        /// Forgot your PIN? with Face ID available (`lkForgot`).
+        case forgot = "app-lock-forgot"
+        /// The app switcher cover (`lkCover`).
+        case cover = "app-lock-cover"
+
+        /// The screens under Settings this state opens, if any.
+        var settingsPath: [MainRoute]? {
+            switch self {
+            case .privacy: return [.settings, .privacy]
+            case .settings, .setup, .settingsOn, .verify, .delay: return [.settings, .privacy, .appLock]
+            case .locked, .pin, .unavailable, .delayed, .forgot, .cover: return nil
+            }
+        }
+
+        /// Whether the state has the lock turned on.
+        var lockEnabled: Bool {
+            switch self {
+            case .privacy, .settings, .setup: return false
+            default: return true
+            }
+        }
+
+        /// The PIN flow App Lock opens at once, if any.
+        var initialFlow: AppLockSettingsView.Flow? {
+            switch self {
+            case .setup: return .create
+            case .verify: return .change
+            case .delay: return .timing
+            default: return nil
+            }
+        }
+    }
+
+    /// The controller of this process, made once.
+    private static var shared: AppLockController?
+
+    /// The Keychain item of the lock for `options`. Notifications read it too, also when the
+    /// system launched the app in the background without a window.
+    static func store(options: MessengerLaunchOptions) -> AppLockStore {
+        AppLockStore(
+            secrets: SystemKeychain(service: MessengerBootstrap.keychainService),
+            account: options.useMockEngine ? mockAccount : AppLockStore.defaultAccount
+        )
+    }
+
+    /// The screenshot state asked by the launch options, with the mock engine only.
+    static func screenshot(options: MessengerLaunchOptions) -> Screenshot? {
+        guard options.useMockEngine, let screen = options.screen else { return nil }
+        return Screenshot(rawValue: screen)
+    }
+
+    /// The controller of this process for `options`.
+    static func controller(options: MessengerLaunchOptions) -> AppLockController {
+        if let shared {
+            return shared
+        }
+        let controller: AppLockController
+        if let screenshot = screenshot(options: options) {
+            controller = screenshotController(screenshot)
+        } else {
+            controller = AppLockController(store: store(options: options), biometrics: SystemBiometrics())
+        }
+        shared = controller
+        return controller
+    }
+
+    /// A controller on an in-memory store, prepared for a screenshot state.
+    private static func screenshotController(_ screenshot: Screenshot) -> AppLockController {
+        let store = AppLockStore(secrets: InMemoryKeychain(), account: mockAccount, iterations: 1_000)
+        let defaults = UserDefaults(suiteName: "reticulum.appLock.screenshot") ?? .standard
+        defaults.removePersistentDomain(forName: "reticulum.appLock.screenshot")
+        let biometrics = ScreenshotBiometrics(
+            availability: screenshot == .unavailable ? .unavailable : .available,
+            outcome: screenshot.settingsPath != nil ? .success : .cancelled
+        )
+        if screenshot.lockEnabled {
+            try? store.enable(pin: screenshotPIN)
+            if screenshot != .pin {
+                try? store.setUsesBiometrics(true, enrollment: biometrics.enrollment)
+            }
+        }
+        if screenshot == .delayed {
+            // Five wrong PINs a while ago, then a sixth now: the 5-minute wait of the board.
+            let earlier = Date().addingTimeInterval(-120)
+            for _ in 0..<AppLockAttempts.freeAttempts {
+                _ = try? store.verify("000000", now: earlier)
+            }
+            _ = try? store.verify("000000")
+        }
+        if screenshot.lockEnabled {
+            defaults.set(true, forKey: "\(AppLockController.installMarkerKey).\(mockAccount)")
+        }
+        return AppLockController(store: store, biometrics: biometrics, defaults: defaults)
+    }
+
+    /// Finishes a screenshot state that needs the lock on but unlocked.
+    static func prepare(_ controller: AppLockController, options: MessengerLaunchOptions) async {
+        guard let screenshot = screenshot(options: options) else { return }
+        if screenshot.settingsPath != nil || screenshot == .cover, controller.isLocked {
+            _ = await controller.unlock(pin: screenshotPIN)
+        }
+    }
+}
+
+/// Puts the lock screen over the app while it is locked, and a privacy cover over it while the
+/// app is in the app switcher or the background with the lock on, also during Lock after. The
+/// content stays alive underneath, so the engine keeps receiving messages.
+///
+/// On iOS both live in a window above the app's own in every scene, so sheets, alerts and the
+/// keyboard that were open stay covered too.
+struct AppLockGuard: ViewModifier {
+    /// What covers the app.
+    enum Shield: Equatable {
+        case none
+        case lockScreen
+        case cover
+    }
+
+    let options: MessengerLaunchOptions
+    /// Erases the identity and the local data (Forgot your PIN? → Erase local data…).
+    let eraseLocalData: @MainActor () async -> Bool
+    /// Opens the setup after the erasure (Set up MagHop).
+    let setUp: @MainActor () -> Void
+    @ViewState private var lock: AppLockController
+    @Environment(\.scenePhase) private var scenePhase
+    /// Whether the app was locked when the scene last left the active phase (a cold start
+    /// always is). When the lock then opens while the scene is still inactive, as when Face ID
+    /// succeeds while its system prompt is dismissing, no content was visible before the
+    /// prompt, so the destination shows at once instead of a privacy cover frame; the cover
+    /// still comes back in the background.
+    @ViewState private var lockedWhenInactive: Bool
+    #if os(iOS)
+    @ViewState private var presenter = AppLockWindowPresenter()
+    #endif
+
+    /// Creates the guard with the controller of this process.
+    init(
+        options: MessengerLaunchOptions,
+        eraseLocalData: @escaping @MainActor () async -> Bool,
+        setUp: @escaping @MainActor () -> Void
+    ) {
+        self.options = options
+        self.eraseLocalData = eraseLocalData
+        self.setUp = setUp
+        let controller = AppLockEnvironment.controller(options: options)
+        _lock = ViewState(initialValue: controller)
+        _lockedWhenInactive = ViewState(initialValue: controller.isLocked)
+    }
+
+    /// What must cover the app now.
+    private var shield: Shield {
+        if lock.isLocked {
+            return .lockScreen
+        }
+        if AppLockEnvironment.screenshot(options: options) == .cover {
+            return .cover
+        }
+        if scenePhase == .inactive, lockedWhenInactive {
+            // Hand off to the destination right after an unlock during a system prompt.
+            return .none
+        }
+        return scenePhase != .active && lock.coversContentWhenInactive ? .cover : .none
+    }
+
+    /// The content with the lock screen or the cover on top.
+    func body(content: Content) -> some View {
+        content
+            .accessibilityHidden(lock.isLocked)
+            .environment(lock)
+            #if os(iOS)
+            .onChange(of: shield, initial: true) { _, shield in
+                if shield == .none {
+                    presenter.hide()
+                } else {
+                    presenter.show {
+                        AppLockShieldView(lock: lock, options: options).magHopAppearance()
+                    }
+                }
+            }
+            #else
+            .overlay {
+                if shield != .none {
+                    AppLockShieldView(lock: lock, options: options)
+                }
+            }
+            #endif
+            .onChange(of: scenePhase, initial: true) { previous, phase in
+                if previous == .active, phase != .active {
+                    lockedWhenInactive = lock.isLocked
+                }
+                guard previous != phase else {
+                    // The first value at launch: only note whether the scene is active yet.
+                    lock.setSceneActive(phase == .active)
+                    return
+                }
+                switch phase {
+                case .background:
+                    lock.sceneDidEnterBackground()
+                case .active:
+                    lock.sceneDidBecomeActive()
+                default:
+                    lock.setSceneActive(false)
+                }
+            }
+            .task {
+                lock.eraseLocalDataHandler = eraseLocalData
+                lock.setUpHandler = setUp
+                await AppLockEnvironment.prepare(lock, options: options)
+            }
+    }
+}
+
+/// The lock screen while locked, else the privacy cover: an opaque canvas with the stationary
+/// app mark, never a chat, a name or the keyboard.
+struct AppLockShieldView: View {
+    let lock: AppLockController
+    let options: MessengerLaunchOptions
+
+    /// The lock screen or the cover.
+    var body: some View {
+        Group {
+            if lock.isLocked {
+                AppLockScreen(
+                    lock: lock,
+                    initialMode: AppLockEnvironment.screenshot(options: options).flatMap(AppLockScreen.Mode.init(screenshot:)),
+                    promptsAtOnce: AppLockEnvironment.screenshot(options: options) == nil
+                )
+            } else {
+                AppLockCover()
+            }
+        }
+    }
+}
+
+/// The app switcher cover (`lkCover`): the opaque background and the app mark in the middle.
+struct AppLockCover: View {
+    /// The canvas and the mark.
+    var body: some View {
+        MagHopSurface.background
+            .ignoresSafeArea()
+            .overlay {
+                MagHopMark()
+                    .frame(width: 96, height: 96)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+#if os(iOS)
+/// Shows the shield in a window above the app's windows in every scene, so that it covers any
+/// sheet or alert before the system takes the app switcher snapshot, and gives the keyboard back
+/// to the app's window when it goes away.
+@MainActor
+final class AppLockWindowPresenter {
+    private var windows: [ObjectIdentifier: UIWindow] = [:]
+    private var previousKeyWindows: [ObjectIdentifier: UIWindow] = [:]
+
+    /// Shows the view `make` builds above the app in each scene that has no shield yet.
+    func show(_ make: () -> some View) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            let id = ObjectIdentifier(scene)
+            if let window = windows[id] {
+                window.isHidden = false
+                continue
+            }
+            if let key = scene.keyWindow {
+                previousKeyWindows[id] = key
+            }
+            let window = UIWindow(windowScene: scene)
+            window.windowLevel = .alert + 1
+            let host = UIHostingController(rootView: AnyView(make()))
+            host.view.backgroundColor = .clear
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            windows[id] = window
+        }
+    }
+
+    /// Removes the windows and makes the app's windows key again.
+    func hide() {
+        for (id, window) in windows {
+            window.isHidden = true
+            previousKeyWindows[id]?.makeKey()
+        }
+        windows.removeAll()
+        previousKeyWindows.removeAll()
+    }
+}
+#endif
+
+extension View {
+    /// Locks the app with the PIN or Face ID while App Lock is on (Settings → Privacy → App Lock).
+    func appLock(
+        options: MessengerLaunchOptions,
+        eraseLocalData: @escaping @MainActor () async -> Bool,
+        setUp: @escaping @MainActor () -> Void
+    ) -> some View {
+        modifier(AppLockGuard(options: options, eraseLocalData: eraseLocalData, setUp: setUp))
+    }
+}

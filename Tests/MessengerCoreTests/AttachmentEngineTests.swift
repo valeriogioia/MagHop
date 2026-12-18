@@ -1,0 +1,191 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import MessengerCore
+import RNSKit
+import Testing
+
+/// An engine connected to a fake node that plays link destinations, for messages with
+/// attachments.
+private struct AttachmentHarness {
+    let node: FakeNode
+    let engine: LXMFMessengerEngine
+    let events: EventLog
+
+    /// Starts a fake node and an engine with short link and relay timings.
+    static func start(configure: (inout EngineConfiguration) -> Void = { _ in }) async throws -> AttachmentHarness {
+        var configuration = testConfiguration()
+        configuration.linkEstablishmentTimeout = 0.8
+        configuration.depositProofTimeout = 1
+        configuration.relayDiscoveryWait = 0.5
+        configuration.preparingReportDelay = 0.2
+        configure(&configuration)
+        let node = try FakeNode()
+        let port = try await node.start()
+        let logHandler: (@Sendable (String) -> Void)?
+        if ProcessInfo.processInfo.environment["ENGINE_TEST_LOG"] != nil {
+            logHandler = { line in print("LOG \(line)") }
+        } else {
+            logHandler = nil
+        }
+        let engine = LXMFMessengerEngine(
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, logHandler: logHandler
+        )
+        let events = EventLog(engine.events())
+        await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Attachment test", knownPeers: [])
+        #expect(await eventually { events.connectedCount >= 1 && node.connections >= 1 })
+        return AttachmentHarness(node: node, engine: engine, events: events)
+    }
+
+    /// Delivers the peer's announce to the engine.
+    func announcePeer() async throws {
+        node.send(PeerFactory.relayed(try PeerFactory.announce()))
+        #expect(await eventually { !events.peers.isEmpty })
+    }
+
+    /// Stops the engine and the node.
+    func finish() async {
+        await engine.stop()
+        node.stop()
+    }
+}
+
+extension EventLog {
+    /// The transfer reports of one outbound message.
+    func transfers(_ id: UUID) -> [OutboundTransferState] {
+        all.compactMap { if case .outboundTransfer(let eventID, let state) = $0, eventID == id { return state } else { return nil } }
+    }
+
+    /// The incoming transfer reports.
+    var inboundTransfers: [InboundTransfer] {
+        all.compactMap { if case .inboundTransfer(let transfer) = $0 { return transfer } else { return nil } }
+    }
+}
+
+/// Bytes that do not compress.
+private func noise(_ count: Int, seed: UInt64) -> Data {
+    var generator = SeededGenerator(seed: seed)
+    return Data((0 ..< count).map { _ in UInt8.random(in: 0 ... 255, using: &generator) })
+}
+
+@Suite("Attachments in the engine", .serialized)
+struct AttachmentEngineTests {
+    @Test("A photo and a file go as one message over a link, with progress, and are delivered")
+    func directAttachments() async throws {
+        // The link is expected to open: a timeout far above the handshake on a loaded machine,
+        // which costs nothing when it opens at once.
+        let harness = try await AttachmentHarness.start { $0.linkEstablishmentTimeout = 30 }
+        let peer = LinkAgent(node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue)
+        try await harness.announcePeer()
+        let fields = LXMFAttachmentFields(
+            image: .init(format: "jpg", data: noise(40_000, seed: 1)),
+            files: [.init(name: "Trail notes.txt", data: Data("Follow the north shore.".utf8))]
+        )
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "The cabin and the route.", attachments: fields, directOnly: false,
+            sentAt: Date(), retryUntil: nil
+        )
+        #expect(await eventually(timeout: 60) { harness.events.outbound(id).contains(where: isDelivered) })
+        let resource = try #require(peer.resources.first)
+        let message = try LXMFMessage.unpack(resource.data)
+        #expect(message.contentText == "The cabin and the route.")
+        #expect(LXMFMessage.attachments(of: message).fields == fields)
+        #expect(message.signatureValid(senderPublicKey: TestKeys.engine.publicKey))
+        let progress = harness.events.transfers(id).compactMap { if case .progress(let value) = $0 { return value } else { return nil } }
+        #expect(!progress.isEmpty)
+        #expect(progress.allSatisfy { $0.total == resource.data.count })
+        #expect(zip(progress, progress.dropFirst()).allSatisfy { $0.completed <= $1.completed })
+        // Sent comes once, only after every part went out: no partial progress follows it.
+        let all = harness.events.all
+        let sentIndices = all.indices.filter {
+            if case .outbound(let eventID, .sent) = all[$0], eventID == id { return true } else { return false }
+        }
+        #expect(sentIndices.count == 1)
+        let sentIndex = try #require(sentIndices.first)
+        let partialAfterSent = all[sentIndex...].contains {
+            if case .outboundTransfer(let eventID, .progress(let value)) = $0, eventID == id { return value.completed < value.total }
+            return false
+        }
+        #expect(!partialAfterSent)
+        if let last = progress.last, let lastIndex = all.lastIndex(where: {
+            if case .outboundTransfer(let eventID, .progress) = $0, eventID == id { return true } else { return false }
+        }), lastIndex < sentIndex {
+            // A bar reported before Sent ends full.
+            #expect(last.completed == last.total)
+        }
+        await harness.finish()
+    }
+
+    @Test("A message sent directly only never goes to a relay, and waits for a link inside its window")
+    func directOnlySkipsRelay() async throws {
+        let harness = try await AttachmentHarness.start { $0.retryInterval = 30 }
+        let silentPeer = LinkAgent(node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue, mode: .silent)
+        let relay = LinkAgent(node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
+        try await harness.announcePeer()
+        harness.node.send(try RelayFactory.announce(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge"))
+        #expect(await eventually { !harness.events.relaysHeard.isEmpty })
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "", attachments: LXMFAttachmentFields(files: [.init(name: "a.bin", data: noise(5_000, seed: 2))]),
+            directOnly: true, sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 15) { harness.events.outbound(id).last == .retrying(.unreachable) })
+        #expect(silentPeer.linkRequests == 2)
+        try await Task.sleep(for: .milliseconds(500))
+        // The relay may be asked for our inbox, but it never receives a deposit.
+        #expect(relay.resources.isEmpty)
+        #expect(!harness.events.outbound(id).contains { if case .sendingToRelay = $0 { return true } else { return false } })
+        await harness.finish()
+    }
+
+    @Test("A message with attachments sent to us is received with them, and its transfer is reported with the sender")
+    func inboundAttachments() async throws {
+        let harness = try await AttachmentHarness.start()
+        try await harness.announcePeer()
+        let agent = try await InitiatorAgent(node: harness.node)
+        #expect(await eventually { agent.isActive })
+        try agent.identify()
+        let fields = LXMFAttachmentFields(
+            files: [.init(name: "North ridge.gpx", data: noise(30_000, seed: 3))],
+            audio: .init(mode: LXMFAudioMode.opusOgg, data: Data([1, 2, 3]))
+        )
+        let message = LXMFMessage(
+            destinationHash: TestKeys.engine.destinationHash(for: .lxmfDelivery), sourceHash: PeerFactory.destination,
+            content: "", attachments: fields
+        )
+        let packed = try message.pack(signer: TestKeys.peer)
+        try await Task.sleep(for: .milliseconds(200))
+        try agent.sendResource(packed.bytes)
+        #expect(await eventually(timeout: 15) { !harness.events.received.isEmpty })
+        let received = try #require(harness.events.received.first)
+        #expect(received.content.isEmpty)
+        #expect(received.attachments == fields)
+        #expect(received.signature == .valid)
+        let transfers = harness.events.inboundTransfers
+        #expect(transfers.first.map { if case .receiving = $0.state { return true } else { return false } } == true)
+        #expect(transfers.contains { $0.state == .completed && $0.sender == PeerFactory.destination })
+        await harness.finish()
+    }
+
+    @Test("A resource above the local limit is refused, and the refusal names the sender and the limit")
+    func inboundTooLarge() async throws {
+        let harness = try await AttachmentHarness.start { $0.maximumIncomingResourceSize = 20_000 }
+        try await harness.announcePeer()
+        let agent = try await InitiatorAgent(node: harness.node)
+        #expect(await eventually { agent.isActive })
+        try agent.identify()
+        try await Task.sleep(for: .milliseconds(200))
+        try agent.sendResource(noise(60_000, seed: 4))
+        #expect(await eventually(timeout: 10) {
+            harness.events.inboundTransfers.contains {
+                if case .refused(let size, 20_000) = $0.state { return size >= 60_000 && $0.sender == PeerFactory.destination }
+                return false
+            }
+        })
+        #expect(harness.events.received.isEmpty)
+        await harness.finish()
+    }
+}

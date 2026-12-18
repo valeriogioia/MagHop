@@ -1,0 +1,148 @@
+{
+  "generator": "tools/gen_tunnel_vectors.py",
+  "versions": {
+    "rns": "1.6.2",
+    "python": "3.9.6"
+  },
+  "control_destination": "91bf0910267b59b0e864e0d4c91602ca",
+  "syntheses": [
+    {
+      "name": "reference_server",
+      "transport_private_key": "dd0caafed83a48625496a0d98e4bd08aa49bfb8cc32c207e65172f0b1b96b5241699911498926ea58dba8a4bd86f2cc782b1df3dfbc7a1a28bff34d6b9137a75",
+      "transport_identity_hash": "cfedb88609679a2854c95c5cc1fafd1b",
+      "interface_name": "BackboneInterface[Client on Lab/127.0.0.1:4242]",
+      "interface_hash": "730be94adc69204e00a318438fdbf38144df052331afa21c25a3d7fd401015b9",
+      "random_hash": "62433b58e8c6b0ad3b2005a43306dd6f",
+      "extension": "85ccfda3524e53ccfca5312e362e3201c3ccfbcb4037800000000000ccfacb402f99999999999a",
+      "payload": "3792ebd6e7ca36678cf6064bb98a02b0f6f1ff05d31db9f69a67d01b864f2620fc50f47eea36dfa967e49e7e9dad496a2577baffa9fbb9d93e186ca2457bae07730be94adc69204e00a318438fdbf38144df052331afa21c25a3d7fd401015b962433b58e8c6b0ad3b2005a43306dd6f08dd59f83e2f74e34d817139bcda57516c15e8852afc240e6a442ebe3d950016e4f70efa44f66d4249853e559193b3018ba711562081afbfa0ecc895e905180385ccfda3524e53ccfca5312e362e3201c3ccfbcb4037800000000000ccfacb402f99999999999a",
+      "packet": "080091bf0910267b59b0e864e0d4c91602ca003792ebd6e7ca36678cf6064bb98a02b0f6f1ff05d31db9f69a67d01b864f2620fc50f47eea36dfa967e49e7e9dad496a2577baffa9fbb9d93e186ca2457bae07730be94adc69204e00a318438fdbf38144df052331afa21c25a3d7fd401015b962433b58e8c6b0ad3b2005a43306dd6f08dd59f83e2f74e34d817139bcda57516c15e8852afc240e6a442ebe3d950016e4f70efa44f66d4249853e559193b3018ba711562081afbfa0ecc895e905180385ccfda3524e53ccfca5312e362e3201c3ccfbcb4037800000000000ccfacb402f99999999999a",
+      "destination_hash": "91bf0910267b59b0e864e0d4c91602ca",
+      "tunnel_id": "9e0af106c5be01b8d149f71f3e00d27a1d1c907cd485667963071930abd800b2",
+      "accepted": true,
+      "implementation": "RNS",
+      "version": [
+        1,
+        6,
+        2
+      ],
+      "transport": true,
+      "destination_cost": 23.5,
+      "path_request_cost": 15.80078125
+    },
+    {
+      "name": "rnskit_client",
+      "transport_private_key": "3e96bce8246b458654e7c75b73b920986a0b7bf43ac99956422f4cbf82396af370a73a9dac68bf638c2f504ed543ea035095b8b7a1a92c92ffd1c4b44e3d3dad",
+      "transport_identity_hash": "e5acae2dc3a8e1d2c56793215cac040e",
+      "interface_name": "TCPInterface[RNSKit/127.0.0.1:4242]",
+      "interface_hash": "fb5e461268bcb0be4b05a0c74d9cec1f4ebb9fadf00dc56147e17c50992ce946",
+      "random_hash": "91342449f2ed2e79740abe1f45319a57",
+      "extension": "85ccfda6524e534b6974ccfca5302e312e3001c2ccfbcb0000000000000000ccfacb0000000000000000",
+      "payload": "e2631a43519a7574e4c4352f5852d89086adf4d9c549948f2fcd7bc7d70f4e4340c92223ca2114e25a2b7aa7e31a6086cd1b12ed77a002684eefe75e37928933fb5e461268bcb0be4b05a0c74d9cec1f4ebb9fadf00dc56147e17c50992ce94691342449f2ed2e79740abe1f45319a572d80a385fe1befb9239469aad9fb12de95c1f68822c75d19b841dce000d50cfa8f3fb26672caece43819aeeaf0bae6af7a94f8eaf4354a29d8134f4655ccf10885ccfda6524e534b6974ccfca5302e312e3001c2ccfbcb0000000000000000ccfacb0000000000000000",
+      "packet": "080091bf0910267b59b0e864e0d4c91602ca00e2631a43519a7574e4c4352f5852d89086adf4d9c549948f2fcd7bc7d70f4e4340c92223ca2114e25a2b7aa7e31a6086cd1b12ed77a002684eefe75e37928933fb5e461268bcb0be4b05a0c74d9cec1f4ebb9fadf00dc56147e17c50992ce94691342449f2ed2e79740abe1f45319a572d80a385fe1befb9239469aad9fb12de95c1f68822c75d19b841dce000d50cfa8f3fb26672caece43819aeeaf0bae6af7a94f8eaf4354a29d8134f4655ccf10885ccfda6524e534b6974ccfca5302e312e3001c2ccfbcb0000000000000000ccfacb0000000000000000",
+      "destination_hash": "91bf0910267b59b0e864e0d4c91602ca",
+      "tunnel_id": "4943a7d96fc9fe6ac92e399639c84460a06b3c2c343cc4697cb07b4c699ab27b",
+      "accepted": true,
+      "implementation": "RNSKit",
+      "version": [
+        0,
+        1,
+        0
+      ],
+      "transport": false,
+      "destination_cost": 0.0,
+      "path_request_cost": 0.0
+    }
+  ],
+  "names": [
+    {
+      "input": "RNSKit",
+      "output": "RNSKit"
+    },
+    {
+      "input": "RNS",
+      "output": "RNS"
+    },
+    {
+      "input": " rsRNS ",
+      "output": "rsRNS"
+    },
+    {
+      "input": "--Kit--",
+      "output": "Kit"
+    },
+    {
+      "input": "Name (beta)",
+      "output": "Name (beta)"
+    },
+    {
+      "input": "Two  spaces",
+      "output": "Two spaces"
+    },
+    {
+      "input": "Ünïcode",
+      "output": "ncode"
+    },
+    {
+      "input": "",
+      "output": ""
+    },
+    {
+      "input": "   ",
+      "output": ""
+    }
+  ],
+  "versions_parsed": [
+    {
+      "input": "1.6.2",
+      "output": [
+        1,
+        6,
+        2
+      ]
+    },
+    {
+      "input": "0.1.0",
+      "output": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "input": "1.6.2rc1",
+      "output": [
+        1,
+        6,
+        2
+      ]
+    },
+    {
+      "input": "2",
+      "output": [
+        2
+      ]
+    },
+    {
+      "input": "1.x.3",
+      "output": [
+        1
+      ]
+    },
+    {
+      "input": "v1.0",
+      "output": null
+    },
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": " 1.5.1 ",
+      "output": [
+        1,
+        5,
+        1
+      ]
+    }
+  ]
+}

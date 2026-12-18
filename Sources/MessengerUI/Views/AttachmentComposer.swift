@@ -1,0 +1,765 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import AVFoundation
+import MessengerCore
+import PhotosUI
+import RNSKit
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+
+// The attach menu, the draft tray and its limit notice, and Send directly?
+// (`mvp-attachments-*`, `mvp-attachment-limits-*` and `mvp-attachment-access-*` boards).
+
+/// A source of the attach menu.
+enum AttachSource: CaseIterable, Identifiable {
+    case photoLibrary
+    case camera
+    case files
+    case voiceNote
+
+    var id: Self { self }
+
+    /// The row title.
+    var title: String {
+        switch self {
+        case .photoLibrary: "Photo library"
+        case .camera: "Camera"
+        case .files: "Files"
+        case .voiceNote: "Voice note"
+        }
+    }
+
+    /// The row symbol.
+    var systemImage: String {
+        switch self {
+        case .photoLibrary: "photo.on.rectangle"
+        case .camera: "camera"
+        case .files: "folder"
+        case .voiceNote: "mic"
+        }
+    }
+}
+
+/// The paperclip beside the composer, which opens the attach menu.
+struct AttachButton: View {
+    let action: () -> Void
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// The round button: an ink paperclip on the surface in Pop, the accent in Glass.
+    var body: some View {
+        let colors = ConversationColors(theme: theme, scheme: colorScheme)
+        Button(action: action) {
+            Image(systemName: "paperclip")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(colors.controlGlyph)
+                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                .background(MagHopSurface.field, in: Circle())
+                .overlay { Circle().strokeBorder(ConversationStyle.hairline, lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Attach")
+        .accessibilityHint("Adds a photo, file or voice note")
+    }
+}
+
+/// The Attach sheet: Photo library, Camera, Files and Voice note.
+struct AttachMenuSheet: View {
+    /// The sources offered, in order.
+    let sources: [AttachSource]
+    let choose: (AttachSource) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Attach")
+                    .font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                        .background(MagHopSurface.group, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+            .padding(.bottom, 8)
+            ForEach(Array(sources.enumerated()), id: \.element) { index, source in
+                if index > 0 {
+                    Divider().padding(.leading, 36)
+                }
+                Button {
+                    choose(source)
+                } label: {
+                    Label {
+                        Text(source.title)
+                            .foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: source.systemImage)
+                            .foregroundStyle(MagHopThemedStyle.accent)
+                    }
+                    .font(.body)
+                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .presentationDetents([.height(CGFloat(110 + 56 * sources.count)), .medium])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// The draft above the composer: the photo with its quality choice, the files, the voice note,
+/// the count and the exact total, and the limit notice. It scrolls on its own at large text.
+struct AttachmentTray: View {
+    @Binding var draft: AttachmentDraft
+    /// The size decision for the draft and the caption.
+    let decision: AttachmentLimitDecision
+    /// Changes the photo quality (re-encodes off the main thread).
+    let setQuality: (PhotoQuality) -> Void
+    /// Confirms Send directly?
+    let sendDirectly: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(spacing: 0) {
+                    if let photo = draft.photo {
+                        photoRow(photo)
+                        qualityPicker(photo, stacked: isLarge)
+                            .padding(.horizontal, 8)
+                            .padding(.bottom, 8)
+                    }
+                    ForEach(Array(draft.files.enumerated()), id: \.element.id) { index, file in
+                        if index > 0 || draft.photo != nil {
+                            Divider().padding(.leading, 70)
+                        }
+                        itemRow(
+                            symbol: FileAttachmentRow.symbol(for: file.name), name: file.name, size: file.data.count,
+                            removeLabel: "Remove \(file.name)"
+                        ) {
+                            draft.removeFile(id: file.id)
+                        }
+                    }
+                    if let voice = draft.voice {
+                        if draft.photo != nil || !draft.files.isEmpty {
+                            Divider().padding(.leading, 70)
+                        }
+                        itemRow(
+                            symbol: "waveform",
+                            name: voice.duration.map { "Voice note, \(Self.clock($0))" } ?? "Voice note",
+                            size: voice.data.count, removeLabel: "Remove voice note"
+                        ) {
+                            draft.removeVoice()
+                        }
+                    }
+                }
+                .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(ConversationStyle.hairline, lineWidth: 1)
+                }
+                HStack(alignment: .firstTextBaseline) {
+                    Text(draft.countText)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(AttachmentSizeText.amount(decision.total)) total")
+                        .fontWeight(.semibold)
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 4)
+                .accessibilityElement(children: .combine)
+                if decision.showsNotice {
+                    LimitNotice(decision: decision, useSmall: { setQuality(.small) }, sendDirectly: sendDirectly)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: isLarge ? 300 : 420)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The photo: its thumbnail, name, encoded size and remove button.
+    private func photoRow(_ photo: AttachmentDraft.Photo) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if let thumbnail = Self.thumbnail(photo.encodings[.small]?.data ?? photo.source) {
+                    thumbnail.resizable().scaledToFill()
+                } else {
+                    Image(systemName: "photo").foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 50, height: 50)
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(photo.displayName)
+                    .font(.body.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(photo.selected.map { AttachmentSizeText.item($0.data.count) } ?? "Preparing…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Photo \(photo.displayName), \(photo.selected.map { AttachmentSizeText.item($0.data.count) } ?? "preparing"), \(photo.quality.title)")
+            Spacer(minLength: 0)
+            removeButton("Remove photo") { draft.removePhoto() }
+        }
+        .padding(.leading, 12)
+        .padding(.vertical, 10)
+    }
+
+    /// Small, Medium and Original, with each size once known; stacked at large text.
+    private func qualityPicker(_ photo: AttachmentDraft.Photo, stacked: Bool) -> some View {
+        let binding = Binding<PhotoQuality>(get: { photo.quality }, set: { setQuality($0) })
+        return Group {
+            if stacked {
+                VStack(spacing: 4) {
+                    ForEach(PhotoQuality.allCases, id: \.self) { quality in
+                        Button {
+                            setQuality(quality)
+                        } label: {
+                            HStack {
+                                Text(qualityTitle(quality, photo: photo))
+                                Spacer()
+                                if quality == photo.quality {
+                                    Image(systemName: "checkmark").foregroundStyle(MagHopThemedStyle.accent)
+                                }
+                            }
+                            .frame(minHeight: MagHopStyle.minimumTarget)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(quality == photo.quality ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 8)
+            } else {
+                Picker("Photo quality", selection: binding) {
+                    ForEach(PhotoQuality.allCases, id: \.self) { quality in
+                        Text(quality.title).tag(quality)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: MagHopStyle.minimumTarget)
+            }
+        }
+        .accessibilityLabel("Photo quality")
+    }
+
+    /// "Medium, 418 KB" once encoded.
+    private func qualityTitle(_ quality: PhotoQuality, photo: AttachmentDraft.Photo) -> String {
+        guard let size = photo.encodings[quality]?.data.count else { return quality.title }
+        return "\(quality.title), \(AttachmentSizeText.item(size))"
+    }
+
+    /// A file or voice note row.
+    private func itemRow(symbol: String, name: String, size: Int, removeLabel: String, remove: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 18))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(width: 50, height: 50)
+                .background(MagHopThemedStyle.infoFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.body.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(AttachmentSizeText.item(size))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            removeButton(removeLabel, action: remove)
+        }
+        .padding(.leading, 12)
+        .padding(.vertical, 10)
+    }
+
+    /// The × of a row, with a 44 pt target.
+    private func removeButton(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 6)
+        .accessibilityLabel(label)
+    }
+
+    /// A small thumbnail of image bytes.
+    static func thumbnail(_ data: Data) -> Image? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 160,
+              ] as CFDictionary) else { return nil }
+        return Image(decorative: image, scale: 1)
+    }
+
+    /// "0:06".
+    static func clock(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        return "\(total / 60):" + String(format: "%02d", total % 60)
+    }
+}
+
+/// The amber notice under the tray: over the relay limit, over 1 MB, or too large to send,
+/// with Use Small (when Small fits) and Send directly.
+struct LimitNotice: View {
+    let decision: AttachmentLimitDecision
+    let useSmall: () -> Void
+    let sendDirectly: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(decision.noticeTitle, systemImage: "exclamationmark.triangle")
+                .font(.body.weight(.semibold))
+            Text(decision.noticeDetail)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+            if !decision.exceedsSendLimit {
+                HStack {
+                    if decision.smallFitsRelay {
+                        Button("Use Small", action: useSmall)
+                            .underline()
+                    }
+                    Spacer()
+                    Button("Send directly", action: sendDirectly)
+                        .underline()
+                }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.plain)
+                .frame(minHeight: MagHopStyle.minimumTarget)
+            }
+        }
+        .foregroundStyle(MagHopTone.warningText)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MagHopTone.warningFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Send directly?: the total, why, and the 24-hour wait, with Send directly and Keep editing.
+struct SendDirectlySheet: View {
+    let decision: AttachmentLimitDecision
+    let confirm: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("Send directly?")
+                    .font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                        .background(MagHopSurface.group, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+            Text(decision.confirmationText())
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            MagHopPrimaryButton(title: "Send directly") {
+                dismiss()
+                confirm()
+            }
+            Button("Keep editing") { dismiss() }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget)
+                .buttonStyle(.plain)
+        }
+        .padding(20)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// Camera and Photos access (`mvp-attachment-access-*`): asks on first use and reports a
+/// denial so that the composer can offer Open Settings without losing the draft.
+enum MediaAccess {
+    /// Whether the camera can be used, asking the first time.
+    static func camera() async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: return true
+        case .notDetermined: return await AVCaptureDevice.requestAccess(for: .video)
+        default: return false
+        }
+    }
+
+    /// Opens this app's page in the Settings app.
+    @MainActor
+    static func openSettings() {
+        #if canImport(UIKit)
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+        #endif
+    }
+}
+
+#if canImport(UIKit)
+/// The system camera, returning a JPEG of the photo taken.
+struct CameraPicker: UIViewControllerRepresentable {
+    let finish: (Data?) -> Void
+
+    /// Creates the camera controller.
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    /// Nothing to update.
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+
+    /// The delegate.
+    func makeCoordinator() -> Coordinator {
+        Coordinator(finish: finish)
+    }
+
+    /// Hands the photo back.
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let finish: (Data?) -> Void
+
+        /// Creates the delegate.
+        init(finish: @escaping (Data?) -> Void) {
+            self.finish = finish
+        }
+
+        /// A photo was taken.
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            let image = info[.originalImage] as? UIImage
+            finish(image?.jpegData(compressionQuality: 0.92))
+        }
+
+        /// The camera was closed.
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            finish(nil)
+        }
+    }
+}
+#endif
+
+/// A pending Send directly? confirmation.
+struct DirectConfirmation: Identifiable {
+    let id = UUID()
+    /// The size decision it confirms.
+    let decision: AttachmentLimitDecision
+}
+
+/// What the attach flow is showing: the menu, a picker, the camera, the recorder, or a
+/// confirmation. The draft text and attachments stay untouched through every step.
+struct AttachFlow {
+    /// The Attach sheet.
+    var showsMenu = false
+    /// The system photo picker.
+    var showsPhotoPicker = false
+    /// The Files importer.
+    var showsFileImporter = false
+    /// The camera.
+    var showsCamera = false
+    /// The voice note recorder, in place of the composer bar.
+    var isRecording = false
+    /// Send directly?
+    var directConfirmation: DirectConfirmation?
+    /// The source waiting for Replace photo? or Replace voice note?
+    var pendingReplacement: AttachSource?
+    /// Access the user denied (camera), for Open Settings.
+    var deniedAccess: AttachSource?
+    /// A photo or file that could not be added.
+    var problem: String?
+    /// An image pasted into the composer, waiting to be read.
+    var pasteRequest: PasteRequest?
+    /// A pasted photo, normalized, kept while Replace photo? is asked.
+    var pendingPastedPhoto: Data?
+
+    /// Asks for an image pasted into the composer to become the draft's photo.
+    mutating func paste(_ data: Data) {
+        pasteRequest = PasteRequest(data: data)
+    }
+
+    /// Puts a voice note from the recorder in the draft (a replacement was confirmed before
+    /// recording started).
+    mutating func add(voice: VoiceNoteDraft, to draft: inout AttachmentDraft) {
+        draft.setVoice(voice)
+        AccessibilityNotification.Announcement("Voice note added.").post()
+    }
+}
+
+/// The bytes of an image pasted into the composer, as read from the pasteboard.
+struct PasteRequest: Equatable {
+    let id = UUID()
+    let data: Data
+
+    /// Requests are told apart by their id, so the bytes are never compared.
+    static func == (lhs: PasteRequest, rhs: PasteRequest) -> Bool {
+        lhs.id == rhs.id
+    }
+}
+
+/// Presents the attach menu and what it opens, and adds what they return to the draft.
+struct AttachFlowModifier: ViewModifier {
+    @Binding var flow: AttachFlow
+    @Binding var draft: AttachmentDraft
+    /// The conversation.
+    let peer: Data
+    /// Whether the voice note module is installed.
+    let hasVoiceRecorder: Bool
+    /// Whether the conversation is read-only (blocked), so nothing is pasted into it.
+    var isReadOnly = false
+
+    @State private var photoItem: PhotosPickerItem?
+    /// The source to open once the menu sheet is gone.
+    @State private var nextSource: AttachSource?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $flow.showsMenu, onDismiss: openNext) {
+                AttachMenuSheet(sources: AttachSource.allCases.filter { $0 != .voiceNote || hasVoiceRecorder }) { source in
+                    nextSource = source
+                    flow.showsMenu = false
+                }
+            }
+            .photosPicker(isPresented: $flow.showsPhotoPicker, selection: $photoItem, matching: .images, preferredItemEncoding: .compatible)
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                photoItem = nil
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        await setPhoto(data, name: nil)
+                    } else {
+                        flow.problem = "This photo could not be read."
+                    }
+                }
+            }
+            .onChange(of: flow.pasteRequest) { _, request in
+                guard let request else { return }
+                flow.pasteRequest = nil
+                Task { await paste(request.data) }
+            }
+            .fileImporter(isPresented: $flow.showsFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result else { return }
+                addFiles(urls)
+            }
+            #if canImport(UIKit)
+            .fullScreenCover(isPresented: $flow.showsCamera) {
+                CameraPicker { data in
+                    flow.showsCamera = false
+                    if let data {
+                        Task { await setPhoto(data, name: "Camera.jpg") }
+                    }
+                }
+                .ignoresSafeArea()
+            }
+            #endif
+            .alert(
+                flow.pendingReplacement == .voiceNote ? "Replace voice note?" : "Replace photo?",
+                isPresented: Binding(get: { flow.pendingReplacement != nil }, set: { if !$0 { flow.pendingReplacement = nil } }),
+                presenting: flow.pendingReplacement
+            ) { source in
+                Button("Cancel", role: .cancel) { flow.pendingPastedPhoto = nil }
+                Button("Replace") {
+                    let pasted = flow.pendingPastedPhoto
+                    flow.pendingPastedPhoto = nil
+                    if source == .photoLibrary, let pasted {
+                        Task { await setPhoto(pasted, name: nil) }
+                    } else {
+                        open(source, confirmed: true)
+                    }
+                }
+            } message: { source in
+                Text(source == .voiceNote
+                     ? "A message carries one voice note. The new recording replaces the current one."
+                     : "A message carries one photo. The new photo replaces the current one.")
+            }
+            .alert(
+                "Camera access is off",
+                isPresented: Binding(get: { flow.deniedAccess != nil }, set: { if !$0 { flow.deniedAccess = nil } })
+            ) {
+                Button("Open Settings") { MediaAccess.openSettings() }
+                Button("Photo library") { flow.showsPhotoPicker = true }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Allow camera access in Settings to take a photo. Your draft stays here.")
+            }
+            .alert(
+                "Couldn’t attach",
+                isPresented: Binding(get: { flow.problem != nil }, set: { if !$0 { flow.problem = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(flow.problem ?? "")
+            }
+    }
+
+    /// Opens the source chosen in the menu once the sheet has gone.
+    private func openNext() {
+        guard let source = nextSource else { return }
+        nextSource = nil
+        open(source, confirmed: false)
+    }
+
+    /// Opens a source, confirming a photo or voice note replacement first.
+    private func open(_ source: AttachSource, confirmed: Bool) {
+        switch source {
+        case .photoLibrary, .camera:
+            if !confirmed, draft.photoReplacement != .none {
+                flow.pendingPastedPhoto = nil
+                flow.pendingReplacement = source
+                return
+            }
+            if source == .photoLibrary {
+                flow.showsPhotoPicker = true
+            } else {
+                Task {
+                    if await MediaAccess.camera() {
+                        flow.showsCamera = true
+                    } else {
+                        flow.deniedAccess = .camera
+                    }
+                }
+            }
+        case .files:
+            guard draft.canAddFile else {
+                flow.problem = "A message can carry up to \(AttachmentDraft.maximumFiles) files."
+                return
+            }
+            flow.showsFileImporter = true
+        case .voiceNote:
+            if !confirmed, draft.voiceReplacement != .none {
+                flow.pendingPastedPhoto = nil
+                flow.pendingReplacement = .voiceNote
+                return
+            }
+            flow.isRecording = true
+        }
+    }
+
+    /// Normalizes a pasted image off the main thread, then adds it like a photo from the
+    /// library, or keeps it while Replace photo? is asked. A read-only conversation takes
+    /// nothing; bytes that are not a readable image show Couldn't attach.
+    private func paste(_ data: Data) async {
+        guard PastedImage.route(for: draft, isReadOnly: isReadOnly) != .refused else { return }
+        guard let source = await DraftEncoding.pastedPhoto(data) else {
+            flow.problem = "This image could not be read."
+            return
+        }
+        // The draft may have changed while the image was read.
+        switch PastedImage.route(for: draft, isReadOnly: isReadOnly) {
+        case .add:
+            await setPhoto(source, name: nil)
+        case .confirmReplacement:
+            flow.pendingPastedPhoto = source
+            flow.pendingReplacement = .photoLibrary
+        case .refused:
+            break
+        }
+    }
+
+    /// Encodes a photo at Small off the main thread and puts it in the draft.
+    private func setPhoto(_ data: Data, name: String?) async {
+        guard var result = await DraftEncoding.withPhoto(draft, data, name: name) else {
+            flow.problem = "This photo could not be read."
+            return
+        }
+        // Keep files or a voice note added meanwhile.
+        if result.files != draft.files || result.voice != draft.voice {
+            var merged = draft
+            if let photo = result.photo {
+                try? merged.setPhoto(photo.source, name: name)
+            }
+            result = merged
+        }
+        draft = result
+        if let size = result.photo?.selected?.data.count {
+            AccessibilityNotification.Announcement("Photo added, Small, \(AttachmentSizeText.item(size)).").post()
+        }
+    }
+
+    /// Adds picked files with their names and unchanged bytes, up to the file limit.
+    private func addFiles(_ urls: [URL]) {
+        var skipped = 0
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+                  draft.addFile(name: url.lastPathComponent, data: data) else {
+                skipped += 1
+                continue
+            }
+        }
+        if skipped > 0 {
+            flow.problem = skipped == 1 ? "One file could not be added." : "\(skipped) files could not be added."
+        }
+    }
+}
+
+/// Photo encoding off the main thread.
+enum DraftEncoding {
+    /// The draft with a new photo encoded at Small; nil when the bytes are not an image.
+    @concurrent
+    static func withPhoto(_ draft: AttachmentDraft, _ data: Data, name: String?) async -> AttachmentDraft? {
+        var updated = draft
+        do {
+            try updated.setPhoto(data, name: name)
+            return updated
+        } catch {
+            return nil
+        }
+    }
+
+    /// The photo source for pasted image bytes (`PastedImage.photoSource`); nil when they are
+    /// not a readable image.
+    @concurrent
+    static func pastedPhoto(_ data: Data) async -> Data? {
+        PastedImage.photoSource(from: data)
+    }
+
+    /// The draft with its photo encoded at another quality; nil when encoding failed.
+    @concurrent
+    static func withQuality(_ draft: AttachmentDraft, _ quality: PhotoQuality) async -> AttachmentDraft? {
+        var updated = draft
+        do {
+            try updated.setPhotoQuality(quality)
+            return updated
+        } catch {
+            return nil
+        }
+    }
+}

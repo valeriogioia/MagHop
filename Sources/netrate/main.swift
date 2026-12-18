@@ -1,0 +1,439 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import MessengerCore
+import RNSKit
+
+// Drives the real messaging engine (and the app model) through the situations that decide how
+// much traffic the app sends to a server: a fresh start with pending messages, a server that
+// closes every connection, foreground and background cycles, background refreshes, relaunches,
+// and several servers at once. The traffic itself is counted outside, by
+// `tools/netrate_proxy.py` placed in front of each server; this tool only prints the engine's
+// log with timestamps. See README.md ("Measuring the traffic to a server").
+
+/// Prints one line with the time since the start, flushed at once.
+@Sendable func say(_ line: String) {
+    let elapsed = Date().timeIntervalSince(Harness.startedAt)
+    print(String(format: "[%8.2f] %@", elapsed, line))
+    fflush(stdout)
+}
+
+/// Command-line options shared by every command.
+struct Options {
+    /// The servers, with labels.
+    var servers: [(label: String, server: ServerEndpoint)] = []
+    /// How long the command runs, in minutes of real time.
+    var minutes: Double = 10
+    /// Time compression: the engine's long timings are divided by it.
+    var scale: Double = 1
+    /// Seconds between two cycles or launches.
+    var every: Double = 10
+    /// Number of cycles or launches; 0 for as many as fit in `minutes`.
+    var count = 0
+    /// Which cycle the `model` command runs.
+    var cycle = "foreground"
+    /// Whether pending messages are created.
+    var messages = true
+    /// Extra peers to generate (each needs a stamp search of a few seconds).
+    var extraPeers = 2
+    /// Whether to print every engine log line.
+    var verbose = true
+    /// A directory with the app's `peers.json` and `relays.json`, whose announces replace the
+    /// built-in test peers and relays.
+    var state: String?
+
+    /// Parses `arguments` (without the command).
+    init(_ arguments: [String]) throws {
+        var index = 0
+        func value() throws -> String {
+            index += 1
+            guard index < arguments.count else { throw HarnessError.usage("missing value after \(arguments[index - 1])") }
+            return arguments[index]
+        }
+        while index < arguments.count {
+            switch arguments[index] {
+            case "--server":
+                // label=host:port
+                let text = try value()
+                let parts = text.split(separator: "=", maxSplits: 1).map(String.init)
+                guard parts.count == 2, let colon = parts[1].lastIndex(of: ":"),
+                      let port = UInt16(parts[1][parts[1].index(after: colon)...]) else {
+                    throw HarnessError.usage("--server wants label=host:port, got \(text)")
+                }
+                let host = String(parts[1][..<colon])
+                guard host == "127.0.0.1" || host == "localhost" else {
+                    throw HarnessError.usage("only 127.0.0.1 is allowed")
+                }
+                servers.append((parts[0], ServerEndpoint(id: UUID(), endpoint: NodeEndpoint(host: host, port: port))))
+            case "--minutes": minutes = Double(try value()) ?? minutes
+            case "--scale": scale = max(1, Double(try value()) ?? scale)
+            case "--every": every = Double(try value()) ?? every
+            case "--count": count = Int(try value()) ?? count
+            case "--cycle": cycle = try value()
+            case "--no-messages": messages = false
+            case "--extra-peers": extraPeers = Int(try value()) ?? extraPeers
+            case "--quiet": verbose = false
+            case "--state": state = try value()
+            default: throw HarnessError.usage("unknown option \(arguments[index])")
+            }
+            index += 1
+        }
+        guard !servers.isEmpty else { throw HarnessError.usage("give at least one --server") }
+    }
+
+    /// The engine configuration of the app, with the long timings divided by `scale`.
+    var configuration: EngineConfiguration {
+        var configuration = EngineConfiguration()
+        guard scale > 1 else { return configuration }
+        configuration.announceInterval /= scale
+        configuration.pathTimeout /= scale
+        configuration.retryInterval /= scale
+        configuration.maximumRetryInterval /= scale
+        configuration.staleRouteWait /= scale
+        configuration.deliveryWindow /= scale
+        configuration.automaticSyncInterval /= scale
+        configuration.relaySelection.failureBackoff /= scale
+        configuration.relaySelection.maximumFailureBackoff /= scale
+        return configuration
+    }
+}
+
+/// Problems of the command line.
+enum HarnessError: Error {
+    case usage(String)
+}
+
+/// Keys and announces used by every command. Test material only: these keys protect nothing.
+enum Harness {
+    /// When the process started.
+    nonisolated(unsafe) static var startedAt = Date()
+
+    /// Our identity, with a destination stamp that a default node accepts.
+    static let identity = try! Identity(privateKey: Data(hex:
+        "480132ca6ae138e63e12890bdfa99630d94361198ec8251cc2ee899a7b5ccf75"
+            + "c024fa2a07340015c9d829f3578ec37e5c6df359802b2291d9e4fd8347386d2e")!)
+    /// Stamp of our `lxmf.delivery` destination.
+    static let stamp = Data(hex: "a78067ec739e0006000000092eb7")!
+    /// A peer that is known (its announce is stored) but offline.
+    static let peer = try! Identity(privateKey: Data(hex:
+        "b8a5e6a6dc7fb5cb4288d906b96817e66e0f3beedf2753b0929629d371c8b25f"
+            + "dec06562e5cacf31baedd4cc49452c946943fdabccb97ca3f706ff3dba60b9af")!)
+    /// Stamp of the peer's `lxmf.delivery` destination.
+    static let peerStamp = Data(hex: "96d99f1c3d3d00050000002fd978")!
+    /// Two propagation nodes that are known but never answer.
+    static let relays: [(identity: Identity, stamp: Data, name: String)] = [
+        (try! Identity(privateKey: Data(hex:
+            "f0f7ce40bb4141336f8702228cac973ece1ad2bb6554aa67f8b13bc2907baba9"
+                + "e273819c40ed6b5ee59f9ac7fd7645850fce48ec37e74fe94f107e679171a608")!),
+         Data(hex: "750ec90f47a60200000000107218")!, "North Ridge"),
+        (try! Identity(privateKey: Data(hex:
+            "fa0249498c89bcfda6717ecf2368d76863ffb6026d7754a8c304fc8a965ca6e2"
+                + "88b6a085f282347e648fc384b3519e2decdc5befc0e441833c1d8a5d58f2af12")!),
+         Data(hex: "9b1b29a837410700000000080f1b")!, "South Valley"),
+    ]
+    /// Transport id of the node that seemingly relayed the stored announces.
+    static let nodeTransportID = Data(repeating: 0x5A, count: 16)
+    /// The destination nobody has heard of (the "Luca" case).
+    static let unknownDestination = Data(repeating: 0x4C, count: 16)
+
+    /// An announce as a transport node rebroadcasts it: HEADER_2 through `nodeTransportID`.
+    static func relayed(_ announce: Data, hops: UInt8 = 1) -> Data {
+        var raw = Data([announce[0] | 0x40 | 0x10, hops])
+        raw.append(nodeTransportID)
+        raw.append(announce.dropFirst(2))
+        return raw
+    }
+
+    /// The application data of an enabled LXMF 1.3.2 propagation node.
+    static func relayAppData(name: String) throws -> Data {
+        let costs: MsgPackValue = .array([.double(6), .int(0), .int(16)])
+        let metadata: MsgPackValue = .map([
+            MsgPackPair(key: .int(0x00), value: .string("1.3.2")),
+            MsgPackPair(key: .int(0x01), value: .binary(Data(name.utf8))),
+            MsgPackPair(key: .int(0xFE), value: .string("lxmd")),
+        ])
+        return try MsgPack.encode(.array([
+            .bool(false), .int(Int64(Date().timeIntervalSince1970)), .bool(true), .int(256), .int(10240),
+            .array([.int(6), .int(0), .int(16)]), metadata, costs,
+        ]))
+    }
+
+    /// The stored announces: the peer, the extra peers, and the two relays.
+    static func knownAnnounces(extraPeers: [(Identity, Data)]) throws -> [Data] {
+        var packets: [Data] = []
+        let all = [(peer, peerStamp)] + extraPeers
+        for (index, entry) in all.enumerated() {
+            let announce = try LXMFDeliveryAnnounce.prepare(
+                identity: entry.0, displayName: "Peer \(index + 1)", stamp: entry.1,
+                linkCost: EngineConfiguration.lxmfDeliveryLinkCost, emitted: Date().addingTimeInterval(-600)
+            ).packet
+            packets.append(relayed(announce, hops: 2))
+        }
+        for relay in relays {
+            let raw = try AnnounceBuilder.build(
+                identity: relay.identity, fullName: KnownAspect.lxmfPropagation.rawValue,
+                appData: try relayAppData(name: relay.name), stamp: relay.stamp,
+                linkCost: EngineConfiguration.lxmfDeliveryLinkCost
+            )
+            packets.append(relayed(raw, hops: 1))
+        }
+        return packets
+    }
+
+    /// Generates `count` peers with destination stamps a default node accepts.
+    static func makeExtraPeers(_ count: Int) async throws -> [(Identity, Data)] {
+        var peers: [(Identity, Data)] = []
+        for _ in 0 ..< count {
+            let identity = Identity()
+            let result = try await AnnounceBuilder.generateStamp(identity: identity, fullName: KnownAspect.lxmfDelivery.rawValue)
+            peers.append((identity, result.stamp))
+        }
+        return peers
+    }
+
+    /// A new engine with our identity.
+    static func makeEngine(_ options: Options, tag: String = "") -> LXMFMessengerEngine {
+        let verbose = options.verbose
+        return LXMFMessengerEngine(
+            identity: identity, announceStamp: stamp, configuration: options.configuration,
+            logHandler: { line in
+                if verbose { say("\(tag)\(line)") }
+            }
+        )
+    }
+}
+
+/// Prints the engine's connection events and returns the task that reads them.
+func watch(_ engine: LXMFMessengerEngine, labels: [UUID: String], tag: String = "") -> Task<Void, Never> {
+    let events = engine.events()
+    return Task {
+        for await event in events {
+            switch event {
+            case .serverStatus(let id, let status):
+                say("\(tag)EVENT server \(labels[id] ?? id.uuidString): \(status)")
+            case .outbound(let id, let status):
+                say("\(tag)EVENT message \(id.uuidString.prefix(8)): \(status)")
+            case .inboxSync(let state):
+                say("\(tag)EVENT inbox: \(state)")
+            default:
+                break
+            }
+        }
+    }
+}
+
+/// Sleeps `seconds` of real time.
+func pause(_ seconds: Double) async {
+    try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+}
+
+/// The ids of the two pending messages, fixed so that relaunches resume the same messages.
+let lucaMessageID = UUID(uuidString: "00000000-0000-4000-8000-00000000000A")!
+let peerMessageID = UUID(uuidString: "00000000-0000-4000-8000-00000000000B")!
+
+/// The known peer that the second pending message goes to: the stored peer named "Luca" when
+/// a state is loaded, the built-in test peer otherwise.
+nonisolated(unsafe) var pendingPeer = Harness.peer.destinationHash(for: .lxmfDelivery)
+
+/// Hands the engine the two pending messages: one to the unknown destination, one to the
+/// known but offline peer, both with the app's 24-hour window from `sentAt`.
+func sendPending(_ engine: LXMFMessengerEngine, options: Options, sentAt: Date) async {
+    guard options.messages else { return }
+    let window = options.configuration.deliveryWindow
+    await engine.send(id: lucaMessageID, to: Harness.unknownDestination, content: "Ciao Luca", sentAt: sentAt,
+                      retryUntil: sentAt.addingTimeInterval(window))
+    await engine.send(id: peerMessageID, to: pendingPeer, content: "Hello peer",
+                      sentAt: sentAt, retryUntil: sentAt.addingTimeInterval(window))
+}
+
+/// Reads the announces stored by the app (`peers.json`, `relays.json` with base64
+/// `announcePacket` fields) and picks the peer named "Luca" for the pending message.
+func loadState(_ directory: String) throws -> [Data] {
+    var packets: [Data] = []
+    for file in ["peers.json", "relays.json"] {
+        let url = URL(fileURLWithPath: directory).appendingPathComponent(file)
+        let entries = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]] ?? []
+        for entry in entries {
+            guard let text = entry["announcePacket"] as? String, let raw = Data(base64Encoded: text) else { continue }
+            packets.append(raw)
+            if file == "peers.json", entry["displayName"] as? String == "Luca",
+               let destination = (entry["destination"] as? String).flatMap({ Data(base64Encoded: $0) }) {
+                pendingPeer = destination
+            }
+        }
+    }
+    return packets
+}
+
+/// `engine`: one engine, started once, for `minutes`.
+func runEngine(_ options: Options, known: [Data]) async {
+    let engine = Harness.makeEngine(options)
+    let labels = Dictionary(uniqueKeysWithValues: options.servers.map { ($0.server.id, $0.label) })
+    let watcher = watch(engine, labels: labels)
+    say("MARK start engine")
+    await engine.start(servers: options.servers.map(\.server), displayName: "Netrate", knownPeers: known)
+    await sendPending(engine, options: options, sentAt: Date())
+    await pause(options.minutes * 60)
+    say("MARK stop engine")
+    await engine.stop()
+    watcher.cancel()
+}
+
+/// `relaunch`: a new engine every `every` seconds with the same identity, like an app that is
+/// killed and opened again. The previous engine is dropped without `stop()`, as a killed app.
+func runRelaunch(_ options: Options, known: [Data]) async {
+    let labels = Dictionary(uniqueKeysWithValues: options.servers.map { ($0.server.id, $0.label) })
+    let launches = options.count > 0 ? options.count : max(1, Int(options.minutes * 60 / options.every))
+    let sentAt = Date()
+    for launch in 1 ... launches {
+        say("MARK launch \(launch)")
+        let tag = "#\(launch) "
+        let engine = Harness.makeEngine(options, tag: tag)
+        let watcher = watch(engine, labels: labels, tag: tag)
+        await engine.start(servers: options.servers.map(\.server), displayName: "Netrate", knownPeers: known)
+        await sendPending(engine, options: options, sentAt: sentAt)
+        await pause(options.every)
+        watcher.cancel()
+        // The engine goes away like a killed app: its deinit closes the sockets.
+    }
+    await pause(2)
+    say("MARK done")
+}
+
+/// `model`: the app model with its store, through repeated lifecycle cycles.
+///
+/// Cycles:
+/// - `foreground`: the app goes to the background (scene and app delegate, Send on close)
+///   and comes back after `every / 2` seconds, without being suspended;
+/// - `suspend`: as `foreground`, but the engine is suspended in the background, as after a
+///   background refresh, so every return starts it again;
+/// - `refresh`: one `BackgroundRefresh` run every `every` seconds while in the background;
+/// - `relaunch`: the app goes to the background and is killed, then opened again: a new engine
+///   and a new model on the same store, every `every` seconds.
+@MainActor
+func runModel(_ options: Options, known: [Data]) async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("netrate-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try MessengerStore(directory: directory)
+    let entries = options.servers.map { ServerEntry(id: $0.server.id, name: $0.label, host: $0.server.endpoint.host, port: $0.server.endpoint.port) }
+    store.updateSettings(AppSettings(servers: ServerList(servers: entries)!, displayName: "Netrate"))
+    var launch = 1
+    var model = MessengerModel(engine: Harness.makeEngine(options, tag: "#1 "), store: store)
+    // The stored announces, as the app keeps them from earlier runs.
+    for raw in known {
+        guard let packet = try? Packet(raw: raw), let announce = try? Announce(packet: packet) else { continue }
+        if announce.aspect == .lxmfPropagation {
+            model.handle(.propagationNode(PropagationNodeAnnouncement(
+                destination: announce.destinationHash, name: nil, heardAt: Date(), hops: 2, stampCost: 6,
+                isEnabled: true, rawPacket: raw
+            )))
+        } else {
+            model.handle(.peer(PeerAnnouncement(
+                destination: announce.destinationHash, displayName: announce.displayName, identityHash: announce.identityHash,
+                heardAt: Date(), hops: 2, rawPacket: raw
+            )))
+        }
+    }
+    model.saveNow()
+    model.isInForeground = true
+    say("MARK launch model")
+    await model.launch()
+    await model.sceneDidBecomeActive()
+    if options.messages {
+        _ = await model.send("Ciao Luca", to: Harness.unknownDestination)
+        _ = await model.send("Hello peer", to: pendingPeer)
+    }
+    let end = Date().addingTimeInterval(options.minutes * 60)
+    var cycle = 0
+    // Let the first connection settle before cycling.
+    await pause(min(options.every, 10))
+    while Date() < end, options.count == 0 || cycle < options.count {
+        cycle += 1
+        switch options.cycle {
+        case "foreground", "suspend":
+            say("MARK cycle \(cycle): background (connection \(model.connection))")
+            model.sceneDidEnterBackground()
+            model.appDidEnterBackground()
+            let sendOnClose = SendOnClose(host: model)
+            let work = Task { @MainActor in
+                await sendOnClose.run(until: sendOnClose.deadline(systemTimeRemaining: 30))
+            }
+            if options.cycle == "suspend" {
+                // What the end of a background refresh does before the app is suspended.
+                work.cancel()
+                await model.suspendEngineForBackground()
+            }
+            await pause(options.every / 2)
+            work.cancel()
+            say("MARK cycle \(cycle): foreground (connection \(model.connection))")
+            model.isInForeground = true
+            await model.appDidBecomeActive()
+            await model.sceneDidBecomeActive()
+            await pause(options.every / 2)
+        case "relaunch":
+            say("MARK cycle \(cycle): background, then killed (connection \(model.connection))")
+            model.sceneDidEnterBackground()
+            model.appDidEnterBackground()
+            model.saveNow()
+            await pause(1)
+            // The killed app's model and engine go away; the engine's deinit closes the sockets.
+            launch += 1
+            let reopened = try MessengerStore(directory: directory)
+            model = MessengerModel(engine: Harness.makeEngine(options, tag: "#\(launch) "), store: reopened)
+            model.isInForeground = true
+            say("MARK cycle \(cycle): launch \(launch)")
+            await model.launch()
+            await model.sceneDidBecomeActive()
+            await pause(max(0, options.every - 1))
+        case "refresh":
+            model.isInForeground = false
+            say("MARK cycle \(cycle): background refresh (connection \(model.connection))")
+            let outcome = await BackgroundRefresh(host: model).run(restartEngine: true)
+            say("MARK cycle \(cycle): refresh ended: \(outcome)")
+            await pause(options.every)
+        default:
+            throw HarnessError.usage("unknown cycle \(options.cycle)")
+        }
+    }
+    say("MARK stop model")
+    await model.disconnect()
+    await pause(1)
+}
+
+/// Parses the command line and runs the command.
+@MainActor
+func main() async {
+    var arguments = Array(CommandLine.arguments.dropFirst())
+    guard let command = arguments.first else {
+        print("usage: netrate engine|relaunch|model --server label=127.0.0.1:port [...] [--minutes M] [--scale F] [--every S]"
+            + " [--count N] [--cycle foreground|suspend|refresh|relaunch] [--no-messages] [--extra-peers N] [--quiet]")
+        exit(2)
+    }
+    arguments.removeFirst()
+    do {
+        let options = try Options(arguments)
+        Harness.startedAt = Date()
+        say("MARK epoch \(String(format: "%.3f", Harness.startedAt.timeIntervalSince1970)) scale \(options.scale)")
+        let known: [Data]
+        if let state = options.state {
+            known = try loadState(state)
+        } else {
+            known = try Harness.knownAnnounces(extraPeers: try await Harness.makeExtraPeers(options.extraPeers))
+        }
+        say("MARK ready: \(known.count) stored announces, our destination \(Harness.identity.destinationHash(for: .lxmfDelivery).hex)")
+        switch command {
+        case "engine": await runEngine(options, known: known)
+        case "relaunch": await runRelaunch(options, known: known)
+        case "model": try await runModel(options, known: known)
+        default: throw HarnessError.usage("unknown command \(command)")
+        }
+    } catch {
+        print("netrate: \(error)")
+        exit(1)
+    }
+    exit(0)
+}
+
+await main()

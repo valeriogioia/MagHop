@@ -1,0 +1,187 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import RNSKit
+
+/// The exact size of a message as it travels, computed before it is signed.
+public enum MessageSizing {
+    /// The default per-message limit of LXMF peers for direct delivery
+    /// (`LXMRouter.DELIVERY_LIMIT`, 1000 kilobytes). The recipient's own limit is unknown, so a
+    /// larger message is sent only after the user confirmed it.
+    public static let typicalDirectLimit = 1_000_000
+    /// Size above which a resource is split into segments (`RNS.Resource.MAX_EFFICIENT_SIZE`,
+    /// 1 MiB). RNSKit sends and receives segmented resources.
+    public static let segmentThreshold = 1_048_576
+
+    /// The packed length of a message with `content` and `attachments`, as LXMF counts
+    /// `len(LXMessage.packed)`: hashes, signature, and the MessagePack payload with every
+    /// field. Exact, because it depends on neither the keys nor the timestamp's value.
+    ///
+    /// - Parameters:
+    ///   - content: The message text.
+    ///   - title: The message title.
+    ///   - attachments: The attachment fields.
+    ///   - reply: The reply reference the message carries (`LXMFReply` fields), which adds its
+    ///     fields to the size; nil for none.
+    ///   - carriesReceiptMarker: Whether the message will carry the marker "accepts delivery
+    ///     receipts" (`LXMFDeliveryReceipt.markerFields()`), which adds its fields to the size.
+    public static func packedLength(
+        content: String, title: String = "", attachments: LXMFAttachmentFields, reply: OutgoingReply? = nil,
+        carriesReceiptMarker: Bool = false
+    ) -> Int {
+        let message = LXMFMessage(
+            destinationHash: Data(count: LXMFMessage.hashLength), sourceHash: Data(count: LXMFMessage.hashLength),
+            timestamp: 0, title: title, content: content, fields: attachments.pairs + (reply?.fields ?? [])
+        )
+        let built = carriesReceiptMarker ? message.addingFields(LXMFDeliveryReceipt.markerFields()) : message
+        return (try? built.packedLength()) ?? Int.max
+    }
+
+    /// The length of the stamped deposit a relay checks against its limits for a message of
+    /// `packedLength` bytes (see `LXMFPropagatedMessage.stampedLength(packedLength:)`). A
+    /// recipient that asks for a message stamp adds 34 bytes to the packed length.
+    public static func depositLength(packedLength: Int) -> Int {
+        LXMFPropagatedMessage.stampedLength(packedLength: packedLength)
+    }
+}
+
+/// Sizes as the attachment screens show them, in decimal units: "2.4 KB", "92 KB" and
+/// "1.2 MB" for items, "92.3 KB total" for totals. Decisions compare exact bytes first; only
+/// the text is rounded.
+public enum AttachmentSizeText {
+    /// The size of one item: one decimal below 10 KB and for megabytes, none otherwise.
+    public static func item(_ bytes: Int) -> String {
+        if bytes < 1000 { return "\(bytes) B" }
+        if bytes < 10_000 { return "\(oneDecimal(Double(bytes) / 1000)) KB" }
+        if bytes < 1_000_000 { return "\(Int((Double(bytes) / 1000).rounded())) KB" }
+        return "\(oneDecimal(Double(bytes) / 1_000_000)) MB"
+    }
+
+    /// A total or a transfer amount: always one decimal from a kilobyte on ("132.8 KB",
+    /// "1.2 MB").
+    public static func amount(_ bytes: Int) -> String {
+        if bytes < 1000 { return "\(bytes) B" }
+        if bytes < 1_000_000 { return "\(oneDecimal(Double(bytes) / 1000)) KB" }
+        return "\(oneDecimal(Double(bytes) / 1_000_000)) MB"
+    }
+
+    /// A limit in kilobytes, as relays announce it: "256 KB", or "1 MB" from 1000 KB on.
+    public static func limit(kilobytes: Int64) -> String {
+        if kilobytes >= 1000, kilobytes % 1000 == 0 { return "\(kilobytes / 1000) MB" }
+        return "\(kilobytes) KB"
+    }
+
+    /// One decimal, without a trailing ".0" ("1.2", "1", "418.3"), in a fixed format.
+    private static func oneDecimal(_ value: Double) -> String {
+        let rounded = (value * 10).rounded() / 10
+        if rounded == rounded.rounded() { return String(Int(rounded)) }
+        return String(format: "%.1f", rounded)
+    }
+}
+
+extension RelaySelection {
+    /// Whether the relay would store a deposit of `depositLength` bytes, by its announced
+    /// limits (`LXMFPropagationNodeInfo.accepts(messageSize:)`). True when the limits are unknown.
+    public func accepts(depositLength: Int) -> Bool {
+        if let transferLimit, Int64(depositLength) + Int64(LXMFPropagationNodeInfo.perMessageOverhead) > transferLimit * 1000 {
+            return false
+        }
+        if let syncLimit, Int64(depositLength) + Int64(LXMFPropagationNodeInfo.transferStructureOverhead) > syncLimit * 1000 {
+            return false
+        }
+        return true
+    }
+}
+
+/// What the composer decides about the size of a message with attachments, from exact byte
+/// counts (`mvp-attachment-limits-*` boards).
+public struct AttachmentLimitDecision: Equatable, Sendable {
+    /// The exact packed length of the message.
+    public let total: Int
+    /// The message is larger than the typical 1 MB direct limit: the recipient may refuse it.
+    public let exceedsTypicalDirectLimit: Bool
+    /// The selected relay announced a limit the message does not fit: it cannot be stored for
+    /// offline delivery there.
+    public let exceedsRelayLimit: Bool
+    /// The relay limit in kilobytes, when the message exceeds it.
+    public let relayLimitKilobytes: Int64?
+    /// The message with the photo at Small would fit the relay: offer **Use Small**.
+    public let smallFitsRelay: Bool
+    /// The message is larger than this app sends at all.
+    public let exceedsSendLimit: Bool
+
+    /// Decides for a message.
+    ///
+    /// - Parameters:
+    ///   - total: The exact packed length of the message as composed.
+    ///   - smallTotal: The packed length with the photo at Small, when there is a photo that is
+    ///     not at Small now; nil otherwise.
+    ///   - relay: The relay the engine selected, if any.
+    ///   - sendLimit: The largest packed length the app sends.
+    public init(total: Int, smallTotal: Int?, relay: RelaySelection?, sendLimit: Int = AttachmentLimitDecision.maximumMessageSize) {
+        self.total = total
+        exceedsTypicalDirectLimit = total > MessageSizing.typicalDirectLimit
+        exceedsSendLimit = total > sendLimit
+        if let relay, !relay.accepts(depositLength: MessageSizing.depositLength(packedLength: total)) {
+            exceedsRelayLimit = true
+            relayLimitKilobytes = relay.transferLimit
+            smallFitsRelay = smallTotal.map { relay.accepts(depositLength: MessageSizing.depositLength(packedLength: $0)) } ?? false
+        } else {
+            exceedsRelayLimit = false
+            relayLimitKilobytes = nil
+            smallFitsRelay = false
+        }
+    }
+
+    /// Largest packed message the app sends: 16 MB, segmented above 1 MiB.
+    public static let maximumMessageSize = 16_000_000
+
+    /// Whether sending needs the user's confirmation that it goes directly only (Send
+    /// directly?).
+    public var needsDirectConfirmation: Bool {
+        !exceedsSendLimit && (exceedsTypicalDirectLimit || exceedsRelayLimit)
+    }
+
+    /// Whether the composer shows the amber notice.
+    public var showsNotice: Bool {
+        exceedsTypicalDirectLimit || exceedsRelayLimit || exceedsSendLimit
+    }
+
+    /// The notice title: "Over the 256 KB relay limit", "Over 1 MB" or "Too large to send".
+    public var noticeTitle: String {
+        if exceedsSendLimit { return "Too large to send" }
+        if exceedsRelayLimit, let limit = relayLimitKilobytes { return "Over the \(AttachmentSizeText.limit(kilobytes: limit)) relay limit" }
+        if exceedsRelayLimit { return "Over the relay limit" }
+        return "Over 1 MB"
+    }
+
+    /// The notice text.
+    public var noticeDetail: String {
+        if exceedsSendLimit {
+            return "Messages can be up to \(AttachmentSizeText.amount(Self.maximumMessageSize)). Remove an item or send files in separate messages."
+        }
+        var lines: [String] = []
+        if exceedsTypicalDirectLimit {
+            lines.append("Over 1 MB. The recipient’s default settings may block this message.")
+        }
+        lines.append("Send directly when a link is available.")
+        return lines.joined(separator: " ")
+    }
+
+    /// The body of the Send directly? confirmation.
+    public func confirmationText(window hours: Int = 24) -> String {
+        var text = "\(AttachmentSizeText.amount(total)) total."
+        if exceedsTypicalDirectLimit {
+            text += " Messages over 1 MB may be refused with default settings."
+        }
+        if exceedsRelayLimit, let limit = relayLimitKilobytes {
+            text += " This exceeds the \(AttachmentSizeText.limit(kilobytes: limit)) relay limit."
+        } else if exceedsRelayLimit {
+            text += " This exceeds the relay limit."
+        }
+        text += " We’ll wait up to \(hours) hours for a direct link."
+        return text
+    }
+}

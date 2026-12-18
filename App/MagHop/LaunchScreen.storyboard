@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Static launch screen (design/README.md, Launch motion): three 16 pt dots, 29 pt apart center
+     to center, centered in the full window, cobalt on warm white in Light (the circle.fill
+     symbol tinted LaunchDotColor on LaunchBackground: #0A32E5 on #FAF9F5) and periwinkle on ink in Dark (#A8BAFF on #101114).
+     The first app frame (LaunchMarkScene in Sources/MessengerUI/DesignSystem/
+     LaunchMarkAnimation.swift) draws the same dots on the same colors. Asset images did not
+     render in the launch snapshot, so the dots use a system symbol with a named tint. -->
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="Launch">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="LaunchScene">
+            <objects>
+                <viewController id="Launch" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="LaunchView">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" image="circle.fill" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="DotLeft">
+                                <rect key="frame" x="160.5" y="418" width="16" height="16"/>
+                                <color key="tintColor" name="LaunchDotColor"/>
+                            </imageView>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" image="circle.fill" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="DotMiddle">
+                                <rect key="frame" x="188.5" y="418" width="16" height="16"/>
+                                <color key="tintColor" name="LaunchDotColor"/>
+                            </imageView>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" image="circle.fill" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="DotRight">
+                                <rect key="frame" x="216.5" y="418" width="16" height="16"/>
+                                <color key="tintColor" name="LaunchDotColor"/>
+                            </imageView>
+                        </subviews>
+                        <color key="backgroundColor" name="LaunchBackground"/>
+                        <constraints>
+                            <constraint firstItem="DotMiddle" firstAttribute="centerX" secondItem="LaunchView" secondAttribute="centerX" id="MiddleX"/>
+                            <constraint firstItem="DotMiddle" firstAttribute="centerY" secondItem="LaunchView" secondAttribute="centerY" id="MiddleY"/>
+                            <constraint firstItem="DotLeft" firstAttribute="centerX" secondItem="LaunchView" secondAttribute="centerX" constant="-29" id="LeftX"/>
+                            <constraint firstItem="DotLeft" firstAttribute="centerY" secondItem="LaunchView" secondAttribute="centerY" id="LeftY"/>
+                            <constraint firstItem="DotRight" firstAttribute="centerX" secondItem="LaunchView" secondAttribute="centerX" constant="29" id="RightX"/>
+                            <constraint firstItem="DotRight" firstAttribute="centerY" secondItem="LaunchView" secondAttribute="centerY" id="RightY"/>
+                            <constraint firstItem="DotLeft" firstAttribute="width" constant="16" id="LeftW"/>
+                            <constraint firstItem="DotLeft" firstAttribute="height" constant="16" id="LeftH"/>
+                            <constraint firstItem="DotMiddle" firstAttribute="width" constant="16" id="MiddleW"/>
+                            <constraint firstItem="DotMiddle" firstAttribute="height" constant="16" id="MiddleH"/>
+                            <constraint firstItem="DotRight" firstAttribute="width" constant="16" id="RightW"/>
+                            <constraint firstItem="DotRight" firstAttribute="height" constant="16" id="RightH"/>
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="FirstResponder" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="circle.fill" catalog="system" width="128" height="121"/>
+        <namedColor name="LaunchBackground">
+            <color red="0.98039215686274506" green="0.97647058823529409" blue="0.96078431372549022" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+        <namedColor name="LaunchDotColor">
+            <color red="0.039215686274509803" green="0.19607843137254902" blue="0.89803921568627454" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+    </resources>
+</document>

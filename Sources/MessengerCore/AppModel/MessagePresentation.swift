@@ -1,0 +1,658 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+
+/// The receipt shown under an outgoing message: one state, with an icon and a short text, and
+/// for offline delivery an optional note below it and a Try again action.
+///
+/// Queued means stored locally, Waiting for path means discovery is in progress, Sent means
+/// handed off to the network, Stored for delivery means a relay accepted the message, Delivered
+/// means a delivery proof from the recipient was received. A failure shows
+/// `Not delivered: <reason>` with a short reason; a failure of offline delivery shows
+/// `Not delivered` or `Storage unconfirmed` with the reason in the note.
+public struct DeliveryReceipt: Equatable, Sendable {
+    /// The state of the receipt, which selects its icon and color.
+    public enum Kind: Equatable, Sendable {
+        /// Stored locally, waiting for the connection.
+        case queued
+        /// Looking for a path to the recipient.
+        case waitingForPath
+        /// A link transfer of the message is under way; not every part went out yet.
+        case sending
+        /// Handed off to the network.
+        case sent
+        /// Delivery proof received.
+        case delivered
+        /// Given up.
+        case failed
+        /// Computing the anti-spam stamp for offline delivery.
+        case preparing
+        /// Uploading to a relay.
+        case sendingToRelay
+        /// A relay holds the message for the recipient.
+        case stored
+        /// The relay stopped responding before confirming storage.
+        case unconfirmed
+        /// The latest attempt failed; the app tries again inside the 24-hour window.
+        case retrying
+        /// The user stopped the attempts.
+        case stopped
+    }
+
+    /// The state of the receipt.
+    public let kind: Kind
+    /// The visible text next to the time, for example `Delivered` or
+    /// `Not delivered: No path to the recipient.`
+    public let text: String
+    /// A sentence shown under the receipt, for example `Encrypted and ready for Alice to collect.`
+    public let note: String?
+    /// Whether Try again is offered.
+    public let canRetry: Bool
+    /// "Trying until tomorrow at 14:06", under the receipt of a message still trying one hour
+    /// or more into its window; nil otherwise.
+    public private(set) var deadlineText: String?
+
+    /// How long a message tries before its receipt shows until when it keeps trying.
+    public static let longWaitThreshold: TimeInterval = 3600
+
+    /// Creates the receipt of a stored outbound message at `now`, with "Trying until …" once
+    /// the message has tried for an hour in its current window.
+    ///
+    /// - Parameters:
+    ///   - message: The outbound message.
+    ///   - recipientName: The recipient's name, for the note of a stored message.
+    ///   - now: The current time.
+    ///   - calendar: The calendar and time zone of the deadline.
+    ///   - locale: The locale of the deadline.
+    ///   - chosenRelayName: The name of the relay the owner chose, which a retrying note names;
+    ///     nil in Automatic.
+    ///   - transfer: The transfer line shown under the message
+    ///     (`MessengerModel.visibleOutboundTransfer(for:)`): while it shows progress of a direct
+    ///     transfer, the receipt reads "Sending", never Queued or Sent.
+    public init(
+        message: StoredMessage,
+        recipientName: String? = nil,
+        now: Date,
+        calendar: Calendar = .current,
+        locale: Locale = .current,
+        chosenRelayName: String? = nil,
+        transfer: OutboundTransferState? = nil
+    ) {
+        let state = message.delivery ?? .queued
+        if case .progress? = OutboundTransferState.visible(transfer, delivery: state), Self.showsSending(state) {
+            self.init(kind: .sending, text: "Sending", note: nil, canRetry: false)
+            return
+        }
+        self.init(state, recipientName: recipientName, chosenRelayName: chosenRelayName)
+        if (message.delivery ?? .queued).isInProgress, kind != .sent,
+           now.timeIntervalSince(message.retryWindowStart) >= Self.longWaitThreshold, now < message.retryDeadline {
+            deadlineText = "Trying until " + MessageInfo.describeRelative(message.retryDeadline, now: now, calendar: calendar, locale: locale)
+                .lowercasedFirstLetter
+        }
+    }
+
+    /// Creates a receipt from its parts.
+    private init(kind: Kind, text: String, note: String?, canRetry: Bool) {
+        self.kind = kind
+        self.text = text
+        self.note = note
+        self.canRetry = canRetry
+    }
+
+    /// Whether a direct transfer in progress reads "Sending" over `state`: the states before
+    /// the message went out. Uploads to a relay keep "Sending to relay…".
+    static func showsSending(_ state: DeliveryState) -> Bool {
+        switch state {
+        case .queued, .waitingForPath, .retrying: return true
+        default: return false
+        }
+    }
+
+    /// Creates the receipt of a stored delivery state.
+    ///
+    /// - Parameters:
+    ///   - state: The delivery state.
+    ///   - recipientName: The recipient's name, for the note of a stored message.
+    ///   - chosenRelayName: The name of the relay the owner chose, which a retrying note names;
+    ///     nil in Automatic.
+    public init(_ state: DeliveryState, recipientName: String? = nil, chosenRelayName: String? = nil) {
+        var note: String?
+        switch state {
+        case .queued:
+            kind = .queued
+            text = "Queued"
+        case .waitingForPath:
+            kind = .waitingForPath
+            text = "Waiting for path"
+        case .sent:
+            kind = .sent
+            text = "Sent"
+        case .delivered:
+            kind = .delivered
+            text = "Delivered"
+        case .failed(let reason):
+            kind = .failed
+            text = "Not delivered: \(Self.shortFailureReason(reason))"
+        case .preparing:
+            kind = .preparing
+            text = "Preparing for offline delivery…"
+        case .sendingToRelay:
+            kind = .sendingToRelay
+            text = "Sending to relay…"
+        case .storedForDelivery:
+            kind = .stored
+            text = "Stored for delivery"
+            let name = recipientName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            note = "Encrypted and ready for \(name?.isEmpty == false ? name! : "the recipient") to collect."
+        case .storageUnconfirmed:
+            kind = .unconfirmed
+            text = "Storage unconfirmed"
+            note = "The relay stopped responding before confirming storage. Retrying while the app is open."
+        case .relayFailed(let failure):
+            kind = .failed
+            text = "Not delivered"
+            note = Self.relayFailureNote(failure)
+        case .retrying(let failure):
+            kind = .retrying
+            text = "Retrying delivery"
+            note = chosenRelayName.map { Self.retryingNote(failure, chosenRelay: $0) } ?? Self.retryingNote(failure)
+        case .stopped:
+            kind = .stopped
+            text = "Not delivered: Sending stopped."
+        }
+        self.note = note
+        canRetry = state.isRetryable
+    }
+
+    /// The receipt, its note, the deadline, and the retry hint as one sentence for VoiceOver.
+    public var spokenText: String {
+        [text, note, deadlineText].compactMap { $0 }.joined(separator: ". ")
+    }
+
+    /// The explanation of a failed attempt that will be retried (`mvp-offline-recovery-*`).
+    public static func retryingNote(_ failure: RelayFailure) -> String {
+        switch failure {
+        case .noRelay:
+            return "No relay is available. Retrying while the app is open."
+        case .unreachable:
+            return "No relay answered. Retrying while the app is open."
+        case .declined:
+            return "The relay declined this attempt. Retrying while the app is open."
+        }
+    }
+
+    /// The explanation of a failed attempt that will be retried on the relay the owner chose
+    /// (`mvp-offline-context-*`): "Home Relay isn’t responding. Retrying while the app is open."
+    public static func retryingNote(_ failure: RelayFailure, chosenRelay name: String) -> String {
+        switch failure {
+        case .noRelay, .unreachable:
+            return "\(name) isn’t responding. Retrying while the app is open."
+        case .declined:
+            return "\(name) declined this deposit. Retrying while the app is open."
+        }
+    }
+
+    /// The explanation of a failed offline delivery.
+    public static func relayFailureNote(_ failure: RelayFailure) -> String {
+        switch failure {
+        case .noRelay:
+            return "No relay is available for offline delivery. Your message is saved on this device."
+        case .unreachable:
+            return "The relay did not respond. Your message is saved on this device."
+        case .declined:
+            return "The relay declined this message. Your message is saved on this device."
+        }
+    }
+
+    /// What VoiceOver says when a message on screen reaches `state`, once: "Message stored for
+    /// delivery." and "Message delivered."; nil for other states.
+    public static func transitionAnnouncement(for state: DeliveryState) -> String? {
+        switch state {
+        case .storedForDelivery: return "Message stored for delivery."
+        case .delivered: return "Message delivered."
+        case .stopped: return "Sending stopped."
+        default: return nil
+        }
+    }
+
+    /// Maps a failure reason of the engine to a short sentence for the user, for example
+    /// `No path to the recipient.`; an unknown reason is kept, ending with a period.
+    public static func shortFailureReason(_ reason: String) -> String {
+        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lowered = trimmed.lowercased()
+        // The end of a retry window ("No path to the recipient after 24 hours") reads as written.
+        if lowered.contains(" hour") || lowered.hasSuffix(" in time") {
+            return trimmed.hasSuffix(".") ? trimmed : trimmed + "."
+        }
+        let known: [(fragment: String, text: String)] = [
+            ("recipient was not found", "No path to the recipient."),
+            ("no path", "No path to the recipient."),
+            ("no delivery confirmation", "No delivery confirmation."),
+            ("stopped before", "Disconnected before delivery."),
+            ("app was closed", "The app was closed before sending."),
+            ("address is not valid", "The address is not valid."),
+            ("to yourself", "You can't message yourself."),
+            ("message is empty", "The message is empty."),
+            ("too long", "The message is too long."),
+            ("too much work", "The recipient asks for too much work per message."),
+            ("cannot be sent to this recipient", "This recipient can't receive the message."),
+            ("cannot be prepared", "The message couldn't be prepared."),
+            ("stamp could not be generated", "The message couldn't be prepared."),
+            ("packet was refused", "The connection refused the message."),
+        ]
+        if let match = known.first(where: { lowered.contains($0.fragment) }) {
+            return match.text
+        }
+        guard !trimmed.isEmpty else { return "Unknown error." }
+        return trimmed.hasSuffix(".") ? trimmed : trimmed + "."
+    }
+}
+
+/// The verification notice of a received message, or none when its signature is valid.
+public enum SignatureNotice: Equatable, Sendable {
+    /// The signature matches: no notice.
+    case none
+    /// The sender's key is not known yet: the body stays readable with a neutral label.
+    case pending
+    /// The signature does not match: the body is hidden until the user asks for it.
+    case invalid
+
+    /// Creates the notice of a stored message; outgoing messages have none.
+    public init(_ message: StoredMessage) {
+        guard message.direction == .inbound else {
+            self = .none
+            return
+        }
+        switch message.signature {
+        case .invalid?: self = .invalid
+        case .unknownSender?: self = .pending
+        case .valid?, nil: self = .none
+        }
+    }
+
+    /// The leading label of the notice.
+    public var title: String? {
+        switch self {
+        case .none: return nil
+        case .pending: return "Not verified yet"
+        case .invalid: return "Invalid signature"
+        }
+    }
+
+    /// The explanation of the notice.
+    public var detail: String? {
+        switch self {
+        case .none: return nil
+        case .pending: return "Waiting for sender identity"
+        case .invalid: return "The sender of this message could not be confirmed."
+        }
+    }
+
+    /// The text that replaces an invalidly signed body in the chat list and its search.
+    public static let invalidPreview = "Message with invalid signature"
+}
+
+/// A command on a message, offered in its context menu, as a VoiceOver action, and in Message
+/// info (`mvp-message-actions-*` and `mvp-received-actions-*` boards).
+public enum MessageAction: String, Equatable, Sendable, CaseIterable {
+    /// Copies the complete text.
+    case copy
+    /// Stops the attempts of a message still being sent.
+    case stopSending
+    /// Sends a failed, expired, or stopped message again, with a new 24-hour window.
+    case tryAgain
+    /// Shows the body of a message with an invalid signature.
+    case showMessage
+    /// Hides the body of a message with an invalid signature again.
+    case hideMessage
+    /// Opens Message info.
+    case info
+    /// Removes a failed, expired, or stopped message from this device, after a confirmation.
+    case deleteMessage
+
+    /// The label of the command.
+    public var title: String {
+        switch self {
+        case .copy: return "Copy"
+        case .stopSending: return "Stop sending"
+        case .tryAgain: return "Try again"
+        case .showMessage: return "Show message"
+        case .hideMessage: return "Hide message"
+        case .info: return "Message info"
+        case .deleteMessage: return "Delete message"
+        }
+    }
+
+    /// The SF Symbol of the command.
+    public var systemImage: String {
+        switch self {
+        case .copy: return "doc.on.doc"
+        case .stopSending: return "stop.circle"
+        case .tryAgain: return "arrow.counterclockwise"
+        case .showMessage: return "eye"
+        case .hideMessage: return "eye.slash"
+        case .info: return "info.circle"
+        case .deleteMessage: return "trash"
+        }
+    }
+
+    /// Whether the command removes data and is shown in the destructive color.
+    public var isDestructive: Bool {
+        self == .deleteMessage
+    }
+
+    /// The commands of a message, in menu order:
+    /// - still being sent: Copy, Stop sending, Message info;
+    /// - sent, stored or delivered: Copy, Message info;
+    /// - failed, expired, or stopped: Copy, Try again, Message info, Delete message;
+    /// - received: Copy, Message info;
+    /// - invalid signature: Show message, Message info; once shown: Copy, Hide message, Message info.
+    ///
+    /// - Parameters:
+    ///   - message: The message.
+    ///   - isRevealed: Whether the body of an invalidly signed message is shown.
+    public static func actions(for message: StoredMessage, isRevealed: Bool = false) -> [MessageAction] {
+        if message.direction == .inbound {
+            guard SignatureNotice(message) == .invalid else { return [.copy, .info] }
+            return isRevealed ? [.copy, .hideMessage, .info] : [.showMessage, .info]
+        }
+        let state = message.delivery ?? .queued
+        if state.isStoppable {
+            return [.copy, .stopSending, .info]
+        }
+        if message.isLocallyDeletable {
+            return [.copy, .tryAgain, .info, .deleteMessage]
+        }
+        return [.copy, .info]
+    }
+}
+
+/// The day separators of a conversation.
+public enum ConversationDays {
+    /// The ids of the messages that start a day, and so get a date separator above them: the
+    /// first message, and every message on a different day than the one before. Days are those
+    /// of arrival (`StoredMessage.orderingTime`), as the conversation is in arrival order; the
+    /// separator shows that day. A day whose last message was deleted has no message left, so
+    /// its separator disappears with it.
+    ///
+    /// - Parameters:
+    ///   - messages: The conversation, oldest first.
+    ///   - calendar: The calendar and time zone of the days.
+    public static func firstOfDay(in messages: [StoredMessage], calendar: Calendar = .current) -> Set<UUID> {
+        var ids: Set<UUID> = []
+        for (index, message) in messages.enumerated() {
+            if index == 0 || !calendar.isDate(messages[index - 1].orderingTime, inSameDayAs: message.orderingTime) {
+                ids.insert(message.id)
+            }
+        }
+        return ids
+    }
+}
+
+/// The timing line of a late message (`mvp-offline-arrival` board). Conversations are in
+/// arrival order (see `MessengerStore.orders`), so a message that waited on a relay or behind
+/// retries lands at the end of the conversation with the messages that arrived with it. Its
+/// time line shows when it was sent and when it arrived instead: "Sent 08:46 · Arrived 09:41",
+/// "Sent yesterday, 22:10 · Arrived 09:39", or "Sent Dec 15, 18:20 · Arrived 09:40".
+public enum ConversationLateness {
+    /// Seconds a received message must have taken from its send time to this device before it
+    /// is labelled; exactly this long is an ordinary arrival.
+    public static let delayThreshold: TimeInterval = 2 * 60
+
+    /// Whether `message` gets the timing line: a received message with a usable sender time
+    /// and a recorded arrival more than `delayThreshold` after it, measured before rounding.
+    /// Routes and receipts never make a message late. A message placed by its receive time
+    /// (unusable sender time) shows "Received 09:41" instead, and one without a recorded
+    /// arrival keeps its send time.
+    public static func isLabelled(_ message: StoredMessage) -> Bool {
+        guard message.direction == .inbound, message.usesReceiveTime != true, let receivedAt = message.receivedAt else {
+            return false
+        }
+        let delay = receivedAt.timeIntervalSince(message.date)
+        return delay.isFinite && delay > delayThreshold
+    }
+
+    /// The ids of the labelled messages of a conversation (see `isLabelled(_:)`).
+    ///
+    /// - Parameter messages: The conversation.
+    public static func deliveredLater(in messages: [StoredMessage]) -> Set<UUID> {
+        Set(messages.lazy.filter(isLabelled).map(\.id))
+    }
+
+    /// The timing line of a labelled message: "Sent 08:46 · Arrived 09:41", or at accessibility
+    /// text sizes the two phrases stacked without the dot. The arrival is a time only, as the
+    /// day chip above shows its day; the send time reads "yesterday, 22:10" when it was the day
+    /// before an arrival today, and gets a date ("Dec 15, 18:20", with the year outside the
+    /// current year) on other days. Nil for a message that is not labelled.
+    ///
+    /// - Parameters:
+    ///   - message: The message.
+    ///   - now: The current time, for "yesterday" and the current year.
+    ///   - stacked: Whether to put the phrases on two lines, for accessibility text sizes.
+    ///   - calendar: The calendar and time zone of the times.
+    ///   - locale: The locale of the times.
+    public static func timeLabel(
+        for message: StoredMessage, now: Date, stacked: Bool = false, calendar: Calendar = .current, locale: Locale = .current
+    ) -> String? {
+        guard isLabelled(message), let receivedAt = message.receivedAt else { return nil }
+        let sent = sentDay(message.date, arrival: receivedAt, now: now, calendar: calendar, locale: locale)
+        let clock = time(message.date, calendar: calendar, locale: locale)
+        let sentPhrase = sent.map { "Sent \($0), \(clock)" } ?? "Sent \(clock)"
+        let arrivedPhrase = "Arrived \(time(receivedAt, calendar: calendar, locale: locale))"
+        return stacked ? "\(sentPhrase)\n\(arrivedPhrase)" : "\(sentPhrase) · \(arrivedPhrase)"
+    }
+
+    /// The timing line for VoiceOver: "Sent at 08:46, arrived at 09:41", "Sent yesterday at
+    /// 22:10, arrived at 09:39" or "Sent Dec 15 at 18:20, arrived at 09:40". Nil for a message
+    /// that is not labelled.
+    ///
+    /// - Parameters:
+    ///   - message: The message.
+    ///   - now: The current time, for "yesterday" and the current year.
+    ///   - calendar: The calendar and time zone of the times.
+    ///   - locale: The locale of the times.
+    public static func spokenLabel(
+        for message: StoredMessage, now: Date, calendar: Calendar = .current, locale: Locale = .current
+    ) -> String? {
+        guard isLabelled(message), let receivedAt = message.receivedAt else { return nil }
+        let sent = sentDay(message.date, arrival: receivedAt, now: now, calendar: calendar, locale: locale)
+        let clock = time(message.date, calendar: calendar, locale: locale)
+        let sentPhrase = sent.map { "Sent \($0) at \(clock)" } ?? "Sent at \(clock)"
+        return "\(sentPhrase), arrived at \(time(receivedAt, calendar: calendar, locale: locale))"
+    }
+
+    /// The day of the send time: nil on the day of arrival, "yesterday" the day before an
+    /// arrival today, otherwise "Dec 15" (with the year outside the current year).
+    static func sentDay(_ sent: Date, arrival: Date, now: Date, calendar: Calendar, locale: Locale) -> String? {
+        if calendar.isDate(sent, inSameDayAs: arrival) {
+            return nil
+        }
+        if calendar.isDate(arrival, inSameDayAs: now), let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(sent, inSameDayAs: yesterday) {
+            return "yesterday"
+        }
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day()
+        if calendar.component(.year, from: sent) != calendar.component(.year, from: now) {
+            style = style.year()
+        }
+        return sent.formatted(style)
+    }
+
+    /// A time of day in the device's short style, "22:10" or "10:10 PM".
+    static func time(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+    }
+}
+
+/// The copy of the local deletion of a message (`mvp-failed-message-*` boards): the alert, its
+/// confirmation, and the sentence announced once the message is gone. Deletion never recalls a
+/// transmission or a copy held by a relay or the recipient.
+public enum LocalMessageDeletion {
+    /// The title of the alert.
+    public static let title = "Delete this message?"
+    /// The body of the alert, also its accessibility description.
+    public static let message = "This removes the message from this device."
+    /// The destructive button of the alert; Cancel is the default.
+    public static let confirm = "Delete for me"
+    /// Announced once, and shown briefly, after the message was removed.
+    public static let announcement = "Message deleted."
+    /// Announced when the deletion could not be saved; the message stays.
+    public static let failureAnnouncement = "Couldn't delete the message."
+}
+
+/// What Message info shows for one of our messages (`mvp-retry-window-*`, second screen): the
+/// original send time, the delivery status, and, while it is still trying, until when and the
+/// last attempt; after its window ended, when the window ended.
+public struct OutboundMessageInfo: Equatable, Sendable {
+    /// The Original send time row.
+    public let sent: String
+    /// The Status row: the receipt text, for example "Waiting for path".
+    public let status: String
+    /// The Trying until row, while the message is still trying; nil otherwise.
+    public let tryingUntil: String?
+    /// The Last attempt row, while the message is still trying: a time, "No attempts yet", or
+    /// "Unavailable" for messages stored by earlier versions.
+    public let lastAttempt: String?
+    /// The Retry window ended row, after the window ended without delivery; nil otherwise.
+    public let windowEnded: String?
+    /// The explanation under the rows while the message is still trying.
+    public let hint: String?
+    /// The Route row: the route recorded for this message (see `OutboundRouteText`).
+    public let route: String
+    /// The delivery confirmation rows and explanation (`mvp-receipt-info-*`).
+    public let confirmation: OutboundConfirmationInfo
+
+    /// The explanation of foreground-only retries.
+    public static let retryHint = "MagHop retries while the app is open."
+
+    /// Creates the information of an outbound message at `now`.
+    ///
+    /// - Parameters:
+    ///   - message: The outbound message.
+    ///   - now: The current time, for "Today" and "Tomorrow".
+    ///   - calendar: The calendar and time zone of the displayed times.
+    ///   - locale: The locale of the displayed times.
+    ///   - relayName: The name of the relay that stored the message, when known.
+    ///   - receiptSupport: Whether the recipient was seen to support delivery receipts.
+    ///   - receiptsAvailableSince: When this device first had delivery receipts.
+    public init(
+        message: StoredMessage,
+        now: Date,
+        calendar: Calendar = .current,
+        locale: Locale = .current,
+        relayName: String? = nil,
+        receiptSupport: ReceiptSupport = .notSeenYet,
+        receiptsAvailableSince: Date? = nil
+    ) {
+        let state = message.delivery ?? .queued
+        sent = MessageInfo.describeRelative(message.date, now: now, calendar: calendar, locale: locale)
+        status = DeliveryReceipt(state).text
+        route = OutboundRouteText.text(for: message)
+        confirmation = OutboundConfirmationInfo(
+            message: message, now: now, calendar: calendar, locale: locale, relayName: relayName, receiptSupport: receiptSupport,
+            receiptsAvailableSince: receiptsAvailableSince
+        )
+        if state.isInProgress, now < message.retryDeadline {
+            tryingUntil = MessageInfo.describeRelative(message.retryDeadline, now: now, calendar: calendar, locale: locale)
+            if let last = message.lastAttemptAt {
+                lastAttempt = MessageInfo.describeRelative(last, now: now, calendar: calendar, locale: locale)
+            } else {
+                lastAttempt = message.retryStartedAt != nil ? "No attempts yet" : "Unavailable"
+            }
+            hint = Self.retryHint
+            windowEnded = nil
+        } else {
+            tryingUntil = nil
+            lastAttempt = nil
+            hint = nil
+            if case .failed = state, now >= message.retryDeadline {
+                windowEnded = MessageInfo.describeRelative(message.retryDeadline, now: now, calendar: calendar, locale: locale)
+            } else {
+                windowEnded = nil
+            }
+        }
+    }
+}
+
+extension String {
+    /// The string with its first letter lowercased: "tomorrow at 14:06".
+    var lowercasedFirstLetter: String {
+        guard let first else { return self }
+        return first.lowercased() + dropFirst()
+    }
+}
+
+/// The unread messages of a conversation captured when it opens (RM-062, `mvp-unread-*`
+/// boards): the conversation opens at the earliest of them under "N unread messages", which
+/// keeps its count for the visit. Without unread messages it opens at the latest message.
+///
+/// A peer counts its unread messages rather than flagging each one, so the captured messages
+/// are its latest `unreadCount` received messages. Sent messages never count. Capturing and
+/// reading send nothing and change no delivery receipt.
+public struct ConversationUnread: Equatable, Sendable {
+    /// The captured messages, in conversation order (arrival).
+    public let ids: [UUID]
+    /// Whether messages that were not captured sit between the captured ones (relay history
+    /// that arrived late), so each captured row is marked "Unread at open".
+    public let isInterleaved: Bool
+
+    /// Captures the unread messages of a conversation: its last `unreadCount` incoming messages
+    /// in conversation order, which is arrival order, so a late relay batch is captured at the
+    /// end of the conversation, where it landed.
+    ///
+    /// - Parameters:
+    ///   - messages: The conversation, in arrival order.
+    ///   - unreadCount: The peer's unread count, read before the conversation marks it read.
+    public init(messages: [StoredMessage], unreadCount: Int) {
+        guard unreadCount > 0 else {
+            ids = []
+            isInterleaved = false
+            return
+        }
+        let incoming = messages.enumerated().filter { $0.element.direction == .inbound }
+        let captured = Set(incoming.suffix(unreadCount).map(\.offset))
+        ids = captured.sorted().map { messages[$0].id }
+        if let first = captured.min(), let last = captured.max() {
+            isInterleaved = incoming.contains { $0.offset > first && $0.offset < last && !captured.contains($0.offset) }
+        } else {
+            isInterleaved = false
+        }
+    }
+
+    /// The message the conversation opens at, under the divider; nil opens at the latest.
+    public var firstID: UUID? { ids.first }
+
+    /// How many messages were unread at open.
+    public var count: Int { ids.count }
+
+    /// Whether `id` was unread when the conversation opened.
+    public func contains(_ id: UUID) -> Bool {
+        ids.contains(id)
+    }
+
+    /// The id of the first unread message, or nil when nothing is unread.
+    public static func firstUnreadMessageID(in messages: [StoredMessage], unreadCount: Int) -> UUID? {
+        ConversationUnread(messages: messages, unreadCount: unreadCount).firstID
+    }
+
+    /// The divider: "1 unread message" or "3 unread messages".
+    public static func dividerTitle(_ count: Int) -> String {
+        count == 1 ? "1 unread message" : "\(count) unread messages"
+    }
+
+    /// The live count while reading: "1 new message" or "2 new messages".
+    public static func newMessagesTitle(_ count: Int) -> String {
+        count == 1 ? "1 new message" : "\(count) new messages"
+    }
+
+    /// The label next to the send time of a captured row in interleaved history.
+    public static let unreadAtOpen = "Unread at open"
+
+    /// The incoming messages of `messages` that are new since `known`, in order: those a reader
+    /// away from the bottom has not seen yet. Sent messages and known ids are excluded.
+    public static func newIncoming(in messages: [StoredMessage], known: Set<UUID>) -> [UUID] {
+        messages.filter { $0.direction == .inbound && !known.contains($0.id) }.map(\.id)
+    }
+}

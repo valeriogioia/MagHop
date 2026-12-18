@@ -1,0 +1,42 @@
+{
+  "generator": "tools/gen_vectors.py --identity-files",
+  "versions": {
+    "rns": "1.6.2",
+    "python": "3.9.6"
+  },
+  "identity_files": [
+    {
+      "name": "deterministic_a",
+      "file": "6424bbd0721498b3f4c35cf1f76f098a21dd8e27df64238bbae6a6db03966c981afdea9a3a94ef4181cf91fb7dcc3c71d63c62c6795310fccc12a588ad8e4b93",
+      "hex": "6424bbd0721498b3f4c35cf1f76f098a21dd8e27df64238bbae6a6db03966c981afdea9a3a94ef4181cf91fb7dcc3c71d63c62c6795310fccc12a588ad8e4b93",
+      "base32": "MQSLXUDSCSMLH5GDLTY7O3YJRIQ53DRH35SCHC5242TNWA4WNSMBV7PKTI5JJ32BQHHZD635ZQ6HDVR4MLDHSUYQ7TGBFJMIVWHEXEY=",
+      "base64": "ZCS70HIUmLP0w1zx928JiiHdjiffZCOLuuam2wOWbJga/eqaOpTvQYHPkft9zDxx1jxixnlTEPzMEqWIrY5Lkw==",
+      "base64_urlsafe": "ZCS70HIUmLP0w1zx928JiiHdjiffZCOLuuam2wOWbJga_eqaOpTvQYHPkft9zDxx1jxixnlTEPzMEqWIrY5Lkw==",
+      "public_key": "dd213afa733fb6a32d25fd00e0413c3a5fa9573244b91e814125a7995f8b4d1de84b86deb5021d9ee88feb502745e21fb66a67072aa697e7c5d8e5bb4eabb4c8",
+      "identity_hash": "079c6ebf4cdf9bdbe24f93d41f92a626",
+      "lxmf_delivery": "daaa909c01153b0b44ede318dfe30e91"
+    },
+    {
+      "name": "deterministic_b",
+      "file": "f284162dc87b08f412649d3a8a5100cb50b1c7d76f49ac81c437597f35bc42ede2e1d9ac720cf3c6c00855e240d5405dbcaedf2d308ed97390dc7144bc69d59b",
+      "hex": "f284162dc87b08f412649d3a8a5100cb50b1c7d76f49ac81c437597f35bc42ede2e1d9ac720cf3c6c00855e240d5405dbcaedf2d308ed97390dc7144bc69d59b",
+      "base32": "6KCBMLOIPMEPIETETU5IUUIAZNILDR6XN5E2ZAOEG5MX6NN4ILW6FYOZVRZAZ46GYAEFLYSA2VAF3PFO34WTBDWZOOINY4KEXRU5LGY=",
+      "base64": "8oQWLch7CPQSZJ06ilEAy1Cxx9dvSayBxDdZfzW8Qu3i4dmscgzzxsAIVeJA1UBdvK7fLTCO2XOQ3HFEvGnVmw==",
+      "base64_urlsafe": "8oQWLch7CPQSZJ06ilEAy1Cxx9dvSayBxDdZfzW8Qu3i4dmscgzzxsAIVeJA1UBdvK7fLTCO2XOQ3HFEvGnVmw==",
+      "public_key": "6e4d34bb9e3e2c98089b21c39d18c5cc52448c6fcd0d39f9b6e3efb8bc4fc04049251be8707ac911eeac81233ed6ba8bb3ad171ae61cf7eff2e60696fd103a1a",
+      "identity_hash": "5595771fcbb9cc6551ecce828b42b833",
+      "lxmf_delivery": "0f255d3919cbe4a9187e281f68ef1077"
+    },
+    {
+      "name": "counting",
+      "file": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+      "hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+      "base32": "AEBAGBAFAYDQQCIKBMGA2DQPCAIREEYUCULBOGAZDINRYHI6D4QCCIRDEQSSMJZIFEVCWLBNFYXTAMJSGM2DKNRXHA4TUOZ4HU7D6QA=",
+      "base64": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/QA==",
+      "base64_urlsafe": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QA==",
+      "public_key": "07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7ce7f162a10bec559afea195e4dce84b69568d5d2cb0963eb446c0685e2b17f2f0",
+      "identity_hash": "0a20f6120d3b7d2a66326f7528199599",
+      "lxmf_delivery": "4ca1677223757e1036d8f87cf18d9ad9"
+    }
+  ]
+}

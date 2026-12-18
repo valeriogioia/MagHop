@@ -1,0 +1,279 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import RNSKit
+
+/// The owner's choice of offline inbox relay (RM-060): Settings › Connection › Offline delivery
+/// and the Offline delivery row of Connection show the same preference, kept per identity on
+/// this device (`relay-choice.json`). The engine gets it with `RelayChoosing` before every start
+/// and after every change.
+extension MessengerModel {
+    // MARK: - State
+
+    /// The choice as the engine takes it.
+    public var relayPreference: RelayPreference {
+        relayChoice.preference
+    }
+
+    /// The previous relay whose old messages are still collected at `now`, if any.
+    public func previousRelay(now: Date) -> PreviousRelayCollection? {
+        relayChoice.previous.flatMap { $0.isActive(at: now) ? $0 : nil }
+    }
+
+    /// The name of the relay the owner chose, for the notes that name it; nil in Automatic.
+    public var chosenRelayName: String? {
+        relayChoice.specific.map { relaySummary($0).displayName }
+    }
+
+    /// The relay in use: the chosen one, else the one the engine selected.
+    public var currentRelayDestination: Data? {
+        relayChoice.specific ?? relay?.destination
+    }
+
+    /// What is known about one relay: its latest announce and this device's observations.
+    public func relaySummary(_ destination: Data) -> RelaySummary {
+        let stored = store.relays.first { $0.destination == destination }
+        let observed = relayChoice.observations(of: destination)
+        var summary = RelaySummary(
+            destination: destination,
+            name: stored?.name,
+            heardAt: stored?.heardAt,
+            hops: stored?.hops,
+            stampCost: stored?.stampCost,
+            transferLimit: stored?.transferLimit,
+            isEnabled: stored?.isEnabled,
+            lastSuccessfulCheck: observed?.lastSuccessfulCheck,
+            lastDeposit: observed?.lastDeposit
+        )
+        // The selection the engine reports carries the announced limit of the relay in use.
+        if let relay, relay.destination == destination {
+            summary.name = summary.name ?? relay.name
+            summary.hops = summary.hops ?? relay.hops
+            summary.transferLimit = summary.transferLimit ?? relay.transferLimit
+        }
+        return summary
+    }
+
+    /// The heard relays in the engine's order, the current one first (see
+    /// `RelayPresentation.engineOrder`).
+    public func heardRelays(now: Date) -> [RelaySummary] {
+        let summaries = store.relays.map { relaySummary($0.destination) }
+        return RelayPresentation.engineOrder(summaries, current: currentRelayDestination, now: now)
+    }
+
+    /// The Offline delivery row of Settings and Connection: "Automatic · North Ridge",
+    /// "Specific relay · Relay not responding", "Automatic · No relay available".
+    public func offlineDeliverySummary(now: Date) -> String {
+        let mode = relayChoice.specific == nil ? "Automatic" : "Specific relay"
+        let status: String
+        if connection != .connected, settings.connectionEnabled == false {
+            status = "Disconnected"
+        } else if let notice = relayNotice(now: now) {
+            status = notice.title
+        } else if let current = currentRelayDestination {
+            status = relaySummary(current).displayName
+        } else {
+            status = "No relay available"
+        }
+        return "\(mode) · \(status)"
+    }
+
+    /// The problem of the chosen relay to show in Offline delivery, if any; nil in Automatic.
+    public func relayNotice(now: Date) -> RelayNotice? {
+        guard let chosen = relayChoice.specific else { return nil }
+        let summary = relaySummary(chosen)
+        guard summary.isHeard else {
+            var stillWaiting = false
+            if case .relayNotFound = inboxSync { stillWaiting = true }
+            return .notHeardYet(
+                isConnected: connection == .connected, stillWaiting: stillWaiting, isContactAddress: isContactAddress(chosen)
+            )
+        }
+        switch inboxSync {
+        case .relayUnreachable(let retryAt):
+            return .notResponding(nextCheck: retryAt)
+        case .failed(.unreachable), .failed(.interrupted):
+            return .notResponding(nextCheck: nil)
+        default:
+            break
+        }
+        if summary.exceedsStampBudget(), let cost = summary.stampCost {
+            return .stampCostTooHigh(cost: cost)
+        }
+        if let limit = summary.transferLimit, let oversized = oversizedPendingMessage(limitKilobytes: limit) {
+            return .messageTooLarge(bytes: oversized.size, limitKilobytes: limit, peer: oversized.peer, messageID: oversized.id)
+        }
+        if summary.lastDeposit?.accepted == false {
+            return .depositRefused
+        }
+        return nil
+    }
+
+    /// The first message still being sent whose encoded size exceeds a relay limit.
+    private func oversizedPendingMessage(limitKilobytes: Int64) -> (id: UUID, peer: Data, size: Int)? {
+        let selection = RelaySelection(destination: Data(), name: nil, hops: 0, transferLimit: limitKilobytes)
+        for peer in peers where peer.hasConversation {
+            for message in messages(with: peer.destination) where message.direction == .outbound {
+                guard message.delivery?.isInProgress == true, message.sendsDirectly != true, let size = message.encodedSize else { continue }
+                if !selection.accepts(depositLength: MessageSizing.depositLength(packedLength: size)) {
+                    return (message.id, message.peer, size)
+                }
+            }
+        }
+        return nil
+    }
+
+    /// The explanation of the Chats recovery line, naming the chosen relay: "Home Relay didn’t
+    /// answer. Next check at 09:49. You can still chat directly."; nil keeps the general copy
+    /// (Automatic, or a line that is not about the relay).
+    public func chosenRelayInboxDetail(_ line: InboxSyncLine, now: Date) -> String? {
+        guard let chosen = relayChoice.specific else { return nil }
+        let name = relaySummary(chosen).displayName
+        switch line {
+        case .unreachable(let retryAt, _):
+            let when = retryAt <= now
+                ? "Checking again shortly."
+                : "Next check at \(retryAt.formatted(date: .omitted, time: .shortened))."
+            return "\(name) didn’t answer. \(when) You can still chat directly."
+        case .unavailable:
+            return "\(name) hasn’t been heard yet. You can still chat directly."
+        case .lookingForRelay:
+            return "Looking for \(name) through your connected servers… You can still chat directly."
+        case .relayNotFound(let at, _):
+            if isContactAddress(chosen) {
+                return RelayPresentation.contactAddress
+            }
+            return InboxSyncLine.relayNotFoundDetail(name: name, at: at)
+        case .interrupted(.interrupted, _):
+            return "\(name) stopped responding. Saved messages are safe on this device."
+        default:
+            return nil
+        }
+    }
+
+    /// Whether `destination` is known as a contact's address (`lxmf.delivery`): a saved contact,
+    /// a heard peer, or our own. A relay chosen by such an address can never answer as a relay.
+    func isContactAddress(_ destination: Data) -> Bool {
+        destination == ownDestination || savedContacts.contains(destination) || store.peer(destination) != nil
+    }
+
+    // MARK: - Address entry
+
+    /// Checks a typed, pasted or scanned relay address: exactly 32 hexadecimal digits after
+    /// trimming the outer whitespace, in either case, and not our own address, a saved contact
+    /// or a peer heard as a contact (`lxmf.delivery`), which look alike.
+    public func checkRelayAddress(_ text: String) -> RelayAddressCheck {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return .empty }
+        guard trimmed.count == 32, trimmed.allSatisfy(\.isHexDigit), let destination = Data(hex: trimmed),
+              destination.count == RNSHash.truncatedLength else {
+            return .invalid(RelayPresentation.malformedAddress)
+        }
+        if isContactAddress(destination) {
+            return .invalid(RelayPresentation.contactAddress)
+        }
+        return .valid(destination)
+    }
+
+    /// The address in a scanned QR code: the whole payload, or the address of an `lxm://` or
+    /// `lxmf@` link; nil when the code holds something else.
+    public static func relayAddress(inScannedPayload payload: String) -> String? {
+        var text = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["lxm://", "lxmf://", "lxmf@", "lxmf:"] where text.lowercased().hasPrefix(prefix) {
+            text = String(text.dropFirst(prefix.count))
+        }
+        if let separator = text.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == ":" }) {
+            text = String(text[..<separator])
+        }
+        return text.count == 32 && text.allSatisfy(\.isHexDigit) ? text : nil
+    }
+
+    // MARK: - Changes
+
+    /// Chooses a specific relay. With `collectPrevious`, the relay in use until now keeps being
+    /// checked for old incoming messages for 24 hours; an earlier exception ends either way.
+    /// Pending messages keep their deadlines; accepted messages are never deposited again.
+    public func chooseRelay(_ destination: Data, collectPrevious: Bool) async {
+        guard destination.count == RNSHash.truncatedLength, destination != relayChoice.specific else { return }
+        var record = relayChoice
+        record.previous = previousCollection(replacing: currentRelayDestination, with: destination, keep: collectPrevious)
+        record.specific = destination
+        await saveRelayChoice(record)
+    }
+
+    /// Returns to Automatic. With `collectPrevious`, the relay chosen until now keeps being
+    /// checked for old incoming messages for 24 hours; Automatic may select it again, which
+    /// does not add checks.
+    public func useAutomaticRelay(collectPrevious: Bool) async {
+        guard let chosen = relayChoice.specific else { return }
+        var record = relayChoice
+        record.previous = previousCollection(replacing: chosen, with: nil, keep: collectPrevious)
+        record.specific = nil
+        await saveRelayChoice(record)
+    }
+
+    /// Stops checking the previous relay at once, without changing the current choice or
+    /// removing any message.
+    public func stopPreviousRelayCollection() async {
+        guard relayChoice.previous != nil else { return }
+        var record = relayChoice
+        record.previous = nil
+        await saveRelayChoice(record)
+    }
+
+    /// The previous relay exception after a switch away from `old`: 24 elapsed hours from now,
+    /// when asked for and `old` is a different relay; never an extension of an earlier one.
+    private func previousCollection(replacing old: Data?, with new: Data?, keep: Bool) -> PreviousRelayCollection? {
+        guard keep, let old, old != new else { return nil }
+        return PreviousRelayCollection(destination: old, until: now().addingTimeInterval(PreviousRelayCollection.duration))
+    }
+
+    /// Saves a new choice at once, then hands it to the engine.
+    private func saveRelayChoice(_ record: RelayChoiceRecord) async {
+        relayChoice = record
+        store.updateRelayChoice(record)
+        saveNow()
+        await pushRelayChoice(always: true)
+    }
+
+    /// Hands the saved choice to an engine that supports `RelayChoosing`; an expired previous
+    /// relay is dropped first.
+    ///
+    /// - Parameter always: Whether to hand over Automatic without a previous relay too, which a
+    ///   new engine already uses; true after a change.
+    func pushRelayChoice(always: Bool = false) async {
+        dropExpiredPreviousRelay()
+        guard always || relayChoice.specific != nil || relayChoice.previous != nil else { return }
+        guard let engine = engine as? any RelayChoosing else { return }
+        await engine.setRelayChoice(relayChoice.preference, previous: relayChoice.previous)
+    }
+
+    /// Forgets a previous relay whose window has ended.
+    private func dropExpiredPreviousRelay() {
+        guard let previous = relayChoice.previous, !previous.isActive(at: now()) else { return }
+        var record = relayChoice
+        record.previous = nil
+        relayChoice = record
+        store.updateRelayChoice(record)
+        scheduleSave()
+    }
+
+    // MARK: - Events
+
+    /// Records the engine's observations of relays. Returns whether the event was handled.
+    func handleRelayChoiceEvent(_ event: MessengerEvent) -> Bool {
+        guard case .relayActivity(let activity) = event else { return false }
+        var record = relayChoice
+        record.record(activity)
+        if let previous = record.previous, !previous.isActive(at: now()) {
+            record.previous = nil
+        }
+        guard record != relayChoice else { return true }
+        relayChoice = record
+        store.updateRelayChoice(record)
+        scheduleSave()
+        return true
+    }
+}

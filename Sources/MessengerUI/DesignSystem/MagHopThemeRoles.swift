@@ -1,0 +1,241 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+
+// The app's theme roles beyond the designer's kit (MagHopDesignSystem.swift), taken from the
+// design reference `design/MagHop-iOS.html` (the `:root[data-design=pop]` variables) and the
+// handoff in design/README.md → Themes and color schemes. See docs/theming.md.
+
+extension MagHopPalette {
+    /// Sets the roles that the kit's palette does not carry, for a theme and a scheme.
+    mutating func applyAppRoles(of theme: MagHopTheme, dark: Bool) {
+        let color = MagHopPalette.color
+        switch theme {
+        case .pop:
+            muted = color(dark ? 0xBEC1CE : 0x525562)
+            body = color(dark ? 0xE6E7EF : 0x292B34)
+            hairline = color(dark ? 0x41434C : 0xD9D9DF)
+            fill = color(dark ? 0x24252C : 0xECECEF)
+            softAccent = color(dark ? 0x252F55 : 0xE9EDFF)
+            // Light: a cobalt conversation header. Dark: graphite, like the canvas.
+            header = color(dark ? 0x101114 : 0x0A32E5)
+            headerText = color(0xFFFFFF)
+            lime = color(0xDDFF29)
+            inkOnLime = color(0x101114)
+            filterSelected = color(0x0A32E5)
+            filterSelectedText = color(0xFFFFFF)
+            unreadBadge = lime
+            unreadBadgeText = inkOnLime
+            chatsTitle = dark ? ink : color(0x0A32E5)
+        case .glass:
+            // Reference values for samples. Glass screens keep the system colors and materials
+            // (see `MagHopThemedStyle`), so that Glass is exactly the original look.
+            muted = color(dark ? 0xA8B7CC : 0x526174)
+            body = color(dark ? 0xD3DBEA : 0x3F4858)
+            hairline = color(dark ? 0x354256 : 0xDBE1EC)
+            fill = color(dark ? 0x1B2534 : 0xF3F6FB)
+            softAccent = color(dark ? 0x1B2A44 : 0xE8F0FD)
+            header = canvas
+            headerText = ink
+            lime = action
+            inkOnLime = actionText
+            filterSelected = accent
+            filterSelectedText = color(0xFFFFFF)
+            unreadBadge = accent
+            unreadBadgeText = color(0xFFFFFF)
+            chatsTitle = ink
+        }
+    }
+}
+
+extension MagHopTheme {
+    /// The diameter of the avatars in list rows (Chats, peers, contacts): 52 pt in Pop,
+    /// 44 pt in Glass.
+    var listAvatarSize: CGFloat {
+        self == .pop ? 52 : 44
+    }
+
+    /// The weight of large screen titles: heavy in Pop (850 in the reference), bold in Glass.
+    var titleWeight: Font.Weight {
+        self == .pop ? .heavy : .bold
+    }
+
+    /// The weight of the Chats heading: black in Pop (900 in the reference), bold in Glass.
+    var chatsTitleWeight: Font.Weight {
+        self == .pop ? .black : .bold
+    }
+
+    /// The weight of the names in list rows: heavy in Pop (800), semibold (Headline) in Glass.
+    var listTitleWeight: Font.Weight {
+        self == .pop ? .heavy : .semibold
+    }
+
+    /// Whether the theme uses the system materials (Liquid Glass) for navigation and controls.
+    /// Pop draws solid surfaces instead.
+    var usesSystemMaterials: Bool {
+        self == .glass
+    }
+}
+
+/// A themed color role that resolves from the environment: the palette of the active theme in
+/// Pop, the app's original system color in Glass. Use it wherever a `ShapeStyle` is accepted
+/// (`.background`, `.fill`, `.foregroundStyle`, `.tint`, `.strokeBorder`, …); it follows theme
+/// and color scheme changes without rebuilding the view.
+struct MagHopThemedStyle: ShapeStyle {
+    /// The roles.
+    enum Role: Sendable {
+        /// The screen background.
+        case canvas
+        /// The background of a group of rows or a card.
+        case group
+        /// The background of a text field.
+        case field
+        /// The outline of a group of rows.
+        case groupStroke
+        /// Links, symbols and quiet actions.
+        case accent
+        /// The fill of the primary action.
+        case action
+        /// The text on `action`.
+        case actionText
+        /// The soft fill of informational notices and hero symbols.
+        case infoFill
+    }
+
+    /// The role resolved.
+    let role: Role
+
+    /// The color of the role in the environment's theme and color scheme.
+    func resolve(in environment: EnvironmentValues) -> Color {
+        let theme = environment.magHopTheme
+        guard theme == .pop else { return Self.original(role) }
+        let palette = theme.palette(for: environment.colorScheme)
+        switch role {
+        case .canvas: return palette.canvas
+        case .group: return palette.surface
+        case .field: return palette.surface
+        case .groupStroke: return palette.hairline
+        case .accent: return palette.accent
+        case .action: return palette.action
+        case .actionText: return palette.actionText
+        case .infoFill: return palette.softAccent
+        }
+    }
+
+    /// The app's colors before the themes, which Glass keeps.
+    static func original(_ role: Role) -> Color {
+        switch role {
+        case .canvas: MagHopSurface.systemBackground
+        case .group: MagHopSurface.systemGroup
+        case .field: MagHopSurface.systemGroup
+        case .groupStroke: Color.secondary.opacity(0.15)
+        case .accent: MagHopStyle.accent
+        case .action: MagHopStyle.accent
+        case .actionText: .white
+        case .infoFill: MagHopTone.infoFill
+        }
+    }
+
+    /// A view filled with the role that extends under the safe areas, for
+    /// `.background(MagHopSurface.background.ignoresSafeArea())`.
+    func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> some View {
+        Rectangle().fill(self).ignoresSafeArea(regions, edges: edges)
+    }
+
+    /// A view filled with the role, for places that need a view rather than a style.
+    var view: some View {
+        Rectangle().fill(self)
+    }
+
+    /// The screen background.
+    static let canvas = MagHopThemedStyle(role: .canvas)
+    /// The background of a group of rows or a card.
+    static let group = MagHopThemedStyle(role: .group)
+    /// The background of a text field.
+    static let field = MagHopThemedStyle(role: .field)
+    /// The outline of a group of rows.
+    static let groupStroke = MagHopThemedStyle(role: .groupStroke)
+    /// Links, symbols and quiet actions.
+    static let accent = MagHopThemedStyle(role: .accent)
+    /// The fill of the primary action.
+    static let action = MagHopThemedStyle(role: .action)
+    /// The text on the primary action.
+    static let actionText = MagHopThemedStyle(role: .actionText)
+    /// The soft fill of informational notices and hero symbols.
+    static let infoFill = MagHopThemedStyle(role: .infoFill)
+}
+
+extension View {
+    /// A large screen title in the theme's weight: heavy in Pop, bold in Glass.
+    func magHopLargeTitle() -> some View {
+        modifier(MagHopLargeTitleModifier())
+    }
+
+    /// The theme's canvas behind the whole screen, under the safe areas.
+    func magHopCanvas() -> some View {
+        background(MagHopSurface.background.ignoresSafeArea())
+    }
+}
+
+/// Applies the large title font in the theme's weight.
+private struct MagHopLargeTitleModifier: ViewModifier {
+    @Environment(\.magHopTheme) private var theme
+
+    /// The content with the title font.
+    func body(content: Content) -> some View {
+        content.font(.largeTitle.weight(theme.titleWeight))
+    }
+}
+
+/// The fill and the initials color of a peer avatar.
+struct MagHopAvatarTone {
+    /// The circle.
+    let fill: Color
+    /// The initials.
+    let text: Color
+}
+
+/// The Pop avatar tones of a list. Glass keeps `PeerAvatar`'s original four tones.
+enum MagHopAvatarTones {
+    /// The Chats rows (`.inbox-avatar`): lavender, iris and lime.
+    case chats
+    /// The New chat and Add contact candidates (`.mv-ava`): lavender, soft cobalt and sand.
+    case candidates
+}
+
+extension MagHopTheme {
+    /// The avatar tones of a list in this theme and scheme: Pop's tones from the HTML reference,
+    /// nil in Glass, which keeps the original tones.
+    func avatarTones(_ tones: MagHopAvatarTones, dark: Bool) -> [MagHopAvatarTone]? {
+        guard self == .pop else { return nil }
+        let color = MagHopPalette.color
+        // Light lavender on deep violet; Dark teal with white initials.
+        let lavender = MagHopAvatarTone(fill: color(dark ? 0x29616A : 0xE5DAFA), text: color(dark ? 0xFFFFFF : 0x403765))
+        switch tones {
+        case .chats:
+            return [
+                lavender,
+                MagHopAvatarTone(fill: color(dark ? 0x50667D : 0xBDDFFF), text: color(dark ? 0xFFFFFF : 0x0B4085)),
+                MagHopAvatarTone(fill: color(0xDDFF29), text: color(0x101114)),
+            ]
+        case .candidates:
+            return [
+                lavender,
+                MagHopAvatarTone(fill: color(dark ? 0x252F55 : 0xE9EDFF), text: color(dark ? 0xA8BAFF : 0x0A32E5)),
+                MagHopAvatarTone(fill: color(dark ? 0x382E20 : 0xFFF3DC), text: color(dark ? 0xFFD28A : 0x885400)),
+            ]
+        }
+    }
+
+    /// The three strokes beside the Chats heading: ink in Pop Light, lime in Pop Dark, none in
+    /// Glass.
+    func chatsRays(dark: Bool) -> Color {
+        guard self == .pop else { return .clear }
+        return MagHopPalette.color(dark ? 0xDDFF29 : 0x101114)
+    }
+}

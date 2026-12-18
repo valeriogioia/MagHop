@@ -1,0 +1,718 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import MessengerCore
+import RNSKit
+import SwiftUI
+
+/// Compose and submit a report (`mvp-report-compose` and `mvp-report-delivery` boards):
+/// Report this message? (from a held message), the reason with an optional note, the message
+/// selection, the review of every field that is sent, then Submit report, which goes straight
+/// to the MagHop report service.
+///
+/// The reason step discloses that moderators see the reporter's MagHop address. The review keeps
+/// Your MagHop address (the active identity) and Reported LXMF address (the selected destination)
+/// in separate read-only rows, and explains that the identity public key and signature verify the
+/// report and that moderators may reply over LXMF. Submit report stays in place and disabled
+/// while submitting; the confirmation appears only after the service accepted the report.
+/// Failures keep the draft and offer Try again (the same report id), Review report and, when
+/// the address is not blocked, Block now. Nothing is retried in the background.
+struct ReportFlowView: View {
+    /// The steps before the result.
+    enum Step: Equatable {
+        case message
+        case reason
+        case select
+        case review
+    }
+
+    let model: MessengerModel
+    let start: ReportStart
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopTheme) private var theme
+    @ViewState private var step: Step
+    @ViewState private var draft: ReportDraft
+    /// Whether the outcome of the last submission is on screen.
+    @ViewState private var showsResult = false
+    /// Block now, after a failure.
+    @ViewState private var blockRequest: SafetyRequest?
+    /// Whether the local block retry after acceptance is running.
+    @ViewState private var isRetryingBlock = false
+    @AccessibilityFocusState private var titleFocused: Bool
+
+    /// Creates the flow; the model's preserved draft is loaded when it appears.
+    init(model: MessengerModel, start: ReportStart) {
+        self.model = model
+        self.start = start
+        _step = ViewState(initialValue: start.message == nil ? .reason : .message)
+        _draft = ViewState(initialValue: ReportDraft(destination: start.destination, highlightedMessageID: start.message))
+    }
+
+    private var destination: Data { start.destination }
+
+    /// The name of the reported person, as the conversation shows it.
+    private var name: String { model.titleName(destination) }
+
+    /// The submission state of this report.
+    private var state: ReportSubmissionState { model.reportStates[destination] ?? .idle }
+
+    private var isSubmitting: Bool { state == .submitting }
+
+    /// The current screen in a navigation bar with Back, Report and Cancel.
+    var body: some View {
+        NavigationStack {
+            screen
+                .background(MagHopSurface.background.ignoresSafeArea())
+                .navigationTitle("Report")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    if let back = backAction {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(action: back) {
+                                Image(systemName: "chevron.left")
+                            }
+                            .accessibilityLabel("Back")
+                        }
+                    }
+                    if showsCancel {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("Cancel") {
+                                model.discardReportDraft(about: destination)
+                                dismiss()
+                            }
+                        }
+                    }
+                }
+        }
+        .interactiveDismissDisabled(isSubmitting)
+        .onAppear {
+            draft = model.startReport(about: destination, message: start.message)
+            applyScreenshot()
+        }
+        .onChange(of: draft) { _, updated in
+            model.updateReportDraft(updated)
+        }
+        .sheet(item: $blockRequest) { request in
+            SafetyConfirmationSheet(model: model, request: request) { _ in }
+                .magHopAppearance()
+        }
+    }
+
+    /// Whether Cancel shows: not while submitting, not on the confirmation.
+    private var showsCancel: Bool {
+        if isSubmitting { return false }
+        if showsResult, case .submitted = state { return false }
+        return true
+    }
+
+    /// The Back action of the current screen, if it has one.
+    private var backAction: (() -> Void)? {
+        if isSubmitting { return nil }
+        if showsResult {
+            if case .submitted = state { return nil }
+            return { showsResult = false; step = .review }
+        }
+        switch step {
+        case .message: return nil
+        case .reason: return start.message == nil ? nil : { go(.message) }
+        case .select: return { go(.reason) }
+        case .review: return { go(hasReportableMessages ? .select : .reason) }
+        }
+    }
+
+    /// Moves to a step and focuses its title for VoiceOver.
+    private func go(_ next: Step) {
+        step = next
+        titleFocused = true
+    }
+
+    private var hasReportableMessages: Bool {
+        !model.reportableMessages(about: destination).isEmpty
+    }
+
+    /// The screen for the step or the result.
+    @ViewBuilder
+    private var screen: some View {
+        if showsResult, case .failed(let error) = state {
+            failureScreen(error)
+        } else if showsResult, case .submitted(_, let block) = state {
+            sentScreen(block: block)
+        } else {
+            switch step {
+            case .message: messageScreen
+            case .reason: reasonScreen
+            case .select: selectScreen
+            case .review: reviewScreen
+            }
+        }
+    }
+
+    // MARK: - Steps
+
+    /// Report this message? with the held message, before it is included.
+    private var messageScreen: some View {
+        let message = model.reportableMessages(about: destination).first { $0.id == draft.highlightedMessageID }
+        return ReportScreen(title: "Report this message?", message: "Choose whether to include this message in your report.", titleFocus: $titleFocused) {
+            if let message {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(name) · \(time(message))")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(verbatim: message.text)
+                        .font(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .reportCard()
+                .accessibilityElement(children: .combine)
+            }
+            ReportHint("You can change your selection before sending.")
+        } footer: {
+            MagHopPrimaryButton(title: "Include this message") {
+                draft.includeHighlightedMessage()
+                go(.reason)
+            }
+            MagHopSecondaryButton(title: "Continue without message") {
+                if let id = draft.highlightedMessageID {
+                    draft.selectedMessageIDs.remove(id)
+                }
+                go(.reason)
+            }
+        }
+    }
+
+    /// The reason and the optional note.
+    private var reasonScreen: some View {
+        ReportScreen(title: "Report \(name)", message: "MagHop moderators will see your address and can reply to you.", titleFocus: $titleFocused) {
+            ContactSection(title: "Reason") {
+                RowGroup {
+                    ForEach(Array(ReportReason.allCases.enumerated()), id: \.element) { index, reason in
+                        if index > 0 { ContactRowDivider() }
+                        ChoiceRow(title: reason.title, isSelected: draft.reason == reason, style: .radio) {
+                            draft.reason = reason
+                        }
+                    }
+                }
+            }
+            ContactSection(title: "Note (optional)") {
+                TextField("Note", text: $draft.note, prompt: Text("Add context for support"), axis: .vertical)
+                    .lineLimit(3...8)
+                    .padding(14)
+                    .reportCard(fill: MagHopSurface.field)
+                    .accessibilityLabel("Note, optional")
+                if draft.note.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count > AbuseReport.maximumNoteLength {
+                    ReportError(ReportBuildError.noteTooLong(length: 0).message)
+                }
+            }
+        } footer: {
+            MagHopPrimaryButton(title: "Continue") {
+                go(hasReportableMessages ? .select : .review)
+            }
+            .disabled(!draft.canReview)
+        }
+    }
+
+    /// The opt-in selection of received messages.
+    private var selectScreen: some View {
+        let messages = model.reportableMessages(about: destination)
+        let count = draft.selectedMessageIDs.count
+        return ReportScreen(title: "Include messages?", message: "Only selected messages go with your report. You can continue with none.", titleFocus: $titleFocused) {
+            ContactSection(title: "Messages from \(name)") {
+                RowGroup {
+                    ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                        if index > 0 { ContactRowDivider() }
+                        ChoiceRow(
+                            title: message.text.isEmpty ? "Attachment" : message.text,
+                            detail: "\(name) · \(time(message))",
+                            isSelected: draft.selectedMessageIDs.contains(message.id),
+                            style: .checkbox
+                        ) {
+                            if draft.selectedMessageIDs.contains(message.id) {
+                                draft.selectedMessageIDs.remove(message.id)
+                            } else {
+                                draft.selectedMessageIDs.insert(message.id)
+                            }
+                            AccessibilityNotification.Announcement(Self.countText(draft.selectedMessageIDs.count)).post()
+                        }
+                    }
+                }
+            }
+            ReportHint(Self.countText(count))
+        } footer: {
+            MagHopPrimaryButton(title: "Review report") {
+                go(.review)
+            }
+        }
+    }
+
+    /// "No messages selected", "1 message selected", "3 messages selected".
+    static func countText(_ count: Int) -> String {
+        switch count {
+        case 0: return "No messages selected"
+        case 1: return "1 message selected"
+        default: return "\(count) messages selected"
+        }
+    }
+
+    /// The review of everything that is sent, the local block choice and Submit report.
+    private var reviewScreen: some View {
+        let built = model.reviewReport(about: destination)
+        let blocked = model.isBlocked(destination)
+        return ReportScreen(title: "Review report", message: "We include your public key and signature to verify this report.", titleFocus: $titleFocused) {
+            payload
+            ReportHint(ReportPreview.signingNotice)
+            if case .failure(let error) = built {
+                ReportError(error.message)
+            }
+            ContactSection(title: "On this device") {
+                if blocked {
+                    RowGroup {
+                        ContactRow(systemImage: "lock", title: "Already blocked", subtitle: "This address stays blocked on this device.", showsChevron: false)
+                            .accessibilityElement(children: .combine)
+                    }
+                } else if isSubmitting {
+                    RowGroup {
+                        ContactRow(
+                            systemImage: draft.alsoBlock ? "lock" : "person.text.rectangle",
+                            title: draft.alsoBlock ? "Block after submission" : "Keep unblocked",
+                            subtitle: name,
+                            showsChevron: false
+                        )
+                        .accessibilityElement(children: .combine)
+                    }
+                } else {
+                    RowGroup {
+                        Toggle(isOn: $draft.alsoBlock) {
+                            Text("Also block \(name)")
+                                .font(.body.weight(.semibold))
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 58)
+                    }
+                    ReportHint("If enabled, this device blocks messages and calls after submission. \(name) won’t be notified.")
+                }
+            }
+        } footer: {
+            MagHopPrimaryButton(title: isSubmitting ? "Submitting…" : "Submit report") {
+                submit()
+            }
+            .disabled(isSubmitting || !canSubmit(built))
+            .accessibilityHint(isSubmitting ? "Submitting report" : "Sends the reviewed details to MagHop moderators")
+        }
+        .disabled(isSubmitting)
+    }
+
+    /// Whether the reviewed report can be built and submitted.
+    private func canSubmit(_ built: Result<AbuseReport, ReportBuildError>) -> Bool {
+        if case .success = built { return true }
+        return false
+    }
+
+    /// The fields that are sent, exactly as reviewed.
+    private var payload: some View {
+        let selected = model.reportableMessages(about: destination).filter { draft.selectedMessageIDs.contains($0.id) }
+        let note = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 0) {
+            PayloadLine(label: "To", value: "MagHop moderators")
+            ContactRowDivider()
+            PayloadBlock(label: "Your MagHop address") {
+                AddressText(address: model.ownDestination)
+                Text("Moderators can reply to this address.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ContactRowDivider()
+            PayloadBlock(label: "Reported LXMF address") {
+                AddressText(address: destination)
+            }
+            ContactRowDivider()
+            PayloadLine(label: "Reason", value: draft.reason?.title ?? "")
+            if !note.isEmpty {
+                ContactRowDivider()
+                PayloadBlock(label: "Your note") {
+                    Text(verbatim: note)
+                        .font(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            ContactRowDivider()
+            PayloadBlock(label: "Messages") {
+                if selected.isEmpty {
+                    Text("None included")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(selected) { message in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(time(message))
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                Text(verbatim: message.text.isEmpty ? "Attachment" : message.text)
+                                    .font(.body)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
+        }
+        .reportCard()
+    }
+
+    /// Submit report (or Try again): one submission, never repeated by itself.
+    private func submit() {
+        guard !isSubmitting else { return }
+        model.updateReportDraft(draft)
+        Task {
+            AccessibilityNotification.Announcement("Submitting report.").post()
+            let result = await model.submitReport(about: destination)
+            showsResult = true
+            switch result {
+            case .submitted(_, let block):
+                let blockedNow = model.isBlocked(destination)
+                var text = "Report submitted. " + (blockedNow ? "\(name) is blocked." : "\(name) remains unblocked.")
+                if case .failed? = block { text = "Report submitted. Couldn’t block \(name)." }
+                AccessibilityNotification.Announcement(text).post()
+            case .failed(let error):
+                AccessibilityNotification.Announcement("\(error.title). \(error.message)").post()
+            case .idle, .submitting:
+                break
+            }
+            titleFocused = true
+        }
+    }
+
+    // MARK: - Results
+
+    /// Couldn't submit report or You're offline, with the draft kept.
+    private func failureScreen(_ error: ReportSubmissionError) -> some View {
+        let blocked = model.isBlocked(destination)
+        return ReportScreen(
+            title: error.title, message: error.message,
+            hero: error.isOffline ? "wifi.exclamationmark" : "exclamationmark.bubble", titleFocus: $titleFocused
+        ) {
+            RowGroup {
+                ContactRow(systemImage: "doc", title: "Report not submitted", subtitle: "Your choices are still here.", showsChevron: false)
+                    .accessibilityElement(children: .combine)
+                if blocked {
+                    ContactRowDivider()
+                    ContactRow(systemImage: "lock", title: "\(name) is still blocked", subtitle: "This block applies on this device.", showsChevron: false)
+                        .accessibilityElement(children: .combine)
+                }
+            }
+        } footer: {
+            MagHopPrimaryButton(title: isSubmitting ? "Submitting…" : "Try again") {
+                submit()
+            }
+            .disabled(isSubmitting)
+            MagHopSecondaryButton(title: "Review report") {
+                showsResult = false
+                go(.review)
+            }
+            if !blocked {
+                MagHopSecondaryButton(title: "Block now") {
+                    blockRequest = .block(destination)
+                }
+                .accessibilityLabel("Block \(name) now")
+            }
+        }
+    }
+
+    /// Report submitted, with the local block state shown separately.
+    private func sentScreen(block: BlockChangeResult?) -> some View {
+        let blocked = model.isBlocked(destination)
+        let blockFailed: Bool = { if case .failed? = block { return !blocked } else { return false } }()
+        return ReportScreen(
+            title: "Report submitted", message: "A moderator can reply to your MagHop address. \(name) won’t be notified.",
+            hero: "checkmark.circle", titleFocus: $titleFocused
+        ) {
+            RowGroup {
+                if blocked {
+                    ContactRow(systemImage: "lock", title: "\(name) is blocked", subtitle: "This block applies on this device.", showsChevron: false)
+                        .accessibilityElement(children: .combine)
+                } else if blockFailed {
+                    ContactRow(
+                        systemImage: "exclamationmark.triangle", title: "Couldn’t block \(name)",
+                        subtitle: "Your report was submitted. The block wasn’t saved on this device.", showsChevron: false
+                    )
+                    .accessibilityElement(children: .combine)
+                } else {
+                    ContactRow(systemImage: "person.text.rectangle", title: "\(name) stays unblocked", subtitle: "Your local block list is unchanged.", showsChevron: false)
+                        .accessibilityElement(children: .combine)
+                }
+            }
+        } footer: {
+            if blockFailed {
+                MagHopSecondaryButton(title: "Try blocking again") {
+                    guard !isRetryingBlock else { return }
+                    isRetryingBlock = true
+                    Task {
+                        let result = await model.retryBlockAfterReport(about: destination)
+                        isRetryingBlock = false
+                        if result.isInEffect {
+                            AccessibilityNotification.Announcement("\(name) blocked.").post()
+                        }
+                    }
+                }
+                .disabled(isRetryingBlock)
+            }
+            MagHopPrimaryButton(title: "Done") {
+                model.finishReport(about: destination)
+                dismiss()
+            }
+        }
+    }
+
+    /// Fills the draft and opens the step of a screenshot (`--screen report-…`).
+    private func applyScreenshot() {
+        guard let screenshot = start.screenshot, let target = screenshot.reportStep else { return }
+        if target != .message {
+            draft.reason = .spam
+        }
+        if target == .review, let held = model.reportableMessages(about: destination).dropFirst().first {
+            draft.selectedMessageIDs = [held.id]
+        }
+        step = target
+        if screenshot.submitsReport {
+            submit()
+        }
+    }
+
+    /// The time of a message, as the conversation shows it.
+    private func time(_ message: StoredMessage) -> String {
+        Formatting.messageTime(message.date, now: Date())
+    }
+}
+
+
+/// A screen of the report flow: an optional hero, the large title with helper text, scrolling
+/// content, and the actions pinned at the bottom.
+private struct ReportScreen<Content: View, Footer: View>: View {
+    let title: String
+    let message: String
+    var hero: String?
+    var titleFocus: AccessibilityFocusState<Bool>.Binding
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let footer: () -> Footer
+
+    /// Creates the screen.
+    init(
+        title: String, message: String, hero: String? = nil, titleFocus: AccessibilityFocusState<Bool>.Binding,
+        @ViewBuilder content: @escaping () -> Content, @ViewBuilder footer: @escaping () -> Footer
+    ) {
+        self.title = title
+        self.message = message
+        self.hero = hero
+        self.titleFocus = titleFocus
+        self.content = content
+        self.footer = footer
+    }
+
+    /// The scrolling content above the actions.
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
+                if let hero {
+                    ContactHero(systemImage: hero)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title)
+                        .magHopLargeTitle()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused(titleFocus)
+                    Text(message)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, MagHopStyle.screenInset)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 4) {
+                footer()
+            }
+            .padding(.horizontal, MagHopStyle.screenInset)
+            .padding(.vertical, 8)
+            .background(MagHopSurface.background)
+        }
+    }
+}
+
+/// A radio or checkbox row: the symbol carries the state, VoiceOver reads it as selected.
+struct ChoiceRow: View {
+    /// The control's look.
+    enum Style {
+        case radio
+        case checkbox
+    }
+
+    let title: String
+    var detail: String?
+    let isSelected: Bool
+    let style: Style
+    let toggle: () -> Void
+
+    /// The row.
+    var body: some View {
+        Button(action: toggle) {
+            HStack(alignment: .center, spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .foregroundStyle(isSelected ? AnyShapeStyle(MagHopThemedStyle.accent) : AnyShapeStyle(.secondary))
+                    .frame(width: 26)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail {
+                        Text(detail)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget + 12, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([detail, title].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// The symbol of the state.
+    private var symbol: String {
+        switch style {
+        case .radio: return isSelected ? "largecircle.fill.circle" : "circle"
+        case .checkbox: return isSelected ? "checkmark.square.fill" : "square"
+        }
+    }
+}
+
+/// A label and a value on one line of the review card.
+private struct PayloadLine: View {
+    let label: String
+    let value: String
+
+    /// The line.
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text(value)
+                .font(.body)
+                .multilineTextAlignment(.trailing)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A label above a value in the review card.
+private struct PayloadBlock<Value: View>: View {
+    let label: String
+    @ViewBuilder let value: () -> Value
+
+    /// The block.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            value()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A full address in monospaced digits, read digit by digit by VoiceOver.
+struct AddressText: View {
+    let address: Data
+
+    /// The text.
+    var body: some View {
+        Text(ContactFormatting.wrappingAddress(address))
+            .font(.system(.callout, design: .monospaced))
+            .fixedSize(horizontal: false, vertical: true)
+            .environment(\.layoutDirection, .leftToRight)
+            .textSelection(.enabled)
+            .accessibilityLabel(Text(verbatim: address.hex).speechSpellsOutCharacters())
+    }
+}
+
+/// A secondary paragraph of the report and safety screens.
+struct ReportHint: View {
+    let text: String
+
+    /// Creates the hint.
+    init(_ text: String) {
+        self.text = text
+    }
+
+    /// The paragraph.
+    var body: some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
+    }
+}
+
+/// A validation message in the error color.
+struct ReportError: View {
+    let text: String
+
+    /// Creates the message.
+    init(_ text: String) {
+        self.text = text
+    }
+
+    /// The message.
+    var body: some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(MagHopTone.badText)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
+    }
+}
+
+extension View {
+    /// The rounded group surface with its outline, as the review card and the note field use.
+    func reportCard(fill: MagHopThemedStyle = MagHopSurface.group) -> some View {
+        self
+            .background(fill, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
+                    .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
+            }
+    }
+}

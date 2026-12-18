@@ -1,0 +1,470 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import RNSKit
+
+/// A set that remembers the most recent `capacity` elements, forgetting the
+/// oldest first. Used to drop duplicates without growing forever.
+struct BoundedRecentSet<Element: Hashable & Sendable>: Sendable {
+    /// Most elements remembered.
+    let capacity: Int
+    private var members: Set<Element> = []
+    private var order: [Element] = []
+
+    /// Creates an empty set that keeps at most `capacity` elements.
+    init(capacity: Int) {
+        self.capacity = max(1, capacity)
+    }
+
+    /// Whether `element` is remembered.
+    func contains(_ element: Element) -> Bool {
+        members.contains(element)
+    }
+
+    /// Remembers `element`. Returns false when it was already remembered.
+    @discardableResult
+    mutating func insert(_ element: Element) -> Bool {
+        guard members.insert(element).inserted else { return false }
+        order.append(element)
+        if order.count > capacity {
+            let overflow = order.count - capacity
+            for old in order.prefix(overflow) {
+                members.remove(old)
+            }
+            order.removeFirst(overflow)
+        }
+        return true
+    }
+
+    /// The elements remembered, most recent first.
+    var recentFirst: [Element] {
+        order.reversed()
+    }
+
+    /// The `count` most recent elements, most recent first.
+    func mostRecent(_ count: Int) -> [Element] {
+        Array(order.suffix(max(0, count)).reversed())
+    }
+}
+
+/// Delays between reconnect attempts: `initial` seconds times each step of `schedule` in turn
+/// (1, 2, 5, 10, 30, 60 ... by default), up to `maximum`, each with a random jitter.
+struct ReconnectBackoff: Sendable {
+    /// The default steps, as multiples of `initial` (see `EngineConfiguration.reconnectSchedule`).
+    static let defaultSchedule: [Double] = [1, 2, 5, 10, 30, 60, 120, 300]
+
+    /// First delay, in seconds.
+    let initial: TimeInterval
+    /// Longest delay before jitter, in seconds.
+    let maximum: TimeInterval
+    /// Relative jitter, for example 0.2 for plus or minus 20 %.
+    let jitter: Double
+    /// The delays after failures in a row, as multiples of `initial`; the last one repeats.
+    let schedule: [Double]
+    /// Number of delays handed out since the last reset.
+    private(set) var attempt = 0
+
+    /// Creates a backoff from the engine configuration. Steps that are not finite and positive
+    /// are dropped; with none left, `defaultSchedule` is used.
+    init(initial: TimeInterval, maximum: TimeInterval, jitter: Double, schedule: [Double] = ReconnectBackoff.defaultSchedule) {
+        self.initial = initial.isFinite ? max(0, initial) : 1
+        self.maximum = maximum.isFinite ? max(self.initial, maximum) : 60
+        self.jitter = jitter.isFinite ? min(max(0, jitter), 1) : 0
+        let steps = schedule.prefix(64).filter { $0.isFinite && $0 > 0 }
+        self.schedule = steps.isEmpty ? Self.defaultSchedule : Array(steps)
+    }
+
+    /// The delay before attempt number `attempt`, without jitter.
+    ///
+    /// - Parameter ceiling: A longer maximum to use instead of `maximum`, for a server that
+    ///   keeps closing connections; nil for `maximum`.
+    func baseDelay(forAttempt attempt: Int, ceiling: TimeInterval? = nil) -> TimeInterval {
+        let step = schedule[min(max(0, attempt), schedule.count - 1)]
+        let limit = ceiling.map { $0.isFinite ? max(maximum, $0) : maximum } ?? maximum
+        return min(limit, initial * step)
+    }
+
+    /// Returns the next delay, with jitter, and counts the attempt.
+    ///
+    /// - Parameters:
+    ///   - random: A number in `0...1` that picks the jitter; random when nil.
+    ///   - ceiling: A longer maximum to use instead of `maximum`; nil for `maximum`.
+    mutating func nextDelay(random: Double? = nil, ceiling: TimeInterval? = nil) -> TimeInterval {
+        let base = baseDelay(forAttempt: attempt, ceiling: ceiling)
+        attempt += 1
+        let unit = min(max(random ?? Double.random(in: 0 ... 1), 0), 1)
+        return max(0, base * (1 + jitter * (unit * 2 - 1)))
+    }
+
+    /// Starts again from the first delay, after a stable connection.
+    mutating func reset() {
+        attempt = 0
+    }
+}
+
+/// A peer as the engine keeps it: what the app sees, and what sending needs.
+struct PeerEntry: Sendable {
+    /// What is reported to the app.
+    var announcement: PeerAnnouncement
+    /// Keys, ratchet, stamp cost, and route, from the latest announce.
+    var recipient: LXMFRecipient
+    /// Random hash of the latest announce: copies of one announce share it.
+    var randomHash: Data
+    /// Emission time claimed by the latest announce.
+    var emittedAt: Date?
+    /// Number of the connection on which a copy of the announce was last heard,
+    /// or 0 for an announce persisted by the app. A node that restarted has
+    /// forgotten the paths it learned before, so a route heard on an earlier
+    /// connection may no longer work.
+    var heardOnConnection: Int
+    /// Key stamp cost the peer requires on link requests, from its announce; nil when it
+    /// announced none.
+    var linkCost: Double?
+}
+
+/// The `lxmf.delivery` peers heard, by destination hash, bounded in size.
+struct PeerTable: Sendable {
+    /// What happened to an announce offered to the table.
+    enum Outcome: Sendable, Equatable {
+        /// The destination was not known, or its announce changed: report it.
+        case updated
+        /// A copy of the announce already kept, or an older one: nothing to report.
+        case unchanged
+    }
+
+    /// Most peers kept.
+    let capacity: Int
+    /// Peers by destination hash.
+    private(set) var entries: [Data: PeerEntry] = [:]
+
+    /// Creates an empty table that keeps at most `capacity` peers.
+    init(capacity: Int) {
+        self.capacity = max(1, capacity)
+    }
+
+    /// The entry of a destination, when its announce was heard.
+    func entry(for destination: Data) -> PeerEntry? {
+        entries[destination]
+    }
+
+    /// Offers a new entry. A copy of the announce already kept (same random
+    /// hash) only refreshes the route and the connection it was heard on; an
+    /// announce emitted before the kept one only refreshes the connection.
+    /// Neither is reported. When the table is full, the peer heard longest ago makes room.
+    mutating func offer(_ entry: PeerEntry) -> Outcome {
+        let destination = entry.announcement.destination
+        if var current = entries[destination] {
+            if current.randomHash == entry.randomHash {
+                current.recipient = entry.recipient
+                current.heardOnConnection = max(current.heardOnConnection, entry.heardOnConnection)
+                entries[destination] = current
+                return .unchanged
+            }
+            if let old = current.emittedAt, let new = entry.emittedAt, new < old {
+                current.heardOnConnection = max(current.heardOnConnection, entry.heardOnConnection)
+                entries[destination] = current
+                return .unchanged
+            }
+        } else if entries.count >= capacity,
+                  let oldest = entries.values.min(by: { $0.announcement.heardAt < $1.announcement.heardAt }) {
+            entries[oldest.announcement.destination] = nil
+        }
+        entries[destination] = entry
+        return .updated
+    }
+}
+
+/// One message the app asked the engine to send, and where it stands.
+///
+/// A message first goes the direct way: one opportunistic packet when it fits and the
+/// recipient is known, otherwise over a link to the recipient (DIRECT). When the direct
+/// attempts are used up, it goes to the relay stage: it is deposited on a propagation node.
+struct OutboundMessage: Sendable {
+    /// Where the message stands.
+    enum Phase: Sendable, Equatable {
+        /// Waiting for the connection, or for its turn after a timeout.
+        case queued
+        /// A path request was sent; waiting for the recipient's announce until `deadline`.
+        case waitingForPath(deadline: Date)
+        /// The message stamp the recipient requires is being generated.
+        case preparing
+        /// The packet is in the send queue.
+        case sending
+        /// The packet left; waiting for the delivery proof until `deadline`.
+        case awaitingProof(deadline: Date)
+        /// Waiting for a link to the recipient to be established.
+        case linking
+        /// Sent over the link `linkID`; waiting for the outcome of `directTransfer`.
+        case directSending(linkID: Data)
+        /// The propagation stamp for `node` is being generated.
+        case depositPreparing(node: Data)
+        /// Being deposited on `node`: waiting for the link, then for the node's confirmation of
+        /// `depositTransfer`.
+        case depositing(node: Data)
+        /// The latest attempt failed; the next one starts at `until`, or earlier when the
+        /// recipient announces or a propagation node becomes available.
+        case retryWait(until: Date)
+    }
+
+    /// The way the message is trying to travel.
+    enum Stage: Sendable, Equatable {
+        /// Straight to the recipient, as a packet or over a link.
+        case direct
+        /// Through a propagation node.
+        case relay
+    }
+
+    /// Identifier chosen by the app.
+    let id: UUID
+    /// The recipient's `lxmf.delivery` destination hash.
+    let destination: Data
+    /// The message, with its timestamp fixed at the first send, so that every
+    /// transmission carries the same message hash.
+    let message: LXMFMessage
+    /// Where the message stands.
+    var phase: Phase = .queued
+    /// The way the message is trying to travel.
+    var stage: Stage = .direct
+    /// Transmissions handed to the node so far.
+    var transmissions = 0
+    /// Number of the connection on which a path request was sent for this
+    /// message: at most one per connection.
+    var pathRequestConnection: Int?
+    /// Whether `.waitingForPath` was reported.
+    var waitingReported = false
+    /// Number of the connection the latest transmission went out on.
+    var transmissionConnection: Int?
+    /// Whether the latest transmission used a route heard on that same
+    /// connection. When it did not, a fresh announce of the recipient triggers
+    /// an immediate retransmission.
+    var transmittedOnFreshRoute = false
+    /// Whether the message already waited once for a fresh announce after its
+    /// transmissions on an old route went unanswered.
+    var waitedForFreshRoute = false
+    /// Whether `.sent` was reported.
+    var sentReported = false
+    /// The message stamp, once generated for `stampCost`.
+    var stamp: Data?
+    /// The stamp cost `stamp` was generated for.
+    var stampCost: Double?
+    /// Packet hashes of every transmission: a proof of any of them is a delivery.
+    var packetHashes: [Data] = []
+    /// Public key of the recipient the packets were encrypted for: it signs the proof.
+    var recipientPublicKey: Data?
+    /// Links opened to the recipient for this message that failed to deliver it.
+    var directLinkAttempts = 0
+    /// The delivery over a link in progress.
+    var directTransfer: LXMFDirectTransfer?
+    /// Propagation nodes that could not be reached in the current relay attempt.
+    var unreachableNodes: [Data] = []
+    /// Deposits prepared for each node, so that a retry on the same node sends the same
+    /// sealed message (same transient ID), which the node recognizes.
+    var deposits: [Data: LXMFPropagationDeposit] = [:]
+    /// The deposit in flight: the packet hash or the resource hash the link events name.
+    var depositTransfer: Data?
+    /// The link the deposit in flight travels on.
+    var depositLink: Data?
+    /// Whether the user asked for this attempt (Try again): node back-offs are ignored.
+    var userRetry = false
+    /// Whether `.sendingToRelay` was reported for the current relay attempt.
+    var relayReported = false
+    /// The node the latest deposit went to: a retry prefers it, since it may hold the message.
+    var lastNode: Data?
+    /// The node that confirmed storing the message. Such a message is never sent again.
+    var storedOn: Data?
+    /// When the current retry window started: the send time, or the time of a retry by the user.
+    var windowStart: Date
+    /// When the engine gives up: the end of the retry window. When it is not after
+    /// `windowStart`, the message has no window and fails at its first failure.
+    var deadline: Date
+    /// Delay before the next attempt after a failed one; it doubles up to the maximum.
+    var retryDelay: TimeInterval?
+    /// Delay before the next path request while the recipient is unknown; it doubles.
+    var pathRetryDelay: TimeInterval?
+    /// Path requests sent again for the recipient since the first one, for the schedule.
+    var pathRetryCount = 0
+    /// Why the latest relay attempt failed, for the reason given when the window ends.
+    var lastRelayFailure: RelayFailure?
+    /// Whether the latest deposit left without a confirmation from the node.
+    var depositUnconfirmed = false
+    /// When the engine last made an attempt for the message (`MessengerEvent.outboundAttempt`).
+    var lastAttemptAt: Date?
+    /// The phase and the transmission count the message had when `stop()` set it aside: a
+    /// `resume` goes on from them instead of starting over. Nil for a message not set aside.
+    var paused: (phase: Phase, transmissions: Int)?
+    /// The user confirmed that the message goes directly only: it is never deposited on a
+    /// relay, and waits for a link to the recipient until its deadline.
+    var directOnly = false
+    /// The latest transfer progress reported for the resource in flight, if any.
+    var reportedProgress: TransferProgress?
+
+    /// Whether the message keeps trying after a failure.
+    var hasRetryWindow: Bool {
+        deadline > windowStart
+    }
+}
+
+/// What an outbound link is for.
+enum OutboundLinkPurpose: Hashable, Sendable {
+    /// Direct delivery to a peer's `lxmf.delivery` destination.
+    case delivery(Data)
+    /// Deposits and downloads on a propagation node's `lxmf.propagation` destination.
+    case relay(Data)
+
+    /// The destination hash the link goes to.
+    var destination: Data {
+        switch self {
+        case .delivery(let hash), .relay(let hash): return hash
+        }
+    }
+}
+
+/// A route belongs to one TCP connection, even if the server keeps its ID.
+struct LinkRoute: Equatable, Sendable {
+    let interface: InterfaceID
+    let connection: Int
+    let nextHop: Data?
+    let hops: Int
+
+    /// A change in the distance alone does not require another handshake.
+    func usesSameTransport(as other: LinkRoute) -> Bool {
+        interface == other.interface && connection == other.connection && nextHop == other.nextHop
+    }
+}
+
+/// A key stamp search and the route it will use.
+struct OpeningLink: Sendable {
+    let route: LinkRoute
+    let task: Task<Void, Never>
+}
+
+/// A link the engine opened, and what it is for.
+struct OutboundLink: Sendable {
+    /// What the link is for.
+    let purpose: OutboundLinkPurpose
+    /// The link.
+    var initiator: LinkInitiator
+    /// Every packet of the link goes to the same server.
+    let route: LinkRoute
+    var interface: InterfaceID { route.interface }
+    var connection: Int { route.connection }
+    /// The latest time something was sent or received on the link.
+    var lastActivity: Date
+    /// Whether we identified on the link (LINKIDENTIFY).
+    var identified = false
+}
+
+/// The reason a new path can make an early retry useful.
+enum RelayRouteFailure: Sendable {
+    /// No current path arrived within `linkPathWait`.
+    case missing
+    /// The handshake on this route went unanswered.
+    case unanswered(LinkRoute)
+}
+
+/// A propagation node as the engine keeps it.
+struct RelayEntry: Sendable {
+    /// What the node announced.
+    var announce: LXMFPropagationAnnounce
+    /// When its latest announce was heard.
+    var heardAt: Date
+    /// Key stamp cost the node requires on link requests, from its announce.
+    var linkCost: Double?
+    /// Copies of the signed announce share this hash. Only the router owns the live next hop.
+    var randomHash: Data
+
+    /// Set only for path discovery and unanswered handshakes, never for a refused deposit.
+    var routeFailure: RelayRouteFailure?
+
+    /// The node as a candidate of the selector.
+    var candidate: PropagationNodeSelector.Candidate {
+        PropagationNodeSelector.Candidate(announce: announce, heardAt: heardAt)
+    }
+}
+
+/// A check for messages on a propagation node: list, download in batches, purge.
+struct InboxSyncRun: Sendable {
+    /// Where the check stands.
+    enum Phase: Sendable, Equatable {
+        /// Waiting for the link to the node.
+        case linking
+        /// Waiting for the list of our messages.
+        case listing(requestID: Data)
+        /// Waiting for a batch of messages, or for the final purge.
+        case downloading(requestID: Data)
+    }
+
+    /// The `lxmf.propagation` destination hash of the node the check is trying now.
+    var node: Data
+    /// The nodes the check may try, in order.
+    var order: [Data] = []
+    /// The nodes that could not be reached in this check.
+    var tried: [Data] = []
+    /// Where the check stands.
+    var phase: Phase = .linking
+    /// The transient IDs the node listed.
+    var listed: [Data] = []
+    /// Messages to download in this check.
+    var total = 0
+    /// Messages downloaded so far in this check.
+    var completed = 0
+    /// Messages new to the engine in this check.
+    var delivered = 0
+    /// The transient IDs asked for by the request in flight.
+    var pendingWants: [Data] = []
+    /// Held messages already reported to the node as `haves` in this check.
+    var acknowledged: Set<Data> = []
+    /// Whether the request in flight uses the full transfer limit, after the node sent none
+    /// of the messages asked for under the smaller one.
+    var fullLimit = false
+    /// Whether this check resumes one that was interrupted (`EngineCore.inboxResumeWanted`).
+    var resumed = false
+    /// Messages the interrupted checks before this resumed one downloaded
+    /// (`EngineCore.inboxCarriedCompleted`): added to `completed` and `total` in the reports,
+    /// so the count goes on from "8 of 12" instead of starting again at "0 of 4".
+    var carried = 0
+    /// The resource carrying the response to the download request in flight, once advertised.
+    var transferResource: Data?
+    /// When the progress of `transferResource` was last reported.
+    var transferReportedAt: Date?
+    /// The fraction of `transferResource` last reported.
+    var transferReported = 0.0
+    /// Whether the user asked for this check.
+    let userInitiated: Bool
+    /// Whether this is a quiet check of the previous relay during its collection window
+    /// (`EngineCore+RelayChoice`): it reports nothing but `MessengerEvent.relayActivity`.
+    var isPreviousRelay = false
+
+    /// Creates a check that starts with the first node of `order`.
+    init(node: Data, order: [Data], userInitiated: Bool) {
+        self.node = node
+        self.order = order
+        self.userInitiated = userInitiated
+    }
+}
+
+/// What an outgoing packet is, so that the engine can react when it has been written.
+enum OutgoingPurpose: Sendable, Equatable {
+    /// Our announce.
+    case announce
+    /// A path request for a destination.
+    case pathRequest(Data)
+    /// A transmission of an outbound message.
+    case message(UUID, transmission: Int)
+    /// The proof of an opportunistic packet we received.
+    case deliveryProof
+    /// A packet of the link protocol (proofs, keepalive answers, closes, rejects).
+    case link(String)
+    /// Our signed tunnel synthesis, the first packet of a connection.
+    case tunnelSynthesis
+}
+
+/// One packet waiting in the send queue of a connection.
+struct OutgoingPacket: Sendable {
+    /// The raw packet.
+    let raw: Data
+    /// What it is.
+    let purpose: OutgoingPurpose
+}

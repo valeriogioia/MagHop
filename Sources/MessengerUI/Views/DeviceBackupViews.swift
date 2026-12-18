@@ -1,0 +1,254 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import MessengerCore
+import SwiftUI
+
+/// The texts of Include chats in device backups (`mvp-chat-backups-*` boards). They never infer
+/// whether iCloud or a computer backup is encrypted, and never imply that MagHop runs a backup.
+enum DeviceBackupText {
+    /// The switch label.
+    static let title = "Include chats in device backups"
+    /// The hint while off.
+    static let excludedHint = "New backups won’t include chats."
+    /// The hint while on.
+    static let includedHint = "Anyone restoring a backup may read your chats."
+    /// The protection note shown while on.
+    static let protectionNote = "iCloud Backup is end-to-end encrypted only with Advanced Data Protection. Encrypt computer backups separately."
+    /// The title of the On → Off confirmation.
+    static let confirmTitle = "Keep chats out of backups?"
+    /// The paragraphs of the confirmation.
+    static let confirmMessage = [
+        "Your next iCloud or computer backup won’t include chats, contacts or attachments. Nothing will be deleted from this device or earlier backups.",
+        "Restoring that backup won’t bring your chats back. A direct transfer between devices may work, but isn’t guaranteed.",
+    ]
+    /// Shown when the flags could not be changed; the last applied state stays.
+    static let failure = "Backup settings couldn’t be changed. Try again."
+
+    /// The paragraphs under the switch for its current value.
+    static func hints(included: Bool) -> [String] {
+        included ? [includedHint, protectionNote] : [excludedHint]
+    }
+}
+
+/// Settings → Privacy → Backups: the Include chats in device backups switch with its hints and
+/// the separate How backups work link (`cbOff`, `cbOn`, `largeCb`). Turning it on applies at
+/// once; turning it off asks first (`cbConfirm`), keeping the switch on until confirmed.
+struct DeviceBackupSection: View {
+    let settings: DeviceBackupSettings
+
+    /// Whether the confirmation is shown.
+    @ViewState private var isConfirming = false
+    /// Whether a change is being applied.
+    @ViewState private var isWorking = false
+    /// Whether the last change failed.
+    @ViewState private var failed = false
+    /// VoiceOver focus on the switch, restored after the confirmation.
+    @AccessibilityFocusState private var switchFocused: Bool
+
+    /// The heading, the switch, its hints and the link.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: "Backups")
+                .accessibilityAddTraits(.isHeader)
+            RowGroup {
+                Toggle(isOn: Binding(
+                    get: { settings.includesChats },
+                    set: { include in
+                        if include {
+                            Task { await apply(true) }
+                        } else {
+                            isConfirming = true
+                        }
+                    }
+                )) {
+                    Text(DeviceBackupText.title)
+                        .font(.body.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .disabled(isWorking)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(minHeight: 58)
+                .accessibilityHint(accessibilityHint)
+                .accessibilityFocused($switchFocused)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(DeviceBackupText.hints(included: settings.includesChats), id: \.self) { paragraph in
+                    Text(paragraph)
+                }
+                if failed {
+                    Text(DeviceBackupText.failure)
+                        .foregroundStyle(MagHopTone.badText)
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
+            .padding(.top, 4)
+            .accessibilityHidden(true)
+            NavigationLink(value: MainRoute.deviceBackups) {
+                HStack(spacing: 6) {
+                    Text("How backups work")
+                        .font(.subheadline.weight(.semibold))
+                        .multilineTextAlignment(.leading)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .padding(.horizontal, 4)
+                .frame(minHeight: MagHopStyle.minimumTarget, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .sheet(isPresented: $isConfirming, onDismiss: restoreFocus) {
+            DeviceBackupConfirmationSheet {
+                isConfirming = false
+                Task { await apply(false) }
+            }
+        }
+    }
+
+    /// The hints under the switch, read with it, and the failure when the last change failed.
+    private var accessibilityHint: String {
+        var lines = DeviceBackupText.hints(included: settings.includesChats)
+        if failed { lines.append(DeviceBackupText.failure) }
+        return lines.joined(separator: " ")
+    }
+
+    /// Applies a new state; on failure the switch keeps the last applied one.
+    private func apply(_ include: Bool) async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await settings.setIncludesChats(include)
+            failed = false
+        } catch {
+            failed = true
+            AccessibilityNotification.Announcement(DeviceBackupText.failure).post()
+        }
+    }
+
+    /// Returns VoiceOver to the switch once the sheet is gone, which then reads its state.
+    private func restoreFocus() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            switchFocused = true
+        }
+    }
+}
+
+/// Keep chats out of backups? (`cbConfirm`): a bottom sheet with no destructive styling. Cancel,
+/// a swipe down and Escape leave the switch on; the sheet is modal, so VoiceOver stays inside.
+struct DeviceBackupConfirmationSheet: View {
+    /// Called by Keep out of backups.
+    let confirm: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The measured height of the content, for the detent.
+    @ViewState private var contentHeight: CGFloat = 340
+
+    /// The sheet.
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(DeviceBackupText.confirmTitle)
+                    .font(.title2.weight(theme.titleWeight))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(DeviceBackupText.confirmMessage, id: \.self) { paragraph in
+                    Text(paragraph)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(spacing: 8) {
+                    MagHopPrimaryButton(title: "Keep out of backups", action: confirm)
+                    MagHopSecondaryButton(title: "Cancel") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
+                .padding(.top, 6)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 28)
+            .padding(.bottom, 16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(MagHopSurface.group.ignoresSafeArea())
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(min(contentHeight + 12, 700)), .large])
+        .presentationDragIndicator(.visible)
+        .accessibilityAction(.escape) { dismiss() }
+    }
+}
+
+/// Privacy → How backups work (`cbDetails`): what the switch covers, when a change applies,
+/// who can read included chats, and the separate identity backup.
+struct DeviceBackupsView: View {
+    /// The groups of the explanation.
+    private static let groups: [(title: String, lines: [String])] = [
+        ("What the switch covers", [
+            "Messages, contacts and saved names, photos, files, voice notes, drafts and reactions.",
+            "Your identity key, transcripts, received profile photos, heard peers and activity log always stay out of device backups.",
+        ]),
+        ("When it changes", [
+            "Changes apply to your next iCloud or computer backup. Earlier copies stay the same.",
+            "Excluded chats won’t return on restore. Direct transfer between devices may work.",
+        ]),
+        ("Who can read your chats", [
+            "Anyone restoring a backup may read included chats. iCloud Backup is end-to-end encrypted only with Advanced Data Protection. Encrypt computer backups separately.",
+        ]),
+    ]
+
+    /// The title and the groups.
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Device backups")
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Self.groups, id: \.title) { group in
+                    VStack(alignment: .leading, spacing: 7) {
+                        SectionTitle(text: group.title)
+                            .accessibilityAddTraits(.isHeader)
+                        RowGroup {
+                            ForEach(Array(group.lines.enumerated()), id: \.offset) { index, line in
+                                if index > 0 {
+                                    Divider().padding(.leading, 16)
+                                }
+                                Text(line)
+                                    .font(.callout)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 11)
+                            }
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 7) {
+                    SectionTitle(text: "Identity backup")
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Your encrypted identity backup never includes chats.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, MagHopStyle.screenInset)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .magHopNavigationTitle()
+    }
+}

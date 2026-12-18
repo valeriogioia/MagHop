@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300" role="img" aria-labelledby="title description" fill="none">
+  <title id="title">MagHop launch mark</title>
+  <desc id="description">Three typing dots hop into the linked nodes of the MagHop speech bubble. The mark settles in the center. Reduced motion shows the final frame immediately.</desc>
+  <style>
+    :root { --start-ink: #0a32e5; --rays: #0a32e5; --wordmark: #101114; }
+    @media (prefers-color-scheme: dark) {
+      :root { --start-ink: #a8baff; --rays: #ddff29; --wordmark: #fafafa; }
+    }
+    g, circle, path, text { transform-box: view-box; }
+    .shell, .ink { color: #0a32e5; }
+    .rays { color: var(--rays); }
+    .pulse, .hit { opacity: 0; }
+    .top { transform-origin: 157px 80px; animation: maghop-top 460ms cubic-bezier(.22,.72,.28,1) 1 both; }
+    @keyframes maghop-top {
+      0% { transform: translate(-7px, 70px) scale(0.615384615385); }
+      6.5217391% { transform: translate(-7px, 70px) scale(0.615384615385); animation-timing-function: cubic-bezier(.25,0,.2,1); }
+      57.6086957% { transform: translate(0px, -12px) scale(1.04); animation-timing-function: cubic-bezier(.5,0,.68,.5); }
+      77.826087% { transform: translate(0px, 2px) scale(0.98); }
+      100% { transform: translate(0px, 0px) scale(1); }
+    }
+    .left { transform-origin: 106px 126px; animation: maghop-left 534ms cubic-bezier(.22,.72,.28,1) 1 both; }
+    @keyframes maghop-left {
+      0% { transform: translate(15px, 24px) scale(0.470588235294); }
+      19.4756554% { transform: translate(15px, 24px) scale(0.470588235294); animation-timing-function: cubic-bezier(.25,0,.2,1); }
+      63.4831461% { transform: translate(0px, -6px) scale(1.04); animation-timing-function: cubic-bezier(.5,0,.68,.5); }
+      80.8988764% { transform: translate(0px, 2px) scale(0.98); }
+      100% { transform: translate(0px, 0px) scale(1); }
+    }
+    .right { transform-origin: 200px 122px; animation: maghop-right 575ms cubic-bezier(.22,.72,.28,1) 1 both; }
+    @keyframes maghop-right {
+      0% { transform: translate(-21px, 28px) scale(0.571428571429); }
+      25.2173913% { transform: translate(-21px, 28px) scale(0.571428571429); animation-timing-function: cubic-bezier(.25,0,.2,1); }
+      66.0869565% { transform: translate(0px, -6px) scale(1.04); animation-timing-function: cubic-bezier(.5,0,.68,.5); }
+      82.2608696% { transform: translate(0px, 2px) scale(0.98); }
+      100% { transform: translate(0px, 0px) scale(1); }
+    }
+    .ink { animation: maghop-ink 510ms cubic-bezier(.22,.72,.28,1) 1 both; }
+    @keyframes maghop-ink {
+      0% { color: var(--start-ink); }
+      47.0588235% { color: #0a32e5; }
+      100% { color: #0a32e5; }
+    }
+    .wire { animation: maghop-wire 685ms cubic-bezier(.22,.72,.28,1) 1 both; }
+    @keyframes maghop-wire {
+      0% { opacity: 0; stroke-dashoffset: 1; }
+      54.0145985% { opacity: 0; stroke-dashoffset: 1; }
+      58.6861314% { opacity: 1; stroke-dashoffset: .88; }
+      100% { opacity: 1; stroke-dashoffset: 0; }
+    }
+    .shell { transform-origin: 150px 112px; animation: maghop-shell 575ms cubic-bezier(.22,.72,.28,1) 1 both; }
+    @keyframes maghop-shell {
+      0% { transform: rotate(-10deg) scale(.5); opacity: 0; }
+      34.0869565% { transform: rotate(-10deg) scale(.5); opacity: 0; }
+      54.2608696% { transform: rotate(1deg) scale(.98); opacity: 1; }
+      68.6956522% { transform: rotate(2deg) scale(1.065); opacity: 1; }
+      100% { transform: none; opacity: 1; }
+    }
+    .rays { transform-origin: 218px 53px; animation: maghop-rays 790ms cubic-bezier(.22,.72,.28,1) 1 both; }
+    @keyframes maghop-rays {
+      0% { transform: translate(-8px,8px) scale(.25); opacity: 0; }
+      59.2405063% { transform: translate(-8px,8px) scale(.25); opacity: 0; }
+      77.8481013% { transform: translate(2px,-2px) scale(1.12); opacity: 1; }
+      100% { transform: none; opacity: 1; }
+    }
+    .pulse { animation: maghop-pulse 880ms cubic-bezier(.22,.72,.28,1) 1 both; }
+    @keyframes maghop-pulse {
+      0% { opacity: 0; transform: translate(106px,126px); }
+      54.5454545% { opacity: 0; transform: translate(106px,126px); animation-timing-function: linear; }
+      57.9545455% { opacity: 1; transform: translate(106px,126px); animation-timing-function: linear; }
+      73.8636364% { opacity: 1; transform: translate(157px,80px); animation-timing-function: linear; }
+      88.0681818% { opacity: 1; transform: translate(200px,122px); }
+      100% { opacity: 0; transform: translate(200px,122px); }
+    }
+    .hit { transform-origin: 200px 122px; animation: maghop-hit 980ms cubic-bezier(.22,.72,.28,1) 1 both; }
+    @keyframes maghop-hit {
+      0% { opacity: 0; transform: scale(.5); }
+      76.122449% { opacity: 0; transform: scale(.5); }
+      80.4081633% { opacity: 1; transform: scale(.85); }
+      100% { opacity: 0; transform: scale(1.75); }
+    }
+    .shift { transform: translateY(44px); animation: maghop-shift 460ms cubic-bezier(.22,.72,.28,1) 1 both; }
+    @keyframes maghop-shift {
+      0% { transform: translateY(0px); }
+      6.5217391% { transform: translateY(0px); }
+      100% { transform: translateY(44px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      g, circle, path, text { animation: none !important; }
+    }
+  </style>
+  <g class="shift">
+    <g class="shell" stroke="currentColor" stroke-linejoin="round" stroke-width="5">
+      <path d="M79 142C62 123 61 96 75 74C89 51 115 42 152 39C198 35 232 56 236 96C240 133 210 163 167 167C147 169 135 166 121 163L82 179Q72 183 74 173Z" transform="translate(2 8)" fill="currentColor"/>
+      <path d="M79 142C62 123 61 96 75 74C89 51 115 42 152 39C198 35 232 56 236 96C240 133 210 163 167 167C147 169 135 166 121 163L82 179Q72 183 74 173Z" fill="#ddff29"/>
+    </g>
+    <g class="rays" fill="currentColor">
+      <path d="M216 39L227 13Q229 9 233 11L240 15Q243 17 240 21L222 43Q213 48 216 39Z"/>
+      <path d="M235 50L257 38Q261 36 263 40L265 46Q266 50 262 51L238 57Q230 57 235 50Z"/>
+    </g>
+    <g class="ink" fill="currentColor">
+      <path class="wire" d="M106 126L157 80L200 122Z" pathLength="1" stroke-dasharray="1" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle class="left" cx="106" cy="126" r="17"/>
+      <circle class="top" cx="157" cy="80" r="13"/>
+      <circle class="right" cx="200" cy="122" r="14"/>
+    </g>
+    <g class="pulse"><circle r="8" fill="#fff" opacity=".3"/><circle r="4" fill="#fff"/></g>
+    <circle class="hit" cx="200" cy="122" r="15" stroke="#fff" stroke-width="2"/>
+  </g>
+</svg>

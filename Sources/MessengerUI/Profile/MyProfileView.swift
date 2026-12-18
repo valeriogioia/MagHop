@@ -1,0 +1,351 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import MessengerCore
+import PhotosUI
+import SwiftUI
+
+/// The state of My profile asked by `--screen`, for screenshots.
+enum ProfileScreenshot: String {
+    /// Crop Photo open on the sample photo.
+    case crop = "profile-crop"
+    /// The Edit Photo sheet open.
+    case edit = "profile-edit"
+    /// "Remove profile photo?" open.
+    case remove = "profile-remove"
+    /// The Personal status editor open on a sample note.
+    case status = "status-edit"
+    /// The Personal status editor open on a note over the limit.
+    case statusOver = "status-over"
+}
+
+/// My profile, from Settings → Edit profile (`mvp-profile-photo-*`, `mvp-profile-edit-*`): the
+/// owner's photo or initials with one Add Photo or Edit Photo action, the public display name,
+/// the Personal status (`mvp-personal-status-*`), My contact card, and the Profile Photo audience.
+///
+/// Add Photo opens the system photo picker for one image (it needs no access to the library).
+/// The picked photo is made upright and stripped of metadata, then Crop Photo opens; Use Photo
+/// commits, Cancel changes nothing. Edit Photo offers Choose New Photo, Adjust Crop and Remove
+/// Photo; removal asks first. The original in Photos is never changed.
+struct MyProfileView: View {
+    @Bindable var model: MessengerModel
+    /// Opens a route (Display name, My contact card).
+    let open: (MainRoute) -> Void
+    /// A state to show at once, for screenshots.
+    var screenshot: ProfileScreenshot?
+
+    /// Whether the system photo picker is open.
+    @ViewState private var isPicking = false
+    /// The item picked in the system picker.
+    @ViewState private var pickedItem: PhotosPickerItem?
+    /// The photo being cropped, if Crop Photo is open.
+    @ViewState private var cropping: CropSession?
+    /// Whether the Edit Photo sheet is open.
+    @ViewState private var isEditing = false
+    /// Whether "Remove profile photo?" is open.
+    @ViewState private var confirmsRemoval = false
+    /// Whether "Couldn't use this photo" is open.
+    @ViewState private var pickFailed = false
+    /// Whether a picked photo is being prepared.
+    @ViewState private var isPreparing = false
+    /// Whether the Personal status editor is open.
+    @ViewState private var editsStatus = false
+    /// The VoiceOver focus, returned to the photo action after a sheet, a cancel, or a removal.
+    @AccessibilityFocusState private var focusesPhotoAction: Bool
+
+    /// A photo in Crop Photo.
+    struct CropSession: Identifiable {
+        let id = UUID()
+        let source: ProfilePhotoSource
+        let crop: ProfilePhotoCrop
+    }
+
+    /// The avatar, its action, and the two sections.
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("My profile")
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                photoHeader
+                    .frame(maxWidth: .infinity)
+                section("Profile") {
+                    RowGroup {
+                        Button {
+                            open(.displayName)
+                        } label: {
+                            CardRow(
+                                systemImage: "person.text.rectangle", title: "Display name",
+                                subtitle: model.settings.displayName.isEmpty ? "Not set" : model.settings.displayName,
+                                showsChevron: true
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        Divider().padding(.leading, 56)
+                        PersonalStatusOwnerRow(model: model) {
+                            editsStatus = true
+                        }
+                        Divider().padding(.leading, 56)
+                        Button {
+                            open(.myCard)
+                        } label: {
+                            CardRow(systemImage: "qrcode.viewfinder", title: "My contact card", showsChevron: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                section("Privacy") {
+                    RowGroup {
+                        ProfilePhotoAudienceRow(model: model)
+                    }
+                    Text(model.profilePhotoAudience == .nobody
+                        ? "Only you can see your photo on this device. Your public name is still shared."
+                        : "Your display name is public. Your photo is shared privately and stays out of public announcements.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 4)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .magHopNavigationTitle()
+        .photosPicker(isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible)
+        .onChange(of: pickedItem) { _, item in
+            guard let item else { return }
+            pickedItem = nil
+            prepare(item)
+        }
+        .sheet(isPresented: $isEditing, onDismiss: { focusesPhotoAction = true }) {
+            editSheet
+        }
+        .alert("Remove profile photo?", isPresented: $confirmsRemoval) {
+            Button("Cancel", role: .cancel) {
+                focusesPhotoAction = true
+            }
+            Button("Remove Photo", role: .destructive) {
+                model.removeOwnProfilePhoto()
+                focusesPhotoAction = true
+            }
+        } message: {
+            Text("Your initials will replace your photo. Contacts may still see a saved copy until their devices receive the update.")
+        }
+        .alert("Couldn’t use this photo", isPresented: $pickFailed) {
+            Button("Choose Another Photo") {
+                isPicking = true
+            }
+            Button("Cancel", role: .cancel) {
+                focusesPhotoAction = true
+            }
+        } message: {
+            Text("Your profile hasn’t changed.")
+        }
+        #if os(iOS)
+        .fullScreenCover(item: $cropping) { session in
+            cropView(session)
+        }
+        .fullScreenCover(isPresented: $editsStatus) {
+            statusEditor
+        }
+        #else
+        .sheet(item: $cropping) { session in
+            cropView(session)
+        }
+        .sheet(isPresented: $editsStatus) {
+            statusEditor
+        }
+        #endif
+        .task {
+            openScreenshot()
+        }
+    }
+
+    // MARK: - Photo
+
+    /// The large avatar with its badge, and Add Photo or Edit Photo: one named control.
+    private var photoHeader: some View {
+        let hasPhoto = model.ownProfilePhoto != nil
+        return Button {
+            if hasPhoto {
+                isEditing = true
+            } else {
+                isPicking = true
+            }
+        } label: {
+            VStack(spacing: 10) {
+                OwnProfileAvatar(model: model, size: 128)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: hasPhoto ? "square.and.pencil" : "plus")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(MagHopCardStyle.badge, in: Circle())
+                            .overlay(Circle().strokeBorder(MagHopSurface.background, lineWidth: 3))
+                            .offset(x: 2, y: 2)
+                    }
+                    .opacity(isPreparing ? 0.6 : 1)
+                Text(hasPhoto ? "Edit Photo" : "Add Photo")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(MagHopThemedStyle.accent)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isPreparing)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(hasPhoto ? "Edit Photo" : "Add Photo")
+        .accessibilityHint(hasPhoto ? "Choose a new photo, adjust the crop, or remove the photo" : "Opens your photo library")
+        .accessibilityFocused($focusesPhotoAction)
+    }
+
+    /// The Edit Photo sheet: Choose New Photo, Adjust Crop, Remove Photo.
+    private var editSheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Edit Photo")
+                    .font(.title3.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    isEditing = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                        .background(MagHopSurface.group, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+            .padding(.bottom, 12)
+            sheetRow("Choose New Photo", systemImage: "photo") {
+                isEditing = false
+                isPicking = true
+            }
+            Divider()
+            sheetRow("Adjust Crop", systemImage: "crop") {
+                isEditing = false
+                if let saved = model.ownProfilePhotoSource() {
+                    cropping = CropSession(source: saved.source, crop: saved.crop)
+                }
+            }
+            Divider()
+            sheetRow("Remove Photo", systemImage: "trash", role: .destructive) {
+                isEditing = false
+                confirmsRemoval = true
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 22)
+        .presentationDetents([.height(300), .medium])
+        .presentationDragIndicator(.visible)
+    }
+
+    /// One row of the Edit Photo sheet.
+    private func sheetRow(_ title: String, systemImage: String, role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 19))
+                    .frame(width: 26)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.body)
+                Spacer()
+            }
+            .foregroundStyle(role == .destructive ? MagHopStyle.error : Color.primary)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Crop Photo for a session; Use Photo commits, Cancel keeps the current photo.
+    private func cropView(_ session: CropSession) -> some View {
+        ProfilePhotoCropView(source: session.source, crop: session.crop) {
+            cropping = nil
+            focusesPhotoAction = true
+        } onUse: { crop in
+            do {
+                try model.setOwnProfilePhoto(source: session.source, crop: crop)
+                cropping = nil
+                focusesPhotoAction = true
+            } catch {
+                cropping = nil
+                pickFailed = true
+            }
+        }
+    }
+
+    /// The Personal status editor; Save and Cancel both close it.
+    private var statusEditor: some View {
+        PersonalStatusEditor(model: model, text: screenshotStatusText) {
+            editsStatus = false
+        }
+    }
+
+    /// The draft text the editor opens on in a screenshot run; nil opens the saved status.
+    private var screenshotStatusText: String? {
+        switch screenshot {
+        case .status?: return "On a hike 🏔️"
+        case .statusOver?: return "Taking the river trail. Back at the cabin by 7 🏔️"
+        default: return nil
+        }
+    }
+
+    /// A titled section.
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: title)
+            content()
+        }
+    }
+
+    // MARK: - Picking
+
+    /// Loads the picked photo, makes it upright without metadata away from the main thread, and
+    /// opens Crop Photo; a failure keeps the profile and offers another photo.
+    private func prepare(_ item: PhotosPickerItem) {
+        isPreparing = true
+        Task {
+            let data = try? await item.loadTransferable(type: Data.self)
+            let source: ProfilePhotoSource? = await Task.detached(priority: .userInitiated) {
+                guard let data else { return nil }
+                return try? ProfilePhotoImaging.prepareSource(data)
+            }.value
+            isPreparing = false
+            if let source {
+                cropping = CropSession(source: source, crop: .initial)
+            } else {
+                pickFailed = true
+            }
+        }
+    }
+
+    /// Opens the state asked for a screenshot.
+    private func openScreenshot() {
+        switch screenshot {
+        case .crop?:
+            #if DEBUG
+            if let source = try? ProfilePhotoImaging.prepareSource(DemoProfilePhotos.ownerSource()) {
+                cropping = CropSession(source: source, crop: ProfilePhotoCrop(zoom: 1.2, centerX: 0.5, centerY: 0.45))
+            }
+            #endif
+        case .edit?:
+            isEditing = true
+        case .remove?:
+            confirmsRemoval = true
+        case .status?, .statusOver?:
+            editsStatus = true
+        case nil:
+            break
+        }
+    }
+}

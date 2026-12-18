@@ -1,0 +1,37 @@
+# macOS
+.DS_Store
+
+# Swift Package Manager
+.build*/
+.build-device*/
+.build-artifacts/
+.swiftpm/
+
+# Xcode
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcarchive/
+*.ipa
+*.dSYM/
+*.dSYM.zip
+
+# Secrets and signing material
+.env
+.env*
+*.p12
+*.mobileprovision
+*.cer
+*.key
+*.pem
+
+# Python
+tools/.venv/
+__pycache__/
+*.pyc
+
+# Agent worktrees
+.claude/worktrees/

@@ -1,0 +1,147 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import RNSKit
+
+/// What the engine needs to remember across launches to stay gentle with the servers: when it
+/// last announced the identity on each server, which propagation nodes are backing off after
+/// failures, and when it last checked for messages by itself.
+///
+/// The engine never touches storage: it reports this state with `MessengerEvent.pacing` and
+/// takes it back with `PacingPersisting.restorePacing(_:)`. The app keeps it with the
+/// identity's data, so it goes away with the identity.
+public struct EnginePacing: Codable, Equatable, Sendable {
+    /// The failures in a row of one propagation node, which set its back-off.
+    public struct RelayBackoff: Codable, Equatable, Sendable {
+        /// The node's `lxmf.propagation` destination hash.
+        public var node: Data
+        /// Failed deposits or checks since the node last answered.
+        public var failures: Int
+        /// When the latest failure happened.
+        public var lastFailure: Date
+
+        /// Creates a record.
+        public init(node: Data, failures: Int, lastFailure: Date) {
+            self.node = node
+            self.failures = failures
+            self.lastFailure = lastFailure
+        }
+    }
+
+    /// The short sessions on one host, as a Python backbone counts them for our address.
+    public struct ShortSessions: Codable, Equatable, Sendable {
+        /// Sessions shorter than `EngineConfiguration.minimumSessionDuration` since the count
+        /// last expired.
+        public var count: Int
+        /// When the latest one ended.
+        public var last: Date
+
+        /// Creates a record.
+        public init(count: Int, last: Date) {
+            self.count = count
+            self.last = last
+        }
+    }
+
+    /// The identity's `lxmf.delivery` destination hash: state of another identity is ignored.
+    public var identity: Data
+    /// When the engine last sent the identity's announce on each server, by `key(for:)` of the
+    /// server's address.
+    public var announces: [String: Date]
+    /// Propagation nodes backing off after failures.
+    public var relayBackoffs: [RelayBackoff]
+    /// When the engine last started a check for messages by itself.
+    public var lastAutomaticInboxCheck: Date?
+    /// Short sessions per host, by `hostKey(for:)`, and per server IP address
+    /// (`TCPClientInterface.remoteAddress`): a backbone counts them per address.
+    public var shortSessions: [String: ShortSessions]
+    /// The IP address each host (by `hostKey(for:)`) last resolved to, so that a pause of the
+    /// address also holds back the host before it connects.
+    public var hostAddresses: [String: String]
+    /// Our copy of the announce rate records of the nodes (see `InterfaceRouter.takeAnnounce`):
+    /// the nodes remember our announces across our relaunches. Nil when none was saved.
+    public var announceRates: AnnounceRateTable?
+    /// Whether an inbox check was interrupted (link or connection lost, app suspended, engine
+    /// stopped) with messages left to download or not listed yet: the next connect resumes it
+    /// at once instead of waiting for `EngineConfiguration.automaticSyncInterval`.
+    public var inboxResumeWanted: Bool
+    /// Transient IDs of the messages downloaded from propagation nodes, most recent first, at
+    /// most `maximumDownloadedTransientIDs`: after a relaunch they are not asked for again,
+    /// and they are reported as `haves` so that a node still holding them deletes them.
+    public var downloadedTransientIDs: [Data]
+
+    /// Creates the state.
+    public init(
+        identity: Data,
+        announces: [String: Date] = [:],
+        relayBackoffs: [RelayBackoff] = [],
+        lastAutomaticInboxCheck: Date? = nil,
+        shortSessions: [String: ShortSessions] = [:],
+        hostAddresses: [String: String] = [:],
+        announceRates: AnnounceRateTable? = nil,
+        inboxResumeWanted: Bool = false,
+        downloadedTransientIDs: [Data] = []
+    ) {
+        self.identity = identity
+        self.announces = announces
+        self.relayBackoffs = relayBackoffs
+        self.lastAutomaticInboxCheck = lastAutomaticInboxCheck
+        self.shortSessions = shortSessions
+        self.hostAddresses = hostAddresses
+        self.announceRates = announceRates
+        self.inboxResumeWanted = inboxResumeWanted
+        self.downloadedTransientIDs = downloadedTransientIDs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case identity, announces, relayBackoffs, lastAutomaticInboxCheck, shortSessions, hostAddresses, announceRates
+        case inboxResumeWanted, downloadedTransientIDs
+    }
+
+    /// Decodes the state; files written before `shortSessions`, `hostAddresses`,
+    /// `announceRates`, `inboxResumeWanted`, or `downloadedTransientIDs` existed have none.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        identity = try container.decode(Data.self, forKey: .identity)
+        announces = try container.decode([String: Date].self, forKey: .announces)
+        relayBackoffs = try container.decode([RelayBackoff].self, forKey: .relayBackoffs)
+        lastAutomaticInboxCheck = try container.decodeIfPresent(Date.self, forKey: .lastAutomaticInboxCheck)
+        shortSessions = try container.decodeIfPresent([String: ShortSessions].self, forKey: .shortSessions) ?? [:]
+        hostAddresses = try container.decodeIfPresent([String: String].self, forKey: .hostAddresses) ?? [:]
+        announceRates = try container.decodeIfPresent(AnnounceRateTable.self, forKey: .announceRates)
+        inboxResumeWanted = try container.decodeIfPresent(Bool.self, forKey: .inboxResumeWanted) ?? false
+        downloadedTransientIDs = try container.decodeIfPresent([Data].self, forKey: .downloadedTransientIDs) ?? []
+    }
+
+    /// The key of a server's host in `shortSessions`: a backbone blocks an address on every
+    /// port it listens on, so the count is per host, in lowercase.
+    public static func hostKey(for endpoint: NodeEndpoint) -> String {
+        endpoint.host.lowercased()
+    }
+
+    /// The latest announce of the identity on any server; nil when it never announced.
+    public var lastAnnounce: Date? {
+        announces.values.max()
+    }
+
+    /// The key of a server's address in `announces`: the host in lowercase and the port.
+    public static func key(for endpoint: NodeEndpoint) -> String {
+        "\(endpoint.host.lowercased()):\(endpoint.port)"
+    }
+
+    /// Most servers kept in `announces`; the oldest are dropped first.
+    static let maximumAnnounceRecords = 32
+    /// Most propagation nodes kept in `relayBackoffs`; the oldest failures are dropped first.
+    static let maximumRelayRecords = 64
+    /// Most hosts kept in `shortSessions`; the oldest are dropped first.
+    static let maximumShortSessionRecords = 32
+    /// Most hosts kept in `hostAddresses`.
+    static let maximumHostAddresses = 32
+    /// Most transient IDs kept in `downloadedTransientIDs`. 2048 IDs are 64 KB of hashes
+    /// (about 90 KB in the JSON file), small enough to save after every batch, and cover a
+    /// backlog far larger than a node keeps for one recipient between checks; the engine
+    /// remembers more (8192) while it runs.
+    public static let maximumDownloadedTransientIDs = 2048
+}

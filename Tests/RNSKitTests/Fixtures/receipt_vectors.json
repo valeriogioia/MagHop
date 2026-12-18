@@ -1,0 +1,76 @@
+{
+  "generator": "tools/gen_receipt_vectors.py",
+  "versions": {
+    "rns": "1.6.2",
+    "lxmf": "1.3.2",
+    "python": "3.9.6"
+  },
+  "custom_type": "rnskit.receipt.v1",
+  "messages": [
+    {
+      "name": "marker_text",
+      "kind": "marker",
+      "sender_private_key": "23b5bd9509f2d1c0a0cb5515726b922f6858b22aa78530b0c30bb340aa89db07bd05f04d88277ffbec5a30fe49c6210a73ca8c33d8db0756f791b48e3d18e958",
+      "sender_public_key": "aa3ce3515b67b3ee22cb9809f9a3d2b0ab1a146e1fc16cca0130ac08f7a2b935b66fa82afdbc57b41208d4d7fafcc886e328eb6bc5d26bc4b783df67966f57d6",
+      "recipient_public_key": "59a78901686c2e867993d3a0b0758fe90de0318f52ce410f5453a9d99acb58333b3057047c53de7a04719f167b20de3b89031a22c861cb5c8478a320a8cb5052",
+      "source_hash": "16984d40ecdaaf485a79a4df6a9e6d07",
+      "destination_hash": "e1690fbc278a92c306002de312c8f6fd",
+      "timestamp": 1800000000.5,
+      "content": "Stored on the relay ✓",
+      "custom_data": "9100",
+      "receipt_hashes": null,
+      "message_hash": "e1eb5d8aa206d8550c3bfbb839f63d7b15426dab1bd6d92a8c75ca03d01811a2",
+      "packed": "e1690fbc278a92c306002de312c8f6fd16984d40ecdaaf485a79a4df6a9e6d077686e2acea72271fc25e46a5f4cda78b041e3455b0f6dd778619aa589893a038d6ff7b4edbdaffb49ac27bbad5da81116879340508f54dbf5e5c4abea4687c0394cb41dad27480200000c400c41753746f726564206f6e207468652072656c617920e29c9382ccfbb1726e736b69742e726563656970742e7631ccfcc4029100"
+    },
+    {
+      "name": "marker_second",
+      "kind": "marker",
+      "sender_private_key": "23b5bd9509f2d1c0a0cb5515726b922f6858b22aa78530b0c30bb340aa89db07bd05f04d88277ffbec5a30fe49c6210a73ca8c33d8db0756f791b48e3d18e958",
+      "sender_public_key": "aa3ce3515b67b3ee22cb9809f9a3d2b0ab1a146e1fc16cca0130ac08f7a2b935b66fa82afdbc57b41208d4d7fafcc886e328eb6bc5d26bc4b783df67966f57d6",
+      "recipient_public_key": "59a78901686c2e867993d3a0b0758fe90de0318f52ce410f5453a9d99acb58333b3057047c53de7a04719f167b20de3b89031a22c861cb5c8478a320a8cb5052",
+      "source_hash": "16984d40ecdaaf485a79a4df6a9e6d07",
+      "destination_hash": "e1690fbc278a92c306002de312c8f6fd",
+      "timestamp": 1800000001.25,
+      "content": "Second",
+      "custom_data": "9100",
+      "receipt_hashes": null,
+      "message_hash": "3226a37b816d87ec3dfcad7a47ac126de7669b46f8be81341f07b12329e97914",
+      "packed": "e1690fbc278a92c306002de312c8f6fd16984d40ecdaaf485a79a4df6a9e6d07252e213b27e8cf00edc13c23984ec3c738b787fa632f323df845516ca69b7ab83e3c0bd97d5051880b84563845288814462b9ca7b52b30c6f8aaea5f8e963c0d94cb41dad27480500000c400c4065365636f6e6482ccfbb1726e736b69742e726563656970742e7631ccfcc4029100"
+    },
+    {
+      "name": "receipt_single",
+      "kind": "receipt",
+      "sender_private_key": "b1ae7bb99e7370af59d49e3fa7ad9e151b5a17f4f77c59c12b4d8274a6b6d19a0bef3faee63570ab7514470543bcf722d9863573eb38534b046e41b997b8fafb",
+      "sender_public_key": "59a78901686c2e867993d3a0b0758fe90de0318f52ce410f5453a9d99acb58333b3057047c53de7a04719f167b20de3b89031a22c861cb5c8478a320a8cb5052",
+      "recipient_public_key": "aa3ce3515b67b3ee22cb9809f9a3d2b0ab1a146e1fc16cca0130ac08f7a2b935b66fa82afdbc57b41208d4d7fafcc886e328eb6bc5d26bc4b783df67966f57d6",
+      "source_hash": "e1690fbc278a92c306002de312c8f6fd",
+      "destination_hash": "16984d40ecdaaf485a79a4df6a9e6d07",
+      "timestamp": 1800003600.75,
+      "content": "",
+      "custom_data": "920191c420e1eb5d8aa206d8550c3bfbb839f63d7b15426dab1bd6d92a8c75ca03d01811a2",
+      "receipt_hashes": [
+        "e1eb5d8aa206d8550c3bfbb839f63d7b15426dab1bd6d92a8c75ca03d01811a2"
+      ],
+      "message_hash": "2277913c27313a1479661065ea51848a6887544b67045e1790fbd45e515abbb1",
+      "packed": "16984d40ecdaaf485a79a4df6a9e6d07e1690fbc278a92c306002de312c8f6fd87e4ab4f074c383a170ac822d30bc4a108ec5c71f67d6b570eb8d359e9e1eeef4f2edbe341f7c77be931da79d3509cfe06da6d4fd1feca39286597460d7d5c0f94cb41dad27804300000c400c40082ccfbb1726e736b69742e726563656970742e7631ccfcc425920191c420e1eb5d8aa206d8550c3bfbb839f63d7b15426dab1bd6d92a8c75ca03d01811a2"
+    },
+    {
+      "name": "receipt_multiple",
+      "kind": "receipt",
+      "sender_private_key": "b1ae7bb99e7370af59d49e3fa7ad9e151b5a17f4f77c59c12b4d8274a6b6d19a0bef3faee63570ab7514470543bcf722d9863573eb38534b046e41b997b8fafb",
+      "sender_public_key": "59a78901686c2e867993d3a0b0758fe90de0318f52ce410f5453a9d99acb58333b3057047c53de7a04719f167b20de3b89031a22c861cb5c8478a320a8cb5052",
+      "recipient_public_key": "aa3ce3515b67b3ee22cb9809f9a3d2b0ab1a146e1fc16cca0130ac08f7a2b935b66fa82afdbc57b41208d4d7fafcc886e328eb6bc5d26bc4b783df67966f57d6",
+      "source_hash": "e1690fbc278a92c306002de312c8f6fd",
+      "destination_hash": "16984d40ecdaaf485a79a4df6a9e6d07",
+      "timestamp": 1800003700.0,
+      "content": "",
+      "custom_data": "920192c420e1eb5d8aa206d8550c3bfbb839f63d7b15426dab1bd6d92a8c75ca03d01811a2c4203226a37b816d87ec3dfcad7a47ac126de7669b46f8be81341f07b12329e97914",
+      "receipt_hashes": [
+        "e1eb5d8aa206d8550c3bfbb839f63d7b15426dab1bd6d92a8c75ca03d01811a2",
+        "3226a37b816d87ec3dfcad7a47ac126de7669b46f8be81341f07b12329e97914"
+      ],
+      "message_hash": "371ab1e2433c0a8c018316b792e4e469ec3740c52fc2a7edb753811ab92bbf8a",
+      "packed": "16984d40ecdaaf485a79a4df6a9e6d07e1690fbc278a92c306002de312c8f6fde73ad010b68553f510194d268693f40b725c6b1db333a9656292464ae8ef216b9b6dd49dae96b0021edb594f37cef11921cda09ef285100e07925ccde2ee4b0694cb41dad2781d000000c400c40082ccfbb1726e736b69742e726563656970742e7631ccfcc447920192c420e1eb5d8aa206d8550c3bfbb839f63d7b15426dab1bd6d92a8c75ca03d01811a2c4203226a37b816d87ec3dfcad7a47ac126de7669b46f8be81341f07b12329e97914"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+MagHop App Store Exception
+Additional permission under section 7 of the GNU General Public License, version 3
+
+Copyright (c) 2026 Valerio Gioia
+
+MagHop is licensed under the GNU General Public License, version 3 or (at
+your option) any later version (the "License", see the LICENSE file),
+together with the additional permission below. The permission applies to all
+of MagHop, including every contribution accepted into this repository.
+
+Additional permission
+---------------------
+
+As an additional permission under section 7 of the License, you may convey
+MagHop, or a work based on it, in object code form through the Apple App Store
+or a comparable application distribution platform (an "App Store"), even where
+the terms that the operator of the App Store imposes on you or on the
+recipients are restrictions that the License would not otherwise allow.
+Examples of such terms are usage rules, limits on copying or redistributing
+the installed copy, and technical protection of the delivered copy. For copies
+conveyed this way you also need not provide the Installation Information that
+section 6 of the License requires.
+
+This permission applies only if you meet both of these conditions:
+
+  1. For as long as you offer a version through the App Store, you make the
+     complete Corresponding Source of that version available to everyone, at
+     no charge, from a public network location, under the GNU General Public
+     License, version 3 or any later version, with or without this additional
+     permission.
+
+  2. The conveyed work, or its App Store listing, tells recipients prominently
+     where to obtain that Corresponding Source, and that it is offered under
+     the GNU General Public License, version 3 or any later version.
+
+This permission covers only the restrictions that the App Store's own terms
+impose. It does not let you add restrictions of your own, and it does not
+change any other obligation you have under the License.
+
+Removing this permission
+------------------------
+
+As section 7 of the License provides, you may remove this additional
+permission from a copy you convey. A copy without this permission may not be
+distributed through an App Store whose terms conflict with the License, unless
+all of its copyright holders agree.

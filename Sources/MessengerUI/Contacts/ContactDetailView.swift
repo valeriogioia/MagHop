@@ -1,0 +1,326 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import MessengerCore
+import RNSKit
+import SwiftUI
+
+/// Contact details (`mvp-person` known contact and unheard address, `mvp-save` saved contact,
+/// `mvp-access` large type, `mvp-contact-links-*` and `mvp-contact-routes-*`): the full name with
+/// the open-link badge and the link or last-heard status, the personal status with its source and
+/// age when there is one (`mvp-status-contacts-*`), the copyable full address, the network
+/// activity (exact last heard time, last announce with its hops), the cached delivery path, and
+/// the signature status of the latest received message.
+///
+/// Unknown values are explicit ("Not heard yet", "None recorded", "Unknown", "No received
+/// messages"); zero hops is a known value. The signature status describes the latest received
+/// message only. The delivery path is read from the engine's path table: opening the details
+/// never requests a path or opens a link.
+struct ContactDetailView: View {
+    /// The app model.
+    let model: MessengerModel
+    /// The destination shown.
+    let destination: Data
+    /// Opens the conversation with the destination; nil hides the Message button (for example
+    /// when the details were opened from that conversation).
+    var onMessage: ((Data) -> Void)?
+    /// View chat history of a blocked contact: opens the read-only conversation; nil hides it.
+    var openHistory: ((Data) -> Void)?
+
+    private let contacts: ContactsModel
+    /// The Block or Unblock confirmation (RM-064).
+    @ViewState private var safetyRequest: SafetyRequest?
+    /// The report being composed.
+    @ViewState private var reportStart: ReportStart?
+    /// The cached path, read when the details appear, whenever the contact is heard again, and
+    /// every 30 seconds; nil until read.
+    @ViewState private var path: DeliveryPathLookup?
+    /// The active theme, for the weight of the name.
+    @Environment(\.magHopTheme) private var theme
+
+    /// Creates the details of a destination, known or not.
+    init(model: MessengerModel, destination: Data, onMessage: ((Data) -> Void)? = nil, openHistory: ((Data) -> Void)? = nil) {
+        self.model = model
+        self.destination = destination
+        self.onMessage = onMessage
+        self.openHistory = openHistory
+        contacts = ContactsModel.shared(for: model)
+    }
+
+    /// The details, refreshed every 30 seconds for the delivery path.
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let detail = contacts.detail(for: destination)
+            if detail.isBlocked {
+                blockedContent(detail: detail)
+            } else {
+                content(detail: detail, now: context.date)
+            }
+        }
+        .safetyPresentations(model: model, request: $safetyRequest, report: $reportStart)
+        .task(id: PathRefreshKey(
+            destination: destination,
+            evidence: model.lastPathEvidence(destination),
+            lookup: DeliveryPathFinder.shared(for: model).lookup(for: destination),
+            isLinkOpen: model.isDirectLinkOpen(destination)
+        )) {
+            // A local read of the path table, never a path request.
+            while !Task.isCancelled {
+                path = await model.deliveryPath(to: destination)
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+    }
+
+    /// What restarts the path reads: the destination, and the newest announce or other
+    /// observation of it, so a fresh announce never sits next to a stale path.
+    private struct PathRefreshKey: Equatable {
+        let destination: Data
+        let evidence: Date?
+        /// A Find a new path of the Delivery path screen, so a found path refreshes the row.
+        let lookup: DeliveryPathFinder.Lookup?
+        /// The direct link opening or closing, for the hops of the Delivery path row.
+        let isLinkOpen: Bool
+    }
+
+    /// The screen for a detail at a given time.
+    private func content(detail: ContactDetail, now: Date) -> some View {
+        ContactScreen(title: nil, barTitle: detail.title) {
+            // VoiceOver reads the name, the personal status, then the reachability.
+            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
+                header(detail)
+                if let status = model.personalStatus(for: destination, at: now) {
+                    ContactSection(title: "Personal status") {
+                        RowGroup {
+                            PeerStatusDetailRow(status: status, now: now)
+                        }
+                    }
+                    .accessibilitySortPriority(2)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            if let announced = detail.announcedNameIfDifferent {
+                ContactSection(title: "Announced name") {
+                    RowGroup {
+                        ContactRow(title: announced, showsChevron: false) {
+                            EmptyView()
+                        }
+                    }
+                }
+            }
+            ContactSection(title: "LXMF address") {
+                AddressCopyCard(address: destination)
+            }
+            ContactSection(title: "Network activity") {
+                RowGroup {
+                    valueRow(systemImage: "clock", title: "Last heard", value: ContactNetworkText.lastHeard(model.lastHeard(destination)))
+                    ContactRowDivider()
+                    valueRow(
+                        systemImage: "antenna.radiowaves.left.and.right",
+                        title: "Last announce",
+                        value: ContactNetworkText.lastAnnounce(detail.lastHeard, hops: detail.hops)
+                    )
+                }
+            }
+            ContactSection(title: "Delivery path") {
+                RowGroup {
+                    let presentation = DeliveryPathPresentation(
+                        lookup: path, relayAvailable: model.relay != nil, isLinkOpen: model.isDirectLinkOpen(destination)
+                    )
+                    // Opens the passive Delivery path screen (RM-082); nothing is sent.
+                    NavigationLink(value: MainRoute.deliveryPath(destination)) {
+                        ContactRow(
+                            systemImage: "point.3.connected.trianglepath.dotted",
+                            title: presentation.title,
+                            subtitle: presentation.detail
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityHint("Opens the delivery path")
+                }
+            }
+            ContactSection(title: "Latest received message") {
+                RowGroup {
+                    valueRow(
+                        systemImage: signatureSymbol(detail.latestSignature),
+                        title: "Signature",
+                        value: detail.latestSignature.text
+                    )
+                }
+            }
+            ContactSection(title: "Offline delivery") {
+                let support = model.receiptSupport(of: destination)
+                RowGroup {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ContactRow(systemImage: "tray", title: "Delivery receipts", subtitle: support.text, showsChevron: false)
+                        Text(support.detail)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 56)
+                            .padding(.trailing, 16)
+                            .padding(.bottom, 14)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            ContactSection(title: "Notifications") {
+                RowGroup {
+                    muteToggle
+                }
+            }
+            safetySection(isBlocked: false, name: detail.title)
+        } footer: {
+            if let onMessage {
+                MagHopPrimaryButton(title: "Message") {
+                    onMessage(contacts.startConversation(with: destination))
+                }
+            }
+        }
+    }
+
+    /// Blocked contact details (`blDetail`): the name with the Blocked label, the address, View
+    /// chat history (read only) and Unblock and Report. The profile photo, the personal status
+    /// and the reachability cues are left out.
+    private func blockedContent(detail: ContactDetail) -> some View {
+        ContactScreen(title: nil, barTitle: detail.title) {
+            VStack(spacing: 10) {
+                PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: 74, tones: .candidates)
+                Text(detail.title)
+                    .font(.title.weight(theme.titleWeight))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                BlockedLabel(outlined: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 8)
+            .accessibilityElement(children: .combine)
+            ContactSection(title: "LXMF address") {
+                AddressCopyCard(address: destination)
+            }
+            if let openHistory, !model.messages(with: destination).isEmpty {
+                ContactSection(title: "Conversation") {
+                    RowGroup {
+                        Button {
+                            openHistory(destination)
+                        } label: {
+                            ContactRow(systemImage: "bubble.left", title: "View chat history", subtitle: "Read only")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            safetySection(isBlocked: true, name: detail.title)
+        }
+    }
+
+    /// Mute notifications for this conversation: on means until unmuted.
+    private var muteToggle: some View {
+        Toggle(isOn: Binding(
+            get: { model.isMuted(destination) },
+            set: { MuteActions.setMuted($0, for: destination, name: model.titleName(destination), model: model) }
+        )) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Mute notifications")
+                    .font(.body.weight(.semibold))
+                if let muted = MuteActions.mutedText(model, destination: destination) {
+                    Text(muted)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 58)
+    }
+
+    /// Safety: Block (destructive) or Unblock, and Report (`blContact`, `blDetail`).
+    private func safetySection(isBlocked: Bool, name: String) -> some View {
+        ContactSection(title: "Safety") {
+            RowGroup {
+                Button {
+                    safetyRequest = isBlocked ? .unblock(destination) : .block(destination)
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "nosign")
+                            .font(.title3)
+                            .foregroundStyle(isBlocked ? AnyShapeStyle(MagHopThemedStyle.accent) : AnyShapeStyle(MagHopTone.badText))
+                            .frame(width: 28)
+                            .accessibilityHidden(true)
+                        Text(isBlocked ? "Unblock" : "Block")
+                            .font(.headline)
+                            .foregroundStyle(isBlocked ? AnyShapeStyle(.primary) : AnyShapeStyle(MagHopTone.badText))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget + 12, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isBlocked ? "Unblock \(name)" : "Block \(name)")
+                ContactRowDivider()
+                Button {
+                    reportStart = ReportStart(destination: destination)
+                } label: {
+                    ContactRow(systemImage: "flag", title: "Report", showsChevron: false)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Report \(name)")
+            }
+        }
+    }
+
+    /// The avatar, the full name (wrapping), and the saved state.
+    private func header(_ detail: ContactDetail) -> some View {
+        VStack(spacing: 10) {
+            LinkedPeerAvatar(
+                peer: StoredPeer(destination: destination, displayName: detail.name),
+                size: 74,
+                isLinkOpen: model.isDirectLinkOpen(destination)
+            )
+            VStack(spacing: 4) {
+                Text(detail.title)
+                    .font(.title.weight(theme.titleWeight))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilitySortPriority(3)
+                ContactStatusText(model: model, destination: destination, font: .body)
+                    .multilineTextAlignment(.center)
+                    .accessibilitySortPriority(1)
+            }
+            if detail.isSaved {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(MagHopStyle.connected)
+                        .frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
+                    Text("Saved contact")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MagHopStyle.connected)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+    }
+
+    /// A row with a symbol, a title, and its value below, read as one element.
+    private func valueRow(systemImage: String, title: String, value: String) -> some View {
+        ContactRow(systemImage: systemImage, title: title, subtitle: value, showsChevron: false)
+            .accessibilityElement(children: .combine)
+    }
+
+    /// The symbol of a signature status; the text always carries the meaning.
+    private func signatureSymbol(_ status: LatestSignatureStatus) -> String {
+        switch status {
+        case .valid: return "checkmark.seal"
+        case .invalid: return "exclamationmark.triangle"
+        case .notVerifiedYet, .noReceivedMessages: return "info.circle"
+        }
+    }
+}
