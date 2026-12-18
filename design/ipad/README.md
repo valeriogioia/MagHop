@@ -1,0 +1,63 @@
+# MagHop for iPad
+
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 53 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+
+![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
+
+## Review the design
+
+Open the HTML files from a checkout. The gallery filters by feature and text. **Compare** shows Pop and Glass side by side in either appearance. The prototype starts in Pop with the system appearance. Choose a scene in the middle of the toolbar. Change the preview size to keep the current conversation and try another layout. The expand control removes the frame and uses the browser window. Press Escape to return after closing any open sheets.
+
+The [iOS reference](../MagHop-iOS.html) defines the product behavior, language and palette. This tablet reference extends the same app to resizable windows. It uses local fixtures and the existing design assets. It runs without a server or a checkout of another design branch.
+
+## Window behavior
+
+Measure the available window in points after system insets. Use the same state and the same selected destination through rotation, tiling and keyboard changes. The breakpoints below are MagHop design choices. They apply to the window, including on an external display.
+
+| Available width | Chats and conversation | Contact details |
+| --- | --- | --- |
+| 1,100 pt and above | [Landscape](boards/pop-light/chat.png) with a 322 pt list and a flexible conversation | [300 pt trailing inspector](boards/pop-dark/contact.png) on request |
+| 780–1,099 pt | [Two columns](boards/glass-light/portrait.png) with at least 460 pt for the conversation | [Dismissible sheet](boards/glass-dark/sheet.png) with the same actions |
+| Below 780 pt or accessibility text | [Chats](boards/pop-light/list.png) pushes [one conversation](boards/pop-dark/compact.png). Back restores the list position, search and filter. | Present a sheet, then return focus to the contact name. |
+
+- Keep the selected chat visible when the list collapses. Preserve the message ID and its offset, reply target, draft, attachments, playback and text selection. When expanding, restore the selected row. If details are open, move them between inspector and sheet once. Never show two copies.
+- Use a 720 pt reading area with 20 pt margins on each side. Limit bubbles to 490 pt with 20 pt corners and a 5 pt corner at the lower sender edge. Start at 17 pt body text. At large sizes, wrap names, actions, addresses and receipts. The [large text example](boards/pop-light/type.png) shows an enlarged conversation. Test the actual accessibility sizes with Dynamic Type.
+- Use 52 pt list avatars in Pop and 44 pt in Glass. Use 44 pt in the conversation header. Only an open direct link earns the green dot and “Connected” under the name. The separate status under Chats opens Connection. Path information belongs in details and Message info.
+- Keep the **+** menu for **New chat**, **Add contact** and **Show my code**. Review the decoded LXMF address before saving. Keep Settings behind the gear. Show Profile first. Under 740 pt the settings list and detail share a navigation stack.
+
+## Touch, pointer and keyboard
+
+| Task | Touch or pointer | Hardware keyboard |
+| --- | --- | --- |
+| New chat | Tap + and choose New chat | ⌘N |
+| Search | Search chats or use the magnifier in a thread | ⇧⌘F for Chats, ⌘F for this thread |
+| Contact | Tap the contact name or Info | ⌘I |
+| Refresh | Pull from the top of Chats or use the refresh button | ⌘R |
+| Message actions | Hold or secondary-click a bubble. Swipe right to reply. | Shift-F10 on a focused message |
+| Attach | Tap the paperclip, drop or paste into review | ⇧⌘A |
+| Write | Tap Send after reviewing the draft | Return adds a line, ⌘Return sends |
+| Settings | Tap the gear | ⌘, |
+| Dismiss | Use Back, Done or Close | Escape dismisses the active layer |
+
+- Favor vertical scrolling until the horizontal gesture is deliberate. Reveal the reply arrow and arm at 56 pt. Commit on release and disarm if the finger returns. Keep Reply in the menu and VoiceOver actions. Follow [Apple’s gesture guidance](https://developer.apple.com/design/human-interface-guidelines/gestures).
+- Keep the composer above the [docked keyboard](boards/glass-dark/keyboard.png). With a floating keyboard, reveal the insertion point without shifting the whole window. Preserve the current reading anchor while the user is away from the latest message. Let the system handle input methods, dictation and shortcuts. The browser’s sample keyboard demonstrates placement and editing.
+- Keep 44 × 44 pt hit areas, including close controls, playback speed, reactions, receipt details and small icons. Let pointer hover reveal shortcuts without making any essential action hover-only. Keep focus visible. In a modal sheet, contain keyboard focus and restore it to the originating control when dismissed.
+- Group each chat name, direct-link state, unread count and preview for VoiceOver. Read message direction, body, time and receipt once. Provide Reply, Copy where safe and Message info as custom actions. Announce the end of a refresh once. Avoid reading every item in a batch. Respect Reduce Motion, Reduce Transparency and Increase Contrast. Reserve glass for navigation and controls following [Apple’s material guidance](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass).
+
+## Product rules to keep
+
+Open at the [first unread](boards/pop-light/unread.png). Preserve arrival order across batches and sort by send time only within one newly received batch. Keep the visible anchor when older messages arrive. Never insert an attachment filename as a photo caption. Fit the full image and preserve its aspect ratio. Keep voice playback compact with speed, duration and transcription. Ordinary audio files retain their file actions.
+
+Delivery to a relay and delivery to the destination stay distinct. Keep retry deadlines and failed-message actions from the phone design. A report needs review before submission. A failed signature stays hidden until the user chooses **Show message**. App Lock covers every window and the app switcher. Use the available biometric name on the device and retain a PIN fallback.
+
+Device backups and encrypted identity exports are separate. A new installation excludes chats by default. Preserve existing choices on upgrade. Confirm [turning inclusion off](boards/pop-dark/excludeChats.png), and keep the previous state on Cancel. Follow [RM-089](../README.md#chats-in-device-backups--rm-089) for the contents and failure handling. Restoring an identity does not establish synchronized history between devices.
+
+## Implementation and checks
+
+Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift](../kit/MagHopDesignSystem.swift) with `.magHopAppearance()` at the root. The iPadOS 26 sample illustrates selection, layout, draft bindings, scroll anchors and accessibility actions. Wire the host’s existing store, media, validation and network services. Keep the host responsible for queuing, retention and failure handling. Only clear a draft after the enqueue callback succeeds.
+
+For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
+
+The [gallery](Boards.html) contains 212 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+
+The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

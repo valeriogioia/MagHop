@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en" data-mode="light" data-theme="pop">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MagHop · iPad boards</title>
+<link rel="icon" href="../mockups/mvp-app-icon.png">
+<link rel="stylesheet" href="shared/base.css">
+<style>
+body{display:block;height:auto;overflow:auto;letter-spacing:-.01em;background:var(--bg)}
+body:has(dialog[open]){overflow:hidden}
+h1,h2,h3{font-weight:var(--heavy);line-height:1.09;letter-spacing:-.048em}
+h1{font-size:clamp(2.15rem,4.6vw,4.5rem)}
+h2{font-size:clamp(1.45rem,2.4vw,2rem)}
+h3{font-size:1.07rem;letter-spacing:-.032em}
+p{font-size:.92rem;line-height:1.45;color:var(--muted);max-width:64ch}
+a{text-decoration:none;color:inherit}
+a,button,input,figure{touch-action:manipulation}
+a,button{transition:background .12s,color .12s}
+button,a:not(.preview){min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+:focus-visible{scroll-margin:80px}
+header{position:sticky;z-index:3;top:0;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.shell{margin:auto;width:min(92%,1540px);padding-inline:max(0px,env(safe-area-inset-left)) max(0px,env(safe-area-inset-right))}
+.toprow,.toprow nav,.heading,.switches,.bar,.sections,.set,.actions,.article-tools,.dialog-head,.dialog-title,.mode-actions,.links,.demo-header,.examples{display:flex;align-items:center;gap:12px}
+.toprow,.heading,.bar,.article-tools,.dialog-head,.demo-header{justify-content:space-between}
+.toprow{min-height:68px}
+.toprow nav{gap:20px;font-size:.86rem;font-weight:600}
+a.ref-brand{font-size:1.2rem;display:inline-flex;gap:9px}
+.ref-brand img{width:34px;border-radius:9px}
+.ref-brand small{display:inline}
+.launch{padding:9px 18px;font-weight:650;font-size:.9rem;background:var(--primary);color:var(--on-primary);border-radius:24px}
+.launch:hover{filter:brightness(.93)}
+.heading{padding:clamp(28px,3vw,48px) 0 18px;flex-wrap:wrap}
+h1 span,.links a,.actions,.mode-actions a,.examples a{color:var(--accent)}
+.switches{flex-wrap:wrap;gap:10px}
+.set{background:var(--muted-fill);border-radius:14px;gap:1px;padding:3px}
+.set button{color:var(--muted);border-radius:11px;padding:0 18px;font-size:.87rem;font-weight:630}
+.set button[aria-pressed=true]{color:var(--ink);background:var(--surface);box-shadow:0 1px 3px #0002,inset 0 0 0 .5px #8883}
+.bar{margin-bottom:26px;gap:10px;border-bottom:1px solid var(--line)}
+.sections{gap:clamp(14px,1.9vw,30px);overflow:auto;padding:3px;scrollbar-width:none}
+.sections button{font-weight:630;font-size:.93rem;white-space:nowrap;position:relative;color:var(--muted);min-height:50px}
+.sections button[aria-pressed=true]{color:var(--accent)}
+.sections button[aria-pressed=true]:after{content:'';position:absolute;bottom:-3px;left:0;right:0;height:3px;background:var(--accent)}
+.searchbox{display:flex;align-items:center;gap:8px;min-height:44px;width:232px;background:var(--muted-fill);border:1px solid var(--divider);border-radius:13px;padding:0 12px;color:var(--muted);margin-bottom:5px}
+.searchbox input{width:100%;outline:0;background:none;color:var(--ink);border:0;min-width:0;padding:0;min-height:42px}
+.searchbox input::placeholder{color:var(--muted)}
+.searchbox:focus-within{box-shadow:0 0 0 2px var(--accent)}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 24px}
+article{min-width:0}
+.preview{display:block;border-radius:15px;transition:box-shadow .16s}
+figure{margin:0;aspect-ratio:1194 / 834;display:grid;grid-template:100% / 100%;overflow:hidden;border-radius:inherit;border:1px solid var(--divider);background:var(--muted-fill)}
+figure img{width:100%;height:100%;object-fit:contain;display:block}
+.preview:hover{box-shadow:0 0 0 2px var(--accent)}
+.article-tools{gap:6px;margin:6px 0 0}
+.article-tools h3{line-height:1.24}
+.actions{font-size:.81rem;font-weight:620;gap:6px;flex-shrink:0}
+.actions button,.actions a{min-width:44px;padding-inline:5px;border-radius:11px}
+.actions button:hover,.actions a:hover{background:var(--soft)}
+.links a:hover,.examples a:hover,.mode-actions a:hover,h3 a:hover,.toprow a:not(.launch,.ref-brand):hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.no-results{padding:36px 0}
+.no-results button{margin-top:12px;color:var(--accent);font-weight:630}
+footer{padding:32px 0 max(env(safe-area-inset-bottom),42px);font-size:.84rem;color:var(--muted)}
+dialog{background:var(--bg);color:var(--ink);width:min(97vw,1580px);max-width:none;max-height:93dvh;padding:18px 22px 24px;border:1px solid var(--divider);border-radius:22px;box-shadow:var(--shadow)}
+dialog::backdrop{background:#050a1a91}
+.dialog-head,.dialog-title{flex-wrap:wrap;gap:12px}
+.dialog-head h2{flex:1}
+#close{background:var(--muted-fill);color:var(--ink);width:44px;height:44px;border-radius:100%}
+.twins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-block:12px}
+.twins h3{flex:1}
+.mode-actions{font-size:.9rem;font-weight:630}
+.twins img{display:block;width:100%;height:auto;max-height:63dvh;object-fit:contain;min-height:0;border-radius:12px}
+.twins .preview{background:var(--muted-fill);display:flex;justify-content:center}
+#compare p{max-width:76ch}
+#system h2{margin-bottom:12px}
+.demo{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(270px,1fr);align-items:center;gap:clamp(20px,4vw,65px);padding:16px 0 30px}
+.demo-stage{height:clamp(215px,22vw,315px);background:var(--muted-fill);border-radius:22px;display:grid;place-items:center;padding:18px}
+#window{border-radius:13px;overflow:hidden;border:1px solid var(--line);display:flex;height:100%;background:var(--surface);box-shadow:0 4px 20px #0001}
+#window>div{display:flex;flex-direction:column;container-type:inline-size}
+.chat-column{width:var(--left);border-right:1px solid var(--line)}
+.chat-column strong{color:var(--title);font-size:clamp(10px,11cqw,20px);padding:10% 12%;letter-spacing:-.04em;font-weight:var(--heavy)}
+.chat-column span{display:flex;align-items:center;gap:8%;padding:7%;margin:1% 6%;border-radius:7px}
+.chat-column i{width:21%;aspect-ratio:1;border-radius:50%;background:var(--soft)}
+.chat-column b{width:56%;height:5px;background:var(--line);border-radius:4px}
+.chat-column .selected{background:var(--chosen)}
+.selected b{background:#fffa}
+.thread-column{flex:1;background:var(--bg)}
+.thread-bar{display:flex;align-items:center;background:var(--bar);color:var(--barText);padding:0 7%;height:22%;gap:5%;font-weight:650;font-size:clamp(9px,5cqw,15px)}
+.thread-bar i,.person-column i{width:11%;aspect-ratio:1;border-radius:50%;background:#c9b8ff}
+.thread-column>i{background:var(--received);border:1px solid var(--edge);margin:14px 7% 0;width:58%;border-radius:13px 13px 13px 3px;height:12%}
+.thread-column>i:nth-child(3){background:var(--sent);border:0;align-self:end;width:40%;border-radius:13px 13px 3px 13px}
+.thread-column>i:nth-child(4){width:34%}
+.thread-column>span{display:block;height:12%;border-radius:15px;border:1px solid var(--line);margin:auto 7% 12px;background:var(--surface)}
+.person-column{width:var(--right);align-items:center;border-left:1px solid var(--line)}
+.person-column i{width:36%;margin-top:20%}
+.person-column b{font-size:clamp(9px,10cqw,15px);margin:7% auto}
+.person-column span{width:84%;height:13%;border-radius:8px;margin-top:8%;background:var(--group)}
+#window[data-size=single] .chat-column,#window:not([data-size=wide]) .person-column{display:none}
+.demo-header{font-weight:650;margin-top:16px}
+#widthDisplay{font-variant-numeric:tabular-nums;color:var(--accent)}
+#width{display:block;width:100%;height:44px;margin:0}
+.examples{gap:12px;font-size:.87rem;flex-wrap:wrap}
+.examples button{background:var(--muted-fill);padding:0 12px;border-radius:12px;font-weight:620}
+.examples button[aria-pressed=true]{background:var(--soft);color:var(--accent)}
+.examples a{font-weight:630}
+.colors{display:grid;gap:10px;grid-template-columns:repeat(10,minmax(0,1fr));padding-top:12px}
+.swatch{font-size:.81rem;font-weight:620}
+.swatch i{display:block;height:64px;border-radius:13px;border:1px solid var(--divider);margin-bottom:8px}
+.swatch code{display:block;font:12px/1.6 ui-monospace,monospace;color:var(--muted)}
+.samples{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:4px 0 22px}
+.samples p{border:1px solid var(--edge);color:var(--ink);background:var(--received);border-radius:20px 20px 20px 5px;padding:10px 15px;font-size:17px}
+.samples p+p{background:var(--sent);color:var(--sent-ink);border-color:transparent;border-radius:20px 20px 5px 20px}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;padding:25px 0;margin-top:26px;border-top:1px solid var(--line)}
+.rules h3{margin-bottom:8px}
+.links{flex-wrap:wrap;gap:6px 24px;font-weight:640;border-top:1px solid var(--line);padding-top:18px}
+
+@media(max-width:1139px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}.bar{flex-wrap:wrap;margin-bottom:16px}.sections{flex:1 0 auto;max-width:100%}.searchbox{width:min(216px,100%)}.colors{grid-template-columns:repeat(5,minmax(0,1fr))}.rules{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:865px){.bar{gap:8px}.searchbox{width:100%;margin-bottom:12px}.demo{grid-template-columns:1fr;gap:16px}.toprow nav{gap:14px}.sections{gap:18px}.twins{grid-template-columns:1fr;gap:4px}.twins img{max-height:43dvh}.twins .preview{overflow:hidden}}
+@media(max-width:740px){#cards,.rules{grid-template-columns:1fr}.ref-brand small,.toprow nav a:not(.launch){display:none}.set button{font-size:.84rem;padding:0 12px}#cards{row-gap:25px}.toprow{min-height:60px}.switches{gap:7px}.heading{padding-bottom:10px}.sections{gap:15px}.launch{padding:8px 13px;font-size:.84rem}.colors{grid-template-columns:repeat(3,minmax(0,1fr))}.examples{gap:6px}.dialog-title h2{font-size:1.3rem}.mode-actions{font-size:.81rem}.dialog-head{flex-wrap:nowrap}.dialog-head .set button{padding-inline:10px}.dialog-head h2{font-size:1.1rem}dialog{padding:12px}.article-tools h3{font-size:1rem}.demo-stage{padding:12px}.examples button{font-size:.82rem}}
+@media(max-width:400px){.set button{padding:0 10px}.actions{gap:0}.dialog-head{display:grid;grid-template-columns:1fr auto}.dialog-head .set{grid-row:2;grid-column:1/3;justify-self:start}}
+@media(min-width:1060px){
+  #cards.featured{grid-template-columns:repeat(12,minmax(0,1fr))}
+  .featured article{grid-column:span 4}
+  .featured article:first-child{grid-column:span 6}
+  .featured article:is(:nth-child(2),:nth-child(3)){grid-column:span 3}
+  .featured article:is(:nth-child(2),:nth-child(3)) figure{aspect-ratio:0.69}
+  .featured article:is(:nth-child(2),:nth-child(3)) .article-tools{flex-wrap:wrap;gap:0 6px}
+}
+@media(min-width:741px) and (max-width:1059px){
+  .featured article:first-child{grid-column:1/-1}
+  .featured article:is(:nth-child(2),:nth-child(3)) figure{aspect-ratio:0.9}
+}
+@media(max-width:740px){article.tall figure{aspect-ratio:0.8;max-height:58dvh}}
+@media(prefers-contrast:more){:root{--muted:var(--ink)}.preview,.set button[aria-pressed=true]{outline:1px solid currentColor}}
+</style>
+</head>
+<body>
+<header>
+  <div class="toprow shell">
+    <a class="ref-brand" href="Boards.html"><img src="../mockups/mvp-app-icon.png" alt="">MagHop <small>iPadOS</small></a>
+    <nav aria-label="Reference">
+      <a id="switchView" href="#system">Design system</a>
+      <a class="launch" id="open" href="../MagHop-iPadOS.html">Open prototype <span aria-hidden="true">↗</span></a>
+    </nav>
+  </div>
+</header>
+<main class="shell">
+  <div class="heading">
+    <h1 id="title">iPad boards<span>.</span></h1>
+    <div class="switches">
+      <div class="set" role="group" aria-label="Theme">
+        <button data-theme-choice="pop">Pop</button><button data-theme-choice="glass">Glass</button>
+      </div>
+      <div class="set" role="group" aria-label="Color scheme">
+        <button data-mode-choice="light">Light</button><button data-mode-choice="dark">Dark</button>
+      </div>
+    </div>
+  </div>
+  <nav class="tabs bar" aria-label="Screen filters">
+    <div class="sections"></div>
+    <label class="searchbox">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input type="search" placeholder="Find a screen" aria-label="Find a screen" autocomplete="off">
+    </label>
+  </nav>
+  <section id="cards" aria-label="iPad screens"></section>
+  <div class="no-results" hidden>
+    <h2>No matching screens</h2>
+    <button id="clear">Clear search and filters</button>
+  </div>
+  <section id="system" hidden>
+    <div class="demo">
+      <div class="demo-stage" aria-hidden="true">
+        <div id="window">
+          <div class="chat-column"><strong>Chats</strong><span class="selected"><i></i><b></b></span><span><i></i><b></b></span><span><i></i><b></b></span><span><i></i><b></b></span></div>
+          <div class="thread-column"><div class="thread-bar"><i></i>Maya Chen</div><i></i><i></i><i></i><span></span></div>
+          <div class="person-column"><i></i><b>Maya Chen</b><span></span><span></span></div>
+        </div>
+      </div>
+      <div>
+        <h2 id="layoutTitle">Adaptive layout</h2>
+        <p id="layoutHint"></p>
+        <div class="demo-header"><label for="width">Window width</label><output id="widthDisplay" for="width"></output></div>
+        <input type="range" min="375" max="1366" value="1194" step="1" id="width" aria-describedby="layoutHint">
+        <div class="examples">
+          <button data-width="510">Compact</button><button data-width="834">Portrait</button><button data-width="1194">Landscape</button>
+          <a id="tryLayout" href="../MagHop-iPadOS.html">Try layout ↗</a>
+        </div>
+      </div>
+    </div>
+    <h2>Color roles</h2>
+    <p>Switch theme or appearance above to inspect the active palette. Pop and System are the defaults in the app.</p>
+    <div class="colors"></div>
+    <div class="rules">
+      <div><h3>Reading width</h3><p>Keep conversation content within 720 pt. Cap message bubbles at 490 pt. Give the shorter corner a 5 pt radius on the sender’s side and the other corners 20 pt.</p></div>
+      <div><h3>Dynamic Type</h3><p>Start message text at 17 pt. Allow names, timestamps and action labels to wrap as text grows. Move details into a sheet if the reading column gets too narrow.</p></div>
+      <div><h3>Selection and state</h3><p>Keep one draft per contact. Preserve its selection, the focused field, playback position and the visible message across rotation, window resizing and theme changes.</p></div>
+    </div>
+    <div class="samples"><p>Which trail did you take?</p><p>The path by the lake.</p><span class="byline"><i></i>Connected</span></div>
+    <h2>Interaction</h2>
+    <div class="rules">
+      <div><h3>Touch</h3><p>Provide 44 × 44 pt targets. Swipe right to reply, hold a message for actions and pull down in Chats to check for messages. Offer a visible control for every gesture.</p></div>
+      <div><h3>Keyboard and pointer</h3><p>Keep the draft above the docked keyboard. A floating keyboard should clear the insertion point. With a hardware keyboard, Return starts a new line and ⌘Return sends. Secondary click opens the message menu.</p></div>
+      <div><h3>VoiceOver and motion</h3><p>Read the contact name and link state together. Offer Reply and message actions without a gesture. With Reduce Motion, remove travel and scaling while keeping the selection, upload progress and playback position visible.</p></div>
+    </div>
+    <nav class="links" aria-label="Developer resources"><a href="MagHopPadKit.swift">SwiftUI reference ↗</a><a href="README.md">Developer handoff ↗</a><a href="../MagHop-iOS.html#design-system">iOS design system ↗</a></nav>
+  </section>
+  <footer role="status" aria-live="polite"></footer>
+</main>
+<dialog id="compare" aria-labelledby="compareTitle">
+  <div class="dialog-head">
+    <h2 id="compareTitle">Compare themes</h2>
+    <div class="set" role="group" aria-label="Preview color scheme">
+      <button data-compare-mode="light">Light</button><button data-compare-mode="dark">Dark</button>
+    </div>
+    <button id="close" aria-label="Close comparison" autofocus>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><path d="M5 5l14 14m0-14L5 19"/></svg>
+    </button>
+  </div>
+  <div class="twins"></div>
+  <p></p>
+</dialog>
+<script src="shared/catalog.js"></script>
+<script src="catalog.js"></script>
+<script>
+(() => {
+  const $=q=>document.querySelector(q), all=q=>Array.from(document.querySelectorAll(q));
+  const root=document.documentElement;
+  const {dataset}=root;
+  const params=new URLSearchParams(location.search);
+  dataset.theme=params.get('theme')==='glass'?'glass':'pop';
+  dataset.mode=params.get('scheme')==='dark'?'dark':'light';
+  const sections=['All',...Object.keys(window.PadScenes),'Design system'];
+  const keys=sections.map(name=>name==='Design system'?'system':name.toLowerCase().replace(/[^a-z0-9]+/g,'-'));
+  const selected=()=>Math.max(0,keys.indexOf(location.hash.slice(1)));
+  let filter=selected(), comparing=null, previewMode=dataset.mode;
+  const input=$('.tabs input'), dialog=$('#compare');
+  const data=Object.entries(window.PadScenes).flatMap(([section,entries])=>
+    Object.entries(entries).map(([id,[label,summary]])=>({section,id,label,summary})));
+  const featured=['chat','portrait','compact'];
+  const order=id=>featured.includes(id)?featured.indexOf(id):featured.length;
+  data.sort((a,b)=>order(a.id)-order(b.id));
+  const href=(id,theme=dataset.theme,mode=dataset.mode)=>'../MagHop-iPadOS.html?screen='+encodeURIComponent(id)+'&theme='+theme+'&scheme='+mode;
+  const src=(id,theme=dataset.theme,mode=dataset.mode)=>'boards/'+theme+'-'+mode+'/'+id+'.png';
+  const escape=s=>String(s).replace(/[&"<>]/g,c=>({'&':'&amp;','"':'&quot;','<':'&lt;','>':'&gt;'})[c]);
+  $('.sections').innerHTML=sections.map((title,i)=>'<button data-section="'+i+'">'+escape(title)+'</button>').join('');
+  function saveLocation(){
+    try{history.replaceState(null,'','?theme='+dataset.theme+'&scheme='+dataset.mode+'#'+keys[filter])}catch{}
+  }
+  function board({id,label,summary},index){
+    const text=escape(label),image=src(id),url=href(id);
+    return '<article class="'+(window.PadFormats?.[id]?'tall':'')+'"><a class="preview" href="'+url+'"><figure><img alt="Open '+text+' in the prototype" loading="'+(index<3?'eager':'lazy')+'" src="'+image+'"></figure></a>'+
+      '<div class="article-tools"><h3><a href="'+url+'">'+text+' ↗</a></h3>'+
+      '<div class="actions"><button data-compare="'+id+'" aria-label="Compare themes for '+text+'">Compare</button>'+
+      '<a href="'+image+'" aria-label="View '+text+' PNG">PNG</a></div></div><p>'+escape(summary)+'</p></article>';
+  }
+  function results(){
+    const list=$('#cards');
+    const words=input.value.toLowerCase().trim().split(/\s+/);
+    const matches=data.filter(r=>(!filter||sections[filter]===r.section)&&
+      words.every(word=>[r.label,r.section,r.summary,r.id].join(' ').toLowerCase().includes(word)));
+    list.classList.toggle('featured',featured.every((id,i)=>matches[i]?.id===id));
+    list.innerHTML=matches.map(board).join('');
+    $('.no-results').hidden=matches.length!==0;
+    $('footer').textContent=matches.length+' of '+data.length+' screens · Select a screen to open the prototype.';
+  }
+  function compare(){
+    const {id,label,summary}=comparing;
+    $('#compareTitle').textContent=label;
+    all('[data-compare-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.compareMode===previewMode));
+    $('.twins').innerHTML=['pop','glass'].map(theme=>{
+      const name=theme==='pop'?'Pop':'Glass';
+      const url=href(id,theme,previewMode),image=src(id,theme,previewMode);
+      return '<div><div class="mode-actions"><h3>'+name+'</h3><a href="'+url+'">Prototype ↗</a><a href="'+image+'">PNG</a></div>'+
+        '<a href="'+image+'" class="preview"><img alt="'+escape(label)+' in '+name+' · '+previewMode+'" src="'+image+'"></a></div>';
+    }).join('');
+    $('#compare p').textContent=summary;
+  }
+  function layout(){
+    const width=Number($('#width').value);
+    const size=width>=1100?'wide':width>=780?'regular':'single';
+    const [title,description,id,format]={
+      wide:['Three columns','From 1,100 pt, keep the 322 pt list and open contact details in a 300 pt inspector. Closing the inspector returns the extra space to the thread.','contact','landscape'],
+      regular:['Two columns','From 780 to 1,099 pt, keep the list and the conversation side by side. Open details in a sheet to keep the thread readable.','portrait','portrait'],
+      single:['One column','Below 780 pt, show the selected conversation or the list. The back button returns to the same point in Chats.','compact','compact']
+    }[size];
+    $('#layoutTitle').textContent=title;
+    $('#layoutHint').textContent=description;
+    $('#tryLayout').href=href(id)+'&layout='+format;
+    $('#widthDisplay').textContent=width.toLocaleString('en-US')+' pt';
+    $('#width').setAttribute('aria-valuetext',width+' points, '+title);
+    const sample=$('#window');
+    sample.dataset.size=size;
+    sample.style.width=(width/1366*100)+'%';
+    sample.style.setProperty('--left',Math.min(322/width*100,41)+'%');
+    sample.style.setProperty('--right',300/width*100+'%');
+    all('[data-width]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.width)===width));
+  }
+  function colors(){
+    const roles={bg:'Canvas',surface:'Surface',ink:'Text',muted:'Secondary',accent:'Accent',primary:'Action',sent:'Outgoing',received:'Incoming',ok:'Connected',danger:'Error'};
+    const styles=getComputedStyle(root);
+    $('.colors').innerHTML=Object.entries(roles).map(([id,title])=>{
+      const value=styles.getPropertyValue('--'+id).trim();
+      const code=value==='white'?'#ffffff':value==='#fff'?'#ffffff':value;
+      return '<div class="swatch"><i style="background:var(--'+id+')"></i>'+title+'<code>'+code.toUpperCase()+'</code></div>';
+    }).join('');
+  }
+  function show(){
+    const system=keys[filter]==='system';
+    const title=system?'Design system':'iPad boards';
+    $('#cards').hidden=system;
+    $('#system').hidden=!system;
+    $('.searchbox').hidden=system;
+    $('.no-results').hidden=true;
+    $('#switchView').href=system?'#all':'#system';
+    $('#switchView').textContent=system?'All boards':'Design system';
+    $('#title').innerHTML=title+'<span>.</span>';
+    document.title='MagHop · '+title;
+    $('#open').href=href('chat');
+    all('[data-theme-choice],[data-mode-choice],[data-section]').forEach(b=>{
+      const {themeChoice,modeChoice,section}=b.dataset;
+      b.setAttribute('aria-pressed',themeChoice===dataset.theme||modeChoice===dataset.mode||Number(section)===filter);
+    });
+    if(system){
+      layout(); colors();
+      $('footer').textContent='MagHop · iPadOS 26 design reference';
+    }else results();
+  }
+  function select(index){
+    filter=index;
+    input.value='';
+    show();
+    const active=$('.sections [aria-pressed=true]');
+    active.scrollIntoView({block:'nearest',inline:'nearest'});
+    window.scrollTo(0,0);
+  }
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if(!button)return;
+    const d=button.dataset;
+    if(button.id==='close')return dialog.close();
+    if(d.compare){
+      comparing=data.find(entry=>entry.id===d.compare);
+      previewMode=dataset.mode;compare();dialog.showModal();return;
+    }
+    if(d.compareMode){previewMode=d.compareMode;compare();return}
+    if(d.width){$('#width').value=d.width;layout();return}
+    if(d.themeChoice){dataset.theme=d.themeChoice;show()}
+    if(d.modeChoice){dataset.mode=d.modeChoice;show()}
+    if(d.section!==undefined)select(Number(d.section));
+    if(button.id==='clear'){select(0);input.focus()}
+    saveLocation();
+  });
+  document.addEventListener('keydown',e=>{
+    if(dialog.open||e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
+    if(e.key==='/'&&e.target!==input&&keys[filter]!=='system'){e.preventDefault();input.focus();input.select()}
+    if(e.key==='Enter'&&e.target===input){e.preventDefault();$('#cards a')?.click()}
+  });
+  input.addEventListener('input',results);
+  $('#width').addEventListener('input',layout);
+  window.addEventListener('hashchange',()=>select(selected()));
+  show();
+  if(filter)requestAnimationFrame(()=>select(filter));
+})();
+</script>
+</body>
+</html>

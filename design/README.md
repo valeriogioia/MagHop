@@ -12,6 +12,10 @@ Read the developer handoff in the body of each new design commit. It includes th
 
 Use **this device** or **your device** in app-authored English UI and accessibility text. System pickers supply their own localized names.
 
+## iPadOS
+
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 53 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+
 ## Product name
 
 Write **MagHop** as one word with a capital M and H. Use that name for the app, its permission requests, Settings, notifications, call screens, contact cards, backups and exports. **Reticulum** names the network and its keys, servers and interfaces. **LXMF** names the messaging protocol and delivery address. Keep the three linked nodes recognizable in both themes. The launch animation resolves into a lime speech bubble in Pop and the glass bubble in Glass.

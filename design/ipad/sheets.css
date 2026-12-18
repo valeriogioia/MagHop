@@ -1,0 +1,216 @@
+/* iPad form sheets. The available width is the app window, including when tiled. */
+#app .pref-window,
+#app .net-window {
+  font-size: 16px;
+  max-height: 100%;
+  border-radius: 30px;
+}
+#app :is(.pref-btn,.pref-address,.pref-zoom,.pref-segment button,.pref-panel .pref-suggestions button,.pref-panel .pref-text),
+#app .net-window :is(button,input:not([type=checkbox]),select,.net-check) {
+  min-height: 44px;
+  min-width: 44px;
+}
+#app :is(.pref-window,.pref-locked,.net-window) :is(.pref-btn,.net-btn,.net-link,.net-quiet) {
+  border-radius: 24px;
+  font-size: 15px;
+}
+#app :is(.pref-body,.pref-side,.pref-panel) { overscroll-behavior: contain }
+#app .pref-window {
+  display: grid;
+  grid-template-columns: 230px minmax(0,1fr);
+  grid-template-rows: minmax(0,1fr);
+  width: min(876px,100%);
+  height: min(728px,100%);
+}
+#app .pref-side { margin: 8px; padding: 0 10px 12px; border-radius: 23px }
+#app .pref-settings-title,
+#app .pref-heading {
+  display: flex;
+  align-items: center;
+  min-height: 76px;
+  padding: 16px 24px;
+}
+#app .pref-heading h2,
+#app .pref-settings-title { font-size: 26px; letter-spacing: -.8px }
+#app .pref-settings-title { padding: 8px 8px 16px; margin: 0; justify-content: space-between }
+#app .pref-side nav { gap: 4px; grid-template-columns: 1fr }
+#app .pref-side nav button {
+  justify-content: flex-start;
+  min-height: 48px;
+  gap: 11px;
+  padding: 7px 10px;
+  font-size: 16px;
+  border-radius: 15px;
+}
+#app .pref-side nav button span { display: block }
+#app .pref-side nav i { width: 28px; height: 28px; border-radius: 8px }
+#app .pref-side nav i svg { width: 18px; height: 18px }
+#app .pref-heading button { width: 44px; height: 44px }
+#app .pref-window .pad-done {
+  height: 44px;
+  width: auto;
+  padding-inline: 18px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: normal;
+  border-radius: 24px;
+  box-shadow: none;
+}
+#app .pref-side .pad-done,
+#app .pref-window .pad-back { display: none }
+#app .pref-body { padding: 3px 25px 24px }
+#app .pref-group { padding-inline: 15px; border-radius: 18px }
+#app .pref-body h3.pref-group-title { font-size: 15px; margin: 17px 4px 8px }
+#app .pref-body h3.pref-group-title:first-child { margin-top: 2px }
+#app .pref-note { font-size: 13.5px; line-height: 1.38 }
+#app .pref-window .pref-row { min-height: 52px; padding-block: 4px; flex-wrap: nowrap }
+#app .pref-window .pref-row select {
+  max-width: 60%;
+  min-height: 44px;
+  text-align: right;
+  font-size: 16px;
+  background: transparent;
+  color: var(--accent);
+}
+#app .pref-window .pref-switch {
+  position: relative;
+  width: 51px;
+  height: 31px;
+  display: block;
+  border-radius: 18px;
+}
+#app .pref-switch::before { width: 27px; height: 27px }
+#app button.pref-switch::after { content: ''; position: absolute; inset: -7px 0 }
+#app .pref-switch[aria-checked=true] { background: #158454 }
+#app .pref-switch[aria-checked=true]::before { transform: translateX(20px) }
+#app .pref-panel { width: min(448px,100%); padding: 24px; border-radius: 26px }
+#app .pref-panel :is(.pref-text,.pref-note) { font-size: 16px }
+#app .pref-panel h3 { font-size: 21px }
+#app .pref-panel .pref-row { flex-wrap: wrap; padding-block: 11px }
+#app .pref-panel .pref-suggestions button { font-size: 14px; padding-inline: 12px }
+#app :is(.pad-confirm,.pad-help) p { margin: 0 0 13px; font-size: 15px; line-height: 1.45 }
+#app .pad-confirm h3 { margin-bottom: 12px }
+#app .pad-help h3.pref-group-title { margin-left: 0; font-size: 18px }
+#app .pref-window .pref-address { font-size: 13px }
+#app .pref-card .pref-qr { width: min(242px,100%) }
+#app .pref-mini-list small b { display: none }
+#app .pref-mini-list small::before { content: ''; width: 47%; height: 4px; border-radius: 4px; background: var(--p-fill) }
+#app .pref-choice > span { font-size: 16px }
+#app .pref-live span { font-size: 16px; padding: 9px 14px }
+
+@container tablet (max-width:739px) {
+  #app .pref-window { width: min(560px,100%); grid-template-columns: minmax(0,1fr) }
+  #app .pref-window .pref-side,
+  #app .pref-window.pad-index .pref-content { display: none }
+  #app .pref-window.pad-index .pref-side {
+    display: block;
+    margin: 0;
+    padding: 12px 16px;
+    background: transparent;
+    box-shadow: none;
+  }
+  #app .pref-side .pad-done { display: block }
+  #app .pref-window .pad-back { display: grid }
+  #app .pref-heading { padding-inline: 16px }
+  #app .pref-heading h2 { font-size: 22px; text-align: center }
+  #app .pref-body { padding-inline: 16px }
+  #app .pref-side nav button { min-height: 52px }
+  #app .pref-side nav button::after {
+    content: '';
+    margin-inline: auto 5px;
+    width: 8px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+    opacity: .65;
+  }
+}
+@container tablet (max-width:500px) {
+  #app .pref-header, #app .pref-heading { gap: 5px }
+  #app .pref-heading h2 { font-size: 19px }
+  #app .pref-window .pad-done { padding-inline: 12px }
+  #app .pref-group { padding-inline: 11px }
+  #app .pref-hero { gap: 10px; flex-wrap: wrap }
+  #app .pref-panel { padding: 18px }
+  #app .pref-panel .pref-actions { flex-direction: column-reverse; align-items: stretch }
+  #app .pref-window .pref-row:has(select) { flex-wrap: wrap; gap: 1px 5px; padding-top: 9px }
+  #app .pref-window .pref-row select { max-width: 100%; margin-left: auto }
+}
+
+/* Setup, server controls and diagnostics use progressively wider form sheets. */
+#app .net-window { width: min(634px,100%); --n-radius: 18px }
+#app .net-window.net-wide { width: min(904px,100%) }
+#app .net-window.net-intro { width: min(526px,100%) }
+#app .net-window .net-header { min-height: 68px; padding: 12px 18px }
+#app .net-header h2 { font-size: 19px }
+#app .net-header .net-tools button { font-size: 15px }
+#app .net-window .net-body { padding: 6px 26px 26px }
+#app .net-intro .net-header { display: none }
+#app .net-intro .net-body { padding: 36px }
+#app .net-intro h3 { font-size: 31px }
+#app .net-intro .net-brand { width: 104px; height: 104px; margin-bottom: 22px }
+#app .net-window .net-description { font-size: 16px; max-width: 386px }
+#app .net-window .net-field { font-size: 15px }
+#app .net-window .net-field input,
+#app .net-window .net-filters :is(input,select) { font-size: 16px; border-radius: 13px }
+#app .net-window .net-continue button { min-height: 49px; font-size: 17px }
+#app .net-window .net-label,
+#app .net-window .net-muted,
+#app .net-window .net-aside,
+#app .net-window .net-meta small,
+#app .net-window .net-feedback { font-size: 14px }
+#app .net-window .net-aside { overflow-wrap: anywhere }
+#app .net-window .net-meta strong { font-size: 16px }
+#app .net-window .net-face .net-meta strong { font-size: 22px }
+#app .net-window .net-row { padding: 12px 15px; min-height: 51px }
+#app .net-window .net-check,
+#app .net-window .net-paragraph,
+#app .net-window .net-notice { font-size: 15px }
+#app .net-window .net-check { min-height: 44px; padding-inline: 3px }
+#app .net-window .net-check input { width: 20px; height: 20px }
+#app .net-window .net-notice svg { margin-top: 2px }
+#app .net-window .net-events { height: clamp(210px,44cqh,484px) }
+#app .net-window .net-events h3 { font-size: 14px }
+#app .net-window .net-logline {
+  grid-template-columns: 67px 116px 74px minmax(0,1fr) 16px;
+  align-items: baseline;
+  padding: 12px 14px;
+  gap: 5px 10px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+#app .net-window .net-logline :is(time,span:nth-child(2),span:nth-child(3),small) { font-size: 13px }
+#app .net-window .net-logline :is(span:nth-child(4),svg) { grid-area: auto }
+
+@container tablet (max-width:780px) {
+  #app .net-window .net-logline { grid-template-columns: 64px minmax(0,1fr) 64px 14px }
+  #app .net-window .net-logline span:nth-child(4) { grid-column: 1/4; grid-row: 2 }
+  #app .net-window .net-logline svg { grid-column: 4; grid-row: 1/3 }
+  #app .net-filters .net-find { flex-basis: 100% }
+  #app .net-filters { gap: 4px 10px }
+}
+@container tablet (max-width:555px) {
+  #app .net-window .net-body { padding: 5px 16px 21px }
+  #app .net-intro .net-body { padding: 25px 20px }
+  #app .net-window .net-header { grid-template-columns: auto 1fr auto; padding: 10px 12px; gap: 6px }
+  #app .net-window .net-tools button { padding-inline: 4px; font-size: 14px }
+  #app .net-window .net-header h2 { font-size: 17px }
+  #app .net-window .net-row { gap: 8px; padding: 10px 12px }
+  #app .net-window .net-aside { max-width: 37% }
+  #app .net-window .net-options { gap: 4px }
+  #app .net-window .net-filters select { flex-basis: 100% }
+  #app .net-window .net-face .net-meta { min-width: 130px }
+  #app .net-window .net-footer { gap: 8px }
+  #app .net-window .net-footer button { padding-inline: 12px }
+  #app .net-window .net-events { height: clamp(180px,38cqh,364px) }
+}
+@container tablet (max-width:435px) {
+  #app .net-window .net-face button { width: 100% }
+  #app .net-window .net-row .net-leading { display: none }
+  #app .net-window .net-fields { grid-template-columns: minmax(0,1fr) 72px }
+  #app .net-window .net-footer:has(> :nth-child(3)) { flex-direction: column-reverse; align-items: stretch }
+  #app .net-window .net-footer .net-link:first-child { margin: 0 }
+}
