@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-20
+
 ### Licenses in Settings
 
 Open Settings → Licenses to read the GNU GPL, the App Store exception and the notices
