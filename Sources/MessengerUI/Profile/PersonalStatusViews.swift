@@ -217,6 +217,109 @@ struct PersonalStatusEditor: View {
     }
 }
 
+#if os(macOS)
+/// Personal status on the Mac (`profile` board, `status` panel of design/macos/prefs.js): the
+/// note in one field, Available, Busy, Away, Back later and Clear, the limit line, and Cancel
+/// and Save. It edits the same draft as the iPhone editor and saves it with
+/// `MessengerModel.saveStatusDraft(_:)`; who sees the status stays in Profile → Sharing, so the
+/// saved audience is kept. The limit line shows the byte counter from 40 bytes, "Remove N
+/// characters." over 50 (Save is then disabled, the draft is never cut), and the removal notice
+/// when Save would clear a saved status. Return saves, Esc cancels and keeps the saved status.
+struct MacPersonalStatusEditor: View {
+    let model: MessengerModel
+    /// Closes the editor, after Save or Cancel.
+    let close: () -> Void
+
+    /// The draft: the text, with the saved audience.
+    @ViewState private var draft: PersonalStatusDraft
+    @FocusState private var focused: Bool
+
+    /// Creates the editor on the saved status, or on `text` for screenshots.
+    init(model: MessengerModel, text: String? = nil, close: @escaping () -> Void) {
+        self.model = model
+        self.close = close
+        var draft = model.makeStatusDraft()
+        if let text {
+            draft.text = text
+        }
+        _draft = ViewState(initialValue: draft)
+    }
+
+    /// The title, the field, the suggestions, the limit line and the actions.
+    var body: some View {
+        let measure = draft.measure
+        MacSettingsPanel(title: "Personal status") {
+            TextField("Personal status", text: $draft.text, prompt: Text("What’s on your mind?"))
+                .macSettingsPanelTextField(isInvalid: !measure.fits)
+                .focused($focused)
+                .onSubmit(save)
+                .padding(.top, 14)
+                .accessibilityHint(limitLine ?? "")
+            HStack(spacing: 5) {
+                ForEach(MessengerModel.statusSuggestions, id: \.self) { suggestion in
+                    Button(suggestion) {
+                        draft.applySuggestion(suggestion)
+                        focused = true
+                    }
+                    .buttonStyle(.macPanel(.chip))
+                    .accessibilityHint("Replaces your draft")
+                }
+                Button("Clear") {
+                    draft.clear()
+                    focused = true
+                }
+                .buttonStyle(.macPanel(.chip))
+                .disabled(draft.text.isEmpty)
+                .accessibilityHint("Empties the draft")
+            }
+            .padding(.top, 12)
+            if let limitLine {
+                Text(limitLine)
+                    .font(.system(size: 12, weight: measure.fits ? .regular : .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(measure.fits ? AnyShapeStyle(.secondary) : AnyShapeStyle(MagHopStyle.error))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 9)
+            }
+        } actions: {
+            Button("Cancel", action: close)
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            Button("Save", action: save)
+                .buttonStyle(.macPanel(.main))
+                .keyboardShortcut(.defaultAction)
+                .disabled(!draft.canSave)
+        }
+        .onAppear { focused = true }
+        .onChange(of: measure.fits) { fitted, fits in
+            // Announce the crossing once; the correction stays readable on demand.
+            if fitted, !fits, let announcement = measure.limitAnnouncement {
+                AccessibilityNotification.Announcement(announcement).post()
+            }
+        }
+    }
+
+    /// The line under the suggestions (`.pref-limit`): the correction over the limit, the
+    /// counter from 40 bytes, or the removal notice when Save would clear a saved status; nil
+    /// otherwise.
+    private var limitLine: String? {
+        let measure = draft.measure
+        if let correction = measure.correctionText { return correction }
+        if let counter = measure.counterText { return counter }
+        let clears = draft.original.hasText && draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return clears ? draft.hintText : nil
+    }
+
+    /// Saves the text with the saved audience, then closes; nothing changes over the limit.
+    private func save() {
+        guard draft.canSave else { return }
+        if model.saveStatusDraft(draft) {
+            close()
+        }
+    }
+}
+#endif
+
 /// Status privacy (`mvp-personal-status-*`, third screen): "Who can see my status?" with My
 /// Contacts, Everyone I chat with and Nobody. The choice changes the editor's draft and applies
 /// only when the status is saved; the profile photo audience is independent.

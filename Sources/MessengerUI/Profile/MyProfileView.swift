@@ -166,7 +166,12 @@ struct MyProfileView: View {
             cropView(session)
         }
         .sheet(isPresented: $editsStatus) {
-            statusEditor
+            if settingsPane {
+                // The Mac panel titled as on the board, not the iPhone editor.
+                MacPersonalStatusEditor(model: model, text: screenshotStatusText) { editsStatus = false }
+            } else {
+                statusEditor
+            }
         }
         .sheet(isPresented: $editsName) {
             MacPublicNameEditor(model: model) { editsName = false }

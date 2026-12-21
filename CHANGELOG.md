@@ -125,6 +125,9 @@
   on this device, without a separate On this device heading.
 - Profile → Public name opens a Mac panel titled Public name with one field, what the name is
   for, and Cancel and Save, instead of the iPhone Display name screen.
+- Profile → Personal status opens a Mac panel too: one field, Available, Busy, Away, Back
+  later and Clear, the byte counter from 40 bytes or how many characters to remove over 50,
+  and Cancel and Save. Who sees the status stays in Sharing.
 - Screens opened from a Settings pane lead their title with a round Back button (also ⌘[)
   instead of the window toolbar's.
 - Turn off App Lock? and Keep chats out of Mac backups? ask in Mac panels like Delete this
