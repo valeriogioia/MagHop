@@ -109,6 +109,7 @@ struct MacInspector: View {
         .background(MagHopSurface.background)
         // The inspector stands on the side surface, like the chats list (UI review, 17).
         .environment(\.usesSideSurface, true)
+        .environment(\.isMacInspector, true)
         .ignoresSafeArea(.container, edges: .top)
         .onChange(of: destination) { _, _ in path = [] }
     }

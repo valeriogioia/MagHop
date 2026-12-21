@@ -41,6 +41,8 @@ struct ContactDetailView: View {
     @ViewState private var path: DeliveryPathLookup?
     /// The active theme, for the weight of the name.
     @Environment(\.magHopTheme) private var theme
+    /// In the Mac inspector: an 82 pt portrait, a 21 pt name and one network panel.
+    @Environment(\.isMacInspector) private var isMacInspector
 
     /// Creates the details of a destination, known or not.
     init(model: MessengerModel, destination: Data, onMessage: ((Data) -> Void)? = nil, openHistory: ((Data) -> Void)? = nil) {
@@ -110,42 +112,36 @@ struct ContactDetailView: View {
             ContactSection(title: "LXMF address") {
                 AddressCopyCard(address: destination)
             }
-            ContactSection(title: "Network activity") {
-                RowGroup {
-                    valueRow(systemImage: "clock", title: "Last heard", value: ContactNetworkText.lastHeard(model.lastHeard(destination)))
-                    ContactRowDivider()
-                    valueRow(
-                        systemImage: "antenna.radiowaves.left.and.right",
-                        title: "Last announce",
-                        value: ContactNetworkText.lastAnnounce(detail.lastHeard, hops: detail.hops)
-                    )
-                }
-            }
-            ContactSection(title: "Delivery path") {
-                RowGroup {
-                    let presentation = DeliveryPathPresentation(
-                        lookup: path, relayAvailable: model.relay != nil, isLinkOpen: model.isDirectLinkOpen(destination)
-                    )
-                    // Opens the passive Delivery path screen (RM-082); nothing is sent.
-                    NavigationLink(value: MainRoute.deliveryPath(destination)) {
-                        ContactRow(
-                            systemImage: "point.3.connected.trianglepath.dotted",
-                            title: presentation.title,
-                            subtitle: presentation.detail
-                        )
+            if isMacInspector {
+                // The Mac inspector groups the network rows in one panel (UI review, 05).
+                ContactSection(title: "Network") {
+                    RowGroup {
+                        lastHeardRow
+                        ContactRowDivider()
+                        lastAnnounceRow(detail)
+                        ContactRowDivider()
+                        deliveryPathRow
+                        ContactRowDivider()
+                        signatureRow(detail)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityHint("Opens the delivery path")
                 }
-            }
-            ContactSection(title: "Latest received message") {
-                RowGroup {
-                    valueRow(
-                        systemImage: signatureSymbol(detail.latestSignature),
-                        title: "Signature",
-                        value: detail.latestSignature.text
-                    )
+            } else {
+                ContactSection(title: "Network activity") {
+                    RowGroup {
+                        lastHeardRow
+                        ContactRowDivider()
+                        lastAnnounceRow(detail)
+                    }
+                }
+                ContactSection(title: "Delivery path") {
+                    RowGroup {
+                        deliveryPathRow
+                    }
+                }
+                ContactSection(title: "Latest received message") {
+                    RowGroup {
+                        signatureRow(detail)
+                    }
                 }
             }
             ContactSection(title: "Offline delivery") {
@@ -278,12 +274,12 @@ struct ContactDetailView: View {
         VStack(spacing: 10) {
             LinkedPeerAvatar(
                 peer: StoredPeer(destination: destination, displayName: detail.name),
-                size: 74,
+                size: isMacInspector ? 82 : 74,
                 isLinkOpen: model.isDirectLinkOpen(destination)
             )
             VStack(spacing: 4) {
                 Text(detail.title)
-                    .font(.title.weight(theme.titleWeight))
+                    .font(isMacInspector ? .system(size: 21, weight: theme.titleWeight) : .title.weight(theme.titleWeight))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -318,6 +314,46 @@ struct ContactDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
+    }
+
+    /// The Last heard row.
+    private var lastHeardRow: some View {
+        valueRow(systemImage: "clock", title: "Last heard", value: ContactNetworkText.lastHeard(model.lastHeard(destination)))
+    }
+
+    /// The Last announce row, with its hops.
+    private func lastAnnounceRow(_ detail: ContactDetail) -> some View {
+        valueRow(
+            systemImage: "antenna.radiowaves.left.and.right",
+            title: "Last announce",
+            value: ContactNetworkText.lastAnnounce(detail.lastHeard, hops: detail.hops)
+        )
+    }
+
+    /// The cached delivery path; opens the passive Delivery path screen (RM-082), nothing is sent.
+    private var deliveryPathRow: some View {
+        let presentation = DeliveryPathPresentation(
+            lookup: path, relayAvailable: model.relay != nil, isLinkOpen: model.isDirectLinkOpen(destination)
+        )
+        return NavigationLink(value: MainRoute.deliveryPath(destination)) {
+            ContactRow(
+                systemImage: "point.3.connected.trianglepath.dotted",
+                title: presentation.title,
+                subtitle: presentation.detail
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the delivery path")
+    }
+
+    /// The signature status of the latest received message.
+    private func signatureRow(_ detail: ContactDetail) -> some View {
+        valueRow(
+            systemImage: signatureSymbol(detail.latestSignature),
+            title: isMacInspector ? "Latest message signature" : "Signature",
+            value: detail.latestSignature.text
+        )
     }
 
     /// A row with a symbol, a title, and its value below, read as one element.
