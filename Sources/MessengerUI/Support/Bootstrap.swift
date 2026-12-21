@@ -162,6 +162,12 @@ enum MessengerBootstrap {
             referenceScreenshot.seed(store, own: identity.destinationHash(for: .lxmfDelivery), now: Date())
             try store.flush()
         }
+        if options.useMockEngine, SharedScreenshot(screen: options.screen) != nil {
+            // Maya Chen's photos, files, voice notes and links (Shared in chat boards).
+            DemoSharedItems.seed(store, now: Date())
+            SharedScreenshot.seedEmpty(store, now: Date())
+            try store.flush()
+        }
         if options.useMockEngine, let story = DemoPathStory(screen: options.screen), story.hasHistory {
             // Three recorded deliveries to Alice, for Recent deliveries (RM-082).
             DemoPathStory.seedDeliveries(store, now: Date())

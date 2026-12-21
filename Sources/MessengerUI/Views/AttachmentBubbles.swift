@@ -4,7 +4,6 @@
 
 import MessengerCore
 import Photos
-import QuickLook
 import RNSKit
 import SwiftUI
 #if canImport(UIKit)
@@ -15,7 +14,7 @@ import UIKit
 // `mvp-attachment-send-*`, `mvp-attachment-receive-*`, `mvp-attachment-storage-*` and
 // `mvp-attachment-voice-*` boards).
 
-/// A temporary copy of an attachment for Quick Look, the share sheet or Save to Files. The
+/// A temporary copy of an attachment for the share sheet or Save to Files. The
 /// private copy never leaves the app; the temporary one is released on completion or
 /// cancellation.
 enum AttachmentExport {
@@ -75,7 +74,7 @@ struct AttachmentDocument: FileDocument {
 enum AttachmentRequest: Equatable {
     /// Open the photo full screen.
     case viewPhoto(StoredAttachment)
-    /// Preview a file with Quick Look.
+    /// Preview a file with the file preview rule (TXT, PDF, playable audio, else details).
     case preview(StoredAttachment)
     /// Save a copy with the Files exporter.
     case saveToFiles(StoredAttachment)
@@ -480,7 +479,7 @@ struct AttachmentInfoSection: View {
     }
 }
 
-/// Presents what bubbles ask for: the photo viewer, Quick Look, Save to Files, and Save to
+/// Presents what bubbles ask for: the photo viewer, the file preview, Save to Files, and Save to
 /// Photos with add-only access. Confirms a save only when it succeeded.
 struct AttachmentPresenter: ViewModifier {
     @Bindable var model: MessengerModel
@@ -489,7 +488,7 @@ struct AttachmentPresenter: ViewModifier {
     /// Returns VoiceOver focus to a message after a voice note export.
     var restoreFocus: ((UUID) -> Void)?
 
-    @State private var previewURL: URL?
+    @State private var filePreview: (message: StoredMessage, attachment: StoredAttachment)?
     @State private var shareURL: URL?
     @State private var voiceExport: VoiceNoteExportRequest?
     @State private var exportDocument: AttachmentDocument?
@@ -506,9 +505,10 @@ struct AttachmentPresenter: ViewModifier {
             .onChange(of: messages) { _, _ in openViewerForScreenshot() }
             .onChange(of: request?.request) { _, _ in handle() }
             .modifier(VoiceNoteExporter(model: model, request: $voiceExport, restoreFocus: restoreFocus))
-            .quickLookPreview($previewURL)
-            .onChange(of: previewURL) { old, new in
-                if new == nil { AttachmentExport.release(old) }
+            .sheet(isPresented: Binding(get: { filePreview != nil }, set: { if !$0 { filePreview = nil } })) {
+                if let filePreview {
+                    ChatFilePreviewSheet(model: model, message: filePreview.message, attachment: filePreview.attachment)
+                }
             }
             #if os(iOS)
             .sheet(isPresented: Binding(get: { shareURL != nil }, set: { if !$0 { shareURL = nil } })) {
@@ -568,8 +568,8 @@ struct AttachmentPresenter: ViewModifier {
         case .viewPhoto(let attachment):
             viewing = (message, attachment)
         case .preview(let attachment):
-            guard let data = model.attachmentData(attachment, of: message) else { return }
-            previewURL = AttachmentExport.temporaryCopy(data, name: attachment.name)
+            // The complete local copy decides what renders; a missing one shows File unavailable.
+            filePreview = (message, attachment)
         case .saveToFiles(let attachment):
             guard let data = model.attachmentData(attachment, of: message) else { return }
             exportName = attachment.name

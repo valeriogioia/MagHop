@@ -35,6 +35,19 @@ Both numbers live in `App/Version.xcconfig`.
 - Versions stay at 0.x during TestFlight testing. The first App Store release is 1.0.0.
 - The release tag is `v` followed by the version, for example `v1.2.0`.
 
+## iPhone, iPad and Mac
+
+MagHop is one app on three kinds of device, built from the same code, so the whole repository has one version number.
+
+- **iPhone and iPad are the same app.** One upload to App Store Connect contains both, so they always share the version and the build number.
+- **The Mac app is a twin.** It reuses the same code but has its own build and its own upload in App Store Connect. It takes the same version number, so "MagHop 1.2.0" means the same code on every device.
+- **One version file.** `App/Version.xcconfig` is read by both the iOS and the Mac app. `tools/release.py` sets the version once for all of them.
+- **One tag per release.** `v1.2.0` is the exact source of every edition of 1.2.0.
+- **One changelog.** When a change applies to one kind of device only, start its entry with the device, for example "Mac: …" or "iPad: …".
+- **One build number counter.** The build number rises by one for every upload, whichever app is uploaded, so a number is never used twice.
+
+When only one platform needs a fix, release a new version for all of them anyway, for example 1.2.1, and upload only the app that needs it. The others stay at 1.2.0 until they need an update. The version number only rises, so two different sources never share a number.
+
 ## The changelog
 
 `CHANGELOG.md` starts with an `## Unreleased` section. Every change adds its entry there, as a `### ` heading with a short description.
@@ -69,7 +82,7 @@ Run the commands from the repository root, on `main`, with a clean working tree.
    ```
 
 4. **Verify.** Run `swift build` and `swift test`, then install the Release build on an iPhone and try the changes of this release.
-5. **Archive and upload** the build to App Store Connect, as described in [TECHNICAL.md](../TECHNICAL.md#release-builds-and-testflight), and add it to a TestFlight group.
+5. **Archive and upload** the build to App Store Connect, as described in [TECHNICAL.md](../TECHNICAL.md#release-builds-and-testflight), and add it to a TestFlight group. Upload the iOS app (iPhone and iPad) and the Mac app separately, from the same commit.
 6. **Test in TestFlight** for a few days.
 7. **If a fix is needed,** commit it with its changelog entry under `## Unreleased`, then raise the build number. This also moves the new entry under the version being released. Then repeat steps 4 to 6.
 
@@ -135,7 +148,7 @@ These steps happen once, before the first App Store release:
 - [ ] `tools/release.py prepare <version>` has run on a clean `main`
 - [ ] `swift build` and `swift test` pass
 - [ ] The Release build was used on an iPhone without a blocking problem
-- [ ] The build was uploaded and tested in TestFlight
+- [ ] The build was uploaded and tested in TestFlight, on iPhone and iPad, and on Mac when the Mac app ships
 - [ ] "What's New" comes from `tools/release.py notes`
 - [ ] The App Store description names the source repository and the license
 - [ ] The release tag is created and pushed before the version is released

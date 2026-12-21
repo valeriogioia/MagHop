@@ -307,6 +307,10 @@ enum MainRoute: Hashable {
     /// Message info of a message in the conversation with a peer; nil shows the first late
     /// message (for screenshots).
     case messageInfo(Data, UUID?)
+    /// Shared in chat of a conversation, from the contact details, opening at a category.
+    case sharedInChat(Data, SharedCategory = .photos)
+    /// One item of Shared in chat: its message and index.
+    case sharedItem(Data, SharedItemID)
     /// A step of the contact flows opened directly by a `--screen` launch argument, for
     /// screenshots: `find-name`, `enter-address`, or `review-contact`.
     case contactStep(String, Data?)
@@ -478,6 +482,8 @@ struct HomeView: View {
             return SafetyScreenshot(screen: screen)?.path ?? []
         case let screen? where options.useMockEngine && ReferenceScreenshot(screen: screen) != nil:
             return [.chat(DemoReferences.maya)]
+        case let screen? where options.useMockEngine && SharedScreenshot(screen: screen) != nil:
+            return SharedScreenshot(screen: screen)?.path(model: model) ?? []
         #endif
         case "connection": return [.connection]
         case "settings": return [.settings]
@@ -794,6 +800,12 @@ struct HomeView: View {
             ChooseRelayView(model: model)
         case .relayDetail(let destination):
             RelayDetailView(model: model, destination: destination, navigation: relayNavigation)
+        case .sharedInChat(let destination, let category):
+            SharedInChatView(model: model, destination: destination, category: category)
+        case .sharedItem(let destination, let item):
+            SharedItemDetailView(model: model, destination: destination, item: item) { messageID in
+                path.append(.chatMessage(destination, messageID, query: ""))
+            }
         case .deliveryPath(let destination):
             if showsLargePathStory {
                 // The large text board, whatever the simulator's text size.

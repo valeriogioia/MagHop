@@ -275,23 +275,27 @@ struct DeliveryReceiptEngineTests {
         await harness.finish()
     }
 
-    @Test("A valid receipt is reported once and never as a message; unverified and malformed ones are dropped")
+    @Test("A valid receipt is reported once and never as a message; one from an unknown sender waits for its key")
     func receivesReceipts() async throws {
         let harness = try await ReceiptHarness.start(announcePeer: false)
         let named = Data(repeating: 0x42, count: 32)
-        // The sender is not known yet: the receipt cannot be verified and is dropped.
-        let early = try peerMessage("", fields: LXMFDeliveryReceipt.receiptFields(messageHashes: [Data(repeating: 1, count: 32)]))
+        // The sender is not known yet: the receipt cannot be verified and waits for the key.
+        let earlyHashes = [Data(repeating: 1, count: 32)]
+        let early = try peerMessage("", fields: LXMFDeliveryReceipt.receiptFields(messageHashes: earlyHashes))
         harness.node.send(early.packet)
         try await Task.sleep(for: .milliseconds(300))
         #expect(harness.receipts.isEmpty)
 
+        // The announce brings the key: the waiting receipt is verified and reported.
         harness.node.send(PeerFactory.relayed(try PeerFactory.announce()))
         #expect(await eventually { !harness.events.peers.isEmpty })
+        #expect(await eventually { harness.receipts.count == 1 })
+        #expect(harness.receipts.first?.messageHashes == earlyHashes)
         let receipt = try peerMessage("", fields: LXMFDeliveryReceipt.receiptFields(messageHashes: [named]))
         harness.node.send(receipt.packet)
         harness.node.send(receipt.packet)
-        #expect(await eventually { harness.receipts.count == 1 })
-        let reported = try #require(harness.receipts.first)
+        #expect(await eventually { harness.receipts.count == 2 })
+        let reported = try #require(harness.receipts.last)
         #expect(reported.source == PeerFactory.destination)
         #expect(reported.messageHashes == [named])
         #expect(reported.route == .opportunistic)
@@ -306,7 +310,7 @@ struct DeliveryReceiptEngineTests {
         #expect(await eventually { harness.events.received.count == 1 })
         try await Task.sleep(for: .milliseconds(200))
         #expect(harness.events.received.map(\.content) == ["Text survives"])
-        #expect(harness.receipts.count == 1)
+        #expect(harness.receipts.count == 2)
         // The duplicate packet was proved but not reported again; no receipt is a message.
         #expect(!harness.events.received.contains { $0.content.isEmpty })
         await harness.finish()

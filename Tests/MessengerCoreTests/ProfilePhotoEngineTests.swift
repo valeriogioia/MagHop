@@ -124,23 +124,27 @@ struct ProfilePhotoEngineTests {
         await harness.finish()
     }
 
-    @Test("Valid profile messages are reported once and never as messages; unverifiable and malformed ones are dropped")
+    @Test("Valid profile messages are reported once and never as messages; early ones wait for the key, malformed ones are dropped")
     func receivesProfileMessages() async throws {
         let harness = try await ProfileHarness.start(announcePeer: false)
-        // The sender is not known yet: the message cannot be verified and is dropped.
+        // The sender is not known yet: the message cannot be verified and waits for the key.
         harness.node.send(try peerPacket("", fields: LXMFProfilePhoto.invalidationFields(revision: 4)))
         try await Task.sleep(for: .milliseconds(300))
         #expect(harness.profileMessages.isEmpty)
 
+        // The announce brings the key: the waiting message is verified and reported.
         harness.node.send(PeerFactory.relayed(try PeerFactory.announce()))
         #expect(await eventually { !harness.events.peers.isEmpty })
+        #expect(await eventually { harness.profileMessages.map(\.payload) == [.invalidation(revision: 4)] })
         let image = Data(repeating: 0xAB, count: 120)
         let photo = try peerPacket("", fields: LXMFProfilePhoto.photoFields(revision: 9, image: image))
         harness.node.send(photo)
         harness.node.send(photo)
         harness.node.send(try peerPacket("", fields: LXMFProfilePhoto.requestFields(heldRevision: 0)))
-        #expect(await eventually { harness.profileMessages.count == 2 })
-        #expect(harness.profileMessages.map(\.payload) == [.photo(revision: 9, image: image), .request(heldRevision: 0)])
+        #expect(await eventually { harness.profileMessages.count == 3 })
+        #expect(harness.profileMessages.map(\.payload) == [
+            .invalidation(revision: 4), .photo(revision: 9, image: image), .request(heldRevision: 0),
+        ])
         #expect(harness.profileMessages.allSatisfy { $0.source == PeerFactory.destination && $0.route == .opportunistic })
 
         // Malformed or unknown payloads of our type are hidden too, even with text.
@@ -153,7 +157,7 @@ struct ProfilePhotoEngineTests {
         #expect(await eventually { harness.events.received.count == 1 })
         try await Task.sleep(for: .milliseconds(200))
         #expect(harness.events.received.map(\.content) == ["Visible"])
-        #expect(harness.profileMessages.count == 2)
+        #expect(harness.profileMessages.count == 3)
         await harness.finish()
     }
 

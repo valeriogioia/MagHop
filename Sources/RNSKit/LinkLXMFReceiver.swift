@@ -133,6 +133,25 @@ public struct LinkLXMFDelivery: Sendable, Equatable {
     /// Whether the message waits for the sender's key, to be checked again
     /// when the sender identifies on the link or announces.
     public let isPendingVerification: Bool
+
+    /// The same delivery with the late outcome of its signature check: the signature, the
+    /// key source and the sender's name of `update`, no longer waiting for the key.
+    ///
+    /// - Parameter update: The late outcome; its message hash should be this message's.
+    /// - Returns: The checked delivery, or this one unchanged when `update` is for another message.
+    public func checked(by update: LXMFSignatureUpdate) -> LinkLXMFDelivery {
+        guard update.messageHash == message.hash else { return self }
+        return LinkLXMFDelivery(
+            linkID: linkID,
+            message: message,
+            signature: update.signature,
+            signatureKeySource: update.keySource,
+            senderDisplayName: update.senderDisplayName ?? senderDisplayName,
+            isForUs: isForUs,
+            isDuplicate: isDuplicate,
+            isPendingVerification: update.signature == .sourceUnknown
+        )
+    }
 }
 
 /// The late outcome of the signature check of a message that arrived while
@@ -198,6 +217,11 @@ public struct LinkLXMFReceiver: Sendable {
     /// Hashes of the messages that wait for their sender's key, oldest first.
     public var pendingMessageHashes: [Data] {
         pending.map(\.message.hash)
+    }
+
+    /// Source hashes of the messages that wait for their sender's key.
+    public var pendingSourceHashes: Set<Data> {
+        Set(pending.map(\.message.sourceHash))
     }
 
     /// Unpacks and checks the plaintext of a data packet received on a link.

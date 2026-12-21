@@ -38,6 +38,32 @@ contact details inspector, plus a separate Settings window with Profile first. R
 and Shift-Return breaks the line, pasted images go to the attachment review, and the menus
 carry the keyboard shortcuts (New Chat, Find, Search Chats, Contact Details, Check for
 Messages). Closing the window keeps MagHop receiving, and it reconnects after the Mac wakes.
+### Shared in chat and safer file previews
+
+Tap a conversation's name or avatar, then **Shared in chat** under the contact's name, to
+browse the photos, files, voice notes and links of that chat, sent and received, newest first
+and grouped by month. Each category has its own search. Photos open fitted with previous and
+next, voice notes play inline with seek and speed, and links show their full address before
+**Open link**. **Show in chat** jumps to the original message. The collection is built only
+from what is already on this device: it never downloads a missing file or loads a link
+preview. Messages behind an invalid signature and quotes in replies are left out, and the row
+is hidden for blocked contacts.
+
+Files now follow one preview rule, in Shared in chat and in the conversation: MagHop checks the
+complete local copy and its real type first. Text files show as plain text, PDFs open locally
+without following their links, and audio files play only after you tap Play. Any other file,
+such as a GPX track, shows its name, type, size, sender and time. **File unavailable** appears
+only when the local copy is gone. Save and share in the conversation work as before.
+
+### Messages from new senders get verified
+
+A message from someone this device has never heard announce used to stay at "Waiting for
+sender identity", without a name or a profile photo, until that person happened to announce
+again. The app now asks the network for the sender's announce as soon as such a message
+arrives: one path request for a burst of messages, again after 2, 10, 30 and 50 minutes and
+on a new connection while the message still waits, at most five times. When the announce
+comes, the messages are verified, the sender's name appears, and profile photos, personal
+statuses and delivery receipts that arrived early are applied instead of being dropped.
 
 ## 0.1.0 - 2026-12-20
 

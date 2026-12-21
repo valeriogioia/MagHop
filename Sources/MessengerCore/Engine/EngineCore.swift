@@ -195,6 +195,12 @@ actor EngineCore {
     var outboundOrder: [UUID] = []
     var proofIndex: [Data: UUID] = [:]
     var pathRequests: [Data: Date] = [:]
+    /// Senders of messages that wait for their key, and the path requests sent for them
+    /// (`EngineCore+SenderKeys`).
+    var senderKeyLookups: [Data: SenderKeyLookup] = [:]
+    /// Hidden messages (receipts, profile photos, personal statuses) whose sender was unknown,
+    /// by message hash, handled again once their signature is checked.
+    var deliveriesAwaitingKey: [Data: DeliveryAwaitingKey] = [:]
     var preparationTasks: [UUID: Task<Void, Never>] = [:]
     /// Messages that ended (stored, failed) recently, kept so that a retry by the app reuses
     /// their prepared deposits and never sends a stored message again.
@@ -1310,8 +1316,10 @@ actor EngineCore {
         updateRelaySelection()
         startInboxSyncIfWanted()
         for hash in receiver.expirePending(at: time) {
+            deliveriesAwaitingKey[hash] = nil
             log("Signature of message \(hash.hex) never checked: the sender's key did not arrive")
         }
+        tickSenderKeyLookups(at: time)
         pathRequests = pathRequests.filter { time.timeIntervalSince($0.value) < max(configuration.pathTimeout, configuration.pathRequestGate) }
         tickSyncRetry(at: time)
         tickPeriodicInboxCheck(at: time)
@@ -1543,8 +1551,10 @@ actor EngineCore {
             heardOnConnection: seeded ? 0 : (interface.flatMap { connections[$0]?.number } ?? 0),
             linkCost: announce.destinationStamp?.linkCost
         )
-        let (_, updates) = receiver.remember(announce, at: time)
-        report(updates)
+        let (remembered, updates) = receiver.remember(announce, at: time)
+        if remembered {
+            senderKeyArrived(announce.destinationHash)
+        }
         if peers.offer(entry) == .updated {
             if !seeded {
                 log("ANNOUNCE <  name=\(announce.displayName.map { "\"\($0)\"" } ?? "-")  dest=\(announce.destinationHash.hex)"
@@ -1552,6 +1562,9 @@ actor EngineCore {
             }
             emit(.peer(entry.announcement))
         }
+        // After the peer: the app knows the sender's name when its messages turn verified, and
+        // anything it sends back on the verdict (a photo request, a receipt) finds the route.
+        report(updates)
         if !seeded {
             routeRefreshed(announce.destinationHash)
         }
@@ -1741,10 +1754,15 @@ actor EngineCore {
                 logBlockedDrop("\(method) message", source: message.sourceHash)
                 return false
             }
+            // A message from a sender we never heard: ask for its announce, which brings the
+            // key that checks the signature.
+            lookUpSenderKey(of: delivery, at: time)
             if let reported = receiveDeliveryReceipt(delivery, route: route, at: time) {
+                holdUntilVerified(delivery, route: route, at: time)
                 return reported
             }
             if let reported = receiveProfileMessage(delivery, route: route, at: time) {
+                holdUntilVerified(delivery, route: route, at: time)
                 return reported
             }
             if let reported = receiveReaction(delivery, route: route, at: time) {
@@ -1790,6 +1808,7 @@ actor EngineCore {
             let signature = Self.signature(update.signature)
             log("Signature of message \(update.messageHash.hex) is now \(signature)")
             emit(.signatureUpdated(messageHash: update.messageHash, signature: signature))
+            releaseHeldDelivery(for: update)
         }
     }
 
