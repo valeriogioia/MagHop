@@ -42,6 +42,11 @@ struct ChatSearchPanel: View {
                     .background(MagHopSurface.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(colors.hairline))
                     .accessibilityLabel("Search in chat")
+                    // Escape closes Find and gives the keyboard back to Message (audit 09).
+                    .onKeyPress(.escape) {
+                        cancel()
+                        return .handled
+                    }
                 Button("Cancel", action: cancel)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(colors.accent)

@@ -66,7 +66,11 @@ struct MacComposerField: NSViewRepresentable {
             textView.string = text
             textView.needsDisplay = true
         }
-        if focused.wrappedValue, let window = scrollView.window, window.firstResponder !== textView {
+        // Focus is requested once, on the change to focused (audit 09): a later update must not
+        // pull the keyboard back from Find or another field.
+        let wantsFocus = focused.wrappedValue
+        defer { context.coordinator.wasFocused = wantsFocus }
+        if wantsFocus, !context.coordinator.wasFocused, let window = scrollView.window, window.firstResponder !== textView {
             DispatchQueue.main.async { window.makeFirstResponder(textView) }
         }
     }
@@ -93,6 +97,8 @@ struct MacComposerField: NSViewRepresentable {
     /// Copies the text back to the draft and follows the focus.
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MacComposerField
+        /// The focus state of the last update, to request the keyboard only on a change.
+        var wasFocused = false
 
         /// Creates the delegate of `parent`.
         init(parent: MacComposerField) {
@@ -108,7 +114,15 @@ struct MacComposerField: NSViewRepresentable {
 
         /// The editor gained focus.
         func textDidBeginEditing(_ notification: Notification) {
+            wasFocused = true
             parent.focused.wrappedValue = true
+        }
+
+        /// The editor lost focus (Find, another field): the focus state follows, so it is not
+        /// taken back.
+        func textDidEndEditing(_ notification: Notification) {
+            wasFocused = false
+            if parent.focused.wrappedValue { parent.focused.wrappedValue = false }
         }
 
         /// Return sends unless Shift is held, which inserts a line break.
