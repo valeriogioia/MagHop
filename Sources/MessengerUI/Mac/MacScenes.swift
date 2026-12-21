@@ -151,14 +151,15 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
         )
     }
 
-    /// MagHop became the active app: no alerts while its window shows the chats.
+    /// MagHop became the active app: the open conversation is read again, and alerts stop.
     public func applicationDidBecomeActive(_ notification: Notification) {
-        MacAppState.shared.model?.isInForeground = true
+        MacAppState.shared.model?.showConversationOnScreenAgain()
     }
 
-    /// Another app became active: new messages show alerts.
+    /// Another app became active: new messages stay unread and show alerts. The connection
+    /// stays as it is, unlike the background on iOS.
     public func applicationDidResignActive(_ notification: Notification) {
-        MacAppState.shared.model?.isInForeground = false
+        MacAppState.shared.model?.hideConversationOnScreen()
     }
 
     /// Shows nothing while MagHop is active: the chats show the message already.

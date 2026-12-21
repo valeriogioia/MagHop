@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Mac chats are marked read
+
+On the Mac, messages in the open chat stayed unread: the chat view was built twice, and the
+first copy closing marked the chat as no longer on screen. The app now counts each open view,
+so the chat on screen stays read. Messages that arrive while you use another app stay unread
+until you come back to MagHop.
+
 ### Mac notifications
 
 On the Mac, Enable notifications now asks macOS for permission, and new messages show alerts
