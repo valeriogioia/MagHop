@@ -55,6 +55,18 @@ the identity, and they follow your choice about chats in device backups.
 A message that can no longer be verified, because it arrived before this change or its copy
 expired, keeps "Not verified yet" but no longer says "Waiting for sender identity" once the
 sender's announce is known.
+### MagHop on iPad
+
+MagHop now runs on iPad, in every orientation and in resizable windows (Split View, Slide
+Over and Stage Manager). In a wide window Chats stays beside the conversation, and contact
+details open in a side panel; in a medium window they open in a sheet; a narrow window or an
+accessibility text size uses the iPhone layout. The open chat, its draft, reply, playback and
+reading position stay as the window changes size. Settings, New chat, Add contact, Connection
+and Show my code open in a sheet over the chat. With a hardware keyboard, Command-Return sends,
+Return adds a line, and Command-N, Command-comma, Command-R and Command-I open New chat,
+Settings, refresh the chats and show contact details; Shift-Command-F searches
+the chats. Photos and files dropped on a
+conversation go into the draft for review. iPhone is unchanged.
 
 ## 0.1.0 - 2026-12-20
 
