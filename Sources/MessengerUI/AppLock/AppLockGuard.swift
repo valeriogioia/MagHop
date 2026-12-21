@@ -80,7 +80,7 @@ enum AppLockEnvironment {
     /// system launched the app in the background without a window.
     static func store(options: MessengerLaunchOptions) -> AppLockStore {
         AppLockStore(
-            secrets: SystemKeychain(service: MessengerBootstrap.keychainService),
+            secrets: MessengerBootstrap.secretStore(service: MessengerBootstrap.keychainService),
             account: options.useMockEngine ? mockAccount : AppLockStore.defaultAccount
         )
     }
@@ -224,6 +224,10 @@ struct AppLockGuard: ViewModifier {
                 if shield != .none {
                     AppLockShieldView(lock: lock, options: options)
                 }
+            }
+            .onChange(of: shield, initial: true) { _, shield in
+                // Sheets are windows of their own on the Mac: cover them too.
+                MacSheetCover.update(covered: shield != .none)
             }
             #endif
             .onChange(of: scenePhase, initial: true) { previous, phase in

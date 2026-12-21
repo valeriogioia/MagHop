@@ -1,0 +1,397 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+#if os(macOS)
+import MessengerCore
+import SwiftUI
+
+/// The Mac main window after launch (design/macos/README.md): the first-launch setup until it
+/// is finished, then one split view with the collapsible chats list, one selected thread and an
+/// optional trailing inspector with the contact details.
+///
+/// Sizes follow the handoff: a 310 pt resizable list (260 to 400), a conversation of at least
+/// 482 pt whose reading column is centered up to 820 pt, and a 282 pt inspector. Below 1,025 pt
+/// with the list visible the details float over the conversation; below 745 pt the list
+/// collapses and a toggle reveals it for a while. Each conversation keeps its own view state
+/// (draft, focus, scroll anchor, playback) in the model and in its view identity, so switching
+/// chats and coming back restores it.
+struct MacHomeView: View {
+    @Bindable var model: MessengerModel
+    let options: MessengerLaunchOptions
+    /// The Keychain item of the identity, which the backup reads; nil hides the backup.
+    let identityStore: IdentityStore?
+    /// Where the setup continues after the identity was chosen at first launch.
+    let onboardingStart: OnboardingStart?
+
+    @ViewState private var isOnboarding: Bool
+    @ViewState private var selection: Data?
+    /// The screens pushed over the selected conversation (Message info, a delivery path).
+    @ViewState private var detailPath: [MainRoute] = []
+    /// A message to open at, from a search result: (destination, message, words).
+    @ViewState private var focus: MacMessageFocus?
+    /// The destinations whose inspector is open: the choice is kept per conversation.
+    @ViewState private var inspecting: Set<Data> = []
+    @ViewState private var columnVisibility: NavigationSplitViewVisibility = .all
+    /// Whether the user asked for the list while the window is too narrow for it.
+    @ViewState private var revealsNarrowSidebar = false
+    @ViewState private var sheet: MacSheet?
+    @ViewState private var chatsQuery = ""
+    @ViewState private var announcedPhase: ConnectionPhase = .off
+    @FocusState private var searchFocused: Bool
+    @SceneStorage("reticulum.openConversation") private var savedConversation = ""
+    @Environment(\.openSettings) private var openSettingsAction
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+    private let state = MacAppState.shared
+
+    /// Creates the view; the setup is shown when the settings are incomplete at launch.
+    init(
+        model: MessengerModel,
+        options: MessengerLaunchOptions,
+        identityStore: IdentityStore? = nil,
+        onboardingStart: OnboardingStart? = nil
+    ) {
+        self.model = model
+        self.options = options
+        self.identityStore = identityStore
+        self.onboardingStart = onboardingStart
+        _isOnboarding = ViewState(initialValue: model.needsSetup || options.screen?.hasPrefix("setup") == true)
+    }
+
+    /// The setup or the split view, published to the other scenes.
+    var body: some View {
+        Group {
+            if isOnboarding || model.needsSetup {
+                MacOnboardingContainer {
+                    OnboardingFlow(model: model, screen: options.screen, start: onboardingStart) { peer in
+                        isOnboarding = false
+                        selection = peer
+                    }
+                }
+            } else {
+                GeometryReader { geometry in
+                    split(width: geometry.size.width)
+                }
+            }
+        }
+        .onAppear(perform: publish)
+        .onChange(of: isOnboarding || model.needsSetup) { _, onboarding in
+            state.isOnboarding = onboarding
+        }
+        .onChange(of: sheet != nil) { _, presented in
+            state.isSheetPresented = presented
+        }
+        .onChange(of: state.command?.sequence) { _, _ in
+            if let command = state.command?.kind { handle(command) }
+        }
+        .onChange(of: model.requestedConversation, initial: true) { _, destination in
+            // A clicked notification opens its chat.
+            guard let destination else { return }
+            model.clearRequestedConversation()
+            select(destination)
+        }
+        .onChange(of: model.connectionPhase) { _, phase in
+            let previous = announcedPhase
+            announcedPhase = phase
+            if let text = phase.announcement(from: previous) {
+                AccessibilityNotification.Announcement(text).post()
+            }
+        }
+        .onChange(of: model.announcement) { _, announcement in
+            if let announcement {
+                AccessibilityNotification.Announcement(announcement.text).post()
+            }
+        }
+        .sheet(item: $sheet) { sheet in
+            MacSheetView(sheet: sheet, model: model, identityStore: identityStore) { destination in
+                self.sheet = nil
+                select(destination)
+            } close: {
+                self.sheet = nil
+            }
+        }
+    }
+
+    /// Publishes the model and the launch state to the Settings window and the menus.
+    private func publish() {
+        state.model = model
+        state.options = options
+        state.identityStore = identityStore
+        state.isOnboarding = isOnboarding || model.needsSetup
+        if selection == nil {
+            selection = initialSelection()
+        }
+        #if DEBUG
+        // `--screen mac-settings-PANE` (for example mac-settings-appearance) opens Settings.
+        if options.useMockEngine, let screen = options.screen, screen.hasPrefix("mac-settings") {
+            state.settingsPane = MacSettingsPane(rawValue: String(screen.dropFirst("mac-settings-".count))) ?? .profile
+            openSettings()
+        }
+        #endif
+    }
+
+    /// The conversation to show at launch: the one asked by the launch arguments, else the one
+    /// on screen when the window was last closed.
+    private func initialSelection() -> Data? {
+        if let destination = options.openChat {
+            if options.screen == "contact" { inspecting.insert(destination) }
+            return destination
+        }
+        #if DEBUG
+        if options.useMockEngine, ReferenceScreenshot(screen: options.screen) != nil {
+            return DemoReferences.maya
+        }
+        #endif
+        if !options.resetData, let destination = Data(hex: savedConversation), destination.count == 16 {
+            return destination
+        }
+        return nil
+    }
+
+    // MARK: Split view
+
+    /// The list, the conversation and the inspector at a window width.
+    private func split(width: CGFloat) -> some View {
+        let narrow = width < MacLayout.collapseSidebarBelow
+        let visibility = Binding<NavigationSplitViewVisibility>(
+            get: { narrow && !revealsNarrowSidebar ? .detailOnly : columnVisibility },
+            set: { newValue in
+                if narrow {
+                    revealsNarrowSidebar = newValue != .detailOnly
+                } else {
+                    columnVisibility = newValue
+                }
+            }
+        )
+        let sidebarShown = visibility.wrappedValue != .detailOnly
+        let overlaysInspector = sidebarShown && width < MacLayout.overlayInspectorBelow
+        return NavigationSplitView(columnVisibility: visibility) {
+            MacChatsSidebar(
+                model: model,
+                selection: Binding(get: { selection }, set: { select($0) }),
+                query: $chatsQuery,
+                searchFocused: $searchFocused,
+                perform: handle,
+                openMessage: { destination, message, words in
+                    focus = MacMessageFocus(destination: destination, messageID: message, query: words)
+                    select(destination, keepsFocus: true)
+                },
+                openSettings: openSettings
+            )
+            .navigationSplitViewColumnWidth(
+                min: MacLayout.sidebarMinimum, ideal: MacLayout.sidebarIdeal, max: MacLayout.sidebarMaximum
+            )
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            detail(overlaysInspector: overlaysInspector)
+                .frame(minWidth: narrow ? 0 : MacLayout.conversationMinimum)
+        }
+        .navigationSplitViewStyle(.balanced)
+        .background(MacInitialSidebarWidth())
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .environment(\.macLeadingInset, sidebarShown ? 0 : 84)
+        .overlay(alignment: .topLeading) {
+            // The one sidebar toggle, beside the window controls, in both states.
+            if !sidebarShown {
+                MacSidebarToggle(isSidebarShown: false, onHeader: selection != nil, action: toggleSidebar)
+                    .padding(.leading, 76)
+                    .padding(.top, 6)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
+        }
+        .onChange(of: narrow) { _, isNarrow in
+            if !isNarrow { revealsNarrowSidebar = false }
+        }
+        .onChange(of: selection) { _, destination in
+            savedConversation = destination?.hex ?? ""
+            state.hasSelection = destination != nil
+            if narrow { revealsNarrowSidebar = false }
+        }
+    }
+
+    /// The selected conversation with its header, and the inspector beside it or over it.
+    @ViewBuilder
+    private func detail(overlaysInspector: Bool) -> some View {
+        if let destination = selection {
+            let showsInspector = inspecting.contains(destination)
+            HStack(spacing: 0) {
+                MacConversationPane(
+                    model: model,
+                    destination: destination,
+                    focus: focus?.destination == destination ? focus : nil,
+                    path: $detailPath,
+                    isInspectorShown: showsInspector,
+                    toggleInspector: { toggleInspector(for: destination) },
+                    toggleSidebar: toggleSidebar
+                )
+                // One identity per destination: its scroll anchor, draft and focus stay its own.
+                .id(destination)
+                .frame(maxWidth: .infinity)
+                if showsInspector, !overlaysInspector {
+                    Divider()
+                    inspector(destination)
+                        .frame(width: MacLayout.inspector)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if showsInspector, overlaysInspector {
+                    inspector(destination)
+                        .frame(width: MacLayout.inspector)
+                        .background(MagHopSurface.background)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .shadow(color: .black.opacity(0.18), radius: 18, y: 6)
+                        .padding(.top, 64)
+                        .padding([.trailing, .bottom], 10)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .animation(.easeOut(duration: 0.17), value: showsInspector)
+        } else {
+            MacEmptyConversation(perform: handle)
+        }
+    }
+
+    /// The contact details of `destination`, with the inspector's title and close button.
+    private func inspector(_ destination: Data) -> some View {
+        MacInspector(model: model, destination: destination) {
+            toggleInspector(for: destination)
+        } openHistory: { history in
+            select(history)
+        }
+    }
+
+    // MARK: Actions
+
+    /// Selects a conversation; an open stack of details over the previous one closes.
+    private func select(_ destination: Data?, keepsFocus: Bool = false) {
+        guard destination != selection || keepsFocus else { return }
+        if !keepsFocus { focus = nil }
+        detailPath = []
+        selection = destination
+    }
+
+    /// Shows or hides the inspector of `destination`.
+    private func toggleInspector(for destination: Data) {
+        if inspecting.contains(destination) {
+            inspecting.remove(destination)
+        } else {
+            inspecting.insert(destination)
+        }
+    }
+
+    /// Shows or hides the chats list; the selection stays.
+    private func toggleSidebar() {
+        if columnVisibility == .detailOnly || revealsNarrowSidebar == false && columnVisibility != .all {
+            columnVisibility = .all
+            revealsNarrowSidebar = true
+        } else {
+            columnVisibility = .detailOnly
+            revealsNarrowSidebar = false
+        }
+    }
+
+    /// Opens the Settings window.
+    private func openSettings() {
+        openSettingsAction()
+    }
+
+    /// Runs a menu command or a control of the window.
+    private func handle(_ command: MacCommand) {
+        switch command {
+        case .newChat: sheet = .newChat
+        case .addContact: sheet = .addContact
+        case .showMyCode: sheet = .myCode
+        case .connection: sheet = .connection
+        case .activityLog: sheet = .activityLog
+        case .toggleSidebar: toggleSidebar()
+        case .toggleInspector:
+            if let selection { toggleInspector(for: selection) }
+        case .searchChats:
+            if columnVisibility == .detailOnly { columnVisibility = .all }
+            revealsNarrowSidebar = true
+            searchFocused = true
+        case .checkForMessages:
+            Task { await model.retryInboxSync() }
+        case .attach, .findInThread:
+            // Handled by the conversation, which observes the same command.
+            break
+        }
+    }
+}
+
+/// The sidebar toggle of the window: beside the traffic lights over the header while the list
+/// is hidden. While the list shows, the list's own header carries it.
+struct MacSidebarToggle: View {
+    let isSidebarShown: Bool
+    /// Whether it sits on the conversation header, where Pop's header needs white.
+    let onHeader: Bool
+    let action: () -> Void
+
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+
+    /// The symbol in a 28 pt target.
+    var body: some View {
+        let palette = theme.palette(for: scheme)
+        Button(action: action) {
+            Image(systemName: "sidebar.left")
+                .font(.system(size: 15))
+                .foregroundStyle(onHeader && theme == .pop ? palette.headerText : palette.muted)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(isSidebarShown ? "Hide sidebar (⌃⌘S)" : "Show sidebar (⌃⌘S)")
+        .accessibilityLabel(isSidebarShown ? "Hide sidebar" : "Show sidebar")
+    }
+}
+
+/// A message to open at from a search result.
+struct MacMessageFocus: Equatable {
+    let destination: Data
+    let messageID: UUID
+    let query: String
+}
+
+/// The window without a selected conversation (`empty` board).
+private struct MacEmptyConversation: View {
+    let perform: (MacCommand) -> Void
+
+    /// The mark, a hint and the two ways to start.
+    var body: some View {
+        VStack(spacing: 14) {
+            MagHopMark()
+                .frame(width: 64, height: 64)
+            Text("Select a chat")
+                .font(.title3.weight(.semibold))
+            Text("Choose a conversation, or start a new one.")
+                .foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Button("New Chat") { perform(.newChat) }
+                    .buttonStyle(.borderedProminent)
+                Button("Show My Code") { perform(.showMyCode) }
+                    .buttonStyle(.bordered)
+            }
+            .controlSize(.large)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(MagHopSurface.background)
+    }
+}
+
+/// The first-launch setup in the main window: a centered column on the canvas.
+private struct MacOnboardingContainer<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    /// The setup, at most 560 pt wide.
+    var body: some View {
+        content
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(MagHopSurface.background)
+    }
+}
+#endif

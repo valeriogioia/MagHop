@@ -60,12 +60,23 @@ public struct MessengerRootView: View {
                         .task { await loadReplacedIdentity() }
                 } else {
                     // A new model (a new identity) starts with fresh navigation and setup state.
-                    HomeView(
-                        model: model,
-                        options: activeOptions,
-                        identityStore: MessengerBootstrap.identityStore(options: activeOptions),
-                        onboardingStart: onboardingStart
-                    )
+                    Group {
+                        #if os(macOS)
+                        MacHomeView(
+                            model: model,
+                            options: activeOptions,
+                            identityStore: MessengerBootstrap.identityStore(options: activeOptions),
+                            onboardingStart: onboardingStart
+                        )
+                        #else
+                        HomeView(
+                            model: model,
+                            options: activeOptions,
+                            identityStore: MessengerBootstrap.identityStore(options: activeOptions),
+                            onboardingStart: onboardingStart
+                        )
+                        #endif
+                    }
                     .id(ObjectIdentifier(model))
                     .environment(\.profilePhotoModel, model)
                     .onChange(of: model.profilePhotos, initial: true) { _, photos in
@@ -240,7 +251,7 @@ public struct MessengerRootView: View {
     /// How to remove the model's identity: the Keychain item `MessengerBootstrap` loaded it
     /// from, the data directory, and the contacts file of earlier versions.
     private func identityRemoval(for model: MessengerModel) -> IdentityRemoval {
-        var secrets: any SecretStore = SystemKeychain(service: MessengerBootstrap.keychainService)
+        var secrets: any SecretStore = MessengerBootstrap.secretStore(service: MessengerBootstrap.keychainService)
         if options.useMockEngine, IdentityScreenshot(screen: activeOptions.screen) == .deleteFailed {
             secrets = FailingDeletionKeychain(base: secrets)
         }

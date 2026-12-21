@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### MagHop for Mac
+
+A native Mac app for macOS 26, built from the designer's Mac handoff: one window with a
+resizable chats list, the selected conversation in a centered reading column and an optional
+contact details inspector, plus a separate Settings window with Profile first. Return sends
+and Shift-Return breaks the line, pasted images go to the attachment review, and the menus
+carry the keyboard shortcuts (New Chat, Find, Search Chats, Contact Details, Check for
+Messages). Closing the window keeps MagHop receiving, and it reconnects after the Mac wakes.
+
 ## 0.1.0 - 2026-12-20
 
 ### Licenses in Settings

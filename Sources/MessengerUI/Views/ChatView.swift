@@ -285,6 +285,11 @@ struct ChatView: View {
                 .scrollTargetLayout()
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
+                #if os(macOS)
+                // The reading column, centered up to 820 pt (design/macos/README.md).
+                .frame(maxWidth: MacLayout.readingColumn)
+                .frame(maxWidth: .infinity)
+                #endif
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
             }
             .scrollDismissesKeyboard(.interactively)
@@ -462,6 +467,16 @@ struct ChatView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        #if os(macOS)
+        // The Mac header spans the conversation under the title bar (see MacChatHeaderBar).
+        .safeAreaInset(edge: .top, spacing: 0) {
+            macHeader(peer: peer, title: title, isBlocked: safety == .blocked)
+        }
+        .onChange(of: MacAppState.shared.command?.sequence) { _, _ in
+            handleMacCommand(MacAppState.shared.command?.kind)
+        }
+        #endif
+        #if os(iOS)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 ChatHeader(
@@ -487,6 +502,7 @@ struct ChatView: View {
                 conversationMenu(isBlocked: safety == .blocked, name: title)
             }
         }
+        #endif
         #if os(iOS)
         // White back button and symbols on Pop's header; the system's in Glass.
         .toolbarColorScheme(colors.isPop ? .dark : nil, for: .navigationBar)
@@ -1283,9 +1299,11 @@ struct ComposerBar: View {
         #if os(iOS)
         ComposerTextView(text: $composerDraft.text, isFocused: $focused, maximumLines: maximumLines, pasteImage: pasteImage)
         #else
-        TextField("Message", text: $composerDraft.text, axis: .vertical)
-            .lineLimit(1...maximumLines)
-            .focused(focused)
+        // Return sends when Send would, Shift-Return breaks the line (MacComposerField).
+        MacComposerField(text: $composerDraft.text, focused: focused, maximumLines: maximumLines, send: {
+            let state = MessageDraft(text: composerDraft.text, limit: limit)
+            if state.canSend || (hasAttachments && !state.isTooLong) { send() }
+        }, pasteImage: pasteImage)
         #endif
     }
 
@@ -2764,3 +2782,54 @@ private struct ChatHeader: View {
         return "\(title), \(model.activity(of: destination, now: now).accessibilityText(now: now))"
     }
 }
+
+#if os(macOS)
+extension ChatView {
+    /// The Mac conversation header (`chat` board): the avatar, name and status, which open the
+    /// contact details, then Search in chat, Contact details and the conversation menu. Pop
+    /// paints it cobalt in Light and graphite in Dark; Glass uses the bar material.
+    func macHeader(peer: StoredPeer, title: String, isBlocked: Bool) -> some View {
+        MacChatHeaderBar(isPop: colors.isPop, header: colors.header, headerText: colors.headerText) {
+            ChatHeader(
+                model: model,
+                destination: destination,
+                peer: peer,
+                title: title,
+                openContact: openContact,
+                accessibilityFocus: $accessibilityFocus
+            )
+        } actions: {
+            MacHeaderButton(title: "Search in chat (⌘F)", systemImage: "magnifyingglass", tint: macHeaderTint) {
+                isSearching = true
+            }
+            MacHeaderButton(title: "Contact details (⌘I)", systemImage: "info.circle", tint: macHeaderTint) {
+                openContact?()
+            }
+            conversationMenu(isBlocked: isBlocked, name: title)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Conversation actions")
+        }
+    }
+
+    /// The symbols' color on the header: white on Pop's header, the accent in Glass.
+    private var macHeaderTint: Color {
+        colors.isPop ? colors.headerText : colors.accent
+    }
+
+    /// Runs a menu command meant for the open conversation: Find (⌘F) and Attach (⇧⌘A).
+    func handleMacCommand(_ command: MacCommand?) {
+        switch command {
+        case .findInThread:
+            isSearching = true
+        case .attach:
+            guard !model.conversationSafety(with: destination).isReadOnly else { return }
+            attach.showsMenu = true
+        default:
+            break
+        }
+    }
+}
+#endif
