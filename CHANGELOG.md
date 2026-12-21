@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Mac: windows, messages and keyboard
+
+- A notification click, or Message in Settings, opens the main window again when it was
+  closed, restores it from the Dock when it was minimized and shows the chat. Activating
+  MagHop through Settings, or with the main window minimized or closed, no longer marks new
+  messages in the open chat read.
+
 ### Mac conversation type and shapes
 
 - The Mac thread uses the designed type: 17 pt contact name and 12 pt activity in the header,

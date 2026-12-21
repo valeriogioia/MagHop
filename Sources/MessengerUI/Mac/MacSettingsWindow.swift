@@ -156,9 +156,11 @@ public struct MagHopSettingsWindow: View {
         showMainWindow()
     }
 
-    /// Brings the main conversation window forward, restoring it when it was closed.
+    /// Brings the main conversation window forward, opening it when it was closed and
+    /// restoring it when it was minimized.
     private func showMainWindow() {
         openWindow(id: "main")
+        state.bringMainWindowForward()
     }
 }
 

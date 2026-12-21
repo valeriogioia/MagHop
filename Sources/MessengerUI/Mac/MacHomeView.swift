@@ -131,6 +131,8 @@ struct MacHomeView: View {
     /// Publishes the model and the launch state to the Settings window and the menus.
     private func publish() {
         state.model = model
+        // Whether the window opened in sight, minimized or behind another app (audit 02).
+        DispatchQueue.main.async { MacAppState.shared.updateConversationVisibility() }
         state.options = options
         state.identityStore = identityStore
         state.isOnboarding = isOnboarding || model.needsSetup

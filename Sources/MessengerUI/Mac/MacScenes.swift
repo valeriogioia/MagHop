@@ -42,6 +42,7 @@ struct MagHopMacCommands: Commands {
 
     /// The File, Edit, View, Conversation and Window additions.
     var body: some Commands {
+        let _ = registerOpenWindow()
         CommandGroup(replacing: .newItem) {
             Button("New Chat…") { send(.newChat) }
                 .keyboardShortcut("n")
@@ -100,6 +101,13 @@ struct MagHopMacCommands: Commands {
         }
     }
 
+    /// Lets the app delegate open the main window (a notification click with the window
+    /// closed, audit 02); the commands live as long as the app.
+    private func registerOpenWindow() -> Bool {
+        state.openMainWindowAction = { [openWindow] in openWindow(id: "main") }
+        return true
+    }
+
     /// Brings the main window forward and sends it `command`.
     private func send(_ command: MacCommand) {
         openWindow(id: "main")
@@ -117,6 +125,8 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
     private var wakeObserver: NSObjectProtocol?
     /// The key-window observer, which scopes the chat commands to the main window.
     private var keyObserver: NSObjectProtocol?
+    /// The window observers that decide whether the open conversation is in sight.
+    private var visibilityObservers: [NSObjectProtocol] = []
     /// Shows the message alerts and the Dock badge.
     private let notifier = SystemMessageNotifier()
 
@@ -144,6 +154,20 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
             guard let window = notification.object as? NSWindow else { return }
             MainActor.assumeIsolated {
                 MacAppState.shared.isMainWindowKey = MacAppState.isMainWindow(window)
+            }
+        }
+        // A minimized, closed or covered main window leaves new messages unread (audit 02).
+        let windowEvents: [Notification.Name] = [
+            NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+            NSWindow.willCloseNotification, NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.didBecomeKeyNotification,
+        ]
+        visibilityObservers = windowEvents.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    // After the event: a closing window is still listed while it closes.
+                    DispatchQueue.main.async { MacAppState.shared.updateConversationVisibility() }
+                }
             }
         }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -183,19 +207,20 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
         )
     }
 
-    /// MagHop became the active app: the open conversation is read again, and alerts stop.
+    /// MagHop became the active app: the open conversation is read again when the main
+    /// window shows it (not through Settings alone, nor minimized or closed), and alerts stop.
     /// A stale connection (dropped, or a retry that is overdue after App Nap) reconnects, and
     /// a live one checks the relay when a check is due, even with the window closed.
     public func applicationDidBecomeActive(_ notification: Notification) {
         guard let model = MacAppState.shared.model else { return }
-        model.showConversationOnScreenAgain()
+        MacAppState.shared.updateConversationVisibility()
         Task { await model.sceneDidBecomeActive() }
     }
 
     /// Another app became active: new messages stay unread and show alerts. The connection
     /// stays as it is, unlike the background on iOS.
     public func applicationDidResignActive(_ notification: Notification) {
-        MacAppState.shared.model?.hideConversationOnScreen()
+        MacAppState.shared.updateConversationVisibility()
     }
 
     /// Shows nothing while MagHop is active: the chats show the message already.
@@ -207,7 +232,8 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
         completionHandler([])
     }
 
-    /// Opens the chat of a clicked alert, after the unlock while App Lock is on.
+    /// Opens the chat of a clicked alert, after the unlock while App Lock is on, in the main
+    /// window, which comes forward (opened again, or restored from the Dock) exactly once.
     public nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
@@ -218,6 +244,7 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
             Task { @MainActor in
                 AppLockEnvironment.controller(options: .current).performAfterAccess {
                     MessengerSession.shared.openConversation(peer)
+                    MacAppState.shared.bringMainWindowForward()
                 }
             }
         }
