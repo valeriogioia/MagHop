@@ -116,6 +116,10 @@
   screen with the switch, what it covers, when it applies and Back up identity…; Notification
   previews opens the Notifications pane; Profile photo is an inline menu with who sees your
   photo below it.
+- Identity follows the Mac board: the pane title, your avatar and public name with the
+  copyable address, Show my code, Manage identity with Back up identity and Import identity…,
+  and Delete identity…, which asks in a Mac panel with Cancel, Back up first and Delete
+  identity.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a

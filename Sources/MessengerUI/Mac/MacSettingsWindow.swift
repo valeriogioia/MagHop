@@ -142,17 +142,22 @@ public struct MagHopSettingsWindow: View {
         case .privacy:
             MacRouteView(route: .privacy, model: model, path: path, openConversation: open)
         case .identity:
+            // The pane title above the board's identity row and groups (`identity` board).
             ScrollView {
-                IdentitySettingsSection(model: model, backUp: state.identityStore == nil ? nil : {
-                    path.wrappedValue.append(.backup)
-                })
-                .magHopScreenInsets(20)
-                .padding(.vertical, 20)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 22) {
+                    Text("Identity")
+                        .magHopLargeTitle()
+                        .accessibilityAddTraits(.isHeader)
+                    IdentitySettingsSection(model: model, backUp: state.identityStore == nil ? nil : {
+                        path.wrappedValue.append(.backup)
+                    })
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .magHopScreenInsets(top: 12)
+                .padding(.bottom, 24)
             }
-            .background(MagHopSurface.background)
-            .navigationTitle("Identity")
+            .background(MagHopSurface.background.ignoresSafeArea())
+            .magHopNavigationTitle()
         case .connection:
             MacRouteView(route: .connection, model: model, path: path, openConversation: open, closePresentation: showMainWindow)
         case .activityLog:
