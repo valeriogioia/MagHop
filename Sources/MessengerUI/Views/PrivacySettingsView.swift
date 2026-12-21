@@ -98,7 +98,7 @@ struct PrivacySettingsView: View {
                 DeviceBackupSection(settings: backups)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
+            .magHopScreenInsets()
             .padding(.top, 12)
             .padding(.bottom, 24)
         }

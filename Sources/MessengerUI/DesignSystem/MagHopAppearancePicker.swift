@@ -230,7 +230,7 @@ struct AppearanceSettingsView: View {
                 MagHopAppearancePicker()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
+            .magHopScreenInsets(20)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }

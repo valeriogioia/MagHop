@@ -180,15 +180,49 @@ extension View {
     func magHopCanvas() -> some View {
         background(MagHopSurface.background.ignoresSafeArea())
     }
+
+    /// The horizontal screen insets: `standard` on both edges, or the Mac Settings grid's
+    /// 21/27 pt leading/trailing insets inside a Settings pane (design/macos/prefs.css).
+    func magHopScreenInsets(_ standard: CGFloat = MagHopStyle.screenInset) -> some View {
+        modifier(MagHopScreenInsetsModifier(standard: standard))
+    }
+}
+
+extension EnvironmentValues {
+    /// True inside a pane of the Mac Settings window, whose screens share one desktop grid:
+    /// 22 pt pane titles and 21/27 pt content insets. Always false on iOS.
+    @Entry var magHopSettingsPane = false
+}
+
+/// The Mac Settings grid's content insets inside a Settings pane, the standard ones elsewhere.
+private struct MagHopScreenInsetsModifier: ViewModifier {
+    let standard: CGFloat
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The content with its horizontal insets.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content
+                .padding(.leading, MagHopStyle.settingsLeadingInset)
+                .padding(.trailing, MagHopStyle.settingsTrailingInset)
+        } else {
+            content.padding(.horizontal, standard)
+        }
+    }
 }
 
 /// Applies the large title font in the theme's weight.
 private struct MagHopLargeTitleModifier: ViewModifier {
     @Environment(\.magHopTheme) private var theme
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
-    /// The content with the title font.
+    /// The content with the title font: the 22 pt pane title inside a Mac Settings pane.
     func body(content: Content) -> some View {
-        content.font(.largeTitle.weight(theme.titleWeight))
+        if settingsPane {
+            content.font(.system(size: MagHopStyle.settingsPaneTitle, weight: theme.titleWeight))
+        } else {
+            content.font(.largeTitle.weight(theme.titleWeight))
+        }
     }
 }
 

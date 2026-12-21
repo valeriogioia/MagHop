@@ -53,6 +53,7 @@ struct MyProfileView: View {
     @ViewState private var editsStatus = false
     /// The VoiceOver focus, returned to the photo action after a sheet, a cancel, or a removal.
     @AccessibilityFocusState private var focusesPhotoAction: Bool
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// A photo in Crop Photo.
     struct CropSession: Identifiable {
@@ -65,7 +66,7 @@ struct MyProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("My profile")
+                Text(settingsPane ? "Profile" : "My profile")
                     .magHopLargeTitle()
                     .accessibilityAddTraits(.isHeader)
                 photoHeader
@@ -109,7 +110,7 @@ struct MyProfileView: View {
                         .padding(.top, 4)
                 }
             }
-            .padding(.horizontal, 20)
+            .magHopScreenInsets(20)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }

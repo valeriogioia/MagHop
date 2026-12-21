@@ -320,13 +320,15 @@ struct RowGroup<Content: View>: View {
     /// Whether rows are built only as they scroll into view, for long lists.
     var isLazy = false
     @ViewBuilder let content: () -> Content
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
-    /// The rows on the group background.
+    /// The rows on the group background, with the Mac Settings grid's 14 pt corners in a pane.
     var body: some View {
+        let radius = settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius
         rows
-            .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
+            .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
             }
     }

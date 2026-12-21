@@ -77,7 +77,7 @@ struct VoiceNoteSettingsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
+            .magHopScreenInsets()
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
@@ -218,7 +218,7 @@ struct TranscriptionLanguageSettingsView: View {
                     .padding(.horizontal, 4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
+            .magHopScreenInsets()
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
