@@ -1062,6 +1062,19 @@ struct HomeView: View {
         }
     }
 
+    /// Manage blocked contacts, from a blocked contact's details in the iPad contact pane. Beside
+    /// the inspector it opens Settings → Privacy → Blocked contacts in the sheet over the window
+    /// and keeps the details open, as on the iPad boards; in the contact sheet, which cannot
+    /// hold a second sheet, and in the stack it pushes Blocked contacts over the details.
+    private func openBlockedContacts() {
+        let routes = SplitRoutes(path: path)
+        guard windowLayout == .inspector, let contact = routes.contact else {
+            path.append(.blockedContacts)
+            return
+        }
+        path = Array(path.prefix(upTo: contact.upperBound)) + [.settings, .privacy, .blockedContacts]
+    }
+
     /// Opens a conversation from the contact flows, replacing them on the stack.
     private func openConversation(_ destination: Data) {
         path = [.chat(destination)]
@@ -1101,7 +1114,8 @@ struct HomeView: View {
                 model: model,
                 destination: destination,
                 onMessage: nil,
-                openHistory: { openHistory($0) }
+                openHistory: { openHistory($0) },
+                openBlockedContacts: { openBlockedContacts() }
             )
         case .contactStep(let step, let destination):
             contactStep(step, destination: destination)
