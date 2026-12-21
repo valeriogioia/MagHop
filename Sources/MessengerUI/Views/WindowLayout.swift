@@ -60,6 +60,12 @@ enum ConversationLayout {
     /// The widest bubble beside Chats.
     static let splitBubbleWidth: CGFloat = 490
 
+    /// The side margin of the conversation and the composer: 20 pt beside Chats, 16 pt in a
+    /// single column as on iPhone.
+    static func sideMargin(for layout: WindowLayout?) -> CGFloat {
+        layout?.isSplit == true ? 20 : 16
+    }
+
     /// The widest bubble for a window layout; nil is iPhone.
     static func bubbleWidth(for layout: WindowLayout?) -> CGFloat {
         layout?.isSplit == true ? splitBubbleWidth : compactBubbleWidth
@@ -73,7 +79,7 @@ enum ConversationLayout {
 /// - The conversation: the first route when it is a chat, with the screens pushed over it.
 /// - The contact details of that chat, when they come right after it: the inspector or a sheet.
 /// - A sheet: the first route opened from Chats that is not a chat (Settings, New chat, Add
-///   contact, Connection, Show my code), with the screens pushed inside it.
+///   contact, Connection, Show my code, Profile), with the screens pushed inside it.
 struct SplitRoutes: Equatable {
     /// The conversation's route (`chat` or `chatMessage`), if a chat is selected.
     let conversation: MainRoute?
@@ -131,7 +137,7 @@ extension MainRoute {
     /// Whether the route opens from Chats as a sheet over a split window.
     var opensSheetBesideChats: Bool {
         switch self {
-        case .settings, .newChat, .addContact, .connection, .myCard: true
+        case .settings, .newChat, .addContact, .connection, .myCard, .myProfile: true
         default: false
         }
     }
@@ -176,9 +182,28 @@ final class ConversationAnchors {
     }
 }
 
+/// The opaque selection of the iPad (design/ipad/README.md, Selected conversation), for the
+/// selected chat and the selected Settings pane: Pop's cobalt in both schemes, Glass's blue
+/// (#145BBC in Light, #22559C in Dark), with white text. Translucent fills stay for controls.
+enum PadSelection {
+    /// The fill for a theme and color scheme.
+    static func fill(theme: MagHopTheme, scheme: ColorScheme) -> Color {
+        let palette = theme.palette(for: scheme)
+        if theme == .pop {
+            return scheme == .light ? palette.action : palette.outgoing
+        }
+        return scheme == .light ? palette.outgoing : MagHopPalette.color(0x22559C)
+    }
+}
+
 /// The window layout of the iPad; nil on iPhone and on the Mac.
 private struct WindowLayoutKey: EnvironmentKey {
     static let defaultValue: WindowLayout? = nil
+}
+
+/// Shows or hides Chats beside the conversation; nil in the stack, on iPhone and on the Mac.
+private struct ToggleSidebarKey: EnvironmentKey {
+    static let defaultValue: (@MainActor () -> Void)? = nil
 }
 
 /// The reading positions kept across layout changes; nil on iPhone and on the Mac.
@@ -191,6 +216,12 @@ extension EnvironmentValues {
     var windowLayout: WindowLayout? {
         get { self[WindowLayoutKey.self] }
         set { self[WindowLayoutKey.self] = newValue }
+    }
+
+    /// Shows or hides Chats beside the conversation on iPad; nil in the stack and on iPhone.
+    var toggleSidebar: (@MainActor () -> Void)? {
+        get { self[ToggleSidebarKey.self] }
+        set { self[ToggleSidebarKey.self] = newValue }
     }
 
     /// The reading positions kept across iPad layout changes; nil on iPhone and on the Mac.

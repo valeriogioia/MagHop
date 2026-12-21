@@ -263,6 +263,10 @@ enum MainRoute: Hashable {
     case chatMessage(Data, UUID, query: String)
     /// The settings.
     case settings
+    /// The Identity pane of Settings on iPad: the iPhone settings' Identity section on its own.
+    case identitySettings
+    /// The server list, as a pane of Settings on iPad (the iPhone settings push it directly).
+    case servers
     /// Settings → Appearance: the theme and the color scheme.
     case appearance
     /// Settings → Voice notes: Skip pause at the start.
@@ -373,6 +377,8 @@ struct HomeView: View {
     @Environment(AppLockController.self) private var appLock: AppLockController?
     /// The iPad window layout last measured; nil on iPhone and on the Mac.
     @ViewState private var windowLayout: WindowLayout?
+    /// Whether the sidebar toggle hid Chats beside the conversation.
+    @ViewState private var isSidebarHidden = false
     /// Where each conversation was being read, kept across iPad layout changes.
     @ViewState private var anchors = ConversationAnchors()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -452,23 +458,36 @@ struct HomeView: View {
     private var mainScreens: some View {
         if Self.isPad {
             GeometryReader { proxy in
-                let width = proxy.size.width
-                let layout = WindowLayout.resolve(width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
-                Group {
-                    if layout.isSplit {
-                        splitScreens(layout: layout, width: width)
-                    } else {
-                        stackScreens
-                    }
-                }
-                .environment(\.windowLayout, layout)
-                .environment(\.conversationAnchors, anchors)
-                .onChange(of: layout, initial: true) { previous, current in
-                    changeLayout(from: windowLayout == nil ? current : previous, to: current)
+                if let size = options.windowSize {
+                    // Debug screenshots: laid out at the asked size, scaled to fit the window.
+                    let scale = min(proxy.size.width / size.width, proxy.size.height / size.height, 1)
+                    padScreens(width: size.width)
+                        .frame(width: size.width, height: size.height)
+                        .scaleEffect(scale)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                } else {
+                    padScreens(width: proxy.size.width)
                 }
             }
         } else {
             stackScreens
+        }
+    }
+
+    /// The iPad screens for an available width: Chats beside the conversation, or the stack.
+    private func padScreens(width: CGFloat) -> some View {
+        let layout = WindowLayout.resolve(width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        return Group {
+            if layout.isSplit {
+                splitScreens(layout: layout, width: width)
+            } else {
+                stackScreens
+            }
+        }
+        .environment(\.windowLayout, layout)
+        .environment(\.conversationAnchors, anchors)
+        .onChange(of: layout, initial: true) { previous, current in
+            changeLayout(from: windowLayout == nil ? current : previous, to: current)
         }
     }
 
@@ -498,16 +517,24 @@ struct HomeView: View {
     private func splitScreens(layout: WindowLayout, width: CGFloat) -> some View {
         let routes = SplitRoutes(path: path)
         return HStack(spacing: 0) {
-            NavigationStack {
-                ChatsView(model: model, selection: routes.selectedDestination) { route in
-                    openFromChats(route)
+            if !isSidebarHidden || routes.conversation == nil {
+                NavigationStack {
+                    ChatsView(model: model, selection: routes.selectedDestination) { route in
+                        openFromChats(route)
+                    }
                 }
+                .frame(width: WindowLayout.sidebarWidth(in: width))
+                .transition(reduceMotion ? .identity : .move(edge: .leading))
+                Divider()
+                    .ignoresSafeArea()
             }
-            .frame(width: WindowLayout.sidebarWidth(in: width))
-            Divider()
-                .ignoresSafeArea()
             conversationColumn(routes)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environment(\.toggleSidebar, {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                        isSidebarHidden.toggle()
+                    }
+                })
                 .sheet(isPresented: Binding(
                     get: { layout == .columns && SplitRoutes(path: path).contact != nil },
                     set: { if !$0, layout == .columns { closeContact() } }
@@ -596,12 +623,45 @@ struct HomeView: View {
         let routes = SplitRoutes(path: path)
         if let range = routes.sheet {
             let root = path[range.lowerBound]
-            let stack = NavigationStack(path: pushedRoutes { $0.sheet.map { ($0.lowerBound + 1)..<$0.upperBound } }) {
-                destination(root)
-                    .navigationDestination(for: MainRoute.self) { route in
-                        destination(route)
+            let pushed = pushedRoutes { $0.sheet.map { ($0.lowerBound + 1)..<$0.upperBound } }
+            if root == .settings {
+                // Two panes from 740 pt of sheet width, the iPhone list below (README).
+                GeometryReader { proxy in
+                    if proxy.size.width >= 740 {
+                        PadSettingsView(pushed: pushed, close: closeSheet) { AnyView(destination($0)) }
+                    } else {
+                        sheetNavigation(root: root, pushed: pushed)
                     }
-                    .toolbar {
+                }
+                .frame(idealWidth: 876, idealHeight: 728)
+                .presentationSizing(.fitted)
+            } else {
+                sheetNavigation(root: root, pushed: pushed)
+                    .presentationSizing(.form)
+            }
+        }
+    }
+
+    /// One screen opened from Chats in its own stack, with Done (Escape). New chat has a
+    /// leading Close and a bottom bar with Show my code and Add contact (README).
+    private func sheetNavigation(root: MainRoute, pushed: Binding<[MainRoute]>) -> some View {
+        NavigationStack(path: pushed) {
+            destination(root)
+                .navigationDestination(for: MainRoute.self) { route in
+                    destination(route)
+                }
+                .toolbar {
+                    if root == .newChat {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button {
+                                closeSheet()
+                            } label: {
+                                Image(systemName: "xmark")
+                            }
+                            .accessibilityLabel("Close")
+                            .keyboardShortcut(.cancelAction)
+                        }
+                    } else {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") {
                                 closeSheet()
@@ -609,13 +669,36 @@ struct HomeView: View {
                             .keyboardShortcut(.cancelAction)
                         }
                     }
-            }
-            if root == .settings {
-                stack.presentationSizing(.page)
-            } else {
-                stack.presentationSizing(.form)
-            }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if root == .newChat {
+                        newChatBar
+                    }
+                }
         }
+    }
+
+    /// The bottom bar of New chat on iPad: Show my code leading, Add contact trailing.
+    private var newChatBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 12) {
+                Button("Show my code") {
+                    path.append(.myCard)
+                }
+                .font(.headline)
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(minHeight: MagHopStyle.minimumTarget)
+                Spacer(minLength: 8)
+                MagHopPrimaryButton(title: "Add contact") {
+                    path.append(.addContact)
+                }
+                .fixedSize()
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+        }
+        .background(MagHopSurface.background)
     }
 
     /// A binding to the routes pushed in one part of the split window, read from and written
@@ -944,6 +1027,15 @@ struct HomeView: View {
             contactStep(step, destination: destination)
         case .settings:
             SettingsView(model: model, screenshot: identityScreenshot, backUp: backUp)
+        case .identitySettings:
+            ScrollView {
+                IdentitySettingsSection(model: model, backUp: backUp, screenshot: identityScreenshot)
+                    .padding(20)
+            }
+            .background(MagHopSurface.background.ignoresSafeArea())
+            .magHopSettingsTitle("Identity")
+        case .servers:
+            ServerListView(model: model)
         case .backup:
             if let identityStore {
                 IdentityBackupFlow(

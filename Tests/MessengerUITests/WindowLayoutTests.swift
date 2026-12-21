@@ -86,6 +86,36 @@ struct WindowLayoutTests {
         #expect(routes.sheet == nil)
     }
 
+    /// Profile from the Chats footer opens in a sheet over the selected chat, like Settings.
+    @Test @MainActor func profileOpensInASheet() {
+        let routes = SplitRoutes(path: [.chat(maya), .myProfile])
+        #expect(routes.selectedDestination == maya)
+        #expect(routes.sheet == 1..<2)
+        #expect(PadSettingsView.isPane(.myProfile))
+        #expect(PadSettingsView.isPane(.identitySettings))
+        #expect(!PadSettingsView.isPane(.settings))
+    }
+
+    /// Margins: 20 pt beside Chats, 16 pt in a single column and on iPhone.
+    @Test func sideMargins() {
+        #expect(ConversationLayout.sideMargin(for: nil) == 16)
+        #expect(ConversationLayout.sideMargin(for: .stack) == 16)
+        #expect(ConversationLayout.sideMargin(for: .columns) == 20)
+        #expect(ConversationLayout.sideMargin(for: .inspector) == 20)
+    }
+
+    #if DEBUG
+    /// The debug window size for screenshots: WIDTHxHEIGHT within bounds, else ignored.
+    @Test func windowSizeArgument() {
+        let wide = MessengerLaunchOptions(arguments: ["--window-size", "1194x834"]).windowSize
+        #expect(wide?.width == 1_194)
+        #expect(wide?.height == 834)
+        #expect(MessengerLaunchOptions(arguments: ["--window-size", "1194"]).windowSize == nil)
+        #expect(MessengerLaunchOptions(arguments: ["--window-size", "10x10"]).windowSize == nil)
+        #expect(MessengerLaunchOptions(arguments: []).windowSize == nil)
+    }
+    #endif
+
     /// A reading position is restored once, and only after a layout change armed it.
     @MainActor
     @Test func anchorsRestoreOnceWhenArmed() {
