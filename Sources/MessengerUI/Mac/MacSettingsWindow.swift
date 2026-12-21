@@ -90,6 +90,11 @@ public struct MagHopSettingsWindow: View {
             pane(state.settingsPane, model: model)
                 .id(state.settingsPane)
         }
+        .onChange(of: state.settingsPathRequest, initial: true) { _, request in
+            guard let request else { return }
+            state.settingsPathRequest = nil
+            paths[state.settingsPane] = request
+        }
     }
 
     /// One pane in its navigation stack.

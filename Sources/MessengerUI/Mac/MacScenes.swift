@@ -78,6 +78,17 @@ struct MagHopMacCommands: Commands {
                 .keyboardShortcut("r")
                 .disabled(!state.acceptsChatCommands || state.model?.canRefreshInbox != true)
         }
+        // Help, licenses and reporting, as in iPhone Settings (audit 20).
+        CommandGroup(replacing: .help) {
+            Button("MagHop Help") { send(.help) }
+                .keyboardShortcut("?")
+                .disabled(!state.acceptsChatCommands)
+            Button("Licenses") { send(.licenses) }
+                .disabled(!state.acceptsChatCommands)
+            Divider()
+            Button("Report a Problem…") { send(.reportProblem) }
+                .disabled(!state.acceptsChatCommands)
+        }
         CommandGroup(before: .windowList) {
             Button("MagHop") { openWindow(id: "main") }
                 .keyboardShortcut("0")

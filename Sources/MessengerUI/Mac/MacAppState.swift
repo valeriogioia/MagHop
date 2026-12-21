@@ -44,6 +44,9 @@ public final class MacAppState {
     private(set) var command: (kind: MacCommand, sequence: Int)?
     /// The settings pane to show when the Settings window opens.
     var settingsPane: MacSettingsPane = .profile
+    /// Screens to open over `settingsPane` when Settings next shows (Back up identity after
+    /// a PIN recovery); cleared once applied.
+    var settingsPathRequest: [MainRoute]?
 
     /// Creates the state.
     init() {}
@@ -96,6 +99,12 @@ enum MacCommand: Equatable {
     case connection
     /// Window → Activity Log.
     case activityLog
+    /// Help → MagHop Help.
+    case help
+    /// Help → Licenses.
+    case licenses
+    /// Help → Report a Problem….
+    case reportProblem
 }
 
 /// A pane of the Settings window, Profile first.

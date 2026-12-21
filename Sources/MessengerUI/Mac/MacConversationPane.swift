@@ -3,6 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 #if os(macOS)
+import AppKit
 import MessengerCore
 import SwiftUI
 
@@ -157,14 +158,14 @@ struct MacSharedCollectionSheet: View {
         .onExitCommand {
             if path.isEmpty { close() } else { path.removeLast() }
         }
-        .frame(minWidth: 540, idealWidth: 860, minHeight: 460, idealHeight: 620)
+        .frame(minWidth: MacSheetView.fittingWidth(860), idealWidth: 860, minHeight: 460, idealHeight: 620)
         .magHopAppearance()
     }
 }
 
 /// A sheet of the main window.
 enum MacSheet: String, Identifiable {
-    case newChat, addContact, myCode, connection, activityLog
+    case newChat, addContact, myCode, connection, activityLog, help, licenses, reportProblem
 
     /// The sheet itself.
     var id: Self { self }
@@ -177,6 +178,9 @@ enum MacSheet: String, Identifiable {
         case .myCode: .myCard
         case .connection: .connection
         case .activityLog: .activityLog
+        case .help: .help
+        case .licenses: .licenses
+        case .reportProblem: .reportProblem
         }
     }
 
@@ -191,7 +195,7 @@ enum MacSheet: String, Identifiable {
         // The boards (audit 03): New chat and Add contact at 440 pt, Connection at 594 pt and
         // the Activity log at 812 pt where the screen allows.
         case .newChat, .addContact: CGSize(width: 440, height: 600)
-        case .myCode: CGSize(width: 520, height: 600)
+        case .myCode, .help, .licenses, .reportProblem: CGSize(width: 520, height: 600)
         case .connection: CGSize(width: 594, height: 640)
         case .activityLog: CGSize(width: 812, height: 640)
         }
@@ -200,6 +204,12 @@ enum MacSheet: String, Identifiable {
 
 /// The content of a sheet: its first screen in a navigation stack, with Done.
 struct MacSheetView: View {
+    /// A sheet opens at its designed `width`, or narrower on a small display (audit 03).
+    static func fittingWidth(_ width: CGFloat) -> CGFloat {
+        let available = (NSScreen.main?.visibleFrame.width ?? width) - 80
+        return max(min(width, available), 440)
+    }
+
     let sheet: MacSheet
     @Bindable var model: MessengerModel
     let identityStore: IdentityStore?
@@ -226,7 +236,7 @@ struct MacSheetView: View {
                     }
                 }
         }
-        .frame(minWidth: min(sheet.size.width, 440), idealWidth: sheet.size.width, minHeight: 420, idealHeight: sheet.size.height)
+        .frame(minWidth: Self.fittingWidth(sheet.size.width), idealWidth: sheet.size.width, minHeight: 420, idealHeight: sheet.size.height)
         .magHopAppearance()
     }
 }

@@ -41,6 +41,7 @@ struct MacHomeView: View {
     @FocusState private var searchFocused: Bool
     @SceneStorage("reticulum.openConversation") private var savedConversation = ""
     @Environment(\.openSettings) private var openSettingsAction
+    @Environment(AppLockController.self) private var appLock: AppLockController?
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     private let state = MacAppState.shared
@@ -89,6 +90,15 @@ struct MacHomeView: View {
             // Show in chat from Shared in chat or another window: the exact message (audit 10).
             guard let request = state.messageRequest else { return }
             showMessage(request.messageID, in: request.destination, query: "")
+        }
+        .onChange(of: appLock?.pendingDestination, initial: true) { _, destination in
+            // Forgot your PIN? → unlock with Touch ID opens Settings → Identity → Back up
+            // identity, once, after the unlock (audit 18).
+            guard destination == .backUpIdentity else { return }
+            appLock?.clearPendingDestination()
+            state.settingsPane = .identity
+            state.settingsPathRequest = state.identityStore == nil ? [] : [.backup]
+            openSettings()
         }
         .onChange(of: model.requestedConversation, initial: true) { _, destination in
             // A clicked notification opens its chat.
@@ -332,6 +342,9 @@ struct MacHomeView: View {
         case .showMyCode: sheet = .myCode
         case .connection: sheet = .connection
         case .activityLog: sheet = .activityLog
+        case .help: sheet = .help
+        case .licenses: sheet = .licenses
+        case .reportProblem: sheet = .reportProblem
         case .toggleSidebar: toggleSidebar()
         case .toggleInspector:
             if let selection { toggleInspector(for: selection) }
