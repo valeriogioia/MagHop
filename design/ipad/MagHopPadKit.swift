@@ -16,6 +16,7 @@ struct MagHopPadWindow: View {
         let directLinkOpen: Bool
         let firstUnread: Message.ID?
         let messages: [Message]
+        var personalStatus: MagHopContactNote? = nil
         var status: String { directLinkOpen ? "Connected" : lastHeard }
     }
 
@@ -297,10 +298,11 @@ struct MagHopPadWindow: View {
             }
             .padding(.horizontal, 16)
             Form {
-                Section("Contact") {
-                    Text(chat.name)
-                    Text(chat.status)
+                VStack(spacing: 10) {
+                    avatar(chat, size: 82).accessibilityHidden(true)
+                    ContactStatusHeader(name: chat.name, note: chat.personalStatus, activity: chat.status)
                 }
+                .frame(maxWidth: .infinity)
                 Section("LXMF address") {
                     Text(chat.id).font(.system(.body, design: .monospaced))
                         .environment(\.layoutDirection, .leftToRight).textSelection(.enabled)

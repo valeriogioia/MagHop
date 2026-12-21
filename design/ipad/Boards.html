@@ -280,7 +280,7 @@ dialog::backdrop{background:#050a1a91}
     const width=Number($('#width').value);
     const size=width>=1100?'wide':width>=780?'regular':'single';
     const [title,description,id,format]={
-      wide:['Three columns','From 1,100 pt, keep the 322 pt list and open contact details in a 300 pt inspector. Closing the inspector returns the extra space to the thread.','contact','landscape'],
+      wide:['Three columns','From 1,100 pt, keep the 322 pt list and open contact details in a 300 pt inspector. Place the personal status under the name in both the inspector and sheet. Follow with source and network activity, omitting status timestamps.','contact','landscape'],
       regular:['Two columns','From 780 to 1,099 pt, keep the list and the conversation side by side. Open details in a sheet to keep the thread readable.','portrait','portrait'],
       single:['One column','Below 780 pt, show the selected conversation or the list. The back button returns to the same point in Chats.','compact','compact']
     }[size];

@@ -2,7 +2,7 @@
 
 ## macOS
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 46 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 47 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -20,7 +20,7 @@ Use **this device** or **your device** in app-authored English UI and accessibil
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 57 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 58 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -390,6 +390,8 @@ Start in [Settings → Edit profile](MagHop-iOS.html?screen=mvp-ppSettings#libra
 - Treat remote text as untrusted. Validate the source, type, encoding and length before rendering, remove unsafe control characters, isolate the text direction and never interpret links, markup or commands. Missing, invalid, expired or unsupported notes leave no placeholder. Remove revoked content silently from every view and cache on receipt.
 
 **Reading a status**
+
+The [iPad inspector](MagHop-iPadOS.html?screen=contact), [iPad contact sheet](MagHop-iPadOS.html?screen=sheet) and [Mac inspector](MagHop-macOS.html?screen=contact) follow the same rules as the phone. Compare public notes on [iPad](MagHop-iPadOS.html?screen=contact-public) and [Mac](MagHop-macOS.html?screen=contact-public).
 
 - Keep Chats and its grouped VoiceOver summary unchanged. The message preview, last activity and unread count have priority. Keep the link dot and reachability in the conversation header. Tap the header to read the full note.
 - [New chat](MagHop-iOS.html?screen=mvp-psNew#library) and [Find by name](MagHop-iOS.html?screen=mvp-psFind#library) add one line below the name when available. Keep the compact address (first and last four digits) and network activity tier together on a separate line. Mark public notes **Public**. Omit relative timestamps alongside the note. Truncate only the note at standard sizes. Search by name and address only.
