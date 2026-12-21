@@ -34,13 +34,6 @@ import Testing
         "Attachments/message/.transcript-attachment",
     ]
 
-    /// The backup flag of an item, read without cached values.
-    private static func isExcluded(_ url: URL) throws -> Bool {
-        var url = URL(fileURLWithPath: url.path)
-        url.removeAllCachedResourceValues()
-        return try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup ?? false
-    }
-
     /// Fresh user defaults.
     private static func defaults() -> UserDefaults {
         let name = "DeviceBackupPolicyTests-\(UUID().uuidString)"
@@ -53,28 +46,51 @@ import Testing
         let root = try Self.makeStore()
         defer { try? FileManager.default.removeItem(at: root) }
         try DeviceBackupLocations(roots: [root]).apply(included: false)
-        #expect(try Self.isExcluded(root))
+        #expect(try BackupFlag.isExcluded(root))
         for name in Self.chatItems + Self.alwaysExcludedItems {
-            #expect(try Self.isExcluded(root.appendingPathComponent(name)), "\(name)")
+            #expect(try BackupFlag.isExcluded(root.appendingPathComponent(name)), "\(name)")
         }
     }
 
-    @Test func onIncludesChatsButKeepsPrivateItemsExcluded() throws {
+    @Test func onIncludesChatsButKeepsPrivateItemsExcluded() async throws {
         let root = try Self.makeStore()
         defer { try? FileManager.default.removeItem(at: root) }
         let locations = DeviceBackupLocations(roots: [root])
         try locations.apply(included: false)
         try locations.apply(included: true)
-        #expect(try !Self.isExcluded(root))
+        try await BackupFlag.waitUntilSettled(
+            [(root, false)]
+                + Self.chatItems.map { (root.appendingPathComponent($0), false) }
+                + Self.alwaysExcludedItems.map { (root.appendingPathComponent($0), true) }
+        )
+        #expect(try !BackupFlag.isExcluded(root))
         for name in Self.chatItems {
-            #expect(try !Self.isExcluded(root.appendingPathComponent(name)), "\(name)")
+            #expect(try !BackupFlag.isExcluded(root.appendingPathComponent(name)), "\(name)")
         }
         for name in Self.alwaysExcludedItems {
-            #expect(try Self.isExcluded(root.appendingPathComponent(name)), "\(name)")
+            #expect(try BackupFlag.isExcluded(root.appendingPathComponent(name)), "\(name)")
         }
         // Nothing was removed.
         for name in Self.chatItems + Self.alwaysExcludedItems {
             #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path))
+        }
+    }
+
+    /// Excluded items carry their own flag, so they stay excluded when moved out of the store.
+    @Test func everyItemKeepsItsOwnFlagWhenMovedOut() throws {
+        let root = try Self.makeStore()
+        let elsewhere = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DeviceBackupPolicyTests-moved-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: elsewhere)
+        }
+        try DeviceBackupLocations(roots: [root]).apply(included: false)
+        for (index, name) in ["settings.json", "conversations/peer.json", "Attachments/message/attachment"].enumerated() {
+            let moved = elsewhere.appendingPathComponent("item-\(index)")
+            try FileManager.default.moveItem(at: root.appendingPathComponent(name), to: moved)
+            #expect(try BackupFlag.isExcluded(moved), "\(name)")
         }
     }
 
@@ -128,12 +144,17 @@ import Testing
         try await settings.setIncludesChats(true)
         #expect(settings.includesChats)
         #expect(defaults.bool(forKey: DeviceBackupSettings.defaultsKey))
-        #expect(try !Self.isExcluded(root.appendingPathComponent("conversations/peer.json")))
-        #expect(try Self.isExcluded(root.appendingPathComponent("heard.json")))
+        try await BackupFlag.waitUntilSettled([
+            (root.appendingPathComponent("conversations/peer.json"), false),
+            (root.appendingPathComponent("heard.json"), true),
+        ])
+        #expect(try !BackupFlag.isExcluded(root.appendingPathComponent("conversations/peer.json")))
+        #expect(try BackupFlag.isExcluded(root.appendingPathComponent("heard.json")))
         try await settings.setIncludesChats(false)
         #expect(settings.includesChats == false)
-        #expect(try Self.isExcluded(root))
-        #expect(try Self.isExcluded(root.appendingPathComponent("conversations/peer.json")))
+        try await BackupFlag.waitUntilSettled([(root, true), (root.appendingPathComponent("conversations/peer.json"), true)])
+        #expect(try BackupFlag.isExcluded(root))
+        #expect(try BackupFlag.isExcluded(root.appendingPathComponent("conversations/peer.json")))
     }
 
     @MainActor @Test func reapplyUsesTheSavedChoiceForNewFolders() async throws {
@@ -145,6 +166,6 @@ import Testing
         let folder = root.appendingPathComponent("Attachments/later", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         await DeviceBackupSettings.reapply(defaults: defaults, locations: locations)
-        #expect(try Self.isExcluded(folder))
+        #expect(try BackupFlag.isExcluded(folder))
     }
 }

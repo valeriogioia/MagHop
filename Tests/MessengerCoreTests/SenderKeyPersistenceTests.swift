@@ -311,7 +311,7 @@ struct SenderKeyPersistenceStoreTests {
     }
 
     @Test("The saved files follow the chat backup setting, like the conversations")
-    func followsBackupSetting() throws {
+    func followsBackupSetting() async throws {
         let directory = try TemporaryDirectory()
         let store = try MessengerStore(directory: directory.url)
         let saved = try AwaitingFixture.saved("Backup", receivedAt: Date().addingTimeInterval(-60))
@@ -319,21 +319,16 @@ struct SenderKeyPersistenceStoreTests {
         try store.flush()
         let file = store.awaitingKeyFile(saved.messageHash)
         let conversations = directory.url.appendingPathComponent("conversations")
-        /// The backup flag of an item, read without cached values.
-        func isExcluded(_ url: URL) throws -> Bool {
-            var url = URL(fileURLWithPath: url.path)
-            url.removeAllCachedResourceValues()
-            return try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup ?? false
-        }
         let locations = DeviceBackupLocations(roots: [directory.url])
         try locations.apply(included: false)
-        #expect(try isExcluded(file))
-        #expect(try isExcluded(store.awaitingKeyDirectory))
-        #expect(try isExcluded(conversations))
+        #expect(try BackupFlag.isExcluded(file))
+        #expect(try BackupFlag.isExcluded(store.awaitingKeyDirectory))
+        #expect(try BackupFlag.isExcluded(conversations))
         try locations.apply(included: true)
-        #expect(try !isExcluded(file))
-        #expect(try !isExcluded(store.awaitingKeyDirectory))
-        #expect(try !isExcluded(conversations))
+        try await BackupFlag.waitUntilSettled([(file, false), (store.awaitingKeyDirectory, false), (conversations, false)])
+        #expect(try !BackupFlag.isExcluded(file))
+        #expect(try !BackupFlag.isExcluded(store.awaitingKeyDirectory))
+        #expect(try !BackupFlag.isExcluded(conversations))
         #expect(!DeviceBackupLocations.isAlwaysExcluded(file))
     }
 }
