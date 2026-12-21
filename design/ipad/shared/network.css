@@ -58,6 +58,8 @@ html[data-theme=glass] .net-window{
 .net-window .net-options{display:flex;align-items:center;justify-content:center;gap:4px 10px;flex-wrap:wrap}
 .net-window .net-options .net-link{font-size:13px;gap:5px;font-weight:550}
 .net-window .net-fields{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) 91px;text-align:left}
+.net-window .net-fields .net-field:last-child{grid-column:1 / -1}
+.net-window .net-local{text-align:left;margin:8px 0 0}
 .net-window .net-field{display:flex;flex-direction:column;gap:6px;text-align:left;font-size:13px;font-weight:600}
 .net-window .net-field input{width:100%;font-size:14px;font-weight:400;height:37px}
 .net-window .net-footer{margin-top:19px;display:flex;justify-content:flex-end;gap:10px;align-items:center;flex-wrap:wrap}

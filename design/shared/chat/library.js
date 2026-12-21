@@ -14,6 +14,7 @@ window.ChatLibrary = (() => {
     chat:'M20 5c-2-2-5-3-8-3C6.5 2 2 5.8 2 10.8c0 3 1.5 5.1 4.1 6.9L5 22l6.5-2.5c6 .2 10.5-3.8 10.5-8.7 0-2.1-.6-4-2-5.8Z',
     copy:'M5 16H4q-2 0-2-2V4q0-2 2-2h10q2 0 2 2v1M10 8h10q2 0 2 2v10q0 2-2 2H10q-2 0-2-2V10q0-2 2-2Z',
     external:'M14 4h6v6M20 4 9 15M9 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-4',
+    download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
     missing:'M12 3 2 21h20L12 3Zm0 6v5m0 3v.1',
     folder:'M2 7V5q0-2 2-2h5l2 3h9q2 0 2 2v10q0 2-2 2H4q-2 0-2-2Zm0 2h20'
   };
@@ -30,7 +31,7 @@ window.ChatLibrary = (() => {
       {title:'Hiking notes.txt',size:'2 KB',day:1,preview:'txt',text:'Saturday, 08:15\n\nMeet at the trailhead. Take the blue trail if the bridge is open. Otherwise follow the signs to the bakery.\n\nBring water and a warm layer.'},
       {title:'Cabin booking.pdf',size:'126 KB',day:2,preview:'pdf',page:['Pine House','Booking confirmed','Dec 17 – 19, 2026','Cabin 4 · Lake view. Pick up the key at the front desk after 15:00.'],photo:3},
       {title:'North ridge.gpx',size:'35 KB',day:3},
-      {title:'Field recording.m4a',size:'190 KB',day:4,preview:'audio',start:0,length:23},
+      {title:'Field recording.m4a',size:'190 KB',day:0,time:'08:39',preview:'audio',start:0,length:23},
       {title:'Packing list.txt',size:'4 KB',day:5,preview:'txt',text:'Overnight hike\n\nWaterproof jacket\nHeadlamp\nWater\nSnacks\nGloves\nSpare socks'},
       {title:'Trip documents.zip',size:'830 KB',day:6,missing:true}
     ],
@@ -69,12 +70,12 @@ window.ChatLibrary = (() => {
     const bars=Array.from({length:47},(_,j)=>{
       const x=j+item.i*6;
       const h=3+Math.round(30*Math.abs(Math.sin(x*.267)*Math.cos(x*1.12))*(x%9===1?.1:1));
-      return '<i style="height:'+h+'px"></i>'
+      return '<i'+(j/47<t/item.length?' class="sc-elapsed"':'')+' style="height:'+h+'px"></i>'
     }).join('');
     return `<div class="sc-voice" data-voice="${item.id}">
       ${item.type==='voice'?`<div class="sc-vtop"><b>${esc(who(s,item))}</b><button type="button" class="sc-subtle" data-sc="item:${item.id}" aria-label="Voice note details, ${esc(cue(s,item))}">${dates[item.day]} · ${item.time} ${icon('next',15)}</button></div>`:''}
       <div class="sc-audio">${round('play:'+item.id,playing?'pause':'play',(playing?'Pause':'Play')+' '+playbackLabel(s,item))}
-        <div class="sc-wave"><span aria-hidden="true" style="--played:${100*t/item.length}%">${bars}</span><input aria-label="Playback position" type="range" min="0" max="${item.length}" step="0.1" value="${t}" aria-valuetext="${length(t)} of ${length(item.length)}"></div>
+        <div class="sc-wave"><span aria-hidden="true" style="--played:${100*t/item.length}%">${bars}</span><input aria-label="Playback position, ${esc(playbackLabel(s,item))}" type="range" min="0" max="${item.length}" step="0.1" value="${t}" aria-valuetext="${length(t)} of ${length(item.length)}"></div>
         <span class="sc-clock">${length(t||item.length)}</span>
         <button type="button" class="sc-speed" data-sc="rate" aria-label="Playback speed, ${s.speed} times">${s.speed}×</button>
       </div>
@@ -86,23 +87,29 @@ window.ChatLibrary = (() => {
     const attrs='type="button" data-sc="item:'+item.id+'"';
     if(item.type==='photos')return `<button ${attrs} class="sc-tile" aria-label="${esc(item.title+', '+cue(s,item))}">${thumb(item.i)}</button>`;
     const file=item.type==='files';
-    return `<button ${attrs} class="sc-row">
+    const record=`<button ${attrs} class="sc-row">
       ${file?documentIcon(item):'<span class="sc-url">'+icon('links',21)+'</span>'}
       <span class="sc-details"><b>${esc(item.title)}</b>
       ${file?'':'<span class="sc-caption">'+esc(item.caption)+'</span>'}
       <small>${file?(item.missing?'Unavailable':item.size)+' · ':''}${subtitle}</small></span>${icon('next',17)}
     </button>`;
+    // Keep details and playback as sibling controls so scrubbing never opens the file.
+    return file&&fileScene(item)==='audio'?record+playerRow(s,item):record;
   }
   function requested(options){
     const {initial='photos',name='Maya Chen',hasItems=true,platform='ios'}=options;
     const item={photo:samples.photos[0],link:samples.links[0]}[initial]||
       samples.files.find(file=>fileScene(file)===initial);
+    // A paused example makes progress visible in the board without starting audio.
+    const pausedFile=initial==='audioInline'&&samples.files.find(file=>fileScene(file)==='audio');
+    if(pausedFile)return {platform,name,hasItems,tab:'files',thread:false,search:false,query:'',offsets:{},speed:1.5,elapsed:8,paused:true,playing:pausedFile.id};
     return {platform,name,hasItems:hasItems&&initial!=='empty',tab:item?.type|| (Object.hasOwn(labels,initial)?initial:'photos'),item,thread:false,search:false,query:'',offsets:{},speed:1,elapsed:0,paused:true};
   }
   function list(s){
     const {tab,query}=s;
     const matches=s.hasItems?samples[tab].filter(v=>
       [v.title,v.caption,v.url,who(s,v),dates[v.day]].some(x=>x?.toLowerCase().includes(query.trim().toLowerCase()))):[];
+    matches.sort((a,b)=>a.day-b.day);
     if(!matches.length){
       const what=labels[tab].toLowerCase();
       return `<div class="sc-zero"><span>${icon(s.hasItems?'search':tab,36)}</span>
@@ -141,7 +148,7 @@ window.ChatLibrary = (() => {
   }
   function fileDetails(s,item) {
     const kind=fileScene(item);
-    const header=`<div class="sc-doc-head">${documentIcon(item)}<div><b>${esc(item.title)}</b><small>${item.size}</small></div></div>`;
+    const header=`<div class="sc-doc-head">${documentIcon(item)}<div><b>${esc(item.title)}</b><small>${item.size}${kind==='audio'?' · Audio file':''}</small></div></div>`;
     switch(kind){
       case 'missing':
         return header+`<div class="sc-zero"><span>${icon('missing',34)}</span>
@@ -165,6 +172,8 @@ window.ChatLibrary = (() => {
     const photo=m.type==='photos',link=m.type==='links';
     const title=photo?'Photo':link?'Link details':m.type==='files'?'File details':'Voice note';
     const sender=esc(who(s,m));
+    const jump=action('jump','chat','Show in chat',true);
+    const canSave=s.platform==='mac'&&!link&&!m.missing;
     const details=photo?`<div class="sc-fullpic">${thumb(m.i,m.title)}</div><p class="sc-note">${esc(m.title)}</p>`:
       link?linkReview(m)+`<p class="sc-note">${esc(m.caption)}</p><p class="sc-hint">Check the address before opening this link in your browser.</p>`:
       m.type==='files'?fileDetails(s,m):
@@ -176,7 +185,7 @@ window.ChatLibrary = (() => {
       <div class="sc-stage">${details}</div>
       <div class="sc-foot">${photo?'<div class="sc-stepper">'+controls+'</div>':''}
        ${link?'<div class="sc-link-buttons">'+action('copy','copy','Copy link')+action('open','external','Open link')+'</div>':''}
-       ${action('jump','chat','Show in chat',true)}</div></div>`;
+       ${canSave?'<div class="sc-link-buttons">'+action('save','download','Save…')+jump+'</div>':jump}</div></div>`;
   }
   function original(s){
     const m=s.item;
@@ -237,7 +246,9 @@ window.ChatLibrary = (() => {
       return player;
     }
     function play(item,offset){
+      const resume=!player&&item.id===s.playing;
       const audio=usePlayer(),same=item.id===s.playing;
+      if(resume&&offset===undefined)audio.currentTime=item.start+s.elapsed;
       if(same&&!audio.paused&&offset===undefined){audio.pause();s.paused=true;sync();return}
       if(!same||offset!==undefined){
         s.elapsed=offset||0;s.playing=item.id;
@@ -252,8 +263,10 @@ window.ChatLibrary = (() => {
     }
     function draw(target){
       const detail=s.item?.type==='files'?fileScene(s.item):s.item?.type==='photos'?'photo':s.item?.type==='links'?'link':null;
-      options.onScene?.(s.hasItems ? (detail||s.tab) : 'empty');
+      const category=options.initial==='audioInline'&&s.tab==='files'?'audioInline':s.tab;
+      options.onScene?.(s.hasItems ? (detail||category) : 'empty');
       el.innerHTML=render(s);
+      if(s.playing)sync();
       if($('.sc-feed'))$('.sc-feed').scrollTop=s.offsets[s.tab]||0;
       if(target)$(target)?.focus({preventScroll:true});
     }
@@ -314,6 +327,10 @@ window.ChatLibrary = (() => {
           if(!navigator.clipboard?.writeText){announce('Clipboard unavailable.');break}
           navigator.clipboard.writeText(s.item.url).then(()=>announce('Link copied')).catch(()=>announce('Couldn’t copy link.'));
           break;
+        case 'save':{
+          const name=s.item.type==='photos'?'Photo.jpg':s.item.type==='voice'?'Voice note.m4a':s.item.title;
+          window.MacSavePanel?.(name);break;
+        }
         case 'open':announce('Preview only · This example link stays in MagHop.');break;
       }
     }
@@ -322,6 +339,7 @@ window.ChatLibrary = (() => {
         s.query=e.target.value;
         const feed=$('.sc-feed');feed.innerHTML=list(s);feed.scrollTop=0;
         if(s.playing&&!feed.querySelector('[data-voice="'+s.playing+'"]'))stop();
+        else if(s.playing)sync();
       }else if(e.target.type==='range'){
         const id=e.target.closest('[data-voice]').dataset.voice;
         play(all.find(m=>m.id===id),Number(e.target.value));
