@@ -120,6 +120,9 @@
   copyable address, Show my code, Manage identity with Back up identity and Import identity…,
   and Delete identity…, which asks in a Mac panel with Cancel, Back up first and Delete
   identity.
+- Voice notes ends with the board's plain notes: how Skip pause at the start treats new
+  recordings and received files, what Automatic transcription does, and that transcripts stay
+  on this device, without a separate On this device heading.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a

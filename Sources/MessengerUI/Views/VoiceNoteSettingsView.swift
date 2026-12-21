@@ -32,6 +32,12 @@ struct VoiceNoteSettingsView: View {
     static let explanation = "Trim opening silence on send and skip it on playback."
     /// What stays on the device.
     static let deviceNote = VoiceTranscriptText.deviceNote
+    /// What the switch does, under it in the Mac Settings pane (`voice` board).
+    static let paneExplanation = "Trim opening silence from new recordings and skip it when listening. Received files stay intact."
+    /// What Automatic transcription does, under the group in the Mac Settings pane.
+    static let paneAutomaticHint = "Transcribe new voice notes you receive on this device. You can still transcribe any playable voice note manually."
+    /// The language and where transcripts stay, the last note of the Mac Settings pane.
+    static let paneDeviceNote = "Automatic uses your device language. Transcripts stay on this device."
 
     /// The Settings row summary: "Opening pauses kept" or "Opening pauses skipped".
     static func summary(skipping: Bool) -> String {
@@ -60,17 +66,20 @@ struct VoiceNoteSettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .magHopGroupRowInsets(vertical: 8, minHeight: 54)
-                        .accessibilityHint(Self.explanation)
+                        .accessibilityHint(settingsPane ? Self.paneExplanation : Self.explanation)
                     }
-                    Text(Self.explanation)
+                    Text(settingsPane ? Self.paneExplanation : Self.explanation)
                         .magHopSettingsNote()
                         .accessibilityHidden(true)
                 }
                 transcriptionSection
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionTitle(text: "On this device")
-                    Text(Self.deviceNote)
-                        .magHopSettingsNote()
+                // The Mac board ends Transcription with a plain note instead (`voice` board).
+                if !settingsPane {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionTitle(text: "On this device")
+                        Text(Self.deviceNote)
+                            .magHopSettingsNote()
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -99,7 +108,7 @@ struct VoiceNoteSettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .magHopGroupRowInsets(vertical: 8, minHeight: 54)
-                .accessibilityHint(VoiceTranscriptText.automaticHint)
+                .accessibilityHint(settingsPane ? Self.paneAutomaticHint : VoiceTranscriptText.automaticHint)
                 Divider().magHopGroupDividerInsets(leading: 16)
                 if settingsPane {
                     languageMenuRow
@@ -112,9 +121,13 @@ struct VoiceNoteSettingsView: View {
                     .buttonStyle(.plain)
                 }
             }
-            Text(VoiceTranscriptText.automaticHint)
+            Text(settingsPane ? Self.paneAutomaticHint : VoiceTranscriptText.automaticHint)
                 .magHopSettingsNote()
                 .accessibilityHidden(true)
+            if settingsPane {
+                Text(Self.paneDeviceNote)
+                    .magHopSettingsNote()
+            }
             if explaining {
                 consentPrompt
             } else if accessOff {
