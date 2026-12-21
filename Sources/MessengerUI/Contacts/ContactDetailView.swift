@@ -268,7 +268,7 @@ struct ContactDetailView: View {
     private func blockedContent(detail: ContactDetail) -> some View {
         ContactScreen(title: nil, barTitle: detail.title) {
             VStack(spacing: 10) {
-                PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: 74, tones: .candidates)
+                PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: avatarSize, tones: .candidates)
                 Text(detail.title)
                     .font(nameFont)
                     .multilineTextAlignment(.center)
@@ -401,7 +401,7 @@ struct ContactDetailView: View {
         VStack(spacing: 10) {
             LinkedPeerAvatar(
                 peer: StoredPeer(destination: destination, displayName: detail.name),
-                size: 74,
+                size: avatarSize,
                 isLinkOpen: model.isDirectLinkOpen(destination)
             )
             VStack(spacing: 4) {
@@ -441,6 +441,12 @@ struct ContactDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
+    }
+
+    /// The avatar's diameter: 82 pt in the iPad contact pane (`.ins-top` on the iPad boards),
+    /// 74 pt on full screens.
+    private var avatarSize: CGFloat {
+        isPane ? 82 : 74
     }
 
     /// The font of the name under the avatar: the pane's bold Title 2 (`.ins-top h2`, 21 pt on
