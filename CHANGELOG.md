@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### iPad search, Show in chat and VoiceOver focus
+
+On iPad, **Command-F** opens Search in chat with the keyboard in the field, and pressing it
+again while search is open puts the keyboard back there. **Escape** closes the search and
+gives the keyboard back to the composer. **Shift-Command-F** searches your chats, and brings
+Chats back first when you hid it with the sidebar button. **Show in chat** in Shared in chat,
+and a message found by Chats search, now open the conversation beside Chats at that exact
+message with a fresh highlight, even when that chat is already open. Beside the inspector the
+contact details stay open; the contact sheet closes. When Settings, New chat or the contact
+details close, VoiceOver goes back to the Settings button, the plus or the conversation
+header that opened them.
+
+### App Lock on iPad
+
+On iPad, the lock screen now sits in one centered column over the whole window, with
+**Unlock with Face ID** and **Use PIN** right below the message instead of stretched along the
+bottom edge, in every window width. It still covers the window and any open sheet (Settings,
+New chat, contact details). After you unlock, the field you were typing in, such as the
+composer or a search field, gets the keyboard back, and VoiceOver returns to the app.
+
 ### Chat backup flags on every item
 
 Turning **Include chats in device backups** off now flags every chat file and folder on its

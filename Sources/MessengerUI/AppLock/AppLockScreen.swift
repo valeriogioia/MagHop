@@ -204,31 +204,56 @@ struct AppLockCenteredScreen<Content: View>: View {
     var primary: (title: String, action: () -> Void)?
     var secondary: (title: String, action: () -> Void)?
     @ViewBuilder let content: () -> Content
+    /// Whether the lock screen sits in its iPad column.
+    @Environment(\.isAppLockPadColumn) private var isPadColumn
 
-    /// The centered content and the actions.
+    /// The centered content and the actions: at the bottom on iPhone, right below the content
+    /// on iPad, as on the iPad `locked` board.
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 12) {
-                    content()
+        if isPadColumn {
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: 12) {
+                        content()
+                        actions
+                            .frame(maxWidth: 320)
+                            .padding(.top, 16)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .frame(minHeight: geometry.size.height)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, MagHopStyle.screenInset)
-                .frame(minHeight: geometry.size.height * 0.8)
+            }
+            .background(MagHopSurface.background.ignoresSafeArea())
+        } else {
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: 12) {
+                        content()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .frame(minHeight: geometry.size.height * 0.8)
+                }
+            }
+            .background(MagHopSurface.background.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom) {
+                actions
+                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .padding(.vertical, 8)
             }
         }
-        .background(MagHopSurface.background.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) {
-                if let primary {
-                    MagHopPrimaryButton(title: LocalizedStringKey(primary.title), action: primary.action)
-                }
-                if let secondary {
-                    MagHopSecondaryButton(title: LocalizedStringKey(secondary.title), action: secondary.action)
-                }
+    }
+
+    /// The primary and secondary actions.
+    private var actions: some View {
+        VStack(spacing: 4) {
+            if let primary {
+                MagHopPrimaryButton(title: LocalizedStringKey(primary.title), action: primary.action)
             }
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.vertical, 8)
+            if let secondary {
+                MagHopSecondaryButton(title: LocalizedStringKey(secondary.title), action: secondary.action)
+            }
         }
     }
 }
@@ -352,6 +377,8 @@ struct AppLockPINScreen: View {
     @Binding var entry: String
     var isDisabled = false
     let onComplete: (String) -> Void
+    /// Whether the lock screen sits in its iPad column, where the group stays centered.
+    @Environment(\.isAppLockPadColumn) private var isPadColumn
 
     /// The header, the slots and the keypad; the whole screen scrolls at large text sizes.
     var body: some View {
@@ -359,8 +386,13 @@ struct AppLockPINScreen: View {
             ScrollView {
                 VStack(spacing: 0) {
                     header
-                        .padding(.top, 48)
-                    Spacer(minLength: 24)
+                        .padding(.top, isPadColumn ? 0 : 48)
+                    if isPadColumn {
+                        // One centered group on iPad, as on the `locked` board.
+                        Color.clear.frame(height: 24)
+                    } else {
+                        Spacer(minLength: 24)
+                    }
                     HStack(spacing: 28) {
                         ForEach(links) { link in
                             Button(link.title, action: link.action)

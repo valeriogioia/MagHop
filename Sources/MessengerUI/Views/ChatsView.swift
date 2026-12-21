@@ -28,6 +28,9 @@ struct ChatsView: View {
     @Bindable var model: MessengerModel
     /// The chat shown beside Chats on iPad, highlighted in the list; nil on iPhone.
     var selection: Data? = nil
+    /// Set to ask Search chats to take the keyboard once Chats shows (Shift-Command-F while
+    /// the iPad sidebar was hidden); cleared when taken. nil on iPhone.
+    var searchFocusRequest: Binding<Bool>? = nil
     /// Opens a screen.
     let navigate: (MainRoute) -> Void
 
@@ -48,6 +51,10 @@ struct ChatsView: View {
     @ViewState private var restoresPlusFocus = false
     /// VoiceOver focus on the plus.
     @AccessibilityFocusState private var isPlusFocused: Bool
+    /// VoiceOver focus on the Settings gear, after Settings closed beside the conversation.
+    @AccessibilityFocusState private var isSettingsFocused: Bool
+    /// Where VoiceOver focus goes back after a sheet closed beside the conversation on iPad.
+    @Environment(\.padFocusReturn) private var padFocusReturn
     /// Keyboard focus in Search chats, for Shift-Command-F on iPad.
     @FocusState private var isSearchFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -78,6 +85,18 @@ struct ChatsView: View {
         }
         .onAppear {
             restorePlusFocusIfNeeded()
+        }
+        .onChange(of: padFocusReturn) { _, request in
+            returnFocus(request?.target)
+        }
+        .onChange(of: searchFocusRequest?.wrappedValue == true, initial: true) { _, requested in
+            guard requested else { return }
+            searchFocusRequest?.wrappedValue = false
+            Task { @MainActor in
+                // After Chats slid in.
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                isSearchFocused = true
+            }
         }
         .safetyPresentations(model: model, request: $safetyRequest, report: .constant(nil)) { _ in
             swipedRow = nil
@@ -423,6 +442,7 @@ struct ChatsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open Settings")
+        .accessibilityFocused($isSettingsFocused)
         .padKeyboardShortcut(",")
     }
 
@@ -550,6 +570,21 @@ struct ChatsView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 500_000_000)
             isPlusFocused = true
+        }
+    }
+
+    /// Moves VoiceOver focus back to the plus or the gear once a sheet beside the conversation
+    /// has finished closing.
+    private func returnFocus(_ target: PadFocusReturn.Target?) {
+        guard target == .plus || target == .settings else { return }
+        restoresPlusFocus = false
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if target == .plus {
+                isPlusFocused = true
+            } else {
+                isSettingsFocused = true
+            }
         }
     }
 
