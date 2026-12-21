@@ -490,7 +490,7 @@ struct ChatView: View {
         })
         .modifier(AttachFlowModifier(
             flow: $attach, draft: $attachments, peer: destination, hasVoiceRecorder: VoiceNoteSlots.recorder != nil,
-            isReadOnly: safety.isReadOnly
+            isReadOnly: safety.isReadOnly, model: model
         ))
         .sheet(item: $attach.directConfirmation) { confirmation in
             SendDirectlySheet(decision: confirmation.decision) {
@@ -523,7 +523,10 @@ struct ChatView: View {
             handleMacCommand(MacAppState.shared.command?.kind)
         }
         #if DEBUG
-        .task { openRecorderScreenshot() }
+        .task {
+            openRecorderScreenshot()
+            openLateDropScreenshot()
+        }
         #endif
         .dropDestination(for: URL.self) { urls, _ in
             // Dropped files and photos go to the attachment review above the composer.
@@ -3230,6 +3233,30 @@ extension ChatView {
         default: VoiceCapture.simulatedAccess = .granted
         }
         recordAction?()
+    }
+    #endif
+
+    #if DEBUG
+    /// `--screen mac-late-drop` (mock engine, audit 05): drops a sample file on the first chat
+    /// opened, with its read held for 2 s, opens another chat after 0.5 s and the first one
+    /// again after 4 s, so the file shows in the draft of the chat it was dropped on.
+    func openLateDropScreenshot() {
+        let options = MessengerLaunchOptions.current
+        guard options.useMockEngine, options.screen == "mac-late-drop", DraftEncoding.simulatedReadDelay == nil else { return }
+        DraftEncoding.simulatedReadDelay = 2
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Trail notes.txt")
+        try? Data("Lower trail: clear after the second bridge.".utf8).write(to: url)
+        attach.droppedFiles = [url]
+        let first = destination
+        let model = model
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            if let other = model.peers.first(where: { $0.destination != first })?.destination {
+                model.requestConversation(other)
+            }
+            try? await Task.sleep(for: .seconds(4))
+            model.requestConversation(first)
+        }
     }
     #endif
 

@@ -11,6 +11,9 @@
 - Files dropped on a chat or chosen in the file panel are read without holding up typing. An
   image that cannot be read as a photo is kept as a file, and an item that cannot be added
   (a folder, an unreadable file, one over the file limit) is named while the others stay.
+- Files that are still loading when you switch chats join the draft of the chat you dropped
+  them on, not the chat you opened, and are no longer lost. If that chat already has a photo
+  and is no longer on screen, the new image joins as a file instead of replacing it.
 - VoiceOver on the Mac says Save voice note and Saves a copy, without Files.
 - A message's actions open as a menu beside the bubble, with the quick reactions on top,
   without dimming the chat or lifting the message. Reply and More show while the pointer is
