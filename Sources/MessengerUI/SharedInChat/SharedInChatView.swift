@@ -137,7 +137,7 @@ struct SharedInChatEntry: View {
                         }
                     }
                     if !dynamicTypeSize.isAccessibilitySize, let photos = collection?.previewPhotos(), !photos.isEmpty {
-                        SharedPhotoStack(model: model, destination: destination, items: photos)
+                        SharedPhotoStack(model: model, destination: destination, items: photos, size: isPane ? 28 : 32)
                             .padding(.trailing, 8)
                     }
                     Image(systemName: "chevron.right")
@@ -159,7 +159,8 @@ struct SharedInChatEntry: View {
 
     /// The tile, title and count of the contact pane (`.sc-entry` in the 300 pt inspector on
     /// the iPad boards): a 30 pt tile and a one-line title over the count, so the title fits
-    /// beside the photos.
+    /// beside the photos. The title and count take the width before the gap does, and the
+    /// photos are the board's 28 pt, so the title stays whole next to three photos.
     private func paneLabel(count: Int) -> some View {
         HStack(spacing: 10) {
             SharedTile(systemImage: "folder", size: 30)
@@ -172,10 +173,10 @@ struct SharedInChatEntry: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            Spacer(minLength: 4)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
         }
         .padding(.leading, 12)
-        .padding(.trailing, 8)
         .padding(.vertical, 9)
         .frame(minHeight: MagHopStyle.minimumTarget + 10)
     }
@@ -202,16 +203,20 @@ struct SharedPhotoStack: View {
     let model: MessengerModel
     let destination: Data
     let items: [SharedItem]
+    /// The side of each photo: 32 pt, or 28 pt in the iPad contact pane; each overlaps the
+    /// next by half of it.
+    var size: CGFloat = 32
 
     /// The overlapping, slightly rotated tiles.
     var body: some View {
-        HStack(spacing: -16) {
+        let radius = (size * 9 / 32).rounded()
+        HStack(spacing: -size / 2) {
             ForEach(Array(items.reversed().enumerated()), id: \.element.id) { position, item in
                 SharedPhotoThumbnail(model: model, destination: destination, item: item)
-                    .frame(width: 32, height: 32)
-                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
                             .strokeBorder(MagHopSurface.group, lineWidth: 2)
                     }
                     .rotationEffect(.degrees(position == 0 ? -10 : position == items.count - 1 ? 8 : 0))

@@ -19,7 +19,8 @@ struct LinkedPeerAvatar: View {
 
     /// The peer shown.
     let peer: StoredPeer
-    /// The avatar diameter: 38 (conversation title), 44 (Chats row), or 74 (contact details).
+    /// The avatar diameter: 38 (conversation title), 44 (Chats row), 74 (contact details) or 82
+    /// (the iPad contact pane).
     let size: CGFloat
     /// Whether an established direct link to the peer is open.
     let isLinkOpen: Bool
@@ -57,12 +58,14 @@ struct LinkedPeerAvatar: View {
 
     /// The badge's outer diameter and opaque ring for an avatar size: 12 and 2 pt for the 38 pt
     /// title avatar, 13 and 2 pt for the 44 pt row avatar, 18 and 3 pt for the 74 pt details
-    /// avatar; other sizes scale from the row avatar.
+    /// avatar, 19 and 2 pt for the 82 pt iPad pane avatar (23 % of it, as on the iPad boards);
+    /// other sizes scale from the row avatar.
     static func badge(forAvatar size: CGFloat) -> (diameter: CGFloat, ring: CGFloat) {
         switch size {
         case 38: return (12, 2)
         case 44: return (13, 2)
         case 74: return (18, 3)
+        case 82: return (19, 2)
         default: return ((size * 13 / 44).rounded(), size >= 60 ? 3 : 2)
         }
     }

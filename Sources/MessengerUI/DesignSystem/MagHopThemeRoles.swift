@@ -97,6 +97,9 @@ struct MagHopThemedStyle: ShapeStyle {
         case field
         /// The outline of a group of rows.
         case groupStroke
+        /// The muted grey fill of the iPad contact pane's groups: the ink at 6 % over the pane
+        /// (`--muted-fill` on the iPad boards), with no outline.
+        case mutedFill
         /// Links, symbols and quiet actions.
         case accent
         /// The fill of the primary action.
@@ -120,6 +123,7 @@ struct MagHopThemedStyle: ShapeStyle {
         case .group: return palette.surface
         case .field: return palette.surface
         case .groupStroke: return palette.hairline
+        case .mutedFill: return palette.ink.opacity(0.06)
         case .accent: return palette.accent
         case .action: return palette.action
         case .actionText: return palette.actionText
@@ -134,6 +138,7 @@ struct MagHopThemedStyle: ShapeStyle {
         case .group: MagHopSurface.systemGroup
         case .field: MagHopSurface.systemGroup
         case .groupStroke: Color.secondary.opacity(0.15)
+        case .mutedFill: Color.primary.opacity(0.06)
         case .accent: MagHopStyle.accent
         case .action: MagHopStyle.accent
         case .actionText: .white
@@ -160,6 +165,8 @@ struct MagHopThemedStyle: ShapeStyle {
     static let field = MagHopThemedStyle(role: .field)
     /// The outline of a group of rows.
     static let groupStroke = MagHopThemedStyle(role: .groupStroke)
+    /// The muted grey fill of the iPad contact pane's groups.
+    static let mutedFill = MagHopThemedStyle(role: .mutedFill)
     /// Links, symbols and quiet actions.
     static let accent = MagHopThemedStyle(role: .accent)
     /// The fill of the primary action.

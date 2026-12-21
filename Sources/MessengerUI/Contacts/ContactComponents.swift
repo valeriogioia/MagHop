@@ -320,7 +320,8 @@ struct CandidateRow: View {
 ///
 /// In the iPad contact pane (`.mh-address` on the iPad boards) the card holds only the address,
 /// in regular monospaced Footnote, and the copy symbol in the accent color, which turns into a
-/// green checkmark once copied; the "Copy address" line is left out.
+/// green checkmark once copied, on the pane's muted grey fill; the "Copy address" line is left
+/// out.
 struct AddressCopyCard: View {
     let address: Data
 
@@ -360,11 +361,7 @@ struct AddressCopyCard: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Copy full LXMF address, \(Text(verbatim: address.hex).speechSpellsOutCharacters())"))
         .accessibilityValue(isPane && copied ? Text("Copied to clipboard") : Text(""))
-        .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
-                .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
-        }
+        .rowGroupBackground(isPane ? .muted : .standard)
     }
 
     /// The copy symbol's color: the ink on full screens, the accent in the iPad contact pane

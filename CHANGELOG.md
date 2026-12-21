@@ -226,13 +226,16 @@ access when you continue.
 ### iPad contact details and header buttons
 
 On iPad, the contact details beside the conversation and in the contact sheet now carry the
-**Contact details** title, and **Shared in chat** fits on one line in the narrow column. The
-network rows are compact, one line each: **Last announce**, **Delivery path** (with its hops),
-**Signature** and **Receipts**, with the full values still read by VoiceOver. In Pop the
-conversation header shows Search, Info and More as plain glyphs on its solid header, and the
-sidebar button is a plain glyph in both themes; Glass keeps its capsule. The contact's name
-in the details pane is a size smaller, as on the iPad design, and the address card there shows
-only the address with the copy symbol, which turns into a checkmark once copied. While the
+**Contact details** title, and **Shared in chat** fits on one line in the narrow column, also
+beside three photos. The network rows are compact, one line each: **Last announce**, **Delivery
+path** (with its hops), **Signature** and **Receipts**, with the full values still read by
+VoiceOver. In Pop the conversation header shows Search, Info and More as plain glyphs on its
+solid header, and the sidebar button is a plain glyph in both themes; Glass keeps its capsule.
+The contact's photo in the details pane is larger and the name a size smaller, as on the iPad
+design, and the address card there shows only the address with the copy symbol, which turns into
+a checkmark once copied. The pane's groups use the iPad design's muted grey fill with no outline
+and smaller corners. For a blocked contact the pane shows **Manage blocked contacts** under the
+address, which opens Blocked contacts in Settings, instead of the Safety section. While the
 details are open, Info in the conversation header shows as selected. **Block contact** and
 **Report contact** now sit together at the end of the pane, and **Mute notifications** moves to
 the conversation's More menu and the Chats row there (both already offered it).

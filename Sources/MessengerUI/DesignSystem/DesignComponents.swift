@@ -335,10 +335,61 @@ struct MagHopCompactActionLabel: View {
     }
 }
 
+/// The look of a `RowGroup` or a card shaped like one.
+enum RowGroupStyle {
+    /// The group fill with a hairline outline and 19 pt corners, as in the design system's
+    /// grouped sections.
+    case standard
+    /// The iPad contact pane's muted grey fill (the ink at 6 %) with no outline and 13 pt
+    /// corners (`.ins-data`, `.mh-address` and `.ins-actions` on the iPad boards).
+    case muted
+
+    /// The corner radius of the group.
+    var cornerRadius: CGFloat {
+        switch self {
+        case .standard: MagHopStyle.groupRadius
+        case .muted: 13
+        }
+    }
+}
+
+extension View {
+    /// The background and outline of a group of rows in the given style, with the style's
+    /// corners unless `cornerRadius` overrides them (the Mac Settings grid's 14 pt).
+    func rowGroupBackground(_ style: RowGroupStyle, cornerRadius: CGFloat? = nil) -> some View {
+        modifier(RowGroupBackground(style: style, cornerRadius: cornerRadius))
+    }
+}
+
+/// Draws a group's fill and, in the standard style, its hairline outline.
+private struct RowGroupBackground: ViewModifier {
+    let style: RowGroupStyle
+    /// Corners that replace the style's own, or nil.
+    var cornerRadius: CGFloat?
+
+    /// The content on the group's fill.
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius ?? style.cornerRadius, style: .continuous)
+        switch style {
+        case .standard:
+            content
+                .background(MagHopSurface.group, in: shape)
+                .overlay {
+                    shape.strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
+                }
+        case .muted:
+            content
+                .background(MagHopThemedStyle.mutedFill, in: shape)
+        }
+    }
+}
+
 /// A rounded group of rows, as in the design system's grouped sections.
 struct RowGroup<Content: View>: View {
     /// Whether rows are built only as they scroll into view, for long lists.
     var isLazy = false
+    /// The outlined group of full screens, or the iPad contact pane's muted group.
+    var style: RowGroupStyle = .standard
     @ViewBuilder let content: () -> Content
     @Environment(\.magHopSettingsPane) private var settingsPane
 
@@ -346,11 +397,7 @@ struct RowGroup<Content: View>: View {
     var body: some View {
         let radius = settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius
         rows
-            .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
-            }
+            .rowGroupBackground(style, cornerRadius: style == .standard ? radius : nil)
     }
 
     /// The rows, stacked eagerly or lazily.
