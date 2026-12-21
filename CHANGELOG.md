@@ -18,6 +18,11 @@
   Profile, Appearance, Notifications, Privacy, Voice notes and Identity. Switches sit on the
   trailing edge of full-width rows, pane titles stay put when switching panes, and
   Notifications keeps Enable notifications under the permission status.
+### Mac: Settings panes
+
+- Profile shows a horizontal identity row: a 64 pt portrait beside your public name with one
+  Add Photo… or Edit Photo… action; Edit Photo… is a menu with Choose New Photo…, Adjust
+  Crop… and Remove Photo….
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a

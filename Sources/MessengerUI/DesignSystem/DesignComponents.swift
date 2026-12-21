@@ -315,6 +315,26 @@ struct LabeledInputField: View {
     }
 }
 
+/// The label of the Mac Settings window's small secondary action, such as Add Photo… beside the
+/// profile portrait (design/macos/prefs.css `.pref-hero .pref-btn`): 12 pt semibold accent
+/// text in a 26 pt capsule on the group surface with a hairline edge.
+struct MagHopCompactActionLabel: View {
+    let title: LocalizedStringKey
+
+    /// The capsule and its title.
+    var body: some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(MagHopThemedStyle.accent)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 4)
+            .frame(minHeight: 26)
+            .background(MagHopSurface.group, in: Capsule())
+            .overlay { Capsule().strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1) }
+            .contentShape(Capsule())
+    }
+}
+
 /// A rounded group of rows, as in the design system's grouped sections.
 struct RowGroup<Content: View>: View {
     /// Whether rows are built only as they scroll into view, for long lists.
