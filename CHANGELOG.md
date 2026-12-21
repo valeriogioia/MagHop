@@ -5,7 +5,8 @@
 ### iPad contact details and header buttons
 
 On iPad, the contact details beside the conversation and in the contact sheet now carry the
-**Contact details** title, and **Shared in chat** fits on one line in the narrow column. The
+**Contact details** title, and **Shared in chat** fits on one line in the narrow column, also
+beside three photos. The
 network rows are compact, one line each: **Last announce**, **Delivery path** (with its hops),
 **Signature** and **Receipts**, with the full values still read by VoiceOver. In Pop the
 conversation header shows Search, Info and More as plain glyphs on its solid header, and the

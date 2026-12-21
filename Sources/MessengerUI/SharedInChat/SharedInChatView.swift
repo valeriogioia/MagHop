@@ -159,7 +159,8 @@ struct SharedInChatEntry: View {
 
     /// The tile, title and count of the contact pane (`.sc-entry` in the 300 pt inspector on
     /// the iPad boards): a 30 pt tile and a one-line title over the count, so the title fits
-    /// beside the photos.
+    /// beside the photos. The title and count take the width before the gap does, so the
+    /// title stays whole next to three photos.
     private func paneLabel(count: Int) -> some View {
         HStack(spacing: 10) {
             SharedTile(systemImage: "folder", size: 30)
@@ -172,6 +173,7 @@ struct SharedInChatEntry: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+            .layoutPriority(1)
             Spacer(minLength: 4)
         }
         .padding(.leading, 12)
