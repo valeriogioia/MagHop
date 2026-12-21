@@ -148,12 +148,24 @@ final class NotificationAuthorization {
 
     /// The current state.
     private(set) var status: Status = .unknown
+    /// Whether the state is fixed, never read from the system: for previews and renders.
+    private let isFixed: Bool
 
     /// Creates the model; call `refresh()` to read the state.
-    init() {}
+    init() {
+        isFixed = false
+    }
 
-    /// Reads the system's state.
+    /// Creates a model that keeps `status` and never asks the system, for previews and renders
+    /// in a process without notification access.
+    init(fixed status: Status) {
+        self.status = status
+        isFixed = true
+    }
+
+    /// Reads the system's state; a fixed model keeps its own.
     func refresh() async {
+        guard !isFixed else { return }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         status = Self.status(of: settings.authorizationStatus)
     }
@@ -171,6 +183,7 @@ final class NotificationAuthorization {
     /// Presents the system prompt, once, then reads the outcome. On the Mac the prompt is a
     /// notification banner with Allow; a refusal or an error leaves the state as read after.
     func request() async {
+        guard !isFixed else { return }
         do {
             _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
         } catch {
