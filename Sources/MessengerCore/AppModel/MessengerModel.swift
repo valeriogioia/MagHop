@@ -671,9 +671,11 @@ public final class MessengerModel {
         // handed to the engine again when it starts.
         _ = store.resumeOutbound(now: now())
         pruneStrangers()
-        // Unchecked messages of senders whose key is known that have no bytes left to check.
+        // Unchecked messages with no bytes left to check (stored by earlier versions, expired or
+        // dropped) can never be verified, whether or not the sender's key is known: they show
+        // "Couldn’t verify message" right away.
         if engine is any SenderKeyWaitPersisting {
-            store.endSignatureChecks(from: Set(store.peers.filter { $0.identityHash != nil }.map(\.destination)))
+            store.endSignatureChecks(from: nil)
         }
         saveNow()
         reloadAll()

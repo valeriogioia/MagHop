@@ -68,7 +68,9 @@ struct OnboardingFlow: View {
         if screen == "setup-server-filled" {
             form.host = DemoNetwork.serverEndpoint.host
         } else if screen == "setup-lan" {
+            // The sample of the direct preview: Home at node.local:4242.
             form.host = DemoNetwork.localServerHost
+            form.nodeName = "Home"
         }
         #endif
         _form = ViewState(initialValue: form)
@@ -202,7 +204,7 @@ struct ServerSetupStep: View {
                 LabeledInputField(
                     label: "Server address",
                     text: $form.host,
-                    prompt: "Hostname or IP address",
+                    prompt: "node.example",
                     kind: .host,
                     error: form.trimmedHost.isEmpty ? nil : form.hostError
                 )
@@ -250,8 +252,11 @@ struct LocalNetworkStep: View {
                 RowGroup {
                     if form.trimmedNodeName.isEmpty {
                         CardRow(systemImage: "globe", title: "Selected server", subtitle: endpointText)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Selected server, \(endpointText)")
                     } else {
                         CardRow(systemImage: "globe", title: form.trimmedNodeName, subtitle: endpointText)
+                            .accessibilityElement(children: .ignore)
                             .accessibilityLabel("Selected server, \(form.trimmedNodeName), \(endpointText)")
                     }
                 }
