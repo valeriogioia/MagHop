@@ -209,8 +209,20 @@ struct MessageMenuOverlay: View {
     @Environment(\.colorScheme) private var colorScheme
     @AccessibilityFocusState private var barFocused: Bool
 
-    /// The dimmed background and the column.
+    /// The dimmed background and the column; on the Mac, a context menu beside the bubble.
     var body: some View {
+        #if os(macOS)
+        MacMessageMenu(
+            request: request, reactions: reactions, react: react, removeReaction: removeReaction,
+            moreReactions: moreReactions, dismiss: dismiss
+        )
+        #else
+        touchMenu
+        #endif
+    }
+
+    /// The touch menu: the dimmed conversation, the quick bar, the lifted bubble and the actions.
+    private var touchMenu: some View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
             let alignment: HorizontalAlignment = request.isOutgoing ? .trailing : .leading
@@ -316,6 +328,200 @@ struct MessageMenuOverlay: View {
         .shadow(color: Color.black.opacity(0.12), radius: 12, y: 4)
     }
 }
+
+#if os(macOS)
+/// The message menu on the Mac (`menu`, `file-menu` and `voice-menu` boards, audit 08): a
+/// context menu beside the bubble, with the quick reactions above the actions and no dimming
+/// or lifted preview. A click outside or Esc closes it; the arrow keys move through the
+/// actions and Return runs one, so it works without a pointer.
+struct MacMessageMenu: View {
+    let request: MessageMenuRequest
+    let reactions: MessageReactions?
+    let react: (String) -> Void
+    let removeReaction: () -> Void
+    let moreReactions: () -> Void
+    let dismiss: () -> Void
+
+    /// The size of the card, to keep it in the window.
+    @ViewState private var cardSize: CGSize = .zero
+    /// The highlighted action, by pointer or arrow keys.
+    @ViewState private var highlighted: Int?
+    @ViewState private var isShown = false
+    @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// A clear layer that closes on a click, and the card beside the bubble.
+    var body: some View {
+        GeometryReader { proxy in
+            let origin = proxy.frame(in: .global).origin
+            let position = cardOrigin(in: proxy.size, bubble: request.frame.offsetBy(dx: -origin.x, dy: -origin.y))
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: dismiss)
+                    .accessibilityHidden(true)
+                card
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
+                    .offset(x: position.x, y: position.y)
+            }
+        }
+        .opacity(isShown ? 1 : 0)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($isFocused)
+        .onKeyPress(.escape) {
+            dismiss()
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            highlighted = min((highlighted ?? -1) + 1, request.items.count - 1)
+            return .handled
+        }
+        .onKeyPress(.upArrow) {
+            highlighted = max((highlighted ?? request.items.count) - 1, 0)
+            return .handled
+        }
+        .onKeyPress(.return) {
+            guard let highlighted, request.items.indices.contains(highlighted) else { return .ignored }
+            run(request.items[highlighted])
+            return .handled
+        }
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { isShown = true }
+            isFocused = true
+        }
+        .accessibilityAction(.escape, dismiss)
+    }
+
+    /// Beside the bubble: trailing a received message, leading ours, top-aligned with it and
+    /// kept 8 pt inside the conversation; over the bubble when there is no room beside it.
+    private func cardOrigin(in size: CGSize, bubble: CGRect) -> CGPoint {
+        let gap: CGFloat = 10
+        let width = cardSize.width
+        var x = request.isOutgoing ? bubble.minX - gap - width : bubble.maxX + gap
+        if x < 8 || x + width > size.width - 8 {
+            x = request.isOutgoing ? bubble.maxX - width : bubble.minX
+        }
+        x = min(max(x, 8), max(8, size.width - width - 8))
+        let y = min(max(bubble.minY, 8), max(8, size.height - cardSize.height - 8))
+        return CGPoint(x: x, y: y)
+    }
+
+    /// The quick reactions and the actions on one menu surface.
+    private var card: some View {
+        let colors = ConversationColors(theme: theme, scheme: colorScheme)
+        return VStack(alignment: .leading, spacing: 0) {
+            if let reactions {
+                reactionRow(selected: reactions.ownEmoji, colors: colors)
+                Divider().padding(.horizontal, 10).padding(.bottom, 4)
+            }
+            ForEach(Array(request.items.enumerated()), id: \.element.id) { index, item in
+                if index > 0, item.startsGroup {
+                    Divider().padding(.horizontal, 10).padding(.vertical, 4)
+                }
+                row(item, index: index)
+            }
+        }
+        .padding(.vertical, 6)
+        .frame(width: 222)
+        .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(colors.hairline, lineWidth: 1)
+        }
+        .shadow(color: Color.black.opacity(0.16), radius: 14, y: 5)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Message actions")
+    }
+
+    /// The six reactions in one row, the owner's choice ringed, and More reactions.
+    private func reactionRow(selected: String?, colors: ConversationColors) -> some View {
+        HStack(spacing: 0) {
+            ForEach(QuickReactions.slots(selected: selected), id: \.self) { emoji in
+                let isSelected = emoji == selected
+                Button {
+                    if isSelected { removeReaction() } else { react(emoji) }
+                } label: {
+                    Text(emoji)
+                        .font(.system(size: 20))
+                        .frame(width: 30, height: 32)
+                        .background {
+                            if isSelected {
+                                Circle().fill(colors.accentTile)
+                                    .overlay { Circle().strokeBorder(colors.accent, lineWidth: 1.5) }
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isSelected ? "\(emoji), your reaction" : emoji)
+                .accessibilityHint(isSelected ? "Removes your reaction" : "")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .frame(maxWidth: .infinity)
+            }
+            Button(action: moreReactions) {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(colors.accent)
+                    .frame(width: 24, height: 24)
+                    .background(colors.accentTile, in: Circle())
+                    .frame(width: 30, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("More reactions")
+            .accessibilityLabel("More reactions")
+        }
+        .padding(.horizontal, 6)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Reactions")
+    }
+
+    /// One action: the symbol leading, the title, highlighted under the pointer or the keys.
+    private func row(_ item: MessageMenuItem, index: Int) -> some View {
+        let isHighlighted = highlighted == index
+        return Button {
+            run(item)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: item.systemImage)
+                    .font(.system(size: 13))
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
+                Text(item.title)
+                    .font(.system(size: 13))
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(
+                isHighlighted ? AnyShapeStyle(Color.white)
+                    : item.isDestructive ? AnyShapeStyle(MagHopTone.badText) : AnyShapeStyle(Color.primary)
+            )
+            .padding(.horizontal, 10)
+            .frame(minHeight: 30)
+            .background(
+                isHighlighted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.clear),
+                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+            )
+            .padding(.horizontal, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if hovering { highlighted = index } else if highlighted == index { highlighted = nil }
+        }
+    }
+
+    /// Closes the menu, then runs the action once.
+    private func run(_ item: MessageMenuItem) {
+        dismiss()
+        item.action()
+    }
+}
+#endif
 
 /// The chip in the lower inside corner of a bubble: two different emoji side by side, or one
 /// emoji with 2 for a match, and a small clock while the owner's change is on its way. Tinted

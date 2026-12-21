@@ -1911,6 +1911,7 @@ struct MessageRow: View {
                     // Secondary click or Control-click; no primary hold, so a press selects
                     // text and opens items at once (audit 08).
                     .onMacSecondaryClick { presentMenu() }
+                    .overlay(alignment: .leading) { macHoverActions(leading: true) }
                     .frame(maxWidth: MacLayout.messageMaximum, alignment: .trailing)
                     #else
                     .simultaneousGesture(longPress)
@@ -1926,6 +1927,7 @@ struct MessageRow: View {
                 }
                 #if os(macOS)
                 .onMacSecondaryClick { presentMenu() }
+                .overlay(alignment: .trailing) { macHoverActions(leading: false) }
                 .frame(maxWidth: MacLayout.messageMaximum, alignment: .leading)
                 #else
                 .simultaneousGesture(longPress)
@@ -1934,6 +1936,19 @@ struct MessageRow: View {
                 Spacer(minLength: 48)
             }
         }
+        #if os(macOS)
+        // Reply and More show while the pointer is over the row; with keyboard navigation the
+        // message takes focus and Shift-F10 opens its actions (audit 08).
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .focusable(interactions: .activate)
+        .onKeyPress(phases: .down) { press in
+            guard press.key.character == Character(UnicodeScalar(NSF10FunctionKey)!),
+                  press.modifiers.contains(.shift), openMenu != nil else { return .ignored }
+            presentMenu()
+            return .handled
+        }
+        #endif
         .sensoryFeedback(.impact(weight: .medium), trigger: menuOpenCount)
         .onChange(of: requestsMenu) { _, requested in
             if requested { presentMenu() }
@@ -1952,6 +1967,49 @@ struct MessageRow: View {
 
     /// How many times the menu opened, for its haptic.
     @ViewState private var menuOpenCount = 0
+
+    #if os(macOS)
+    /// Whether the pointer is over the message's row, which shows Reply and More.
+    @ViewState private var isHovered = false
+
+    /// Reply and More beside the bubble while the pointer is over its row, outside the bubble
+    /// on the side of the conversation's middle. VoiceOver reaches the same actions on the
+    /// message itself.
+    @ViewBuilder
+    private func macHoverActions(leading: Bool) -> some View {
+        if isHovered, openMenu != nil || reply != nil {
+            HStack(spacing: 2) {
+                if let reply {
+                    hoverButton("arrowshape.turn.up.left", help: "Reply", action: reply)
+                }
+                if openMenu != nil {
+                    hoverButton("ellipsis", help: "More", action: presentMenu)
+                }
+            }
+            .padding(2)
+            .background(MagHopSurface.group, in: Capsule())
+            .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
+            .fixedSize()
+            .alignmentGuide(leading ? .leading : .trailing) { dimensions in
+                leading ? dimensions[.trailing] + 6 : dimensions[.leading] - 6
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// One 26 pt round button of the hover actions.
+    private func hoverButton(_ systemImage: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+    #endif
 
     /// Touch and hold: opens the message menu.
     private var longPress: some Gesture {

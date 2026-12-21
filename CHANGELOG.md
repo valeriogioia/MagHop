@@ -12,6 +12,10 @@
   image that cannot be read as a photo is kept as a file, and an item that cannot be added
   (a folder, an unreadable file, one over the file limit) is named while the others stay.
 - VoiceOver on the Mac says Save voice note and Saves a copy, without Files.
+- A message's actions open as a menu beside the bubble, with the quick reactions on top,
+  without dimming the chat or lifting the message. Reply and More show while the pointer is
+  over a message, Shift-F10 opens the menu of the focused message, and the arrow keys,
+  Return and Esc work in it.
 
 ### Mac conversation type and shapes
 

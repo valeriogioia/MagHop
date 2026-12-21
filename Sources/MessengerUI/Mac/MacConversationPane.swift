@@ -20,6 +20,18 @@ struct MacConversationPane: View {
     let toggleInspector: () -> Void
     let toggleSidebar: () -> Void
 
+    /// The reply or reaction state of `--screen` for Maya Chen's demo chat (debug builds with
+    /// the mock engine only), so the Mac menu can be captured like the iPhone one.
+    private var referenceScreenshot: ReferenceScreenshot? {
+        #if DEBUG
+        let options = MacAppState.shared.options
+        guard options.useMockEngine, destination == DemoReferences.maya else { return nil }
+        return ReferenceScreenshot(screen: options.screen)
+        #else
+        return nil
+        #endif
+    }
+
     /// The conversation and the screens pushed over it.
     var body: some View {
         NavigationStack(path: $path) {
@@ -28,6 +40,7 @@ struct MacConversationPane: View {
                 destination: destination,
                 openContact: toggleInspector,
                 openMessageInfo: { path.append(.messageInfo(destination, $0)) },
+                referenceScreenshot: referenceScreenshot,
                 focusMessageID: focus?.messageID,
                 focusQuery: focus?.query ?? "",
                 focusSequence: focus?.sequence ?? 0
