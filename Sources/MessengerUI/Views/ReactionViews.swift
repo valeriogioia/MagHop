@@ -490,6 +490,15 @@ struct ReactionFailureLine: View {
 /// Tapping your row removes your reaction; the contact's row is read-only. Change reaction
 /// returns to the quick bar. In a blocked chat the list is read-only.
 struct ReactionsSheet: View {
+    /// The hint under the user's own reaction: "Remove reaction" on the Mac (audit 11).
+    static var removeHint: String {
+        #if os(macOS)
+        "Remove reaction"
+        #else
+        "Tap to remove"
+        #endif
+    }
+
     let model: MessengerModel
     let messageID: UUID
     let destination: Data
@@ -590,7 +599,7 @@ struct ReactionsSheet: View {
                 Text(isYou ? "You" : peerName)
                     .font(.headline)
                 if isYou && canEdit {
-                    Text(entry.isPending ? "Sending…" : "Tap to remove")
+                    Text(entry.isPending ? "Sending…" : Self.removeHint)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

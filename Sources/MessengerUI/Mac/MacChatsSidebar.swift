@@ -67,6 +67,19 @@ struct MacChatsSidebar: View {
         }
     }
 
+    /// The compact progress of Check for Messages below the filters (audit 16): checking,
+    /// the download count when known, the result or a retryable failure. It takes no room when
+    /// empty, so the selected row does not move; its own clock ends each state on time.
+    private var syncLine: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            if model.inboxSyncLine(now: context.date) != .none {
+                InboxSyncLineView(model: model, now: context.date)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 6)
+            }
+        }
+    }
+
     /// Everything at one time.
     private func content(now: Date) -> some View {
         let all = allChats()
@@ -91,6 +104,7 @@ struct MacChatsSidebar: View {
                 filters
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
+                syncLine
                 list(chats: chats, now: now)
             }
             footer
