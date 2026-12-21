@@ -9,7 +9,13 @@ On iPad, the contact details beside the conversation and in the contact sheet no
 network rows are compact, one line each: **Last announce**, **Delivery path** (with its hops),
 **Signature** and **Receipts**, with the full values still read by VoiceOver. In Pop the
 conversation header shows Search, Info and More as plain glyphs on its solid header, and the
-sidebar button is a plain glyph in both themes; Glass keeps its capsule.
+sidebar button is a plain glyph in both themes; Glass keeps its capsule. The contact's name
+in the details pane is a size smaller, as on the iPad design, and the address card there shows
+only the address with the copy symbol, which turns into a checkmark once copied. While the
+details are open, Info in the conversation header shows as selected. **Block contact** and
+**Report contact** now sit together at the end of the pane, and **Mute notifications** moves to
+the conversation's More menu and the Chats row there (both already offered it).
+
 ### Relay back-off counts each unanswered path request once
 
 When your relay did not answer a path request, a message sent just after the inbox check gave

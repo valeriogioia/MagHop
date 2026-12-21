@@ -239,6 +239,11 @@ private struct ContactPaneKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// Whether the selected conversation's contact details are open beside it on iPad.
+private struct ContactPaneOpenKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 /// The reading positions kept across layout changes; nil on iPhone and on the Mac.
 private struct ConversationAnchorsKey: EnvironmentKey {
     static let defaultValue: ConversationAnchors? = nil
@@ -275,6 +280,14 @@ extension EnvironmentValues {
     var isContactPane: Bool {
         get { self[ContactPaneKey.self] }
         set { self[ContactPaneKey.self] = newValue }
+    }
+
+    /// Whether the conversation's contact details are open beside it on iPad, in the
+    /// inspector or the contact sheet, so the header's Info shows its selected state
+    /// (`.chat-top .mh-icon.on` on the iPad boards); false on iPhone and everywhere else.
+    var isContactPaneOpen: Bool {
+        get { self[ContactPaneOpenKey.self] }
+        set { self[ContactPaneOpenKey.self] = newValue }
     }
 
     /// The reading positions kept across iPad layout changes; nil on iPhone and on the Mac.
