@@ -12,6 +12,20 @@
 - Find in chat (⌘F) takes the keyboard from Message, and Escape gives it back, so a search
   term never ends up in a sent message.
 - The new Mac app icon.
+- Menu shortcuts act only on the main window: with Settings or a sheet in front, ⌘F, ⌘I and
+  ⇧⌘A no longer reach the hidden chat; View shows Hide Sidebar or Show Sidebar.
+- Shared in chat opens in its own resizable window sheet with the category sidebar; Escape goes
+  back one step, and Show in chat jumps to the exact message, also in the chat already open.
+- New chat and Add contact sheets have one title and the designed sizes; Connection and the
+  Activity log get wider sheets, and Open chats closes Connection.
+- App Lock settings in the Settings window use the same lock as the main window.
+- Voice notes play in their bubble on the Mac (recording is not available on the Mac yet).
+- Contacts: Open QR image reads a code from a picture or screenshot; Paste address works for
+  relays too.
+- Mac wording: Open System Settings… for Local Network, speech and Touch ID, and the unlock
+  screen names Touch ID (or just asks for the PIN).
+- Messages open their menu with a secondary click or Control-click; a normal press no longer
+  waits for a touch hold, and Message info and Save… work right after the menu opens.
 
 ### Mac colours and controls
 
