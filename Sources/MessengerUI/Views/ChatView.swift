@@ -126,6 +126,10 @@ struct ChatView: View {
     @Environment(\.windowLayout) private var windowLayout
     /// Shows or hides Chats beside the conversation on iPad; nil in the stack and on iPhone.
     @Environment(\.toggleSidebar) private var toggleSidebar
+    /// Where VoiceOver focus goes back after the contact details closed beside the conversation.
+    @Environment(\.padFocusReturn) private var padFocusReturn
+    /// Asks the open Search in chat field to take the keyboard again (Command-F while open).
+    @ViewState private var searchFieldRequest = 0
 
     /// The conversation's colors in the active theme and color scheme.
     private var colors: ConversationColors {
@@ -326,11 +330,25 @@ struct ChatView: View {
             }
             .overlay {
                 if isSearching {
-                    ChatSearchPanel(model: model, destination: destination, query: $searchQuery) { match in
-                        openSearchResult(match)
-                    } cancel: {
-                        endSearch()
-                    }
+                    ChatSearchPanel(
+                        model: model,
+                        destination: destination,
+                        query: $searchQuery,
+                        focusRequest: searchFieldRequest,
+                        select: { match in
+                            openSearchResult(match)
+                        },
+                        cancel: {
+                            endSearch()
+                        },
+                        escape: windowLayout == nil ? nil : {
+                            // Escape on iPad: the keyboard goes back to the composer.
+                            endSearch()
+                            if !safety.isReadOnly {
+                                inputFocused = true
+                            }
+                        }
+                    )
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -489,6 +507,14 @@ struct ChatView: View {
             // Outside the body, so the conversation does not observe the whole peer list.
             presentation.startTracking()
         }
+        .onChange(of: padFocusReturn) { _, request in
+            guard request?.target == .header(destination) else { return }
+            Task { @MainActor in
+                // Once the contact sheet or the inspector has finished closing.
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                accessibilityFocus = .header
+            }
+        }
         .onAppear {
             isOnScreen = true
             if knownDeliveries.isEmpty {
@@ -613,10 +639,15 @@ struct ChatView: View {
         #endif
     }
 
-    /// Search in chat (RM-088), with Command-F on iPad.
+    /// Search in chat (RM-088), with Command-F on iPad, which focuses the field again when
+    /// search is already open.
     private var searchButton: some View {
         Button {
-            isSearching = true
+            if isSearching {
+                searchFieldRequest += 1
+            } else {
+                isSearching = true
+            }
         } label: {
             Image(systemName: "magnifyingglass")
         }

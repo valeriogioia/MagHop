@@ -381,6 +381,14 @@ struct HomeView: View {
     @ViewState private var isSidebarHidden = false
     /// Where each conversation was being read, kept across iPad layout changes.
     @ViewState private var anchors = ConversationAnchors()
+    /// Counts Show in chat and Chats search results opened beside Chats: each one rebuilds the
+    /// conversation at its message with a fresh highlight, also when it was already selected.
+    @ViewState private var messageRequest = 0
+    /// Where VoiceOver focus goes back after a sheet or the contact details closed beside Chats.
+    @ViewState private var focusReturn: PadFocusReturn?
+    /// Whether Search chats takes the keyboard once Chats shows again (Shift-Command-F while
+    /// the sidebar toggle hid it).
+    @ViewState private var searchesChats = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -519,7 +527,7 @@ struct HomeView: View {
         return HStack(spacing: 0) {
             if !isSidebarHidden || routes.conversation == nil {
                 NavigationStack {
-                    ChatsView(model: model, selection: routes.selectedDestination) { route in
+                    ChatsView(model: model, selection: routes.selectedDestination, searchFocusRequest: $searchesChats) { route in
                         openFromChats(route)
                     }
                 }
@@ -552,6 +560,22 @@ struct HomeView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: routes.contact != nil)
+        .environment(\.padFocusReturn, focusReturn)
+        .background {
+            if isSidebarHidden, routes.conversation != nil {
+                // Shift-Command-F brings Chats back with its search field focused.
+                Button("Search chats") {
+                    searchesChats = true
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                        isSidebarHidden = false
+                    }
+                }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
+            }
+        }
         .sheet(isPresented: Binding(
             get: { SplitRoutes(path: path).sheet != nil },
             set: { if !$0 { closeSheet() } }
@@ -571,7 +595,8 @@ struct HomeView: View {
                     }
             }
             // Another chat is another conversation: its draft, anchor and focus are its own.
-            .id(conversation)
+            // Each Show in chat opens it again at its message.
+            .id(ConversationColumnID(route: conversation, request: messageRequest))
         } else {
             EmptyStateView(
                 systemImage: "bubble.left.and.bubble.right",
@@ -724,22 +749,53 @@ struct HomeView: View {
             return
         }
         if route.conversationDestination != nil {
+            if case .chatMessage = route {
+                messageRequest += 1
+            }
             path = [route]
         } else {
             path = Array(path.prefix(SplitRoutes(path: path).conversation == nil ? 0 : 1)) + [route]
         }
     }
 
-    /// Closes the sheet over the split window, back to the selected chat.
+    /// Closes the sheet over the split window, back to the selected chat; VoiceOver focus goes
+    /// back to the control in Chats that opened it.
     private func closeSheet() {
         guard let range = SplitRoutes(path: path).sheet else { return }
+        let opener = PadFocusReturn.opener(ofSheet: path[range.lowerBound])
         path.removeSubrange(range)
+        if let opener {
+            focusReturn = PadFocusReturn(target: opener)
+        }
     }
 
-    /// Closes the contact details beside the conversation.
+    /// Closes the contact details beside the conversation; VoiceOver focus goes back to the
+    /// conversation header that opened them.
     private func closeContact() {
-        guard let range = SplitRoutes(path: path).contact else { return }
+        let routes = SplitRoutes(path: path)
+        guard let range = routes.contact else { return }
         path.removeSubrange(range)
+        if let destination = routes.selectedDestination {
+            focusReturn = PadFocusReturn(target: .header(destination))
+        }
+    }
+
+    /// Show in chat, from Shared in chat: pushed over the details on iPhone and in the stack.
+    /// Beside Chats the conversation opens at the message with a fresh highlight, also when
+    /// it is already selected; the inspector keeps the details open, the contact sheet closes.
+    private func showMessage(_ destination: Data, _ messageID: UUID) {
+        let route = MainRoute.chatMessage(destination, messageID, query: "")
+        guard windowLayout?.isSplit == true else {
+            path.append(route)
+            return
+        }
+        let routes = SplitRoutes(path: path)
+        var details: [MainRoute] = []
+        if windowLayout == .inspector, routes.selectedDestination == destination, let contact = routes.contact {
+            details = Array(path[contact])
+        }
+        messageRequest += 1
+        path = [route] + details
     }
 
     /// Contact details from the conversation header: pushed on iPhone and in the stack; beside
@@ -752,6 +808,9 @@ struct HomeView: View {
         }
         let isOpen = path.indices.contains(index + 1) && path[index + 1] == .contact(destination)
         path = Array(path.prefix(through: index)) + (isOpen ? [] : [.contact(destination)])
+        if isOpen {
+            focusReturn = PadFocusReturn(target: .header(destination))
+        }
     }
 
     /// Message info from the conversation: pushed over it, in its own column beside Chats.
@@ -1127,7 +1186,7 @@ struct HomeView: View {
             SharedInChatView(model: model, destination: destination, category: category)
         case .sharedItem(let destination, let item):
             SharedItemDetailView(model: model, destination: destination, item: item) { messageID in
-                path.append(.chatMessage(destination, messageID, query: ""))
+                showMessage(destination, messageID)
             }
         case .deliveryPath(let destination):
             if showsLargePathStory {
@@ -1165,4 +1224,11 @@ struct HomeView: View {
             .magHopNavigationTitle()
         }
     }
+}
+
+/// The identity of the conversation column beside Chats: the selected route and the count of
+/// Show in chat requests, so a new request rebuilds the conversation at its message.
+private struct ConversationColumnID: Hashable {
+    let route: MainRoute
+    let request: Int
 }
