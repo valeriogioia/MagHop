@@ -122,8 +122,12 @@ struct CardRow: View {
     var value: String?
     /// The title color; nil for the primary text color, the accent for an action row.
     var titleTint: Color?
+    /// Whether the symbol stays in a Mac Settings pane that drops row symbols, as Show my code
+    /// does on the Profile board.
+    var keepsSymbolInSettingsPane = false
 
     @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.magHopSettingsRowSymbols) private var settingsRowSymbols
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The symbol, the two lines, and the chevron; the Mac Settings grid's row in a pane.
@@ -137,11 +141,12 @@ struct CardRow: View {
 
     /// The Mac Settings grid's row (design/macos/prefs.css `.pref-row`): 12 pt sides, a 43 pt
     /// minimum height, the 13 pt title, a 12 pt subtitle and the 13 pt value on the trailing
-    /// edge, which moves under the title at accessibility text sizes.
+    /// edge, which moves under the title at accessibility text sizes. The leading symbol shows
+    /// only where the pane's board has one.
     private var settingsBody: some View {
         let stacksValue = typeSize.isAccessibilitySize
         return HStack(spacing: 10) {
-            if let systemImage {
+            if let systemImage, settingsRowSymbols || keepsSymbolInSettingsPane {
                 Image(systemName: systemImage)
                     .font(.system(size: 15))
                     .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(MagHopThemedStyle.accent))

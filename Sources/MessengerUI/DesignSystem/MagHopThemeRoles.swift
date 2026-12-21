@@ -274,6 +274,10 @@ extension EnvironmentValues {
     /// True inside a pane of the Mac Settings window, whose screens share one desktop grid:
     /// 22 pt pane titles and 21/27 pt content insets. Always false on iOS.
     @Entry var magHopSettingsPane = false
+    /// Whether rows of a Mac Settings pane show their leading symbols. Off in the preference
+    /// panes (Profile, Appearance, Voice notes, Notifications and Privacy, with the screens
+    /// they open), whose boards drop them; on in Identity and the network panes.
+    @Entry var magHopSettingsRowSymbols = true
 }
 
 /// The Mac Settings grid's content insets inside a Settings pane, the standard ones elsewhere.

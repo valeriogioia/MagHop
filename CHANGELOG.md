@@ -84,6 +84,9 @@
 - Appearance previews each theme as a miniature Mac window with sidebar, toolbar and chat,
   chooses the color scheme with a compact segmented control, and shows one sample thread.
 - Voice notes picks the Transcription language from a menu on the trailing edge of its row.
+- Rows in Profile, Appearance, Voice notes, Notifications and Privacy, and the screens they
+  open, drop their leading symbols, as on the Mac boards; Show my code, Identity and the
+  network panes keep theirs.
 - Voice notes titles its first group Recording and playback, like Transcription below it.
 - Notifications shows the permission and the action of its state in one group (Enable
   notifications, or Open or Manage in System Settings…), then Name and message, Name only

@@ -321,7 +321,7 @@ struct MyProfileView: View {
             Button {
                 open(.myCard)
             } label: {
-                CardRow(systemImage: "qrcode", title: "Show my code", showsChevron: true)
+                CardRow(systemImage: "qrcode", title: "Show my code", showsChevron: true, keepsSymbolInSettingsPane: true)
             }
             .buttonStyle(.plain)
         }
