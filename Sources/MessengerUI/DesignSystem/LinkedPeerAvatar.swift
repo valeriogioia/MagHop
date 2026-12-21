@@ -71,6 +71,10 @@ struct LinkedPeerAvatar: View {
 /// The status under a contact's name: "Connected" while a direct link is open, otherwise the
 /// last-heard tier. It refreshes by itself at the next tier boundary (no periodic timer) and
 /// whenever the model reconciles reachability on foreground.
+///
+/// On contact details with a personal status (`ps-bio` + `rh-status` in the reference), the line
+/// starts with the source: a lock and "Shared privately" or a globe and "Public", a separator,
+/// then the activity. At accessibility sizes the activity moves onto its own line.
 struct ContactStatusText: View {
     /// The app model.
     let model: MessengerModel
@@ -80,6 +84,10 @@ struct ContactStatusText: View {
     var font: Font = .caption
     /// Most lines; nil lets the text wrap freely.
     var lineLimit: Int?
+    /// The personal status whose source leads the line; nil shows the activity alone.
+    var source: PeerPersonalStatus?
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The tier text, re-evaluated at the next boundary.
     var body: some View {
@@ -92,11 +100,40 @@ struct ContactStatusText: View {
             // The closure runs again at the boundary; the clock is read then.
             let now = Date()
             let activity = ContactActivity(isLinkOpen: isOpen, lastHeard: lastHeard, now: now)
-            Text(activity.text(now: now))
-                .font(font)
-                .foregroundStyle(.secondary)
-                .lineLimit(lineLimit)
-                .fixedSize(horizontal: false, vertical: lineLimit == nil)
+            Group {
+                if let source {
+                    sourceLine(source, activity: activity.text(now: now))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(ContactStatusLine(status: source, activity: activity, now: now).accessibilityLabel)
+                } else {
+                    Text(activity.text(now: now))
+                }
+            }
+            .font(font)
+            .foregroundStyle(.secondary)
+            .lineLimit(lineLimit)
+            .fixedSize(horizontal: false, vertical: lineLimit == nil)
+        }
+    }
+
+    /// The source symbol and label, then the activity: on one line when it fits, else on two
+    /// lines without the separator (`design/shared/ContactStatusHeader.swift`), always at
+    /// accessibility sizes.
+    @ViewBuilder
+    private func sourceLine(_ status: PeerPersonalStatus, activity: String) -> some View {
+        let symbol = Image(systemName: status.sourceSymbol)
+        let stacked = VStack(spacing: 2) {
+            Text("\(symbol) \(status.sourceLabel)")
+            Text(activity)
+        }
+        if dynamicTypeSize.isAccessibilitySize {
+            stacked
+        } else {
+            ViewThatFits(in: .horizontal) {
+                Text("\(symbol) \(status.secondaryLine(activity: activity))")
+                    .fixedSize(horizontal: true, vertical: false)
+                stacked
+            }
         }
     }
 }

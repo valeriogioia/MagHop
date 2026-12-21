@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Contact status below the name
+
+A contact's personal status now sits directly below their name in contact details, as centered
+text above Shared in chat, in place of the separate Personal status card. One line under it
+pairs a lock and **Shared privately**, or a globe and **Public**, with the current network
+activity, and wraps onto two lines at large text sizes. The time the status was received or
+announced is no longer shown or read by VoiceOver, which now reads the name, the status, its
+source and the reachability in that order. The iPad inspector and contact sheet use the same
+header, and the line moves onto two lines whenever it does not fit. New chat and Find by name show the short address
+(first and last four digits) with the activity, such as "aa3c…8217 · Active", below the status.
+
 ### Play audio files from Shared in chat
 
 In **Shared in chat → Files**, an audio file that passes MagHop's audio check now has the same
