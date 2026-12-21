@@ -367,6 +367,12 @@ struct HomeView: View {
     @SceneStorage("reticulum.openConversation") private var savedConversation = ""
     /// The app lock, which can ask for Back up identity after a Face ID unlock.
     @Environment(AppLockController.self) private var appLock: AppLockController?
+    /// The iPad window layout last measured; nil on iPhone and on the Mac.
+    @ViewState private var windowLayout: WindowLayout?
+    /// Where each conversation was being read, kept across iPad layout changes.
+    @ViewState private var anchors = ConversationAnchors()
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Creates the view; the setup is shown when the settings are incomplete at launch.
     init(
@@ -407,14 +413,7 @@ struct HomeView: View {
                 path = peer.map { [.chat($0)] } ?? []
             }
         } else {
-            NavigationStack(path: $path) {
-                ChatsView(model: model) { route in
-                    path.append(route)
-                }
-                .navigationDestination(for: MainRoute.self) { route in
-                    destination(route)
-                }
-            }
+            mainScreens
             .onAppear {
                 guard path.isEmpty else { return }
                 path = initialPath()
@@ -441,6 +440,249 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// The chats and what they open: one navigation stack on iPhone; on iPad, the layout of
+    /// the window's available width (see `WindowLayout`).
+    @ViewBuilder
+    private var mainScreens: some View {
+        if Self.isPad {
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let layout = WindowLayout.resolve(width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+                Group {
+                    if layout.isSplit {
+                        splitScreens(layout: layout, width: width)
+                    } else {
+                        stackScreens
+                    }
+                }
+                .environment(\.windowLayout, layout)
+                .environment(\.conversationAnchors, anchors)
+                .onChange(of: layout, initial: true) { previous, current in
+                    changeLayout(from: windowLayout == nil ? current : previous, to: current)
+                }
+            }
+        } else {
+            stackScreens
+        }
+    }
+
+    /// Whether the app runs on iPad, where the window layout follows the available width.
+    private static var isPad: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        false
+        #endif
+    }
+
+    /// The iPhone navigation: Chats at the root, every screen pushed over it.
+    private var stackScreens: some View {
+        NavigationStack(path: $path) {
+            ChatsView(model: model) { route in
+                path.append(route)
+            }
+            .navigationDestination(for: MainRoute.self) { route in
+                destination(route)
+            }
+        }
+    }
+
+    /// Chats beside the conversation, with the contact details in the trailing inspector
+    /// (`inspector`) or a sheet (`columns`), and the screens opened from Chats in a sheet.
+    private func splitScreens(layout: WindowLayout, width: CGFloat) -> some View {
+        let routes = SplitRoutes(path: path)
+        return HStack(spacing: 0) {
+            NavigationStack {
+                ChatsView(model: model, selection: routes.selectedDestination) { route in
+                    openFromChats(route)
+                }
+            }
+            .frame(width: WindowLayout.sidebarWidth(in: width))
+            Divider()
+                .ignoresSafeArea()
+            conversationColumn(routes)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .sheet(isPresented: Binding(
+                    get: { layout == .columns && SplitRoutes(path: path).contact != nil },
+                    set: { if !$0, layout == .columns { closeContact() } }
+                )) {
+                    contactStack(showsClose: true)
+                        .presentationSizing(.form)
+                        .presentationDragIndicator(.visible)
+                }
+            if layout == .inspector, routes.contact != nil {
+                Divider()
+                    .ignoresSafeArea()
+                contactStack(showsClose: true)
+                    .frame(width: WindowLayout.inspectorColumnWidth)
+                    .transition(reduceMotion ? .identity : .move(edge: .trailing))
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: routes.contact != nil)
+        .sheet(isPresented: Binding(
+            get: { SplitRoutes(path: path).sheet != nil },
+            set: { if !$0 { closeSheet() } }
+        )) {
+            sheetStack
+        }
+    }
+
+    /// The selected conversation with the screens pushed over it, or Select a chat.
+    @ViewBuilder
+    private func conversationColumn(_ routes: SplitRoutes) -> some View {
+        if let conversation = routes.conversation {
+            NavigationStack(path: pushedRoutes { $0.detail }) {
+                destination(conversation)
+                    .navigationDestination(for: MainRoute.self) { route in
+                        destination(route)
+                    }
+            }
+            // Another chat is another conversation: its draft, anchor and focus are its own.
+            .id(conversation)
+        } else {
+            EmptyStateView(
+                systemImage: "bubble.left.and.bubble.right",
+                title: "Select a chat",
+                message: "Choose a conversation in Chats, or start a new chat with the plus."
+            )
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(MagHopSurface.background.ignoresSafeArea())
+        }
+    }
+
+    /// The contact details of the selected chat, in the inspector or a sheet: the same view
+    /// as on iPhone, with what it pushes in its own stack.
+    @ViewBuilder
+    private func contactStack(showsClose: Bool) -> some View {
+        let routes = SplitRoutes(path: path)
+        if let range = routes.contact {
+            NavigationStack(path: pushedRoutes { $0.contact.map { ($0.lowerBound + 1)..<$0.upperBound } }) {
+                destination(path[range.lowerBound])
+                    .navigationTitle("Contact details")
+                    #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                    #endif
+                    .navigationDestination(for: MainRoute.self) { route in
+                        destination(route)
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button {
+                                closeContact()
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("Close details")
+                            .keyboardShortcut(.cancelAction)
+                        }
+                    }
+            }
+        }
+    }
+
+    /// Settings, New chat, Add contact, Connection or Show my code over the split window, with
+    /// the screens they push inside the sheet.
+    @ViewBuilder
+    private var sheetStack: some View {
+        let routes = SplitRoutes(path: path)
+        if let range = routes.sheet {
+            let root = path[range.lowerBound]
+            let stack = NavigationStack(path: pushedRoutes { $0.sheet.map { ($0.lowerBound + 1)..<$0.upperBound } }) {
+                destination(root)
+                    .navigationDestination(for: MainRoute.self) { route in
+                        destination(route)
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") {
+                                closeSheet()
+                            }
+                            .keyboardShortcut(.cancelAction)
+                        }
+                    }
+            }
+            if root == .settings {
+                stack.presentationSizing(.page)
+            } else {
+                stack.presentationSizing(.form)
+            }
+        }
+    }
+
+    /// A binding to the routes pushed in one part of the split window, read from and written
+    /// back into the single path.
+    private func pushedRoutes(_ part: @escaping (SplitRoutes) -> Range<Int>?) -> Binding<[MainRoute]> {
+        Binding(
+            get: {
+                guard let range = part(SplitRoutes(path: path)), range.upperBound <= path.count else { return [] }
+                return Array(path[range])
+            },
+            set: { routes in
+                guard let range = part(SplitRoutes(path: path)), range.upperBound <= path.count else { return }
+                path.replaceSubrange(range, with: routes)
+            }
+        )
+    }
+
+    /// Opens a screen from Chats beside the conversation: a chat replaces the selection, any
+    /// other screen opens in a sheet over the selected chat. In the stack it is pushed.
+    private func openFromChats(_ route: MainRoute) {
+        guard windowLayout?.isSplit == true else {
+            path.append(route)
+            return
+        }
+        if route.conversationDestination != nil {
+            path = [route]
+        } else {
+            path = Array(path.prefix(SplitRoutes(path: path).conversation == nil ? 0 : 1)) + [route]
+        }
+    }
+
+    /// Closes the sheet over the split window, back to the selected chat.
+    private func closeSheet() {
+        guard let range = SplitRoutes(path: path).sheet else { return }
+        path.removeSubrange(range)
+    }
+
+    /// Closes the contact details beside the conversation.
+    private func closeContact() {
+        guard let range = SplitRoutes(path: path).contact else { return }
+        path.removeSubrange(range)
+    }
+
+    /// Contact details from the conversation header: pushed on iPhone and in the stack; beside
+    /// the conversation, the same control opens and closes the inspector or the sheet.
+    private func openContact(_ destination: Data) {
+        guard windowLayout?.isSplit == true,
+              let index = path.lastIndex(where: { $0.conversationDestination == destination }) else {
+            path.append(.contact(destination))
+            return
+        }
+        let isOpen = path.indices.contains(index + 1) && path[index + 1] == .contact(destination)
+        path = Array(path.prefix(through: index)) + (isOpen ? [] : [.contact(destination)])
+    }
+
+    /// Message info from the conversation: pushed over it, in its own column beside Chats.
+    private func openMessageInfo(_ destination: Data, _ id: UUID?) {
+        guard windowLayout?.isSplit == true,
+              let index = path.lastIndex(where: { $0.conversationDestination == destination }) else {
+            path.append(.messageInfo(destination, id))
+            return
+        }
+        path = Array(path.prefix(through: index)) + [.messageInfo(destination, id)]
+    }
+
+    /// Records the new layout; when Chats collapses into the stack or expands beside the
+    /// conversation, the conversation reopens at the message being read.
+    private func changeLayout(from previous: WindowLayout, to current: WindowLayout) {
+        windowLayout = current
+        guard previous.isSplit != current.isSplit, let destination = path.first?.conversationDestination else { return }
+        anchors.armRestore(for: destination)
     }
 
     /// The screens to show at launch: those asked by the launch arguments, else the
@@ -664,8 +906,8 @@ struct HomeView: View {
             ChatView(
                 model: model,
                 destination: destination,
-                openContact: { path.append(.contact(destination)) },
-                openMessageInfo: { path.append(.messageInfo(destination, $0)) },
+                openContact: { openContact(destination) },
+                openMessageInfo: { openMessageInfo(destination, $0) },
                 promptsDeletionAtLaunch: options.screen == "delete-message" && destination == options.openChat,
                 safetyScreenshot: safetyScreenshot(for: destination),
                 referenceScreenshot: referenceScreenshot(for: destination)
@@ -674,8 +916,8 @@ struct HomeView: View {
             ChatView(
                 model: model,
                 destination: destination,
-                openContact: { path.append(.contact(destination)) },
-                openMessageInfo: { path.append(.messageInfo(destination, $0)) },
+                openContact: { openContact(destination) },
+                openMessageInfo: { openMessageInfo(destination, $0) },
                 focusMessageID: messageID,
                 focusQuery: query
             )
@@ -806,7 +1048,13 @@ struct HomeView: View {
         case .connection:
             ConnectionOverviewView(
                 model: model,
-                openChats: { path.removeAll() },
+                openChats: {
+                    if windowLayout?.isSplit == true {
+                        closeSheet()
+                    } else {
+                        path.removeAll()
+                    }
+                },
                 editServer: { path.append(.server) },
                 openPeer: { path = [.chat($0)] }
             )
