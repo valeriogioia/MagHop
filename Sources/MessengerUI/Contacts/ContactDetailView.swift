@@ -264,7 +264,7 @@ struct ContactDetailView: View {
             VStack(spacing: 10) {
                 PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: 74, tones: .candidates)
                 Text(detail.title)
-                    .font(.title.weight(theme.titleWeight))
+                    .font(nameFont)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -360,7 +360,7 @@ struct ContactDetailView: View {
             )
             VStack(spacing: 4) {
                 Text(detail.title)
-                    .font(.title.weight(theme.titleWeight))
+                    .font(nameFont)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -395,6 +395,12 @@ struct ContactDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
+    }
+
+    /// The font of the name under the avatar: the pane's bold Title 2 (`.ins-top h2`, 21 pt on
+    /// the iPad boards), or the full screen's Title in the theme's title weight.
+    private var nameFont: Font {
+        isPane ? .title2.weight(.bold) : .title.weight(theme.titleWeight)
     }
 
     /// A row with a symbol, a title, and its value below, read as one element.
