@@ -145,7 +145,8 @@ struct MagHopAppearancePicker: View {
 /// A segmented control drawn in the theme's colors: Pop fills the selected segment with
 /// cobalt, Glass with a white (Dark: raised) pill in the accent. At accessibility sizes the
 /// segments stack as full-width rows. Each segment is one VoiceOver button with its selected
-/// state; every segment is at least 44 pt tall.
+/// state; every segment is at least 44 pt tall. With `sizesToLabels` each segment's width
+/// follows its label, on one line (the Shared in chat selector, `sc-tabs`).
 struct MagHopSegmentedControl<Option: Hashable>: View {
     /// What the control chooses, read by VoiceOver.
     let label: LocalizedStringKey
@@ -154,6 +155,8 @@ struct MagHopSegmentedControl<Option: Hashable>: View {
     /// The name of an option.
     let title: KeyPath<Option, String>
     @Binding var selection: Option
+    /// Whether segments share the width in proportion to their labels instead of equally.
+    var sizesToLabels = false
 
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -162,7 +165,9 @@ struct MagHopSegmentedControl<Option: Hashable>: View {
     /// The track with one button per option.
     var body: some View {
         let large = typeSize.isAccessibilitySize
-        let layout = large ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+        let layout = large
+            ? AnyLayout(VStackLayout(spacing: 2))
+            : sizesToLabels ? AnyLayout(ProportionalHStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
         let radius: CGFloat = large ? 24 : 26
         layout {
             ForEach(options, id: \.self) { option in
@@ -188,6 +193,8 @@ struct MagHopSegmentedControl<Option: Hashable>: View {
                 .fontWeight(selected ? .semibold : .regular)
                 .foregroundStyle(selected ? (pop ? palette.filterSelectedText : palette.accent) : palette.ink)
                 .multilineTextAlignment(.center)
+                .lineLimit(sizesToLabels && !large ? 1 : nil)
+                .padding(.horizontal, sizesToLabels && !large ? 8 : 0)
                 .frame(maxWidth: .infinity, minHeight: large ? 52 : MagHopStyle.minimumTarget)
                 .background {
                     if selected {
@@ -229,5 +236,33 @@ struct AppearanceSettingsView: View {
         }
         .magHopCanvas()
         .magHopNavigationTitle()
+    }
+}
+
+/// A row that gives each child its ideal width, then shares the space left over (or the
+/// shortfall) in proportion to those widths, so longer labels get wider segments.
+struct ProportionalHStackLayout: Layout {
+    /// The gap between children.
+    var spacing: CGFloat = 0
+
+    /// The proposed width (or the ideal widths) and the tallest child.
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideals = subviews.map { $0.sizeThatFits(.unspecified) }
+        let idealWidth = ideals.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(0, subviews.count - 1))
+        let height = ideals.map(\.height).max() ?? 0
+        return CGSize(width: proposal.width ?? idealWidth, height: height)
+    }
+
+    /// Places the children left to right at their proportional widths.
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let ideals = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let total = ideals.reduce(0, +)
+        let available = max(0, bounds.width - spacing * CGFloat(max(0, subviews.count - 1)))
+        var x = bounds.minX
+        for (index, subview) in subviews.enumerated() {
+            let width = total > 0 ? available * ideals[index] / total : available / CGFloat(max(1, subviews.count))
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
+        }
     }
 }

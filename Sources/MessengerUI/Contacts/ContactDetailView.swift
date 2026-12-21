@@ -11,7 +11,9 @@ import SwiftUI
 /// the open-link badge and the link or last-heard status, the personal status with its source and
 /// age when there is one (`mvp-status-contacts-*`), the copyable full address, the network
 /// activity (exact last heard time, last announce with its hops), the cached delivery path, and
-/// the signature status of the latest received message.
+/// the signature status of the latest received message. Under the name, Shared in chat opens the
+/// photos, files, voice notes and links of the conversation (`mvp-shared-chat-*`); a blocked
+/// contact's details leave it out.
 ///
 /// Unknown values are explicit ("Not heard yet", "None recorded", "Unknown", "No received
 /// messages"); zero hops is a known value. The signature status describes the latest received
@@ -90,6 +92,8 @@ struct ContactDetailView: View {
             // VoiceOver reads the name, the personal status, then the reachability.
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                 header(detail)
+                // Photos, files, voice notes and links of this chat; omitted when blocked.
+                SharedInChatEntry(model: model, destination: destination)
                 if let status = model.personalStatus(for: destination, at: now) {
                     ContactSection(title: "Personal status") {
                         RowGroup {

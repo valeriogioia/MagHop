@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Shared in chat and safer file previews
+
+Tap a conversation's name or avatar, then **Shared in chat** under the contact's name, to
+browse the photos, files, voice notes and links of that chat, sent and received, newest first
+and grouped by month. Each category has its own search. Photos open fitted with previous and
+next, voice notes play inline with seek and speed, and links show their full address before
+**Open link**. **Show in chat** jumps to the original message. The collection is built only
+from what is already on this device: it never downloads a missing file or loads a link
+preview. Messages behind an invalid signature and quotes in replies are left out, and the row
+is hidden for blocked contacts.
+
+Files now follow one preview rule, in Shared in chat and in the conversation: MagHop checks the
+complete local copy and its real type first. Text files show as plain text, PDFs open locally
+without following their links, and audio files play only after you tap Play. Any other file,
+such as a GPX track, shows its name, type, size, sender and time. **File unavailable** appears
+only when the local copy is gone. Save and share in the conversation work as before.
+
 ## 0.1.0 - 2026-12-20
 
 ### Licenses in Settings
