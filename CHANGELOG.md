@@ -123,6 +123,8 @@
 - Voice notes ends with the board's plain notes: how Skip pause at the start treats new
   recordings and received files, what Automatic transcription does, and that transcripts stay
   on this device, without a separate On this device heading.
+- Profile → Public name opens a Mac panel titled Public name with one field, what the name is
+  for, and Cancel and Save, instead of the iPhone Display name screen.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a
