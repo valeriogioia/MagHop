@@ -16,6 +16,9 @@
   without dimming the chat or lifting the message. Reply and More show while the pointer is
   over a message, Shift-F10 opens the menu of the focused message, and the arrow keys,
   Return and Esc work in it.
+- Search Chats is one list: the arrow keys move from the chats into the message results and
+  open each at its message, also twice in a row or in the open chat, and Return never opens
+  a result of words you already replaced.
 
 ### Mac conversation type and shapes
 

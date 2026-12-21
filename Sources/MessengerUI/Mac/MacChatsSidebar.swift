@@ -34,6 +34,9 @@ struct MacChatsSidebar: View {
     @ViewState private var unreadOnly = false
     @ViewState private var messageHits: [MessageSearchHit] = []
     @ViewState private var hitsQuery = ""
+    /// The message result chosen with the pointer or the arrow keys, if any: the one selected
+    /// item of the results while a message is chosen (audit 10).
+    @ViewState private var activeHit: UUID?
     @ViewState private var safetyRequest: SafetyRequest?
     @FocusState private var listFocused: Bool
     @Environment(\.magHopTheme) private var theme
@@ -52,6 +55,9 @@ struct MacChatsSidebar: View {
         .background(sidebarBackground)
         .task(id: MacSearchKey(term: searchTerm, revision: searchTerm.isEmpty ? 0 : model.messagesRevision)) {
             await searchMessages(searchTerm)
+        }
+        .onChange(of: searchTerm) { _, _ in
+            activeHit = nil
         }
         .safetyPresentations(model: model, request: $safetyRequest, report: .constant(nil))
     }
@@ -308,7 +314,7 @@ struct MacChatsSidebar: View {
             .focusEffectDisabled()
             .focused($listFocused)
             .onMoveCommand { direction in
-                move(direction, in: chats, proxy: proxy)
+                move(direction, in: chats, hits: term.isEmpty ? [] : currentHits(), proxy: proxy)
             }
             .onChange(of: selection) { _, destination in
                 guard let destination else { return }
@@ -317,17 +323,45 @@ struct MacChatsSidebar: View {
         }
     }
 
-    /// Moves the selection one row up or down with the arrow keys.
-    private func move(_ direction: MoveCommandDirection, in chats: [ChatSummary], proxy: ScrollViewProxy) {
-        guard !chats.isEmpty else { return }
-        let index = chats.firstIndex { $0.peer.destination == selection }
+    /// Moves the selection one row up or down with the arrow keys, through the chats and then
+    /// the message results of a search, as one list: a chat is selected, a message result opens
+    /// at its message.
+    private func move(_ direction: MoveCommandDirection, in chats: [ChatSummary], hits: [MessageSearchHit], proxy: ScrollViewProxy) {
+        let count = chats.count + hits.count
+        guard count > 0 else { return }
+        let index: Int? = if let activeHit, let hit = hits.firstIndex(where: { $0.id == activeHit }) {
+            chats.count + hit
+        } else {
+            chats.firstIndex { $0.peer.destination == selection }
+        }
         let next: Int
         switch direction {
         case .up: next = max((index ?? 0) - 1, 0)
-        case .down: next = min((index ?? -1) + 1, chats.count - 1)
+        case .down: next = min((index ?? -1) + 1, count - 1)
         default: return
         }
-        selection = chats[next].peer.destination
+        if next < chats.count {
+            activeHit = nil
+            selection = chats[next].peer.destination
+        } else {
+            open(hits[next - chats.count])
+            proxy.scrollTo(hits[next - chats.count].id)
+        }
+    }
+
+    /// The message results of the words now in the field; none while they are still searched,
+    /// so Return and the arrows never act on the results of earlier words.
+    private func currentHits() -> [MessageSearchHit] {
+        hitsQuery == searchTerm ? shownHits() : []
+    }
+
+    /// Opens a message result at its message, when it is still there and the chat not blocked.
+    private func open(_ hit: MessageSearchHit) {
+        activeHit = hit.id
+        let current = model.messages(with: hit.peer).first { $0.id == hit.messageID }
+        if current != nil, !model.isBlocked(hit.peer) {
+            openMessage(hit.peer, hit.messageID, searchTerm)
+        }
     }
 
     /// One conversation row; the selected one in the theme's selection color.
@@ -335,8 +369,10 @@ struct MacChatsSidebar: View {
         let destination = chat.peer.destination
         let name = model.titleName(destination)
         let muted = model.isMuted(destination)
-        let selected = selection == destination
+        // While a message result is chosen, it is the one selected item of the results.
+        let selected = selection == destination && activeHit == nil
         return Button {
+            activeHit = nil
             selection = destination
             listFocused = true
         } label: {
@@ -369,7 +405,7 @@ struct MacChatsSidebar: View {
     /// The Messages section of a search: visible text of every conversation, newest first.
     @ViewBuilder
     private func searchHits(term: String, now: Date) -> some View {
-        let hits = hitsQuery == term ? shownHits() : []
+        let hits = currentHits()
         if !hits.isEmpty {
             SectionTitle(text: "Messages")
                 .padding(.horizontal, 12)
@@ -377,10 +413,8 @@ struct MacChatsSidebar: View {
                 .padding(.bottom, 4)
             ForEach(hits) { hit in
                 Button {
-                    let current = model.messages(with: hit.peer).first { $0.id == hit.messageID }
-                    if current != nil, !model.isBlocked(hit.peer) {
-                        openMessage(hit.peer, hit.messageID, term)
-                    }
+                    open(hit)
+                    listFocused = true
                 } label: {
                     MessageSearchRow(
                         hit: hit, peer: model.peerWithAlias(hit.peer), name: model.titleName(hit.peer), query: term, now: now
@@ -388,19 +422,25 @@ struct MacChatsSidebar: View {
                     .padding(.vertical, 6)
                     .padding(.horizontal, 8)
                 }
-                .buttonStyle(MacRowButtonStyle(isSelected: false))
+                .buttonStyle(MacRowButtonStyle(isSelected: activeHit == hit.id))
+                .id(hit.id)
+                .accessibilityAddTraits(activeHit == hit.id ? .isSelected : [])
             }
         }
     }
 
-    /// Return in the search field opens the first chat, else the first message result.
+    /// Return in the search field opens the chosen message result, else the first chat, else
+    /// the first message result of the words now in the field.
     private func openFirstResult() {
-        let chats = filtered(allChats())
-        if let first = chats.first {
+        let hits = currentHits()
+        if let activeHit, let hit = hits.first(where: { $0.id == activeHit }) {
+            open(hit)
+        } else if let first = filtered(allChats()).first {
+            activeHit = nil
             selection = first.peer.destination
             listFocused = true
-        } else if let hit = shownHits().first {
-            openMessage(hit.peer, hit.messageID, searchTerm)
+        } else if let hit = hits.first {
+            open(hit)
         }
     }
 
