@@ -625,6 +625,14 @@ struct HomeView: View {
                         destination(route)
                     }
                     .toolbar {
+                        // The pane's title and a plain close glyph, as on the boards.
+                        ToolbarItem(placement: Self.paneTitlePlacement) {
+                            Text("Contact details")
+                                .font(.title3.weight(.bold))
+                                .fixedSize()
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        .sharedBackgroundVisibility(.hidden)
                         ToolbarItem(placement: .confirmationAction) {
                             Button {
                                 closeContact()
@@ -633,12 +641,24 @@ struct HomeView: View {
                                     .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
                                     .contentShape(Rectangle())
                             }
+                            .tint(.primary)
                             .accessibilityLabel("Close details")
                             .keyboardShortcut(.cancelAction)
                         }
+                        .sharedBackgroundVisibility(.hidden)
                     }
             }
+            .environment(\.isContactPane, true)
         }
+    }
+
+    /// Where the contact pane's title sits: leading, as on the iPad boards.
+    private static var paneTitlePlacement: ToolbarItemPlacement {
+        #if os(iOS)
+        .topBarLeading
+        #else
+        .navigation
+        #endif
     }
 
     /// Settings, New chat, Add contact, Connection or Show my code over the split window, with
