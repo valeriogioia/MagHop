@@ -111,6 +111,27 @@
   mark or lock tile, the title, six slots, the inline error and compact links in one centered
   column. After unlocking, each window gets its keyboard focus back, so a draft or search
   field keeps the cursor.
+- Privacy follows the Mac board: Mac backups joins App Lock, Blocked contacts and
+  Notification previews with its value (Chats excluded or Chats included) and opens its own
+  screen with the switch, what it covers, when it applies and Back up identity…; Notification
+  previews opens the Notifications pane; Profile photo is an inline menu with who sees your
+  photo below it.
+- Identity follows the Mac board: the pane title, your avatar and public name with the
+  copyable address, Show my code, Manage identity with Back up identity and Import identity…,
+  and Delete identity…, which asks in a Mac panel with Cancel, Back up first and Delete
+  identity.
+- Voice notes ends with the board's plain notes: how Skip pause at the start treats new
+  recordings and received files, what Automatic transcription does, and that transcripts stay
+  on this device, without a separate On this device heading.
+- Profile → Public name opens a Mac panel titled Public name with one field, what the name is
+  for, and Cancel and Save, instead of the iPhone Display name screen.
+- Screens opened from a Settings pane lead their title with a round Back button (also ⌘[)
+  instead of the window toolbar's.
+- App Lock, Back up identity, Blocked contacts and My contact card follow their Mac boards in
+  Settings: a symbol beside what the screen is for, full-width rows (Turn on App Lock…, Lock
+  after, Change PIN…, Turn off App Lock…, Lock now), Included and File type with Cancel and
+  Create backup…, Unblock… beside each blocked contact, and a compact card with the QR code,
+  the copyable address and Share…. Lock after and Use Touch ID still ask for your PIN first.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a

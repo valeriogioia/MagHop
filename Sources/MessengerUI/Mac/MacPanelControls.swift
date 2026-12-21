@@ -7,7 +7,8 @@ import SwiftUI
 
 /// The buttons of the Mac panels and rows (`.mac-btn` in `design/macos/desktop.css`): a
 /// 31 pt capsule with 13 pt semibold text and 15 pt insets. `main` is the primary action
-/// fill, `plain` the surface with a hairline, `link` accent text without a fill.
+/// fill, `plain` the surface with a hairline, `link` accent text without a fill, `danger` the
+/// red fill of a destructive confirmation (`.pref-danger` in `design/macos/prefs.css`).
 struct MacPanelButtonStyle: ButtonStyle {
     /// The three looks of the board.
     enum Kind {
@@ -17,6 +18,8 @@ struct MacPanelButtonStyle: ButtonStyle {
         case plain
         /// A text action (Show my code, Open QR image…).
         case link
+        /// A destructive confirmation (Delete identity).
+        case danger
     }
 
     let kind: Kind
@@ -41,17 +44,23 @@ struct MacPanelButtonStyle: ButtonStyle {
                         .overlay(Capsule().strokeBorder(ConversationStyle.hairline, lineWidth: 1))
                 case .link:
                     Color.clear
+                case .danger:
+                    Capsule().fill(Self.dangerFill).opacity(isEnabled ? 1 : 0.4)
                 }
             }
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.75 : 1)
     }
 
+    /// The fill of a destructive confirmation, the same in every scheme (`.pref-danger`).
+    static let dangerFill = MagHopPalette.color(0xC52625)
+
     /// The label color of the kind.
     private var foreground: AnyShapeStyle {
-        guard isEnabled || kind == .main else { return AnyShapeStyle(.secondary) }
+        guard isEnabled || kind == .main || kind == .danger else { return AnyShapeStyle(.secondary) }
         switch kind {
         case .main: return AnyShapeStyle(MagHopThemedStyle.actionText)
+        case .danger: return AnyShapeStyle(Color.white)
         case .plain: return AnyShapeStyle(.primary)
         case .link: return AnyShapeStyle(MagHopThemedStyle.accent)
         }

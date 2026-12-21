@@ -142,17 +142,22 @@ public struct MagHopSettingsWindow: View {
         case .privacy:
             MacRouteView(route: .privacy, model: model, path: path, openConversation: open)
         case .identity:
+            // The pane title above the board's identity row and groups (`identity` board).
             ScrollView {
-                IdentitySettingsSection(model: model, backUp: state.identityStore == nil ? nil : {
-                    path.wrappedValue.append(.backup)
-                })
-                .magHopScreenInsets(20)
-                .padding(.vertical, 20)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 22) {
+                    Text("Identity")
+                        .magHopLargeTitle()
+                        .accessibilityAddTraits(.isHeader)
+                    IdentitySettingsSection(model: model, backUp: state.identityStore == nil ? nil : {
+                        path.wrappedValue.append(.backup)
+                    })
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .magHopScreenInsets(top: 12)
+                .padding(.bottom, 24)
             }
-            .background(MagHopSurface.background)
-            .navigationTitle("Identity")
+            .background(MagHopSurface.background.ignoresSafeArea())
+            .magHopNavigationTitle()
         case .connection:
             MacRouteView(route: .connection, model: model, path: path, openConversation: open, closePresentation: showMainWindow)
         case .activityLog:
@@ -190,6 +195,40 @@ private struct MacSettingsSwitchStyle: ToggleStyle {
                 .controlSize(.small)
         }
         .frame(minHeight: 27)
+    }
+}
+
+/// The top of a Mac Settings screen led by a symbol (`.pref-hero` with `.pref-glyph` in
+/// design/macos/prefs.css, `appLock` and `backup` boards): the accent symbol in a 56 pt circle
+/// on the surface with a hairline, beside the 18 pt title and a 12 pt line under it.
+struct MacSettingsHero: View {
+    let systemImage: String
+    let title: String
+    let subtitle: String
+
+    /// The symbol circle and the two lines.
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: systemImage)
+                .font(.system(size: 24))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(width: 56, height: 56)
+                .background(MagHopSurface.group, in: Circle())
+                .overlay(Circle().strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(.system(size: 18, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle)
+                    .font(.system(size: MagHopStyle.settingsNoteSize))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
     }
 }
 

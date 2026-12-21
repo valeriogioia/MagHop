@@ -73,12 +73,17 @@ struct DeviceBackupSection: View {
     @ViewState private var failed = false
     /// VoiceOver focus on the switch, restored after the confirmation.
     @AccessibilityFocusState private var switchFocused: Bool
+    /// On the Mac backups screen of the Settings window the screen owns the title and the
+    /// explanation, so the heading and the link are left out (`chat-backups` board).
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The heading, the switch, its hints and the link.
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            SectionTitle(text: "Backups")
-                .accessibilityAddTraits(.isHeader)
+            if !settingsPane {
+                SectionTitle(text: "Backups")
+                    .accessibilityAddTraits(.isHeader)
+            }
             RowGroup {
                 Toggle(isOn: Binding(
                     get: { settings.includesChats },
@@ -111,21 +116,9 @@ struct DeviceBackupSection: View {
             .magHopSettingsNote()
             .padding(.top, 4)
             .accessibilityHidden(true)
-            NavigationLink(value: MainRoute.deviceBackups) {
-                HStack(spacing: 6) {
-                    Text("How backups work")
-                        .font(.subheadline.weight(.semibold))
-                        .multilineTextAlignment(.leading)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .accessibilityHidden(true)
-                }
-                .foregroundStyle(MagHopThemedStyle.accent)
-                .padding(.horizontal, 4)
-                .frame(minHeight: MagHopStyle.minimumTarget, alignment: .leading)
-                .contentShape(Rectangle())
+            if !settingsPane {
+                howBackupsWork
             }
-            .buttonStyle(.plain)
         }
         .sheet(isPresented: $isConfirming, onDismiss: restoreFocus) {
             DeviceBackupConfirmationSheet {
@@ -133,6 +126,25 @@ struct DeviceBackupSection: View {
                 Task { await apply(false) }
             }
         }
+    }
+
+    /// How backups work, which opens the explanation.
+    private var howBackupsWork: some View {
+        NavigationLink(value: MainRoute.deviceBackups) {
+            HStack(spacing: 6) {
+                Text("How backups work")
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(MagHopThemedStyle.accent)
+            .padding(.horizontal, 4)
+            .frame(minHeight: MagHopStyle.minimumTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// The hints under the switch, read with it, and the failure when the last change failed.
@@ -287,3 +299,62 @@ struct DeviceBackupsView: View {
         .magHopNavigationTitle()
     }
 }
+
+#if os(macOS)
+/// Settings → Privacy → Mac backups in the Mac Settings window (`chat-backups` board): the
+/// Include chats in Mac backups switch with its hints, what the switch covers, when a change
+/// applies, and Back up identity…, which opens the separate encrypted identity backup in the
+/// Identity pane.
+struct MacBackupsView: View {
+    /// The Mac backups choice, for the model's data directory.
+    @ViewState private var settings: DeviceBackupSettings
+    /// Whether the identity's key store is known, which offers Back up identity….
+    let canBackUpIdentity: Bool
+    /// Opens Back up identity.
+    let backUpIdentity: () -> Void
+
+    /// Opens Mac backups for `model`.
+    init(model: MessengerModel, canBackUpIdentity: Bool, backUpIdentity: @escaping () -> Void) {
+        _settings = ViewState(initialValue: DeviceBackupSettings(locations: .standard(storeDirectory: model.storeDirectory)))
+        self.canBackUpIdentity = canBackUpIdentity
+        self.backUpIdentity = backUpIdentity
+    }
+
+    /// The title, the switch and the explanation.
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text(DeviceBackupText.explanationTitle)
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                DeviceBackupSection(settings: settings)
+                VStack(alignment: .leading, spacing: 7) {
+                    SectionTitle(text: "What this covers")
+                    Text("Messages, contacts, saved names, attachments and reactions. MagHop always asks macOS to exclude transcripts, profile photos, heard peers and the activity log.")
+                        .magHopSettingsNote()
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle(text: "When this applies")
+                    Text("This affects future backups that respect macOS exclusions. Other backup tools may copy these files. Changing this setting leaves earlier backups and files on this Mac in place.")
+                        .magHopSettingsNote()
+                    Text("MagHop doesn’t run a backup for you. To save your identity key, make a separate encrypted backup.")
+                        .magHopSettingsNote()
+                }
+                if canBackUpIdentity {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button("Back up identity…", action: backUpIdentity)
+                            .buttonStyle(.macPanel(.plain))
+                            .accessibilityHint("Opens Back up identity in Identity")
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .magHopScreenInsets(top: 12)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .magHopNavigationTitle()
+    }
+}
+#endif

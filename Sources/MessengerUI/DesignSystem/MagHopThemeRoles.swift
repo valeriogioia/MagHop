@@ -278,6 +278,9 @@ extension EnvironmentValues {
     /// panes (Profile, Appearance, Voice notes, Notifications and Privacy, with the screens
     /// they open), whose boards drop them; on in Identity and the network panes.
     @Entry var magHopSettingsRowSymbols = true
+    /// True on a screen pushed over a Mac Settings pane, whose title then leads with the round
+    /// Back button instead of the window toolbar's. Flows with their own Back turn it off.
+    @Entry var magHopSettingsPushed = false
 }
 
 /// The Mac Settings grid's content insets inside a Settings pane, the standard ones elsewhere.
@@ -305,16 +308,59 @@ private struct MagHopScreenInsetsModifier: ViewModifier {
 private struct MagHopLargeTitleModifier: ViewModifier {
     @Environment(\.magHopTheme) private var theme
     @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.magHopSettingsPushed) private var settingsPushed
 
-    /// The content with the title font: the 22 pt pane title inside a Mac Settings pane.
+    /// The content with the title font: the 22 pt pane title inside a Mac Settings pane, led by
+    /// the round Back button on a screen pushed over the pane.
     func body(content: Content) -> some View {
         if settingsPane {
+            #if os(macOS)
+            if settingsPushed {
+                HStack(spacing: 8) {
+                    MacSettingsBackButton()
+                    content.font(.system(size: MagHopStyle.settingsPaneTitle, weight: theme.titleWeight))
+                }
+                // The round button replaces the window toolbar's back button (`.pref-heading`).
+                .navigationBarBackButtonHidden(true)
+            } else {
+                content.font(.system(size: MagHopStyle.settingsPaneTitle, weight: theme.titleWeight))
+            }
+            #else
             content.font(.system(size: MagHopStyle.settingsPaneTitle, weight: theme.titleWeight))
+            #endif
         } else {
             content.font(.largeTitle.weight(theme.titleWeight))
         }
     }
 }
+
+#if os(macOS)
+/// Back on a screen pushed over a Mac Settings pane (`.pref-heading button` in
+/// design/macos/prefs.css): a 28 pt circle on the surface with a hairline and a chevron, beside
+/// the title. It goes back one screen, also with ⌘[.
+struct MacSettingsBackButton: View {
+    @Environment(\.dismiss) private var dismiss
+
+    /// The round button.
+    var body: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 28, height: 28)
+                .background(MagHopSurface.group, in: Circle())
+                .overlay(Circle().strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("[", modifiers: .command)
+        .help("Back")
+        .accessibilityLabel("Back")
+    }
+}
+#endif
 
 /// The fill and the initials color of a peer avatar.
 struct MagHopAvatarTone {

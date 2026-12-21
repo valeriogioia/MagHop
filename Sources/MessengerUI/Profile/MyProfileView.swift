@@ -55,6 +55,8 @@ struct MyProfileView: View {
     @ViewState private var isPreparing = false
     /// Whether the Personal status editor is open.
     @ViewState private var editsStatus = false
+    /// Whether the Mac Public name editor is open.
+    @ViewState private var editsName = false
     /// The VoiceOver focus, returned to the photo action after a sheet, a cancel, or a removal.
     @AccessibilityFocusState private var focusesPhotoAction: Bool
     @Environment(\.magHopSettingsPane) private var settingsPane
@@ -166,6 +168,9 @@ struct MyProfileView: View {
         .sheet(isPresented: $editsStatus) {
             statusEditor
         }
+        .sheet(isPresented: $editsName) {
+            MacPublicNameEditor(model: model) { editsName = false }
+        }
         #endif
         .task {
             openScreenshot()
@@ -271,11 +276,13 @@ struct MyProfileView: View {
         VStack(alignment: .leading, spacing: 7) {
             RowGroup {
                 Button {
-                    open(.displayName)
+                    // The Mac editor titled as on the board, not the iOS Display name screen.
+                    editsName = true
                 } label: {
                     CardRow(systemImage: nil, title: "Public name", showsChevron: true, value: name.isEmpty ? "Not set" : name)
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint("Edit your public name")
                 Divider().magHopGroupDividerInsets(leading: 16)
                 Button {
                     editsStatus = true
@@ -482,3 +489,85 @@ struct MyProfileView: View {
         }
     }
 }
+
+#if os(macOS)
+/// Public name on the Mac (`profile` board, `name` panel of design/macos/prefs.js): the name in
+/// one field, what it is for, and Cancel and Save. Save trims and announces the name, and is
+/// enabled only for a usable one; Return saves, Esc cancels and keeps the saved name.
+struct MacPublicNameEditor: View {
+    let model: MessengerModel
+    /// Closes the editor, after Save or Cancel.
+    let close: () -> Void
+
+    /// The name being edited, with the saved server settings.
+    @ViewState private var form: SettingsForm
+    /// Whether Save is running.
+    @ViewState private var isSaving = false
+    @FocusState private var focused: Bool
+
+    /// Creates the editor on the saved name.
+    init(model: MessengerModel, close: @escaping () -> Void) {
+        self.model = model
+        self.close = close
+        _form = ViewState(initialValue: SettingsForm(settings: model.settings))
+    }
+
+    /// The title, the field, the note and the actions.
+    var body: some View {
+        let error = form.trimmedDisplayName.isEmpty ? nil : form.displayNameError
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Public name")
+                .font(.system(size: 18, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            TextField("Public name", text: $form.displayName, prompt: Text("Your name"))
+                .textFieldStyle(.plain)
+                .font(.system(size: 15))
+                .labelsHidden()
+                .focused($focused)
+                .onSubmit(save)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(MagHopSurface.background, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(error == nil ? AnyShapeStyle(MagHopThemedStyle.groupStroke) : AnyShapeStyle(MagHopStyle.error), lineWidth: 1)
+                }
+                .padding(.top, 14)
+                .accessibilityHint(error ?? "")
+            Text(error ?? "This is the name you announce on the network.")
+                .font(.system(size: 13))
+                .foregroundStyle(error == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(MagHopStyle.error))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button("Cancel", action: close)
+                    .buttonStyle(.macPanel(.plain))
+                    .keyboardShortcut(.cancelAction)
+                Button("Save", action: save)
+                    .buttonStyle(.macPanel(.main))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(form.displayNameError != nil || isSaving)
+            }
+            .padding(.top, 20)
+        }
+        .padding(21)
+        .frame(width: 404)
+        .background(MagHopSurface.group.ignoresSafeArea())
+        .onAppear { focused = true }
+    }
+
+    /// Saves and announces a usable name, then closes; a failure keeps the editor open.
+    private func save() {
+        guard form.displayNameError == nil, !isSaving else { return }
+        isSaving = true
+        Task {
+            let saved = await model.apply(form)
+            isSaving = false
+            if saved {
+                close()
+            }
+        }
+    }
+}
+#endif
