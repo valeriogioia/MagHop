@@ -739,10 +739,14 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv .ps-row .ps-note{font-size:.91em;margin:4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mv .ps-row .mv-txt small{font-size:.77em;overflow-wrap:anywhere}
 .mv .ps-row .mv-txt .ps-public{color:var(--link);font-weight:560}
-.mv .ps-detail .mv-txt strong{white-space:pre-wrap;line-height:1.3}
-.mv .ps-detail .mv-row{align-items:flex-start}
-.mv .ps-detail .glyph{margin-top:3px}
-.mv .ps-detail .mv-txt small{font-size:.84em;margin-top:6px}
+/* A contact's own words belong with the name, above all actions and shared items. */
+.mv .mv-person .ps-bio{margin:0 auto 6px;max-width:31ch;text-align:center;text-wrap:pretty}
+.mv .mv-person .ps-bio .ps-note{font-size:1.04em;line-height:1.32;font-weight:470}
+.mv .mv-person .ps-bio+.rh-status{margin:0 0 6px;line-height:1.42;font-size:.82em;overflow-wrap:anywhere}
+.mv .mv-person .ps-source .glyph{width:1em;height:1em;vertical-align:-.115em;margin-inline-end:.28em;stroke-width:1.85}
+.mv .mv-person .ps-separator{padding-inline:.4em}
+.mv.ax .mv-person .ps-source{display:block}
+.mv.ax .mv-person .ps-separator{display:none}
 .mv .ps-input textarea:focus-visible{outline-offset:3px}
 .mv.ax .ps-presets button{padding:10px 16px}
 .mv.ax .ps-row .ps-note{overflow:visible;white-space:normal}
@@ -752,10 +756,6 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv.ax .ps-input textarea{min-height:3em}
 #ps-simulation{margin:0 0 12px}
 #ps-simulation button{min-height:44px}
-.ps-phone .mv-person{display:flex;flex-direction:column}
-.ps-phone .ps-detail{order:1;text-align:start}
-.ps-phone .ps-detail .mv-section{margin-top:12px}
-.ps-phone .mv-person .rh-profile{flex-shrink:0}
 /* RM-062. The divider scrolls with the transcript. The jump button owns a separate row. */
 .ma-phone .ma-chat.ur-thread{position:relative;overflow-anchor:none;gap:12px;padding:12px 16px}
 .ur-thread .ur-divider{display:flex;align-items:center;gap:12px;align-self:stretch;font:650 .81em/1.3 var(--rt-font);letter-spacing:-.012em;color:var(--link);text-align:center;min-height:25px;margin:2px 0}
@@ -4125,7 +4125,7 @@ const ppBoards=[
   ['ppChats','Chats','Show a saved photo in the existing avatar circle. Open Luca to follow the same image through the app.','Consistency|Keep the existing avatar sizes, online indicator and unread layout. The photo does not indicate connection or verification.','ppThread,ppContacts,ppOffline'],
   ['ppThread','Conversation','Keep the photo beside the name. The green dot still requires an open direct link.','No chat event|Photo exchange never inserts a bubble, receipt, unread badge, notification or new preview. The header opens contact details.','ppDetail,ppChats,ppWaiting'],
   ['ppContacts','Contacts','Saved contacts in New chat use the same local photo when available. Other entries keep their initials.','Fallback|No compatibility badges, download spinners, padlocks or hints about another person’s privacy.','ppDetail,ppThread'],
-  ['ppDetail','Contact details','Use the contact’s current photo or initials above the name. Keep the address and verification information independent.','Identity|A picture is not evidence of identity. Never infer compatibility from a display name, path or receipt.','ppThread,ppRevoked']]],
+  ['ppDetail','Contact details','Keep the photo or initials above the name. Place the full personal status just below the name, before network activity and Shared in chat.','Identity|A picture is not evidence of identity. Never infer compatibility from a display name, path or receipt.','ppThread,ppRevoked']]],
  ['mvp-profile-cache','Offline and private updates',[
   ['ppOffline','Cached offline','A previously accepted photo remains available when this device disconnects.','Local cache|Offline status belongs to Chats. Preserve the last eligible image until a removal or revocation is received.','ppWaiting,ppRevoked'],
   ['ppWaiting','First download','Keep the usual initials while the first private download is outstanding. Try the simulation beside the phone.','Indistinguishable states|An unknown or incompatible client, an absent photo, denied access and a pending transfer all use the same fallback.','ppReceived,ppRevoked'],
@@ -4309,10 +4309,10 @@ const psBoards=[
   ['psLocal','Only on this device','Nobody keeps the note visible to its owner. Save to withdraw it from anyone who could previously see it.','Local only|Do not distribute the text. Recheck queued updates and retain the latest removal so stale deliveries cannot restore the previous text.','psAudience,psClear'],
   ['psLarge','Large text','Let labels and suggestions wrap. Keep the Save action reachable as the editor scrolls.','Text direction|Use natural direction for the status alone. Keep the count, field labels and peer addresses in separate elements.','psNear,psNew']]],
  ['mvp-status-contacts','Contact statuses',[
-  ['psNew','New chat','Show the note below the name in the picker. Keep the address suffix and the last-heard information available.','Conversation|Keep Chats previews and chat header reachability unchanged. A status never means that a peer is connected.','psFind,psPrivate,psPublic,chats'],
+  ['psNew','New chat','Show the note below the name. Keep the address and network activity together on a separate line. Omit status timestamps.','Conversation|Keep Chats previews and chat header reachability unchanged. A status never means that a peer is connected.','psFind,psPrivate,psPublic,chats'],
   ['psFind','Find by name','Add contact shows the same status in its name results. Search only names and addresses.','No status|Omit the line for missing, expired, revoked or unsupported data. Never infer a reason or display a compatibility badge.','psPublic,psNew'],
-  ['psPrivate','Private status','Show the complete note and time of receipt in contact details. Private sharing is independent of the public announcement.','Revocation|Remove the note from all views as soon as the removal arrives. Do not send an alert, leave a placeholder or revive an older copy.','psPublic,psNew'],
-  ['psPublic','Public status','Mark the source as a public announcement and show when it was heard. A later message does not refresh this age.','Age limit|Hide the note at 24 hours, or sooner on a valid announcement clearing it. Only a fresh announcement can renew it.','psPrivate,psFind']]]
+  ['psPrivate','Private status','Center the full status directly under the name, above Shared in chat. Keep the lock and Shared privately on the secondary line. Omit the receipt time.','Revocation|Remove the note from all views as soon as the removal arrives. Do not send an alert, leave a placeholder or revive an older copy.','psPublic,psNew'],
+  ['psPublic','Public status','Show the full text under the name. Use the globe and Public below it. Keep announcement time out of the status and its VoiceOver label.','Age limit|Hide the note at 24 hours, or sooner on a valid announcement clearing it. Only a fresh announcement can renew it.','psPrivate,psFind']]]
 ];
 const psFrames=new Set(psBoards.flatMap(b=>b[2].map(entry=>entry[0])));
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-profile-photo'),0,...psBoards);
@@ -4850,9 +4850,12 @@ function shMount(stage){
  };
  if(shOrigin)host.querySelector('button')?.focus({preventScroll:true});
 }
-function mvContact(p,saved=false,facts=rhEvidence(p),personal=''){
+function mvContact(p,saved=false,facts=rhEvidence(p),snapshot=false){
  const sig=p.signature==='Valid'?'Valid signature':p.signature==='Pending'?'Not verified yet':p.signature==='Invalid'?'Invalid signature':'No received messages';
- return '<div class="mv-person">'+rhAvatar(mvAvatar(p),p,facts,'profile')+mvTitle(mvLabel(p))+personal+'<p class="rh-status"><span aria-hidden="true" data-rh-status>'+h(rhActivity(facts))+'</span><span class="mv-a11y" data-rh-spoken>'+h(facts.open?'Direct link open':rhActivity(facts))+'</span></p>'+(saved?mvStateLabel('good','Saved contact'):'')+'</div>'+
+ const {bio,source}=psHeader(p,snapshot);
+ const activity='<span aria-hidden="true" data-rh-status>'+h(rhActivity(facts))+'</span><span class="mv-a11y" data-rh-spoken>'+h(facts.open?'Direct link open':rhActivity(facts))+'</span>';
+ return '<div class="mv-person">'+rhAvatar(mvAvatar(p),p,facts,'profile')+mvTitle(mvLabel(p))+bio+
+  '<p class="rh-status">'+source+activity+'</p>'+(saved?mvStateLabel('good','Saved contact'):'')+'</div>'+
  (p.announcedName&&p.announcedName!==p.name?mvSection('Announced name',mvCard(mvRow(p.announcedName))):'')+
  shEntry(p)+mvSection('LXMF address',mvAddressCard(p.addr))+
  mvSection('Network activity',mvCard(mvRow('Last heard',rhTimestamp(facts.heardAt),'time')+mvRow('Last announce',facts.announceAt==null?'None recorded':rhTimestamp(facts.announceAt)+(p.hops==null?'':' · '+p.hops+' '+(p.hops===1?'hop':'hops')),'radio')))+
@@ -9670,10 +9673,10 @@ function psAudience(scope){
 /** Only the matching source can supply a status. A new message never refreshes an announcement. */
 function psPeers(){
  return [
-  {...ppLuca,profilePhoto:ppImage('luca'),heard:12,status:'At the lake 🎣',source:'psPrivate',age:12},
+  {...ppLuca,profilePhoto:ppImage('luca'),heard:12,status:'At the lake 🎣',source:'psPrivate'},
   {...mvPeers[0],heard:120,status:'Back Monday',source:'psPublic',age:120},
   {...mvPeers[2],heard:185},
-  {...profileThreads[1].p,heard:205,status:'أراكم غدًا 🌙',source:'psPrivate',age:205},
+  {...profileThreads[1].p,heard:205,status:'أراكم غدًا 🌙',source:'psPrivate'},
   {...inboxExamples[3].p}
  ];
 }
@@ -9691,20 +9694,23 @@ function psList(query,find,snapshot){
  const rows=candidates.map(p=>{
   if(!snapshot&&brBlocked(p.addr))return brResult(p,find?'choose':'openPeer');
   const note=psVisible(p,snapshot),pub=note&&p.source==='psPublic';
-  const sub=mvShort(p)+' · '+mvTime(p);
+  const sub=p.addr.slice(0,4)+'…'+p.addr.slice(-4)+' · '+rhActivity(rhObservation(p.heard));
   return '<button type="button" class="mv-row ps-row" data-mv="'+(find?'choose':'openPeer')+'" data-addr="'+p.addr+'">'+mvAvatar(p)+
    '<span class="mv-txt"><strong><bdi>'+h(mvLabel(p))+'</bdi></strong>'+(note?psText(note):'')+
    '<small>'+(pub?'<span class="ps-public">Public · </span>':'')+'<bdi>'+h(sub)+'</bdi></small></span><span class="mv-tail">'+icon('next')+'</span></button>';
  }).join('');
  return mvSection(find?'Matching peers':'Contacts and peers',mvCard(rows));
 }
-/** Contact details expose provenance and measured age without making the note actionable. */
-function psDetail(p,snapshot){
- const note=psVisible(p,snapshot),pub=p.source==='psPublic';
- const source=pub?'Public · Announced ':'Shared privately · Received ';
- const age=mvTime({heard:p.age});
- const status=note?'<div class="ps-detail">'+mvSection('Personal status',mvCard(mvRow(note,source+age,pub?'radio':'lock')))+'</div>':'';
- return mvContact(p,false,rhObservation(p.heard,{hops:p.hops}),status);
+/* Resolve by destination so duplicate names never share a bio. Age only controls public expiry. */
+function psHeader(peer,snapshot){
+ const p=psPeers().find(person=>person.addr===peer.addr);
+ const note=p&&psVisible(p,snapshot);
+ if(!note)return {bio:'',source:''};
+ const pub=p.source==='psPublic';
+ return {
+  bio:'<div class="ps-bio"><span class="mv-a11y">Personal status. </span>'+psText(note)+'</div>',
+  source:'<span class="ps-source">'+icon(pub?'globe':'lock')+(pub?'Public':'Shared privately')+'</span><span class="ps-separator" aria-hidden="true">·</span>'
+ };
 }
 /** Share the profile, contact and navigation components with the existing screens. */
 function psScreen(f,snapshot){
@@ -9720,7 +9726,8 @@ function psScreen(f,snapshot){
    (find?'':mvSection('Start with an address',mvCard(mvRow('Enter LXMF address','','atSign',mvGo('address')))))+
    '<div data-ps-results>'+psList(q,find,snapshot)+'</div>';
  }else if(f==='psPrivate'||f==='psPublic'){
-  body=psDetail(psPeers()[f==='psPrivate'?0:1],snapshot);
+  const peer=psPeers()[f==='psPrivate'?0:1];
+  body=mvContact(peer,false,rhObservation(peer.heard,{hops:peer.hops}),snapshot);
  }else{
   nav='<button type="button" class="ps-cancel" data-mv="psCancel">Cancel</button>';
   body=psEditor(draft,saved.text);
@@ -10248,7 +10255,7 @@ function acScreen(f,snapshot){
  const back=mvNavButton('back','Back',acAction('back'));
  let content='',style=f.startsWith('acLarge')?' ax':'';
  if(acAudiences[f]||f==='acPrivacy'||f==='acDetail'){
-  const detail=f==='acDetail',body=detail?mvContact(v.peer,false,rhObservation(2,{path:{hops:1}})):f==='acPrivacy'?drPrivacy(snapshot||drEnabled,snapshot):acSettings(f);
+  const detail=f==='acDetail',body=detail?mvContact(v.peer,false,rhObservation(2,{path:{hops:1}}),snapshot):f==='acPrivacy'?drPrivacy(snapshot||drEnabled,snapshot):acSettings(f);
   content='<div class="mv-nav">'+back+'</div><div class="mv-body">'+body+'</div>'+
    (detail?'<div class="mv-foot">'+acContactActions(v.peer,acAction('message'))+'</div>':'');
  }else if(f==='acMissed'){
@@ -12041,7 +12048,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   body=drPrivacy(snapshot?screen!=='drOff':drEnabled,snapshot);break;
  case 'drSupported':case 'drUnseen':case 'largeDrContact':
   kind='dr-contact-end';nav='<strong class="bk-navtitle">'+h(mvLabel(peer))+'</strong>';
-  body=mvContact(peer,false,facts);foot=acContactActions(peer);break;
+  body=mvContact(peer,false,facts,snapshot);foot=acContactActions(peer);break;
  case 'rhInfoDirect':case 'rhInfoRelay':body=rhMessageInfo(screen==='rhInfoRelay');break;
  case 'offInfo':body=offlineInfo();break;
  case 'rWrong':case 'rDamaged':case 'rNewer':case 'rFile':
@@ -12203,7 +12210,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  }
  case 'saved':case 'contact':case 'unknown':case 'largeContact':
   if(screen==='saved')peer=snapshot?mvPeers[1]:s.contacts.get(candidate.addr)||candidate;
-  body=mvContact(peer,screen==='saved',facts);foot=acContactActions(peer);break;
+  body=mvContact(peer,screen==='saved',facts,snapshot);foot=acContactActions(peer);break;
  case 'bkStart':
   body=bkOverview(snapshot);foot=mvButton('Create backup',mvAct('bkProtect'));break;
  case 'bkPassword':case 'bkMismatch':case 'largeBkPassword':
