@@ -595,6 +595,10 @@ struct ChatView: View {
     /// The iPad header (design/ipad/README.md, Navigation and selection): the sidebar toggle
     /// beside Chats (Back in the stack), the 44 pt avatar, name and activity on the leading
     /// side, then Search, Info and More trailing.
+    ///
+    /// As on the boards, the sidebar toggle is a plain glyph in both themes, and Pop draws
+    /// Search, Info and More as plain white glyphs on its solid header; Glass keeps them in the
+    /// system's Liquid Glass capsule (`.cover-tools` in design/ipad/shared/base.css).
     @ToolbarContentBuilder
     private func padToolbar(peer: StoredPeer, title: String, isBlocked: Bool) -> some ToolbarContent {
         if let toggleSidebar {
@@ -602,8 +606,11 @@ struct ChatView: View {
                 Button(action: toggleSidebar) {
                     Image(systemName: "sidebar.left")
                 }
+                // White on Pop's header, ink in Glass, as on the boards.
+                .tint(colors.isPop ? colors.headerText : .primary)
                 .accessibilityLabel("Show or hide Chats")
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.fixed, placement: Self.leadingPlacement)
         }
         ToolbarItem(placement: Self.leadingPlacement) {
@@ -620,14 +627,23 @@ struct ChatView: View {
         .sharedBackgroundVisibility(.hidden)
         ToolbarItemGroup(placement: .primaryAction) {
             searchButton
+                .tint(padGlyphTint)
             if let openContact {
                 Button(action: openContact) {
                     Image(systemName: "info.circle")
                 }
+                .tint(padGlyphTint)
                 .accessibilityLabel("Contact details")
             }
             conversationMenu(isBlocked: isBlocked, name: title)
         }
+        .sharedBackgroundVisibility(colors.isPop ? .hidden : .automatic)
+    }
+
+    /// The color of Search and Info in the iPad header, like More: the header text on Pop's
+    /// solid header (white), the accent in Glass.
+    private var padGlyphTint: Color {
+        colors.isPop ? colors.headerText : colors.accent
     }
 
     /// The leading side of the bar: after Back in the stack, at the start beside Chats.

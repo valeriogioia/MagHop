@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### iPad header buttons
+
+On iPad, in Pop the conversation header shows Search, Info and More as plain glyphs on its
+solid header, and the sidebar button is a plain glyph in both themes; Glass keeps its capsule.
+
 ### iPad search, Show in chat and VoiceOver focus
 
 On iPad, **Command-F** opens Search in chat with the keyboard in the field, and pressing it
