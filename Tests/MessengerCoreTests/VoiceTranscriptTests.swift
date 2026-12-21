@@ -304,16 +304,6 @@ struct ChatSearchTests {
 @Suite("Voice transcription controller")
 @MainActor
 struct VoiceTranscriptionControllerTests {
-    /// Waits on the main actor until `condition` holds, for at most 30 seconds.
-    private func settles(_ condition: @MainActor () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
-    }
-
     /// A model with one received voice note on disk, and a controller with `engine`.
     private func harness(
         engine: MockVoiceTranscriptionEngine, consented: Bool = true
@@ -343,7 +333,8 @@ struct VoiceTranscriptionControllerTests {
         #expect(controller.activities[note.id] == nil && !controller.preferences.hasConsented)
         controller.transcribe(note, of: message)
         controller.continueAfterExplanation(note, of: message)
-        #expect(await settles { controller.transcript(messageID: message.id, attachmentID: note.id) != nil })
+        await controller.requestsFinished()
+        #expect(controller.transcript(messageID: message.id, attachmentID: note.id) != nil)
         #expect(controller.transcript(messageID: message.id, attachmentID: note.id)?.text == "Take the path")
         #expect(model.messages(with: message.peer).first?.text == "")
         controller.setHidden(true, attachment: note, of: message)
@@ -367,7 +358,8 @@ struct VoiceTranscriptionControllerTests {
             let (directory, model, controller, message, note) = try harness(engine: engine)
             defer { withExtendedLifetime((directory, model)) {} }
             controller.transcribe(note, of: message)
-            #expect(await settles { controller.activities[note.id] == .failed(error) })
+            await controller.requestsFinished()
+            #expect(controller.activities[note.id] == .failed(error))
             #expect(controller.transcript(messageID: message.id, attachmentID: note.id) == nil)
         }
     }
@@ -377,7 +369,8 @@ struct VoiceTranscriptionControllerTests {
         let (directory, model, controller, message, note) = try harness(engine: MockVoiceTranscriptionEngine())
         defer { withExtendedLifetime(directory) {} }
         controller.transcribe(note, of: message)
-        #expect(await settles { controller.transcript(messageID: message.id, attachmentID: note.id) != nil })
+        await controller.requestsFinished()
+        #expect(controller.transcript(messageID: message.id, attachmentID: note.id) != nil)
         model.removeAttachments(messageID: message.id, peer: message.peer)
         #expect(controller.transcript(messageID: message.id, attachmentID: note.id) == nil)
     }

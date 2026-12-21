@@ -238,6 +238,10 @@ actor EngineCore {
     var openingLinks: [OutboundLinkPurpose: OpeningLink] = [:]
     /// Pending path discovery for links. All users of a relay share one deadline.
     var linkPathWaits: [OutboundLinkPurpose: Date] = [:]
+    /// The path request (by the time it was asked for, as in `pathRequests`) whose relay path
+    /// wait last expired and was counted as a relay failure, by relay
+    /// (`isFirstExpiryOfPathRequest(to:)`).
+    var countedRelayPathRequests: [Data: Date] = [:]
 
     // MARK: Relays and inbox checks
 
@@ -1320,7 +1324,8 @@ actor EngineCore {
             case .relay(let node):
                 linkPathWaits[purpose] = nil
                 relays[node]?.routeFailure = .missing
-                linkFailed(purpose, linkID: nil, established: false, reason: "no current path")
+                linkFailed(purpose, linkID: nil, established: false, reason: "no current path",
+                           recordFailure: isFirstExpiryOfPathRequest(to: node))
             case .delivery(let destination):
                 // Leave the expired deadline in place until linkRoute chooses its fallback.
                 resumePathWaiters(for: destination)
@@ -2057,6 +2062,23 @@ actor EngineCore {
         if enqueue(packet, purpose: .pathRequest(destination), on: [id]) {
             pathRequestLeft(for: destination, at: now())
         }
+    }
+
+    /// Whether the relay path wait for `node` that just expired is the first to give up on the
+    /// path request it waited for, and so the one that counts as a relay failure. Records it.
+    ///
+    /// A wait that starts within the path request gate sends no request of its own: a message
+    /// that reaches the relay just after the inbox check's wait expired waits on the same
+    /// request, and its expiry would otherwise count that one unanswered request a second time.
+    /// Without a request on record (none could be sent), every expiry counts.
+    func isFirstExpiryOfPathRequest(to node: Data) -> Bool {
+        guard let askedAt = pathRequests[node] else { return true }
+        guard countedRelayPathRequests[node] != askedAt else {
+            log("PATH to \(node.hex) still missing: the same path request already counted as a failure")
+            return false
+        }
+        countedRelayPathRequests[node] = askedAt
+        return true
     }
 
     /// Restarts the path wait of the links to `destination` from the moment its path request

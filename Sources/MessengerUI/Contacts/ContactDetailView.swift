@@ -43,6 +43,8 @@ struct ContactDetailView: View {
     @Environment(\.magHopTheme) private var theme
     /// In the Mac inspector: an 82 pt portrait, a 21 pt name and one network panel.
     @Environment(\.isMacInspector) private var isMacInspector
+    /// Whether the details are in the iPad inspector or contact sheet, with compact rows.
+    @Environment(\.isContactPane) private var isPane
 
     /// Creates the details of a destination, known or not.
     init(model: MessengerModel, destination: Data, onMessage: ((Data) -> Void)? = nil, openHistory: ((Data) -> Void)? = nil) {
@@ -125,40 +127,26 @@ struct ContactDetailView: View {
                         signatureRow(detail)
                     }
                 }
+                ContactSection(title: "Offline delivery") {
+                    let support = model.receiptSupport(of: destination)
+                    RowGroup {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ContactRow(systemImage: "tray", title: "Delivery receipts", subtitle: support.text, showsChevron: false)
+                            Text(support.detail)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.leading, 56)
+                                .padding(.trailing, 16)
+                                .padding(.bottom, 14)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            } else if isPane {
+                paneNetwork(detail: detail, now: now)
             } else {
-                ContactSection(title: "Network activity") {
-                    RowGroup {
-                        lastHeardRow
-                        ContactRowDivider()
-                        lastAnnounceRow(detail)
-                    }
-                }
-                ContactSection(title: "Delivery path") {
-                    RowGroup {
-                        deliveryPathRow
-                    }
-                }
-                ContactSection(title: "Latest received message") {
-                    RowGroup {
-                        signatureRow(detail)
-                    }
-                }
-            }
-            ContactSection(title: "Offline delivery") {
-                let support = model.receiptSupport(of: destination)
-                RowGroup {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ContactRow(systemImage: "tray", title: "Delivery receipts", subtitle: support.text, showsChevron: false)
-                        Text(support.detail)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.leading, 56)
-                            .padding(.trailing, 16)
-                            .padding(.bottom, 14)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
+                phoneNetwork(detail: detail)
             }
             ContactSection(title: "Notifications") {
                 RowGroup {
@@ -173,6 +161,130 @@ struct ContactDetailView: View {
                 }
             }
         }
+    }
+
+    /// Network activity, Delivery path, Latest received message and Offline delivery as
+    /// two-line rows, on iPhone and wherever the details fill a screen.
+    @ViewBuilder
+    private func phoneNetwork(detail: ContactDetail) -> some View {
+        ContactSection(title: "Network activity") {
+            RowGroup {
+                valueRow(systemImage: "clock", title: "Last heard", value: ContactNetworkText.lastHeard(model.lastHeard(destination)))
+                ContactRowDivider()
+                valueRow(
+                    systemImage: "antenna.radiowaves.left.and.right",
+                    title: "Last announce",
+                    value: ContactNetworkText.lastAnnounce(detail.lastHeard, hops: detail.hops)
+                )
+            }
+        }
+        ContactSection(title: "Delivery path") {
+            RowGroup {
+                let presentation = DeliveryPathPresentation(
+                    lookup: path, relayAvailable: model.relay != nil, isLinkOpen: model.isDirectLinkOpen(destination)
+                )
+                // Opens the passive Delivery path screen (RM-082); nothing is sent.
+                NavigationLink(value: MainRoute.deliveryPath(destination)) {
+                    ContactRow(
+                        systemImage: "point.3.connected.trianglepath.dotted",
+                        title: presentation.title,
+                        subtitle: presentation.detail
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Opens the delivery path")
+            }
+        }
+        ContactSection(title: "Latest received message") {
+            RowGroup {
+                valueRow(
+                    systemImage: signatureSymbol(detail.latestSignature),
+                    title: "Signature",
+                    value: detail.latestSignature.text
+                )
+            }
+        }
+        ContactSection(title: "Offline delivery") {
+            let support = model.receiptSupport(of: destination)
+            RowGroup {
+                VStack(alignment: .leading, spacing: 0) {
+                    ContactRow(systemImage: "tray", title: "Delivery receipts", subtitle: support.text, showsChevron: false)
+                    Text(support.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 56)
+                        .padding(.trailing, 16)
+                        .padding(.bottom, 14)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// The iPad inspector's and contact sheet's compact rows (`.ins-data` on the iPad boards):
+    /// Network with Last announce, Delivery path and Signature, then Offline delivery with
+    /// Receipts, each a label with its short value. VoiceOver reads the full values.
+    @ViewBuilder
+    private func paneNetwork(detail: ContactDetail, now: Date) -> some View {
+        ContactSection(title: "Network") {
+            RowGroup {
+                paneRow(
+                    title: "Last announce",
+                    value: ContactNetworkText.compactAnnounce(detail.lastHeard, now: now)
+                )
+                .accessibilityValue(ContactNetworkText.lastAnnounce(detail.lastHeard, hops: detail.hops))
+                ContactRowDivider()
+                let presentation = DeliveryPathPresentation(
+                    lookup: path, relayAvailable: model.relay != nil, isLinkOpen: model.isDirectLinkOpen(destination)
+                )
+                // Opens the passive Delivery path screen (RM-082); nothing is sent.
+                NavigationLink(value: MainRoute.deliveryPath(destination)) {
+                    paneRow(title: "Delivery path", value: presentation.compactValue, showsChevron: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue([presentation.title, presentation.detail].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityHint("Opens the delivery path")
+                ContactRowDivider()
+                paneRow(title: "Signature", value: detail.latestSignature.compactText)
+                    .accessibilityValue(detail.latestSignature.text)
+            }
+        }
+        ContactSection(title: "Offline delivery") {
+            let support = model.receiptSupport(of: destination)
+            RowGroup {
+                paneRow(title: "Receipts", value: support.text)
+                    .accessibilityHint(support.detail)
+            }
+        }
+    }
+
+    /// One compact row of the contact pane: the label leading and its value trailing in
+    /// semibold, with a chevron when it navigates; the value wraps rather than truncates.
+    private func paneRow(title: String, value: String, showsChevron: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            Text(value)
+                .fontWeight(.semibold)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget + 2, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
     }
 
     /// Blocked contact details (`blDetail`): the name with the Blocked label, the address, View

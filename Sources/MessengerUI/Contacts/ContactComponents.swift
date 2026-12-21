@@ -17,6 +17,8 @@ struct ContactScreen<Content: View, Footer: View>: View {
     var barTitle: String?
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
+    /// Whether the screen is in the iPad's 300 pt contact pane, with its 16 pt side margins.
+    @Environment(\.isContactPane) private var isPane
 
     /// Whether the screen fills the Mac inspector, which takes one 15 pt side inset.
     @Environment(\.isMacInspector) private var isMacInspector
@@ -51,7 +53,7 @@ struct ContactScreen<Content: View, Footer: View>: View {
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, sideInset)
+            .padding(.horizontal, isPane ? 16 : sideInset)
             .padding(.top, isMacInspector ? 0 : 12)
             .padding(.bottom, 24)
         }
@@ -62,7 +64,7 @@ struct ContactScreen<Content: View, Footer: View>: View {
                 VStack(spacing: 4) {
                     footer()
                 }
-                .padding(.horizontal, sideInset)
+                .padding(.horizontal, isPane ? 16 : sideInset)
                 .padding(.vertical, 8)
             }
         }

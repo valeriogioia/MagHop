@@ -118,6 +118,14 @@ public final class VoiceTranscriptionController {
         start(attachment, of: message, automatic: false)
     }
 
+    /// Waits until every request running now has finished: saved, failed or cancelled. Tests
+    /// await it instead of polling against a wall-clock deadline.
+    func requestsFinished() async {
+        for task in Array(tasks.values) {
+            await task.value
+        }
+    }
+
     /// Whether a saved result's language is another language than `locale` (by language code).
     ///
     /// - Parameters:

@@ -366,15 +366,20 @@ extension EngineCore {
     ///   - linkID: The link, when it had been registered.
     ///   - established: Whether the link had been established.
     ///   - reason: Why, for the log.
+    ///   - recordFailure: Whether a relay link that never opened counts as a relay failure;
+    ///     false when the failure was already counted (`isFirstExpiryOfPathRequest(to:)`).
     ///
     /// A relay link that never opened counts as one relay failure, whether its handshake went
     /// unanswered or no current path arrived within `linkPathWait`: a relay that ignores our
     /// path requests then backs off like one that ignores our link requests (5 minutes,
     /// doubling up to 60), instead of being asked for its path at every path request gate.
+    /// One unanswered path request counts once, however many path waits ended on it.
     /// A new route waives that back-off (see `refreshRelayRoute`).
-    func linkFailed(_ purpose: OutboundLinkPurpose, linkID: Data?, established: Bool, reason: String) {
+    func linkFailed(
+        _ purpose: OutboundLinkPurpose, linkID: Data?, established: Bool, reason: String, recordFailure: Bool = true
+    ) {
         // Count one failure even when an inbox check and several deposits share the link.
-        if case .relay(let node) = purpose, !established, running {
+        if case .relay(let node) = purpose, !established, running, recordFailure {
             relayFailures.recordFailure(of: node, at: now())
         }
         for id in outboundOrder {

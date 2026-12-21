@@ -203,6 +203,21 @@ On the Mac, the local network step of the first-launch setup showed only the por
 Continue disabled, because it read an old copy of the server you typed. It now shows the
 server and connects to it, with the Mac wording of the step: macOS asks for local network
 access when you continue.
+### iPad contact details and header buttons
+
+On iPad, the contact details beside the conversation and in the contact sheet now carry the
+**Contact details** title, and **Shared in chat** fits on one line in the narrow column. The
+network rows are compact, one line each: **Last announce**, **Delivery path** (with its hops),
+**Signature** and **Receipts**, with the full values still read by VoiceOver. In Pop the
+conversation header shows Search, Info and More as plain glyphs on its solid header, and the
+sidebar button is a plain glyph in both themes; Glass keeps its capsule.
+### Relay back-off counts each unanswered path request once
+
+When your relay did not answer a path request, a message sent just after the inbox check gave
+up waited on that same request, and counted it as a second failure. The relay then rested
+twice as long as it should (10 minutes instead of 5, and so on), delaying messages and inbox
+checks once it was reachable again. One unanswered path request now counts as one failure.
+
 ### iPad search, Show in chat and VoiceOver focus
 
 On iPad, **Command-F** opens Search in chat with the keyboard in the field, and pressing it

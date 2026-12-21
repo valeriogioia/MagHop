@@ -234,6 +234,11 @@ private struct ToggleSidebarKey: EnvironmentKey {
     static let defaultValue: (@MainActor () -> Void)? = nil
 }
 
+/// Whether contact details are in the iPad's inspector or contact sheet.
+private struct ContactPaneKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 /// The reading positions kept across layout changes; nil on iPhone and on the Mac.
 private struct ConversationAnchorsKey: EnvironmentKey {
     static let defaultValue: ConversationAnchors? = nil
@@ -262,6 +267,14 @@ extension EnvironmentValues {
     var toggleSidebar: (@MainActor () -> Void)? {
         get { self[ToggleSidebarKey.self] }
         set { self[ToggleSidebarKey.self] = newValue }
+    }
+
+    /// Whether contact details are shown beside the conversation on iPad, in the 300 pt
+    /// inspector or the contact sheet (`.mh-inspect` on the iPad boards), which use compact rows;
+    /// false on iPhone, in the iPad stack and everywhere else.
+    var isContactPane: Bool {
+        get { self[ContactPaneKey.self] }
+        set { self[ContactPaneKey.self] = newValue }
     }
 
     /// The reading positions kept across iPad layout changes; nil on iPhone and on the Mac.

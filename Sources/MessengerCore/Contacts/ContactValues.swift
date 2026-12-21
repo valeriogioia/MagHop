@@ -135,6 +135,18 @@ public enum LatestSignatureStatus: Equatable, Sendable {
         case .noReceivedMessages: return "No received messages"
         }
     }
+
+    /// The short value of the Signature row in the iPad contact pane, beside its "Signature"
+    /// label: "Verified", "Invalid", "Not verified yet", "Couldn’t verify" or "None received".
+    public var compactText: String {
+        switch self {
+        case .valid: return "Verified"
+        case .invalid: return "Invalid"
+        case .notVerifiedYet: return "Not verified yet"
+        case .couldNotVerify: return "Couldn’t verify"
+        case .noReceivedMessages: return "None received"
+        }
+    }
 }
 
 /// Everything contact details show about a destination.

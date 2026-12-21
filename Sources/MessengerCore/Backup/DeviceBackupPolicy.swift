@@ -65,26 +65,61 @@ public struct DeviceBackupLocations: Sendable, Equatable {
         return values.isExcludedFromBackup ?? false
     }
 
-    /// Sets the backup flag of every root and every item below it: excluded unless `included`,
-    /// and always excluded for `isAlwaysExcluded(_:)` items and everything inside them.
-    /// Roots that do not exist are skipped. Nothing is moved or deleted.
+    /// One item and the backup flag `apply(included:)` gives it.
+    public struct Flag: Sendable, Equatable {
+        /// The root or the item below it.
+        public let url: URL
+        /// Whether the item is excluded from device backups.
+        public let excluded: Bool
+
+        /// The flag `excluded` for the item at `url`.
+        public init(url: URL, excluded: Bool) {
+            self.url = url
+            self.excluded = excluded
+        }
+    }
+
+    /// The flag of every root and every item below it for the setting `included`, in the
+    /// order `apply(included:)` writes them (each directory before its contents): excluded
+    /// unless `included`, and always excluded for `isAlwaysExcluded(_:)` items and everything
+    /// inside them. Roots that do not exist are left out. Reads the directories, writes nothing.
+    ///
+    /// It holds the whole rule, so tests check it here: macOS applies flag writes
+    /// asynchronously and reads can show an earlier state for a while after `apply(included:)`.
+    public func plan(included: Bool) -> [Flag] {
+        var flags: [Flag] = []
+        for root in roots where FileManager.default.fileExists(atPath: root.path) {
+            Self.walk(root, excluded: !included, into: &flags)
+        }
+        return flags
+    }
+
+    /// Sets the backup flag of every item of `plan(included:)`. Nothing is moved or deleted.
     ///
     /// Throws the first failure after trying every item.
     public func apply(included: Bool) throws {
+        try Self.write(plan(included: included)) { excluded, url in
+            try Self.setExcluded(excluded, on: url)
+        }
+    }
+
+    /// Writes every flag of `plan` with `setExcluded`, even after a failure, and throws the
+    /// first failure afterwards.
+    static func write(_ plan: [Flag], with setExcluded: (Bool, URL) throws -> Void) throws {
         var firstError: Error?
-        for root in roots where FileManager.default.fileExists(atPath: root.path) {
-            Self.walk(root, excluded: !included, firstError: &firstError)
+        for flag in plan {
+            do {
+                try setExcluded(flag.excluded, flag.url)
+            } catch {
+                if firstError == nil { firstError = error }
+            }
         }
         if let firstError { throw firstError }
     }
 
-    /// Flags `url` and, for a directory, everything below it.
-    private static func walk(_ url: URL, excluded: Bool, firstError: inout Error?) {
-        do {
-            try setExcluded(excluded, on: url)
-        } catch {
-            if firstError == nil { firstError = error }
-        }
+    /// Adds the flag of `url` and, for a directory, of everything below it.
+    private static func walk(_ url: URL, excluded: Bool, into flags: inout [Flag]) {
+        flags.append(Flag(url: url, excluded: excluded))
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
         guard let values = try? url.resourceValues(forKeys: Set(keys)),
               values.isDirectory == true, values.isSymbolicLink != true,
@@ -92,7 +127,7 @@ public struct DeviceBackupLocations: Sendable, Equatable {
                   at: url, includingPropertiesForKeys: keys, options: []
               ) else { return }
         for child in children {
-            walk(child, excluded: excluded || isAlwaysExcluded(child), firstError: &firstError)
+            walk(child, excluded: excluded || isAlwaysExcluded(child), into: &flags)
         }
     }
 
