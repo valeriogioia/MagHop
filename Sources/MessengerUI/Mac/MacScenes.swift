@@ -162,9 +162,17 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
         #endif
     }
 
-    /// Hands the model the notifier: alerts show while MagHop is not the active app.
+    /// Hands the model the notifier: alerts show while MagHop is not the active app. Also gives
+    /// it the App Nap policy: App Nap stays on, and an activity is held only while a send, a
+    /// transfer, an inbox check or a reconnect runs (`BackgroundActivityPolicy`).
     private func attach(_ model: MessengerModel) {
         model.isInForeground = NSApp.isActive
+        let policy = BackgroundActivityPolicy(holder: ProcessActivityHolder()) { [weak model] line in
+            guard let model else { return }
+            ActivityLog.shared(for: model).record(line: "BACKGROUND \(line)")
+        }
+        policy.observe(.connection(model.connection))
+        model.backgroundActivity = policy
         model.enableNotifications(
             notifier,
             senderName: { [weak model] destination in
@@ -176,8 +184,12 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
     }
 
     /// MagHop became the active app: the open conversation is read again, and alerts stop.
+    /// A stale connection (dropped, or a retry that is overdue after App Nap) reconnects, and
+    /// a live one checks the relay when a check is due, even with the window closed.
     public func applicationDidBecomeActive(_ notification: Notification) {
-        MacAppState.shared.model?.showConversationOnScreenAgain()
+        guard let model = MacAppState.shared.model else { return }
+        model.showConversationOnScreenAgain()
+        Task { await model.sceneDidBecomeActive() }
     }
 
     /// Another app became active: new messages stay unread and show alerts. The connection

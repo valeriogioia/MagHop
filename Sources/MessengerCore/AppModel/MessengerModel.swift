@@ -291,6 +291,9 @@ public final class MessengerModel {
     /// Receives the lines the model writes to the activity log itself (BLOCK, UNBLOCK, DROP);
     /// set by `ActivityLog.attach(_:)`.
     @ObservationIgnored public var activityLineHandler: (@MainActor (String) -> Void)?
+    /// Holds a background activity while short network work runs (the Mac app sets it, so App
+    /// Nap never delays a send, a transfer, an inbox check or a reconnect); nil does nothing.
+    @ObservationIgnored public var backgroundActivity: BackgroundActivityPolicy?
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var flushTask: Task<Void, Never>?
     /// New messages saved during the current inbox check, per conversation.
@@ -1407,6 +1410,7 @@ public final class MessengerModel {
     /// the identity is being deleted, or after, are ignored.
     public func handle(_ event: MessengerEvent) {
         guard identityDeletion.isIdentityActive else { return }
+        backgroundActivity?.observe(event)
         if dropsBlockedEvent(event) {
             return
         }

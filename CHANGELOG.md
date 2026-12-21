@@ -204,6 +204,35 @@ Settings, refresh the chats and show contact details; Shift-Command-F searches
 the chats. Photos and files dropped on a
 conversation go into the draft for review. iPhone is unchanged.
 
+### Mac app in the background and App Nap
+
+With its window closed or another app in front, the Mac app keeps its connection and receives
+messages live, and macOS may still put it to sleep (App Nap) to save energy. While a message or
+attachment is being sent or received, the relay inbox is being checked, or the connection is
+being opened again, MagHop now asks macOS to keep it awake, for at most two minutes per task
+without progress, and never keeps the Mac itself from sleeping. Its periodic timers allow a
+little delay so macOS can group them. When MagHop becomes the active app again, a dropped
+connection reconnects and a due inbox check runs, also with the window closed.
+
+Measured on a remote Mac (Debug build launched hidden with `open -j` in the logged-in GUI
+session, local lxmd and Python LXMF peer on 127.0.0.1 only; runs cut short by the schedule).
+Before: 29 min hidden, 25 min of messages. After: 28 min hidden, 25 min of messages. App Nap
+was applied in both (scheduling priority 4 instead of 46 while hidden):
+
+| | before | after |
+|---|---|---|
+| direct messages received | 6 of 6 | 6 of 6 |
+| direct latency, median / max | 0.0 s / 0.3 s | 0.0 s / 0.1 s |
+| relay message (300 s inbox check) | 1 of 1, 76.5 s | not measured: the test relay never announced in the second run |
+| periodic inbox check interval | 300 to 301 s | 301 s |
+| connection drops | 0 | 0 |
+| CPU time while hidden, 25 min | 17.9 s | 9.4 s |
+
+App Nap did not delay live messages or the inbox check before the change either; the change
+keeps that, and holds the activity only while work runs (in the second run only the 13 ms of
+the first connect). The CPU figure is one run each on a shared, loaded Mac and the second run
+had no relay to check, so it is indicative only.
+
 ## 0.1.0 - 2026-12-20
 
 ### Licenses in Settings

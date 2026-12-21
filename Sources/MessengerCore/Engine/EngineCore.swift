@@ -417,6 +417,11 @@ actor EngineCore {
 
     // MARK: - Public operations
 
+    /// The share of their interval by which the engine's periodic timers (the tick, the session
+    /// heartbeat) may fire late, so that the system can coalesce them: a tenth, the least that
+    /// Apple's energy guidelines recommend.
+    static let periodicTimerTolerance = 0.1
+
     /// Starts a run on every server in `servers`, or restarts the current one with new values.
     func start(servers newServers: [ServerEndpoint], displayName: String, knownPeers: [Data]) {
         let previous = servers
@@ -456,9 +461,14 @@ actor EngineCore {
         prepareAnnounceStamp()
         let run = runNumber
         let interval = configuration.tickInterval.isFinite ? max(0.01, configuration.tickInterval) : 1
+        // A tolerance of a tenth of the interval lets macOS coalesce the tick with other
+        // timers while the app is in the background. Every deadline the tick checks (proofs,
+        // paths, links, the silence timeout, the periodic inbox check) is compared with the
+        // clock, so a late tick only acts that much later, never skips a deadline.
+        let tolerance = Duration.seconds(interval * Self.periodicTimerTolerance)
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(interval))
+                try? await Task.sleep(for: .seconds(interval), tolerance: tolerance)
                 guard let self, await self.tick(run: run) else { return }
             }
         }
