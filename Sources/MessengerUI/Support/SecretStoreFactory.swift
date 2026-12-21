@@ -87,7 +87,7 @@ final class DevelopmentSecretStore: SecretStore, @unchecked Sendable {
                 at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
             )
             let url = file(account: account)
-            try secret.write(to: url, options: [.atomic, .completeFileProtection])
+            try secret.write(to: url, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         }
     }

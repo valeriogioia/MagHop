@@ -122,6 +122,7 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate {
         }
         #if DEBUG
         applyWindowSizeArgument()
+        applySnapshotArgument()
         #endif
     }
 
@@ -139,6 +140,29 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate {
             var frame = window.frame
             frame.size = CGSize(width: parts[0], height: parts[1])
             window.setFrame(frame, display: true)
+        }
+    }
+
+    /// `--snapshot SECONDS` (debug builds): after that many seconds, draws every visible window
+    /// into a PNG named after its title in the container's `Library/Caches/Snapshots`, for
+    /// screenshots on a Mac where screen capture is not available. Materials may draw flat.
+    private func applySnapshotArgument() {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "--snapshot"), index + 1 < arguments.count,
+              let delay = Double(arguments[index + 1]) else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+            let folder = caches.appendingPathComponent("Snapshots", isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for window in NSApp.windows where window.isVisible {
+                guard let view = window.contentView?.superview ?? window.contentView,
+                      let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                let name = window.title.isEmpty ? (window.sheetParent == nil ? "Settings" : "Sheet") : window.title
+                try? bitmap.representation(using: .png, properties: [:])?
+                    .write(to: folder.appendingPathComponent("\(name).png"))
+            }
         }
     }
     #endif
