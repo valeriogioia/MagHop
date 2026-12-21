@@ -568,8 +568,15 @@ public struct OutboundMessageInfo: Equatable, Sendable {
     /// The delivery confirmation rows and explanation (`mvp-receipt-info-*`).
     public let confirmation: OutboundConfirmationInfo
 
-    /// The explanation of foreground-only retries.
-    public static let retryHint = "MagHop retries while the app is open."
+    /// The explanation of when retries run: on iOS while the app is open; on the Mac while it
+    /// runs, which closing the window does not stop and quitting does (audit 11).
+    public static let retryHint: String = {
+        #if os(macOS)
+        "MagHop retries while it’s running, also with its window closed. Quitting MagHop stops the retries until it opens again."
+        #else
+        "MagHop retries while the app is open."
+        #endif
+    }()
 
     /// Creates the information of an outbound message at `now`.
     ///

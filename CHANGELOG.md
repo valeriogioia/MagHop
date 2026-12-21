@@ -19,6 +19,11 @@
 - Search Chats is one list: the arrow keys move from the chats into the message results and
   open each at its message, also twice in a row or in the open chat, and Return never opens
   a result of words you already replaced.
+- On the Mac only the timing line of a late message opens Message info, so its text stays
+  selectable. More reactions has Emoji & Symbols next to its field. A message refused for its
+  size offers Edit message in its menu instead of Try again, and Try again is not offered
+  when the attachments are gone or the contact is blocked. Message info explains that MagHop
+  retries while it runs, also with the window closed, and not after quitting.
 
 ### Mac conversation type and shapes
 

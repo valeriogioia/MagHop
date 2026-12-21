@@ -7,6 +7,8 @@ import RNSKit
 import SwiftUI
 #if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 // Emoji reactions (RM-076, `mvp-reactions-*`, `mvp-reaction-states-*` and
@@ -875,7 +877,7 @@ struct EmojiPickerSheet: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                EmojiInputField(text: $text, placeholder: "Search or enter an emoji")
+                EmojiInputField(text: $text, placeholder: EmojiInputField.placeholder)
                     .frame(minHeight: MagHopStyle.minimumTarget)
             }
             .padding(.horizontal, 12)
@@ -923,6 +925,9 @@ struct EmojiPickerSheet: View {
 #if os(iOS)
 /// A text field that opens the system emoji keyboard, focused when it appears.
 struct EmojiInputField: UIViewRepresentable {
+    /// The placeholder of the field, whose emoji keyboard has a search.
+    static let placeholder = "Search or enter an emoji"
+
     @Binding var text: String
     let placeholder: String
 
@@ -977,15 +982,36 @@ final class EmojiTextField: UITextField {
     }
 }
 #else
-/// A plain text field on macOS, where the system emoji picker is a menu command.
+/// A text field on macOS, focused when it appears, with Emoji & Symbols beside it: the
+/// system Character Viewer has the search, so the field promises none (audit 11).
 struct EmojiInputField: View {
+    /// The placeholder of the Mac field.
+    static let placeholder = "Enter an emoji"
+
     @Binding var text: String
     let placeholder: String
+    @FocusState private var isFocused: Bool
 
-    /// The field.
+    /// The field and the Character Viewer button.
     var body: some View {
-        TextField(placeholder, text: $text)
-            .textFieldStyle(.plain)
+        HStack(spacing: 6) {
+            TextField(placeholder, text: $text)
+                .textFieldStyle(.plain)
+                .focused($isFocused)
+            Button {
+                isFocused = true
+                NSApp.orderFrontCharacterPalette(nil)
+            } label: {
+                Image(systemName: "face.smiling")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Emoji & Symbols")
+            .accessibilityLabel("Emoji & Symbols")
+        }
+        .onAppear { isFocused = true }
     }
 }
 #endif

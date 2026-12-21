@@ -215,7 +215,8 @@ struct OfflinePresentationTests {
         #expect(fresh.sent == "Today at 14:06")
         #expect(fresh.tryingUntil == "Tomorrow at 14:06")
         #expect(fresh.lastAttempt == "No attempts yet")
-        #expect(fresh.hint == "MagHop retries while the app is open.")
+        #expect(fresh.hint == OutboundMessageInfo.retryHint)
+        #expect(OutboundMessageInfo.retryHint.hasPrefix("MagHop retries while"))
         let waiting = OutboundMessageInfo(
             message: Self.outgoing(sent: sent, state: .waitingForPath, lastAttempt: Self.time(20, 2)), now: now,
             calendar: Self.utc, locale: locale
