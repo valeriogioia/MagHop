@@ -290,6 +290,13 @@ public enum SignatureNotice: Equatable, Sendable {
         }
     }
 
+    /// The explanation under a message whose notice is `pending`: "Waiting for sender identity"
+    /// while the signature can still be checked, nothing once it never can
+    /// (`StoredMessage.signatureCheckEnded`), so the message no longer claims to wait.
+    public static func pendingDetail(for message: StoredMessage) -> String? {
+        message.signatureCheckEnded == true ? nil : SignatureNotice.pending.detail
+    }
+
     /// The text that replaces an invalidly signed body in the chat list and its search.
     public static let invalidPreview = "Message with invalid signature"
 }

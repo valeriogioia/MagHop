@@ -154,6 +154,30 @@ public struct LinkLXMFDelivery: Sendable, Equatable {
     }
 }
 
+/// A message that waits for its sender's key, as it arrived: what the app saves so that the
+/// signature can still be checked after a relaunch (`LinkLXMFReceiver.restorePending`).
+public struct LinkLXMFPendingMessage: Sendable, Equatable {
+    /// Hash of the message.
+    public let messageHash: Data
+    /// Source hash of the message.
+    public let sourceHash: Data
+    /// The packed message, as received (the bytes the signature check needs).
+    public let packed: Data
+    /// The link it arrived on.
+    public let linkID: Data
+    /// When it was received.
+    public let receivedAt: Date
+
+    /// Creates a saved pending message.
+    public init(messageHash: Data, sourceHash: Data, packed: Data, linkID: Data, receivedAt: Date) {
+        self.messageHash = Data(messageHash)
+        self.sourceHash = Data(sourceHash)
+        self.packed = Data(packed)
+        self.linkID = Data(linkID)
+        self.receivedAt = receivedAt
+    }
+}
+
 /// The late outcome of the signature check of a message that arrived while
 /// its sender was unknown.
 public struct LXMFSignatureUpdate: Sendable, Equatable {
@@ -181,7 +205,7 @@ public struct LXMFSignatureUpdate: Sendable, Equatable {
 /// (`RNS.Identity.recall`); the link identity is just as strong, because the
 /// initiator signed the link id with it and the source hash is checked against it.
 /// A message whose sender is unknown is kept for a while (`pendingCapacity`,
-/// `pendingLifetime`) and checked again when the key becomes known.
+/// `pendingByteCapacity`, `pendingLifetime`) and checked again when the key becomes known.
 ///
 /// Our announce carries no stamp cost for incoming messages, so stamps on
 /// received messages are reported but not required.
@@ -189,6 +213,8 @@ public struct LinkLXMFReceiver: Sendable {
     /// A message whose signature could not be checked yet.
     struct PendingMessage: Sendable {
         let message: LXMFMessage.Unpacked
+        /// The packed message as it arrived, kept so that the app can save it and restore it.
+        let packed: Data
         let linkID: Data
         let receivedAt: Date
     }
@@ -196,9 +222,17 @@ public struct LinkLXMFReceiver: Sendable {
     /// Number of message hashes remembered to recognize duplicates.
     public static let rememberedMessages = 1024
     /// Most messages kept waiting for their sender's key. When full, the oldest is dropped.
-    public static let pendingCapacity = 64
-    /// Seconds a message waits for its sender's key before it is dropped from the pending set.
-    public static let pendingLifetime: TimeInterval = 3600
+    public static let pendingCapacity = 200
+    /// Most bytes of packed messages kept waiting for their sender's key, all together. When
+    /// full, the oldest are dropped.
+    public static let pendingByteCapacity = 20_000_000
+    /// Seconds a message waits for its sender's key before it is dropped from the pending set:
+    /// seven days.
+    public static let pendingLifetime: TimeInterval = 7 * 86_400
+
+    /// Largest packed message kept waiting for its sender's key, in bytes; a larger one is
+    /// still delivered, unverified, but never checked again. The engine sets its incoming limit.
+    public var maximumPendingSize = 1_000_000
 
     /// Hash of our `lxmf.delivery` destination.
     public let destinationHash: Data
@@ -222,6 +256,21 @@ public struct LinkLXMFReceiver: Sendable {
     /// Source hashes of the messages that wait for their sender's key.
     public var pendingSourceHashes: Set<Data> {
         Set(pending.map(\.message.sourceHash))
+    }
+
+    /// The messages that wait for their sender's key, oldest first, as they arrived.
+    public var pendingMessages: [LinkLXMFPendingMessage] {
+        pending.map {
+            LinkLXMFPendingMessage(
+                messageHash: $0.message.hash, sourceHash: $0.message.sourceHash,
+                packed: $0.packed, linkID: $0.linkID, receivedAt: $0.receivedAt
+            )
+        }
+    }
+
+    /// Total bytes of the packed messages that wait for their sender's key.
+    public var pendingByteCount: Int {
+        pending.reduce(0) { $0 + $1.packed.count }
     }
 
     /// Unpacks and checks the plaintext of a data packet received on a link.
@@ -272,11 +321,7 @@ public struct LinkLXMFReceiver: Sendable {
 
         var waiting = false
         if status == .sourceUnknown, !duplicate {
-            pending.append(PendingMessage(message: message, linkID: Data(linkID), receivedAt: now))
-            if pending.count > Self.pendingCapacity {
-                pending.removeFirst(pending.count - Self.pendingCapacity)
-            }
-            waiting = true
+            waiting = admitPending(PendingMessage(message: message, packed: Data(plaintext), linkID: Data(linkID), receivedAt: now))
         }
         return .success(LinkLXMFDelivery(
             linkID: linkID,
@@ -288,6 +333,78 @@ public struct LinkLXMFReceiver: Sendable {
             isDuplicate: duplicate,
             isPendingVerification: waiting
         ))
+    }
+
+    /// Puts back a message that waited for its sender's key before a relaunch, as saved from
+    /// `pendingMessages`. The bytes come from disk and are checked like received ones.
+    ///
+    /// A message that does not unpack, whose hash or source does not match the saved ones, that
+    /// is not for our destination, larger than `maximumPendingSize`, older than
+    /// `pendingLifetime`, or already waiting, is not restored. The limits of the pending set
+    /// apply, as for received messages. It is checked with the next announce of its sender.
+    ///
+    /// - Parameters:
+    ///   - saved: The saved message.
+    ///   - now: The current time.
+    /// - Returns: The delivery as it was received (unverified, waiting), or nil when it is not restored.
+    public mutating func restorePending(_ saved: LinkLXMFPendingMessage, at now: Date = Date()) -> LinkLXMFDelivery? {
+        expirePending(at: now)
+        guard saved.packed.count <= maximumPendingSize,
+              saved.receivedAt >= now.addingTimeInterval(-Self.pendingLifetime),
+              let message = try? LXMFMessage.unpack(saved.packed),
+              message.hash == saved.messageHash, message.sourceHash == saved.sourceHash,
+              message.destinationHash == destinationHash,
+              !pending.contains(where: { $0.message.hash == message.hash }) else { return nil }
+        // A message in the future (a clock that moved back) waits from now, so it still expires.
+        let receivedAt = min(saved.receivedAt, now)
+        guard admitPending(PendingMessage(message: message, packed: Data(saved.packed), linkID: Data(saved.linkID), receivedAt: receivedAt)) else {
+            return nil
+        }
+        if !deliveredHashes.contains(message.hash) {
+            deliveredHashes.append(message.hash)
+            if deliveredHashes.count > Self.rememberedMessages {
+                deliveredHashes.removeFirst(deliveredHashes.count - Self.rememberedMessages)
+            }
+        }
+        return LinkLXMFDelivery(
+            linkID: Data(saved.linkID),
+            message: message,
+            signature: .sourceUnknown,
+            signatureKeySource: nil,
+            senderDisplayName: nil,
+            isForUs: true,
+            isDuplicate: false,
+            isPendingVerification: true
+        )
+    }
+
+    /// Stops waiting for the key of the messages that `matches` selects (a blocked sender, a
+    /// deleted chat): they are never checked again.
+    ///
+    /// - Returns: Hashes of the messages dropped, oldest first.
+    @discardableResult
+    public mutating func removePending(where matches: (LinkLXMFPendingMessage) -> Bool) -> [Data] {
+        let removed = pendingMessages.filter(matches).map(\.messageHash)
+        guard !removed.isEmpty else { return [] }
+        let set = Set(removed)
+        pending.removeAll { set.contains($0.message.hash) }
+        return removed
+    }
+
+    /// Adds a message to the pending set, in arrival order, and drops the oldest ones while the
+    /// set holds more than `pendingCapacity` messages or `pendingByteCapacity` bytes.
+    ///
+    /// - Returns: Whether the message is kept: false when it is larger than `maximumPendingSize`,
+    ///   or when it is the oldest and the limits dropped it at once.
+    private mutating func admitPending(_ entry: PendingMessage) -> Bool {
+        guard entry.packed.count <= min(maximumPendingSize, Self.pendingByteCapacity) else { return false }
+        let index = pending.firstIndex { $0.receivedAt > entry.receivedAt } ?? pending.endIndex
+        pending.insert(entry, at: index)
+        var bytes = pendingByteCount
+        while pending.count > Self.pendingCapacity || bytes > Self.pendingByteCapacity {
+            bytes -= pending.removeFirst().packed.count
+        }
+        return pending.contains { $0.message.hash == entry.message.hash }
     }
 
     /// Checks again the waiting messages of a link whose initiator just

@@ -91,6 +91,13 @@ public final class MessengerStore {
     var relayChoiceRecord: RelayChoiceRecord?
     /// Whether `relayChoiceRecord` changed since it was written.
     var relayChoiceDirty = false
+    /// The messages that wait for their sender's key, by message hash, saved in `awaiting-key/`
+    /// (see `MessengerStore+AwaitingKey`).
+    var awaitingKey: [Data: MessageAwaitingKey] = [:]
+    /// Saved messages not written yet.
+    var awaitingKeyWrites: Set<Data> = []
+    /// Forgotten messages whose files are not deleted yet.
+    var awaitingKeyDeletes: Set<Data> = []
     /// How many times `heard.json` was written or removed by this store, so tests can check
     /// that announces are written in batches.
     public internal(set) var heardPeersWrites = 0
@@ -168,6 +175,7 @@ public final class MessengerStore {
         reactionLedger = Self.load(ReactionLedger.self, from: reactionsFile) ?? ReactionLedger()
 
         loadConversations()
+        loadAwaitingKey(now: Date())
     }
 
     /// The default directory of the store: `Application Support/<name>`.
@@ -463,6 +471,39 @@ public final class MessengerStore {
         return messages[index]
     }
 
+    /// Marks the received messages that can no longer be verified (`StoredMessage.signatureCheckEnded`):
+    /// unchecked (`unknownSender`) ones whose bytes are not kept for a later check
+    /// (`messagesAwaitingKey`).
+    ///
+    /// - Parameters:
+    ///   - sources: Only the messages from these senders; nil for every sender.
+    ///   - messageHashes: Only these messages; nil for every message of `sources`.
+    /// - Returns: The peers whose conversations changed.
+    @discardableResult
+    public func endSignatureChecks(from sources: Set<Data>?, messageHashes: Set<Data>? = nil) -> Set<Data> {
+        var changed: Set<Data> = []
+        let peers = sources.map { Array($0) } ?? Array(conversations.keys)
+        for peer in peers {
+            guard var messages = conversations[peer] else { continue }
+            var touched = false
+            for index in messages.indices {
+                let message = messages[index]
+                guard message.direction == .inbound, message.signature == .unknownSender,
+                      message.signatureCheckEnded != true, let hash = message.messageHash,
+                      messageHashes?.contains(hash) ?? true, awaitingKey[hash] == nil,
+                      !awaitingKeyWrites.contains(hash) else { continue }
+                messages[index].signatureCheckEnded = true
+                touched = true
+            }
+            if touched {
+                conversations[peer] = messages
+                dirtyConversations.insert(peer)
+                changed.insert(peer)
+            }
+        }
+        return changed
+    }
+
     /// Puts a message that failed, expired, or was stopped back in the queued state with a new
     /// retry window of `StoredMessage.retryWindow` from `now`, before the app hands it to the
     /// engine again. It keeps its id, text, and original send time. Returns the message, or nil
@@ -577,6 +618,9 @@ public final class MessengerStore {
         dirtyConversations.remove(destination)
         openBatches[destination] = nil
         discardReactions(with: destination)
+        // Messages of the chat that wait for the sender's key go with it, files included.
+        removeMessagesAwaitingKey(from: destination)
+        try? flushAwaitingKey()
         if var peer = peersByDestination[destination], peer.lastMessageAt != nil || peer.unreadCount != 0 {
             peer.lastMessageAt = nil
             peer.unreadCount = 0
@@ -680,6 +724,7 @@ public final class MessengerStore {
         settingsDirty || peersDirty || peersWriteState.hasFailure || seenDirty || relaysDirty || metaDirty || pacingDirty || receiptsDirty || profilesDirty
             || statusesDirty || reactionsDirty
             || heardPeersDirty || relayChoiceDirty || !dirtyConversations.isEmpty
+            || !awaitingKeyWrites.isEmpty || !awaitingKeyDeletes.isEmpty
     }
 
     /// Writes every changed file. Files that fail stay marked as changed, so a later
@@ -751,6 +796,7 @@ public final class MessengerStore {
         if heardPeersDirty, attempt({ try writeHeardPeers() }) {
             heardPeersDirty = false
         }
+        _ = attempt { try flushAwaitingKey() }
         for destination in dirtyConversations {
             let saved = attempt {
                 try writeConversation(conversations[destination] ?? [], for: destination)

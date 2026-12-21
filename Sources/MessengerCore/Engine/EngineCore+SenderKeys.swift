@@ -45,7 +45,13 @@ struct DeliveryAwaitingKey: Sendable {
 /// the pacing per connection. Without an answer the engine asks again after
 /// `senderKeyRetryDelays`, and once more on a new connection, at most
 /// `senderKeyRequestLimit` times, and only while a message still waits
-/// (`LinkLXMFReceiver.pendingLifetime`).
+/// (`LinkLXMFReceiver.pendingLifetime`, seven days).
+///
+/// The waiting messages survive a relaunch (`SenderKeyWaitPersisting`), the lookups do not: a
+/// relaunch starts a new, short episode for each sender, with a single request after the first
+/// connection (and none while offline), so that relaunching the app often cannot flood the
+/// network with path requests. The announce itself, whenever it is heard, still checks the
+/// messages.
 extension EngineCore {
     /// Seconds after the n-th request before the next one, for a sender that has not answered.
     static let senderKeyRetryDelays: [TimeInterval] = [120, 480, 1200]
@@ -107,6 +113,25 @@ extension EngineCore {
         if lookup.requests == Self.senderKeyRequestLimit {
             log("PATH REQUEST for sender \(source.hex): \(lookup.requests) sent, no more while its messages wait")
         }
+    }
+
+    /// Starts the lookup of a sender whose messages waited before a relaunch, with one request
+    /// left: it goes after the next connection, through the same gate and pacing.
+    func restoreSenderKeyLookup(_ source: Data, since time: Date) {
+        guard source.count == RNSHash.truncatedLength, source != ownDestination,
+              !refusedSources.refuses(source: source) else { return }
+        if var lookup = senderKeyLookups[source] {
+            if time < lookup.since {
+                lookup = SenderKeyLookup(since: time, lastRequest: lookup.lastRequest, requests: lookup.requests, connection: lookup.connection)
+                senderKeyLookups[source] = lookup
+            }
+            return
+        }
+        if senderKeyLookups.count >= Self.senderKeyCapacity,
+           let oldest = senderKeyLookups.min(by: { $0.value.since < $1.value.since })?.key {
+            senderKeyLookups[oldest] = nil
+        }
+        senderKeyLookups[source] = SenderKeyLookup(since: time, requests: Self.senderKeyRequestLimit - 1)
     }
 
     /// Forgets the lookup of a sender whose announce was just heard.
