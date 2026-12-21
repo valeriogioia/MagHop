@@ -113,6 +113,9 @@ struct ChatsView: View {
             .refreshable {
                 await refreshMessages()
             }
+            if windowLayout?.isSplit == true {
+                profileFooter
+            }
         }
     }
 
@@ -337,7 +340,7 @@ struct ChatsView: View {
                 .background {
                     if selection == destination {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(theme.palette(for: scheme).filterSelected)
+                            .fill(selectedRowFill)
                             .padding(.horizontal, -10)
                     } else {
                         Rectangle().fill(MagHopSurface.background)
@@ -359,6 +362,12 @@ struct ChatsView: View {
                     }
                 }
         }
+    }
+
+    /// The selected chat's opaque fill beside the conversation (design/ipad/README.md): Pop's
+    /// cobalt in both schemes, Glass's blue (#145BBC Light, #22559C Dark), never translucent.
+    private var selectedRowFill: Color {
+        PadSelection.fill(theme: theme, scheme: scheme)
     }
 
     /// The line between two rows, inset to the names: Pop's hairline, Glass's system divider.
@@ -474,6 +483,53 @@ struct ChatsView: View {
         .frame(width: 0, height: 0)
         .opacity(0)
         .accessibilityHidden(true)
+    }
+
+    /// The footer pinned below the chats beside the conversation (design/ipad/README.md, Chats
+    /// footer): the 40 pt avatar, the public name and My profile open Profile; the QR button
+    /// opens Show my code.
+    private var profileFooter: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 8) {
+                Button {
+                    navigate(.myProfile)
+                } label: {
+                    HStack(spacing: 12) {
+                        OwnProfileAvatar(model: model, size: 40)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(model.settings.displayName.isEmpty ? "No public name" : model.settings.displayName)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                            Text("My profile")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: MagHopStyle.minimumTarget)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Opens Profile")
+                Button {
+                    navigate(.myCard)
+                } label: {
+                    Image(systemName: "qrcode")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show my code")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .background(MagHopSurface.background)
     }
 
     /// The diameter of the plus.

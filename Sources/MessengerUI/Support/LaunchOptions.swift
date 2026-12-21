@@ -124,6 +124,10 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
     public var autoRetryAfter: TimeInterval?
     /// The attachment draft sample to put in the composer (`--attach-sample`).
     public var attachSample: String?
+    /// The window size the iPad layout is measured at, scaled to fit the screen
+    /// (`--window-size 1194x834`), for screenshots of every width on a simulator that cannot
+    /// rotate or resize its window. nil measures the real window.
+    public var windowSize: CGSize?
 
     /// Whether a mock run without an identity creates one at once instead of showing the choice
     /// between a new identity and a backup: automated runs that open a screen or act at launch.
@@ -165,6 +169,7 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
         if useMockEngine {
             attachSample = Self.value(after: "--attach-sample", in: arguments)
         }
+        windowSize = Self.value(after: "--window-size", in: arguments).flatMap(Self.size)
         if useMockEngine, let seconds = Self.value(after: "--auto-retry", in: arguments).flatMap(Double.init), seconds >= 0 {
             autoRetryAfter = seconds
         }
@@ -192,6 +197,13 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
     /// The options of the running process.
     public static var current: MessengerLaunchOptions {
         MessengerLaunchOptions(arguments: ProcessInfo.processInfo.arguments)
+    }
+
+    /// A `WIDTHxHEIGHT` size in points, each from 320 to 4000; nil otherwise.
+    private static func size(_ text: String) -> CGSize? {
+        let parts = text.lowercased().split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2, parts.allSatisfy({ (320...4000).contains($0) }) else { return nil }
+        return CGSize(width: parts[0], height: parts[1])
     }
 
     /// The argument that follows `flag`, or nil when the flag is missing or last.

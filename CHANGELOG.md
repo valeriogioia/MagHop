@@ -33,6 +33,14 @@ stacks its choices when they don't fit on one line.
 
 The server address field of setup and of Add a server now shows `node.example` as its
 placeholder. The address still starts empty and the port at 4242.
+### iPad header, Chats footer, Settings and New chat
+
+On iPad the conversation header shows the contact on the leading side, with a button to hide
+Chats and Search, Info and More on the trailing side. Chats ends with your profile and a
+Show my code button. Settings opens with a sidebar and Profile first in a wide sheet, and New
+chat has Close and a bar with Show my code and Add contact. The selected chat and Settings
+section use a solid blue, and the conversation keeps 20 pt margins beside Chats. iPhone is
+unchanged.
 
 ### Contact status below the name
 
