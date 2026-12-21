@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Chat backup flags on every item
+
+Turning **Include chats in device backups** off now flags every chat file and folder on its
+own, not only the store folder, so an item moved out of the store stays out of backups. Turning
+it back on can no longer leave the activity log, heard peers, profile photos or voice note
+transcripts included on the Mac, where an item reads as excluded while its folder is. Applying
+the setting to 5,051 items takes about the same time as before (191 to 613 ms against 288 to
+466 ms on the same Mac, within run-to-run noise).
+
 ### Contact status below the name
 
 A contact's personal status now sits directly below their name in contact details, as centered

@@ -96,11 +96,15 @@ public struct DeviceBackupLocations: Sendable, Equatable {
         }
     }
 
-    /// Sets the flag of one item when it differs.
+    /// Sets the flag of one item.
+    ///
+    /// The flag is always written. Reading it first cannot tell whether the item has a flag of
+    /// its own: on macOS an item reads as excluded while a directory above it is excluded, so
+    /// skipping the items that already read as excluded left every item below an excluded root
+    /// without its own flag, and an always-excluded item could end up included once the root
+    /// was cleared.
     private static func setExcluded(_ excluded: Bool, on url: URL) throws {
         var url = url
-        url.removeAllCachedResourceValues()
-        if (try? url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) == excluded { return }
         var values = URLResourceValues()
         values.isExcludedFromBackup = excluded
         try url.setResourceValues(values)
