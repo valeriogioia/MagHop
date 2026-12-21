@@ -88,7 +88,7 @@
        if(keyboard){current.draft='Meet you at the lake';current.preview=true}
      }
      if(id==='list')showList=true;
-     if(['contact','sheet'].includes(id))showList=false;
+     if(['contact','contact-public','sheet'].includes(id))showList=false;
    },
    select(){showList=keyboard=false},
    reference({locationQuery}){

@@ -218,9 +218,10 @@ struct ContactRowDivider: View {
 }
 
 /// A row for a saved contact or a heard peer: avatar, name, the personal status when there is one
-/// (`mvp-status-contacts-*`), and the 8…7 address with the last announce, which tells apart peers
-/// with the same name; a public status is marked "Public" on that line. VoiceOver reads the name,
-/// the status with its source, the last four address digits one by one, and the last announce.
+/// (`mvp-status-contacts-*`), and the 4…4 address with the network activity tier, which tells
+/// apart peers with the same name; a public status is marked "Public" on that line. VoiceOver
+/// reads the name, the status with its source, the last four address digits one by one, and the
+/// network activity.
 struct CandidateRow: View {
     /// The active theme, for the list avatar size.
     @Environment(\.magHopTheme) private var theme
@@ -262,26 +263,23 @@ struct CandidateRow: View {
             : ContactFormatting.shortAddress(candidate.destination)
     }
 
-    /// The second line; the address is shortened to 4…4 at accessibility sizes.
+    /// The second line: the 4…4 address and the network activity tier, without a status time.
     private var subtitle: String {
-        let address = dynamicTypeSize.isAccessibilitySize
-            ? ContactFormatting.compactAddress(candidate.destination)
-            : ContactFormatting.shortAddress(candidate.destination)
-        return "\(address) · \(ContactFormatting.lastAnnounce(candidate.lastHeard, now: now))"
+        ContactFormatting.candidateLine(candidate.destination, lastHeard: candidate.lastHeard, now: now)
     }
 
-    /// Name, status with its source, address ending, last announce, and saved state for
+    /// Name, status with its source, address ending, network activity, and saved state for
     /// VoiceOver.
     private var accessibilityText: Text {
         let name = candidate.name ?? "Unnamed"
         let note = status.map { ", \($0.accessibilityDescription)" } ?? ""
         let ending = Text(verbatim: String(candidate.destination.hex.suffix(4))).speechSpellsOutCharacters()
-        let heard = ContactFormatting.lastAnnounce(candidate.lastHeard, now: now)
+        let heard = ContactActivity(isLinkOpen: false, lastHeard: candidate.lastHeard, now: now).accessibilityText(now: now)
         let saved = candidate.isSaved ? ", saved contact" : ""
         if candidate.isBlocked {
             return Text("\(Text(verbatim: name)), blocked, address ending \(ending)\(saved)")
         }
-        return Text("\(Text(verbatim: name + note)), address ending \(ending), last announce \(heard)\(saved)")
+        return Text("\(Text(verbatim: name + note)), address ending \(ending), \(heard)\(saved)")
     }
 }
 

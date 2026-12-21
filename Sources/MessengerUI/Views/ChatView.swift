@@ -120,6 +120,8 @@ struct ChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    /// Where conversations were being read, kept across iPad layout changes; nil on iPhone.
+    @Environment(\.conversationAnchors) private var anchors
 
     /// The conversation's colors in the active theme and color scheme.
     private var colors: ConversationColors {
@@ -288,6 +290,10 @@ struct ChatView: View {
                 #if os(macOS)
                 // The reading column, centered up to 820 pt (design/macos/README.md).
                 .frame(maxWidth: MacLayout.readingColumn)
+                .frame(maxWidth: .infinity)
+                #else
+                // The 720 pt reading area, centered in a wider window; wider than any iPhone.
+                .frame(maxWidth: ConversationLayout.readingWidth)
                 .frame(maxWidth: .infinity)
                 #endif
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
@@ -502,6 +508,7 @@ struct ChatView: View {
                         Image(systemName: "magnifyingglass")
                     }
                     .accessibilityLabel("Search in chat")
+                    .padKeyboardShortcut("f")
                 }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -533,6 +540,10 @@ struct ChatView: View {
             if isNear, isPositioned, focusMessageID != nil {
                 model.readConversationToEnd(with: destination)
             }
+            recordAnchor()
+        }
+        .onChange(of: scrollAnchor) { _, _ in
+            recordAnchor()
         }
         .onDisappear {
             isOnScreen = false
@@ -1095,6 +1106,20 @@ struct ChatView: View {
         }
     }
 
+    /// The message being read before an iPad layout change rebuilt the conversation, if one
+    /// was armed (see `ConversationAnchors`); nil opens as usual. A reader at the end stays there.
+    private func restoredTarget(focus: UUID?) -> (id: AnyHashable, anchor: UnitPoint)? {
+        guard focus == nil, let anchor = anchors?.takeRestore(for: destination), !anchor.isNearBottom else { return nil }
+        isNearBottom = false
+        return (anchor.id, .top)
+    }
+
+    /// Keeps the reading position for an iPad layout change; nothing is kept on iPhone.
+    private func recordAnchor() {
+        guard isPositioned, let anchors, let scrollAnchor else { return }
+        anchors.record(ConversationAnchors.Anchor(id: scrollAnchor, isNearBottom: isNearBottom), for: destination)
+    }
+
     /// Where the conversation opens (RM-062): the day chip at a date boundary, else one short
     /// preceding message (not at accessibility sizes), then the divider and the first unread
     /// message; without unread messages, the latest. The scroll clamps at the bottom when the
@@ -1128,7 +1153,9 @@ struct ChatView: View {
     /// search result opens centered on its message and outlines it.
     private func positionAtOpen(_ proxy: ScrollViewProxy, messages: [StoredMessage]) async {
         let focus = focusMessageID.flatMap { id in messages.contains { $0.id == id } ? id : nil }
-        let target = focus.map { (id: AnyHashable($0), anchor: UnitPoint.center) } ?? openingTarget(in: messages)
+        let target = focus.map { (id: AnyHashable($0), anchor: UnitPoint.center) }
+            ?? restoredTarget(focus: focus)
+            ?? openingTarget(in: messages)
         for delay: UInt64 in [0, 50_000_000, 150_000_000] {
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: delay)
@@ -1341,6 +1368,8 @@ struct ComposerBar: View {
         .disabled(!enabled)
         .padding(3)
         .accessibilityLabel("Send message")
+        // A hardware keyboard on iPad: Return adds a line, Command-Return sends.
+        .padKeyboardShortcut(.return)
     }
 }
 
@@ -1758,6 +1787,8 @@ struct MessageRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    /// The iPad window layout, which caps the bubbles at 490 pt beside Chats.
+    @Environment(\.windowLayout) private var windowLayout
 
     /// The conversation's colors in the active theme and color scheme.
     private var colors: ConversationColors {
@@ -2093,7 +2124,7 @@ struct MessageRow: View {
                     .strokeBorder(colors.incomingEdge, lineWidth: colors.incomingEdgeWidth)
             }
         }
-        .frame(maxWidth: 320, alignment: outgoing ? .trailing : .leading)
+        .frame(maxWidth: ConversationLayout.bubbleWidth(for: windowLayout), alignment: outgoing ? .trailing : .leading)
         .environment(\.magHopTheme, theme)
         .environment(\.colorScheme, colorScheme)
     }
@@ -2784,6 +2815,7 @@ private struct ChatHeader: View {
         }
         .buttonStyle(.plain)
         .disabled(openContact == nil)
+        .padKeyboardShortcut("i")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityHint("Opens contact details")

@@ -26,6 +26,8 @@ import SwiftUI
 /// VoiceOver offers the same as Refresh messages. Search, focus and scroll position stay.
 struct ChatsView: View {
     @Bindable var model: MessengerModel
+    /// The chat shown beside Chats on iPad, highlighted in the list; nil on iPhone.
+    var selection: Data? = nil
     /// Opens a screen.
     let navigate: (MainRoute) -> Void
 
@@ -46,9 +48,13 @@ struct ChatsView: View {
     @ViewState private var restoresPlusFocus = false
     /// VoiceOver focus on the plus.
     @AccessibilityFocusState private var isPlusFocused: Bool
+    /// Keyboard focus in Search chats, for Shift-Command-F on iPad.
+    @FocusState private var isSearchFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    /// The iPad window layout; nil on iPhone, where Chats stays exactly as it was.
+    @Environment(\.windowLayout) private var windowLayout
     /// Pop's 43 pt Chats heading, scaled with the text size.
     @ScaledMetric(relativeTo: .largeTitle) private var popTitleSize: CGFloat = 43
 
@@ -129,6 +135,11 @@ struct ChatsView: View {
                 Spacer(minLength: 8)
                 settingsButton
                 creationMenu
+            }
+            .background {
+                if windowLayout != nil {
+                    keyboardShortcuts
+                }
             }
             AnnounceReceiptLine(model: model, now: now)
             InboxSyncLineView(model: model, now: now)
@@ -321,8 +332,18 @@ struct ChatsView: View {
             // chat under the revealed actions. The row's tap is handled by SwipeActionsRow.
             ChatRow(chat: chat, now: now, isLinkOpen: model.isDirectLinkOpen(destination), isMuted: muted)
                 .padding(.vertical, theme == .pop ? 11 : 9)
-                .background(MagHopSurface.background)
-                .accessibilityAddTraits(.isButton)
+                // The chat beside Chats on iPad: light text on the selected filter's fill.
+                .environment(\.colorScheme, selection == destination ? .dark : scheme)
+                .background {
+                    if selection == destination {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(theme.palette(for: scheme).filterSelected)
+                            .padding(.horizontal, -10)
+                    } else {
+                        Rectangle().fill(MagHopSurface.background)
+                    }
+                }
+                .accessibilityAddTraits(selection == destination ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { navigate(.chat(destination)) }
                 .contextMenu {
                     MuteMenu(model: model, destination: destination, name: name)
@@ -393,6 +414,7 @@ struct ChatsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open Settings")
+        .padKeyboardShortcut(",")
     }
 
     /// The prominent plus (48 pt) with its native menu: New chat, then Add contact. Pop: lime
@@ -412,6 +434,14 @@ struct ChatsView: View {
             } label: {
                 Label("Add contact", systemImage: "person.badge.plus")
             }
+            if windowLayout?.isSplit == true {
+                Divider()
+                Button {
+                    open(.myCard)
+                } label: {
+                    Label("Show my code", systemImage: "qrcode")
+                }
+            }
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 22, weight: pop ? .bold : .semibold))
@@ -425,6 +455,25 @@ struct ChatsView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("New chat or add contact")
         .accessibilityFocused($isPlusFocused)
+    }
+
+    /// The iPad hardware keyboard shortcuts of the header: Command-N for New chat (the plus
+    /// menu's items are not reachable from the keyboard while it is closed), Shift-Command-F
+    /// for Search chats, and Command-R for Refresh where no refresh button is shown.
+    private var keyboardShortcuts: some View {
+        ZStack {
+            Button("New chat") { open(.newChat) }
+                .keyboardShortcut("n", modifiers: .command)
+            Button("Search chats") { isSearchFocused = true }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+            if windowLayout?.isSplit != true {
+                Button("Refresh messages") { Task { await refreshMessages() } }
+                    .keyboardShortcut("r", modifiers: .command)
+            }
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .accessibilityHidden(true)
     }
 
     /// The diameter of the plus.
@@ -523,6 +572,7 @@ struct ChatsView: View {
                 .accessibilityHidden(true)
             TextField("Search chats", text: $query)
                 .autocorrectionDisabled()
+                .focused($isSearchFocused)
                 .accessibilityLabel("Search chats")
             if !query.isEmpty {
                 Button {
@@ -555,7 +605,27 @@ struct ChatsView: View {
                 unreadOnly = true
             }
             .accessibilityLabel("Unread chats, \(model.unreadChatCount)")
+            if windowLayout?.isSplit == true {
+                Spacer(minLength: 8)
+                refreshButton
+            }
         }
+    }
+
+    /// Refresh beside the filters on iPad, the same check as pulling the chats down (Command-R).
+    private var refreshButton: some View {
+        Button {
+            Task { await refreshMessages() }
+        } label: {
+            Image(systemName: "arrow.clockwise")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Refresh messages")
+        .keyboardShortcut("r", modifiers: .command)
     }
 
     /// A truly empty inbox: one obvious way to start the first conversation, and Show my code

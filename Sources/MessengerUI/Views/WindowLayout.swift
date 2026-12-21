@@ -1,0 +1,225 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import SwiftUI
+
+/// How the main screens share an iPad window (design/ipad/README.md, Window behavior). The
+/// layout follows the available width in points after the system insets, never the device or
+/// the orientation, so Split View, Stage Manager and an external display get the same rules.
+///
+/// - `stack`: below 780 pt or at accessibility text sizes. Chats pushes one conversation, as
+///   on iPhone, and contact details are pushed over it.
+/// - `columns`: 780 to 1,099 pt. Chats beside the conversation; contact details in a sheet.
+/// - `inspector`: 1,100 pt and above. Chats, the conversation, and contact details in a 300 pt
+///   trailing inspector when asked for.
+///
+/// iPhone always uses the navigation stack: the layout environment is nil there.
+enum WindowLayout: Equatable, Sendable {
+    case stack
+    case columns
+    case inspector
+
+    /// The narrowest window with Chats and the conversation side by side.
+    static let columnsWidth: CGFloat = 780
+    /// The narrowest window with room for the trailing contact inspector.
+    static let inspectorWidth: CGFloat = 1_100
+    /// The width of Chats beside the conversation.
+    static let sidebarWidth: CGFloat = 322
+    /// The narrowest conversation beside Chats.
+    static let minimumConversationWidth: CGFloat = 460
+    /// The width of the contact inspector.
+    static let inspectorColumnWidth: CGFloat = 300
+
+    /// The layout for an available window width and the current text size.
+    static func resolve(width: CGFloat, isAccessibilitySize: Bool) -> WindowLayout {
+        guard !isAccessibilitySize, width >= columnsWidth else { return .stack }
+        return width >= inspectorWidth ? .inspector : .columns
+    }
+
+    /// Whether Chats stays beside the conversation.
+    var isSplit: Bool {
+        self != .stack
+    }
+
+    /// The width of Chats in a window of `width` points, leaving the conversation its minimum.
+    static func sidebarWidth(in width: CGFloat) -> CGFloat {
+        max(0, min(sidebarWidth, width - minimumConversationWidth - 1))
+    }
+}
+
+/// The reading area of a conversation (design/ipad/README.md): a centered 720 pt column, with
+/// bubbles capped at 490 pt beside Chats. On iPhone the column is wider than the screen, and the
+/// bubbles keep their 320 pt cap.
+enum ConversationLayout {
+    /// The widest reading area, centered in a wider conversation.
+    static let readingWidth: CGFloat = 720
+    /// The widest bubble on iPhone and in the iPad stack.
+    static let compactBubbleWidth: CGFloat = 320
+    /// The widest bubble beside Chats.
+    static let splitBubbleWidth: CGFloat = 490
+
+    /// The widest bubble for a window layout; nil is iPhone.
+    static func bubbleWidth(for layout: WindowLayout?) -> CGFloat {
+        layout?.isSplit == true ? splitBubbleWidth : compactBubbleWidth
+    }
+}
+
+/// The main path cut into what each part of a split window shows. One path stays the single
+/// source of truth in every layout, so a change of width moves the conversation, its pushed
+/// screens, the contact details and an open sheet to their new places once, never as two copies.
+///
+/// - The conversation: the first route when it is a chat, with the screens pushed over it.
+/// - The contact details of that chat, when they come right after it: the inspector or a sheet.
+/// - A sheet: the first route opened from Chats that is not a chat (Settings, New chat, Add
+///   contact, Connection, Show my code), with the screens pushed inside it.
+struct SplitRoutes: Equatable {
+    /// The conversation's route (`chat` or `chatMessage`), if a chat is selected.
+    let conversation: MainRoute?
+    /// The range of the path pushed over the conversation in its own column.
+    let detail: Range<Int>
+    /// The range of the contact details and what they pushed, if they are open beside the chat.
+    let contact: Range<Int>?
+    /// The range of the sheet's routes, if a sheet is open.
+    let sheet: Range<Int>?
+
+    /// Cuts `path` into the parts of a split window.
+    init(path: [MainRoute]) {
+        guard let first = path.first else {
+            conversation = nil
+            detail = 0..<0
+            contact = nil
+            sheet = nil
+            return
+        }
+        guard let destination = first.conversationDestination else {
+            // Opened from Chats with no chat selected, or a launch path: all of it in a sheet.
+            conversation = nil
+            detail = 0..<0
+            contact = nil
+            sheet = 0..<path.count
+            return
+        }
+        conversation = first
+        let sheetStart = path.indices.dropFirst().first { path[$0].opensSheetBesideChats } ?? path.count
+        sheet = sheetStart < path.count ? sheetStart..<path.count : nil
+        if sheetStart > 1, path[1] == .contact(destination) {
+            detail = 1..<1
+            contact = 1..<sheetStart
+        } else {
+            detail = 1..<sheetStart
+            contact = nil
+        }
+    }
+
+    /// The destination of the selected chat, if any.
+    var selectedDestination: Data? {
+        conversation?.conversationDestination
+    }
+}
+
+extension MainRoute {
+    /// The peer of a conversation route; nil for every other screen.
+    var conversationDestination: Data? {
+        switch self {
+        case .chat(let destination), .chatMessage(let destination, _, _): destination
+        default: nil
+        }
+    }
+
+    /// Whether the route opens from Chats as a sheet over a split window.
+    var opensSheetBesideChats: Bool {
+        switch self {
+        case .settings, .newChat, .addContact, .connection, .myCard: true
+        default: false
+        }
+    }
+}
+
+/// Where each open conversation was being read, so that a change of window layout, which
+/// rebuilds the conversation in its new place, reopens it at the same message instead of the
+/// first unread or the end. Only an armed restore is used: opening a chat from Chats keeps
+/// today's first unread or latest message.
+@MainActor
+final class ConversationAnchors {
+    /// The top visible item of a conversation and whether the reader was at the end.
+    struct Anchor: Equatable {
+        let id: AnyHashable
+        let isNearBottom: Bool
+    }
+
+    /// The latest anchor of each conversation on screen.
+    private var anchors: [Data: Anchor] = [:]
+    /// The conversations to reopen at their anchor once, with when the layout changed.
+    private var armed: [Data: Date] = [:]
+    /// How long an armed restore waits for the rebuilt conversation; a later opening, such
+    /// as a tap in Chats, opens as usual.
+    private static let restoreWindow: TimeInterval = 2
+
+    /// Records where a conversation is being read.
+    func record(_ anchor: Anchor, for destination: Data) {
+        anchors[destination] = anchor
+    }
+
+    /// Asks the next opening of the conversation with `destination` to restore its anchor.
+    func armRestore(for destination: Data) {
+        guard anchors[destination] != nil else { return }
+        armed[destination] = Date()
+    }
+
+    /// The anchor to restore when the conversation opens, consumed once; nil opens as usual.
+    func takeRestore(for destination: Data) -> Anchor? {
+        guard let armedAt = armed.removeValue(forKey: destination),
+              Date().timeIntervalSince(armedAt) < Self.restoreWindow else { return nil }
+        return anchors[destination]
+    }
+}
+
+/// The window layout of the iPad; nil on iPhone and on the Mac.
+private struct WindowLayoutKey: EnvironmentKey {
+    static let defaultValue: WindowLayout? = nil
+}
+
+/// The reading positions kept across layout changes; nil on iPhone and on the Mac.
+private struct ConversationAnchorsKey: EnvironmentKey {
+    static let defaultValue: ConversationAnchors? = nil
+}
+
+extension EnvironmentValues {
+    /// The window layout of the iPad, set by the root; nil on iPhone and on the Mac.
+    var windowLayout: WindowLayout? {
+        get { self[WindowLayoutKey.self] }
+        set { self[WindowLayoutKey.self] = newValue }
+    }
+
+    /// The reading positions kept across iPad layout changes; nil on iPhone and on the Mac.
+    var conversationAnchors: ConversationAnchors? {
+        get { self[ConversationAnchorsKey.self] }
+        set { self[ConversationAnchorsKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Adds a hardware keyboard shortcut on iPad only, leaving iPhone exactly as it was.
+    func padKeyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> some View {
+        modifier(PadKeyboardShortcut(key: key, modifiers: modifiers))
+    }
+}
+
+/// A keyboard shortcut applied only while the iPad window layout is set.
+private struct PadKeyboardShortcut: ViewModifier {
+    let key: KeyEquivalent
+    let modifiers: EventModifiers
+    @Environment(\.windowLayout) private var layout
+
+    /// The content, with the shortcut on iPad.
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if layout != nil {
+            content.keyboardShortcut(key, modifiers: modifiers)
+        } else {
+            content
+        }
+    }
+}

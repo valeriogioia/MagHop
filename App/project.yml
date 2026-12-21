@@ -63,6 +63,14 @@ targets:
         UILaunchStoryboardName: LaunchScreen
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        # iPad: every orientation and no full-screen requirement, so the window resizes in
+        # Split View, Slide Over and Stage Manager (see "iPad layout" in TECHNICAL.md).
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiresFullScreen: false
         # Encrypted identity backups (IdentityBackup in MessengerCore, UTType.reticulumIdentityBackup).
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.valeriogioia.maghop.identity-backup
@@ -85,7 +93,8 @@ targets:
         CODE_SIGN_IDENTITY: Apple Development
         PRODUCT_NAME: MagHop
         SWIFT_VERSION: "6.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone and iPad.
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic

@@ -32,8 +32,9 @@ expiry.
 | Board element | API |
 | --- | --- |
 | One line under the name, when available | `model.personalStatus(for: destination)?.text` |
-| Public notes marked **Public**; lock or broadcast symbol | `status.provenance`: `.privateContact` (lock) or `.publicAnnounce` (broadcast) |
-| Explicit source and age on the contact | `status.updatedAt` and `status.age(at:)`: local receipt time (private) or when the announce was heard (public) |
+| Public notes marked **Public**; compact address and activity tier on their own line | `status.isPublic`; `ContactFormatting.candidateLine(_:lastHeard:now:)` |
+| Full note centered under the contact name, then the source and network activity | `status.sourceSymbol` (`lock` or `globe`), `ContactStatusLine(status:activity:now:).text`, for example "Shared privately · Active" |
+| No status time in the interface or VoiceOver | `status.updatedAt` and `status.age(at:)` stay internal: they only drive the 24-hour public expiry |
 | Hide at 24 hours, or on revocation, with no placeholder | `personalStatus(for:at:)` returns nil. Pass the time from a `TimelineView` so the row goes at 24 h. `model.publicStatuses` and `model.privateStatuses` are observable, and a revocation removes the entry. |
 
 Render the text as inert plain text in an isolated direction (for example
@@ -41,8 +42,8 @@ Render the text as inert plain text in an isolated direction (for example
 address suffix on its own line, and search by name and address only. The text is already
 validated, bounded to 50 bytes, and stripped of control and bidirectional characters.
 
-VoiceOver reads the name, then the status with its source ("Public" or private), then
-reachability. Leave Chats, its grouped summary, ordering, unread counts, notifications and
+VoiceOver reads the name, then the status, its source, then reachability
+(`ContactStatusLine.spokenHeader(name:)`). Leave Chats, its grouped summary, ordering, unread counts, notifications and
 receipts as they are: a status update creates none of them.
 
 ## Demo data

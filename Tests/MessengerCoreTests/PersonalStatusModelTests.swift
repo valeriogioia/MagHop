@@ -409,6 +409,28 @@ struct PersonalStatusModelTests {
         #expect(reopened.model.personalStatus(for: peer)?.text == "Private")
     }
 
+    @Test("Statuses resolve by the full destination, even when two peers share a name, and are never searched")
+    func duplicateNames() async throws {
+        let harness = try await Harness()
+        let first = Data(repeating: 0x71, count: 16)
+        let second = Data(repeating: 0x72, count: 16)
+        harness.announce(first, status: .text("Back Monday"), name: "Alice")
+        harness.announce(second, status: .absent, name: "Alice")
+        #expect(harness.model.personalStatus(for: first)?.text == "Back Monday")
+        #expect(harness.model.personalStatus(for: second) == nil)
+        harness.receiveStatus(.status(revision: 1, text: "At the lake"), from: second)
+        #expect(harness.model.personalStatus(for: first)?.text == "Back Monday")
+        #expect(harness.model.personalStatus(for: second)?.text == "At the lake")
+        // Search matches names and addresses, never the note text.
+        #expect(harness.contacts.candidates(matching: "lake").isEmpty)
+        #expect(harness.contacts.candidates(matching: "Alice").map(\.destination).sorted { $0.hex < $1.hex } == [first, second])
+        // Clearing one leaves the other untouched.
+        harness.clock.advance(5)
+        harness.announce(first, status: .cleared, name: "Alice")
+        #expect(harness.model.personalStatus(for: first) == nil)
+        #expect(harness.model.personalStatus(for: second)?.text == "At the lake")
+    }
+
     @Test("Requests are answered while allowed, and peers that know nothing are asked once")
     func requests() async throws {
         let harness = try await Harness()

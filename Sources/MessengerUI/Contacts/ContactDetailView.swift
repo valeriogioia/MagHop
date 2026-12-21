@@ -8,8 +8,9 @@ import SwiftUI
 
 /// Contact details (`mvp-person` known contact and unheard address, `mvp-save` saved contact,
 /// `mvp-access` large type, `mvp-contact-links-*` and `mvp-contact-routes-*`): the full name with
-/// the open-link badge and the link or last-heard status, the personal status with its source and
-/// age when there is one (`mvp-status-contacts-*`), the copyable full address, the network
+/// the open-link badge, the complete personal status directly below the name when there is one
+/// (`mvp-status-contacts-*`), the link or last-heard status (led by the status source), the
+/// copyable full address, the network
 /// activity (exact last heard time, last announce with its hops), the cached delivery path, and
 /// the signature status of the latest received message. Under the name, Shared in chat opens the
 /// photos, files, voice notes and links of the conversation (`mvp-shared-chat-*`); a blocked
@@ -89,19 +90,12 @@ struct ContactDetailView: View {
     /// The screen for a detail at a given time.
     private func content(detail: ContactDetail, now: Date) -> some View {
         ContactScreen(title: nil, barTitle: detail.title) {
-            // VoiceOver reads the name, the personal status, then the reachability.
+            // VoiceOver reads the name, the personal status, its source, then the reachability.
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                header(detail)
+                // The status is resolved by the full destination, never by the name.
+                header(detail, status: model.personalStatus(for: destination, at: now))
                 // Photos, files, voice notes and links of this chat; omitted when blocked.
                 SharedInChatEntry(model: model, destination: destination)
-                if let status = model.personalStatus(for: destination, at: now) {
-                    ContactSection(title: "Personal status") {
-                        RowGroup {
-                            PeerStatusDetailRow(status: status, now: now)
-                        }
-                    }
-                    .accessibilitySortPriority(2)
-                }
             }
             .accessibilityElement(children: .contain)
             if let announced = detail.announcedNameIfDifferent {
@@ -277,8 +271,10 @@ struct ContactDetailView: View {
         }
     }
 
-    /// The avatar, the full name (wrapping), and the saved state.
-    private func header(_ detail: ContactDetail) -> some View {
+    /// The avatar, the full name (wrapping), the complete personal status when there is one, the
+    /// status source with the reachability, and the saved state. A removed or expired status
+    /// leaves no note, source or spacing.
+    private func header(_ detail: ContactDetail, status: PeerPersonalStatus?) -> some View {
         VStack(spacing: 10) {
             LinkedPeerAvatar(
                 peer: StoredPeer(destination: destination, displayName: detail.name),
@@ -292,7 +288,18 @@ struct ContactDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilitySortPriority(3)
-                ContactStatusText(model: model, destination: destination, font: .body)
+                if let status {
+                    // The contact's own words, inert and direction-isolated, with no time.
+                    Text(verbatim: status.isolatedText)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 2)
+                        .accessibilityLabel(Text(verbatim: status.noteAccessibilityLabel))
+                        .accessibilitySortPriority(2)
+                }
+                ContactStatusText(model: model, destination: destination, font: status == nil ? .body : .subheadline, source: status)
                     .multilineTextAlignment(.center)
                     .accessibilitySortPriority(1)
             }

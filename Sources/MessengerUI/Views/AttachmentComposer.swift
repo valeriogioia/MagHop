@@ -551,9 +551,11 @@ struct AttachFlowModifier: ViewModifier {
     @State private var photoItem: PhotosPickerItem?
     /// The source to open once the menu sheet is gone.
     @State private var nextSource: AttachSource?
+    /// The iPad window layout; drops into the conversation are accepted on iPad only.
+    @Environment(\.windowLayout) private var windowLayout
 
     func body(content: Content) -> some View {
-        content
+        droppable(content)
             .sheet(isPresented: $flow.showsMenu, onDismiss: openNext) {
                 AttachMenuSheet(sources: AttachSource.allCases.filter { $0 != .voiceNote || hasVoiceRecorder }) { source in
                     nextSource = source
@@ -642,6 +644,38 @@ struct AttachFlowModifier: ViewModifier {
             } message: {
                 Text(flow.problem ?? "")
             }
+    }
+
+    /// The conversation, taking dropped photos and files on iPad; iPhone stays as it was.
+    @ViewBuilder
+    private func droppable(_ content: Content) -> some View {
+        if windowLayout != nil {
+            content.dropDestination(for: DroppedAttachment.self) { items, _ in
+                drop(items)
+            }
+        } else {
+            content
+        }
+    }
+
+    /// Puts dropped items in the draft for review, like a paste: the first image becomes the
+    /// photo (Replace photo? when there is one), the rest become files. Nothing is sent.
+    private func drop(_ items: [DroppedAttachment]) -> Bool {
+        guard !isReadOnly, !items.isEmpty else { return false }
+        var photoTaken = false
+        var skipped = 0
+        for item in items {
+            if item.isImage, !photoTaken {
+                photoTaken = true
+                flow.paste(item.data)
+            } else if !draft.addFile(name: item.name ?? "Dropped file", data: item.data) {
+                skipped += 1
+            }
+        }
+        if skipped > 0 {
+            flow.problem = skipped == 1 ? "One file could not be added." : "\(skipped) files could not be added."
+        }
+        return true
     }
 
     /// Opens the source chosen in the menu once the sheet has gone.
@@ -742,6 +776,28 @@ struct AttachFlowModifier: ViewModifier {
         }
         if skipped > 0 {
             flow.problem = skipped == 1 ? "One file could not be added." : "\(skipped) files could not be added."
+        }
+    }
+}
+
+/// A photo or file dropped into the conversation on iPad: an image's bytes, else a file's
+/// bytes with its name. It only reaches the draft, to be reviewed before sending.
+struct DroppedAttachment: Transferable {
+    let data: Data
+    let name: String?
+    let isImage: Bool
+
+    /// Images first, so a dragged photo becomes the draft's photo; anything else is a file.
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(importedContentType: .image) { data in
+            DroppedAttachment(data: data, name: nil, isImage: true)
+        }
+        FileRepresentation(importedContentType: .item) { received in
+            DroppedAttachment(
+                data: try Data(contentsOf: received.file, options: .mappedIfSafe),
+                name: received.file.lastPathComponent,
+                isImage: false
+            )
         }
     }
 }

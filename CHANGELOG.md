@@ -29,6 +29,17 @@ On the Mac, the local network step of the first-launch setup showed only the por
 Continue disabled, because it read an old copy of the server you typed. It now shows the
 server and connects to it, with the Mac wording of the step: macOS asks for local network
 access when you continue.
+### Contact status below the name
+
+A contact's personal status now sits directly below their name in contact details, as centered
+text above Shared in chat, in place of the separate Personal status card. One line under it
+pairs a lock and **Shared privately**, or a globe and **Public**, with the current network
+activity, and wraps onto two lines at large text sizes. The time the status was received or
+announced is no longer shown or read by VoiceOver, which now reads the name, the status, its
+source and the reachability in that order. The iPad inspector and contact sheet use the same
+header, and the line moves onto two lines whenever it does not fit. New chat and Find by name show the short address
+(first and last four digits) with the activity, such as "aa3c…8217 · Active", below the status.
+
 ### Play audio files from Shared in chat
 
 In **Shared in chat → Files**, an audio file that passes MagHop's audio check now has the same
@@ -90,6 +101,18 @@ the identity, and they follow your choice about chats in device backups.
 A message that can no longer be verified, because it arrived before this change or its copy
 expired, keeps "Not verified yet" but no longer says "Waiting for sender identity" once the
 sender's announce is known.
+### MagHop on iPad
+
+MagHop now runs on iPad, in every orientation and in resizable windows (Split View, Slide
+Over and Stage Manager). In a wide window Chats stays beside the conversation, and contact
+details open in a side panel; in a medium window they open in a sheet; a narrow window or an
+accessibility text size uses the iPhone layout. The open chat, its draft, reply, playback and
+reading position stay as the window changes size. Settings, New chat, Add contact, Connection
+and Show my code open in a sheet over the chat. With a hardware keyboard, Command-Return sends,
+Return adds a line, and Command-N, Command-comma, Command-R and Command-I open New chat,
+Settings, refresh the chats and show contact details; Shift-Command-F searches
+the chats. Photos and files dropped on a
+conversation go into the draft for review. iPhone is unchanged.
 
 ## 0.1.0 - 2026-12-20
 

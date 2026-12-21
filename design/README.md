@@ -2,7 +2,7 @@
 
 ## macOS
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 46 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 47 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -20,7 +20,7 @@ Use **this device** or **your device** in app-authored English UI and accessibil
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 57 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 58 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -386,14 +386,18 @@ Start in [Settings → Edit profile](MagHop-iOS.html?screen=mvp-ppSettings#libra
 
 - Exchange hidden, versioned updates only between supporting MagHop identities. Check the current audience and destination again at send time, including on retry. Coalesce rapid saves. Send the latest version directly or through the relay when permitted. Clearing or narrowing access must withdraw the old value from previous recipients without sending them new text. Ignore older updates after a removal. No immediate remote deletion promise while a recipient is offline.
 - Do not put the note in a public announcement or the exported identity card. Keep the standard LXMF announce shape and decimal stamp cost in the fourth field. Other LXMF apps cannot receive the owner's private note. Hidden changes never produce chat bubbles, notifications, unread counts, activity previews, row reordering or visible delivery receipts.
-- **Private** shows the last accepted MagHop note until replaced, cleared or revoked. Label age by local receipt time. **Public** identifies a status that some other LXMF apps include in their announcements. Read it only from a valid announcement within the size limit. Age it from when that announcement was heard. Hide it at 24 hours or on an explicit clear. Hearing a message never renews it. Never reinterpret the normal stamp cost as text. Never fall back to an old public value after a private revocation.
+- **Private** shows the last accepted MagHop note until replaced, cleared or revoked. Keep the time of receipt out of the interface and VoiceOver. **Public** identifies a status that some other LXMF apps include in their announcements. Read it only from a valid announcement within the size limit. Use its announcement time internally for expiry. Hide it at 24 hours or on an explicit clear. Hearing a message never renews it. Never reinterpret the normal stamp cost as text. Never fall back to an old public value after a private revocation.
 - Treat remote text as untrusted. Validate the source, type, encoding and length before rendering, remove unsafe control characters, isolate the text direction and never interpret links, markup or commands. Missing, invalid, expired or unsupported notes leave no placeholder. Remove revoked content silently from every view and cache on receipt.
 
 **Reading a status**
 
+The [iPad inspector](MagHop-iPadOS.html?screen=contact), [iPad contact sheet](MagHop-iPadOS.html?screen=sheet) and [Mac inspector](MagHop-macOS.html?screen=contact) follow the same rules as the phone. Compare public notes on [iPad](MagHop-iPadOS.html?screen=contact-public) and [Mac](MagHop-macOS.html?screen=contact-public).
+
 - Keep Chats and its grouped VoiceOver summary unchanged. The message preview, last activity and unread count have priority. Keep the link dot and reachability in the conversation header. Tap the header to read the full note.
-- [New chat](MagHop-iOS.html?screen=mvp-psNew#library) and [Find by name](MagHop-iOS.html?screen=mvp-psFind#library) add one line below the name when available. Preserve the address suffix on its own metadata line and mark public notes **Public**. Truncate only the note at standard sizes. Search by name and address only.
-- [Private contact](MagHop-iOS.html?screen=mvp-psPrivate#library) and [public contact](MagHop-iOS.html?screen=mvp-psPublic#library) show the complete note, a lock or broadcast symbol and an explicit source and age. Use **Simulate revocation** or **Advance to 24 hours** in the reference to see the row disappear.
+- [New chat](MagHop-iOS.html?screen=mvp-psNew#library) and [Find by name](MagHop-iOS.html?screen=mvp-psFind#library) add one line below the name when available. Keep the compact address (first and last four digits) and network activity tier together on a separate line. Mark public notes **Public**. Omit relative timestamps alongside the note. Truncate only the note at standard sizes. Search by name and address only.
+- [Private contact](MagHop-iOS.html?screen=mvp-psPrivate#library) and [public contact](MagHop-iOS.html?screen=mvp-psPublic#library) show the full note as centered body text directly under the contact name. Keep it above reachability, saved state and **Shared in chat**. Use the existing title spacing, then 6 pt between the note and secondary line. Remove the separate **Personal status** section from contact details.
+- In the secondary line, use a small lock with **Shared privately** or a globe with **Public**, then a separator and the current network activity. Wrap at large sizes and move activity onto its own line when necessary. Keep **Last heard** and **Last announce** in **Network activity**. Never show or speak when the personal status was received or announced.
+- **Simulate revocation** and **Advance to 24 hours** remove the text, source, separator and their spacing. Keep the normal activity line under the name. Resolve the status by the full destination, including when opening a profile from a conversation.
 - VoiceOver reads the name, status with source when present, then reachability. Keep peer addresses distinct for duplicate names. Announce a limit crossing once and expose the exact correction on demand. Do not interrupt reading for background updates. At [large text sizes](MagHop-iOS.html?screen=mvp-psLarge#library) allow notes, suggestions and audience labels to wrap, use a scrolling editor and keep Save within reach.
 
 ### Profile photos
@@ -1166,7 +1170,7 @@ The HTML’s **Design system**, [SwiftUI kit](kit/MagHopDesignSystem.swift), [iO
 
 ## Shared in chat
 
-Tap a conversation’s name or avatar, then **Shared in chat** under the contact’s name. The row shows the total number of items and a stack of up to three locally available photos. Keep it visible with **No items** for an empty conversation. Omit it on a blocked profile. [Start with Maya](MagHop-iOS.html?screen=mvp-rhDetail#library) or [compare the four categories](mockups/mvp-shared-chat-light.png).
+Tap a conversation’s name or avatar, then **Shared in chat** below the profile header and optional status. The row shows the total number of items and a stack of up to three locally available photos. Keep it visible with **No items** for an empty conversation. Omit it on a blocked profile. [Start with Maya](MagHop-iOS.html?screen=mvp-rhDetail#library) or [compare the four categories](mockups/mvp-shared-chat-light.png).
 
 | Category | Browse | Select |
 | --- | --- | --- |

@@ -207,6 +207,19 @@ public enum ContactFormatting {
         return "\(hex.prefix(4))…\(hex.suffix(4))"
     }
 
+    /// The metadata line of a row in New chat and Find by name (`mvp-status-contacts-*`): the
+    /// compact address and the network activity tier, for example `aa3c…8217 · Active`. It
+    /// stays on its own line below the personal status and never carries a status time.
+    ///
+    /// - Parameters:
+    ///   - destination: The peer's destination.
+    ///   - lastHeard: When the peer was last heard, if ever.
+    ///   - now: The current time.
+    public static func candidateLine(_ destination: Data, lastHeard: Date?, now: Date) -> String {
+        let activity = ContactActivity(isLinkOpen: false, lastHeard: lastHeard, now: now)
+        return "\(compactAddress(destination)) · \(activity.text(now: now))"
+    }
+
     /// The label of a destination without a name, for example `Unnamed · 18ce`.
     public static func unnamedLabel(_ destination: Data) -> String {
         "Unnamed · \(destination.hex.suffix(4))"

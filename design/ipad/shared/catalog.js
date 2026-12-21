@@ -4,7 +4,7 @@ window.PadScenes={
  contact:['Contact details','A live link alone gets a dot. Route availability and last heard are separate. At narrow widths details overlay the conversation.'],
  search:['Search messages','Search names, LXMF addresses and safe message text. Choose an excerpt to jump. Drafts and transcripts stay out of search.'],
  unread:['Unread messages','Open at the first unread. Insert later deliveries at the end. Sort only a single received batch by send time.'],
- new:['New chat','Open the plus menu or press ⌘N. Search saved contacts and known peers, then choose a person to message.'],
+ new:['New chat','Search names or addresses. Show the personal note below the name when available, then a short address and network activity.'],
  add:['Add contact','Paste the complete LXMF destination, look up a known name or open a QR image. Review the destination before saving.'],
  empty:['First conversation','The first connected window offers a new chat or a personal code. No built-in directory or shared account.'],
  menu:['Message actions','Secondary click or press Shift-F10 on a message. The available controls depend on direction and delivery.'],
