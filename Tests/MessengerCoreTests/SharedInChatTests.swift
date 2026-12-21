@@ -219,6 +219,36 @@ struct SharedInChatTests {
         #expect(SharedFilePreview.decide(Self.file("Trip documents.zip", size: 3), data: Data([1, 2, 3])) == .details)
     }
 
+    // MARK: - Files rows
+
+    @Test("A Files row plays verified audio inline; failed checks, other files and missing copies keep the details row")
+    func fileRowStyle() async {
+        let wav = DemoAttachments.meetingPoint()
+        let audio = Self.file("Field recording.wav", size: wav.count)
+        let fake = Self.file("Not audio.mp3", size: 4)
+        let gpx = Self.file("North ridge.gpx", size: 10)
+        let missing = Self.file("Gone.wav", size: wav.count)
+        let collection = Self.build([Self.message(attachments: [audio, fake, gpx, missing])], missing: [missing.id])
+        let items = collection.items(in: .files)
+        #expect(items.count == 4)
+
+        let playable = await AudioFileValidator.validate(name: audio.name, data: wav)
+        #expect(playable.facts != nil)
+        #expect(SharedFileRowStyle.decide(items[0], verdict: nil) == .checking)
+        #expect(SharedFileRowStyle.decide(items[0], verdict: playable) == .player(playable.facts!))
+
+        let rejected = await AudioFileValidator.validate(name: fake.name, data: Data([1, 2, 3, 4]))
+        #expect(rejected.facts == nil)
+        #expect(SharedFileRowStyle.decide(items[1], verdict: rejected) == .details)
+        // Not an audio name: never checked, always the details row.
+        #expect(SharedFileRowStyle.decide(items[2], verdict: nil) == .details)
+        // A missing copy is never offered for playback.
+        #expect(SharedFileRowStyle.decide(items[3], verdict: playable) == .details)
+        // Photos, voice notes and links are not Files rows.
+        let other = Self.build([Self.message("https://huts.example", attachments: [Self.photo(), Self.voice()])])
+        #expect(other.items.allSatisfy { SharedFileRowStyle.decide($0, verdict: playable) == .details })
+    }
+
     // MARK: - Model
 
     @Test("The model builds from local files, never shows a blocked contact's items, and its fingerprint follows changes")
