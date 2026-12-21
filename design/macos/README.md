@@ -4,7 +4,7 @@
 
 This is the proposed desktop experience for macOS 26. Keep the product’s one-to-one messaging model, network behavior and privacy choices. Keep one primary window, a collapsible conversation list, one selected thread and an optional trailing inspector. Settings has its own window. The Mac app uses a local identity. There is no paired-device sign-in or synchronized chat history in this proposal.
 
-[Compare the installed build with the Mac design](UI-review.html) · [Read the findings and acceptance checks](UI-review-2026-12-21.md)
+[Mac interaction review](Mac-interaction-review-2026-12-21.md) · [Compare the installed build with the Mac design](UI-review.html) · [Read the findings and acceptance checks](UI-review-2026-12-21.md)
 
 ## Try it
 
