@@ -52,6 +52,7 @@ struct MagHopMacWindow: View {
         let name, initials, preview, lastHeard: String
         let linkOpen: Bool
         let messages: [Message]
+        var personalStatus: MagHopContactNote? = nil
         var status: String { linkOpen ? "Connected" : lastHeard }
     }
 
@@ -220,10 +221,11 @@ struct MagHopMacWindow: View {
     /// Keep a complete selectable address in the inspector, including at narrow widths.
     private func details(_ chat: Chat) -> some View {
         Form {
-            Section("Contact") {
-                Text(chat.name).font(.headline)
-                Text(chat.status)
+            VStack(spacing: 10) {
+                avatar(chat, size: 82).accessibilityHidden(true)
+                ContactStatusHeader(name: chat.name, note: chat.personalStatus, activity: chat.status)
             }
+            .frame(maxWidth: .infinity)
             Section("LXMF address") {
                 Text(chat.id).font(.system(.body, design: .monospaced)).textSelection(.enabled)
             }

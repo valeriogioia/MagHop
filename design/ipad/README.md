@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 57 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 58 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -9,6 +9,14 @@
 Open the HTML files from a checkout. The gallery filters by feature and text. **Compare** shows Pop and Glass side by side in either appearance. The prototype starts in Pop with the system appearance. Choose a scene in the middle of the toolbar. Change the preview size to keep the current conversation and try another layout. The expand control removes the frame and uses the browser window. Press Escape to return after closing any open sheets.
 
 The [iOS reference](../MagHop-iOS.html) defines the product behavior, language and palette. This tablet reference extends the same app to resizable windows. It uses local fixtures and the existing design assets. It runs without a server or a checkout of another design branch.
+
+## Personal status
+
+In the [inspector](../MagHop-iPadOS.html?screen=contact) or [portrait sheet](../MagHop-iPadOS.html?screen=sheet), center the full note directly below the name. Leave 6 pt before the secondary line. A lock with **Shared privately** or a globe with **Public** identifies the source. Keep the contact’s network activity separate. Let both labels wrap. VoiceOver reads the name, note, source and reachability in that order. Omit the receipt and announcement time from the note and speech.
+
+Compare [Maya’s private status](boards/pop-light/contact.png) with [Sofia’s public status](boards/glass-dark/contact-public.png). Use the full destination to match an accepted note. Drop its text, source, divider and spacing on expiry, revocation or block. Only public notes expire after 24 hours. An absent status leaves the original network line. Retain the conversation header and Chats preview.
+
+In [New chat](../MagHop-iPadOS.html?screen=new) and [Add contact](../MagHop-iPadOS.html?screen=add), show the note under the name, followed by the compact address and activity. Search names and addresses only. See [Personal status](../README.md#personal-status-rm-063) for validation and privacy. The HTML references share [one profile component](../shared/contact-status.js) and its [styles](../shared/contact-status.css). Include [ContactStatusHeader.swift](../shared/ContactStatusHeader.swift) with the SwiftUI example.
 
 ## Shared in chat
 
@@ -64,6 +72,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 228 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 232 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

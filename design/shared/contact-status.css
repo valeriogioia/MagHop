@@ -1,0 +1,18 @@
+/* Contact profile and contact picker. Use the window's current appearance. */
+.contact-spoken{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.contact-note{display:block;color:var(--ink);font-weight:460;line-height:1.32;overflow-wrap:anywhere;unicode-bidi:isolate}
+.ins-top .contact-bio{margin:4px auto 6px;max-width:31ch;font-size:15px;text-align:center;text-wrap:pretty}
+.ins-top .contact-meta{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;column-gap:.38em;row-gap:2px;line-height:1.42;color:var(--muted)}
+.ins-top .contact-meta svg{width:1em;height:1em;vertical-align:-.115em;margin-inline-end:.28em}
+.ins-top:has(.contact-bio){padding-bottom:3px}
+.contact-choice{display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.contact-choice .contact-note{font-size:.96em;align-self:flex-start;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.contact-choice small{display:block;line-height:1.4}
+.contact-public{color:var(--accent);font-weight:550}
+[data-device=pad] .ins-top .contact-bio{font-size:17px}
+[data-device=pad] .ins-top .contact-meta{font-size:14px}
+#app[data-large] .ins-top .contact-bio{font-size:26px}
+#app[data-large] .ins-top .contact-meta{flex-direction:column;align-items:center;font-size:20px}
+#app[data-large] .contact-separator{display:none}
+#app[data-large] .contact-choice{font-size:22px}
+#app[data-large] .contact-choice .contact-note{white-space:normal;overflow:visible}
