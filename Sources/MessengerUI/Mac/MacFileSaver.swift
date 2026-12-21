@@ -6,6 +6,7 @@ import Foundation
 import MessengerCore
 #if os(macOS)
 import AppKit
+import CoreImage
 import UniformTypeIdentifiers
 
 /// Saving and sharing attachments on the Mac: the system save panel, where the user chooses
@@ -71,6 +72,43 @@ enum MacFileSaver {
             panel.beginSheetModal(for: window) { continuation.resume(returning: $0) }
         }
         return response == .OK ? panel.urls : []
+    }
+
+    /// The outcome of Open QR Image….
+    enum QRImageResult: Equatable {
+        /// The text of the first QR code in the picture (untrusted: check it before use).
+        case payload(String)
+        /// The picture has no readable QR code, or could not be read.
+        case noCode
+        /// The user closed the panel.
+        case cancelled
+    }
+
+    /// Open QR Image…: the open panel for one picture, then the first QR code found in it, as
+    /// the camera scanner would report it (audit 13).
+    static func chooseQRImage() async -> QRImageResult {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow, window.attachedSheet == nil else { return .cancelled }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        panel.prompt = "Open"
+        let response = await withCheckedContinuation { continuation in
+            panel.beginSheetModal(for: window) { continuation.resume(returning: $0) }
+        }
+        guard response == .OK, let url = panel.url else { return .cancelled }
+        return Self.qrPayload(in: url).map(QRImageResult.payload) ?? .noCode
+    }
+
+    /// The text of the first QR code in the picture at `url`, or nil.
+    nonisolated static func qrPayload(in url: URL) -> String? {
+        guard let image = CIImage(contentsOf: url),
+              let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        else { return nil }
+        return detector.features(in: image)
+            .compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+            .first
     }
 
     /// Shows the share menu for a file at the pointer, in the key window.

@@ -549,11 +549,10 @@ struct RelayAddressView: View {
 
     /// Reads the clipboard, only on this request.
     private func paste() {
-        #if canImport(UIKit)
-        if let pasted = UIPasteboard.general.string {
+        // The shared reader, so Paste address also works on the Mac (audit 13).
+        if let pasted = Clipboard.pastedText() {
             text = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        #endif
     }
 
     /// Checks the entry: a known relay opens its details, an unknown one the confirmation; a

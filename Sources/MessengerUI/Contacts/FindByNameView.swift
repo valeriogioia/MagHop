@@ -85,7 +85,7 @@ struct FindByNameView: View {
             NavigationLink {
                 ScanQRCodeView(contacts: contacts, onOpenConversation: onOpenConversation)
             } label: {
-                QuietButtonLabel(title: "Scan QR code")
+                QuietButtonLabel(title: QRText.entry)
             }
             .buttonStyle(.plain)
         }

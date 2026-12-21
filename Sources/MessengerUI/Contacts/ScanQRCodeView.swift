@@ -88,6 +88,40 @@ struct ScanQRCodeView: View {
         }
     }
 
+    #if os(macOS)
+    /// The Mac: no camera scanning; a picture or screenshot of the code instead (audit 13).
+    private var cameraUnavailable: some View {
+        ContactScreen(
+            title: "Open QR image",
+            message: "Choose a picture or screenshot of an LXMF code. You’ll review the address before saving it.",
+            hero: "qrcode",
+            barTitle: "Open QR image"
+        ) {
+            if let notice {
+                ContactCallout(systemImage: "exclamationmark.triangle", text: notice)
+            }
+            alternatives
+        } footer: {
+            MagHopPrimaryButton(title: "Open QR Image…") {
+                Task { await openImage() }
+            }
+        }
+    }
+
+    /// Reads the chosen picture's code into the same review as a scan.
+    private func openImage() async {
+        switch await MacFileSaver.chooseQRImage() {
+        case .payload(let payload):
+            lastPayload = nil
+            handle(payload)
+        case .noCode:
+            lastPayload = nil
+            show("This picture has no readable QR code. Try another picture.", for: "")
+        case .cancelled:
+            break
+        }
+    }
+    #else
     /// No camera on this device: the two other ways to add a contact.
     private var cameraUnavailable: some View {
         ContactScreen(
@@ -99,6 +133,7 @@ struct ScanQRCodeView: View {
             alternatives
         }
     }
+    #endif
 
     /// Find by name and Enter LXMF address.
     private var alternatives: some View {
@@ -211,4 +246,24 @@ struct ViewfinderCorners: Shape {
         }
         return path
     }
+}
+
+/// The words of the QR entry points: a camera scan on iOS, a picture of the code on the Mac,
+/// which has no camera scanning (audit 13).
+enum QRText {
+    #if os(macOS)
+    /// The row or link that opens the QR screen.
+    static let entry = "Open QR image"
+    /// The row's subtitle.
+    static let entrySubtitle = "Choose a picture of their code"
+    /// The row's symbol.
+    static let symbol = "qrcode"
+    #else
+    /// The row or link that opens the QR screen.
+    static let entry = "Scan QR code"
+    /// The row's subtitle.
+    static let entrySubtitle = "Use your device’s camera"
+    /// The row's symbol.
+    static let symbol = "qrcode.viewfinder"
+    #endif
 }

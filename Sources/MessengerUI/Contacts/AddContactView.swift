@@ -32,7 +32,7 @@ struct AddContactView: View {
                 NavigationLink {
                     ScanQRCodeView(contacts: contacts, onOpenConversation: onOpenConversation)
                 } label: {
-                    ContactRow(systemImage: "qrcode.viewfinder", title: "Scan QR code", subtitle: "Use your device’s camera")
+                    ContactRow(systemImage: QRText.symbol, title: QRText.entry, subtitle: QRText.entrySubtitle)
                 }
                 .buttonStyle(.plain)
                 ContactRowDivider()
