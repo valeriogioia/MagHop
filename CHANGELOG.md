@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Mac: inspector, sheets and App Lock
+
+- The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a
+  21 pt name, and Last heard, Last announce, Delivery path and the latest message signature in
+  one Network panel.
+- Shared in chat opens in a sheet of up to 810 × 690 pt over the conversation.
+- New chat opens at 440 × 560 pt with Show my code and Add contact in its footer; Add contact
+  opens content-sized at 440 × 346 pt.
+- The lock screen centers its content and actions together in the window, and a window turning
+  active no longer uncovers sheets another window still covers.
+
 ### Mac: attach, save, share and Find
 
 - The paperclip and File > Attach File… (⇧⌘A) open the file panel at once; the chosen files

@@ -173,6 +173,9 @@ struct AppLockGuard: ViewModifier {
     @ViewState private var lockedWhenInactive: Bool
     #if os(iOS)
     @ViewState private var presenter = AppLockWindowPresenter()
+    #else
+    /// This scene, for the sheet covers shared by the main window and Settings.
+    @ViewState private var sceneID = UUID()
     #endif
 
     /// Creates the guard with the controller of this process.
@@ -227,7 +230,11 @@ struct AppLockGuard: ViewModifier {
             }
             .onChange(of: shield, initial: true) { _, shield in
                 // Sheets are windows of their own on the Mac: cover them too.
-                MacSheetCover.update(covered: shield != .none)
+                MacSheetCover.update(covered: shield != .none, scene: sceneID)
+            }
+            .onDisappear {
+                // A closed Settings window no longer holds the sheets covered.
+                MacSheetCover.update(covered: false, scene: sceneID)
             }
             #endif
             .onChange(of: scenePhase, initial: true) { previous, phase in

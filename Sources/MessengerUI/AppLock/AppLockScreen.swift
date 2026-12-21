@@ -213,6 +213,50 @@ struct AppLockCenteredScreen<Content: View>: View {
 
     /// The centered content and the actions.
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        touchBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac lock (`locked` board): the content and compact actions together in one column,
+    /// centered in the window, scrolling at large text sizes.
+    private var macBody: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 20) {
+                    VStack(spacing: 12) {
+                        content()
+                    }
+                    VStack(spacing: 4) {
+                        actions
+                    }
+                }
+                .frame(maxWidth: 360)
+                .padding(.horizontal, MagHopStyle.screenInset)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+    }
+    #endif
+
+    /// The primary and secondary actions.
+    @ViewBuilder
+    private var actions: some View {
+        if let primary {
+            MagHopPrimaryButton(title: LocalizedStringKey(primary.title), action: primary.action)
+        }
+        if let secondary {
+            MagHopSecondaryButton(title: LocalizedStringKey(secondary.title), action: secondary.action)
+        }
+    }
+
+    /// The touch lock: centered content with the actions at the bottom.
+    private var touchBody: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 12) {
@@ -226,12 +270,7 @@ struct AppLockCenteredScreen<Content: View>: View {
         .background(MagHopSurface.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 4) {
-                if let primary {
-                    MagHopPrimaryButton(title: LocalizedStringKey(primary.title), action: primary.action)
-                }
-                if let secondary {
-                    MagHopSecondaryButton(title: LocalizedStringKey(secondary.title), action: secondary.action)
-                }
+                actions
             }
             .padding(.horizontal, MagHopStyle.screenInset)
             .padding(.vertical, 8)
