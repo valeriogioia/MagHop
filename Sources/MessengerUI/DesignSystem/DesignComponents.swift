@@ -315,20 +315,64 @@ struct LabeledInputField: View {
     }
 }
 
+/// The look of a `RowGroup` or a card shaped like one.
+enum RowGroupStyle {
+    /// The group fill with a hairline outline and 19 pt corners, as in the design system's
+    /// grouped sections.
+    case standard
+    /// The iPad contact pane's muted grey fill (the ink at 6 %) with no outline and 13 pt
+    /// corners (`.ins-data`, `.mh-address` and `.ins-actions` on the iPad boards).
+    case muted
+
+    /// The corner radius of the group.
+    var cornerRadius: CGFloat {
+        switch self {
+        case .standard: MagHopStyle.groupRadius
+        case .muted: 13
+        }
+    }
+}
+
+extension View {
+    /// The background and outline of a group of rows in the given style.
+    func rowGroupBackground(_ style: RowGroupStyle) -> some View {
+        modifier(RowGroupBackground(style: style))
+    }
+}
+
+/// Draws a group's fill and, in the standard style, its hairline outline.
+private struct RowGroupBackground: ViewModifier {
+    let style: RowGroupStyle
+
+    /// The content on the group's fill.
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
+        switch style {
+        case .standard:
+            content
+                .background(MagHopSurface.group, in: shape)
+                .overlay {
+                    shape.strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
+                }
+        case .muted:
+            content
+                .background(MagHopThemedStyle.mutedFill, in: shape)
+        }
+    }
+}
+
 /// A rounded group of rows, as in the design system's grouped sections.
 struct RowGroup<Content: View>: View {
     /// Whether rows are built only as they scroll into view, for long lists.
     var isLazy = false
+    /// The outlined group of full screens, or the iPad contact pane's muted group.
+    var style: RowGroupStyle = .standard
     @ViewBuilder let content: () -> Content
 
     /// The rows on the group background.
     var body: some View {
         rows
-            .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
-                    .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
-            }
+            .rowGroupBackground(style)
     }
 
     /// The rows, stacked eagerly or lazily.

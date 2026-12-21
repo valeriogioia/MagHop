@@ -30,6 +30,9 @@ struct ContactDetailView: View {
     var onMessage: ((Data) -> Void)?
     /// View chat history of a blocked contact: opens the read-only conversation; nil hides it.
     var openHistory: ((Data) -> Void)?
+    /// Manage blocked contacts, from a blocked contact's details in the iPad contact pane:
+    /// opens the Blocked contacts list; nil hides the link.
+    var openBlockedContacts: (() -> Void)?
 
     private let contacts: ContactsModel
     /// The Block or Unblock confirmation (RM-064).
@@ -45,11 +48,18 @@ struct ContactDetailView: View {
     @Environment(\.isContactPane) private var isPane
 
     /// Creates the details of a destination, known or not.
-    init(model: MessengerModel, destination: Data, onMessage: ((Data) -> Void)? = nil, openHistory: ((Data) -> Void)? = nil) {
+    init(
+        model: MessengerModel,
+        destination: Data,
+        onMessage: ((Data) -> Void)? = nil,
+        openHistory: ((Data) -> Void)? = nil,
+        openBlockedContacts: (() -> Void)? = nil
+    ) {
         self.model = model
         self.destination = destination
         self.onMessage = onMessage
         self.openHistory = openHistory
+        self.openBlockedContacts = openBlockedContacts
         contacts = ContactsModel.shared(for: model)
     }
 
@@ -102,7 +112,7 @@ struct ContactDetailView: View {
             .accessibilityElement(children: .contain)
             if let announced = detail.announcedNameIfDifferent {
                 ContactSection(title: "Announced name") {
-                    RowGroup {
+                    RowGroup(style: isPane ? .muted : .standard) {
                         ContactRow(title: announced, showsChevron: false) {
                             EmptyView()
                         }
@@ -200,11 +210,12 @@ struct ContactDetailView: View {
 
     /// The iPad inspector's and contact sheet's compact rows (`.ins-data` on the iPad boards):
     /// Network with Last announce, Delivery path and Signature, then Offline delivery with
-    /// Receipts, each a label with its short value. VoiceOver reads the full values.
+    /// Receipts, each a label with its short value, in muted groups. VoiceOver reads the full
+    /// values.
     @ViewBuilder
     private func paneNetwork(detail: ContactDetail, now: Date) -> some View {
         ContactSection(title: "Network") {
-            RowGroup {
+            RowGroup(style: .muted) {
                 paneRow(
                     title: "Last announce",
                     value: ContactNetworkText.compactAnnounce(detail.lastHeard, now: now)
@@ -228,7 +239,7 @@ struct ContactDetailView: View {
         }
         ContactSection(title: "Offline delivery") {
             let support = model.receiptSupport(of: destination)
-            RowGroup {
+            RowGroup(style: .muted) {
                 paneRow(title: "Receipts", value: support.text)
                     .accessibilityHint(support.detail)
             }
@@ -265,10 +276,13 @@ struct ContactDetailView: View {
     /// Blocked contact details (`blDetail`): the name with the Blocked label, the address, View
     /// chat history (read only) and Unblock and Report. The profile photo, the personal status
     /// and the reachability cues are left out.
+    ///
+    /// In the iPad contact pane, where the read-only conversation is already beside or behind
+    /// it, the address is followed only by Manage blocked contacts, as on the iPad boards.
     private func blockedContent(detail: ContactDetail) -> some View {
         ContactScreen(title: nil, barTitle: detail.title) {
             VStack(spacing: 10) {
-                PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: 74, tones: .candidates)
+                PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: avatarSize, tones: .candidates)
                 Text(detail.title)
                     .font(nameFont)
                     .multilineTextAlignment(.center)
@@ -282,20 +296,50 @@ struct ContactDetailView: View {
             ContactSection(title: "LXMF address") {
                 AddressCopyCard(address: destination)
             }
-            if let openHistory, !model.messages(with: destination).isEmpty {
-                ContactSection(title: "Conversation") {
-                    RowGroup {
-                        Button {
-                            openHistory(destination)
-                        } label: {
-                            ContactRow(systemImage: "bubble.left", title: "View chat history", subtitle: "Read only")
-                        }
-                        .buttonStyle(.plain)
+            if isPane {
+                if let openBlockedContacts {
+                    manageBlockedLink(action: openBlockedContacts)
+                }
+            } else {
+                blockedActions(name: detail.title)
+            }
+        }
+    }
+
+    /// View chat history and Safety under a blocked contact's address, on full screens.
+    @ViewBuilder
+    private func blockedActions(name: String) -> some View {
+        if let openHistory, !model.messages(with: destination).isEmpty {
+            ContactSection(title: "Conversation") {
+                RowGroup {
+                    Button {
+                        openHistory(destination)
+                    } label: {
+                        ContactRow(systemImage: "bubble.left", title: "View chat history", subtitle: "Read only")
                     }
+                    .buttonStyle(.plain)
                 }
             }
-            safetySection(isBlocked: true, name: detail.title)
         }
+        safetySection(isBlocked: true, name: name)
+    }
+
+    /// Manage blocked contacts in the iPad pane (`.mh-btn.link` on the iPad boards): a leading
+    /// text link in the accent color, at least 44 pt tall.
+    private func manageBlockedLink(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text("Manage blocked contacts")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+                .frame(minHeight: MagHopStyle.minimumTarget, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, -8)
+        .accessibilityHint("Opens Blocked contacts")
     }
 
     /// Mute notifications for this conversation: on means until unmuted.
@@ -355,10 +399,10 @@ struct ContactDetailView: View {
     }
 
     /// The iPad pane's actions (`.ins-actions` on the iPad boards): Block contact in red and
-    /// Report contact in one untitled group, set apart from the rows above, each a plain row
-    /// with its symbol. They open the same confirmation and report flow as on iPhone.
+    /// Report contact in one untitled muted group, set apart from the rows above, each a plain
+    /// row with its symbol. They open the same confirmation and report flow as on iPhone.
     private func paneActions(name: String) -> some View {
-        RowGroup {
+        RowGroup(style: .muted) {
             paneActionRow(systemImage: "nosign", title: "Block contact", isDestructive: true) {
                 safetyRequest = .block(destination)
             }
@@ -401,7 +445,7 @@ struct ContactDetailView: View {
         VStack(spacing: 10) {
             LinkedPeerAvatar(
                 peer: StoredPeer(destination: destination, displayName: detail.name),
-                size: 74,
+                size: avatarSize,
                 isLinkOpen: model.isDirectLinkOpen(destination)
             )
             VStack(spacing: 4) {
@@ -441,6 +485,12 @@ struct ContactDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
+    }
+
+    /// The avatar's diameter: 82 pt in the iPad contact pane (`.ins-top` on the iPad boards),
+    /// 74 pt on full screens.
+    private var avatarSize: CGFloat {
+        isPane ? 82 : 74
     }
 
     /// The font of the name under the avatar: the pane's bold Title 2 (`.ins-top h2`, 21 pt on
