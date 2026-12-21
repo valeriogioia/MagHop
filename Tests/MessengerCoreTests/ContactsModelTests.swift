@@ -333,6 +333,22 @@ struct ContactsModelTests {
         #expect(ContactFormatting.lastAnnounce(Self.now.addingTimeInterval(-2 * 86_400), now: Self.now) == "2 d ago")
     }
 
+    @Test("A sender first seen through an unverified message gets its name and a verified signature from its announce")
+    func unknownSenderAnnouncesLater() throws {
+        let harness = try Harness()
+        let peer = Fixture.destination(0x0C)
+        harness.messenger.handle(.received(Fixture.inbound(Fixture.hash(4), from: peer, signature: .unknownSender)))
+        #expect(harness.contacts.detail(for: peer).title.hasPrefix("Unnamed"))
+        #expect(harness.contacts.detail(for: peer).latestSignature == .notVerifiedYet)
+
+        // The engine reports the announce, then the late verdict.
+        harness.messenger.handle(.peer(Self.heard(peer, "Alice", minutesAgo: 0)))
+        harness.messenger.handle(.signatureUpdated(messageHash: Fixture.hash(4), signature: .valid))
+        let detail = harness.contacts.detail(for: peer)
+        #expect(detail.title == "Alice")
+        #expect(detail.latestSignature == .valid)
+    }
+
     @Test("Starting a conversation reuses the destination and remembers an empty thread")
     func startConversation() throws {
         let harness = try Harness()
