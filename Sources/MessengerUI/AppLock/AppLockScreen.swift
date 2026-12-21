@@ -210,8 +210,11 @@ struct AppLockCenteredScreen<Content: View>: View {
     var primary: (title: String, action: () -> Void)?
     var secondary: (title: String, action: () -> Void)?
     @ViewBuilder let content: () -> Content
+    /// Whether the lock screen sits in its iPad column.
+    @Environment(\.isAppLockPadColumn) private var isPadColumn
 
-    /// The centered content and the actions.
+    /// The centered content and the actions: one centered column on the Mac, at the bottom on
+    /// iPhone, right below the content on iPad, as on the `locked` boards.
     var body: some View {
         #if os(macOS)
         macBody
@@ -230,9 +233,7 @@ struct AppLockCenteredScreen<Content: View>: View {
                     VStack(spacing: 12) {
                         content()
                     }
-                    VStack(spacing: 4) {
-                        actions
-                    }
+                    actions
                 }
                 .frame(maxWidth: 360)
                 .padding(.horizontal, MagHopStyle.screenInset)
@@ -244,36 +245,54 @@ struct AppLockCenteredScreen<Content: View>: View {
     }
     #endif
 
-    /// The primary and secondary actions.
+    /// The touch lock: the actions right below the content in the iPad column, at the bottom on
+    /// iPhone.
     @ViewBuilder
-    private var actions: some View {
-        if let primary {
-            MagHopPrimaryButton(title: LocalizedStringKey(primary.title), action: primary.action)
-        }
-        if let secondary {
-            MagHopSecondaryButton(title: LocalizedStringKey(secondary.title), action: secondary.action)
+    private var touchBody: some View {
+        if isPadColumn {
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: 12) {
+                        content()
+                        actions
+                            .frame(maxWidth: 320)
+                            .padding(.top, 16)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .frame(minHeight: geometry.size.height)
+                }
+            }
+            .background(MagHopSurface.background.ignoresSafeArea())
+        } else {
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: 12) {
+                        content()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .frame(minHeight: geometry.size.height * 0.8)
+                }
+            }
+            .background(MagHopSurface.background.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom) {
+                actions
+                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .padding(.vertical, 8)
+            }
         }
     }
 
-    /// The touch lock: centered content with the actions at the bottom.
-    private var touchBody: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 12) {
-                    content()
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, MagHopStyle.screenInset)
-                .frame(minHeight: geometry.size.height * 0.8)
+    /// The primary and secondary actions.
+    private var actions: some View {
+        VStack(spacing: 4) {
+            if let primary {
+                MagHopPrimaryButton(title: LocalizedStringKey(primary.title), action: primary.action)
             }
-        }
-        .background(MagHopSurface.background.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) {
-                actions
+            if let secondary {
+                MagHopSecondaryButton(title: LocalizedStringKey(secondary.title), action: secondary.action)
             }
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.vertical, 8)
         }
     }
 }
@@ -397,6 +416,8 @@ struct AppLockPINScreen: View {
     @Binding var entry: String
     var isDisabled = false
     let onComplete: (String) -> Void
+    /// Whether the lock screen sits in its iPad column, where the group stays centered.
+    @Environment(\.isAppLockPadColumn) private var isPadColumn
 
     #if os(macOS)
     /// Whether the slots take the typed digits.
@@ -519,8 +540,13 @@ struct AppLockPINScreen: View {
             ScrollView {
                 VStack(spacing: 0) {
                     header
-                        .padding(.top, 48)
-                    Spacer(minLength: 24)
+                        .padding(.top, isPadColumn ? 0 : 48)
+                    if isPadColumn {
+                        // One centered group on iPad, as on the `locked` board.
+                        Color.clear.frame(height: 24)
+                    } else {
+                        Spacer(minLength: 24)
+                    }
                     HStack(spacing: 28) {
                         ForEach(links) { link in
                             Button(link.title, action: link.action)

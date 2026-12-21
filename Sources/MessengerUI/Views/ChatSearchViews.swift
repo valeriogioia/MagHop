@@ -13,10 +13,15 @@ struct ChatSearchPanel: View {
     let destination: Data
     /// The words typed, kept while a result is open.
     @Binding var query: String
+    /// Changes when the field must take the keyboard again (Command-F while search is open).
+    var focusRequest = 0
     /// Opens a result.
     let select: (ChatSearchMatch) -> Void
     /// Cancel: closes search.
     let cancel: () -> Void
+    /// Escape on a hardware keyboard: closes search and gives the keyboard back to the
+    /// composer. Set on iPad only; nil leaves Escape to the system.
+    var escape: (() -> Void)?
     @FocusState private var fieldFocused: Bool
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
@@ -89,6 +94,14 @@ struct ChatSearchPanel: View {
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .onAppear { fieldFocused = true }
+        .onChange(of: focusRequest) {
+            fieldFocused = true
+        }
+        .onKeyPress(.escape) {
+            guard let escape else { return .ignored }
+            escape()
+            return .handled
+        }
     }
 }
 

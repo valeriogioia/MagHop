@@ -196,6 +196,34 @@ enum PadSelection {
     }
 }
 
+/// Where VoiceOver focus goes back when a sheet or the contact details beside the conversation
+/// close on iPad (design/ipad/README.md: dismissal restores focus to the opener). Each closing
+/// is a new request, so closing the same sheet twice moves the focus twice.
+struct PadFocusReturn: Equatable {
+    /// The control that opened what closed.
+    enum Target: Equatable {
+        /// The plus in Chats (New chat, Add contact, Show my code).
+        case plus
+        /// The Settings gear in Chats.
+        case settings
+        /// The header of the conversation with this destination (contact details).
+        case header(Data)
+    }
+
+    let target: Target
+    /// Tells two closings of the same sheet apart.
+    let id = UUID()
+
+    /// The opener of a sheet with `root` as its first screen, if focus goes back to one.
+    static func opener(ofSheet root: MainRoute) -> Target? {
+        switch root {
+        case .settings: .settings
+        case .newChat, .addContact, .myCard: .plus
+        default: nil
+        }
+    }
+}
+
 /// The window layout of the iPad; nil on iPhone and on the Mac.
 private struct WindowLayoutKey: EnvironmentKey {
     static let defaultValue: WindowLayout? = nil
@@ -211,7 +239,19 @@ private struct ConversationAnchorsKey: EnvironmentKey {
     static let defaultValue: ConversationAnchors? = nil
 }
 
+/// The latest focus return of the iPad split window; nil on iPhone and on the Mac.
+private struct PadFocusReturnKey: EnvironmentKey {
+    static let defaultValue: PadFocusReturn? = nil
+}
+
 extension EnvironmentValues {
+    /// Where VoiceOver focus goes back after a sheet or the contact details closed beside the
+    /// conversation on iPad; nil on iPhone, in the stack and on the Mac.
+    var padFocusReturn: PadFocusReturn? {
+        get { self[PadFocusReturnKey.self] }
+        set { self[PadFocusReturnKey.self] = newValue }
+    }
+
     /// The window layout of the iPad, set by the root; nil on iPhone and on the Mac.
     var windowLayout: WindowLayout? {
         get { self[WindowLayoutKey.self] }
