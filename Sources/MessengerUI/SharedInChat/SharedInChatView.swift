@@ -212,7 +212,8 @@ struct SharedInChatView: View {
             } else {
                 VStack(spacing: 0) {
                     MagHopSegmentedControl(
-                        label: "Shared content type", options: SharedCategory.allCases, title: \.title, selection: $category
+                        label: "Shared content type", options: SharedCategory.allCases, title: \.title, selection: $category,
+                        sizesToLabels: true
                     )
                     .padding(.horizontal, 17)
                     .padding(.top, 4)

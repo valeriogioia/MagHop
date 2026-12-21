@@ -178,9 +178,9 @@ struct SharedItemDetailView: View {
                         target: position + 1 < photos.count ? photos[position + 1] : nil
                     )
                 }
+                .padding(.horizontal, 17)
                 footer(item)
             }
-            .padding(.horizontal, 17)
         }
         .onKeyPress(.leftArrow) {
             guard position > 0 else { return .ignored }
@@ -252,9 +252,9 @@ struct SharedItemDetailView: View {
                     HStack(spacing: 10) { linkActions(item) }
                     VStack(spacing: 10) { linkActions(item) }
                 }
+                .padding(.horizontal, 17)
                 footer(item)
             }
-            .padding(.horizontal, 17)
         }
     }
 
