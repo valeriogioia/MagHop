@@ -410,3 +410,81 @@ struct SenderKeyPersistenceModelTests {
         #expect(try MessengerStore(directory: fixture.directory).messagesAwaitingKey().isEmpty)
     }
 }
+
+@MainActor
+@Suite("Unchecked messages that can never be verified stop waiting for the sender's identity")
+struct UnverifiableSignatureTests {
+    /// An unchecked message from the test peer.
+    private static func inbound(_ hash: Data, _ text: String) -> InboundMessage {
+        InboundMessage(
+            messageHash: hash, source: PeerFactory.destination, sentAt: Date().addingTimeInterval(-120),
+            receivedAt: Date().addingTimeInterval(-60), title: "", content: text, signature: .unknownSender, route: .direct
+        )
+    }
+
+    /// The stored message with `hash`.
+    private static func stored(_ model: MessengerModel, _ hash: Data) -> StoredMessage? {
+        model.messages(with: PeerFactory.destination).first { $0.messageHash == hash }
+    }
+
+    @Test("The announce ends the wait of messages without saved bytes; saved ones keep waiting for their verdict")
+    func announceEndsWait() async throws {
+        let directory = try TemporaryDirectory()
+        let store = try MessengerStore(directory: directory.url)
+        var settings = store.settings
+        settings.displayName = "Tester"
+        settings.endpoint = NodeEndpoint(host: "192.0.2.10", port: 4242)
+        store.updateSettings(settings)
+        let engine = MockMessengerEngine(ownDestination: AwaitingFixture.ownDestination)
+        let model = MessengerModel(engine: engine, store: store, now: { Date() })
+        await model.launch()
+
+        let saved = try AwaitingFixture.saved("Still kept", receivedAt: Date().addingTimeInterval(-60))
+        let lost = Data(repeating: 0x5A, count: 32)
+        model.handle(.received(Self.inbound(lost, "Bytes gone")))
+        model.handle(.received(Self.inbound(saved.messageHash, "Still kept")))
+        model.handle(.messagesAwaitingKey(MessagesAwaitingKeyChange(added: [saved], removed: [])))
+        let before = try #require(Self.stored(model, lost))
+        #expect(SignatureNotice(before) == .pending)
+        #expect(SignatureNotice.pendingDetail(for: before) == "Waiting for sender identity")
+
+        model.handle(.peer(PeerAnnouncement(
+            destination: PeerFactory.destination, displayName: "Alice", identityHash: Data(repeating: 0x01, count: 16),
+            heardAt: Date(), hops: 1, rawPacket: Data([0x01])
+        )))
+        let ended = try #require(Self.stored(model, lost))
+        #expect(ended.signatureCheckEnded == true)
+        #expect(SignatureNotice(ended) == .pending, "still not verified")
+        #expect(SignatureNotice.pendingDetail(for: ended) == nil, "no longer waiting")
+        let waiting = try #require(Self.stored(model, saved.messageHash))
+        #expect(SignatureNotice.pendingDetail(for: waiting) == "Waiting for sender identity")
+
+        // The saved one expires without a verdict: it stops waiting too.
+        model.handle(.messagesAwaitingKey(MessagesAwaitingKeyChange(added: [], removed: [saved.messageHash])))
+        #expect(Self.stored(model, saved.messageHash)?.signatureCheckEnded == true)
+
+        // The flag is saved with the conversation.
+        let reopened = try MessengerStore(directory: directory.url)
+        #expect(reopened.messages(with: PeerFactory.destination).allSatisfy { $0.signatureCheckEnded == true })
+    }
+
+    @Test("At launch, unchecked messages of a sender whose key is known and that have no saved bytes stop waiting")
+    func launchEndsWait() async throws {
+        let directory = try TemporaryDirectory()
+        do {
+            let store = try MessengerStore(directory: directory.url)
+            _ = store.recordAnnouncement(PeerAnnouncement(
+                destination: PeerFactory.destination, displayName: "Alice", identityHash: Data(repeating: 0x01, count: 16),
+                heardAt: Date(), hops: 1, rawPacket: Data([0x01])
+            ))
+            _ = store.addInbound(Self.inbound(Data(repeating: 0x5B, count: 32), "From an earlier version"))
+            try store.flush()
+        }
+        let store = try MessengerStore(directory: directory.url)
+        let model = MessengerModel(engine: MockMessengerEngine(ownDestination: AwaitingFixture.ownDestination), store: store, now: { Date() })
+        await model.launch()
+        let message = try #require(model.messages(with: PeerFactory.destination).first)
+        #expect(message.signatureCheckEnded == true)
+        #expect(SignatureNotice.pendingDetail(for: message) == nil)
+    }
+}

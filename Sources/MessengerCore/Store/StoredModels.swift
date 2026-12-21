@@ -271,6 +271,11 @@ public struct StoredMessage: Codable, Equatable, Identifiable, Sendable {
     /// orders them by sender time. Nil for messages stored by earlier versions until they are
     /// loaded again (see `orderingTime`).
     public var orderedAt: Date?
+    /// True for a received message whose signature was not checked (`unknownSender`) and never
+    /// can be: its bytes are no longer kept for the check (they expired, were dropped, or
+    /// arrived before they were kept), so it no longer waits for the sender's identity. Nil
+    /// for every other message.
+    public var signatureCheckEnded: Bool?
 
     /// Creates a message.
     public init(

@@ -471,6 +471,39 @@ public final class MessengerStore {
         return messages[index]
     }
 
+    /// Marks the received messages that can no longer be verified (`StoredMessage.signatureCheckEnded`):
+    /// unchecked (`unknownSender`) ones whose bytes are not kept for a later check
+    /// (`messagesAwaitingKey`).
+    ///
+    /// - Parameters:
+    ///   - sources: Only the messages from these senders; nil for every sender.
+    ///   - messageHashes: Only these messages; nil for every message of `sources`.
+    /// - Returns: The peers whose conversations changed.
+    @discardableResult
+    public func endSignatureChecks(from sources: Set<Data>?, messageHashes: Set<Data>? = nil) -> Set<Data> {
+        var changed: Set<Data> = []
+        let peers = sources.map { Array($0) } ?? Array(conversations.keys)
+        for peer in peers {
+            guard var messages = conversations[peer] else { continue }
+            var touched = false
+            for index in messages.indices {
+                let message = messages[index]
+                guard message.direction == .inbound, message.signature == .unknownSender,
+                      message.signatureCheckEnded != true, let hash = message.messageHash,
+                      messageHashes?.contains(hash) ?? true, awaitingKey[hash] == nil,
+                      !awaitingKeyWrites.contains(hash) else { continue }
+                messages[index].signatureCheckEnded = true
+                touched = true
+            }
+            if touched {
+                conversations[peer] = messages
+                dirtyConversations.insert(peer)
+                changed.insert(peer)
+            }
+        }
+        return changed
+    }
+
     /// Puts a message that failed, expired, or was stopped back in the queued state with a new
     /// retry window of `StoredMessage.retryWindow` from `now`, before the app hands it to the
     /// engine again. It keeps its id, text, and original send time. Returns the message, or nil

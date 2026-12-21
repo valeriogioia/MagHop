@@ -43,6 +43,10 @@ restart it asks the network once more for each sender. The copies are deleted as
 message is checked, when it expires, when you block the sender or delete the chat, and with
 the identity, and they follow your choice about chats in device backups.
 
+A message that can no longer be verified, because it arrived before this change or its copy
+expired, keeps "Not verified yet" but no longer says "Waiting for sender identity" once the
+sender's announce is known.
+
 ## 0.1.0 - 2026-12-20
 
 ### Licenses in Settings
