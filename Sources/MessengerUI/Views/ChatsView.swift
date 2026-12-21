@@ -48,6 +48,8 @@ struct ChatsView: View {
     @ViewState private var restoresPlusFocus = false
     /// VoiceOver focus on the plus.
     @AccessibilityFocusState private var isPlusFocused: Bool
+    /// Keyboard focus in Search chats, for Shift-Command-F on iPad.
+    @FocusState private var isSearchFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -456,12 +458,14 @@ struct ChatsView: View {
     }
 
     /// The iPad hardware keyboard shortcuts of the header: Command-N for New chat (the plus
-    /// menu's items are not reachable from the keyboard while it is closed), and Command-R for
-    /// Refresh where no refresh button is shown.
+    /// menu's items are not reachable from the keyboard while it is closed), Shift-Command-F
+    /// for Search chats, and Command-R for Refresh where no refresh button is shown.
     private var keyboardShortcuts: some View {
         ZStack {
             Button("New chat") { open(.newChat) }
                 .keyboardShortcut("n", modifiers: .command)
+            Button("Search chats") { isSearchFocused = true }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
             if windowLayout?.isSplit != true {
                 Button("Refresh messages") { Task { await refreshMessages() } }
                     .keyboardShortcut("r", modifiers: .command)
@@ -568,6 +572,7 @@ struct ChatsView: View {
                 .accessibilityHidden(true)
             TextField("Search chats", text: $query)
                 .autocorrectionDisabled()
+                .focused($isSearchFocused)
                 .accessibilityLabel("Search chats")
             if !query.isEmpty {
                 Button {

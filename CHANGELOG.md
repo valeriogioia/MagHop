@@ -11,7 +11,8 @@ accessibility text size uses the iPhone layout. The open chat, its draft, reply,
 reading position stay as the window changes size. Settings, New chat, Add contact, Connection
 and Show my code open in a sheet over the chat. With a hardware keyboard, Command-Return sends,
 Return adds a line, and Command-N, Command-comma, Command-R and Command-I open New chat,
-Settings, refresh the chats and show contact details. Photos and files dropped on a
+Settings, refresh the chats and show contact details; Shift-Command-F searches
+the chats. Photos and files dropped on a
 conversation go into the draft for review. iPhone is unchanged.
 
 ## 0.1.0 - 2026-12-20

@@ -486,6 +486,7 @@ struct ChatView: View {
                         Image(systemName: "magnifyingglass")
                     }
                     .accessibilityLabel("Search in chat")
+                    .padKeyboardShortcut("f")
                 }
             }
             ToolbarItem(placement: .primaryAction) {
