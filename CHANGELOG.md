@@ -8,6 +8,9 @@
   closed, restores it from the Dock when it was minimized and shows the chat. Activating
   MagHop through Settings, or with the main window minimized or closed, no longer marks new
   messages in the open chat read.
+- Files dropped on a chat or chosen in the file panel are read without holding up typing. An
+  image that cannot be read as a photo is kept as a file, and an item that cannot be added
+  (a folder, an unreadable file, one over the file limit) is named while the others stay.
 
 ### Mac conversation type and shapes
 
