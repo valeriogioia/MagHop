@@ -63,6 +63,12 @@ struct MagHopPadWindow: View {
     private var pop: Bool { theme == .pop }
     private var target: CGFloat { MagHopStyle.minimumTarget }
 
+    /// The selected conversation uses an opaque fill, independent of filters or material.
+    private var selectedRow: Color {
+        if pop { return scheme == .light ? colors.action : colors.outgoing }
+        return scheme == .light ? colors.outgoing : Color(.sRGB, red: 34 / 255, green: 85 / 255, blue: 156 / 255)
+    }
+
     var body: some View {
         GeometryReader { window in
             let split = window.size.width >= 780 && !typeSize.isAccessibilitySize
@@ -73,7 +79,7 @@ struct MagHopPadWindow: View {
                         inbox.frame(width: min(322, window.size.width - 461))
                         Divider()
                         if let selected {
-                            conversation(selected)
+                            conversation(selected, compact: false)
                             if inline && inspecting {
                                 Divider()
                                 details(selected).frame(width: 300)
@@ -87,7 +93,7 @@ struct MagHopPadWindow: View {
                     NavigationStack {
                         inbox.navigationDestination(item: $selection) { id in
                             if let chat = chats.first(where: { $0.id == id }) {
-                                conversation(chat).navigationBarTitleDisplayMode(.inline)
+                                conversation(chat, compact: true).navigationBarTitleDisplayMode(.inline)
                             }
                         }
                     }
@@ -142,20 +148,21 @@ struct MagHopPadWindow: View {
                 ForEach(chats) { chat in
                     if query.isEmpty || chat.name.localizedCaseInsensitiveContains(query)
                         || chat.id.localizedCaseInsensitiveContains(query) {
+                        let active = selection == chat.id
                         Button { selection = chat.id } label: {
                             HStack {
                                 avatar(chat, size: pop ? 52 : 44)
                                 VStack(alignment: .leading) {
-                                    Text(chat.name).font(.headline)
+                                    Text(chat.name).font(.headline).foregroundStyle(active ? Color.white : colors.ink)
                                     Text((chat.directLinkOpen ? "Connected · " : "") + chat.preview)
-                                        .font(.subheadline).foregroundStyle(.secondary)
+                                        .font(.subheadline).foregroundStyle(active ? Color.white : Color.secondary)
                                 }
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(selection == chat.id ? colors.accent.opacity(0.13) : Color.clear)
+                        .listRowBackground(active ? selectedRow : Color.clear)
                         .accessibilityAddTraits(selection == chat.id ? .isSelected : [])
                     }
                 }
@@ -187,7 +194,7 @@ struct MagHopPadWindow: View {
     }
 
     /// The bound message ID survives a change of window width or a change of presentation.
-    private func conversation(_ chat: Chat) -> some View {
+    private func conversation(_ chat: Chat, compact: Bool) -> some View {
         let anchor = Binding<Message.ID?>(
             get: { anchors[chat.id] ?? chat.firstUnread },
             set: { if let id = $0 { anchors[chat.id] = id } }
@@ -224,7 +231,11 @@ struct MagHopPadWindow: View {
                         .id(item.id)
                     }
                 }
-                .scrollTargetLayout().padding(20).frame(maxWidth: 760).frame(maxWidth: .infinity)
+                .scrollTargetLayout()
+                .frame(maxWidth: 720)
+                .padding(.horizontal, compact ? 16 : 20)
+                .padding(.vertical, 20)
+                .frame(maxWidth: .infinity)
             }
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollPosition(id: anchor, anchor: .top)

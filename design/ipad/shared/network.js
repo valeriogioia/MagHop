@@ -1,7 +1,7 @@
 /* iPad design fixtures only. No real identities, servers or system dialogs. */
 (() => {
   const N = {
-    page:'', sub:'', name:'', host:'', port:'4242', chosen:'',
+    page:'', sub:'', name:'', host:'', port:'4242', serverName:'', pending:null, chosen:'',
     servers:[
       {label:'North station',host:'relay.north.example',port:'4242',peers:14,status:'Connected'},
       {label:'Community hub',host:'hub.community.example',port:'4242',peers:7,status:'Waiting to retry'}
@@ -9,6 +9,9 @@
     selected:0, waiting:false, manual:'', relay:null, next:null, previous:null,
     log:[], query:'', category:'All categories', problems:false, contacts:false, anon:true, copy:false, event:0, offset:0
   };
+  // A direct link to the LAN board has its own example. Never copy it into a form.
+  const lanExample={label:'Home',host:'node.local',port:'4242'};
+  const names=new Intl.Segmenter(undefined,{granularity:'grapheme'});
   const address='c172b5de78f3106f96660c0f330900af';
   const relays=[
     {name:'North relay',id:'4b1f251f830e83f712cf1c2a0454c5e2',heard:'2 min ago',route:'2 hops',limit:'256 KB',cost:'23',deposit:'09:32'},
@@ -45,22 +48,28 @@
   const win=(title,body,tools='',cls='')=>'<section role="dialog" aria-modal="true" aria-label="'+e(title||'MagHop')+'" class="net-window '+cls+'"><div class="net-header"><div class="net-controls"><button class="pad-dismiss" aria-label="Close" data-act="close">×</button></div><h2>'+title+'</h2><div class="net-tools">'+tools+'</div></div><div class="net-body">'+body+'</div></section>';
   const intro=(sym,title,copy,inner)=>win('',(sym?'<div class="net-symbol">'+i(sym,29)+'</div>':'<img class="net-brand" src="mockups/mvp-app-icon.png" alt="MagHop">')+'<h3>'+title+'</h3><p class="net-description">'+copy+'</p>'+inner,'','net-intro');
   const back=(a='back')=>b(a,'Back','quiet');
-  const action=(a,s)=>b(a,s,'btn','data-net-default');
+  const action=(a,s)=>b(a,s,'btn','data-net-default'+(['setup','saveHost'].includes(a)&&serverError()?' disabled':''));
   const pair=(a,s,c='back')=>foot(back(c)+action(a,s));
   const current=()=>N.servers[N.selected];
-  const endpoint=s=>e(s.host)+':'+e(s.port);
+  const endpoint=s=>e(s.host.includes(':')?'['+s.host+']':s.host)+':'+e(s.port);
   const pretty=id=>'<div class="net-raw net-addr">'+e(id.slice(0,16))+'<wbr> '+e(id.slice(16))+'</div>';
   const short=id=>id.slice(0,4)+'…'+id.slice(-2);
-  const hostFields=()=>'<div class="net-fields">'+input('host','Server address',N.host,'Host or IP address','autocapitalize="off"')+input('port','Port',N.port,'4242','inputmode="numeric" maxlength="5"')+'</div>'+feedback;
-  const suggestion=()=>head('Suggested server')+stack(row('suggest','server','192.168.1.38','Local network','Use address'));
+  const hostFields=()=>'<div class="net-fields">'+
+    input('host','Server address',N.host,'node.example','autocapitalize="off"')+
+    input('port','Port',N.port,'4242','inputmode="numeric" maxlength="5"')+
+    input('serverName','Name (optional)',N.serverName,'For example, Home','dir="auto"')+
+    '</div>'+feedback+'<p class="net-muted net-local"'+(privateIP(N.host.trim())?'':' hidden')+'>For this local server, join the same network.</p>';
   const ready=()=>M.state.connected!==false;
   function onboarding(page){
     if(page==='onboarding')return intro('','Choose your name','People on Reticulum will see this name. You can change it later in Settings.',
       (N.chosen?note(N.chosen):'')+input('name','Public name',N.name,'Your name','maxlength="64"')+feedback+'<div class="net-continue">'+action('name','Continue')+'</div>'+
       (N.chosen?'':'<div class="net-options">'+b('screen:restore',i('download',15)+'Restore from backup')+b('screen:import',i('key',15)+'Import identity')+'</div>'));
-    if(page==='setup')return intro('server','Connect to a server','Enter the address of a Reticulum server you trust. Ask your community for one or use your own.',hostFields()+suggestion()+pair('setup','Connect','screen:onboarding'));
-    if(page==='lan')return intro('network','Allow local network access','MagHop needs permission to reach your Reticulum server on this network. Choose Allow when iPadOS asks.',
-      stack(row('','server',e(N.host||'192.168.1.38'),'Local network','Port '+e(N.port)))+pair('join','Continue','screen:setup'));
+    if(page==='setup')return intro('server','Connect to a server','Enter the address of a Reticulum server you trust. Ask your community for one or use your own.',hostFields()+pair('setup','Connect','screen:onboarding'));
+    if(page==='lan'){
+      const server=N.pending||lanExample;
+      return intro('network','Allow local network access','MagHop needs permission to reach your Reticulum server on this network. Choose Allow when iPadOS asks.',
+        stack(row('','server',e(server.label||'Selected server'),endpoint(server)))+pair('join','Continue','screen:setup'));
+    }
     const restore=page==='restore', replace=M.state.replaceIdentity, cancel=replace?'cancelReplace':'screen:onboarding';
     if(N.sub==='pass')return intro('lock','Backup password','Use the password you set when you created this backup.',stack(row('','key','MagHop identity.reticulumbackup','Encrypted identity'))+note('The preview uses a sample password. No file or password is read.')+pair('review','Unlock sample'));
     if(N.sub==='replace')return intro('alert','Replace this identity?','Replace …83ecabeb with …330900af. Your current chats, contacts and pending sends will be removed from this device.',
@@ -186,8 +195,8 @@
       if(page==='retry'){N.selected=Math.max(0,N.servers.findIndex(row=>row.status==='Waiting to retry'))}
       if(page!=='import')M.state.replaceIdentity=false;
       if(page==='diagnostics'){N.anon=true;N.copy=false}
-      if(page==='setup'&&last!=='lan'){N.host='';N.port='4242'}
-      if(page==='lan'&&(!N.host||!privateIP(N.host))){N.host='192.168.1.38';N.port='4242'}
+      if(page==='setup'&&last!=='lan'){N.host='';N.port='4242';N.serverName=''}
+      if(page!=='lan')N.pending=null;
     }
     switch(page){
       case 'connection':case 'retry':return connection();
@@ -198,12 +207,20 @@
   }
   function read(el){
     const key=el.dataset.net;
-    if(!key||!['host','port','name','manual','query','category','problems','contacts','keep'].includes(key))return;
+    if(!key||!['host','port','serverName','name','manual','query','category','problems','contacts','keep'].includes(key))return;
     N[key]=el.type==='checkbox'?el.checked:el.value;
     if(el.getAttribute('aria-invalid')){
       el.removeAttribute('aria-invalid');
       const feedback=document.querySelector('.net-feedback');
       if(feedback)feedback.textContent='';
+    }
+    if(['host','port','serverName'].includes(key)){
+      const issue=serverError();
+      const form=el.closest('.net-window');
+      form.querySelector('[data-net-default]').disabled=!!issue;
+      form.querySelector('.net-local').hidden=!privateIP(N.host.trim());
+      form.querySelector('.net-feedback').textContent=issue&&(N.host.trim()||key===issue.key)?issue.text:'';
+      form.querySelectorAll('.net-fields input').forEach(field=>field.setAttribute('aria-invalid',String(issue?.key===field.dataset.net && !!field.value.trim())));
     }
     const table=document.querySelector('.net-events');
     if(table){
@@ -216,6 +233,7 @@
     M.state.replaceIdentity=false;
     N.sub='';
     N.page='';
+    N.pending=null;
   }
   function show(sub){
     N.sub=sub;
@@ -233,22 +251,31 @@
     if(el){el.setAttribute('aria-invalid','true');el.focus()}
   }
   const privateIP=s=>/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.|169\.254\.|fe80:|f[cd][0-9a-f]{2}:)|\.local\.?$/i.test(s);
+  /** Return the first invalid field without mutating the draft during editing. */
+  function serverError(){
+    const host=N.host.trim(),port=N.port.trim();
+    if(!host||host.length>253||!/^([\w.-]+|[0-9a-f:]+)$/i.test(host)||/^\d+\.\d+\.\d+\.\d+$/.test(host)&&host.split('.').some(s=>+s>255)){
+      return {key:'host',text:'Enter a host name or IP address without a port.'};
+    }
+    if(!/^\d{1,5}$/.test(port)||Number(port)<1||Number(port)>65535){
+      return {key:'port',text:'Enter a port from 1 to 65535.'};
+    }
+    if([...names.segment(N.serverName.trim())].length>64)return {key:'serverName',text:'The name is too long.'};
+    if(N.page!=='setup'&&N.servers.some((s,k)=>s.host.toLowerCase()===host.toLowerCase()&&Number(s.port)===Number(port)&&!(N.sub==='edit'&&N.selected===k))){
+      return {key:'host',text:'That server is already saved.'};
+    }
+    return null;
+  }
+  /** Commit the visible fields only after the user explicitly connects or saves. */
   function hostOK(){
-    N.host=N.host.trim();N.port=N.port.trim();
-    if(!N.host||N.host.length>253||!/^([\w.-]+|[0-9a-f:]+)$/i.test(N.host)||/^\d+\.\d+\.\d+\.\d+$/.test(N.host)&&N.host.split('.').some(s=>+s>255)){
-      err('Enter a host name or IP address without a port.','host');return false;
-    }
-    if(!/^\d{1,5}$/.test(N.port)||Number(N.port)<1||Number(N.port)>65535){
-      err('Enter a port from 1 to 65535.','port');return false;
-    }
-    if(N.servers.some((s,k)=>s.host===N.host&&s.port===N.port&&!(N.sub==='edit'&&N.selected===k))){
-      err('That server is already saved.','host');return false;
-    }
+    const issue=serverError();
+    if(issue){err(issue.text,issue.key);return false}
+    N.host=N.host.trim();N.port=String(Number(N.port));N.serverName=N.serverName.trim();
     return true;
   }
-  function join(){
+  function join(server){
     M.state.connected=true;
-    N.servers=[{label:N.host,host:N.host,port:N.port,peers:0,status:'Connected'}];
+    N.servers=[{...server,label:server.label||server.host,peers:0,status:'Connected'}];
     N.selected=0;
     M.go('empty');
   }
@@ -277,11 +304,13 @@
       case 'name':
         if(!N.name.trim()){err('Enter a public name to continue.','name');return}
         M.state.name=N.name.trim();M.go('setup');return;
-      case 'suggest':N.host='192.168.1.38';N.port='4242';M.render();document.querySelector('[data-net="host"]')?.focus();return;
-      case 'setup':
-        if(hostOK()){if(privateIP(N.host))M.go('lan');else join()}
+      case 'setup':{
+        if(!hostOK())return;
+        const server={label:N.serverName,host:N.host,port:N.port};
+        if(privateIP(N.host)){N.pending=server;M.go('lan')}else join(server);
         return;
-      case 'join':join();return;
+      }
+      case 'join':join(N.pending||lanExample);return;
       case 'back':show('');return;
       case 'accept':
         N.chosen=N.page==='import'?'Identity imported.':'Identity restored with 3 blocked contacts.';
@@ -314,10 +343,11 @@
         return;
       }
       case 'edit':case 'add':
+        N.serverName=a==='edit'&&current().label!==current().host?current().label:'';
         N.host=a==='edit'?current().host:'';N.port=a==='edit'?current().port:'4242';show(a);return;
       case 'saveHost':{
         if(!hostOK())return;
-        const s={host:N.host,port:N.port,peers:0,label:N.host,status:'Disconnected'};
+        const s={host:N.host,port:N.port,peers:0,label:N.serverName||N.host,status:'Disconnected'};
         if(N.sub==='edit')N.servers[N.selected]=s;
         else{N.servers.push(s);N.selected=N.servers.length-1}
         M.state.connected=N.servers.some(item=>item.status==='Connected');

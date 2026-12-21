@@ -26,12 +26,13 @@
   };
   const sub = {
     appLock:['App Lock','privacy'], blocked:['Blocked contacts','privacy'],
+    'chat-backups':['Mac backups','privacy'], 'chat-backup-confirm':['Mac backups','privacy'],
     backup:['Back up identity','identity'], card:['My contact card','identity'],
     deleteIdentity:['Identity','identity']
   };
   const p = {
     showPhoto:0,showStatus:0,preview:0,language:0,delay:0,auto:false,
-    receipts:true,skip:false,status:'Available',lock:false,touch:false,
+    receipts:true,includeChats:false,skip:false,status:'Available',lock:false,touch:false,
     blocked:['Robin Blake'],page:'',panel:'',unblock:0
   };
   const button = (text,action,style='')=>`<button class="pref-btn ${style}" data-act="prefs:${action}">${text}</button>`;
@@ -46,7 +47,7 @@
   const toggle = (label,id)=>row(label,`<button class="pref-switch" role="switch" aria-label="${label}" aria-checked="${p[id]}" data-act="prefs:toggle:${id}"></button>`);
   const glyph = (id,n=19)=>`<span class="pref-glyph">${icon(id,n)}</span>`;
   const address = ()=>`<button data-act="prefs:copy" class="pref-address" aria-label="Copy address ${selfAddress.match(/.{4}/g).join(' ')}"><bdi dir="ltr">${selfAddress.match(/.{8}/g).join('<wbr>')}</bdi>${icon('copy',14)}</button>`;
-  const mark = '<img src="mockups/mvp-app-icon.png" alt="" class="pref-mark">';
+  const mark = '<img src="macos/AppIcon.appiconset/icon_128x128@2x.png" alt="" class="pref-mark">';
   const hero = (symbol,name,subtitle)=>`<div class="pref-hero">${symbol}<span><strong>${name}</strong>${note(subtitle)}</span></div>`;
   const photoPolicy = ()=>['Only saved contacts who use MagHop can see your photo.','Anyone who uses MagHop and has your address can see your photo.','Your photo stays on this device.'][p.showPhoto];
 
@@ -96,11 +97,22 @@
     const n=p.blocked.length;
     return group(row('App Lock',p.lock?(p.touch?'PIN & Touch ID':'PIN'):'Off','screen:appLock'),
       row('Blocked contacts',n?`${n} ${n===1?'address':'addresses'}`:'None','screen:blocked'),
-      row('Notification previews',options.preview[p.preview],'screen:notifications'))+
+      row('Notification previews',options.preview[p.preview],'screen:notifications'),
+      row('Mac backups',p.includeChats?'Chats included':'Chats excluded','screen:chat-backups'))+
       title('Profile')+group(select('Profile photo','showPhoto'))+note(photoPolicy())+
       title('Offline delivery')+group(toggle('Send delivery receipts','receipts'))+
       note(p.receipts?'Let senders know when you collect their messages from a relay.':'Neither side will get receipts for new messages stored on a relay.')+
       note('Direct messages always send a delivery proof.');
+  }
+  function chatBackups(){
+    return group(toggle('Include chats in Mac backups','includeChats'))+
+      note(p.includeChats?'Anyone who restores a backup may read your chats. Protect your backup with encryption.':'MagHop asks macOS to exclude chats. You can’t restore chats from a backup that left them out.')+
+      title('What this covers')+
+      note('Messages, contacts, saved names, attachments and reactions. MagHop always asks macOS to exclude transcripts, profile photos, heard peers and the activity log.')+
+      title('When this applies')+
+      note('This affects future backups that respect macOS exclusions. Other backup tools may copy these files. Changing this setting leaves earlier backups and files on this Mac in place.')+
+      note('MagHop doesn’t run a backup for you. To save your identity key, make a separate encrypted backup.')+
+      '<div class="pref-actions">'+button('Back up identity…','backup','pref-link')+'</div>';
   }
   function appLock(){
     return hero(glyph('lock',28),'App Lock',p.lock?'Require your PIN when you return to MagHop.':'Protect your conversations with a six-digit PIN.')+
@@ -137,8 +149,9 @@
       title('Recovery')+note('Keep the file somewhere safe, away from this device. You need the backup password to restore your identity. It can’t be reset.')+
       `<div class="pref-actions">${button('Cancel','identity')}${button('Create backup…','password','pref-main')}</div>`;
   }
-  const pages={profile,appearance,voice,notifications,privacy,identity,appLock,blocked,card,backup,deleteIdentity:identity};
+  const pages={'chat-backups':chatBackups,'chat-backup-confirm':chatBackups,profile,appearance,voice,notifications,privacy,identity,appLock,blocked,card,backup,deleteIdentity:identity};
   const titles={
+    excludeChats:'Keep chats out of Mac backups?',
     name:'Public name',status:'Personal status',photo:'Profile photo',crop:'Crop Photo',remove:'Remove photo?',
     consent:'Transcribe new voice notes?',unblock:'Unblock contact?',share:'Share contact card',forgot:'Forgot PIN?',
     create:'Create PIN',confirm:'Confirm PIN',verify:'Enter your PIN',enroll:'Use Touch ID?',turnOff:'Turn off App Lock?',
@@ -149,6 +162,8 @@
   const masked = n=>`<div aria-label="${n} digits entered" class="pref-dots">${'•'.repeat(n)}</div>`;
   function contents(id){
     switch(id){
+    case 'excludeChats':return note('MagHop will ask macOS to leave chats, contacts and attachments out of future backups. You can’t recover them from a backup that leaves them out.')+
+      note('Files on this Mac and earlier backups will stay as they are.')+actions('Exclude chats','exclude');
     case 'name':case 'status':{
       const status=id==='status';
       return `<input class="pref-text" type="text" autocomplete="off" dir="auto" aria-label="${titles[id]}" value="${esc(status?p.status:M.state.name)}">`+
@@ -199,6 +214,7 @@
   function html(page){
     if(page!==p.page){
       p.panel = page==='deleteIdentity'?'delete':'';
+      if(page==='chat-backup-confirm'){p.includeChats=true;p.panel='excludeChats'}
       p.page=page;
     }
     if(page==='locked')return locked();
@@ -235,8 +251,9 @@
     p.panel='';
     if(was==='deleted')M.go('onboarding');
     else if(p.page==='deleteIdentity')M.go('identity');
+    else if(p.page==='chat-backup-confirm')M.go('chat-backups');
     else M.render();
-    const previous=was==='delete'?'delete':was==='verify'?'change':was;
+    const previous=was==='excludeChats'?'toggle:includeChats':was==='delete'?'delete':was==='verify'?'change':was;
     document.querySelector('[data-act="prefs:'+previous+'"]')?.focus({preventScroll:true});
     return true;
   }
@@ -261,7 +278,9 @@
     case 'theme':return M.appearance(key,M.state.scheme);
     case 'scheme':return M.appearance(M.state.theme,key);
     case 'cancel':return dismiss();
+    case 'exclude':p.includeChats=false;return dismiss();
     case 'toggle':
+      if(key==='includeChats'&&p.includeChats)return show('excludeChats');
       if(key==='touch')return requestPIN(p.touch?'disableTouch':'enroll');
       if(key==='auto'&&!p.auto)return show('consent');
       p[key]=!p[key];return M.render();

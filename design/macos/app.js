@@ -27,7 +27,6 @@ clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
 done:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7',
 smile:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 14q4 5 8 0M9 9v.8M15 9v.8',
 photo:'M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3M2 16l5-5 6 5 4-3 5 5M17 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
-camera:'M5 6h2l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 3-2M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
 network:'M3 16 11 5m2 0 8 11M5 18h14M14 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M5 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0M23 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
 server:'M3 4h18v6H3zM3 14h18v6H3zM6 7h1M6 17h1',
 bell:'M4 17q2-3 2-8a6 6 0 0 1 12 0q0 5 2 8zM10 20q2 3 4 0',
@@ -85,6 +84,8 @@ const pending=person('Sam Rivera','dc51b65b3933622bed4062907a6ef1af','09:42',0,'
 const filesChat=person('Eli Brooks','21c45d3883d3cc96d2102278c1ffa8dc','09:42',0,'Active',
  msg('Here’s the updated trail map.','09:32'),msg('Trail map.pdf','09:33','','file'),msg('Any changes to the route?','09:39','Delivered'),msg('Directions.m4a','09:42','','music'));
 const warningChat=person('West Ridge','888f31143ea4494ea61b332ddd325917','09:42',0,'Not heard yet',
+ msg('The cabin is by the lake.','09:26','','unverified'),
+ msg('Message from my second device.','09:34','','unchecked'),
  msg('Message with invalid signature','09:42','','invalid'));
 const extraPeers=[person('Alice Scott','9670d501c0c83ccdb25f2c02811382e3','',0,'Active'),person('Hill station','81ca32cbd74d08fbb1d45ef1762385a2','',0,'Heard recently')];
 const start=query.get('screen')||'chat';
@@ -107,7 +108,7 @@ function toast(t){
 }
 function reference(){
  const sel=(action,label,val,choice,txt)=>`<button data-act="${action}:${val}" class="${val===choice?'current':''}" title="${label}" aria-label="${label}" aria-pressed="${val===choice}">${txt}</button>`;
- $('#reference').innerHTML=`<div class="ref-brand"><img src="mockups/mvp-app-icon.png" alt="">MagHop <small>macOS</small><a class="gallery-link" href="macos/Boards.html" title="All boards and design system">Boards ${icon('grid',13)}</a></div>
+ $('#reference').innerHTML=`<div class="ref-brand"><img src="macos/AppIcon.appiconset/icon_128x128@2x.png" alt="">MagHop <small>macOS</small><a class="gallery-link" href="macos/Boards.html" title="All boards and design system">Boards ${icon('grid',13)}</a></div>
  <div class="ref-h">${ib('prev','back','Previous screen',15,'ctl')}<button class="ref-screen" data-act="library" title="Browse all screens">${icon('grid',16)}${screens[s.screen][0]}${icon('down',15)}</button>${ib('next','chevron','Next screen',15,'ctl')}</div>
  <div class="ref-appearance"><div class="ref-segment">${sel('theme','Pop','pop',s.theme,'Pop')}${sel('theme','Glass','glass',s.theme,'Glass')}</div>
  <div class="ref-segment">${['system','light','dark'].map((m,i)=>sel('scheme',m,m,s.scheme,icon(['palette','sun','moon'][i],15))).join('')}</div>
@@ -160,10 +161,18 @@ function audioRow(m){
  ${voice?`<div class="voice-foot"><button data-act="transcribe">${icon('sound',15)}${m.show?'Hide transcript':'Transcribe'}</button>${m.part?'':stamp(m)}</div>${m.show?'<div class="audio-text">'+transcript+'</div>':''}`:`<div class="voice-foot"><span>${esc(m.text)}</span>87 KB</div>`}`;
 }
 const statusIcon=d=>({'Delivered':'done','Sent':'check','Stored for delivery':'server','Not delivered':'alert'}[d]||'clock');
-function stamp(m){return `<button data-act="info" class="stamp ${m.reason?'error':''}" title="Message info">${m.time}${m.delivery?' · '+icon(statusIcon(m.delivery),13)+esc(m.delivery):''}${m.reason?': '+esc(m.reason):''}</button>`}
+function stamp(m){return `<button data-act="info" class="stamp ${m.reason?'error':''}" title="Message info"${MessageSignatures[m.type]?' aria-label="Message info, '+m.time+', '+MessageSignatures[m.type].value+'"':''}>${m.time}${MessageSignatures[m.type]?icon('info',13):''}${m.delivery?' · '+icon(statusIcon(m.delivery),13)+esc(m.delivery):''}${m.reason?': '+esc(m.reason):''}</button>`}
 function quoted(m,enabled=true){
  const content=`<span class="clip"><b>${m.delivery?'You':esc(current.name)}</b>${esc(m.text)}</span>`;
  return enabled?`<button class="quoted" data-act="quote:${current.messages.indexOf(m)}">${content}</button>`:`<div class="quoted">${content}${ib('cancelReply','close','Cancel reply',16)}</div>`;
+}
+function latestSignature(p){
+ const last=p.messages.findLast(m=>!m.delivery);
+ return !last?'Unknown':last.type==='invalid'?'Invalid':MessageSignatures[last.type]?.value||'Verified';
+}
+function signatureNotice(m){
+ const notice=MessageSignatures[m.type];
+ return '<div class="signature-note"><b>'+icon(m.type==='unchecked'?'clock':'info',16)+notice.title+'</b><p>'+esc(m.text)+'</p><small>'+notice.detail+'</small></div>';
 }
 function invalidMessage(m){
  return '<div class="invalid-card"><b>'+icon('alert',16)+' Invalid signature</b><p>This message may not be from the person shown.</p>'+(m.exposed?'<p>Meet me at the west gate.</p>':'')+btn('reveal',m.exposed?'Hide message':'Show message','link')+'</div>';
@@ -178,11 +187,12 @@ function bundle(m){
 function message(m,index){
  const voice=m.type==='voice',music=m.type==='music',photo=m.type==='photo',file=m.type==='file';
  const doc=`<button class="doc" data-act="file">${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
- const contents=m.parts?bundle(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mac-image"><img src="macos/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
- return `<article class="msg${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(photo?'Photo. ':'')+m.text+(m.delivery?', '+m.delivery:''))}" aria-haspopup="menu">
+ const notice=MessageSignatures[m.type];
+ const contents=m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mac-image"><img src="macos/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
+ return `<article class="msg${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+m.delivery:''))}" aria-haspopup="menu">
  <div class="bubble${m.parts?' bundle':photo?' picture':voice||music?' audio':''}">${m.quote?quoted(m.quote):''}${contents}${m.caption&&!m.parts?'<p class="caption">'+esc(m.caption)+'</p>':''}${m.emoji?`<button class="react-badge" data-act="react:${m.emoji}" title="Remove reaction">${m.emoji}</button>`:''}</div>
  ${voice?'':stamp(m)}${m.reason?`<div class="ref-buttons">${btn('again','Try again','link')}${btn('delete','Delete','link red')}</div>`:''}
- <div class="context-btns">${ib('reply','reply','Reply',15)}${ib('actions','more','Message actions',16)}</div></article>`;
+ <div class="context-btns">${notice||m.type==='invalid'?'':ib('reply','reply','Reply',15)}${ib('actions','more','Message actions',16)}</div></article>`;
 }
 function messageLog(){
  const list=current.messages,cut=reading?.person===current?reading.index:-1;
@@ -195,7 +205,7 @@ function composer(){
  return `<div class="mac-compose">${current.reply?quoted(current.reply,false):''}
  ${has?fileTray():''}
  ${recording?`<div class="mac-row recorder">${ib('cancelRecord','close','Discard recording')}<b>${recording===1?'Recording…':'Review voice note'}</b><div class="wave"></div><time id="elapsed">${recording===1?'0:04':'0:23'}</time>${recording===1?ib('stopRecord','stop','Stop recording'):btn('addVoice','Add to message','main')}</div>`:
- `<div class="mac-send">${ib('attach','paperclip','Attach a file · ⇧⌘A',20)}
+ `<div class="mac-send">${ib('attach','paperclip','Attach file',20)}
  <div class="mac-entry"><textarea id="draft" rows="1" placeholder="Message" aria-label="Message ${esc(current.name)}">${esc(current.draft)}</textarea><span id="limit"></span>${ib('emoji','smile','Insert emoji',20,'mac-icon emoji')}
  ${ib(ready?'send':'record',ready?'arrow':'mic',ready?'Send message':'Record a voice note',19,'mac-icon go'+(ready?'':' idle'))}</div></div><div id="over"></div><div id="spoken" class="sr" role="status"></div>`}</div>`;
 }
@@ -213,14 +223,14 @@ function inspector(){
  <div class="mini-heading">LXMF address</div><button data-act="address" class="mac-address"><code>${p.address.slice(0,16)}<br>${p.address.slice(16)}</code>${icon('copy',17)}</button>
  ${blocked?btn('screen:blocked','Manage blocked contacts','link'):`<div class="mini-heading">Network</div><div class="ins-data">
  <div>Last announce <strong>${p===maya?'09:33':esc(p.heard==='Not heard yet'?'Never':heard(p))}</strong></div><button data-act="path">Delivery path <strong>${live(p)?'2 hops':'Details'} ${icon('chevron',12)}</strong></button>
- <div>Signature <strong>${p.messages.some(m=>!m.delivery)?'Verified':'Unknown'}</strong></div></div>
+ <div>Signature <strong>${latestSignature(p)}</strong></div></div>
  <div class="mini-heading">Offline delivery</div><div class="ins-data"><div>Receipts <strong>${p===maya?'Supported':'Not seen yet'}</strong></div></div>
  <div class="ins-actions">${opt('block','ban','Block contact','','red')}${opt('screen:safety','shield','Report contact')}</div>`}</aside>`;
 }
 function thread(){
  const p=current;
  const nav=`<div class="mac-top inline-tools">${traffic(true)}${ib('toggle','sidebar','Show sidebar · ⌃⌘S')}</div>`;
- if(blank)return `<section class="mac-thread">${nav}<div class="empty"><img src="mockups/mvp-app-icon.png" alt=""><h2>Start a conversation</h2><p>Choose someone you know or share your code.</p>${btn('screen:new','New chat','main')}${btn('screen:card','Show my code','link')}</div></section>`;
+ if(blank)return `<section class="mac-thread">${nav}<div class="empty"><img src="macos/AppIcon.appiconset/icon_128x128@2x.png" alt=""><h2>Start a conversation</h2><p>Choose someone you know or share your code.</p>${btn('screen:new','New chat','main')}${btn('screen:card','Show my code','link')}</div></section>`;
  return `<section class="mac-thread" aria-label="Chat with ${esc(p.name)}">
  <header class="chat-top">${nav}<button data-act="inspector" class="ident" aria-label="${esc(p.name)}, ${live(p)?'direct link open':heard(p)}. Open details">${avatar(p.name,38,live(p))}<span class="clip"><strong class="clip">${esc(p.name)}</strong><small>${prefs.isBlocked(p.name)?'Blocked':heard(p)}</small></span></button>
  <div class="cover-tools">${ib('threadSearch','search','Find in conversation · ⌘F',19)}${ib('inspector','info','Contact details · ⌘I',20,'mac-icon'+(aside?' on':''))}${ib('tools','more','Conversation actions',19)}</div></header>
@@ -237,6 +247,8 @@ const cancel=btn('close','Cancel');
 const tuple=(k,t)=>`<div><span>${k}</span><b>${t}</b></div>`;
 function messageInfo(m){
  const side=m.delivery?'You':current.name;
+ const notice=MessageSignatures[m.type];
+ if(notice)return frame('Message info','<p class="mini-heading">'+esc(side)+'</p>'+signatureNotice(m)+'<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature',notice.value)+'</div><p class="helper">'+notice.help+'</p>',btn('close','Done','main'));
  if(m.type==='invalid')return frame('Message info','<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature','Invalid')+'</div><p class="helper">The sender could not be verified. Treat this content with caution.</p>',btn('close','Done','main'));
  return frame('Message info',`<p class="mini-heading">${esc(side)}</p><p class="sample-text">${esc(m.text)}</p>
  <div class="ins-data">${tuple(m.delivery?'Sent':'Received',m.time)}${tuple('Status',m.delivery||'Received')+(m.parts?m.parts.map(f=>tuple(esc(f.title),f.kb+' KB')).join(''):'')+(m.type==='music'||m.type==='file'?tuple('Attachment',m.type==='music'?'87 KB':'124 KB'):'')}
@@ -245,6 +257,37 @@ function messageInfo(m){
 }
 
 
+// The native app presents NSSavePanel. This local reference never writes a file.
+window.MacSavePanel=function(filename){
+ const panel=document.createElement('dialog');
+ panel.className='save-preview';
+ panel.setAttribute('aria-labelledby','save-title');
+ panel.innerHTML=`<form method="dialog">
+  <h2 id="save-title">Save</h2>
+  <div class="mac-scroll">
+   <label>Save As<input name="filename" class="mac-control" required autofocus autocomplete="off"></label>
+   <label>Where<select name="folder" class="mac-control"><option>Downloads</option><option>Documents</option><option>Desktop</option></select></label>
+   <p class="helper">Preview only. No file will be saved.</p>
+  </div>
+  <div class="panel-foot"><button type="button" class="mac-btn">Cancel</button><button value="save" class="mac-btn main">Save</button></div>
+ </form>`;
+ const input=panel.querySelector('input');
+ input.value=filename;
+ input.addEventListener('input',()=>{input.setCustomValidity(input.value.trim()?'':'Enter a file name.')});
+ panel.querySelector('button').onclick=()=>panel.close();
+ panel.addEventListener('keydown',e=>e.stopPropagation());
+ const anchor=$('.msg[data-index="'+current.messages.indexOf(focusMsg)+'"]');
+ panel.addEventListener('close',()=>{
+  const folder=panel.querySelector('select').value;
+  panel.remove();
+  if(document.activeElement===document.body)anchor?.focus({preventScroll:true});
+  if(panel.returnValue==='save')toast('Preview only · Save to '+folder);
+ });
+ document.body.append(panel);
+ panel.showModal();
+ const dot=filename.lastIndexOf('.');
+ input.setSelectionRange(0,dot>0?dot:filename.length);
+};
 let report='',activeChat=null;
 function modal(){
  const p=current,n=esc(p.name);
@@ -261,11 +304,11 @@ function modal(){
  <label class="stack-label">Additional details (optional)<textarea class="mac-control" id="reasonText" placeholder="Describe the issue"></textarea></label>
  <p class="helper">The report includes both public addresses and your reason. Only the messages you select below will be included.</p><div class="report-rows">${p.messages.filter(m=>!m.delivery).map(m=>'<label><input type="checkbox" name="reported" value="'+p.messages.indexOf(m)+'"> '+esc(m.text||'Photo')+'</label>').join('')}</div>`,cancel+btn('report','Review report','main'));
  case 'checkReport':return frame('Review report',`<p>${report}</p><div class="mini-heading">Reported address</div><code class="destination">${p.address}</code><div class="mini-heading">Your address</div><code class="destination">beee2e9c5c91c097b3d2a9e283ecabeb</code><p class="helper">Your public key and signature let MagHop verify the source of the report. Moderators can reply to your address. This preview won’t send any data.</p>${prefs.isBlocked(p.name)?'<b>Already blocked</b>':'<label><input id="alsoBlock" type="checkbox" checked> Also block</label>'}`,cancel+btn('submit','Submit report','main'));
- case 'photo':return `<section class="photo-view" role="dialog" aria-label="Photo viewer"><div>${ib('close','close','Close photo')}<strong>${n} · 09:38</strong><a href="macos/lake.jpg" download="Lake.jpg" title="Save sample photo">${icon('download',20)}</a></div><img src="macos/lake.jpg" alt="Cabin below the mountains reflected in an alpine lake"></section>`;
+ case 'photo':return `<section class="photo-view" role="dialog" aria-label="Photo viewer"><div>${ib('close','close','Close photo')}<strong>${n} · 09:38</strong><button class="photo-save" data-act="sampleSave:photo">${icon('download',16)}Save…</button></div><img src="macos/lake.jpg" alt="Cabin below the mountains reflected in an alpine lake"></section>`;
  case 'delete':return frame('Delete message?',`<p>This removes the message from this device only. It can’t be undone.</p>`,cancel+btn('deleteYes','Delete message','destructive'));
  case 'stop':return frame('Stop sending?',`<p>MagHop will stop trying to send this message. You can try again later.</p>`,cancel+btn('stopYes','Stop sending','destructive'));
  case 'path':return frame('Delivery path',`<div class="ins-data">${tuple('Destination',n)}${tuple('Path',live(p)?'2 hops':'No current path')}${tuple('Direct link',live(p)?'Open':'Closed')}</div><p class="helper">A path tells MagHop how to route a message. It doesn’t tell you if ${n} is reading the chat.</p>`,btn('close','Done','main'));
- case 'file':return frame('Trail map.pdf',`<div class="map-preview">${icon('file',38)}<h2>North shore trail</h2><p>Cross the wooden bridge, then follow the path to the boathouse.</p></div>`,btn('close','Done','main'));
+ case 'file':return frame('Trail map.pdf',`<div class="map-preview">${icon('file',38)}<h2>North shore trail</h2><p>Cross the wooden bridge, then follow the path to the boathouse.</p></div>`,btn('sampleSave:file','Save…')+btn('close','Done','main'));
  }
  return '';
 }
@@ -274,12 +317,12 @@ function popup(){
  let body='';
  if(panel==='plus')body=opt('screen:new','message','New chat','⌘N')+opt('screen:add','contacts','Add contact')+'<hr>'+opt('screen:card','qr','Show my code');
  if(panel==='tools')body=opt('inspector','info','Contact details','⌘I')+opt('threadSearch','search','Find in conversation','⌘F')+opt('screen:connection','server','Connection')+opt('screen:profile','settings','Settings','⌘,');
- if(panel==='attach')body=opt('sample:photo','photo','Photo…')+opt('sample:file','folder','File…')+opt('sample:music','sound','Audio file…')+opt('record','mic','Voice note');
  if(panel==='emoji'||panel==='actions')body=`<div class="emoji-list">${emojis.map(e=>`<button data-act="${panel==='emoji'?'insert':'react'}:${e}">${e}</button>`).join('')}</div>`;
  if(panel==='actions'){
  const m=focusMsg,d=m.delivery;
+ if(MessageSignatures[m.type])return '<div id="pop" role="group" aria-label="Actions">'+opt('copy','copy','Copy')+opt('info','info','Message info')+'</div>';
  if(m.type==='invalid')return '<div id="pop" role="group" aria-label="Actions">'+opt('reveal','eye',m.exposed?'Hide message':'Show message')+(m.exposed?opt('copy','copy','Copy'):'')+opt('info','info','Message info')+'</div>';
- body+='<hr>'+opt('reply','reply','Reply')+(m.type==='text'||m.type==='bundle'?opt('copy','copy','Copy'):opt('sampleSave','download','Save as…')+opt('share','share','Share…'))+(m.show?opt('copyText','copy','Copy transcript'):'')+opt('info','info','Message info');
+ body+='<hr>'+opt('reply','reply','Reply')+(m.type==='text'||m.type==='bundle'?opt('copy','copy','Copy'):opt('sampleSave','download','Save…')+opt('share','share','Share…'))+(m.show?opt('copyText','copy','Copy transcript'):'')+opt('info','info','Message info');
  if(['Waiting for path','Queued','Preparing'].includes(d))body+='<hr>'+opt('stop','ban','Stop sending','','red');
  if(!d)body+=opt('reportMessage','shield','Report message…');
  if(m.reason)body+=opt('again','refresh','Try again')+'<hr>'+opt('delete','trash','Delete message…','','red');
@@ -389,7 +432,9 @@ function go(id,fixture=false){
  if(id==='offline'){sync=2}
  if(id==='invalid'||id==='audio'){current=id==='invalid'?warningChat:filesChat;people.unshift(current);focusMsg=current.messages.at(-1)}
  if(id==='search'){find='lake';peekSide=small()}
- if(id==='menu')panel='actions';
+ if(id==='file-menu')current=people.find(p=>p.messages.some(m=>m.type==='file'))||filesChat;
+ if(id==='voice-menu'||id==='file-menu')focusMsg=current.messages.find(m=>m.type===(id==='voice-menu'?'voice':'file'));
+ if(['menu','file-menu','voice-menu'].includes(id))panel='actions';
  if(id==='reply'){current.reply=focusMsg;current.draft='Saving this view for later.';current.preview=true}
  if(id==='record'){recording=1;startClock()}
  if(id==='attachment'){current.files=[sampleFile('photo'),sampleFile('file')];current.draft='The map and a photo from the north shore.';current.preview=true}
@@ -404,7 +449,7 @@ function dismiss(){
  if(ChatLibrarySheet.active)return ChatLibrarySheet.back();
  if(isPrefs()&&prefs.dismiss?.())return;
  if(s.screen==='locked'){if(root.hasAttribute('data-full'))full();return}
- if(panel&&panel!=='threadFind'){showMenu(panel);if(s.screen==='menu'){s.screen='chat';reference()}return}
+ if(panel&&panel!=='threadFind'){showMenu(panel);if(['menu','file-menu','voice-menu'].includes(s.screen)){s.screen='chat';reference()}return}
  if(overlay){overlay='';render();return}
  if($('.scrim')){
  if(s.screen==='import'&&s.replaceIdentity)return go('identity');
@@ -426,7 +471,7 @@ window.M={copy,state,icon,esc,traffic,avatar,go,render,toast,appearance};
 
 function guide(mode){
  const d=$('#guide'),lib=mode==='library';
- const keys=[['⌘ N','New chat'],['⇧ ⌘ F','Search chats'],['⌘ F','Find in conversation'],['⌘ I','Contact details'],['⌘ ,','Settings'],['⌃ ⌘ S','Toggle sidebar'],['⇧ ⌘ A','Add attachment'],['⌘ R','Check for messages'],['Return','Send message'],['⇧ Return','Insert line break'],['⇧ F10','Message menu'],['Esc','Dismiss the active layer']];
+ const keys=[['⌘ N','New chat'],['⇧ ⌘ F','Search chats'],['⌘ F','Find in conversation'],['⌘ I','Contact details'],['⌘ ,','Settings'],['⌃ ⌘ S','Toggle sidebar'],['⇧ ⌘ A','Attach File…'],['⌘ R','Check for messages'],['Return','Send message'],['⇧ Return','Insert line break'],['⇧ F10','Message menu'],['Esc','Dismiss the active layer']];
  d.innerHTML=`<div class="guide-head"><h2 id="guideTitle">${lib?'Screen library':screens[s.screen][0]}</h2>${ib('exitGuide','close','Close')}</div>`+
  (lib?searchField('sceneQuery','Search screens')+`<div class="lib-scroll">${Object.entries(catalog).map(([group,items])=>`<div class="lib-section"><div class="mini-heading">${group}</div>${Object.entries(items).map(([id,[label]])=>`<button class="scene-link" data-act="scene:${id}">${label}${icon(s.screen===id?'check':'chevron',15)}</button>`).join('')}</div>`).join('')}<p class="no-items" hidden>No matching screens</p></div>`:
  `<div class="lib-scroll notes"><p>${screens[s.screen][1]}</p><h3>Keyboard shortcuts</h3>${keys.map(([key,label])=>`<div>${label}<kbd>${key}</kbd></div>`).join('')}<p class="helper">This is an offline prototype with sample data. Your browser may reserve some shortcuts. Native permissions, file checks, security and network activity are simulated.</p><div><a href="macos/Boards.html#system">Design system</a><a href="macos/boards/${s.theme}-${root.dataset.mode}/${s.screen}.png">Open PNG</a><a href="macos/README.md">Handoff</a></div></div>`);
@@ -490,7 +535,7 @@ function handle(button){
  if(a==='prefs')return prefs.click(act.slice(6),button);
  if(a==='net')return network.click(act.slice(4),button);
  if(a==='screen'){priorFocus=button;return go(k)}
- if(['plus','attach','emoji','actions','tools'].includes(a))return showMenu(a);
+ if(['plus','emoji','actions','tools'].includes(a))return showMenu(a);
  if(panel&&panel!=='threadFind'){panel='';$('#pop')?.remove()}
  switch(a){
  case 'next':case 'prev':return go(ids[(ids.indexOf(s.screen)+(a==='next'?1:-1)+ids.length)%ids.length],true);
@@ -519,9 +564,12 @@ function handle(button){
  case 'reveal':focusMsg.exposed=!focusMsg.exposed;break;
  case 'copy':case 'copyText':return copy(a==='copy'?(focusMsg.type==='invalid'?'Meet me at the west gate.':focusMsg.text):transcript);
  case 'share':return toast('Preview · Open the system share menu');
- case 'sampleSave':if(focusMsg.type==='file')return toast('Preview · Save to a folder');{
- const link=document.createElement('a');link.download=focusMsg.type==='photo'?'Lake.jpg':'Directions.m4a';link.href='macos/'+link.download.toLowerCase();link.click();return}
- case 'sample':return stageFile(k);
+ case 'attach':return chooseLocalFiles();
+ case 'sampleSave':{
+ const type=k||focusMsg.type;
+ const name=type==='photo'?'Lake.jpg':type==='voice'?'Voice note.m4a':type==='file'?'Trail map.pdf':focusMsg.text;
+ return window.MacSavePanel(name);
+ }
  case 'remove':current.files.splice(+k,1);if(!current.files.length)s.screen='chat';break;
  case 'send':return send();
  case 'play':activate(mediaAt(button));if(audio.paused)audio.play().catch(()=>toast('This sample can’t play here.'));else audio.pause();return;
@@ -562,7 +610,7 @@ document.addEventListener('click',e=>{
  if(e.target.matches('.scrim.dim')||e.target===$('#guide')&&e.target.getBoundingClientRect().left>e.clientX)dismiss();
 });
 document.addEventListener('pointerdown',e=>{
- if($('#pop')&&!e.target.closest('#pop,[data-act=actions],[data-act=attach],[data-act=plus],[data-act=tools],[data-act=emoji]')){panel='';$('#pop').remove()}
+ if($('#pop')&&!e.target.closest('#pop,[data-act=actions],[data-act=plus],[data-act=tools],[data-act=emoji]')){panel='';$('#pop').remove()}
  const zone=e.target.closest('.splitter');
  if(zone){zone.setPointerCapture(e.pointerId);zone.onpointermove=ev=>resize(ev.clientX-$('.mac-window').getBoundingClientRect().left);zone.onlostpointercapture=()=>zone.onpointermove=null}
 });
@@ -627,6 +675,25 @@ document.addEventListener('keydown',e=>{
  const group=t.closest('#pop,.mac-list');if(group){e.preventDefault();const links=Array.from(group.querySelectorAll('button'));links[(links.indexOf(t)+(k==='ArrowUp'?-1:1)+links.length)%links.length].focus()}
  }
 });
+// The system picker is the only Attach surface. Demo rows use MIME type only.
+function chooseLocalFiles(){
+ const draft=$('#draft'),owner=current;
+ if(!draft||$('.scrim'))return;
+ const picker=document.createElement('input');
+ picker.type='file';picker.multiple=true;picker.hidden=true;
+ document.body.append(picker);
+ const restore=()=>{
+   picker.remove();
+   if(owner===current&&draft.isConnected)draft.focus({preventScroll:true});
+ };
+ picker.addEventListener('cancel',restore,{once:true});
+ picker.addEventListener('change',()=>{
+   const files=Array.from(picker.files);
+   restore();
+   if(owner===current&&draft.isConnected)fileDemo(files);
+ },{once:true});
+ picker.click();
+}
 function fileDemo(files){
  if(!files?.length||!$('#draft')||$('.scrim'))return;
  for(const f of files)stageFile(f.type.startsWith('image')?'photo':f.type.startsWith('audio')?'music':'file');

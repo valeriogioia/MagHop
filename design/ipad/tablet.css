@@ -88,7 +88,7 @@
 #app[data-sheet] .mh-inspect{position:absolute;inset:0;width:min(420px,100%);height:min(754px,100% - 50px);margin:auto;border-radius:30px;border:0;padding:10px 22px 24px;box-shadow:var(--shadow);z-index:4;background:var(--surface)}
 #app[data-stack] .mh-window>.mh-side,#app[data-stack][data-list] .mh-thread{display:none}
 #app[data-stack][data-list] .mh-window>.mh-side{display:flex;width:100%;background:var(--surface)}
-#app[data-stack] .mh-list .active{color:var(--ink);background:var(--soft);--muted:var(--ink);--rowRing:var(--soft)}
+#app[data-stack] .mh-compose,#app[data-stack] .mh-flow{padding-inline:16px}
 #app[data-large] .msg,#app[data-large] .mh-send textarea{font-size:26px;line-height:35px}
 #app[data-large] :is(.stamp,.snippet,.item-top strong,.ident small,.sound-time,.voice-foot){font-size:20px;line-height:26px;white-space:normal;overflow-wrap:anywhere}
 #app[data-large] .ident strong{font-size:26px}
@@ -108,7 +108,6 @@
 }
 @container (max-width:470px){
  #app .cover-tools .mh-icon:not(:last-child),#app .mh-entry .emoji{display:none}
- #app .mh-compose,#app .mh-flow{padding-inline:14px}
  #app .chat-top{padding-inline:6px}
 }
 

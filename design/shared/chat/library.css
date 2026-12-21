@@ -88,7 +88,8 @@
 .sc-details small,.sc-doc-head small,.sc-found small{font-size:.777em;color:var(--sc-secondary);line-height:1.35;overflow-wrap:anywhere}
 .sc-caption{font-size:.88em;color:var(--sc-text);overflow-wrap:anywhere}
 .sc-row>svg{margin-left:auto;color:var(--sc-secondary)}
-.sc-row+.sc-row:before{position:absolute;content:'';height:1px;background:var(--sc-border);top:0;left:67px;right:13px}
+.sc-row+.sc-voice{padding-top:0}
+.sc-row+.sc-row:before,.sc-voice+.sc-row:before{position:absolute;content:'';height:1px;background:var(--sc-border);top:0;left:67px;right:13px}
 .sc-doc,.sc-url,.sc-link-card>span{width:40px;height:44px;display:inline-grid;place-items:center;flex:none;position:relative}
 .sc-doc{--type:#d13c38;isolation:isolate}
 .sc-doc:before{content:'';position:absolute;z-index:-1;inset:0 2px 0 4px;background:color-mix(in srgb,var(--type) 16%,var(--sc-fill));border-radius:5px;clip-path:polygon(0 0,68% 0,100% 25%,100% 100%,0 100%)}
@@ -212,3 +213,11 @@
   .sc-shell .sc-tile{aspect-ratio:1.48}
   .sc-shell .sc-tile .sc-cabin{height:100%}
 }
+
+/* Neutral verification notice shared by the iPad and Mac conversation and Message info. */
+.signature-note{max-width:310px;font-size:1em;line-height:1.35;overflow-wrap:anywhere}
+.signature-note b{display:flex;align-items:center;gap:6px}
+.signature-note b svg{flex:none}
+.signature-note p{margin-block:5px}
+.signature-note small{display:block;color:var(--muted);font-size:.88em}
+.signature-note+.ins-data{margin-top:16px}

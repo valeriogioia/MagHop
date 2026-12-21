@@ -156,10 +156,12 @@
    const dx=(e.clientX-g.x)/scale,dy=(e.clientY-g.y)/scale;
    if(Math.hypot(dx,dy)<8&&!g.moving)return;
    clearTimeout(g.timer);
+   if(!g.pull&&!g.node.querySelector('[data-act=reply]'))return release(true);
    if(!g.moving&&(g.pull?dy<Math.abs(dx):dx<Math.abs(dy)))return release(true);
    if(!g.moving){g.moving=true;g.node.setPointerCapture(e.pointerId)}
    const amount=Math.max(0,Math.min(74,g.pull?dy:dx));
-   g.ready=amount>=56;
+   // Keep pull-to-refresh independent of the shared touch reply threshold.
+   g.ready=amount>=(g.pull?56:54);
    if(g.pull){
      if(!g.hint){g.hint=document.createElement('div');g.hint.className='pull-hint';g.node.before(g.hint)}
      g.hint.textContent=g.ready?'Release to check for messages':'Pull to refresh';
