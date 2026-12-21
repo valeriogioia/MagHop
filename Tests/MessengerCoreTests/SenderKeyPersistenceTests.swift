@@ -311,7 +311,7 @@ struct SenderKeyPersistenceStoreTests {
     }
 
     @Test("The saved files follow the chat backup setting, like the conversations")
-    func followsBackupSetting() async throws {
+    func followsBackupSetting() throws {
         let directory = try TemporaryDirectory()
         let store = try MessengerStore(directory: directory.url)
         let saved = try AwaitingFixture.saved("Backup", receivedAt: Date().addingTimeInterval(-60))
@@ -320,16 +320,21 @@ struct SenderKeyPersistenceStoreTests {
         let file = store.awaitingKeyFile(saved.messageHash)
         let conversations = directory.url.appendingPathComponent("conversations")
         let locations = DeviceBackupLocations(roots: [directory.url])
+        // The rule, on the plan: macOS applies flag writes asynchronously, so the files can
+        // read an earlier state for a while (`DeviceBackupPolicyTests.onClearsTheFlagsOnDisk`).
+        for included in [false, true] {
+            let plan = locations.plan(included: included)
+            for item in [file, store.awaitingKeyDirectory, conversations] {
+                #expect(BackupFlag.planned(item, in: plan) == !included, "\(item.lastPathComponent), included: \(included)")
+            }
+        }
+        #expect(!DeviceBackupLocations.isAlwaysExcluded(file))
+        // Excluding a store that was never flagged reads at once (an excluded root covers
+        // everything below it).
         try locations.apply(included: false)
         #expect(try BackupFlag.isExcluded(file))
         #expect(try BackupFlag.isExcluded(store.awaitingKeyDirectory))
         #expect(try BackupFlag.isExcluded(conversations))
-        try locations.apply(included: true)
-        try await BackupFlag.waitUntilSettled([(file, false), (store.awaitingKeyDirectory, false), (conversations, false)])
-        #expect(try !BackupFlag.isExcluded(file))
-        #expect(try !BackupFlag.isExcluded(store.awaitingKeyDirectory))
-        #expect(try !BackupFlag.isExcluded(conversations))
-        #expect(!DeviceBackupLocations.isAlwaysExcluded(file))
     }
 }
 
