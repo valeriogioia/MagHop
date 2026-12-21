@@ -122,8 +122,12 @@ struct CardRow: View {
     var value: String?
     /// The title color; nil for the primary text color, the accent for an action row.
     var titleTint: Color?
+    /// Whether the symbol stays in a Mac Settings pane that drops row symbols, as Show my code
+    /// does on the Profile board.
+    var keepsSymbolInSettingsPane = false
 
     @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.magHopSettingsRowSymbols) private var settingsRowSymbols
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The symbol, the two lines, and the chevron; the Mac Settings grid's row in a pane.
@@ -137,11 +141,12 @@ struct CardRow: View {
 
     /// The Mac Settings grid's row (design/macos/prefs.css `.pref-row`): 12 pt sides, a 43 pt
     /// minimum height, the 13 pt title, a 12 pt subtitle and the 13 pt value on the trailing
-    /// edge, which moves under the title at accessibility text sizes.
+    /// edge, which moves under the title at accessibility text sizes. The leading symbol shows
+    /// only where the pane's board has one.
     private var settingsBody: some View {
         let stacksValue = typeSize.isAccessibilitySize
         return HStack(spacing: 10) {
-            if let systemImage {
+            if let systemImage, settingsRowSymbols || keepsSymbolInSettingsPane {
                 Image(systemName: systemImage)
                     .font(.system(size: 15))
                     .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(MagHopThemedStyle.accent))
@@ -228,6 +233,40 @@ struct CardRow: View {
         .frame(minHeight: 62)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A row of a Mac Settings group with a choice on its trailing edge (design/macos/prefs.js
+/// `select`): the 13 pt title, and a system menu sized to the current choice. VoiceOver reads
+/// one menu with the title and its value.
+struct SettingsPickerRow<Value: Hashable>: View {
+    let title: String
+    let selection: Binding<Value>
+    let choices: [Value]
+    /// The text of a choice in the menu.
+    let label: (Value) -> String
+    /// What the choice decides, for VoiceOver.
+    var hint: String?
+
+    /// The title, the flexible gap and the menu.
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            Picker(title, selection: selection) {
+                ForEach(choices, id: \.self) { choice in
+                    Text(label(choice)).tag(choice)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityHint(hint.map { Text($0) } ?? Text(""))
+        }
+        .magHopGroupRowInsets(minHeight: 52)
     }
 }
 

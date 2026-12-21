@@ -90,13 +90,23 @@
 - Profile shows a horizontal identity row: a 64 pt portrait beside your public name with one
   Add Photo… or Edit Photo… action; Edit Photo… is a menu with Choose New Photo…, Adjust
   Crop… and Remove Photo….
+- Profile follows the Mac board: Public name and Personal status show their values on the
+  trailing edge, a Sharing group picks who sees your profile photo and your personal status
+  from two menus, with the photo's audience explained below, and Show my code has its own row.
 - Appearance previews each theme as a miniature Mac window with sidebar, toolbar and chat,
   chooses the color scheme with a compact segmented control, and shows one sample thread.
 - Voice notes picks the Transcription language from a menu on the trailing edge of its row.
+- Rows in Profile, Appearance, Voice notes, Notifications and Privacy, and the screens they
+  open, drop their leading symbols, as on the Mac boards; Show my code, Identity and the
+  network panes keep theirs.
+- Voice notes titles its first group Recording and playback, like Transcription below it.
+- Notifications shows the permission and the action of its state in one group (Enable
+  notifications, or Open or Manage in System Settings…), then Name and message, Name only
+  and No preview as inline choices above a sample alert, without opening another screen.
 - Privacy shows the Blocked contacts count and the Notification previews choice on the
   trailing edge, like App Lock.
 - Settings rows are at least 43 pt with 13 pt titles and values, group headings are 13 pt
-  bold and notes 12 pt; Notifications' Enable notifications is a compact 32 pt button.
+  bold and notes 12 pt.
 - On the Mac the App Lock PIN is typed on the keyboard, without an on-screen keypad: the
   mark or lock tile, the title, six slots, the inline error and compact links in one centered
   column. After unlocking, each window gets its keyboard focus back, so a draft or search

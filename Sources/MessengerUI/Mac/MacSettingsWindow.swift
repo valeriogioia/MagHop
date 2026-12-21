@@ -56,6 +56,15 @@ public struct MagHopSettingsWindow: View {
         [.connection, .activityLog],
     ]
 
+    /// Whether a pane's rows keep their leading symbols: only Identity and the network panes,
+    /// whose boards draw them; the preference boards have none (Profile keeps Show my code's).
+    private static func showsRowSymbols(in pane: MacSettingsPane) -> Bool {
+        switch pane {
+        case .profile, .appearance, .voiceNotes, .notifications, .privacy: false
+        case .identity, .connection, .activityLog: true
+        }
+    }
+
     /// The panes beside the selected one.
     private func split(model: MessengerModel) -> some View {
         @Bindable var state = state
@@ -95,6 +104,7 @@ public struct MagHopSettingsWindow: View {
             // One desktop grid for every pane: 22 pt titles, 21/27 pt insets, 14 pt groups.
             pane(state.settingsPane, model: model)
                 .environment(\.magHopSettingsPane, true)
+                .environment(\.magHopSettingsRowSymbols, Self.showsRowSymbols(in: state.settingsPane))
                 .toggleStyle(MacSettingsSwitchStyle())
                 .id(state.settingsPane)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

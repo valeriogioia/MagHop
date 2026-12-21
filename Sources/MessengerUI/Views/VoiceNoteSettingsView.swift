@@ -46,6 +46,10 @@ struct VoiceNoteSettingsView: View {
                     .magHopLargeTitle()
                     .accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 10) {
+                    // The Mac board titles this group like Transcription (`voice` board).
+                    if settingsPane {
+                        SectionTitle(text: "Recording and playback")
+                    }
                     RowGroup {
                         Toggle(isOn: Binding(
                             get: { preferences.skipsOpeningPause },
@@ -138,26 +142,13 @@ struct VoiceNoteSettingsView: View {
         if !languages.contains(transcription.language) {
             languages.append(transcription.language)
         }
-        return HStack(spacing: 10) {
-            Text("Transcription language")
-                .font(.body.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityHidden(true)
-            Picker("Transcription language", selection: Binding(
-                get: { transcription.language },
-                set: { transcription.setLanguage($0) }
-            )) {
-                ForEach(languages, id: \.self) { language in
-                    Text(language.title).tag(language)
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .fixedSize()
-            .accessibilityHint(VoiceTranscriptText.languageHint)
-        }
-        .magHopGroupRowInsets(minHeight: 52)
+        return SettingsPickerRow(
+            title: "Transcription language",
+            selection: Binding(get: { transcription.language }, set: { transcription.setLanguage($0) }),
+            choices: languages,
+            label: \.title,
+            hint: VoiceTranscriptText.languageHint
+        )
     }
 
     /// The on-device explanation, with Continue and Not Now, before the switch turns on.

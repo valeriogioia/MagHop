@@ -42,6 +42,8 @@ struct AppLockSettingsView: View {
     }
 
     @Environment(AppLockController.self) private var lock
+    @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.magHopSettingsRowSymbols) private var settingsRowSymbols
     @ViewState private var flow: Flow?
     @ViewState private var confirmsTurnOff = false
     /// Whether the last Face ID opt-in found Face ID unavailable.
@@ -212,19 +214,20 @@ struct AppLockSettingsView: View {
             }
         )) {
             HStack(spacing: 14) {
-                Image(systemName: lock.biometry.systemImage)
-                    .font(.system(size: 18))
-                    .foregroundStyle(MagHopThemedStyle.accent)
-                    .frame(width: 26)
-                    .accessibilityHidden(true)
+                // A Mac preference pane's rows drop their symbols (`appLock` board).
+                if !settingsPane || settingsRowSymbols {
+                    Image(systemName: lock.biometry.systemImage)
+                        .font(.system(size: 18))
+                        .foregroundStyle(MagHopThemedStyle.accent)
+                        .frame(width: 26)
+                        .accessibilityHidden(true)
+                }
                 Text("Use \(lock.biometry.name)")
                     .font(.body.weight(.semibold))
             }
         }
         .tint(MagHopStyle.connected)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(minHeight: 58)
+        .magHopGroupRowInsets(vertical: 10, minHeight: 58)
     }
 
     /// A footnote under a group.

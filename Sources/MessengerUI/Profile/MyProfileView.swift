@@ -28,6 +28,10 @@ enum ProfileScreenshot: String {
 /// The picked photo is made upright and stripped of metadata, then Crop Photo opens; Use Photo
 /// commits, Cancel changes nothing. Edit Photo offers Choose New Photo, Adjust Crop and Remove
 /// Photo; removal asks first. The original in Photos is never changed.
+///
+/// In the Mac Settings window the pane follows the `profile` board instead: Public name and
+/// Personal status with their values, Sharing with the photo and status audiences as menus, and
+/// Show my code.
 struct MyProfileView: View {
     @Bindable var model: MessengerModel
     /// Opens a route (Display name, My contact card).
@@ -70,46 +74,47 @@ struct MyProfileView: View {
                     .magHopLargeTitle()
                     .accessibilityAddTraits(.isHeader)
                 if settingsPane {
-                    // The Mac pane's horizontal identity row (review 11).
+                    // The Mac pane's horizontal identity row and the board's groups (review 11).
                     identityRow
+                    paneSections
                 } else {
                     photoHeader
                         .frame(maxWidth: .infinity)
-                }
-                section("Profile") {
-                    RowGroup {
-                        Button {
-                            open(.displayName)
-                        } label: {
-                            CardRow(
-                                systemImage: "person.text.rectangle", title: "Display name",
-                                subtitle: model.settings.displayName.isEmpty ? "Not set" : model.settings.displayName,
-                                showsChevron: true
-                            )
+                    section("Profile") {
+                        RowGroup {
+                            Button {
+                                open(.displayName)
+                            } label: {
+                                CardRow(
+                                    systemImage: "person.text.rectangle", title: "Display name",
+                                    subtitle: model.settings.displayName.isEmpty ? "Not set" : model.settings.displayName,
+                                    showsChevron: true
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            Divider().magHopGroupDividerInsets(leading: 56)
+                            PersonalStatusOwnerRow(model: model) {
+                                editsStatus = true
+                            }
+                            Divider().magHopGroupDividerInsets(leading: 56)
+                            Button {
+                                open(.myCard)
+                            } label: {
+                                CardRow(systemImage: "qrcode.viewfinder", title: "My contact card", showsChevron: true)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
-                        Divider().magHopGroupDividerInsets(leading: 56)
-                        PersonalStatusOwnerRow(model: model) {
-                            editsStatus = true
-                        }
-                        Divider().magHopGroupDividerInsets(leading: 56)
-                        Button {
-                            open(.myCard)
-                        } label: {
-                            CardRow(systemImage: "qrcode.viewfinder", title: "My contact card", showsChevron: true)
-                        }
-                        .buttonStyle(.plain)
                     }
-                }
-                section("Privacy") {
-                    RowGroup {
-                        ProfilePhotoAudienceRow(model: model)
+                    section("Privacy") {
+                        RowGroup {
+                            ProfilePhotoAudienceRow(model: model)
+                        }
+                        Text(model.profilePhotoAudience == .nobody
+                            ? "Only you can see your photo on this device. Your public name is still shared."
+                            : "Your display name is public. Your photo is shared privately and stays out of public announcements.")
+                            .magHopSettingsNote()
+                            .padding(.top, 4)
                     }
-                    Text(model.profilePhotoAudience == .nobody
-                        ? "Only you can see your photo on this device. Your public name is still shared."
-                        : "Your display name is public. Your photo is shared privately and stays out of public announcements.")
-                        .magHopSettingsNote()
-                        .padding(.top, 4)
                 }
             }
             .magHopScreenInsets(20, top: 8)
@@ -255,6 +260,80 @@ struct MyProfileView: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 3)
+    }
+
+    /// The Mac Settings pane's groups (`profile` board): Public name and Personal status with
+    /// their values, then Sharing with both audiences as menus, and Show my code.
+    @ViewBuilder
+    private var paneSections: some View {
+        let name = model.settings.displayName
+        let status = model.ownStatus
+        VStack(alignment: .leading, spacing: 7) {
+            RowGroup {
+                Button {
+                    open(.displayName)
+                } label: {
+                    CardRow(systemImage: nil, title: "Public name", showsChevron: true, value: name.isEmpty ? "Not set" : name)
+                }
+                .buttonStyle(.plain)
+                Divider().magHopGroupDividerInsets(leading: 16)
+                Button {
+                    editsStatus = true
+                } label: {
+                    CardRow(
+                        systemImage: nil, title: "Personal status", showsChevron: true,
+                        value: status.hasText ? PersonalStatusText.isolate(status.text) : "None"
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Edit your personal status")
+            }
+            Text("People on the network can see your public name. Your status is shared privately.")
+                .magHopSettingsNote()
+                .padding(.top, 4)
+        }
+        section("Sharing") {
+            RowGroup {
+                SettingsPickerRow(
+                    title: "Profile photo",
+                    selection: Binding(get: { model.profilePhotoAudience }, set: { model.setProfilePhotoAudience($0) }),
+                    choices: ProfilePhotoAudience.allCases,
+                    label: \.title,
+                    hint: "Who can see your photo"
+                )
+                Divider().magHopGroupDividerInsets(leading: 16)
+                SettingsPickerRow(
+                    title: "Personal status",
+                    selection: Binding(
+                        get: { model.ownStatus.audience },
+                        set: { model.saveOwnStatus(text: model.ownStatus.text, audience: $0) }
+                    ),
+                    choices: StatusAudience.allCases,
+                    label: \.title,
+                    hint: "Who can see your personal status"
+                )
+            }
+            Text(Self.photoPolicy(model.profilePhotoAudience))
+                .magHopSettingsNote()
+                .padding(.top, 4)
+        }
+        RowGroup {
+            Button {
+                open(.myCard)
+            } label: {
+                CardRow(systemImage: "qrcode", title: "Show my code", showsChevron: true, keepsSymbolInSettingsPane: true)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// Who sees the photo, under Sharing in the Mac pane (design/macos/prefs.js `photoPolicy`).
+    static func photoPolicy(_ audience: ProfilePhotoAudience) -> String {
+        switch audience {
+        case .contacts: return "Only saved contacts who use MagHop can see your photo."
+        case .everyone: return "Anyone who uses MagHop and has your address can see your photo."
+        case .nobody: return "Your photo stays on this device."
+        }
     }
 
     /// The Edit Photo sheet: Choose New Photo, Adjust Crop, Remove Photo.
