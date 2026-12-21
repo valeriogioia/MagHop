@@ -50,6 +50,42 @@ enum SharedText {
     }
 }
 
+/// The screens of Shared in chat that are on screen, so playback outlives a push from the
+/// collection to an item's details and ends when the collection closes. A playing file in Files
+/// keeps playing in its details and the details' player shows the same position; leaving the
+/// details stops it (`SharedItemDetailView`), and so does closing the collection.
+@MainActor
+enum SharedPlaybackScope {
+    /// The Shared in chat screens currently shown.
+    private static var visible = 0
+    /// What played when the collection opened, which closing it leaves alone.
+    private static var keyBefore: String?
+
+    /// Records that a Shared in chat screen appeared.
+    static func enter() {
+        if visible == 0 {
+            keyBefore = VoiceNotePlayer.shared.currentKey
+        }
+        visible += 1
+    }
+
+    /// Records that a Shared in chat screen disappeared. Once none is shown after the
+    /// navigation settled, stops what started playing in the collection.
+    static func leave() {
+        visible = max(0, visible - 1)
+        Task { @MainActor in
+            // A push shows the next screen around the time the previous one leaves.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard visible == 0 else { return }
+            let player = VoiceNotePlayer.shared
+            if let key = player.currentKey, key != keyBefore {
+                player.stop()
+            }
+            keyBefore = nil
+        }
+    }
+}
+
 /// Loads and refreshes the Shared in chat collection of one conversation: once when shown, and
 /// again whenever the visible history changes (`MessengerModel.sharedFingerprint`).
 struct SharedCollectionLoader: ViewModifier {
@@ -245,6 +281,8 @@ struct SharedInChatView: View {
             VoiceNotePlayer.shared.stop()
             query = ""
         }
+        .onAppear { SharedPlaybackScope.enter() }
+        .onDisappear { SharedPlaybackScope.leave() }
         .sharedCollection($collection, model: model, destination: destination)
     }
 

@@ -99,6 +99,9 @@ public enum LatestSignatureStatus: Equatable, Sendable {
     case invalid
     /// The sender's key was not known when the latest message arrived.
     case notVerifiedYet
+    /// The latest received message was never checked and no longer can be: the data to check
+    /// it is gone.
+    case couldNotVerify
     /// No message was received from the destination.
     case noReceivedMessages
 
@@ -112,12 +115,23 @@ public enum LatestSignatureStatus: Equatable, Sendable {
         }
     }
 
+    /// Creates the status of the latest received message, which tells a check that can still
+    /// resolve from one whose data is gone (`StoredMessage.signatureCheckEnded`).
+    public init(latest message: StoredMessage) {
+        if message.signature == .unknownSender, message.signatureCheckEnded == true {
+            self = .couldNotVerify
+        } else {
+            self.init(message.signature)
+        }
+    }
+
     /// The text shown in contact details.
     public var text: String {
         switch self {
         case .valid: return "Valid signature"
         case .invalid: return "Invalid signature"
         case .notVerifiedYet: return "Not verified yet"
+        case .couldNotVerify: return "Couldn’t verify"
         case .noReceivedMessages: return "No received messages"
         }
     }

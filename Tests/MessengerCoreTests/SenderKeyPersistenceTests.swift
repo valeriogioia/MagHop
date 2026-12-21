@@ -454,8 +454,10 @@ struct UnverifiableSignatureTests {
         )))
         let ended = try #require(Self.stored(model, lost))
         #expect(ended.signatureCheckEnded == true)
-        #expect(SignatureNotice(ended) == .pending, "still not verified")
+        #expect(SignatureNotice(ended) == .unavailable, "never verified, and no longer waiting")
+        #expect(SignatureNotice(ended).title == "Couldn’t verify message")
         #expect(SignatureNotice.pendingDetail(for: ended) == nil, "no longer waiting")
+        #expect(SignatureNotice(try #require(Self.stored(model, saved.messageHash))) == .pending)
         let waiting = try #require(Self.stored(model, saved.messageHash))
         #expect(SignatureNotice.pendingDetail(for: waiting) == "Waiting for sender identity")
 
@@ -486,5 +488,28 @@ struct UnverifiableSignatureTests {
         let message = try #require(model.messages(with: PeerFactory.destination).first)
         #expect(message.signatureCheckEnded == true)
         #expect(SignatureNotice.pendingDetail(for: message) == nil)
+    }
+
+    @Test("At launch, unchecked messages without saved bytes stop waiting even when the sender's key is unknown; saved ones keep waiting")
+    func launchEndsWaitForUnknownSenders() async throws {
+        let directory = try TemporaryDirectory()
+        let saved = try AwaitingFixture.saved("Still kept", receivedAt: Date().addingTimeInterval(-60))
+        let lost = Data(repeating: 0x5C, count: 32)
+        do {
+            let store = try MessengerStore(directory: directory.url)
+            _ = store.addInbound(Self.inbound(lost, "From an earlier version"))
+            _ = store.addInbound(Self.inbound(saved.messageHash, "Still kept"))
+            store.applyAwaitingKeyChange(MessagesAwaitingKeyChange(added: [saved], removed: []))
+            try store.flush()
+        }
+        let store = try MessengerStore(directory: directory.url)
+        #expect(store.peers.allSatisfy { $0.identityHash == nil }, "the sender never announced")
+        let model = MessengerModel(engine: MockMessengerEngine(ownDestination: AwaitingFixture.ownDestination), store: store, now: { Date() })
+        await model.launch()
+        let ended = try #require(Self.stored(model, lost))
+        #expect(SignatureNotice(ended) == .unavailable)
+        let waiting = try #require(Self.stored(model, saved.messageHash))
+        #expect(SignatureNotice(waiting) == .pending)
+        #expect(SignatureNotice.pendingDetail(for: waiting) == "Waiting for sender identity")
     }
 }

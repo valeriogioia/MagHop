@@ -214,17 +214,31 @@ struct MagHopPrimaryButton: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
     let title: LocalizedStringKey
+    let systemImage: String?
     let action: () -> Void
+
+    /// Creates the button. A leading symbol is decorative: the visible title stays its spoken
+    /// label (the kit's `MagHopPrimaryButton`).
+    init(title: LocalizedStringKey, systemImage: String? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.action = action
+    }
 
     /// The capsule button with its label.
     private var button: some View {
         Button(action: action) {
-            Text(title)
-                .font(.headline)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: MagHopStyle.actionHeight)
-                .contentShape(Capsule())
+            HStack(spacing: 8) {
+                if let systemImage {
+                    Image(systemName: systemImage).accessibilityHidden(true)
+                }
+                Text(title)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: MagHopStyle.actionHeight)
+            .contentShape(Capsule())
         }
         .buttonBorderShape(.capsule)
     }

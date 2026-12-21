@@ -18,8 +18,11 @@ public struct MessageInfo: Equatable, Sendable {
     public let received: String?
     /// The value of the Route row, for example "Offline delivery".
     public let route: String
-    /// The value of the Signature row, for example "Valid signature".
+    /// The value of the Signature row, for example "Valid signature" or "Couldn’t verify".
     public let signature: String
+    /// The explanation under the rows for a signature that is not verified yet or can no
+    /// longer be verified; nil otherwise.
+    public let signatureHint: String?
 
     /// The text of the Sent row when the sender's time was unusable.
     public static let unusableSentTime = "Unknown. The time in the message was not usable."
@@ -43,7 +46,9 @@ public struct MessageInfo: Equatable, Sendable {
         sent = sentDate.map { Self.describe($0, now: now, explicitDate: crossesDays, calendar: calendar, locale: locale) }
         received = receivedDate.map { Self.describe($0, now: now, explicitDate: crossesDays, calendar: calendar, locale: locale) }
         route = Self.routeText(message.route)
-        signature = Self.signatureText(message.signature)
+        let notice = SignatureNotice(message)
+        signature = notice.infoValue ?? Self.signatureText(message.signature)
+        signatureHint = notice.infoHint
     }
 
     /// "Today at 08:46", "Yesterday at 23:50", or "10 Dec 2026 at 23:50" (always the date when

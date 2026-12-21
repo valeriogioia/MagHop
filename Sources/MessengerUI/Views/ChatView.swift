@@ -1690,7 +1690,8 @@ private struct NewMessagesButton: View {
 /// delivery, Storage unconfirmed, or Not delivered), the note of offline delivery, and, when the
 /// failure can be retried, Try again and a trash button on the next line
 /// (`mvp-failed-message-*`). Received messages lead in a card; a pending signature keeps
-/// the body with "Not verified yet"; an invalid signature leads with "Invalid signature" and
+/// the body with "Not verified yet" and one that can no longer be checked with "Couldn’t verify
+/// message"; an invalid signature leads with "Invalid signature" and
 /// hides the body until "Show message". A late message opens Message info from its bubble or
 /// its time, which carries an info symbol.
 struct MessageRow: View {
@@ -1782,7 +1783,7 @@ struct MessageRow: View {
                 Group {
                     switch SignatureNotice(message) {
                     case .none: incoming
-                    case .pending: pending.reportsFrame(to: frameBox)
+                    case .pending, .unavailable: pending.reportsFrame(to: frameBox)
                     case .invalid: invalid.reportsFrame(to: frameBox)
                     }
                 }
@@ -2495,13 +2496,16 @@ struct MessageRow: View {
         }
     }
 
-    /// A received message whose sender is not verified yet: readable, with a neutral label.
+    /// A received message whose sender is not verified yet, or can no longer be verified:
+    /// readable, with a neutral label. A pending check carries a clock and "Waiting for sender
+    /// identity"; an unavailable one an info symbol and "MagHop lacks the data to check who
+    /// sent this.".
     private var pending: some View {
-        let notice = SignatureNotice.pending
-        let detail = SignatureNotice.pendingDetail(for: message)
+        let notice = SignatureNotice(message)
+        let detail = notice.detail
         return VStack(alignment: .leading, spacing: 4) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(notice.title ?? "")
+                Label(notice.title ?? "", systemImage: notice == .unavailable ? "info.circle" : "clock")
                     .font(.body.weight(.semibold))
                 if let replyQuote {
                     ReplyQuoteView(quote: replyQuote, authorName: quoteAuthorName, outgoing: false, showOriginal: showOriginal, thumbnail: quoteThumbnail)
@@ -2509,7 +2513,7 @@ struct MessageRow: View {
                 BubbleText(message: message)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(["From \(senderName)", notice.title, spokenQuote, message.visibleText, MessageInfo.timeLabel(for: message, time: time), detail]
+            .accessibilityLabel(["From \(senderName)", notice.title, detail, spokenQuote, message.visibleText, MessageInfo.timeLabel(for: message, time: time)]
                 .compactMap { $0 }.joined(separator: ". "))
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))

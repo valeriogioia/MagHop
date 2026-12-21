@@ -331,7 +331,8 @@ struct ContactDetailView: View {
         switch status {
         case .valid: return "checkmark.seal"
         case .invalid: return "exclamationmark.triangle"
-        case .notVerifiedYet, .noReceivedMessages: return "info.circle"
+        case .notVerifiedYet: return "clock"
+        case .couldNotVerify, .noReceivedMessages: return "info.circle"
         }
     }
 }

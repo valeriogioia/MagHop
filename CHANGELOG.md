@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Couldn’t verify message
+
+A received message whose signature can never be checked, because the data needed for the
+check expired or was never saved by an earlier version, now reads **Couldn’t verify message**
+with an info symbol and "MagHop lacks the data to check who sent this." instead of waiting for
+the sender's identity forever. Message info shows **Couldn’t verify**, and the contact details
+show it when it applies to the latest received message. Only checks that can still resolve,
+for up to 7 days after arrival, keep the clock and **Waiting for sender identity**. At launch,
+older unchecked messages without the data switch at once, whether or not the sender's key is
+known. Both states keep the text visible, and Message info explains when MagHop can check a
+signature. Invalid signatures still hide the body until **Show message**.
+
+### Shared in chat playback and Show in chat
+
+A file playing in **Shared in chat → Files** keeps playing when you open its details, where the
+player shows the same position. Leaving the details, changing category or closing Shared in
+chat stops it. **Show in chat** now carries a speech bubble symbol. The category selector
+stacks its choices when they don't fit on one line.
+
+### Server setup placeholders
+
+The server address field of setup and of Add a server now shows `node.example` as its
+placeholder. The address still starts empty and the port at 4242.
+
 ### Contact status below the name
 
 A contact's personal status now sits directly below their name in contact details, as centered

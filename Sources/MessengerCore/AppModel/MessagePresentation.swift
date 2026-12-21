@@ -250,12 +250,19 @@ public struct DeliveryReceipt: Equatable, Sendable {
     }
 }
 
-/// The verification notice of a received message, or none when its signature is valid.
+/// The verification notice of a received message, or none when its signature is valid
+/// (the four incoming signature states of the design: valid, pending, unavailable, invalid).
 public enum SignatureNotice: Equatable, Sendable {
     /// The signature matches: no notice.
     case none
-    /// The sender's key is not known yet: the body stays readable with a neutral label.
+    /// The sender's key is not known yet and the data to check the signature is still kept:
+    /// the body stays readable with a neutral label, a clock and "Waiting for sender identity".
     case pending
+    /// The signature was never checked and never can be, because the data to check it is gone
+    /// (it expired, was dropped, or arrived before it was kept;
+    /// `StoredMessage.signatureCheckEnded`): the body stays readable with a neutral label.
+    /// The signature did not fail a check.
+    case unavailable
     /// The signature does not match: the body is hidden until the user asks for it.
     case invalid
 
@@ -267,9 +274,14 @@ public enum SignatureNotice: Equatable, Sendable {
         }
         switch message.signature {
         case .invalid?: self = .invalid
-        case .unknownSender?: self = .pending
+        case .unknownSender?: self = message.signatureCheckEnded == true ? .unavailable : .pending
         case .valid?, nil: self = .none
         }
+    }
+
+    /// Whether the body stays readable under a neutral notice (pending or unavailable).
+    public var isNeutral: Bool {
+        self == .pending || self == .unavailable
     }
 
     /// The leading label of the notice.
@@ -277,6 +289,7 @@ public enum SignatureNotice: Equatable, Sendable {
         switch self {
         case .none: return nil
         case .pending: return "Not verified yet"
+        case .unavailable: return "Couldn’t verify message"
         case .invalid: return "Invalid signature"
         }
     }
@@ -286,15 +299,39 @@ public enum SignatureNotice: Equatable, Sendable {
         switch self {
         case .none: return nil
         case .pending: return "Waiting for sender identity"
+        case .unavailable: return "MagHop lacks the data to check who sent this."
         case .invalid: return "The sender of this message could not be confirmed."
         }
     }
 
-    /// The explanation under a message whose notice is `pending`: "Waiting for sender identity"
+    /// The value of the Signature row in Message info, or nil when the stored verdict is shown
+    /// as is (`MessageInfo.signatureText`).
+    public var infoValue: String? {
+        switch self {
+        case .pending: return "Not verified yet"
+        case .unavailable: return "Couldn’t verify"
+        case .none, .invalid: return nil
+        }
+    }
+
+    /// The hint under the rows of Message info, which explains when a neutral check can or
+    /// cannot resolve without guessing which cause applies.
+    public var infoHint: String? {
+        switch self {
+        case .pending:
+            return "MagHop can check the signature if the sender announces their identity within 7 days of arrival."
+        case .unavailable:
+            return "Older versions didn’t save the data needed to verify the sender. For new messages, MagHop keeps it for up to 7 days."
+        case .none, .invalid:
+            return nil
+        }
+    }
+
+    /// The explanation under a message whose sender is unverified: "Waiting for sender identity"
     /// while the signature can still be checked, nothing once it never can
     /// (`StoredMessage.signatureCheckEnded`), so the message no longer claims to wait.
     public static func pendingDetail(for message: StoredMessage) -> String? {
-        message.signatureCheckEnded == true ? nil : SignatureNotice.pending.detail
+        SignatureNotice(message) == .pending ? SignatureNotice.pending.detail : nil
     }
 
     /// The text that replaces an invalidly signed body in the chat list and its search.
