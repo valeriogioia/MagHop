@@ -78,6 +78,9 @@
 - Profile shows a horizontal identity row: a 64 pt portrait beside your public name with one
   Add Photo… or Edit Photo… action; Edit Photo… is a menu with Choose New Photo…, Adjust
   Crop… and Remove Photo….
+- Profile follows the Mac board: Public name and Personal status show their values on the
+  trailing edge, a Sharing group picks who sees your profile photo and your personal status
+  from two menus, with the photo's audience explained below, and Show my code has its own row.
 - Appearance previews each theme as a miniature Mac window with sidebar, toolbar and chat,
   chooses the color scheme with a compact segmented control, and shows one sample thread.
 - Voice notes picks the Transcription language from a menu on the trailing edge of its row.

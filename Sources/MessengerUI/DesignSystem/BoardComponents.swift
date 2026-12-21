@@ -231,6 +231,40 @@ struct CardRow: View {
     }
 }
 
+/// A row of a Mac Settings group with a choice on its trailing edge (design/macos/prefs.js
+/// `select`): the 13 pt title, and a system menu sized to the current choice. VoiceOver reads
+/// one menu with the title and its value.
+struct SettingsPickerRow<Value: Hashable>: View {
+    let title: String
+    let selection: Binding<Value>
+    let choices: [Value]
+    /// The text of a choice in the menu.
+    let label: (Value) -> String
+    /// What the choice decides, for VoiceOver.
+    var hint: String?
+
+    /// The title, the flexible gap and the menu.
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            Picker(title, selection: selection) {
+                ForEach(choices, id: \.self) { choice in
+                    Text(label(choice)).tag(choice)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityHint(hint.map { Text($0) } ?? Text(""))
+        }
+        .magHopGroupRowInsets(minHeight: 52)
+    }
+}
+
 /// A rounded notice with a symbol: amber for the retry notice, blue for information.
 struct CalloutBox: View {
     let systemImage: String
