@@ -398,8 +398,123 @@ struct AppLockPINScreen: View {
     var isDisabled = false
     let onComplete: (String) -> Void
 
-    /// The header, the slots and the keypad; the whole screen scrolls at large text sizes.
+    #if os(macOS)
+    /// Whether the slots take the typed digits.
+    @FocusState private var entryFocused: Bool
+    #endif
+
+    /// The header, the slots and the keypad; the whole screen scrolls at large text sizes. On the
+    /// Mac, the keyboard enters the PIN instead of an on-screen keypad (`locked` board).
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        touchBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac PIN layout (`locked` board, `.pref-locked`, and the PIN panels): the mark or the
+    /// lock tile, the title, the help, the six slots that take the typed digits, the inline error
+    /// and the compact links, together in one 360 pt column centered in the window. Delete
+    /// removes the last digit; the sixth digit submits. The slots hold the keyboard focus while
+    /// the screen shows and get it back after a wait or a click.
+    private var macBody: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 18) {
+                    macHeader
+                    if !links.isEmpty {
+                        HStack(spacing: 22) {
+                            ForEach(links) { link in
+                                Button(link.title, action: link.action)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(MagHopThemedStyle.accent)
+                                    .frame(minHeight: 32)
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: 360)
+                .padding(.horizontal, MagHopStyle.screenInset)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .onAppear { entryFocused = true }
+        .onChange(of: isDisabled) { _, disabled in
+            if !disabled { entryFocused = true }
+        }
+    }
+
+    /// The Mac header: the mark or tile, the title, the help, and the slots or the wait.
+    private var macHeader: some View {
+        VStack(spacing: 8) {
+            switch leading {
+            case .mark:
+                MagHopMark()
+                    .frame(width: 92, height: 92)
+                    .accessibilityHidden(true)
+                    .padding(.bottom, 11)
+            case .lock:
+                ResultTile(systemImage: "lock")
+                    .padding(.bottom, 6)
+            }
+            Text(title)
+                .magHopLargeTitle()
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(message)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if let waitLabel {
+                    Text(waitLabel)
+                        .font(.headline)
+                        .foregroundStyle(MagHopTone.warningText)
+                        .monospacedDigit()
+                } else {
+                    AppLockPINDots(count: entry.count)
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 14)
+                        .contentShape(Rectangle())
+                        .focusable(!isDisabled)
+                        .focused($entryFocused)
+                        .focusEffectDisabled()
+                        .onTapGesture { entryFocused = true }
+                        .onKeyPress(characters: .decimalDigits, phases: .down) { keyPress in
+                            for character in keyPress.characters {
+                                if let digit = character.wholeNumberValue {
+                                    press(.digit(digit))
+                                }
+                            }
+                            return .handled
+                        }
+                        .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { _ in
+                            press(.delete)
+                            return .handled
+                        }
+                        .accessibilityHint("Type your 6-digit PIN.")
+                }
+            }
+            .padding(.top, 8)
+            Text(error ?? " ")
+                .font(.system(size: 12))
+                .foregroundStyle(MagHopStyle.error)
+                .multilineTextAlignment(.center)
+                .accessibilityHidden(error == nil)
+        }
+        .frame(maxWidth: .infinity)
+    }
+    #endif
+
+    /// The touch layout: the header, the links and the numeric keypad.
+    private var touchBody: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {

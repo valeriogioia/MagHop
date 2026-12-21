@@ -15,6 +15,8 @@ struct PrivacySettingsView: View {
     @Bindable var model: MessengerModel
     /// Include chats in device backups, for the model's data directory.
     @ViewState private var backups: DeviceBackupSettings
+    /// Inside the Mac Settings window, values sit on the trailing edge (review 14).
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Opens Privacy for `model`.
     init(model: MessengerModel) {
@@ -34,23 +36,25 @@ struct PrivacySettingsView: View {
                         AppLockPrivacyRow()
                     }
                     .buttonStyle(.plain)
-                    Divider().padding(.leading, 56)
+                    Divider().magHopGroupDividerInsets(leading: 56)
                     NavigationLink(value: MainRoute.blockedContacts) {
                         CardRow(
                             systemImage: "nosign",
                             title: "Blocked contacts",
-                            subtitle: Self.blockedSummary(model.blockedDestinations.count),
-                            showsChevron: true
+                            subtitle: settingsPane ? nil : Self.blockedSummary(model.blockedDestinations.count),
+                            showsChevron: true,
+                            value: settingsPane ? Self.blockedSummary(model.blockedDestinations.count) : nil
                         )
                     }
                     .buttonStyle(.plain)
-                    Divider().padding(.leading, 56)
+                    Divider().magHopGroupDividerInsets(leading: 56)
                     NavigationLink(value: MainRoute.notificationPreviews) {
                         CardRow(
                             systemImage: "bell",
                             title: "Notification previews",
-                            subtitle: NotificationPreviewEnvironment.settings.preview.title,
-                            showsChevron: true
+                            subtitle: settingsPane ? nil : NotificationPreviewEnvironment.settings.preview.title,
+                            showsChevron: true,
+                            value: settingsPane ? NotificationPreviewEnvironment.settings.preview.title : nil
                         )
                     }
                     .buttonStyle(.plain)
@@ -71,8 +75,7 @@ struct PrivacySettingsView: View {
                             Text("Send delivery receipts")
                                 .font(.body.weight(.semibold))
                         }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 58)
+                        .magHopGroupRowInsets(minHeight: 58)
                         .accessibilityHint(Self.explanation(enabled: model.sendsDeliveryReceipts).joined(separator: " "))
                     }
                     VStack(alignment: .leading, spacing: 10) {
@@ -80,20 +83,14 @@ struct PrivacySettingsView: View {
                             Text(paragraph)
                         }
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                    .magHopSettingsNote()
                     .padding(.top, 4)
                     .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 7) {
                     SectionTitle(text: "Direct delivery")
                     Text("The protocol always sends direct delivery proofs.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
+                        .magHopSettingsNote()
                 }
                 DeviceBackupSection(settings: backups)
             }

@@ -6,6 +6,8 @@ import MessengerCore
 import SwiftUI
 #if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// Where the app lock lives for a launch: the Keychain item (a separate one for the mock engine),
@@ -231,6 +233,12 @@ struct AppLockGuard: ViewModifier {
             .onChange(of: shield, initial: true) { _, shield in
                 // Sheets are windows of their own on the Mac: cover them too.
                 MacSheetCover.update(covered: shield != .none, scene: sceneID)
+                // The PIN takes the keyboard while locked: give each window its focus back.
+                if shield == .none {
+                    MacFocusMemory.restore()
+                } else {
+                    MacFocusMemory.remember()
+                }
             }
             .onDisappear {
                 // A closed Settings window no longer holds the sheets covered.
@@ -338,6 +346,47 @@ final class AppLockWindowPresenter {
         }
         windows.removeAll()
         previousKeyWindows.removeAll()
+    }
+}
+#endif
+
+#if os(macOS)
+/// The keyboard focus of each window from before the lock screen or the cover went up, given
+/// back once they come down, so a draft or a search field keeps the focus across App Lock
+/// (design/macos/README.md "Restore focus after authentication").
+@MainActor
+enum MacFocusMemory {
+    /// A window's first responder, held weakly so a closed window or view is simply skipped.
+    private struct Entry {
+        weak var window: NSWindow?
+        weak var responder: NSResponder?
+    }
+
+    /// The remembered focus, or nil when nothing is covered.
+    private static var entries: [Entry]?
+
+    /// Remembers every window's first responder, once per lock: a later shield change (the
+    /// cover becoming the lock screen) keeps the focus from before the first one.
+    static func remember() {
+        guard entries == nil else { return }
+        entries = NSApp.windows.compactMap { window in
+            guard window.isVisible, let responder = window.firstResponder, responder !== window else { return nil }
+            return Entry(window: window, responder: responder)
+        }
+    }
+
+    /// Gives each window its remembered first responder back when it is still in that window,
+    /// after the lock screen has left the view hierarchy.
+    static func restore() {
+        guard let remembered = entries else { return }
+        entries = nil
+        DispatchQueue.main.async {
+            for entry in remembered {
+                guard let window = entry.window, let responder = entry.responder else { continue }
+                if let view = responder as? NSView, view.window !== window { continue }
+                window.makeFirstResponder(responder)
+            }
+        }
     }
 }
 #endif

@@ -187,6 +187,87 @@ extension View {
     func magHopScreenInsets(_ standard: CGFloat = MagHopStyle.screenInset, top: CGFloat? = nil) -> some View {
         modifier(MagHopScreenInsetsModifier(standard: standard, top: top))
     }
+
+    /// A note under a group: 12 pt with 3 pt side insets inside a Mac Settings pane
+    /// (design/macos/prefs.css `.pref-note`), the secondary subheadline with 4 pt insets elsewhere.
+    func magHopSettingsNote() -> some View {
+        modifier(MagHopSettingsNoteModifier())
+    }
+
+    /// The insets of a row in a group: inside a Mac Settings pane the grid's 12 pt sides, 7 pt
+    /// above and below and a 43 pt minimum height (`.pref-row`); elsewhere `horizontal`,
+    /// `vertical` and `minHeight`.
+    func magHopGroupRowInsets(horizontal: CGFloat = 16, vertical: CGFloat = 0, minHeight: CGFloat) -> some View {
+        modifier(MagHopGroupRowInsetsModifier(horizontal: horizontal, vertical: vertical, minHeight: minHeight))
+    }
+
+    /// The insets of a divider between rows of a group: 12 pt on both sides inside a Mac
+    /// Settings pane (`.pref-row + .pref-row`), `leading` elsewhere.
+    func magHopGroupDividerInsets(leading: CGFloat) -> some View {
+        modifier(MagHopGroupDividerInsetsModifier(leading: leading))
+    }
+}
+
+/// The Mac Settings grid's row and note metrics (design/macos/prefs.css).
+extension MagHopStyle {
+    /// The minimum height of a row in a Settings group (`.pref-row`).
+    static let settingsRowHeight: CGFloat = 43
+    /// The side inset of a row inside a Settings group (`.pref-group`).
+    static let settingsRowInset: CGFloat = 12
+    /// The size of a note under a Settings group (`.pref-note`).
+    static let settingsNoteSize: CGFloat = 12
+}
+
+/// A group note in the Mac Settings grid's 12 pt, or the standard subheadline.
+private struct MagHopSettingsNoteModifier: ViewModifier {
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The note's font, color, wrapping and side insets.
+    func body(content: Content) -> some View {
+        content
+            .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, settingsPane ? 3 : 4)
+    }
+}
+
+/// A group divider's insets in the Mac Settings grid, or the given leading one.
+private struct MagHopGroupDividerInsetsModifier: ViewModifier {
+    let leading: CGFloat
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The divider with its insets.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content.padding(.horizontal, MagHopStyle.settingsRowInset)
+        } else {
+            content.padding(.leading, leading)
+        }
+    }
+}
+
+/// A group row's insets in the Mac Settings grid, or the given ones.
+private struct MagHopGroupRowInsetsModifier: ViewModifier {
+    let horizontal: CGFloat
+    let vertical: CGFloat
+    let minHeight: CGFloat
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The row with its insets and minimum height.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content
+                .padding(.horizontal, MagHopStyle.settingsRowInset)
+                .padding(.vertical, 7)
+                .frame(minHeight: MagHopStyle.settingsRowHeight)
+        } else {
+            content
+                .padding(.horizontal, horizontal)
+                .padding(.vertical, vertical)
+                .frame(minHeight: minHeight)
+        }
+    }
 }
 
 extension EnvironmentValues {

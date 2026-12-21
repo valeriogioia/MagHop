@@ -48,6 +48,22 @@
   Profile, Appearance, Notifications, Privacy, Voice notes and Identity. Switches sit on the
   trailing edge of full-width rows, pane titles stay put when switching panes, and
   Notifications keeps Enable notifications under the permission status.
+### Mac: Settings panes
+
+- Profile shows a horizontal identity row: a 64 pt portrait beside your public name with one
+  Add Photo… or Edit Photo… action; Edit Photo… is a menu with Choose New Photo…, Adjust
+  Crop… and Remove Photo….
+- Appearance previews each theme as a miniature Mac window with sidebar, toolbar and chat,
+  chooses the color scheme with a compact segmented control, and shows one sample thread.
+- Voice notes picks the Transcription language from a menu on the trailing edge of its row.
+- Privacy shows the Blocked contacts count and the Notification previews choice on the
+  trailing edge, like App Lock.
+- Settings rows are at least 43 pt with 13 pt titles and values, group headings are 13 pt
+  bold and notes 12 pt; Notifications' Enable notifications is a compact 32 pt button.
+- On the Mac the App Lock PIN is typed on the keyboard, without an on-screen keypad: the
+  mark or lock tile, the title, six slots, the inline error and compact links in one centered
+  column. After unlocking, each window gets its keyboard focus back, so a draft or search
+  field keeps the cursor.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a

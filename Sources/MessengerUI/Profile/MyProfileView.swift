@@ -69,8 +69,13 @@ struct MyProfileView: View {
                 Text(settingsPane ? "Profile" : "My profile")
                     .magHopLargeTitle()
                     .accessibilityAddTraits(.isHeader)
-                photoHeader
-                    .frame(maxWidth: .infinity)
+                if settingsPane {
+                    // The Mac pane's horizontal identity row (review 11).
+                    identityRow
+                } else {
+                    photoHeader
+                        .frame(maxWidth: .infinity)
+                }
                 section("Profile") {
                     RowGroup {
                         Button {
@@ -83,11 +88,11 @@ struct MyProfileView: View {
                             )
                         }
                         .buttonStyle(.plain)
-                        Divider().padding(.leading, 56)
+                        Divider().magHopGroupDividerInsets(leading: 56)
                         PersonalStatusOwnerRow(model: model) {
                             editsStatus = true
                         }
-                        Divider().padding(.leading, 56)
+                        Divider().magHopGroupDividerInsets(leading: 56)
                         Button {
                             open(.myCard)
                         } label: {
@@ -103,10 +108,7 @@ struct MyProfileView: View {
                     Text(model.profilePhotoAudience == .nobody
                         ? "Only you can see your photo on this device. Your public name is still shared."
                         : "Your display name is public. Your photo is shared privately and stays out of public announcements.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
+                        .magHopSettingsNote()
                         .padding(.top, 4)
                 }
             }
@@ -201,6 +203,58 @@ struct MyProfileView: View {
         .accessibilityLabel(hasPhoto ? "Edit Photo" : "Add Photo")
         .accessibilityHint(hasPhoto ? "Choose a new photo, adjust the crop, or remove the photo" : "Opens your photo library")
         .accessibilityFocused($focusesPhotoAction)
+    }
+
+    /// The Mac Settings pane's identity row (`profile` board, `.pref-hero`): the 64 pt portrait
+    /// beside the public name and one compact Add Photo… or Edit Photo… action. Edit Photo… is a
+    /// menu with Choose New Photo…, Adjust Crop… and Remove Photo…, so no sheet opens on the Mac.
+    private var identityRow: some View {
+        let hasPhoto = model.ownProfilePhoto != nil
+        let name = model.settings.displayName
+        return HStack(spacing: 16) {
+            OwnProfileAvatar(model: model, size: 64)
+                .opacity(isPreparing ? 0.6 : 1)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(name.isEmpty ? "Not set" : name)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(name.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                    .fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if hasPhoto {
+                        Menu {
+                            Button("Choose New Photo…") { isPicking = true }
+                            Button("Adjust Crop…") {
+                                if let saved = model.ownProfilePhotoSource() {
+                                    cropping = CropSession(source: saved.source, crop: saved.crop)
+                                }
+                            }
+                            Divider()
+                            Button("Remove Photo…", role: .destructive) { confirmsRemoval = true }
+                        } label: {
+                            MagHopCompactActionLabel(title: "Edit Photo…")
+                        }
+                        .menuStyle(.button)
+                        .menuIndicator(.hidden)
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                        .accessibilityHint("Choose a new photo, adjust the crop, or remove the photo")
+                    } else {
+                        Button {
+                            isPicking = true
+                        } label: {
+                            MagHopCompactActionLabel(title: "Add Photo…")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens your photo library")
+                    }
+                }
+                .disabled(isPreparing)
+                .accessibilityFocused($focusesPhotoAction)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
     }
 
     /// The Edit Photo sheet: Choose New Photo, Adjust Crop, Remove Photo.
