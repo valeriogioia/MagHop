@@ -157,6 +157,10 @@ struct MacHomeView: View {
         if options.useMockEngine, let screen = options.screen, screen.hasPrefix("mac-sheet-") {
             sheet = MacSheet(rawValue: String(screen.dropFirst("mac-sheet-".count)))
         }
+        // `--screen mac-review-contact`: Add contact with Review contact open on a heard peer.
+        if options.useMockEngine, options.screen == "mac-review-contact" {
+            sheet = .addContact
+        }
         #endif
     }
 

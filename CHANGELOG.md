@@ -37,6 +37,10 @@
   LXMF address and Open QR image…, with Cancel and Review in the footer. Review turns on for
   a valid address, an invalid entry stays editable with the reason below it, and every route
   shows Review contact before saving. The panel grows with the matches and the review.
+- Review contact on the Mac is a panel of the same sheet: one title, the full address with
+  Copy address, the announced name, an optional contact name, and Cancel and Save in the
+  footer. Cancel goes back to Add contact with your entry; Save keeps the contact and opens
+  the chat. An address you already saved shows Already in contacts with Open chat.
 
 ### Mac: New chat
 

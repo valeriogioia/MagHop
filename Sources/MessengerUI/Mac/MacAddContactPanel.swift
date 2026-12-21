@@ -14,8 +14,8 @@ import SwiftUI
 struct MacAddContactPanel: View {
     /// The panel's height before results, as on the board.
     static let baseHeight: CGFloat = 346
-    /// The height while Review contact is open.
-    static let reviewHeight: CGFloat = 560
+    /// The height while Review contact is open: its content at the default text size.
+    static let reviewHeight: CGFloat = 410
     /// The most name matches shown under the field; the field narrows the rest.
     static let maximumMatches = 4
 
@@ -60,7 +60,15 @@ struct MacAddContactPanel: View {
         .navigationDestination(item: $reviewing) { destination in
             ReviewContactView(contacts: contacts, destination: destination, onOpenConversation: openConversation)
         }
-        .onAppear { searchFocused = true }
+        .onAppear {
+            searchFocused = true
+            #if DEBUG
+            let options = MessengerLaunchOptions.current
+            if options.useMockEngine, options.screen == "mac-review-contact" {
+                reviewing = Data(hex: "e3d185ed67fd403da17679540299474e")
+            }
+            #endif
+        }
         .onChange(of: address) { _, _ in problem = nil }
         .frame(height: reviewing == nil ? Self.baseHeight + resultsHeight(matches) : Self.reviewHeight)
     }
