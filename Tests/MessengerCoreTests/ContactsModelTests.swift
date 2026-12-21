@@ -264,16 +264,25 @@ struct ContactsModelTests {
             return Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
         }
         var sections = NewChatSections(saved: [], active: [], earlier: [])
-        _ = harness.contacts.newChatSections(matching: "", now: Self.now)
-        // Best of five runs, so a loaded machine running other suites in parallel doesn't fail it.
-        let all = (0..<5).map { _ in
-            milliseconds { sections = harness.contacts.newChatSections(matching: "", now: Self.now) }
-        }.min() ?? .infinity
         var searched = NewChatSections(saved: [], active: [], earlier: [])
-        let search = (0..<5).map { _ in
-            milliseconds { searched = harness.contacts.newChatSections(matching: "peer 12", now: Self.now) }
-        }.min() ?? .infinity
-        print("newChatSections with 5,000 peers: \(String(format: "%.1f", all)) ms, searched \(String(format: "%.1f", search)) ms")
+        _ = harness.contacts.newChatSections(matching: "", now: Self.now)
+        // Interleaved runs against Find by name on the same peers: it orders every candidate in
+        // full, comparing names on each tie, which is what New chat did before the fix. Both
+        // slow down together on a loaded machine, so the ratio holds where a wall-clock budget
+        // fails; the best of five drops a run that lost the CPU.
+        var allRuns: [Double] = []
+        var searchRuns: [Double] = []
+        var fullOrderRuns: [Double] = []
+        for _ in 0 ..< 5 {
+            allRuns.append(milliseconds { sections = harness.contacts.newChatSections(matching: "", now: Self.now) })
+            searchRuns.append(milliseconds { searched = harness.contacts.newChatSections(matching: "peer 12", now: Self.now) })
+            fullOrderRuns.append(milliseconds { _ = harness.contacts.candidates(matching: "") })
+        }
+        let all = allRuns.min() ?? .infinity
+        let search = searchRuns.min() ?? .infinity
+        let fullOrder = fullOrderRuns.min() ?? .infinity
+        print("newChatSections with 5,000 peers: \(String(format: "%.1f", all)) ms, searched \(String(format: "%.1f", search)) ms,"
+            + " full ordering \(String(format: "%.1f", fullOrder)) ms")
 
         #expect(sections.saved.count == 50)
         let limit = ContactsModel.newChatHeardLimit
@@ -287,11 +296,14 @@ struct ContactsModelTests {
         #expect(Set(sections.earlier.map(\.destination)).isDisjoint(with: sections.saved.map(\.destination)))
         // A search reaches peers beyond the cap.
         #expect(searched.earlier.contains { $0.destination == destination(4_012) } || searched.earlierHiddenCount > 0)
-        // 50 ms on a quiet Mac (MAGHOP_STRICT_TIMING=1); a loose bound elsewhere, so loaded
-        // machines and shared CI runners don't fail on wall-clock noise. Before the fix it took 287 ms.
-        let budget = ProcessInfo.processInfo.environment["MAGHOP_STRICT_TIMING"] == nil ? 250.0 : 50.0
-        #expect(all < budget)
-        #expect(search < budget)
+        // At most a third of the full ordering: before the fix New chat cost about as much
+        // (287 ms on a quiet Mac). The absolute 50 ms budget holds only on a quiet Mac, so it
+        // runs with MAGHOP_STRICT_TIMING=1, as a benchmark.
+        #expect(all * 3 < fullOrder)
+        if ProcessInfo.processInfo.environment["MAGHOP_STRICT_TIMING"] != nil {
+            #expect(all < 50)
+            #expect(search < 50)
+        }
     }
 
     @Test("Details of an unheard address say so explicitly")
