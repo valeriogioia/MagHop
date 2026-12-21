@@ -182,6 +182,8 @@ extension MessengerModel {
             stopped.append(pending.id)
         }
         inboundTransfers[destination] = nil
+        // Its messages waiting for its key are never checked (the engine drops them too).
+        store.removeMessagesAwaitingKey(from: destination)
         saveNow()
         reloadPeers()
         reloadConversation(destination)
@@ -251,6 +253,9 @@ extension MessengerModel {
         for change in reactionChanges {
             await engine.stopSending(id: change.id)
         }
+        // Its messages waiting for the sender's key went with the store's chat; the engine
+        // stops waiting for them too.
+        await (engine as? any SenderKeyWaitPersisting)?.forgetMessagesAwaitingKey(from: [destination])
         replyTargets[destination] = nil
         replyNotices[destination] = nil
         return .deleted(count: removed.count)

@@ -29,6 +29,14 @@ On the Mac, the local network step of the first-launch setup showed only the por
 Continue disabled, because it read an old copy of the server you typed. It now shows the
 server and connects to it, with the Mac wording of the step: macOS asks for local network
 access when you continue.
+### Play audio files from Shared in chat
+
+In **Shared in chat → Files**, an audio file that passes MagHop's audio check now has the same
+inline player as voice notes, right under its row: play and pause, seek on the waveform and
+the speed control. Only one item plays at a time on the screen, voice notes included, and
+nothing plays until you tap Play. Audio files stay under Files, and a file that fails the check
+keeps the plain row with its details. The design boards still show audio files as plain rows;
+this follows the owner's request and reuses the voice note player.
 
 ### Name the server during setup
 
@@ -71,6 +79,17 @@ arrives: one path request for a burst of messages, again after 2, 10, 30 and 50 
 on a new connection while the message still waits, at most five times. When the announce
 comes, the messages are verified, the sender's name appears, and profile photos, personal
 statuses and delivery receipts that arrived early are applied instead of being dropped.
+
+These messages now wait for the sender's announce for up to seven days, also across app
+restarts: MagHop keeps a copy of at most 200 of them (20 MB in all, the oldest dropped first)
+with the chat data, so they still get verified when the sender announces days later. After a
+restart it asks the network once more for each sender. The copies are deleted as soon as the
+message is checked, when it expires, when you block the sender or delete the chat, and with
+the identity, and they follow your choice about chats in device backups.
+
+A message that can no longer be verified, because it arrived before this change or its copy
+expired, keeps "Not verified yet" but no longer says "Waiting for sender identity" once the
+sender's announce is known.
 
 ## 0.1.0 - 2026-12-20
 

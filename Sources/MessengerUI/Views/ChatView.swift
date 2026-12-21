@@ -2500,6 +2500,7 @@ struct MessageRow: View {
     /// A received message whose sender is not verified yet: readable, with a neutral label.
     private var pending: some View {
         let notice = SignatureNotice.pending
+        let detail = SignatureNotice.pendingDetail(for: message)
         return VStack(alignment: .leading, spacing: 4) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(notice.title ?? "")
@@ -2510,12 +2511,12 @@ struct MessageRow: View {
                 BubbleText(message: message)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(["From \(senderName)", notice.title, spokenQuote, message.visibleText, MessageInfo.timeLabel(for: message, time: time), notice.detail]
+            .accessibilityLabel(["From \(senderName)", notice.title, spokenQuote, message.visibleText, MessageInfo.timeLabel(for: message, time: time), detail]
                 .compactMap { $0 }.joined(separator: ". "))
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             cardTime(
-                Text("\(incomingTimeText) · \(notice.detail ?? "")")
+                (detail.map { Text("\(incomingTimeText) · \($0)") } ?? incomingTimeText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             )

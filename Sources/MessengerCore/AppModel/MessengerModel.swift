@@ -671,6 +671,10 @@ public final class MessengerModel {
         // handed to the engine again when it starts.
         _ = store.resumeOutbound(now: now())
         pruneStrangers()
+        // Unchecked messages of senders whose key is known that have no bytes left to check.
+        if engine is any SenderKeyWaitPersisting {
+            store.endSignatureChecks(from: Set(store.peers.filter { $0.identityHash != nil }.map(\.destination)))
+        }
         saveNow()
         reloadAll()
 
@@ -1454,6 +1458,7 @@ public final class MessengerModel {
                 reloadPeers()
                 scheduleSave()
             }
+            endUnverifiableSignatureChecks(from: [announcement.destination])
             pruneStrangersIfDue()
         case .received(let inbound):
             let isOnScreen = activeConversation == inbound.source && !partiallyReadConversations.contains(inbound.source)
@@ -1512,6 +1517,14 @@ public final class MessengerModel {
             handleOutboundTransfer(id: id, state: state)
         case .inboundTransfer(let transfer):
             handleInboundTransfer(transfer)
+        case .messagesAwaitingKey(let change):
+            store.applyAwaitingKeyChange(change, at: now()) { self.isBlocked($0) }
+            // A message that left the set without a verdict (expired, dropped) never gets one.
+            let ended = store.endSignatureChecks(from: nil, messageHashes: Set(change.removed))
+            saveNow()
+            for peer in ended {
+                reloadConversation(peer)
+            }
         case .pacing(let pacing):
             guard pacing.identity == engine.ownDestination else { return }
             let announced = pacing.lastAnnounce != lastOwnAnnounceAt
@@ -1691,6 +1704,14 @@ public final class MessengerModel {
         }
         // The block list applies before the engine accepts anything.
         await applyBlockListToEngine()
+        // After the block list, so that messages of blocked senders are not put back.
+        if !isAwaitingKeyRestored, let engine = engine as? any SenderKeyWaitPersisting {
+            isAwaitingKeyRestored = true
+            let saved = store.messagesAwaitingKey(at: now())
+            if !saved.isEmpty {
+                await engine.restoreMessagesAwaitingKey(saved)
+            }
+        }
         await prepareReceiptsForStart()
         await pushRelayChoice()
         // Profile messages wait until the engine started and the pending ones went back.
@@ -1901,6 +1922,23 @@ public final class MessengerModel {
     @ObservationIgnored private var isSuspendingEngine = false
     /// Whether the saved pacing state was handed to the engine in this launch.
     @ObservationIgnored private var isPacingRestored = false
+    /// Stops showing "Waiting for sender identity" on the unchecked messages of `sources` whose
+    /// sender just announced but whose bytes are no longer kept for the check (received before
+    /// they were kept, or dropped): the announce can never verify them. Messages that still wait
+    /// get their verdict from the engine right after the announce.
+    private func endUnverifiableSignatureChecks(from sources: Set<Data>) {
+        guard engine is any SenderKeyWaitPersisting else { return }
+        let ended = store.endSignatureChecks(from: sources)
+        guard !ended.isEmpty else { return }
+        scheduleSave()
+        for peer in ended {
+            reloadConversation(peer)
+        }
+    }
+
+    /// Whether the saved messages waiting for their sender's key went back to the engine
+    /// in this launch (`SenderKeyWaitPersisting`).
+    @ObservationIgnored private var isAwaitingKeyRestored = false
     /// Hashes of messages received from a propagation node and not yet confirmed written to
     /// the engine (`InboxStorageConfirming`): confirmed after the next successful write.
     @ObservationIgnored private var unconfirmedInbox: [Data] = []

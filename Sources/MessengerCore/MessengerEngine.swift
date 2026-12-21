@@ -446,6 +446,9 @@ public enum MessengerEvent: Equatable, Sendable {
     /// A peer reacted to a message, changed or withdrew its reaction (see `MessageReferencing`).
     /// Reaction messages are never reported as `.received`; the signature may be checked later.
     case reaction(IncomingReaction)
+    /// Messages started or stopped waiting for their sender's key (see `SenderKeyWaitPersisting`):
+    /// the app saves the waiting ones so their signature is still checked after a relaunch.
+    case messagesAwaitingKey(MessagesAwaitingKeyChange)
 }
 
 /// The messaging engine: one identity, one node connection, LXMF text messages, delivered

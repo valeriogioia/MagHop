@@ -201,6 +201,11 @@ actor EngineCore {
     /// Hidden messages (receipts, profile photos, personal statuses) whose sender was unknown,
     /// by message hash, handled again once their signature is checked.
     var deliveriesAwaitingKey: [Data: DeliveryAwaitingKey] = [:]
+    /// The messages waiting for their sender's key as last reported to the app
+    /// (`syncMessagesAwaitingKey`), by message hash.
+    var reportedAwaitingKey: Set<Data> = []
+    /// The route each message waiting for its sender's key came by, by message hash.
+    var awaitingKeyRoutes: [Data: DeliveryRoute] = [:]
     var preparationTasks: [UUID: Task<Void, Never>] = [:]
     /// Messages that ended (stored, failed) recently, kept so that a retry by the app reuses
     /// their prepared deposits and never sends a stored message again.
@@ -343,6 +348,7 @@ actor EngineCore {
         clock.dateFormat = "HH:mm:ss.SSS"
         router = InterfaceRouter(configuration: .messenger, localTransportID: transportID)
         receiver = LinkLXMFReceiver(destinationHash: ownDestination)
+        receiver.maximumPendingSize = configuration.maximumIncomingResourceSize
         peers = PeerTable(capacity: configuration.peerCapacity)
         if let announceStamp, Self.stampIsUsable(announceStamp, identity: identity) {
             announceStampValue = Data(announceStamp)
@@ -1320,6 +1326,7 @@ actor EngineCore {
             log("Signature of message \(hash.hex) never checked: the sender's key did not arrive")
         }
         tickSenderKeyLookups(at: time)
+        syncMessagesAwaitingKey()
         pathRequests = pathRequests.filter { time.timeIntervalSince($0.value) < max(configuration.pathTimeout, configuration.pathRequestGate) }
         tickSyncRetry(at: time)
         tickPeriodicInboxCheck(at: time)
@@ -1740,6 +1747,7 @@ actor EngineCore {
             let message = delivery.message
             guard delivery.isForUs else {
                 log("MESSAGE <  \(method): for another destination \(message.destinationHash.hex); dropped")
+                dropFromAwaitingKey(delivery)
                 return false
             }
             guard !reportedMessages.contains(message.hash) else {
@@ -1752,11 +1760,16 @@ actor EngineCore {
             // they are reported. Nothing is sent back.
             if refusedSources.refuses(source: message.sourceHash) {
                 logBlockedDrop("\(method) message", source: message.sourceHash)
+                dropFromAwaitingKey(delivery)
                 return false
             }
             // A message from a sender we never heard: ask for its announce, which brings the
             // key that checks the signature.
             lookUpSenderKey(of: delivery, at: time)
+            if delivery.isPendingVerification {
+                awaitingKeyRoutes[message.hash] = route
+            }
+            defer { syncMessagesAwaitingKey() }
             if let reported = receiveDeliveryReceipt(delivery, route: route, at: time) {
                 holdUntilVerified(delivery, route: route, at: time)
                 return reported
@@ -1810,6 +1823,7 @@ actor EngineCore {
             emit(.signatureUpdated(messageHash: update.messageHash, signature: signature))
             releaseHeldDelivery(for: update)
         }
+        syncMessagesAwaitingKey()
     }
 
     /// Converts a signature verdict of RNSKit to the one of the contract.

@@ -62,6 +62,10 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         case sendReaction(id: UUID, to: Data, target: Data, change: ReactionChange)
         /// `lookUpPath(for:)`.
         case lookUpPath(Data)
+        /// `restoreMessagesAwaitingKey(_:)`, with the hashes of the messages.
+        case restoreMessagesAwaitingKey([Data])
+        /// `forgetMessagesAwaitingKey(from:)`.
+        case forgetMessagesAwaitingKey(Set<Data>)
     }
 
     /// How the mock answers `lookUpPath(for:)` for a destination (`setPathLookup(_:for:)`).

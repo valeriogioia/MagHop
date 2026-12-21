@@ -411,7 +411,14 @@ struct SharedInChatView: View {
                         SharedVoiceRow(model: model, destination: destination, item: item, name: name)
                     }
                 }
-            case .files, .links:
+            case .files:
+                RowGroup(isLazy: true) {
+                    ForEach(Array(month.items.enumerated()), id: \.element.id) { offset, item in
+                        if offset > 0 { ContactRowDivider().padding(.leading, 60) }
+                        SharedFileRow(model: model, destination: destination, item: item, name: name)
+                    }
+                }
+            case .links:
                 RowGroup(isLazy: true) {
                     ForEach(Array(month.items.enumerated()), id: \.element.id) { offset, item in
                         if offset > 0 { ContactRowDivider().padding(.leading, 60) }
@@ -512,6 +519,48 @@ struct SharedRecordRow: View {
         }
         let size = item.attachment.map { item.isAvailable ? AttachmentSizeText.item($0.size) : "unavailable" } ?? ""
         return "File, \(item.title), \(size), \(SharedText.spokenMeta(item, name: name))"
+    }
+}
+
+/// A row of the Files category: the file row that opens its details, and for an audio file
+/// that passed the structural check the inline player of voice notes under it
+/// (`SharedFileRowStyle`). Playback shares the one `VoiceNotePlayer`, so starting it stops any
+/// voice note or other file, and nothing plays until the user taps Play. Audio that fails the
+/// check keeps the plain row.
+struct SharedFileRow: View {
+    let model: MessengerModel
+    let destination: Data
+    let item: SharedItem
+    let name: String
+    private var verdicts: AudioFileVerdicts { .shared }
+
+    /// The row, with the player for verified audio.
+    var body: some View {
+        let attachment = item.attachment
+        let style = SharedFileRowStyle.decide(item, verdict: attachment.flatMap { verdicts.verdicts[$0.id] })
+        let message = model.messages(with: destination).first { $0.id == item.id.messageID }
+        VStack(alignment: .leading, spacing: 0) {
+            NavigationLink(value: MainRoute.sharedItem(destination, item.id)) {
+                SharedRecordRow(item: item, name: name)
+            }
+            .buttonStyle(.plain)
+            if style != .details, let attachment, let message {
+                AudioFileBubbleContent(
+                    attachment: attachment, isOutgoing: false, url: model.attachmentURL(attachment, of: message),
+                    data: { model.attachmentData(attachment, of: message) }, saveToFiles: {}, showsNameLine: false,
+                    openFile: {}
+                )
+                .padding(.horizontal, 8)
+                .padding(.top, -8)
+                .padding(.bottom, 4)
+            }
+        }
+        .task(id: item.id) {
+            // The structural check runs once per attachment, off the main actor; it never plays.
+            if style == .checking, let attachment, let message {
+                verdicts.check(attachment, url: model.attachmentURL(attachment, of: message))
+            }
+        }
     }
 }
 
