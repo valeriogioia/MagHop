@@ -5,9 +5,11 @@
 import Foundation
 import MessengerCore
 import Observation
+import UserNotifications
 #if os(iOS)
 import UIKit
-import UserNotifications
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// Where the Notification previews choice lives for a launch (the standard user defaults, a
@@ -88,7 +90,6 @@ enum NotificationPreviewEnvironment {
     /// Registers the message category. When iOS hides previews (Show Previews: When Unlocked or
     /// Never), the system shows the app's name and "New message", whatever the choice.
     static func registerCategory() {
-        #if os(iOS)
         let category = UNNotificationCategory(
             identifier: MessageNotification.categoryIdentifier,
             actions: [],
@@ -97,17 +98,14 @@ enum NotificationPreviewEnvironment {
             options: []
         )
         UNUserNotificationCenter.current().setNotificationCategories([category])
-        #endif
     }
 
     /// Removes every delivered and pending alert of the app, after the choice became stricter.
     /// The messages stay; the badge keeps the unread count.
     static func removeRevealingNotifications() {
-        #if os(iOS)
         let center = UNUserNotificationCenter.current()
         center.removeAllDeliveredNotifications()
         center.removeAllPendingNotificationRequests()
-        #endif
     }
 }
 
@@ -130,12 +128,18 @@ final class NotificationAuthorization {
         /// Allowed quietly (provisional).
         case provisional
 
+        #if os(macOS)
+        private static let offLabel = "Off in System Settings"
+        #else
+        private static let offLabel = "Off in Settings"
+        #endif
+
         /// The label of the state: Not requested, Off in Settings, On, Delivered quietly.
         var label: String {
             switch self {
             case .unknown: return ""
             case .notRequested: return "Not requested"
-            case .denied: return "Off in Settings"
+            case .denied: return Self.offLabel
             case .authorized: return "On"
             case .provisional: return "Delivered quietly"
             }
@@ -150,32 +154,50 @@ final class NotificationAuthorization {
 
     /// Reads the system's state.
     func refresh() async {
-        #if os(iOS)
         let settings = await UNUserNotificationCenter.current().notificationSettings()
-        switch settings.authorizationStatus {
-        case .notDetermined: status = .notRequested
-        case .denied: status = .denied
-        case .provisional: status = .provisional
-        default: status = .authorized
-        }
-        #else
-        status = .notRequested
-        #endif
+        status = Self.status(of: settings.authorizationStatus)
     }
 
-    /// Presents the system prompt, once, then reads the outcome.
+    /// The state shown for a system authorization status.
+    static func status(of authorization: UNAuthorizationStatus) -> Status {
+        switch authorization {
+        case .notDetermined: return .notRequested
+        case .denied: return .denied
+        case .provisional: return .provisional
+        default: return .authorized
+        }
+    }
+
+    /// Presents the system prompt, once, then reads the outcome. On the Mac the prompt is a
+    /// notification banner with Allow; a refusal or an error leaves the state as read after.
     func request() async {
-        #if os(iOS)
-        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
-        #endif
+        do {
+            _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
+        } catch {
+            #if os(macOS)
+            NSLog("MagHop notification authorization failed: %@", String(describing: error))
+            #endif
+        }
         await refresh()
     }
 
-    /// Opens the app's notification settings in the Settings app.
+    #if os(macOS)
+    /// System Settings → Notifications → MagHop, the pane of this app.
+    static var systemSettingsURL: URL? {
+        let bundle = Bundle.main.bundleIdentifier ?? "com.valeriogioia.maghop"
+        return URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(bundle)")
+    }
+    #endif
+
+    /// Opens the app's notification settings in the Settings app (System Settings on the Mac).
     func openSystemSettings() {
         #if os(iOS)
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
             UIApplication.shared.open(url)
+        }
+        #elseif os(macOS)
+        if let url = Self.systemSettingsURL {
+            NSWorkspace.shared.open(url)
         }
         #endif
     }

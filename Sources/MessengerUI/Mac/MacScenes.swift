@@ -6,6 +6,7 @@
 import AppKit
 import MessengerCore
 import SwiftUI
+import UserNotifications
 
 /// The scenes of the Mac app: one primary window and the Settings window, with the native
 /// menus of the keyboard map in design/macos/README.md.
@@ -100,17 +101,27 @@ struct MagHopMacCommands: Commands {
 /// anchor. Nothing is promised during sleep or after quit: pending items and their 24-hour
 /// deadlines are stored and reconciled at the next launch or wake.
 @MainActor
-public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate {
+public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     /// The wake observer.
     private var wakeObserver: NSObjectProtocol?
+    /// Shows the message alerts and the Dock badge.
+    private let notifier = SystemMessageNotifier()
 
     /// Creates the delegate.
     override public init() {
         super.init()
     }
 
-    /// Starts observing wake from sleep.
+    /// Starts observing wake from sleep, and hands every model the notifier.
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+        NotificationPreviewEnvironment.registerCategory()
+        MessengerSession.shared.modelCreated = { [weak self] model in
+            self?.attach(model)
+        }
+        if let model = MessengerSession.shared.model {
+            attach(model)
+        }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { _ in
@@ -123,7 +134,57 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         applyWindowSizeArgument()
         applySnapshotArgument()
+        applyNotificationRequestArgument()
         #endif
+    }
+
+    /// Hands the model the notifier: alerts show while MagHop is not the active app.
+    private func attach(_ model: MessengerModel) {
+        model.isInForeground = NSApp.isActive
+        model.enableNotifications(
+            notifier,
+            senderName: { [weak model] destination in
+                guard let model else { return nil }
+                return ContactsModel.shared(for: model).name(for: destination)
+            },
+            preview: { NotificationPreviewEnvironment.settings.preview }
+        )
+    }
+
+    /// MagHop became the active app: no alerts while its window shows the chats.
+    public func applicationDidBecomeActive(_ notification: Notification) {
+        MacAppState.shared.model?.isInForeground = true
+    }
+
+    /// Another app became active: new messages show alerts.
+    public func applicationDidResignActive(_ notification: Notification) {
+        MacAppState.shared.model?.isInForeground = false
+    }
+
+    /// Shows nothing while MagHop is active: the chats show the message already.
+    public nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([])
+    }
+
+    /// Opens the chat of a clicked alert, after the unlock while App Lock is on.
+    public nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let peer = MessageNotification.peer(fromUserInfo: response.notification.request.content.userInfo)
+        if let peer {
+            Task { @MainActor in
+                AppLockEnvironment.controller(options: .current).performAfterAccess {
+                    MessengerSession.shared.openConversation(peer)
+                }
+            }
+        }
+        completionHandler()
     }
 
     #if DEBUG
@@ -140,6 +201,19 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate {
             var frame = window.frame
             frame.size = CGSize(width: parts[0], height: parts[1])
             window.setFrame(frame, display: true)
+        }
+    }
+
+    /// `--request-notifications` (debug builds): asks for the notification permission as Enable
+    /// notifications does, logging the state before and after, to check a build's signing.
+    private func applyNotificationRequestArgument() {
+        guard ProcessInfo.processInfo.arguments.contains("--request-notifications") else { return }
+        Task { @MainActor in
+            let authorization = NotificationAuthorization()
+            await authorization.refresh()
+            NSLog("MagHop notifications before: %@", String(describing: authorization.status))
+            await authorization.request()
+            NSLog("MagHop notifications after: %@", String(describing: authorization.status))
         }
     }
 

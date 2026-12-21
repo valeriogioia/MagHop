@@ -39,8 +39,8 @@ struct NotificationSettingsView: View {
                             systemImage: "message",
                             title: "Message notifications",
                             subtitle: authorization.status == .denied
-                                ? "Turn on notifications in Settings to get alerts for new messages."
-                                : "Get an alert when a message arrives while the app is in the background."
+                                ? Self.turnOnHint
+                                : Self.alertHint
                         )
                         Divider().padding(.leading, 56)
                         NavigationLink(value: MainRoute.notificationPreviews) {
@@ -97,6 +97,21 @@ struct NotificationSettingsView: View {
         .accessibilityLabel("Permission, \(authorization.status.label)")
     }
 
+    #if os(macOS)
+    /// The hint of the Message notifications row while they are off.
+    private static let turnOnHint = "Turn on notifications in System Settings to get alerts for new messages."
+    /// The hint of the Message notifications row.
+    private static let alertHint = "Get an alert when a message arrives while you use another app."
+    /// The titles of the Mac board, which opens System Settings.
+    private static let openTitle = "Open System Settings…"
+    private static let manageTitle = "Manage in System Settings…"
+    #else
+    private static let turnOnHint = "Turn on notifications in Settings to get alerts for new messages."
+    private static let alertHint = "Get an alert when a message arrives while the app is in the background."
+    private static let openTitle = "Open Settings"
+    private static let manageTitle = "Manage in Settings"
+    #endif
+
     /// The action of the state, if any: the prompt once, else the Settings app.
     private var action: (title: String, perform: () -> Void)? {
         switch authorization.status {
@@ -105,9 +120,9 @@ struct NotificationSettingsView: View {
         case .notRequested:
             return ("Enable notifications", { Task { await authorization.request() } })
         case .denied:
-            return ("Open Settings", authorization.openSystemSettings)
+            return (Self.openTitle, authorization.openSystemSettings)
         case .authorized, .provisional:
-            return ("Manage in Settings", authorization.openSystemSettings)
+            return (Self.manageTitle, authorization.openSystemSettings)
         }
     }
 }
@@ -118,6 +133,13 @@ struct NotificationSettingsView: View {
 /// notification permission. A stricter choice removes the alerts already delivered.
 struct NotificationPreviewsView: View {
     let settings: NotificationPreviewSettings
+
+    #if os(macOS)
+    /// The note under the choices, in the Mac board's words.
+    private static let appLockNote = "Also applies when App Lock is on. macOS may hide more."
+    #else
+    private static let appLockNote = "This choice also applies when App Lock is on. iOS may hide more."
+    #endif
 
     /// The sample, the choices and the hints.
     var body: some View {
@@ -140,7 +162,7 @@ struct NotificationPreviewsView: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Show in notifications")
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("This choice also applies when App Lock is on. iOS may hide more.")
+                        Text(Self.appLockNote)
                         if settings.preview == .hidden {
                             Text("You’ll still get a “New message” alert if notifications are on.")
                         }

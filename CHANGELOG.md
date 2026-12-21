@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Mac notifications
+
+On the Mac, Enable notifications now asks macOS for permission, and new messages show alerts
+and the Dock badge while you use another app. Clicking an alert opens its chat. When
+notifications are off, Settings opens System Settings → Notifications → MagHop, in the Mac
+board's words.
+
 ### Mac setup keeps the typed server
 
 On the Mac, the local network step of the first-launch setup showed only the port and kept
