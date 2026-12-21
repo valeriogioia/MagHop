@@ -26,6 +26,7 @@ struct VoiceNoteSettingsView: View {
     @State private var accessOff = false
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// What the switch does, under it.
     static let explanation = "Trim opening silence on send and skip it on playback."
@@ -106,12 +107,16 @@ struct VoiceNoteSettingsView: View {
                 .frame(minHeight: 54)
                 .accessibilityHint(VoiceTranscriptText.automaticHint)
                 Divider().padding(.leading, 16)
-                NavigationLink {
-                    TranscriptionLanguageSettingsView(transcription: transcription)
-                } label: {
-                    CardRow(systemImage: nil, title: "Transcription language", subtitle: transcription.language.title, showsChevron: true)
+                if settingsPane {
+                    languageMenuRow
+                } else {
+                    NavigationLink {
+                        TranscriptionLanguageSettingsView(transcription: transcription)
+                    } label: {
+                        CardRow(systemImage: nil, title: "Transcription language", subtitle: transcription.language.title, showsChevron: true)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
             Text(VoiceTranscriptText.automaticHint)
                 .font(.subheadline)
@@ -136,6 +141,36 @@ struct VoiceNoteSettingsView: View {
                 .padding(.horizontal, 4)
             }
         }
+    }
+
+    /// The Mac Settings pane's Transcription language row (`voice` board, review 13): the label
+    /// leading and the language in a trailing menu, which applies at once to future transcripts.
+    /// A long language name wraps the label before it truncates the menu.
+    private var languageMenuRow: some View {
+        var languages = VoiceTranscriptionLanguage.suggested
+        if !languages.contains(transcription.language) {
+            languages.append(transcription.language)
+        }
+        return HStack(spacing: 10) {
+            Text("Transcription language")
+                .font(.body.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            Picker("Transcription language", selection: Binding(
+                get: { transcription.language },
+                set: { transcription.setLanguage($0) }
+            )) {
+                ForEach(languages, id: \.self) { language in
+                    Text(language.title).tag(language)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityHint(VoiceTranscriptText.languageHint)
+        }
+        .magHopGroupRowInsets(minHeight: 52)
     }
 
     /// The on-device explanation, with Continue and Not Now, before the switch turns on.
