@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Mac: New chat
+
+- New chat is one 440 × 560 pt panel with a single title: a search for a name or an LXMF
+  address, one scrolling Contacts and known peers list (saved contacts, then peers heard
+  recently and earlier) with the personal note, short address and activity, and Show my code
+  and Add contact in the footer. A complete address that isn't listed opens its chat from the
+  first row, and Return opens the first result.
+
 ### Mac: voice notes
 
 - The Mac records voice notes: an empty composer shows the microphone next to Emoji, and

@@ -185,7 +185,7 @@ enum MacSheet: String, Identifiable {
         }
     }
 
-    /// Whether the first screen draws its own large title (New chat, Add contact).
+    /// Whether the first screen draws its own title (New chat, Add contact).
     var drawsOwnTitle: Bool {
         self == .newChat || self == .addContact
     }
@@ -219,12 +219,32 @@ struct MacSheetView: View {
     let identityStore: IdentityStore?
     /// Opens a conversation and closes the sheet.
     let openConversation: (Data) -> Void
+    /// Replaces this sheet with another one (New chat's Show my code and Add contact).
+    var replace: (MacSheet) -> Void = { _ in }
     let close: () -> Void
 
     @ViewState private var path: [MainRoute] = []
 
-    /// The stack and the Done button.
+    /// The sheet: the contact panels, or the stack with the Done button.
     var body: some View {
+        switch sheet {
+        case .newChat:
+            NavigationStack(path: $path) {
+                MacNewChatPanel(
+                    model: model, openConversation: openConversation,
+                    showMyCode: { replace(.myCode) }, addContact: { replace(.addContact) }, close: close
+                )
+                .macRouteDestinations(model: model, path: $path, identityStore: identityStore, openConversation: openConversation)
+            }
+            .frame(width: sheet.size.width, height: sheet.size.height)
+            .magHopAppearance()
+        default:
+            stack
+        }
+    }
+
+    /// The first screen in a navigation stack, with Done.
+    private var stack: some View {
         NavigationStack(path: $path) {
             MacRouteView(
                 route: sheet.route, model: model, path: $path, identityStore: identityStore,
