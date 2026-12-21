@@ -23,6 +23,8 @@
 - Profile shows a horizontal identity row: a 64 pt portrait beside your public name with one
   Add Photo… or Edit Photo… action; Edit Photo… is a menu with Choose New Photo…, Adjust
   Crop… and Remove Photo….
+- Appearance previews each theme as a miniature Mac window with sidebar, toolbar and chat,
+  chooses the color scheme with a compact segmented control, and shows one sample thread.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a
