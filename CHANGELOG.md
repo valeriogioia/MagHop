@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### App Lock on iPad
+
+On iPad, the lock screen now sits in one centered column over the whole window, with
+**Unlock with Face ID** and **Use PIN** right below the message instead of stretched along the
+bottom edge, in every window width. It still covers the window and any open sheet (Settings,
+New chat, contact details). After you unlock, the field you were typing in, such as the
+composer or a search field, gets the keyboard back, and VoiceOver returns to the app.
+
 ### Chat backup flags on every item
 
 Turning **Include chats in device backups** off now flags every chat file and folder on its

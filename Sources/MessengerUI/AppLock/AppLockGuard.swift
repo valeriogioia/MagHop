@@ -267,10 +267,68 @@ struct AppLockShieldView: View {
                     initialMode: AppLockEnvironment.screenshot(options: options).flatMap(AppLockScreen.Mode.init(screenshot:)),
                     promptsAtOnce: AppLockEnvironment.screenshot(options: options) == nil
                 )
+                .appLockPadColumn()
             } else {
                 AppLockCover()
             }
         }
+    }
+}
+
+/// The layout of the lock screen on iPad (design/ipad boards, `locked`): one centered column
+/// over the whole window, whatever its width, with the actions right below the message
+/// instead of at the bottom edge. iPhone keeps the full-screen lock screen.
+enum AppLockPadLayout {
+    /// The widest column of the lock screen on iPad.
+    static let columnWidth: CGFloat = 440
+    /// The tallest column, so the keypad and the actions stay near the middle of a tall window.
+    static let columnHeight: CGFloat = 720
+
+    /// Whether the app runs on iPad.
+    static var isPad: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        false
+        #endif
+    }
+}
+
+/// Centers the lock screen in its iPad column over the opaque canvas; nothing on iPhone.
+private struct AppLockPadColumn: ViewModifier {
+    /// The content, in its column on iPad.
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if AppLockPadLayout.isPad {
+            content
+                .frame(maxWidth: AppLockPadLayout.columnWidth, maxHeight: AppLockPadLayout.columnHeight)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(MagHopSurface.background.ignoresSafeArea())
+                .environment(\.isAppLockPadColumn, true)
+        } else {
+            content
+        }
+    }
+}
+
+/// Whether the view is the lock screen in its iPad column.
+private struct AppLockPadColumnKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether the view is the lock screen in its iPad column, where the PIN screen and the
+    /// actions stay in one centered group; false on iPhone and in Settings.
+    var isAppLockPadColumn: Bool {
+        get { self[AppLockPadColumnKey.self] }
+        set { self[AppLockPadColumnKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// On iPad, centers the lock screen in one column over the whole window (`AppLockPadLayout`).
+    func appLockPadColumn() -> some View {
+        modifier(AppLockPadColumn())
     }
 }
 
@@ -296,9 +354,14 @@ struct AppLockCover: View {
 final class AppLockWindowPresenter {
     private var windows: [ObjectIdentifier: UIWindow] = [:]
     private var previousKeyWindows: [ObjectIdentifier: UIWindow] = [:]
+    /// The field that had the keyboard when the shield came up, focused again when it goes.
+    private weak var previousResponder: UIResponder?
 
     /// Shows the view `make` builds above the app in each scene that has no shield yet.
     func show(_ make: () -> some View) {
+        if windows.isEmpty {
+            previousResponder = UIResponder.current
+        }
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         for scene in scenes {
             let id = ObjectIdentifier(scene)
@@ -319,14 +382,42 @@ final class AppLockWindowPresenter {
         }
     }
 
-    /// Removes the windows and makes the app's windows key again.
+    /// Removes the windows and makes the app's windows key again, then gives the keyboard back
+    /// to the field that had it (the composer, Search, a sheet's field) and moves VoiceOver back
+    /// to the app.
     func hide() {
+        guard !windows.isEmpty else { return }
         for (id, window) in windows {
             window.isHidden = true
             previousKeyWindows[id]?.makeKey()
         }
         windows.removeAll()
         previousKeyWindows.removeAll()
+        let responder = previousResponder
+        previousResponder = nil
+        if let view = responder as? UIView, view.window != nil, !view.isFirstResponder {
+            view.becomeFirstResponder()
+        }
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+}
+
+/// Finds the first responder of the key window by sending it an action.
+@MainActor
+private extension UIResponder {
+    /// The responder found by the latest `current` call.
+    static weak var found: UIResponder?
+
+    /// The first responder of the key window, if any.
+    static var current: UIResponder? {
+        found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.reportAsFirstResponder(_:)), to: nil, from: nil, for: nil)
+        return found
+    }
+
+    /// Records the receiver, which is the first responder the action reached.
+    @objc func reportAsFirstResponder(_ sender: Any?) {
+        UIResponder.found = self
     }
 }
 #endif
