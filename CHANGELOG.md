@@ -30,6 +30,10 @@
   trailing edge, like App Lock.
 - Settings rows are at least 43 pt with 13 pt titles and values, group headings are 13 pt
   bold and notes 12 pt; Notifications' Enable notifications is a compact 32 pt button.
+- On the Mac the App Lock PIN is typed on the keyboard, without an on-screen keypad: the
+  mark or lock tile, the title, six slots, the inline error and compact links in one centered
+  column. After unlocking, each window gets its keyboard focus back, so a draft or search
+  field keeps the cursor.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a
