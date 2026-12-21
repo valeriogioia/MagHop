@@ -116,18 +116,24 @@ struct ContactStatusText: View {
         }
     }
 
-    /// The source symbol and label, then the activity: on one wrapping line, or on two lines
-    /// without the separator at accessibility sizes.
+    /// The source symbol and label, then the activity: on one line when it fits, else on two
+    /// lines without the separator (`design/shared/ContactStatusHeader.swift`), always at
+    /// accessibility sizes.
     @ViewBuilder
     private func sourceLine(_ status: PeerPersonalStatus, activity: String) -> some View {
         let symbol = Image(systemName: status.sourceSymbol)
+        let stacked = VStack(spacing: 2) {
+            Text("\(symbol) \(status.sourceLabel)")
+            Text(activity)
+        }
         if dynamicTypeSize.isAccessibilitySize {
-            VStack(spacing: 2) {
-                Text("\(symbol) \(status.sourceLabel)")
-                Text(activity)
-            }
+            stacked
         } else {
-            Text("\(symbol) \(status.secondaryLine(activity: activity))")
+            ViewThatFits(in: .horizontal) {
+                Text("\(symbol) \(status.secondaryLine(activity: activity))")
+                    .fixedSize(horizontal: true, vertical: false)
+                stacked
+            }
         }
     }
 }
