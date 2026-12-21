@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### iPad contact details and header buttons
+
+On iPad, the contact details beside the conversation and in the contact sheet now carry the
+**Contact details** title, and **Shared in chat** fits on one line in the narrow column. The
+network rows are compact, one line each: **Last announce**, **Delivery path** (with its hops),
+**Signature** and **Receipts**, with the full values still read by VoiceOver. In Pop the
+conversation header shows Search, Info and More as plain glyphs on its solid header, and the
+sidebar button is a plain glyph in both themes; Glass keeps its capsule.
+
 ### iPad search, Show in chat and VoiceOver focus
 
 On iPad, **Command-F** opens Search in chat with the keyboard in the field, and pressing it

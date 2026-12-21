@@ -162,6 +162,25 @@ public enum ContactNetworkText {
         return "\(time) · \(ContactFormatting.hops(hops))"
     }
 
+    /// The Last announce row of the iPad contact pane (`.ins-data` on the iPad boards): the
+    /// time for an announce of today, "Yesterday", or the day ("Dec 8", with the year for an
+    /// earlier year); "None recorded" when none was heard. The exact value stays available to
+    /// VoiceOver through `lastAnnounce(_:hops:calendar:locale:)`.
+    public static func compactAnnounce(_ date: Date?, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        guard let date else { return "None recorded" }
+        if calendar.isDate(date, inSameDayAs: now) {
+            return date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return "Yesterday"
+        }
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day()
+        if calendar.component(.year, from: date) != calendar.component(.year, from: now) {
+            style = style.year()
+        }
+        return date.formatted(style)
+    }
+
     /// A date and time in the user's locale, for example "Dec 8, 2026, 9:41 AM".
     static func exact(_ date: Date, calendar: Calendar, locale: Locale) -> String {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
@@ -181,6 +200,9 @@ public struct DeliveryPathPresentation: Equatable, Sendable {
     /// The row's value: the hop count, the relay sentence, or "Unknown"; nil when a known path
     /// or an open link has no hop count.
     public let detail: String?
+    /// The short value of the iPad contact pane's Delivery path row: the hop count ("2 hops"),
+    /// "Direct link" or "Known" without one, "No known path", or "Unknown".
+    public let compactValue: String
 
     /// The title while a direct link is open.
     public static let linkOpen = "Direct link open"
@@ -204,18 +226,22 @@ public struct DeliveryPathPresentation: Equatable, Sendable {
             case .known(let hops)?, .directLink(let hops)?: detail = hops.map { ContactFormatting.hops($0) }
             case .noPath?, .unavailable?, nil: detail = nil
             }
+            compactValue = detail ?? "Direct link"
             return
         }
         switch lookup {
         case .known(let hops)?:
             title = "Direct path known"
             detail = hops.map { ContactFormatting.hops($0) }
+            compactValue = detail ?? "Known"
         case .noPath?, .directLink?:
             title = "No known path"
             detail = relayAvailable ? Self.relayFallback : Self.noRelay
+            compactValue = title
         case .unavailable?, nil:
             title = "Current path"
             detail = "Unknown"
+            compactValue = "Unknown"
         }
     }
 }

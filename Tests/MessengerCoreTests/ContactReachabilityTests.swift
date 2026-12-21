@@ -183,6 +183,30 @@ struct ContactEvidenceTests {
         #expect(ContactNetworkText.lastAnnounce(at, hops: 0, calendar: romeCalendar(), locale: english).hasSuffix(" · 0 hops"))
     }
 
+    @Test("The iPad contact pane reads the announce time, the path hops and the signature in short values")
+    func compactValues() {
+        let calendar = romeCalendar()
+        let now = date(2026, 12, 11, 9, 41)
+        #expect(ContactNetworkText.compactAnnounce(nil, now: now, calendar: calendar, locale: english) == "None recorded")
+        let today = ContactNetworkText.compactAnnounce(date(2026, 12, 11, 9, 33), now: now, calendar: calendar, locale: english)
+        #expect(today.hasPrefix("9:33"))
+        #expect(ContactNetworkText.compactAnnounce(date(2026, 12, 10, 23, 50), now: now, calendar: calendar, locale: english) == "Yesterday")
+        #expect(ContactNetworkText.compactAnnounce(date(2026, 12, 8, 6, 41), now: now, calendar: calendar, locale: english) == "Dec 8")
+        #expect(ContactNetworkText.compactAnnounce(date(2025, 11, 29, 6, 41), now: now, calendar: calendar, locale: english) == "Nov 29, 2025")
+
+        #expect(DeliveryPathPresentation(lookup: .known(hops: 2), relayAvailable: false).compactValue == "2 hops")
+        #expect(DeliveryPathPresentation(lookup: .known(hops: nil), relayAvailable: false).compactValue == "Known")
+        #expect(DeliveryPathPresentation(lookup: .noPath, relayAvailable: true).compactValue == "No known path")
+        #expect(DeliveryPathPresentation(lookup: .directLink(hops: 1), relayAvailable: true).compactValue == "No known path")
+        #expect(DeliveryPathPresentation(lookup: nil, relayAvailable: true).compactValue == "Unknown")
+        #expect(DeliveryPathPresentation(lookup: .directLink(hops: 1), relayAvailable: true, isLinkOpen: true).compactValue == "1 hop")
+        #expect(DeliveryPathPresentation(lookup: .noPath, relayAvailable: true, isLinkOpen: true).compactValue == "Direct link")
+
+        #expect(LatestSignatureStatus.valid.compactText == "Verified")
+        #expect(LatestSignatureStatus.invalid.compactText == "Invalid")
+        #expect(LatestSignatureStatus.noReceivedMessages.compactText == "None received")
+    }
+
     @Test("Message info keeps the recorded route of each of our messages")
     func outboundRoute() {
         func message(_ state: DeliveryState, route: DeliveryRoute?) -> StoredMessage {

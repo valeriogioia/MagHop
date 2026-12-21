@@ -119,6 +119,9 @@ struct SharedInChatEntry: View {
     let destination: Data
     @State private var collection: SharedCollection?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Whether the row is in the iPad's 300 pt contact pane, where it uses the board's compact
+    /// one-line layout.
+    @Environment(\.isContactPane) private var isPane
 
     /// The row, opening Shared in chat.
     var body: some View {
@@ -126,8 +129,12 @@ struct SharedInChatEntry: View {
         RowGroup {
             NavigationLink(value: MainRoute.sharedInChat(destination)) {
                 HStack(spacing: 0) {
-                    ContactRow(title: "Shared in chat", subtitle: SharedText.count(count), showsChevron: false) {
-                        SharedTile(systemImage: "folder")
+                    if isPane {
+                        paneLabel(count: count)
+                    } else {
+                        ContactRow(title: "Shared in chat", subtitle: SharedText.count(count), showsChevron: false) {
+                            SharedTile(systemImage: "folder")
+                        }
                     }
                     if !dynamicTypeSize.isAccessibilitySize, let photos = collection?.previewPhotos(), !photos.isEmpty {
                         SharedPhotoStack(model: model, destination: destination, items: photos)
@@ -136,7 +143,7 @@ struct SharedInChatEntry: View {
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.tertiary)
-                        .padding(.trailing, 16)
+                        .padding(.trailing, isPane ? 12 : 16)
                         .accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
@@ -148,6 +155,29 @@ struct SharedInChatEntry: View {
             .accessibilityHint("Opens the photos, files, voice notes and links of this chat")
         }
         .sharedCollection($collection, model: model, destination: destination)
+    }
+
+    /// The tile, title and count of the contact pane (`.sc-entry` in the 300 pt inspector on
+    /// the iPad boards): a 30 pt tile and a one-line title over the count, so the title fits
+    /// beside the photos.
+    private func paneLabel(count: Int) -> some View {
+        HStack(spacing: 10) {
+            SharedTile(systemImage: "folder", size: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Shared in chat")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text(SharedText.count(count))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 9)
+        .frame(minHeight: MagHopStyle.minimumTarget + 10)
     }
 }
 

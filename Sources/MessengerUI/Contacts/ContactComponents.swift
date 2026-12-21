@@ -17,6 +17,8 @@ struct ContactScreen<Content: View, Footer: View>: View {
     var barTitle: String?
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
+    /// Whether the screen is in the iPad's 300 pt contact pane, with its 16 pt side margins.
+    @Environment(\.isContactPane) private var isPane
 
     /// The scrolling content with the footer below.
     var body: some View {
@@ -42,7 +44,7 @@ struct ContactScreen<Content: View, Footer: View>: View {
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
+            .padding(.horizontal, isPane ? 16 : MagHopStyle.screenInset)
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
@@ -53,7 +55,7 @@ struct ContactScreen<Content: View, Footer: View>: View {
                 VStack(spacing: 4) {
                     footer()
                 }
-                .padding(.horizontal, MagHopStyle.screenInset)
+                .padding(.horizontal, isPane ? 16 : MagHopStyle.screenInset)
                 .padding(.vertical, 8)
             }
         }
