@@ -128,6 +128,8 @@ struct ChatView: View {
     @Environment(\.toggleSidebar) private var toggleSidebar
     /// Where VoiceOver focus goes back after the contact details closed beside the conversation.
     @Environment(\.padFocusReturn) private var padFocusReturn
+    /// Whether the contact details are open beside the conversation on iPad, for Info.
+    @Environment(\.isContactPaneOpen) private var isContactPaneOpen
     /// Asks the open Search in chat field to take the keyboard again (Command-F while open).
     @ViewState private var searchFieldRequest = 0
 
@@ -631,13 +633,28 @@ struct ChatView: View {
             if let openContact {
                 Button(action: openContact) {
                     Image(systemName: "info.circle")
+                        .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                        .background {
+                            if isContactPaneOpen {
+                                Circle().fill(padSelectedFill)
+                            }
+                        }
+                        .contentShape(Circle())
                 }
                 .tint(padGlyphTint)
                 .accessibilityLabel("Contact details")
+                .accessibilityAddTraits(isContactPaneOpen ? .isSelected : [])
             }
             conversationMenu(isBlocked: isBlocked, name: title)
         }
         .sharedBackgroundVisibility(colors.isPop ? .hidden : .automatic)
+    }
+
+    /// The circle behind Info while the contact details are open beside the conversation
+    /// (`.chat-top .mh-icon.on` in design/ipad/shared/base.css): white at 19% on Pop's solid
+    /// header, the ink at 6% in Glass.
+    private var padSelectedFill: Color {
+        colors.isPop ? Color.white.opacity(0.19) : Color.primary.opacity(0.06)
     }
 
     /// The color of Search and Info in the iPad header, like More: the header text on Pop's

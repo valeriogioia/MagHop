@@ -11,7 +11,8 @@ network rows are compact, one line each: **Last announce**, **Delivery path** (w
 conversation header shows Search, Info and More as plain glyphs on its solid header, and the
 sidebar button is a plain glyph in both themes; Glass keeps its capsule. The contact's name
 in the details pane is a size smaller, as on the iPad design, and the address card there shows
-only the address with the copy symbol, which turns into a checkmark once copied.
+only the address with the copy symbol, which turns into a checkmark once copied. While the
+details are open, Info in the conversation header shows as selected.
 
 ### Relay back-off counts each unanswered path request once
 
