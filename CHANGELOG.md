@@ -111,6 +111,11 @@
   mark or lock tile, the title, six slots, the inline error and compact links in one centered
   column. After unlocking, each window gets its keyboard focus back, so a draft or search
   field keeps the cursor.
+- Privacy follows the Mac board: Mac backups joins App Lock, Blocked contacts and
+  Notification previews with its value (Chats excluded or Chats included) and opens its own
+  screen with the switch, what it covers, when it applies and Back up identity…; Notification
+  previews opens the Notifications pane; Profile photo is an inline menu with who sees your
+  photo below it.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a

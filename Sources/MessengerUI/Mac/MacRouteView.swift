@@ -21,6 +21,9 @@ struct MacRouteView: View {
     /// forward from Settings: Open chats at the root of Connection (audit 15).
     var closePresentation: () -> Void = {}
 
+    /// Whether the stack is a pane of the Settings window, whose boards differ for some routes.
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
     /// The screen.
     var body: some View {
         content
@@ -79,7 +82,15 @@ struct MacRouteView: View {
         case .privacy:
             PrivacySettingsView(model: model)
         case .deviceBackups:
-            DeviceBackupsView()
+            if settingsPane {
+                MacBackupsView(model: model, canBackUpIdentity: identityStore != nil) {
+                    // The identity backup belongs to the Identity pane (`backup` board).
+                    MacAppState.shared.settingsPane = .identity
+                    MacAppState.shared.settingsPathRequest = [.backup]
+                }
+            } else {
+                DeviceBackupsView()
+            }
         case .notifications:
             NotificationSettingsView(previews: NotificationPreviewEnvironment.settings)
         case .notificationPreviews:
