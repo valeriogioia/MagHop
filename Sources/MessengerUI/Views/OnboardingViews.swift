@@ -60,6 +60,7 @@ struct OnboardingFlow: View {
         var form = SettingsForm(settings: model.settings)
         form.host = ""
         form.port = String(AppSettings.defaultPort)
+        form.nodeName = ""
         if let start, form.trimmedDisplayName.isEmpty {
             form.displayName = start.name
         }
@@ -127,10 +128,10 @@ struct OnboardingFlow: View {
     }
 
     /// Saves the settings, which starts the engine (and lets iOS ask for local network access),
-    /// and shows the connection.
+    /// and shows the connection. The optional server name is saved with the server; an empty
+    /// name shows the host.
     private func connect() {
-        var form = form
-        form.updateNodeNameFromEndpoint()
+        let form = form
         Task {
             if await model.apply(form) {
                 path.append(.connection)
@@ -181,8 +182,9 @@ struct DisplayNameStep: View {
     }
 }
 
-/// "Connect to a server": address and port fields, and Connect. The app ships without a
-/// built-in server, so there are no suggested servers.
+/// "Connect to a server": address, port and optional name fields, and Connect. The app ships
+/// without a built-in server, so there are no suggested servers. The name field is built from
+/// the existing server form (`ServerFormView`); the setup boards have no mockup for it.
 struct ServerSetupStep: View {
     @Binding var form: SettingsForm
     let connect: () -> Void
@@ -193,7 +195,7 @@ struct ServerSetupStep: View {
             title: "Connect to a server",
             message: "Enter the address of your Reticulum server.",
             actionTitle: "Connect",
-            actionEnabled: form.isEndpointValid,
+            actionEnabled: form.isServerStepValid,
             action: connect
         ) {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
@@ -210,6 +212,12 @@ struct ServerSetupStep: View {
                     prompt: String(AppSettings.defaultPort),
                     kind: .port,
                     error: form.portError
+                )
+                LabeledInputField(
+                    label: "Name (optional)",
+                    text: $form.nodeName,
+                    prompt: "For example, Home",
+                    error: form.nodeNameError
                 )
                 if form.isLocalNetworkHost {
                     Text("For this local server, join the same network.")
@@ -240,7 +248,12 @@ struct LocalNetworkStep: View {
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 RowGroup {
-                    CardRow(systemImage: "globe", title: "Selected server", subtitle: endpointText)
+                    if form.trimmedNodeName.isEmpty {
+                        CardRow(systemImage: "globe", title: "Selected server", subtitle: endpointText)
+                    } else {
+                        CardRow(systemImage: "globe", title: form.trimmedNodeName, subtitle: endpointText)
+                            .accessibilityLabel("Selected server, \(form.trimmedNodeName), \(endpointText)")
+                    }
                 }
                 Text("iOS will ask for permission when you continue.")
                     .font(.footnote)

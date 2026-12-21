@@ -146,6 +146,24 @@ struct ServerListTests {
         #expect(settings.endpoint == NodeEndpoint(host: "192.0.2.10", port: 4242))
     }
 
+    @Test("The onboarding form saves an optional server name, trimmed, and checks its length")
+    func onboardingServerName() throws {
+        var form = SettingsForm(settings: AppSettings())
+        form.displayName = "Tester"
+        form.host = "node.local"
+        form.nodeName = "  Home  "
+        #expect(form.isServerStepValid)
+        let settings = try #require(form.settings(basedOn: AppSettings()))
+        #expect(settings.servers.servers[0].name == "Home")
+        #expect(settings.nodeLabel == "Home")
+        #expect(settings.endpoint == NodeEndpoint(host: "node.local", port: 4242))
+
+        form.nodeName = String(repeating: "n", count: ServerDraft.maximumNameLength + 1)
+        #expect(form.nodeNameError != nil)
+        #expect(!form.isServerStepValid)
+        #expect(form.settings(basedOn: AppSettings()) == nil)
+    }
+
     @Test("A form with a new list saves the list")
     func formWithList() throws {
         var list = ServerList(server("a.example"))

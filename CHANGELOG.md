@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Name the server during setup
+
+Connect to a server now has an optional Name field after the address and port, built from the
+existing server form (the setup boards have no mockup for it). The name is saved with the
+server, and an empty name shows the host as before. The local network step shows the name
+with the address and port below it.
+
 ### MagHop for Mac
 
 A native Mac app for macOS 26, built from the designer's Mac handoff: one window with a
