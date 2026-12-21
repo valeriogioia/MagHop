@@ -102,7 +102,7 @@ struct ContactDetailView: View {
             .accessibilityElement(children: .contain)
             if let announced = detail.announcedNameIfDifferent {
                 ContactSection(title: "Announced name") {
-                    RowGroup {
+                    RowGroup(style: isPane ? .muted : .standard) {
                         ContactRow(title: announced, showsChevron: false) {
                             EmptyView()
                         }
@@ -200,11 +200,12 @@ struct ContactDetailView: View {
 
     /// The iPad inspector's and contact sheet's compact rows (`.ins-data` on the iPad boards):
     /// Network with Last announce, Delivery path and Signature, then Offline delivery with
-    /// Receipts, each a label with its short value. VoiceOver reads the full values.
+    /// Receipts, each a label with its short value, in muted groups. VoiceOver reads the full
+    /// values.
     @ViewBuilder
     private func paneNetwork(detail: ContactDetail, now: Date) -> some View {
         ContactSection(title: "Network") {
-            RowGroup {
+            RowGroup(style: .muted) {
                 paneRow(
                     title: "Last announce",
                     value: ContactNetworkText.compactAnnounce(detail.lastHeard, now: now)
@@ -228,7 +229,7 @@ struct ContactDetailView: View {
         }
         ContactSection(title: "Offline delivery") {
             let support = model.receiptSupport(of: destination)
-            RowGroup {
+            RowGroup(style: .muted) {
                 paneRow(title: "Receipts", value: support.text)
                     .accessibilityHint(support.detail)
             }
@@ -355,10 +356,10 @@ struct ContactDetailView: View {
     }
 
     /// The iPad pane's actions (`.ins-actions` on the iPad boards): Block contact in red and
-    /// Report contact in one untitled group, set apart from the rows above, each a plain row
-    /// with its symbol. They open the same confirmation and report flow as on iPhone.
+    /// Report contact in one untitled muted group, set apart from the rows above, each a plain
+    /// row with its symbol. They open the same confirmation and report flow as on iPhone.
     private func paneActions(name: String) -> some View {
-        RowGroup {
+        RowGroup(style: .muted) {
             paneActionRow(systemImage: "nosign", title: "Block contact", isDestructive: true) {
                 safetyRequest = .block(destination)
             }
