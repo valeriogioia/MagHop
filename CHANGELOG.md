@@ -11,6 +11,9 @@
 - Files dropped on a chat or chosen in the file panel are read without holding up typing. An
   image that cannot be read as a photo is kept as a file, and an item that cannot be added
   (a folder, an unreadable file, one over the file limit) is named while the others stay.
+- Files that are still loading when you switch chats join the draft of the chat you dropped
+  them on, not the chat you opened, and are no longer lost. If that chat already has a photo
+  and is no longer on screen, the new image joins as a file instead of replacing it.
 - VoiceOver on the Mac says Save voice note and Saves a copy, without Files.
 - A message's actions open as a menu beside the bubble, with the quick reactions on top,
   without dimming the chat or lifting the message. Reply and More show while the pointer is
@@ -37,6 +40,10 @@
   LXMF address and Open QR image…, with Cancel and Review in the footer. Review turns on for
   a valid address, an invalid entry stays editable with the reason below it, and every route
   shows Review contact before saving. The panel grows with the matches and the review.
+- Review contact on the Mac is a panel of the same sheet: one title, the full address with
+  Copy address, the announced name, an optional contact name, and Cancel and Save in the
+  footer. Cancel goes back to Add contact with your entry; Save keeps the contact and opens
+  the chat. An address you already saved shows Already in contacts with Open chat.
 
 ### Mac: New chat
 
@@ -56,6 +63,11 @@
   Microphone access is off with Cancel and Open System Settings… (Privacy & Security →
   Microphone), and access is checked again when MagHop becomes active. Escape discards the
   take and keeps the draft.
+- Review after Stop is one compact row in the composer's place, like recording: Discard,
+  Play, Review voice note, the waveform (click to seek), the position, Record again and Add
+  to message. Return adds the note, Esc discards it, and a take with its opening pause cut
+  shows the notice and Keep original under the row. A failed take shows Cancel and Record
+  again in the same row.
 
 ### Mac conversation type and shapes
 

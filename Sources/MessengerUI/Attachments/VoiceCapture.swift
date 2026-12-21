@@ -14,6 +14,9 @@ final class VoiceCapture {
     /// The microphone state a `--screen mac-record-*` run pretends to have, so the recorder's
     /// states can be shown without the system prompt or a real microphone; nil uses the system.
     static var simulatedAccess: MicrophoneAccess?
+    /// Seconds after which a simulated take stops by itself, as Stop would, so review shows
+    /// without a click (`--screen mac-record-review`); nil records until Stop.
+    static var simulatedTakeLength: TimeInterval?
     /// The fake take of a simulated run: a timer delivering a synthetic signal.
     private var simulation: Timer?
     /// The chunks the simulation has delivered.
@@ -200,6 +203,9 @@ final class VoiceCapture {
                     level * Float(sin(Double(index) * 0.06 + Double(tick)))
                 }
                 self.onSamples?(samples)
+                if let length = Self.simulatedTakeLength, Double(tick) / 10 >= length {
+                    self.onInterruption?()
+                }
             }
         }
     }
