@@ -32,6 +32,13 @@ struct MacConversationPane: View {
         #endif
     }
 
+    /// The block and report state of `--screen` for Luca's demo chat (mock engine only).
+    private var safetyScreenshot: SafetyScreenshot? {
+        let options = MacAppState.shared.options
+        guard options.useMockEngine, destination == SafetyScreenshot.luca else { return nil }
+        return SafetyScreenshot(screen: options.screen)
+    }
+
     /// The conversation and the screens pushed over it.
     var body: some View {
         NavigationStack(path: $path) {
@@ -40,6 +47,7 @@ struct MacConversationPane: View {
                 destination: destination,
                 openContact: toggleInspector,
                 openMessageInfo: { path.append(.messageInfo(destination, $0)) },
+                safetyScreenshot: safetyScreenshot,
                 referenceScreenshot: referenceScreenshot,
                 focusMessageID: focus?.messageID,
                 focusQuery: focus?.query ?? "",

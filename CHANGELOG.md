@@ -24,6 +24,9 @@
   size offers Edit message in its menu instead of Try again, and Try again is not offered
   when the attachments are gone or the contact is blocked. Message info explains that MagHop
   retries while it runs, also with the window closed, and not after quitting.
+- Block, Unblock and Delete chat confirmations on the Mac have one title and Cancel with the
+  change as a trailing pair; Esc cancels. The report sheet shows each step's title once,
+  with Back in the footer and Cancel beside the step's action.
 
 ### Mac conversation type and shapes
 
