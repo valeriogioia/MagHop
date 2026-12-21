@@ -58,14 +58,28 @@ struct MacRouteView: View {
             .magHopSettingsTitle("Identity")
         case .servers:
             ServerListView(model: model)
-        case .backup, .backupBeforeImport:
+        case .backup:
             if let identityStore {
                 IdentityBackupFlow(model: model, keyStore: identityStore, close: { pop(route) })
+            }
+        case .backupBeforeImport:
+            // Back up first from the import: the saved backup shows Identity backed up, whose
+            // Select new key starts a fresh import past the PIN.
+            if let identityStore {
+                IdentityBackupFlow(
+                    model: model,
+                    keyStore: identityStore,
+                    close: { pop(route) },
+                    selectNewKey: {
+                        pop(route)
+                        path.append(.importIdentity(pinVerified: true))
+                    }
+                )
             }
         case .importIdentity(let pinVerified):
             SettingsIdentityImportFlow(
                 model: model,
-                backUp: backUp,
+                backUp: backUpInsteadOfImport(route),
                 close: { pop(route) },
                 pinVerified: pinVerified,
                 screenshot: nil,
@@ -185,6 +199,16 @@ struct MacRouteView: View {
     private var backUp: (() -> Void)? {
         guard identityStore != nil else { return nil }
         return { path.append(.backup) }
+    }
+
+    /// Back up first from the import at `route`: the backup in place of the import, whose
+    /// pending key was already dropped.
+    private func backUpInsteadOfImport(_ route: MainRoute) -> (() -> Void)? {
+        guard identityStore != nil else { return nil }
+        return {
+            pop(route)
+            path.append(.backupBeforeImport)
+        }
     }
 
     /// Leaves `route` and everything above it.
