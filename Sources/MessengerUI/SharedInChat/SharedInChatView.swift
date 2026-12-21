@@ -576,7 +576,7 @@ struct SharedFileRow: View {
             if style != .details, let attachment, let message {
                 AudioFileBubbleContent(
                     attachment: attachment, isOutgoing: false, url: model.attachmentURL(attachment, of: message),
-                    data: { model.attachmentData(attachment, of: message) }, saveToFiles: {}, showsNameLine: false,
+                    data: { model.attachmentData(attachment, of: message) }, saveToFiles: { AttachmentSaving.save(attachment, of: message, model: model) }, showsNameLine: false,
                     openFile: {}
                 )
                 .padding(.horizontal, 8)

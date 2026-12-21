@@ -172,7 +172,7 @@ struct FilePreviewContent: View {
             RowGroup {
                 AudioFileBubbleContent(
                     attachment: attachment, isOutgoing: false, url: model.attachmentURL(attachment, of: message),
-                    data: { model.attachmentData(attachment, of: message) }, saveToFiles: {}, openFile: {}
+                    data: { model.attachmentData(attachment, of: message) }, saveToFiles: { AttachmentSaving.save(attachment, of: message, model: model) }, openFile: {}
                 )
                 .padding(6)
             }

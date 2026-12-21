@@ -282,8 +282,14 @@ struct MyContactCardView: View {
             isSharing = false
             focus = .share
         }
-        #else
-        _ = Clipboard.copy(card.shareText)
+        #elseif os(macOS)
+        // The Mac share menu with the initials-only PNG and the text; only Copy writes the
+        // clipboard (audit 07). The PNG's folder goes at the next share or with the process.
+        var items: [Any] = []
+        if let file = ContactCardExport.pngFile(for: card) { items.append(file) }
+        items.append(card.shareText)
+        MacFileSaver.share(items: items)
+        focus = .share
         #endif
     }
 }

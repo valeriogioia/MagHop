@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
+import Foundation
+import MessengerCore
 #if os(macOS)
 import AppKit
-import Foundation
 import UniformTypeIdentifiers
 
 /// Saving and sharing attachments on the Mac: the system save panel, where the user chooses
@@ -74,9 +75,14 @@ enum MacFileSaver {
 
     /// Shows the share menu for a file at the pointer, in the key window.
     static func share(_ url: URL) {
+        share(items: [url])
+    }
+
+    /// Shows the share menu for `items` (files and text) at the pointer, in the key window.
+    static func share(items: [Any]) {
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let view = window.contentView else { return }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        let picker = NSSharingServicePicker(items: [url])
+        let picker = NSSharingServicePicker(items: items)
         picker.show(relativeTo: NSRect(origin: point, size: CGSize(width: 1, height: 1)), of: view, preferredEdge: .minY)
     }
 
@@ -100,3 +106,17 @@ enum MacFileSaver {
     }
 }
 #endif
+
+/// Save… for an attachment shown outside its chat (Shared in chat): on the Mac the save panel
+/// with the original bytes; elsewhere nothing, the screen offering its own export.
+@MainActor
+enum AttachmentSaving {
+    /// Saves a copy of `attachment` where the user chooses (Mac only).
+    static func save(_ attachment: StoredAttachment, of message: StoredMessage, model: MessengerModel) {
+        #if os(macOS)
+        guard let data = model.attachmentData(attachment, of: message) else { return }
+        let name = MacFileSaver.suggestedName(attachment.name, fallback: "File", fileExtension: attachment.format, date: message.date)
+        Task { _ = await MacFileSaver.save(data, suggestedName: name) }
+        #endif
+    }
+}

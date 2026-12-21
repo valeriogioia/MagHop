@@ -101,7 +101,7 @@ struct ActivityExportReview: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MagHopStyle.connected)
                 }
-                MagHopPrimaryButton(title: request.mode == .share ? "Continue to share" : "Copy all") {
+                MagHopPrimaryButton(title: request.mode == .share ? Self.shareTitle : "Copy all") {
                     finish()
                 }
             }
@@ -125,6 +125,13 @@ struct ActivityExportReview: View {
         }
         #endif
     }
+
+    #if os(macOS)
+    /// The primary action of a file export: the Mac saves the reviewed file.
+    private static let shareTitle: LocalizedStringKey = "Save…"
+    #else
+    private static let shareTitle: LocalizedStringKey = "Continue to share"
+    #endif
 
     /// "Share log" or "Copy all".
     private var title: String {
@@ -191,8 +198,22 @@ struct ActivityExportReview: View {
                 removeTemporaryFile()
                 let file = try ActivityLogExport.writeTemporaryFile(text)
                 temporaryFile = file
-                sharedFile = SharedActivityFile(url: file)
                 errorMessage = nil
+                #if os(macOS)
+                // The Mac saves the reviewed file where the user chooses (audit 07); Cancel
+                // keeps the review open and the log unchanged.
+                Task { @MainActor in
+                    let result = await MacFileSaver.save(contentsOf: file, suggestedName: file.lastPathComponent)
+                    removeTemporaryFile()
+                    switch result {
+                    case .saved: dismiss()
+                    case .failed: errorMessage = "The file could not be saved."
+                    case .cancelled: break
+                    }
+                }
+                #else
+                sharedFile = SharedActivityFile(url: file)
+                #endif
             } catch {
                 errorMessage = "The file could not be prepared."
             }

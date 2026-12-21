@@ -521,6 +521,8 @@ struct AttachmentPresenter: ViewModifier {
             .onChange(of: shareURL) { old, new in
                 if new == nil { AttachmentExport.release(old) }
             }
+            #else
+            .onDisappear { AttachmentExport.release(shareURL) }
             #endif
             .fileExporter(
                 isPresented: Binding(get: { exportDocument != nil }, set: { if !$0 { exportDocument = nil } }),
@@ -571,12 +573,37 @@ struct AttachmentPresenter: ViewModifier {
             // The complete local copy decides what renders; a missing one shows File unavailable.
             filePreview = (message, attachment)
         case .saveToFiles(let attachment):
-            guard let data = model.attachmentData(attachment, of: message) else { return }
+            guard let data = model.attachmentData(attachment, of: message) else {
+                show("This file isn’t available.")
+                return
+            }
+            #if os(macOS)
+            // Save…: the save panel, original bytes and name (audit 07).
+            Task { @MainActor in
+                let name = MacFileSaver.suggestedName(attachment.name, fallback: "File", fileExtension: attachment.format, date: message.date)
+                switch await MacFileSaver.save(data, suggestedName: name) {
+                case .saved: show(AttachmentSaveText.saved)
+                case .failed: show("Couldn’t save the file.")
+                case .cancelled: break
+                }
+            }
+            #else
             exportName = attachment.name
             exportDocument = AttachmentDocument(data: data)
+            #endif
         case .share(let attachment):
-            guard let data = model.attachmentData(attachment, of: message) else { return }
+            guard let data = model.attachmentData(attachment, of: message) else {
+                show("This file isn’t available.")
+                return
+            }
+            #if os(macOS)
+            // The share menu reads the copy after it closes; the previous one goes now.
+            AttachmentExport.release(shareURL)
             shareURL = AttachmentExport.temporaryCopy(data, name: attachment.name)
+            if let shareURL { MacFileSaver.share(shareURL) }
+            #else
+            shareURL = AttachmentExport.temporaryCopy(data, name: attachment.name)
+            #endif
         case .exportVoiceNote(let attachment, let action):
             voiceExport = VoiceNoteExportRequest(message: message, attachment: attachment, action: action)
         }

@@ -1933,10 +1933,21 @@ struct MessageRow: View {
         return (message.attachments ?? []).filter(AudioFileValidator.isCandidate)
     }
 
-    /// Save to Files and Share… for each audio file of the bubble.
+    /// The files whose Save… and Share… are in the menu: the inline audio files, and on the
+    /// Mac every complete file of a verified message, ZIP and GPX included (audit 07).
+    private var exportableFiles: [StoredAttachment] {
+        #if os(macOS)
+        guard openAttachment != nil, SignatureNotice(message) == .none else { return [] }
+        return (message.attachments ?? []).filter { $0.kind == .file && !$0.isRemoved && $0.usability == .ready }
+        #else
+        return audioFiles
+        #endif
+    }
+
+    /// Save to Files and Share… for each audio file of the bubble (each file on the Mac).
     private var audioFileExportItems: [MessageMenuItem] {
         guard let openAttachment else { return [] }
-        return audioFiles.flatMap { file in
+        return exportableFiles.flatMap { file in
             [
                 MessageMenuItem(title: AttachmentSaveText.save, systemImage: "folder") { openAttachment(.saveToFiles(file)) },
                 MessageMenuItem(title: "Share…", systemImage: "square.and.arrow.up") { openAttachment(.share(file)) },
@@ -2650,8 +2661,8 @@ struct MessageRow: View {
             }
         }
         if let openAttachment {
-            ForEach(audioFiles) { file in
-                Button("Save \(file.name) to Files") { openAttachment(.saveToFiles(file)) }
+            ForEach(exportableFiles) { file in
+                Button(AttachmentSaveText.spoken(file.name)) { openAttachment(.saveToFiles(file)) }
                 Button("Share \(file.name)") { openAttachment(.share(file)) }
             }
         }
@@ -2880,6 +2891,8 @@ extension ChatView {
     func handleMacCommand(_ command: MacCommand?) {
         switch command {
         case .findInThread:
+            // Find owns the keyboard: the composer lets go first (audit 09).
+            inputFocused = false
             isSearching = true
         case .attach:
             guard !model.conversationSafety(with: destination).isReadOnly else { return }

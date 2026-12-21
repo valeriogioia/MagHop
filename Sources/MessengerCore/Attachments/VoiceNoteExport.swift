@@ -251,6 +251,16 @@ extension MessengerModel {
 /// The words of saving an attachment: Save to Files on iOS; on the Mac, Save… for the save
 /// panel, where the user chooses the folder.
 public enum AttachmentSaveText {
+    /// The spoken action for one file: "Save cabin.gpx" on the Mac, "Save cabin.gpx to Files"
+    /// on iOS.
+    public static func spoken(_ name: String) -> String {
+        #if os(macOS)
+        "Save \(name)"
+        #else
+        "Save \(name) to Files"
+        #endif
+    }
+
     #if os(macOS)
     /// The action.
     public static let save = "Save…"

@@ -196,7 +196,7 @@ struct AudioFileBubbleContent: View {
                 .foregroundStyle(isOutgoing ? colors.outgoingText : colors.accent)
                 .buttonStyle(.plain)
                 .frame(minHeight: MagHopStyle.minimumTarget)
-                .accessibilityLabel("Save \(attachment.name) to Files")
+                .accessibilityLabel(AttachmentSaveText.spoken(attachment.name))
         }
         .foregroundStyle(isOutgoing ? colors.outgoingText : colors.incomingText)
         .padding(.horizontal, 10)
