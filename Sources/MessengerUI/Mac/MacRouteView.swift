@@ -46,6 +46,15 @@ struct MacRouteView: View {
             contactStep(step, destination: destination)
         case .settings:
             SettingsView(model: model, screenshot: nil, backUp: backUp)
+        case .identitySettings:
+            ScrollView {
+                IdentitySettingsSection(model: model, backUp: backUp, screenshot: nil)
+                    .padding(20)
+            }
+            .background(MagHopSurface.background.ignoresSafeArea())
+            .magHopSettingsTitle("Identity")
+        case .servers:
+            ServerListView(model: model)
         case .backup, .backupBeforeImport:
             if let identityStore {
                 IdentityBackupFlow(model: model, keyStore: identityStore, close: { pop(route) })
