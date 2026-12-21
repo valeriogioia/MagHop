@@ -308,6 +308,33 @@ public struct SharedCollection: Equatable, Sendable {
     }
 }
 
+/// How a row of the Files category shows (`mvp-shared-chat-*`, Files): an audio file that
+/// passed the structural check (`AudioFileValidator`) plays inline like a voice note, under
+/// its file row; every other file, a missing one, or audio that failed the check is the plain
+/// row that opens its details.
+public enum SharedFileRowStyle: Equatable, Sendable {
+    /// The file row only.
+    case details
+    /// An audio candidate being checked: the row with the player waiting for the verdict.
+    case checking
+    /// Verified audio: the row with the inline player.
+    case player(AudioFileFacts)
+
+    /// Decides the row of a Files item.
+    ///
+    /// - Parameters:
+    ///   - item: The listed item.
+    ///   - verdict: The verdict of the structural check for its attachment, nil before it ran.
+    public static func decide(_ item: SharedItem, verdict: AudioFileVerdict?) -> SharedFileRowStyle {
+        guard item.category == .files, item.isAvailable, let attachment = item.attachment else { return .details }
+        switch AudioFileBubbleState.decide(attachment, verdict: verdict) {
+        case .fileRow: return .details
+        case .checking: return .checking
+        case .player(let facts): return .player(facts)
+        }
+    }
+}
+
 /// How a named file attachment may be previewed, decided from its complete local copy
 /// (`mvp-shared-files-*` boards). A file name or a general system preview capability is never
 /// enough: the bytes must match the type before anything renders them.

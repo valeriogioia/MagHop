@@ -71,6 +71,9 @@ struct AudioFileBubbleContent: View {
     let data: @MainActor () -> Data?
     /// Saves the original with the Files exporter.
     let saveToFiles: () -> Void
+    /// Whether the name and size line shows under the player; Shared in chat leaves it out
+    /// because the file row above already names the file.
+    var showsNameLine = true
     /// The file row's tap (the existing preview).
     let openFile: () -> Void
 
@@ -142,7 +145,9 @@ struct AudioFileBubbleContent: View {
                     speedButton
                 }
             }
-            nameLine(large: large)
+            if showsNameLine {
+                nameLine(large: large)
+            }
         }
         .foregroundStyle(isOutgoing ? colors.outgoingText : colors.incomingText)
         .padding(8)

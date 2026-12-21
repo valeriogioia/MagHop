@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Play audio files from Shared in chat
+
+In **Shared in chat → Files**, an audio file that passes MagHop's audio check now has the same
+inline player as voice notes, right under its row: play and pause, seek on the waveform and
+the speed control. Only one item plays at a time on the screen, voice notes included, and
+nothing plays until you tap Play. Audio files stay under Files, and a file that fails the check
+keeps the plain row with its details. The design boards still show audio files as plain rows;
+this follows the owner's request and reuses the voice note player.
+
 ### Name the server during setup
 
 Connect to a server now has an optional Name field after the address and port, built from the
