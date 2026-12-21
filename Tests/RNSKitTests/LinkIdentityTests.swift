@@ -182,6 +182,62 @@ struct LinkIdentityTests {
         #expect(receiver.pendingMessageHashes.isEmpty)
     }
 
+    @Test("The waiting messages are bounded in bytes, and one above the size limit never waits")
+    func boundedInBytes() throws {
+        var receiver = LinkLXMFReceiver(destinationHash: us.destinationHash(for: .lxmfDelivery))
+        receiver.maximumPendingSize = 2_000_000
+        let big = String(repeating: "x", count: 1_500_000)
+        var hashes: [Data] = []
+        for index in 0 ..< 14 {
+            hashes.append(try deliver(&receiver, try packed("\(index)" + big), at: start.addingTimeInterval(Double(index))).message.hash)
+        }
+        #expect(receiver.pendingByteCount <= LinkLXMFReceiver.pendingByteCapacity)
+        #expect(receiver.pendingMessageHashes == Array(hashes.suffix(13)))
+
+        receiver.maximumPendingSize = 1000
+        let large = try deliver(&receiver, try packed(String(repeating: "y", count: 2000)), at: start.addingTimeInterval(20))
+        #expect(!large.isPendingVerification)
+        #expect(large.signature == .sourceUnknown)
+    }
+
+    @Test("A saved waiting message is restored once, checked like a received one, and a later key verifies it")
+    func restoreSaved() throws {
+        var first = LinkLXMFReceiver(destinationHash: us.destinationHash(for: .lxmfDelivery))
+        let bytes = try packed("saved")
+        _ = try deliver(&first, bytes, at: start)
+        let saved = try #require(first.pendingMessages.first)
+        #expect(saved.packed == bytes)
+
+        var second = LinkLXMFReceiver(destinationHash: us.destinationHash(for: .lxmfDelivery))
+        let restored = second.restorePending(saved, at: start.addingTimeInterval(86_400))
+        #expect(restored?.isPendingVerification == true)
+        let again = second.restorePending(saved, at: start.addingTimeInterval(86_400))
+        #expect(again == nil, "already waiting")
+        // Mismatched or expired saved messages are refused.
+        var otherHash = LinkLXMFPendingMessage(
+            messageHash: Data(repeating: 1, count: 32), sourceHash: saved.sourceHash, packed: saved.packed,
+            linkID: saved.linkID, receivedAt: saved.receivedAt
+        )
+        var third = LinkLXMFReceiver(destinationHash: us.destinationHash(for: .lxmfDelivery))
+        let mismatched = third.restorePending(otherHash, at: start)
+        #expect(mismatched == nil)
+        otherHash = LinkLXMFPendingMessage(
+            messageHash: saved.messageHash, sourceHash: saved.sourceHash, packed: saved.packed,
+            linkID: saved.linkID, receivedAt: start.addingTimeInterval(-LinkLXMFReceiver.pendingLifetime - 1)
+        )
+        let expired = third.restorePending(otherHash, at: start)
+        #expect(expired == nil)
+        var notOurs = LinkLXMFReceiver(destinationHash: Data(repeating: 7, count: 16))
+        let foreign = notOurs.restorePending(saved, at: start)
+        #expect(foreign == nil)
+
+        let updates = second.linkIdentified(linkID: linkID, publicKey: sender.publicKey, at: start.addingTimeInterval(86_401))
+        #expect(updates.map(\.signature) == [.valid])
+        #expect(second.pendingMessageHashes.isEmpty)
+        let leftover = second.removePending { _ in true }
+        #expect(leftover.isEmpty)
+    }
+
     @Test("LXMF fields are printed compactly")
     func compactFields() {
         let fields = MsgPackValue.map([

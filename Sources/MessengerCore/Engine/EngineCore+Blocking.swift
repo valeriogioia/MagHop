@@ -17,6 +17,12 @@ extension EngineCore {
             responders[id]?.refusedSources = filter
         }
         log("BLOCK LIST \(filter.blockedSources.count) blocked destination\(filter.blockedSources.count == 1 ? "" : "s") applied")
+        // Messages of a blocked sender no longer wait for its key, in memory or on disk.
+        receiver.removePending { filter.refuses(source: $0.sourceHash) }
+        for source in senderKeyLookups.keys where filter.refuses(source: source) {
+            senderKeyLookups[source] = nil
+        }
+        syncMessagesAwaitingKey()
     }
 
     /// Logs a drop of blocked traffic. The line names the kind of traffic and, when known, the

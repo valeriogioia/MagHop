@@ -36,6 +36,13 @@ on a new connection while the message still waits, at most five times. When the 
 comes, the messages are verified, the sender's name appears, and profile photos, personal
 statuses and delivery receipts that arrived early are applied instead of being dropped.
 
+These messages now wait for the sender's announce for up to seven days, also across app
+restarts: MagHop keeps a copy of at most 200 of them (20 MB in all, the oldest dropped first)
+with the chat data, so they still get verified when the sender announces days later. After a
+restart it asks the network once more for each sender. The copies are deleted as soon as the
+message is checked, when it expires, when you block the sender or delete the chat, and with
+the identity, and they follow your choice about chats in device backups.
+
 ## 0.1.0 - 2026-12-20
 
 ### Licenses in Settings
