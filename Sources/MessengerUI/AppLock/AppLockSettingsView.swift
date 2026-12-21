@@ -81,17 +81,41 @@ struct AppLockSettingsView: View {
         .navigationDestination(item: $flow) { flow in
             AppLockFlowView(lock: lock, flow: flow, initialStep: initialStep, finish: { finish(flow) })
         }
-        .alert("Turn off App Lock?", isPresented: $confirmsTurnOff) {
+        .alert("Turn off App Lock?", isPresented: turnOffAlert) {
             Button("Cancel", role: .cancel) {}
-            Button("Turn Off", role: .destructive) {
-                if lock.disable() {
-                    AccessibilityNotification.Announcement("App Lock is off.").post()
-                }
-            }
+            Button("Turn Off", role: .destructive, action: turnOff)
         } message: {
             Text("Anyone using this device will be able to open MagHop without a PIN\(lock.biometry == .none ? "" : " or \(lock.biometry.name)").")
         }
+        #if os(macOS)
+        .sheet(isPresented: turnOffPanel) {
+            MacTurnOffAppLockSheet(turnOff: turnOff) { confirmsTurnOff = false }
+        }
+        #endif
         .onAppear { lock.refreshBiometrics() }
+    }
+
+    /// Whether the system alert asks Turn off App Lock?: everywhere but a Mac Settings pane,
+    /// which asks in a Mac panel instead.
+    private var turnOffAlert: Binding<Bool> {
+        #if os(macOS)
+        if settingsPane { return .constant(false) }
+        #endif
+        return $confirmsTurnOff
+    }
+
+    #if os(macOS)
+    /// Whether the Mac panel asks Turn off App Lock? (`turnOff` panel of the `appLock` board).
+    private var turnOffPanel: Binding<Bool> {
+        settingsPane ? $confirmsTurnOff : .constant(false)
+    }
+    #endif
+
+    /// Turns App Lock off after the confirmation and announces it.
+    private func turnOff() {
+        if lock.disable() {
+            AccessibilityNotification.Announcement("App Lock is off.").post()
+        }
     }
 
     /// App Lock off (`lkOff`).
@@ -397,6 +421,34 @@ struct AppLockSettingsView: View {
     }
 }
 
+#if os(macOS)
+/// Turn off App Lock? on the Mac (`turnOff` panel of the `appLock` board in
+/// design/macos/prefs.js): who could open the chats, then Cancel and the destructive Turn Off.
+/// Esc cancels and Return never confirms. It shows after the current PIN was verified.
+struct MacTurnOffAppLockSheet: View {
+    /// Turns App Lock off.
+    let turnOff: () -> Void
+    /// Closes the sheet.
+    let close: () -> Void
+
+    /// The title, the message and the actions.
+    var body: some View {
+        MacSettingsPanel(title: "Turn off App Lock?") {
+            MacSettingsPanelNote(text: "Anyone using this account on this Mac will be able to open your chats.")
+        } actions: {
+            Button("Cancel", action: close)
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            Button("Turn Off", role: .destructive) {
+                close()
+                turnOff()
+            }
+            .buttonStyle(.macPanel(.danger))
+        }
+    }
+}
+#endif
+
 /// The PIN flows of App Lock, pushed from its settings (`lkCreate`, `lkConfirm`, `lkMismatch`,
 /// `lkVerify`, `lkNew`, `lkDelay`): six digits including leading zeros, submitted on the sixth.
 /// A mismatch clears only the confirmation; the old PIN stays until the new one is confirmed.
@@ -423,6 +475,7 @@ struct AppLockFlowView: View {
     @ViewState private var saveFailed = false
     @ViewState private var isSaving = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Creates the flow at its first step, or at `initialStep` (screenshots).
     init(lock: AppLockController, flow: AppLockSettingsView.Flow, initialStep: Step? = nil, finish: @escaping () -> Void) {
@@ -432,15 +485,19 @@ struct AppLockFlowView: View {
         _step = ViewState(initialValue: initialStep ?? (flow == .create ? .choose : .current))
     }
 
-    /// The current step with the back button.
+    /// The current step with the back button: the round one of the Mac Settings pane, else the
+    /// toolbar's. Forgot PIN? has its own.
     var body: some View {
         content
             // The flow's own Back steps through the PIN entries.
             .environment(\.magHopSettingsPushed, false)
             .magHopNavigationTitle()
             .navigationBarBackButtonHiddenOnIOS()
+            #if os(macOS)
+            .macSettingsBackRow(action: back, shows: step != .forgot)
+            #endif
             .toolbar {
-                if step != .forgot {
+                if step != .forgot && !settingsPane {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(action: back) {
                             Image(systemName: "chevron.left")

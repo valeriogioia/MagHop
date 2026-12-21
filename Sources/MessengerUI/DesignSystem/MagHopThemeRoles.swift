@@ -281,6 +281,9 @@ extension EnvironmentValues {
     /// True on a screen pushed over a Mac Settings pane, whose title then leads with the round
     /// Back button instead of the window toolbar's. Flows with their own Back turn it off.
     @Entry var magHopSettingsPushed = false
+    /// What the round Back button of a Mac Settings screen does instead of going back one
+    /// screen: a flow with its own steps (the import) steps back through them. Nil goes back.
+    @Entry var magHopSettingsBack: (@MainActor () -> Void)? = nil
 }
 
 /// The Mac Settings grid's content insets inside a Settings pane, the standard ones elsewhere.
@@ -339,12 +342,22 @@ private struct MagHopLargeTitleModifier: ViewModifier {
 /// design/macos/prefs.css): a 28 pt circle on the surface with a hairline and a chevron, beside
 /// the title. It goes back one screen, also with ⌘[.
 struct MacSettingsBackButton: View {
+    /// What Back does; nil uses the screen's `magHopSettingsBack`, else goes back one screen.
+    var action: (() -> Void)?
+
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsBack) private var settingsBack
 
     /// The round button.
     var body: some View {
         Button {
-            dismiss()
+            if let action {
+                action()
+            } else if let settingsBack {
+                settingsBack()
+            } else {
+                dismiss()
+            }
         } label: {
             Image(systemName: "chevron.left")
                 .font(.system(size: 13, weight: .semibold))
@@ -358,6 +371,47 @@ struct MacSettingsBackButton: View {
         .keyboardShortcut("[", modifiers: .command)
         .help("Back")
         .accessibilityLabel("Back")
+    }
+}
+
+extension View {
+    /// Leads a Mac Settings screen whose title is not a leading heading (the App Lock PIN
+    /// screens, centered in the pane) with the round Back button on its own row at the pane's
+    /// insets, in place of the window toolbar's back button. `action` is what Back does; nil goes
+    /// back one screen. Without `shows` (a step with a Back of its own) only the toolbar's
+    /// back button stays hidden. Outside a Settings pane the screen is unchanged.
+    func macSettingsBackRow(action: (() -> Void)?, shows: Bool = true) -> some View {
+        modifier(MacSettingsBackRowModifier(action: action, shows: shows))
+    }
+}
+
+/// The row of `macSettingsBackRow(action:)`.
+private struct MacSettingsBackRowModifier: ViewModifier {
+    let action: (() -> Void)?
+    let shows: Bool
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The content under the row, inside a Settings pane.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content
+                // The centered title must not lead with a second Back.
+                .environment(\.magHopSettingsPushed, false)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if shows {
+                        HStack {
+                            MacSettingsBackButton(action: action)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, MagHopStyle.settingsLeadingInset)
+                        .padding(.trailing, MagHopStyle.settingsTrailingInset)
+                        .padding(.top, MagHopStyle.settingsPaneTop)
+                    }
+                }
+                .navigationBarBackButtonHidden(true)
+        } else {
+            content
+        }
     }
 }
 #endif

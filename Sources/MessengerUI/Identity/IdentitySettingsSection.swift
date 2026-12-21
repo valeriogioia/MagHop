@@ -395,38 +395,25 @@ struct MacDeleteIdentitySheet: View {
 
     /// The title, the message and the actions.
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Delete this identity?")
-                .font(.system(size: 18, weight: .bold))
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            Text(Self.message(name: model.settings.displayName, suffix: model.contactCard.addressSuffix))
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                Button("Cancel", action: close)
-                    .buttonStyle(.macPanel(.plain))
-                    .keyboardShortcut(.cancelAction)
-                if let backUp {
-                    Button("Back up first") {
-                        close()
-                        backUp()
-                    }
-                    .buttonStyle(.macPanel(.plain))
-                }
-                Button("Delete identity", role: .destructive) {
+        MacSettingsPanel(title: "Delete this identity?") {
+            MacSettingsPanelNote(text: Self.message(name: model.settings.displayName, suffix: model.contactCard.addressSuffix))
+        } actions: {
+            Button("Cancel", action: close)
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            if let backUp {
+                Button("Back up first") {
                     close()
-                    Task { await model.deleteIdentity() }
+                    backUp()
                 }
-                .buttonStyle(.macPanel(.danger))
+                .buttonStyle(.macPanel(.plain))
             }
-            .padding(.top, 10)
+            Button("Delete identity", role: .destructive) {
+                close()
+                Task { await model.deleteIdentity() }
+            }
+            .buttonStyle(.macPanel(.danger))
         }
-        .padding(21)
-        .frame(width: 404)
-        .background(MagHopSurface.group.ignoresSafeArea())
     }
 
     /// The message: who is removed, by name and address suffix, and the consequence.

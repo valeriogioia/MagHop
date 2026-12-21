@@ -166,7 +166,12 @@ struct MyProfileView: View {
             cropView(session)
         }
         .sheet(isPresented: $editsStatus) {
-            statusEditor
+            if settingsPane {
+                // The Mac panel titled as on the board, not the iPhone editor.
+                MacPersonalStatusEditor(model: model, text: screenshotStatusText) { editsStatus = false }
+            } else {
+                statusEditor
+            }
         }
         .sheet(isPresented: $editsName) {
             MacPublicNameEditor(model: model) { editsName = false }
@@ -515,23 +520,11 @@ struct MacPublicNameEditor: View {
     /// The title, the field, the note and the actions.
     var body: some View {
         let error = form.trimmedDisplayName.isEmpty ? nil : form.displayNameError
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Public name")
-                .font(.system(size: 18, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
+        MacSettingsPanel(title: "Public name") {
             TextField("Public name", text: $form.displayName, prompt: Text("Your name"))
-                .textFieldStyle(.plain)
-                .font(.system(size: 15))
-                .labelsHidden()
+                .macSettingsPanelTextField(isInvalid: error != nil)
                 .focused($focused)
                 .onSubmit(save)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(MagHopSurface.background, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(error == nil ? AnyShapeStyle(MagHopThemedStyle.groupStroke) : AnyShapeStyle(MagHopStyle.error), lineWidth: 1)
-                }
                 .padding(.top, 14)
                 .accessibilityHint(error ?? "")
             Text(error ?? "This is the name you announce on the network.")
@@ -539,21 +532,15 @@ struct MacPublicNameEditor: View {
                 .foregroundStyle(error == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(MagHopStyle.error))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                Button("Cancel", action: close)
-                    .buttonStyle(.macPanel(.plain))
-                    .keyboardShortcut(.cancelAction)
-                Button("Save", action: save)
-                    .buttonStyle(.macPanel(.main))
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(form.displayNameError != nil || isSaving)
-            }
-            .padding(.top, 20)
+        } actions: {
+            Button("Cancel", action: close)
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            Button("Save", action: save)
+                .buttonStyle(.macPanel(.main))
+                .keyboardShortcut(.defaultAction)
+                .disabled(form.displayNameError != nil || isSaving)
         }
-        .padding(21)
-        .frame(width: 404)
-        .background(MagHopSurface.group.ignoresSafeArea())
         .onAppear { focused = true }
     }
 
