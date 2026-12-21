@@ -197,9 +197,20 @@ public struct SettingsForm: Equatable, Sendable {
         portNumber == nil ? "Enter a port from 1 to 65535." : nil
     }
 
+    /// The node name without surrounding whitespace.
+    public var trimmedNodeName: String {
+        nodeName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Message to show next to the optional server name field, or nil when the name is usable
+    /// (the same limit as the server form, `ServerDraft.maximumNameLength`).
+    public var nodeNameError: String? {
+        trimmedNodeName.count > ServerDraft.maximumNameLength ? "The name is too long." : nil
+    }
+
     /// Whether every field is valid.
     public var isValid: Bool {
-        displayNameError == nil && hostError == nil && portError == nil
+        displayNameError == nil && hostError == nil && portError == nil && nodeNameError == nil
     }
 
     /// The settings these fields describe, keeping the other values of `base`; nil when not valid.
@@ -210,7 +221,7 @@ public struct SettingsForm: Equatable, Sendable {
             settings.servers = servers
         }
         settings.displayName = trimmedDisplayName
-        settings.nodeName = nodeName.trimmingCharacters(in: .whitespacesAndNewlines)
+        settings.nodeName = trimmedNodeName
         settings.endpoint = NodeEndpoint(host: trimmedHost, port: portNumber)
         return settings
     }
@@ -268,6 +279,12 @@ extension SettingsForm {
     /// Whether the address and port are valid, whatever the display name.
     public var isEndpointValid: Bool {
         hostError == nil && portError == nil
+    }
+
+    /// Whether the server step can connect: a valid address and port, and a server name
+    /// within its limit (empty shows the host).
+    public var isServerStepValid: Bool {
+        isEndpointValid && nodeNameError == nil
     }
 
     /// Clears the node name so the host is shown, since a server typed at setup has no name.

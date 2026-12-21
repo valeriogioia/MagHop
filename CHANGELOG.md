@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Name the server during setup
+
+Connect to a server now has an optional Name field after the address and port, built from the
+existing server form (the setup boards have no mockup for it). The name is saved with the
+server, and an empty name shows the host as before. The local network step shows the name
+with the address and port below it.
+
 ### Shared in chat and safer file previews
 
 Tap a conversation's name or avatar, then **Shared in chat** under the contact's name, to
