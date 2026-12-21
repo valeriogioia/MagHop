@@ -1,0 +1,25 @@
+/* Use the host window’s scrim and safe areas. */
+#app .shared-scrim {
+  background: #10152b36;
+}
+#app:has(.shared-scrim) > [inert] {
+  filter: blur(1.7px);
+}
+#app[data-sheet]:has(.shared-scrim) :is(.mh-inspect, .sheet-shade) {
+  visibility: hidden;
+}
+.shared-surface {
+  width: min(810px, 100%);
+  height: min(690px, 100%);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 21px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+.shared-surface:focus { outline: none; }
+[data-device=pad] .shared-surface { border-radius: 30px; }
+@media (prefers-reduced-transparency: reduce) {
+  #app:has(.shared-scrim) > [inert] { filter: none; }
+}

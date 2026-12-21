@@ -2732,7 +2732,12 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .bc-phone.ax .bc-sheet{max-height:94%;padding:10px 18px 22px}
 .bc-phone.ax .bc-sheet .bc-symbol{display:none}
 .bc-phone.ax .bc-sheet h3{font-size:1.15em}
+.sh-host{position:relative;flex:1;min-height:0;overflow:hidden}
+.sh-phone::after{content:'';flex:none;width:134px;height:5px;margin:7px auto 6px;border-radius:4px;background:var(--rt-ink)}
+.mv [data-sh-name]{margin-top:12px}
 </style>
+<link rel="stylesheet" href="shared/chat/library.css">
+<script src="shared/chat/library.js"></script>
 </head>
 <body>
 <header class="topbar"><a href="#top" class="brand"><span id="wordmark-art" aria-hidden="true"></span>MagHop</a><nav aria-label="Document"><a href="#library">Screen library</a><a href="#design-system">Design system</a></nav></header>
@@ -3624,7 +3629,7 @@ const mvpBoards = [
     ['peerNameMatch','Name match','Nina Vale falls outside the first 50 active peers. Search the complete list before applying either cap. Tap the result to open the conversation.','Search|Clear the query to see both groups. Match names without regard to case or accents. Saved contacts appear once, before both heard groups.','peerActiveCap,peerAddressMatch,new'],
     ['peerAddressMatch','Address match','An address fragment finds Jun Park beyond the first 50 in Heard earlier. Selecting the row uses the full destination.','Address|Match against all 32 hexadecimal digits, including the hidden middle. A search with over 50 matches in a group updates that group’s count.','peerEarlierCap,peerNameMatch,address,new']]],
   ['mvp-person','Contact & identity',[
-    ['contact','Contact details','Open from the conversation title. Display the full public name and a separately copyable full address.','Verification scope|Show the latest received message’s signature verdict, identified as such. It makes no claim about the person or every message in the thread.','blContact,blDetail,thread,unknown'],
+    ['contact','Contact details','Tap the name in a conversation, then open Shared in chat to browse this contact’s photos, files, voice notes and links. The full address remains separately copyable.','Verification scope|Show the latest received message’s signature verdict, identified as such. It makes no claim about the person or every message in the thread.','shPhotos,blContact,blDetail,thread,unknown'],
     ['unknown','Unheard contact','An address entered manually can be used without a name, last announce, hop count or signed message.','Unknown values|Display “Not heard yet” for activity, “Unknown” for an unavailable route lookup and “No received messages” when applicable. Preserve a measured zero hop count.','address,thread'],
     ['settings','Settings','Lead with Profile. Group Appearance, Voice notes, Notifications, Privacy and Help in Preferences. Follow with Connection and Identity. Allow direct copy of the complete public address.','Connection|Disconnect is reversible and preserves chats. Reflect the result in Chats and Connection. Tap Offline delivery to choose a relay. Appearance opens separate Theme and Color Scheme controls.','brHelp,bcList,rlAuto,appearance,vpEntry,ppProfile,drOn,alLatest,idCard,edit,online,chats'],
     ['edit','Edit public name','Edit the public name from Profile without changing the address.','Save|Trim surrounding whitespace. Disable Save for a blank name. Cancel preserves the previous name.','settings']]],
@@ -4016,10 +4021,10 @@ const maBoards=[
   ["maLargeAudioFile","Long file name","At accessibility sizes let the full filename and extension wrap. Keep the speed and elapsed time below the waveform.","VoiceOver|Read the original file name, size and duration once. Expose Play or Pause, adjustable position, playback speed, Save to Files and Share.","maAudioFiles,maLargeRate,maLargeBubble"]]],
  ['mvp-attachment-bubbles','Photos & files',[
   ['maPhotos','Photo bubbles','A received photo with only a bracketed filename shows the image and receipt. There is no caption row. Tap the image to enlarge it.','Caption|Keep genuine text. Hide a standalone image filename marker in the title or body, including in Copy and VoiceOver. Compare Mixed message for a photo with a caption and named files.','maShapes,maTall,maViewer,maMixedBubble'],
-  ['maDocuments','File bubbles','Each file has a type symbol, original name and size. Tap to open a local preview.','Files|Keep incoming and outgoing files distinct. Share or save a copy through the system sheet.','maFileView,maAudioFiles,maShare'],
+  ['maDocuments','File bubbles','Show file type, name and size. Offer previews only for TXT, PDF and playable audio files.','Files|Keep incoming and outgoing files distinct. Share or save a copy through the system sheet.','maFileView,maAudioFiles,maShare'],
   ['maMixedBubble','Mixed message','Group caption, photo, files and a single receipt under the same message.','Integrity|Use one verification state for the whole message. Hide unverified content when the signature policy requires it.','maInfo,maViewer,maFileView'],
   ['maViewer','Full screen','Show the full photo on black. For received photos, keep the size and omit the filename. Pinch or double-tap to zoom and drag to pan.','Actions|Share opens the system sheet. Save to Photos asks for add-only access when needed.','maTallView,maShare,maPhotosPermission'],
-  ['maFileView','File preview','Use Quick Look for supported files. Keep the file name, size and share button accessible.','Fallback|Offer Save to Files if a local preview is unavailable. Never launch received content automatically.','maShare,maSaved']]],
+  ['maFileView','File preview','Preview only TXT, PDF and verified playable audio. Keep the file name, size and share button accessible.','Fallback|Offer Save to Files if a local preview is unavailable. Never launch received content automatically.','maShare,maSaved']]],
  ['mvp-photo-fit','Full photos',[
   ['maShapes','Square & panorama','The entire square portrait and 4:1 panorama fit their own bubbles. Tap either image for the viewer.','Sizing|The image can use up to 280 pt across and 336 pt high. Scale down on both axes with one factor. Keep corners visible, captions below and time outside.','maTall,maQuote,maPhotos'],
   ['maTall','Tall & tiny','The 1:3 screenshot uses 112 × 336 pt. The small trail marker stays at 24 × 24 pt on this 3× display.','Touch area|Fit the image to its source pixels and expand the tap area to at least 44 × 44 pt. The bubble can grow to fit a caption. Keep the image centered.','maTallDown,maTallView,maShapes'],
@@ -4397,6 +4402,23 @@ const bcBoards=[
 ];
 const bcFrames=new Set(bcBoards.flatMap(b=>b[2].map(entry=>entry[0])));
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-personal-status'),0,...blBoards,...rpBoards,...bcBoards,...brBoards);
+mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-person')+1,0,
+ ['mvp-shared-chat','Shared in chat',[
+  ['shPhotos','Photos','Tap Shared in chat below the contact’s name. Browse photos sent and received in this conversation, newest first. Tap a thumbnail to open the full image.','Scope|Filter by the full destination, even when two contacts have the same name. Use locally available messages. Opening the collection never contacts the network.','contact,shPhoto,shFiles,shVoice,shLinks'],
+  ['shFiles','Files','Preview TXT, PDF and supported audio files only. Other formats show their name, type, size and original message.','Local storage|Check the complete local file before showing a preview. An audio attachment stays in Files. Keep missing files distinct from unsupported formats.','shText,shPDF,shAudio,shDetails,shMissing'],
+  ['shVoice','Voice notes','Play a voice note without leaving the collection. Keep the sender, time and duration visible beside the player.','Playback|Use one playback session. Starting another recording pauses the first. Expose play, pause and position to VoiceOver. Never start automatically.','shFiles,shLinks,shPhotos'],
+  ['shLinks','Links','Browse links by destination. Check the full address before following a link outside the app.','Privacy|Read the visible message text locally. Do not fetch previews, favicons or tracking resources while browsing. Omit hidden content from the results.','shLink,shVoice,shPhotos']]],
+ ['mvp-shared-files','Shared file previews',[
+  ['shText','TXT preview','Read the text with its original line breaks. Keep the file name, size and sender visible.','Plain text|Show the verified TXT content as selectable text. Never interpret markup or open links automatically.','shFiles,shPDF,shAudio,shDetails'],
+  ['shPDF','PDF preview','View the local document without leaving the conversation. Show in chat returns to the source message.','Document|Check the complete PDF before opening a local viewer. Keep file details accessible when rendering fails.','shFiles,shText,shAudio,shDetails'],
+  ['shAudio','Audio preview','Play, pause, seek or change speed. Keep named audio attachments in Files.','Audio|Require a playable local file. Wait for Play and stop playback when leaving the preview. Keep voice notes in their own category.','shFiles,shText,shPDF,shDetails'],
+  ['shDetails','Details only','Show the file name, type, size and source message. This GPX file is on the device.','Other formats|Skip the content preview even if the system has a viewer. Keep Show in chat available. Reserve File unavailable for a missing local copy.','shFiles,shMissing,shText,shPDF,shAudio']]],
+ ['mvp-shared-actions','Shared item details',[
+  ['shPhoto','Photo preview','Fit the entire image in the viewer. Keep the sender and date available. Show in chat returns to the message that contains the photo.','Navigation|Use the original message ID. Preserve the active category and reading position when closing the viewer. Do not introduce a filename as a caption.','shPhotos,shLink'],
+  ['shLink','Review link','Keep the destination readable before leaving MagHop. Let the reader inspect the full URL and return to the message for context.','Safety|Show the actual destination even when the message used different link text. Opening a URL requires an explicit action.','shLinks,shPhoto'],
+  ['shEmpty','No shared items','Keep the entry available when the conversation has no shared content. Explain what will appear here as messages arrive.','Accessibility|Announce an empty result once. Back restores the contact and focus to Shared in chat.','unknown,shPhotos'],
+  ['shMissing','Unavailable file','Distinguish a missing local file from an empty collection. Keep the original message reachable when it still exists.','Recovery|Omit file actions that require the missing bytes. Opening this state never triggers a network request.','shFiles,shEmpty']]]
+);
 const mvpIds = new Set();
 const mid = id => 'mvp-'+id;
 boards.unshift(...mvpBoards.map(([boardId,title,entries]) => {
@@ -4781,11 +4803,58 @@ function mvResults(query,mode,snapshot=false,frame=''){
  return groups.map(([title,rows,group])=>peerGroup(title,rows,group,mode,snapshot)).join('')||
  mvEmpty('lookup','No matching peers','Try a different name, scan a code or enter an LXMF address.')+mvButton('Enter LXMF address',mvGo(mode==='choose'?'addAddress':'address'),true)+mvButton('Scan QR code',mvGo('scan'),true);
 }
+// The standalone screen library uses Maya. A tap inside the app keeps the actual contact.
+const shViews={shPhotos:'photos',shFiles:'files',shVoice:'voice',shLinks:'links',shPhoto:'photo',shLink:'link',shEmpty:'empty',shMissing:'missing',shText:'txt',shPDF:'pdf',shAudio:'audio',shDetails:'details'};
+let shOrigin=null,shDispose=null;
+/** Only the Maya, Zoë and Alice fixtures have a populated collection. Never match a display name. */
+function shEntry(p){
+ if(brBlocked(p.addr))return '';
+ const name=mvLabel(p),hasItems=[rhMaya,mvPeers[0],mvPeers[1]].some(peer=>peer.addr===p.addr);
+ return '<div data-sh-name="'+h(name)+'" data-sh-items="'+hasItems+'">'+ChatLibrary.entry({name,hasItems})+'</div>';
+}
+/** Full boards and interactive screens use identical initial states. */
+function shOptions(stage,snapshot=false){
+ const owner=snapshot?null:shOrigin;
+ return {platform:'ios',name:owner?.name??rhMaya.name,hasItems:stage!=='shEmpty'&&(owner?.hasItems??true),initial:shViews[stage]};
+}
+/** Use the existing phone chrome around the shared component. */
+function shScreen(stage,snapshot){
+ return '<div class="phone mv sh-phone"><div class="mv-status" aria-hidden="true"><span>9:41</span>'+mvSvgStatus+'</div>'+
+  '<div class="sh-host">'+ChatLibrary.view(shOptions(stage,snapshot))+'</div></div>';
+}
+/** Restore the exact originating screen, scroll position and control. */
+function shBack(){
+ const origin=shOrigin;
+ visit(origin?.id??mid('rhDetail'),false);
+ const button=$('#mock [data-shared-open]'),scroller=button?.closest('.mv-body');
+ if(scroller&&origin)scroller.scrollTop=origin.top;
+ button?.focus({preventScroll:true});
+}
+/** Enter from contact details without changing the route back to the conversation. */
+function shOpen(button){
+ const data=button.closest('[data-sh-name]').dataset;
+ shOrigin={id:active,name:data.shName,hasItems:data.shItems==='true',top:button.closest('.mv-body')?.scrollTop??0};
+ visit(mid(shOrigin.hasItems?'shPhotos':'shEmpty'),false);
+}
+/** Mount only the interactive device. Full-board figures stay inert. */
+function shMount(stage){
+ const host=$('#mock .sh-host');
+ function syncScene(scene){
+  const key=Object.keys(shViews).find(id=>shViews[id]===scene);
+  if(!key||active===mid(key))return;
+  active=mid(key);board=byId(active)[0];drawScreenNotes();
+ }
+ shDispose=ChatLibrary.mount(host,{...shOptions(stage),onBack:shBack,onScene:syncScene});
+ host.onkeydown=e=>{
+  if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();ChatLibrary.back(host)}
+ };
+ if(shOrigin)host.querySelector('button')?.focus({preventScroll:true});
+}
 function mvContact(p,saved=false,facts=rhEvidence(p),personal=''){
  const sig=p.signature==='Valid'?'Valid signature':p.signature==='Pending'?'Not verified yet':p.signature==='Invalid'?'Invalid signature':'No received messages';
  return '<div class="mv-person">'+rhAvatar(mvAvatar(p),p,facts,'profile')+mvTitle(mvLabel(p))+personal+'<p class="rh-status"><span aria-hidden="true" data-rh-status>'+h(rhActivity(facts))+'</span><span class="mv-a11y" data-rh-spoken>'+h(facts.open?'Direct link open':rhActivity(facts))+'</span></p>'+(saved?mvStateLabel('good','Saved contact'):'')+'</div>'+
  (p.announcedName&&p.announcedName!==p.name?mvSection('Announced name',mvCard(mvRow(p.announcedName))):'')+
- mvSection('LXMF address',mvAddressCard(p.addr))+
+ shEntry(p)+mvSection('LXMF address',mvAddressCard(p.addr))+
  mvSection('Network activity',mvCard(mvRow('Last heard',rhTimestamp(facts.heardAt),'time')+mvRow('Last announce',facts.announceAt==null?'None recorded':rhTimestamp(facts.announceAt)+(p.hops==null?'':' · '+p.hops+' '+(p.hops===1?'hop':'hops')),'radio')))+
  mvSection('Delivery path',mvCard(rhPath(facts,p)))+
  mvSection('Latest received message',mvCard(mvRow('Signature',sig,p.signature==='Valid'?'proved':'info')))+drContact(p);
@@ -7810,7 +7879,7 @@ const maItems={
  field:{name:'North shore field recording – directions from the wooden bridge.flac',bytes:204000,glyph:'maAudioFile',clip:'txShort',seconds:5},
  unchecked:{name:'Trail guide.wav',bytes:55000,glyph:'alPage'},
  broken:{name:'Bridge crossing.aiff',bytes:217000,glyph:'maAudioFile',clip:'txShort',seconds:5},
- photo:{name:'Lake cabin.jpg',glyph:'maPhoto'},notes:{name:'Trail notes.txt',bytes:2400,glyph:'alPage'},
+ photo:{name:'Lake cabin.jpg',glyph:'maPhoto'},notes:{name:'Trail notes.txt',bytes:2400,glyph:'alPage',preview:'txt'},
  route:{name:'North ridge.gpx',bytes:38000,glyph:'nodes'},voice:{name:'Voice note',bytes:12000,glyph:'maMic'}
 };
 // RM-084. These illustrations are complete local fixtures at their own aspect ratios.
@@ -8934,15 +9003,17 @@ function maInfo(v){
 /** Show a photo or local file preview with explicit export controls. */
 function maPreview(v){
  const content=maAsset(v),file=maItemOf(v.item,content),name=h(file.name),size=maSize(maBytes(v.item,content));
- const back=maNav('cardClose','Close preview','closePage');
+ const back=maNav('cardClose',v.page==='photo'?'Close preview':'Close file details','closePage');
  const receivedPhoto=v.item==='photo'&&maIncoming(content.state);
  const share=v.previewDraft?'':maNav('cardShare',receivedPhoto?'Share photo':'Share '+file.name,'share');
  if(v.page==='photo')return '<div class="ma-photo-stage"><div class="ma-photo-bar">'+back+'<strong>Photo</strong>'+share+'</div>'+
   '<figure tabindex="0" aria-label="Photo. Double-tap or press Enter to zoom. Use the arrow keys to pan.">'+
   '<img draggable="false" src="'+file.src+'" alt="'+h(file.alt)+'"></figure>'+
   '<div class="ma-photo-footer"><small>'+(receivedPhoto?'':name+' · ')+size+'</small>'+(v.previewDraft?'':'<button type="button" data-ma="savePhoto">Save to Photos</button>')+'</div></div>';
- if(file.clip||v.item==='unchecked')return '<div class="mv-nav">'+back+share+'</div><div class="mv-body af-detail">'+mvTitle(name)+mvHint(size)+mvHint('No preview available.')+(v.previewDraft?'':maAction('saveFile','Save to Files','bkFolder'))+'</div>';
- const title=v.item==='route'?'North ridge':'Trail notes';
+ if(file.clip&&!content.playFailed)return '<div class="mv-nav">'+back+share+'</div><div class="mv-body af-detail">'+mvTitle(name)+mvHint(size)+
+  '<audio controls preload="none" aria-label="'+name+'" src="'+vtSources[file.clip]+'"></audio></div>';
+ if(file.preview!=='txt'&&file.preview!=='pdf')return '<div class="mv-nav">'+back+share+'</div><div class="mv-body af-detail">'+mvTitle(name)+mvHint(size)+mvHint('No preview available.')+(v.previewDraft?'':maAction('saveFile','Save to Files','bkFolder'))+'</div>';
+ const title='Trail notes';
  return '<div class="mv-nav">'+back+'<strong class="ma-file-name">'+name+'</strong>'+share+'</div>'+
   '<div class="mv-body">'+mvHint(name+' · '+size)+'<div class="ma-doc"><small>LAKE TRAIL</small><h3>'+title+'</h3>'+
   '<p>Follow the north shore to the wooden bridge.</p><p>Cross the bridge and take the left fork through the trees. The cabin is just past the bend.</p><p>Meet at the lakeside door at 10:30.</p></div></div>';
@@ -11092,7 +11163,7 @@ function blProfile(blocked, snapshot) {
     return '<div class="mv-nav">' + mvNavButton('back', 'Back', mvAct('blBack')) + '</div><div class="mv-body">' +
         '<div class="mv-person">' + mvAvatar({name: p.name, addr: p.addr, tone: 'blue'}) + mvTitle(p.name) +
         (blocked ? '<span class="bl-pill">' + blIcon('block') + 'Blocked</span>' : '') + '</div>' +
-        mvSection('LXMF address', mvAddressCard(p.addr)) + actions + mvSection('Safety', mvCard(safety)) + '</div>';
+        (blocked ? '' : shEntry(p)) + mvSection('LXMF address', mvAddressCard(p.addr)) + actions + mvSection('Safety', mvCard(safety)) + '</div>';
 }
 /** Make the cancellation target explicit for destructive and non-destructive sheets. */
 function blSheet(title, body, alert = false) {
@@ -11887,6 +11958,7 @@ function bcAfter(f,demo){
 }
 
 function mvScreen(id,snapshot=false,missed=null,safety=''){
+ if(Object.hasOwn(shViews,id.slice(4)))return shScreen(id.slice(4),snapshot);
  if(id==='mvp-launch')return launchScreen(launchSymbolOnly);
  if(dpFrames.has(id.slice(4)))return dpScreen(id.slice(4),snapshot);
  if(['rxFull','rxName','rxHidden'].includes(id.slice(4)))return rxAlertScreen(id.slice(4),snapshot);
@@ -12212,6 +12284,7 @@ function mvAfterDraw(){
  mvShowDraftEnd($('#mock'));
  const demo=$('#details .routes');
  const stage=active.slice(4);
+ if(Object.hasOwn(shViews,stage))return shMount(stage);
  csAfter(stage);
  if(cbExamples.has(stage)){cbPosition($('#mock'));cbFocusSheet()}
  dpAfter(stage,demo);
@@ -12274,6 +12347,7 @@ function mvAfterDraw(){
 const mvDefaultBack={csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',server:'name',lan:'server',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
  const searchStage=id.slice(4);
+ if(remember||!Object.hasOwn(shViews,searchStage))shOrigin=null;
  if(Object.hasOwn(csFrames,searchStage)&&(remember||!csReturn)){
   mvState.inboxQuery=csFrames[searchStage];mvState.filter='All';
  }
@@ -12813,6 +12887,7 @@ const navLabels={'create':'Identity','restore':'Restore','import':'Key import','
 // Screen metadata is independent of demo state, private input and translated user content.
 // Keys without a prefix here identify MVP boards. Earlier boards have a separate namespace.
 const libraryBoardTags={
+ 'shared-chat':'shared chat contacts attachments','shared-files':'shared chat contacts attachments files preview txt pdf audio gpx','shared-actions':'shared chat contacts attachments preview',
  'block-entry':'block report safety contacts messages chat stranger','block-inbox':'block safety chats delete','block-local':'block unblock safety privacy history',
  'report-compose':'report reporter address signature public key safety privacy messages spam harassment','report-delivery':'report reporter address signature moderator safety support submit blocked error offline',
  'blocked-list':'block blocked unblock settings privacy contacts','blocked-address':'block blocked contacts address privacy paste','blocked-pickers':'block blocked contacts chat privacy accessibility large-text',
@@ -12881,6 +12956,7 @@ const libraryEarlierTags={
 };
 // Tags shared by individual states on different boards.
 const libraryTagGroups={
+ shared:'contact rhDetail dpContact ppDetail',links:'shLinks shLink',gallery:'shPhotos shPhoto',missing:'shMissing',
  animation:'launch',status:'ppProfile ppPhoto',settings:'psProfile psEdit psAudience settings apSettings ppSettings bkSettings ikSettings drSettings idManage lkPrivacy acPrivacy ppPrivacy',attachments:'urTray',accessibility:'urLarge psLarge npLarge',
  privacy:'lkPrivacy lkCover lkNotice npFull npName npHidden npLarge alOriginal alShare alCopy',
  identity:'name edit ikLarge ikLargeReplace',profile:'name edit rName ikName',
@@ -12892,14 +12968,14 @@ const libraryTagGroups={
  qr:'scan badQR cameraOff rlScan ppCard ppExport ppShare',
  camera:'scan badQR cameraOff rlScan maCamera maDenied',
  address:'address addAddress review idCopied rlScan rlDetail largeRlDetail',
- search:'find new alSearch alNoResults psNew psFind',empty:'empty zero alEmpty alNoResults rlNone',
+ search:'find new alSearch alNoResults psNew psFind',empty:'empty zero alEmpty alNoResults rlNone shEmpty',
  notifications:'npFull npName npHidden npLarge lkNotice',backup:'ikBackup ikBacked',import:'ikLarge ikLargeReplace',
  'app-lock':'lkLarge lkLargeHelp',pin:'lkLarge lkLargeHelp', 'face-id':'lkOn lkForgot',
  delete:'lkErase lkErased alClear maRemove maRemoved ppRemove ppRemoved svRemove',
- photo:'maPhoto maMedium maOriginal maPhotos maViewer maPhotosPermission maCamera maReceived maDownload maLost',
+ photo:'maPhoto maMedium maOriginal maPhotos maViewer maPhotosPermission maCamera maReceived maDownload maLost shPhotos shPhoto',
  panorama:'maShapes maPhotos',screenshot:'maTall maTallView maTallDown maTallReady',zoom:'maTallView maViewer',placeholder:'maDownload maSizePending maTallDown maTallLost',
- files:'maAudioFiles maAudioCheck maAudioMenu maLargeAudioFile maVDelayedFiles maVDelayedMenu maVIn maVOut maVUnsupported maVInfo maFiles maDocuments maFileView maSaved bkFiles ikFiles rPicker',
- share:'maAudioMenu maVDelayedMenu maVDelayedInfo maVIn maVOut maVInfo maVUnsupported alShare alOriginal alSheet maShare',voice:'maMic maPlaying maRecord maUnsupported',
+ files:'maAudioFiles maAudioCheck maAudioMenu maLargeAudioFile maVDelayedFiles maVDelayedMenu maVIn maVOut maVUnsupported maVInfo maFiles maDocuments maFileView maSaved bkFiles ikFiles rPicker shFiles shMissing shText shPDF shAudio shDetails',
+ share:'maAudioMenu maVDelayedMenu maVDelayedInfo maVIn maVOut maVInfo maVUnsupported alShare alOriginal alSheet maShare',voice:'maMic maPlaying maRecord maUnsupported shVoice',
  microphone:'maMic maRecord maReview maTrimReview acMic acDenied',composer:'largeDraft maLargeDraft maTrimAdded',
  'message-info':'maTxInfo maPauseInfo maTrimInfo maVDelayedInfo maVInfo offInfo rlInfo retryInfo maInfo largeDrInfo largeDrDetails rhInfoDirect rhInfoRelay',
  'activity-log':'rlLog',relay:'alRelay alExplain alTimeout rhRelay rhNoRelay rhInfoRelay maStored drStored drReceipt drPending',
@@ -12910,6 +12986,9 @@ const libraryTagGroups={
 };
 // Include familiar headings when the compact tab uses a shorter name.
 const libraryNames={
+ shPhotos:'Shared photos and media gallery',shFiles:'Shared files and documents',shVoice:'Shared voice notes and audio player',shLinks:'Shared links and URLs',
+ shText:'Shared TXT preview',shPDF:'Shared PDF preview',shAudio:'Shared audio file preview',shDetails:'Shared file details without preview',
+ shPhoto:'Shared photo viewer',shLink:'Shared link destination',shEmpty:'Empty shared collection',shMissing:'Shared file unavailable on device',
  peerActiveCap:'New chat active peer limit 50',peerEarlierCap:'New chat heard earlier peer limit 50',
  peerNameMatch:'New chat search all peers by name',peerAddressMatch:'New chat search all peers by address',
  maLargePhoto:'Large text photo title and caption',
@@ -12928,6 +13007,7 @@ const libraryNames={
  maAudioFiles:'Audio file attachments',maAudioPlay:'Playing an audio file',maAudioPause:'Paused audio file',maAudioCheck:'Audio check failed or can’t play',maAudioMenu:'Save and share an audio file',maPick:'Attachment menu',maRecord:'Record voice note',maReview:'Recorder review',maTrimReview:'Keep original in recorder review',maTrimAdded:'Add voice note to message',maSuggestPlay:'Skip pause on first received playback',over:'Message too long',svList:'Servers'
 };
 const libraryAliases={
+ shared:'shared in chat shared media condivisi condivise',links:'url link collegamenti',files:'file document documents documenti',
  'activity-log':'logs diagnostics events', 'face-id':'faceid biometrics', 'app-lock':'passcode lock',
  'large-text':'dynamic type', accessibility:'voiceover dynamic type', menu:'long press context menu',
  transcription:'transcribe transcripts transcript speech trascrivere trascrizione trascrizioni',speed:'playback rate speed velocità',pause:'trim leading silence pause silenzio pausa',voice:'voice notes vocali voce ogg opus codec2',attachments:'allegati',photo:'photos immagini foto',qr:'qr code scanner',
@@ -13145,15 +13225,21 @@ function makeIndex(){
  let last='';let nav='';for(const b of boards){if(b[1]!==last){last=b[1];nav+='<h3 class="kicker">'+groupTitle(last)+'</h3>'}nav+='<button type="button" data-board="'+b[0]+'" aria-current="'+(b[0]===board)+'">'+h(navLabels[b[0]]||b[2])+'</button>'}$('#boardnav').innerHTML=nav;
  $('#boardselect').innerHTML=[...new Set(boards.map(b=>b[1]))].map(g=>'<optgroup label="'+groupTitle(g)+'">'+boards.filter(b=>b[1]===g).map(b=>'<option value="'+b[0]+'"'+(b[0]===board?' selected':'')+'>'+h(b[2])+'</option>').join('')+'</optgroup>').join('');
 }
-function draw(){
- ctxBeforeDraw();
+/** Update the reference around the device without disturbing focus, playback or search. */
+function drawScreenNotes(){
  const b=tabb(),s=screens[active];$('#boardTitle').textContent=b[2];makeIndex();
  $('#tabs').innerHTML=b[3].map((t,i)=>'<button data-screen="'+b[4][i]+'" aria-current="'+(active===b[4][i])+'">'+h(t)+'</button>').join('');
- $('#mock').innerHTML=mk(active);$('#position').textContent='Screen '+(b[4].indexOf(active)+1)+' of '+b[4].length;
+ $('#position').textContent='Screen '+(b[4].indexOf(active)+1)+' of '+b[4].length;
  $('#details').setAttribute('aria-live',board==='mvp-voice-settings'||board.startsWith('mvp-offline-')||board.startsWith('mvp-profile-')||board.startsWith('mvp-calls-')||lkFrames.has(active.slice(4))?'off':'polite');
  $('#details').innerHTML='<p class="kicker">Screen specification</p><h3>'+h(s.title)+'</h3>'+screenTagLinks(active)+'<p class="introtext">'+h(s.description)+'</p><dl>'+s.specs.map(([k,v])=>'<div><dt>'+h(k)+'</dt><dd>'+h(v)+'</dd></div>').join('')+'</dl><p class="kicker">Follow the flow</p><div class="routes">'+s.links.map(id=>'<button data-screen="'+id+'">'+h(screens[id].title)+' →</button>').join('')+'</div>';
  if(['import','security','pin','unlock'].includes(board))$('#details').insertAdjacentHTML('afterbegin','<div class="routes"><button data-screen="'+(board==='import'?'mvp-ikSource':'mvp-lkPrivacy')+'">Superseded · Open current design →</button></div>');
- for(const b of $('#mock').querySelectorAll('button:not(.ur-jump):not([data-lk]):not([data-call]):not([data-ma]):not([data-vn-rate]):not([data-log]):not([data-ctx]):not([data-rx]):not([data-go]):not([data-mv]):not([data-rl]):not([data-cl-action]):not([data-cv-send]):not([data-appearance]):not([data-design-theme]):not([data-back]):not([data-reveal]):not([data-auth]):not([data-auth-form]):not([data-copy-phrase]):not([data-suggest-server]):not([data-server-connect])')){b.disabled=true;b.title='End of this design preview'}
+}
+function draw(){
+ shDispose?.();shDispose=null;
+ ctxBeforeDraw();
+ drawScreenNotes();
+ $('#mock').innerHTML=mk(active);
+ for(const b of $('#mock').querySelectorAll('button:not(.sh-host button):not([data-shared-open]):not(.ur-jump):not([data-lk]):not([data-call]):not([data-ma]):not([data-vn-rate]):not([data-log]):not([data-ctx]):not([data-rx]):not([data-go]):not([data-mv]):not([data-rl]):not([data-cl-action]):not([data-cv-send]):not([data-appearance]):not([data-design-theme]):not([data-back]):not([data-reveal]):not([data-auth]):not([data-auth-form]):not([data-copy-phrase]):not([data-suggest-server]):not([data-server-connect])')){b.disabled=true;b.title='End of this design preview'}
  syncServerControls();
  scaleMock();setMotion(paused);mvAfterDraw();ctxAfterDraw();prepareLaunch();
  if(active==='conversation')afterConversationDraw();
@@ -13220,6 +13306,7 @@ function saveGraphic(){
 }
 document.addEventListener('click',e=>{
  const target=e.target.closest('button,a');if(!target)return;
+ if(target.matches('#mock [data-shared-open]')){shOpen(target);return}
  if(target.dataset.rl){rlAction(target);return}
  if(target.dataset.designTheme){
   const value=target.dataset.designTheme;if(!designThemes.includes(value))return;
