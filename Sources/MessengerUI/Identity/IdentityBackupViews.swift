@@ -199,7 +199,7 @@ struct BackupOverviewStep: View {
                             subtitle: "Anyone with the file and its password can use your identity."
                         )
                     }
-                    Text("Your identity backup never includes chats, saved contacts, settings or your public name. Manage device backups in Privacy.")
+                    Text(IdentityBackupFooter.text)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -447,6 +447,18 @@ extension View {
             .textInputAutocapitalization(.never)
         #else
         self
+        #endif
+    }
+}
+
+/// The footnote of the identity backup, which is separate from the chat backups switch.
+enum IdentityBackupFooter {
+    /// The footnote.
+    static var text: String {
+        #if os(macOS)
+        "Your identity backup never includes chats, saved contacts, settings or your public name. Manage Mac backups in Privacy."
+        #else
+        "Your identity backup never includes chats, saved contacts, settings or your public name. Manage device backups in Privacy."
         #endif
     }
 }

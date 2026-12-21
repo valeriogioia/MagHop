@@ -8,6 +8,28 @@ import SwiftUI
 /// The texts of Include chats in device backups (`mvp-chat-backups-*` boards). They never infer
 /// whether iCloud or a computer backup is encrypted, and never imply that MagHop runs a backup.
 enum DeviceBackupText {
+    #if os(macOS)
+    // The Mac backups flow (design/macos/README.md#mac-backups, audit 19).
+    /// The switch label.
+    static let title = "Include chats in Mac backups"
+    /// The hint while off.
+    static let excludedHint = "New Mac backups won’t include chats. An excluded chat can’t be restored from that backup."
+    /// The hint while on.
+    static let includedHint = "Anyone restoring a backup may read your chats."
+    /// The protection note shown while on.
+    static let protectionNote = "Encrypt your Mac backups. MagHop runs no backups, and some backup tools ignore what macOS excludes."
+    /// The title of the On → Off confirmation.
+    static let confirmTitle = "Keep chats out of Mac backups?"
+    /// The paragraphs of the confirmation.
+    static let confirmMessage = [
+        "Your next Mac backup won’t include chats, contacts or attachments. Nothing will be deleted from this Mac or earlier backups.",
+        "Restoring that backup won’t bring your chats back.",
+    ]
+    /// The confirmation's action.
+    static var confirmAction: LocalizedStringKey { "Exclude chats" }
+    /// The title of the explanation screen.
+    static let explanationTitle = "Mac backups"
+    #else
     /// The switch label.
     static let title = "Include chats in device backups"
     /// The hint while off.
@@ -23,6 +45,11 @@ enum DeviceBackupText {
         "Your next iCloud or computer backup won’t include chats, contacts or attachments. Nothing will be deleted from this device or earlier backups.",
         "Restoring that backup won’t bring your chats back. A direct transfer between devices may work, but isn’t guaranteed.",
     ]
+    /// The confirmation's action.
+    static var confirmAction: LocalizedStringKey { "Keep out of backups" }
+    /// The title of the explanation screen.
+    static let explanationTitle = "Device backups"
+    #endif
     /// Shown when the flags could not be changed; the last applied state stays.
     static let failure = "Backup settings couldn’t be changed. Try again."
 
@@ -169,7 +196,7 @@ struct DeviceBackupConfirmationSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(spacing: 8) {
-                    MagHopPrimaryButton(title: "Keep out of backups", action: confirm)
+                    MagHopPrimaryButton(title: DeviceBackupText.confirmAction, action: confirm)
                     MagHopSecondaryButton(title: "Cancel") { dismiss() }
                         .keyboardShortcut(.cancelAction)
                 }
@@ -193,6 +220,21 @@ struct DeviceBackupConfirmationSheet: View {
 /// who can read included chats, and the separate identity backup.
 struct DeviceBackupsView: View {
     /// The groups of the explanation.
+    #if os(macOS)
+    private static let groups: [(title: String, lines: [String])] = [
+        ("What the switch covers", [
+            "Messages, contacts and saved names, photos, files, voice notes, drafts and reactions.",
+            "Your identity key, transcripts, received profile photos, heard peers and activity log always stay out of Mac backups.",
+        ]),
+        ("When it changes", [
+            "Changes apply to your next Mac backup. Earlier copies and the files on this Mac stay the same.",
+            "Excluded chats won’t return on restore. Files you save to a folder follow that folder’s backups.",
+        ]),
+        ("Who can read your chats", [
+            "Anyone restoring a backup may read included chats. Encrypt your Mac backups. MagHop runs no backups, and some backup tools ignore what macOS excludes.",
+        ]),
+    ]
+    #else
     private static let groups: [(title: String, lines: [String])] = [
         ("What the switch covers", [
             "Messages, contacts and saved names, photos, files, voice notes, drafts and reactions.",
@@ -206,12 +248,13 @@ struct DeviceBackupsView: View {
             "Anyone restoring a backup may read included chats. iCloud Backup is end-to-end encrypted only with Advanced Data Protection. Encrypt computer backups separately.",
         ]),
     ]
+    #endif
 
     /// The title and the groups.
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Device backups")
+                Text(DeviceBackupText.explanationTitle)
                     .magHopLargeTitle()
                     .accessibilityAddTraits(.isHeader)
                 ForEach(Self.groups, id: \.title) { group in
