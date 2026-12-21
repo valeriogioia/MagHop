@@ -32,7 +32,7 @@ html[data-theme=glass] .pref-side{background:color-mix(in srgb,var(--surface) 58
 .pref-side nav{display:grid;gap:3px}
 .pref-side nav button{width:100%;display:flex;align-items:center;gap:9px;font-weight:550;min-height:36px;border-radius:11px;padding:5px 8px;text-align:left;overflow-wrap:anywhere}
 .pref-side nav button:hover,.pref-heading button:hover,button.pref-row:hover,.pref-btn:not(.pref-main,.pref-danger):hover{background:var(--p-fade)}
-.pref-side nav button[aria-current]{background:var(--p-fill);color:white;font-weight:650}
+.pref-side nav button[aria-current]{background:var(--chosen);color:white;font-weight:650}
 .pref-side nav button:nth-child(2),.pref-side nav button:nth-child(7){margin-top:13px;position:relative}
 .pref-side nav button:nth-child(2):before,.pref-side nav button:nth-child(7):before{content:'';position:absolute;left:8px;right:8px;top:-9px;border-top:1px solid var(--p-edge)}
 .pref-side nav i{display:grid;place-items:center;flex:none;width:23px;height:23px;border-radius:7px;color:white;box-shadow:0 .5px 1.5px #0001,inset 0 1px 0 #ffffff44}
@@ -78,7 +78,7 @@ html[data-theme=glass] .pref-side{background:color-mix(in srgb,var(--surface) 58
 .pref-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:10px 0 16px}
 .pref-qr{width:min(185px,100%);height:auto;border-radius:12px;box-shadow:0 1px 2px #0001,0 0 0 1px var(--p-edge);margin:2px 0}
 .pref-card .pref-btn{margin-top:7px}
-.pref-mark{width:46px;height:46px;border-radius:24%;object-fit:cover}
+.pref-mark{width:46px;height:46px;object-fit:contain}
 .pref-banner{display:flex;align-items:center;gap:11px;padding:14px 15px;border-radius:19px;margin:26px auto 0;max-width:335px;background:var(--surface);box-shadow:0 0 0 1px var(--p-edge),0 6px 24px #0001}
 .pref-banner span{flex:1}
 .pref-banner small{align-self:flex-start;color:var(--muted)}

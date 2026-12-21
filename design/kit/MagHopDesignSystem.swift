@@ -106,15 +106,29 @@ struct MagHopPrimaryButton: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
     let title: LocalizedStringKey
+    let systemImage: String?
     let action: () -> Void
+
+    /// A leading symbol is decorative. The button's visible title remains its spoken label.
+    init(title: LocalizedStringKey, systemImage: String? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.action = action
+    }
 
     private var button: some View {
         Button(action: action) {
-            Text(title)
-                .font(.headline)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: MagHopStyle.actionHeight)
+            HStack(spacing: 8) {
+                if let systemImage {
+                    Image(systemName: systemImage).accessibilityHidden(true)
+                }
+                Text(title)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.headline)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: MagHopStyle.actionHeight)
         }
         .buttonBorderShape(.capsule)
     }
@@ -127,6 +141,92 @@ struct MagHopPrimaryButton: View {
                 .background(enabled ? colors.action : colors.surface, in: Capsule())
         } else {
             button.buttonStyle(.glassProminent).tint(MagHopStyle.accent)
+        }
+    }
+}
+
+/// Use sizesToLabels for Photos, Files, Voice notes and Links in Shared in chat.
+struct MagHopSegmentedControl<Option: Hashable>: View {
+    let label: LocalizedStringKey
+    let options: [Option]
+    let title: KeyPath<Option, String>
+    @Binding var selection: Option
+    var sizesToLabels = false
+
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let palette = theme.palette(for: scheme)
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 2) { segments(stacked: true) }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    SegmentRow(proportional: sizesToLabels) { segments(stacked: false) }
+                    VStack(spacing: 2) { segments(stacked: true) }
+                }
+            }
+        }
+        .padding(3)
+        .background(palette.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 26))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(label))
+    }
+
+    /// The selected Pop segment stays cobalt in both schemes, independent of the primary action.
+    private func segments(stacked: Bool) -> some View {
+        let palette = theme.palette(for: scheme)
+        let pop = theme == .pop
+        let fill = pop ? theme.palette(for: .light).accent : palette.surface
+        return ForEach(options, id: \.self) { option in
+            let selected = option == selection
+            Button {
+                selection = option
+            } label: {
+                Text(option[keyPath: title])
+                    .font(stacked ? .body : .subheadline)
+                    .fontWeight(selected ? .semibold : .regular)
+                    .foregroundStyle(selected ? (pop ? Color.white : palette.accent) : palette.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: !stacked, vertical: true)
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: MagHopStyle.minimumTarget, maxWidth: .infinity,
+                           minHeight: stacked ? 52 : MagHopStyle.minimumTarget)
+                    .background(selected ? fill : Color.clear, in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+    }
+
+    /// Reserve each label's ideal width, then distribute spare width without clipping.
+    private struct SegmentRow: Layout {
+        let proportional: Bool
+        private let gap: CGFloat = 2
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+            let ideal = proportional ? sizes.reduce(0) { $0 + $1.width }
+                                     : (sizes.map(\.width).max() ?? 0) * CGFloat(sizes.count)
+            let width = ideal + CGFloat(max(0, sizes.count - 1)) * gap
+            return CGSize(width: max(width, proposal.width ?? width), height: sizes.map(\.height).max() ?? 0)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let weights = subviews.map { proportional ? $0.sizeThatFits(.unspecified).width : 1 }
+            let total = weights.reduce(0, +)
+            guard total > 0 else { return }
+            let usable = max(0, bounds.width - gap * CGFloat(weights.count - 1))
+            var x = bounds.minX
+            for (child, weight) in zip(subviews, weights) {
+                let width = usable * weight / total
+                child.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+                            proposal: ProposedViewSize(width: width, height: bounds.height))
+                x += width + gap
+            }
         }
     }
 }

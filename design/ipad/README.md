@@ -20,6 +20,10 @@ In [New chat](../MagHop-iPadOS.html?screen=new) and [Add contact](../MagHop-iPad
 
 ## Shared in chat
 
+In [Files](../MagHop-iPadOS.html?screen=shared-files), play supported audio directly under its row. Open details with the filename. A single player owns playback and preserves its position across both views. Keep audio files separate from recorded voice notes.
+
+See [incoming signatures](../README.md#incoming-signatures) for the [verification examples](../MagHop-iPadOS.html?screen=invalid). Use **Couldn’t verify message** when the verification data is gone. Keep the text readable. The clock applies only to a pending check.
+
 [Photos](../MagHop-iPadOS.html?screen=shared-photos) · [Files](../MagHop-iPadOS.html?screen=shared-files) · [Voice notes](../MagHop-iPadOS.html?screen=shared-voice) · [Links](../MagHop-iPadOS.html?screen=shared-links)
 
 Tap **Shared in chat** in the contact inspector or the compact contact sheet. At 660 pt of available sheet width the four categories move to a sidebar. Narrower sheets use the top selector. Search with Command-F, move between photos with the arrow keys and press Escape to step back. Closing the collection restores focus to its entry. See the [common interaction and privacy rules](../README.md#shared-in-chat).
@@ -35,9 +39,25 @@ Measure the available window in points after system insets. Use the same state a
 | Below 780 pt or accessibility text | [Chats](boards/pop-light/list.png) pushes [one conversation](boards/pop-dark/compact.png). Back restores the list position, search and filter. | Present a sheet, then return focus to the contact name. |
 
 - Keep the selected chat visible when the list collapses. Preserve the message ID and its offset, reply target, draft, attachments, playback and text selection. When expanding, restore the selected row. If details are open, move them between inspector and sheet once. Never show two copies.
-- Use a 720 pt reading area with 20 pt margins on each side. Limit bubbles to 490 pt with 20 pt corners and a 5 pt corner at the lower sender edge. Start at 17 pt body text. At large sizes, wrap names, actions, addresses and receipts. The [large text example](boards/pop-light/type.png) shows an enlarged conversation. Test the actual accessibility sizes with Dynamic Type.
+- Center the reading area at up to 720 pt of content. Give the conversation and composer 20 pt side margins in a split view and 16 pt in a single column, matching the phone. Measure the layout after any inspector change. Limit bubbles to 490 pt with 20 pt corners and a 5 pt corner at the lower sender edge. Start at 17 pt body text. At large sizes, wrap names, actions, addresses and receipts. The [large text example](boards/pop-light/type.png) shows an enlarged conversation. Test the actual accessibility sizes with Dynamic Type.
 - Use 52 pt list avatars in Pop and 44 pt in Glass. Use 44 pt in the conversation header. Only an open direct link earns the green dot and “Connected” under the name. The separate status under Chats opens Connection. Path information belongs in details and Message info.
-- Keep the **+** menu for **New chat**, **Add contact** and **Show my code**. Review the decoded LXMF address before saving. Keep Settings behind the gear. Show Profile first. Under 740 pt the settings list and detail share a navigation stack.
+- Keep the **+** menu for **New chat**, **Add contact** and **Show my code**. Review the decoded LXMF address before saving. Open Settings from the gear beside **+**.
+
+## Navigation and selection
+
+| Example | Implementation |
+| --- | --- |
+| [Conversation header](../MagHop-iPadOS.html?screen=chat) | Keep the sidebar toggle, 44 pt avatar, name and activity on the leading side. Tap the name or Info for details. Keep Search, Info and More trailing. A narrow thread uses Back in place of the toggle and can move actions into More. |
+| [Chats footer](../MagHop-iPadOS.html?screen=portrait) | Pin the 40 pt avatar, public name and **My profile** below the scrolling list. The profile button opens Profile. A separate QR button labeled **Show my code** opens the owner’s card. Keep these reachable with a keyboard and VoiceOver. |
+| [Settings](../MagHop-iPadOS.html?screen=profile) | From 740 pt of available window width, use a sheet up to 876 × 728 pt with a 230 pt sidebar, 28 pt colored icon tiles and the selected detail pane. Start with Profile. Below 740 pt use a stack in the same sheet. Preserve selection and edits across resizing. |
+| [New chat](../MagHop-iPadOS.html?screen=new) | Use a single title and a leading × labeled **Close**. Keep **Show my code** leading and **Add contact** trailing in the bottom bar, above the keyboard. Dismissal restores focus to the opener. |
+| [Selected conversation](boards/glass-dark/chat.png) | Use solid blue in both appearances. Glass uses `#145BBC` in Light and `#22559C` in Dark. Pop uses `#0A32E5` in both. Use white text and the selected accessibility trait. Reserve translucent fills for controls and hover. |
+
+The [SwiftUI example](MagHopPadKit.swift) demonstrates layout and selection. Wire the full header actions, footer, Settings and New chat using the linked boards.
+
+## Server setup
+
+[Connect to a server](../MagHop-iPadOS.html?screen=setup) places the address beside Port and **Name (optional)** across the next row. Only the editable port starts filled, with 4242. The address placeholder `node.example` cannot be selected as a server. [Local network](../MagHop-iPadOS.html?screen=lan) shows the name or **Selected server** above the endpoint. Back keeps the draft. Follow the [shared validation and permission rules](../README.md#server-setup).
 
 ## Touch, pointer and keyboard
 
@@ -53,7 +73,7 @@ Measure the available window in points after system insets. Use the same state a
 | Settings | Tap the gear | ⌘, |
 | Dismiss | Use Back, Done or Close | Escape dismisses the active layer |
 
-- Favor vertical scrolling until the horizontal gesture is deliberate. Reveal the reply arrow and arm at 56 pt. Commit on release and disarm if the finger returns. Keep Reply in the menu and VoiceOver actions. Follow [Apple’s gesture guidance](https://developer.apple.com/design/human-interface-guidelines/gestures).
+- Favor vertical scrolling until the horizontal gesture is deliberate. Reveal the reply arrow and arm at 54 pt of horizontal finger travel on both iPad and iPhone. Give one light haptic on arming. Commit on release. Reverse below 54 pt or cancel to keep the draft unchanged. Measure finger travel independently of bubble travel. The pull-to-refresh gesture keeps its own threshold. Keep Reply in the menu and VoiceOver actions. Follow [Apple’s gesture guidance](https://developer.apple.com/design/human-interface-guidelines/gestures).
 - Keep the composer above the [docked keyboard](boards/glass-dark/keyboard.png). With a floating keyboard, reveal the insertion point without shifting the whole window. Preserve the current reading anchor while the user is away from the latest message. Let the system handle input methods, dictation and shortcuts. The browser’s sample keyboard demonstrates placement and editing.
 - Keep 44 × 44 pt hit areas, including close controls, playback speed, reactions, receipt details and small icons. Let pointer hover reveal shortcuts without making any essential action hover-only. Keep focus visible. In a modal sheet, contain keyboard focus and restore it to the originating control when dismissed.
 - Group each chat name, direct-link state, unread count and preview for VoiceOver. Read message direction, body, time and receipt once. Provide Reply, Copy where safe and Message info as custom actions. Announce the end of a refresh once. Avoid reading every item in a batch. Respect Reduce Motion, Reduce Transparency and Increase Contrast. Reserve glass for navigation and controls following [Apple’s material guidance](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass).

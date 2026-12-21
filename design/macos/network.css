@@ -45,7 +45,7 @@ html[data-theme=glass] .net-window{
 .net-window .net-body{padding:5px 25px 24px;min-height:0;overflow:auto;overscroll-behavior:contain}
 .net-intro .net-body{padding:0 36px 29px}
 .net-window.net-intro{text-align:center;width:min(482px,100%)}
-.net-intro .net-brand{width:93px;height:93px;display:block;margin:0 auto 15px;border-radius:22%;box-shadow:0 4px 8px #19204914}
+.net-intro .net-brand{width:93px;height:93px;display:block;margin:0 auto 15px}
 .net-intro .net-symbol{display:grid;place-items:center;background:var(--n-tone);color:var(--accent);width:60px;height:60px;border-radius:18px;margin:0 auto 15px}
 .net-intro h3{margin:0 auto 8px;font-size:28px;line-height:1.1;letter-spacing:-.045em;font-weight:var(--n-weight)}
 .net-window .net-description{font-size:14px;line-height:1.43;color:var(--muted);max-width:358px;margin:0 auto 23px;text-wrap:pretty}
@@ -53,11 +53,13 @@ html[data-theme=glass] .net-window{
 .net-window .net-paragraph{font-size:13px;line-height:1.5;color:var(--muted)}
 .net-intro .net-footer{margin:20px auto 0}
 .net-intro .net-footer .net-btn{min-width:148px;padding:9px 24px}
-.net-intro .net-continue{display:grid;margin:12px 0}
-.net-intro .net-continue button{min-height:38px;font-size:14px}
+.net-intro .net-continue{display:grid;justify-content:center;margin:12px 0}
+.net-intro .net-continue button{min-height:38px;min-width:160px;font-size:14px}
 .net-window .net-options{display:flex;align-items:center;justify-content:center;gap:4px 10px;flex-wrap:wrap}
 .net-window .net-options .net-link{font-size:13px;gap:5px;font-weight:550}
 .net-window .net-fields{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) 91px;text-align:left}
+.net-window .net-fields .net-field:last-child{grid-column:1 / -1}
+.net-window .net-local{text-align:left;margin:8px 0 0}
 .net-window .net-field{display:flex;flex-direction:column;gap:6px;text-align:left;font-size:13px;font-weight:600}
 .net-window .net-field input{width:100%;font-size:14px;font-weight:400;height:37px}
 .net-window .net-footer{margin-top:19px;display:flex;justify-content:flex-end;gap:10px;align-items:center;flex-wrap:wrap}

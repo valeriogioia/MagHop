@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MagHop · Mac design review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f8f6;color:#171820;font:15px/1.48 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+header,main{max-width:1760px;margin:auto;padding:20px 4vw}header{display:flex;align-items:center;gap:15px;border-bottom:1px solid #d5d6da}
+header a:first-of-type{margin-left:auto}a{color:#143fc6;text-underline-offset:3px}header b{font-size:18px;letter-spacing:-.7px}b i{border-radius:16px;background:#0a32e5;color:#ddff29;padding:3px 10px;margin-right:6px;font-style:normal}
+h1{font-size:clamp(28px,3vw,48px);letter-spacing:-.045em;line-height:1.04;margin:16px 0 12px}p{margin:8px 0 14px;max-width:95ch}
+nav,fieldset,.controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:0;padding:0;margin:0}nav{justify-content:space-between;padding:15px 0 4px;gap:12px}
+button,input,select{font:inherit;background:white;border-radius:11px;padding:8px 12px;color:#16161a;border:1px solid #cdced4;min-height:40px}
+button,select{cursor:pointer}select{font-weight:620;max-width:min(100%,320px)}button[aria-pressed=true]{color:white;background:#0a32e5;border-color:#0a32e5}
+:focus-visible{outline:3px solid #5685ff;outline-offset:3px}.frames{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}figure{margin:0;min-width:0}figcaption{font-weight:650;display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+.frame{display:flex;align-items:center;justify-content:center;min-height:265px;height:clamp(320px,32vw,650px);padding:10px;background:#e8e9ed;border-radius:14px}
+.frame img{width:100%;height:100%;object-fit:contain}body.dark .frame{background:#242934} .empty{color:inherit;max-width:38ch;text-align:center;padding:20px}body.dark .empty{color:white}
+small,footer,aside{color:#505768;font-size:13px;font-weight:450}aside{font-weight:650;margin:10px 0}footer{margin-top:24px;padding-top:16px;border-top:1px solid #d5d6da}footer p{max-width:118ch}
+.palette{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;align-items:center}.palette span{display:inline-flex;align-items:center;font-size:12px;gap:6px;font-variant-numeric:tabular-nums}.palette i{width:16px;height:16px;border:1px solid #0002;border-radius:5px}.palette b{font-weight:520;margin-right:6px}
+#note{min-height:3em;font-size:16px;max-width:110ch}#where{font-size:13px}#state{color:#173372;background:#e8edff;display:inline-block;padding:3px 8px;border-radius:5px}
+@media(max-width:850px){.frames{grid-template-columns:1fr}header{flex-wrap:wrap}.controls{width:100%}select{flex:1;min-width:120px}.frame{height:min(66vw,540px)}#note{min-height:0}button{padding:7px 10px}}
+</style>
+<header><b><i>M</i> MagHop</b> Mac design review <a href="UI-review-2026-12-21.md">Developer notes</a><a href="Boards.html">All boards</a></header>
+<main>
+<nav><div class="controls"><button id="prev" aria-label="Previous screen">←</button><select id="scene" aria-label="Screen"></select><button id="next" aria-label="Next screen">→</button><span id="where"></span></div>
+<fieldset aria-label="Appearance"><button data-mode="pop-light">Pop Light</button><button data-mode="pop-dark">Pop Dark</button><button data-mode="glass-light">Glass Light</button><button data-mode="glass-dark">Glass Dark</button></fieldset></nav>
+<section aria-live="polite"><h1 id="heading"></h1><span id="state"></span><p id="note"></p></section>
+<div class="frames">
+<figure><figcaption>Mac design <a id="open">Try screen ↗</a></figcaption><a class="frame" id="board" target="_blank" rel="noopener"></a><div class="palette" id="target"></div></figure>
+<figure><figcaption>SwiftUI sample <small id="source"></small></figcaption><div id="preview"></div><div class="palette" id="sample"></div></figure>
+</div>
+<footer><strong>How to read this review · 21 December 2026</strong>
+<p>Choose a screen and appearance. Click an image for its full size. The tag describes coverage of the screen across the audit. Live observations refer to build 2. All images on the right are separate offline SwiftUI renders using synthetic data at 66acd9f. Some show only the inner view. System materials, date formats and toolbar chrome can differ in an offscreen render.</p>
+<p>The left image follows the current design in this checkout. Swatches show the largest flat fills in the original 3953588 boards and sample renders. They are evidence of color usage across an image, not one-to-one role assignments. Use the role table in the notes to implement changes. <a href="review/fills.csv">Download measurements</a></p></footer>
+</main>
+<script src="review/data.js"></script>
+<script>
+const $=id=>document.getElementById(id),choices=[...document.querySelectorAll('[data-mode]')];
+const screens=reviewData.screens, params=new URLSearchParams(location.search);
+let index=Math.max(0,screens.findIndex(([id])=>id===params.get('screen'))), mode=choices.find(b=>b.dataset.mode===params.get('mode'))?.dataset.mode||'pop-light';
+screens.forEach(([id,label],i)=>$('scene').add(new Option(label,i)));
+function colors(id,values){
+ const el=$(id);el.replaceChildren();
+ for(const hex of values||[]){const node=document.createElement('span'),chip=document.createElement('i');chip.style.backgroundColor=hex;node.append(chip,hex);el.append(node)}
+}
+function draw(){
+ const [id,title,status,note]=screens[index],[theme,scheme]=mode.split('-'),sample=reviewData.fills[mode+'/'+id];
+ $('scene').value=index;$('where').textContent=(index+1)+' / '+screens.length;$('state').textContent=status;$('heading').textContent=title;$('note').textContent=note;
+ for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+ document.body.classList.toggle('dark',scheme==='dark');
+ $('open').href='../MagHop-macOS.html?screen='+id+'&theme='+theme+'&scheme='+scheme;
+ const board='boards/'+mode+'/'+id+'.png';$('board').href=board;
+ const img=new Image();img.src=board;img.alt=title+' design, '+mode;$('board').replaceChildren(img);
+ const link=document.createElement(sample[1]?'a':'div');link.className='frame';
+ if(sample[1]){
+  const shot=new Image();shot.src='review/'+mode+'-'+id+'.png';shot.alt=title+' SwiftUI fixture, '+mode;link.href=shot.src;link.target='_blank';link.rel='noopener';link.append(shot)
+ }else{const p=document.createElement('p');p.className='empty';p.textContent='No matching fixture. Use the check above with sample data in the next Mac build.';link.append(p)}
+ $('preview').replaceChildren(link);$('source').textContent=sample[1]?'Sample data · 66acd9f':'Verification needed';
+ colors('target',sample[0]);colors('sample',sample[1]);
+ history.replaceState(null,'','?screen='+id+'&mode='+mode);
+}
+$('scene').onchange=e=>{index=Number(e.target.value);draw()};
+function move(delta){index=(index+delta+screens.length)%screens.length;draw()}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+for(const button of choices)button.onclick=()=>{mode=button.dataset.mode;draw()};draw();
+</script>
+</html>

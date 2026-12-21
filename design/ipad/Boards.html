@@ -103,7 +103,7 @@ dialog::backdrop{background:#050a1a91}
 .examples button{background:var(--muted-fill);padding:0 12px;border-radius:12px;font-weight:620}
 .examples button[aria-pressed=true]{background:var(--soft);color:var(--accent)}
 .examples a{font-weight:630}
-.colors{display:grid;gap:10px;grid-template-columns:repeat(10,minmax(0,1fr));padding-top:12px}
+.colors{display:grid;gap:10px;grid-template-columns:repeat(11,minmax(0,1fr));padding-top:12px}
 .swatch{font-size:.81rem;font-weight:620}
 .swatch i{display:block;height:64px;border-radius:13px;border:1px solid var(--divider);margin-bottom:8px}
 .swatch code{display:block;font:12px/1.6 ui-monospace,monospace;color:var(--muted)}
@@ -192,14 +192,20 @@ dialog::backdrop{background:#050a1a91}
     <p>Switch theme or appearance above to inspect the active palette. Pop and System are the defaults in the app.</p>
     <div class="colors"></div>
     <div class="rules">
-      <div><h3>Reading width</h3><p>Keep conversation content within 720 pt. Cap message bubbles at 490 pt. Give the shorter corner a 5 pt radius on the sender’s side and the other corners 20 pt.</p></div>
+      <div><h3>Reading width</h3><p>Cap the reading area at 720 pt and each bubble at 490 pt. Use 20 pt side margins in the split view and 16 pt in a single column. Give the shorter corner a 5 pt radius on the sender’s side and the other corners 20 pt.</p></div>
       <div><h3>Dynamic Type</h3><p>Start message text at 17 pt. Allow names, timestamps and action labels to wrap as text grows. Move details into a sheet if the reading column gets too narrow.</p></div>
       <div><h3>Selection and state</h3><p>Keep one draft per contact. Preserve its selection, the focused field, playback position and the visible message across rotation, window resizing and theme changes.</p></div>
     </div>
     <div class="samples"><p>Which trail did you take?</p><p>The path by the lake.</p><span class="byline"><i></i>Connected</span></div>
+    <h2>Navigation and selection</h2>
+    <div class="rules">
+      <div><h3>Conversation</h3><p>Lead with the sidebar toggle, 44 pt avatar, name and activity. Keep Search, Info and More trailing. In a single column, Back replaces the toggle.</p></div>
+      <div><h3>Chats</h3><p>Use a solid blue selected row with white text in both themes. Keep the profile and QR actions below the scrolling list. Place Settings beside the plus at the top.</p></div>
+      <div><h3>Sheets</h3><p>From 740 pt, Settings pairs a sidebar of colored icons with the selected pane. New chat uses Close and a bottom bar with Show my code and Add contact.</p></div>
+    </div>
     <h2>Interaction</h2>
     <div class="rules">
-      <div><h3>Touch</h3><p>Provide 44 × 44 pt targets. Swipe right to reply, hold a message for actions and pull down in Chats to check for messages. Offer a visible control for every gesture.</p></div>
+      <div><h3>Touch</h3><p>Provide 44 × 44 pt targets. Swipe right 54 pt and release to reply. Reverse below 54 pt to cancel. Hold for actions or pull down in Chats to refresh. Offer a visible control for every gesture.</p></div>
       <div><h3>Keyboard and pointer</h3><p>Keep the draft above the docked keyboard. A floating keyboard should clear the insertion point. With a hardware keyboard, Return starts a new line and ⌘Return sends. Secondary click opens the message menu.</p></div>
       <div><h3>VoiceOver and motion</h3><p>Read the contact name and link state together. Offer Reply and message actions without a gesture. With Reduce Motion, remove travel and scaling while keeping the selection, upload progress and playback position visible.</p></div>
     </div>
@@ -297,7 +303,7 @@ dialog::backdrop{background:#050a1a91}
     all('[data-width]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.width)===width));
   }
   function colors(){
-    const roles={bg:'Canvas',surface:'Surface',ink:'Text',muted:'Secondary',accent:'Accent',primary:'Action',sent:'Outgoing',received:'Incoming',ok:'Connected',danger:'Error'};
+    const roles={bg:'Canvas',surface:'Surface',ink:'Text',muted:'Secondary',accent:'Accent',primary:'Action',chosen:'Selected row',sent:'Outgoing',received:'Incoming',ok:'Connected',danger:'Error'};
     const styles=getComputedStyle(root);
     $('.colors').innerHTML=Object.entries(roles).map(([id,title])=>{
       const value=styles.getPropertyValue('--'+id).trim();

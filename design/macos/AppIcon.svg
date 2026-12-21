@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="name">
+  <title id="name">MagHop for Mac</title>
+  <defs>
+    <path id="tile" d="M512 100H394C288 100 232 106 181 146C126 189 100 247 100 383V641C100 777 126 835 181 878C232 918 288 924 394 924H630C736 924 792 918 843 878C898 835 924 777 924 641V383C924 247 898 189 843 146C792 106 736 100 630 100Z"/>
+    <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".42"/><stop offset=".54" stop-color="#fff" stop-opacity=".03"/><stop offset="1" stop-color="#040f54" stop-opacity=".35"/></linearGradient>
+    <filter id="shadow" x="-14%" y="-14%" width="128%" height="136%">
+      <feDropShadow dx="0" dy="14" stdDeviation="13" flood-color="#0b1229" flood-opacity=".28"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#101114" flood-opacity=".16"/>
+    </filter>
+  </defs>
+  <use href="#tile" filter="url(#shadow)" fill="#0a32e5"/>
+  <use href="#tile" stroke="url(#rim)" stroke-width="5" fill="#0a32e5"/>
+  <g transform="translate(124 124) scale(.758)" fill="#ddff29">
+    <path d="M198 783C127 726 84 638 90 544C102 355 297 187 534 175C755 163 916 312 908 515C901 717 720 865 488 869C424 870 371 861 319 846L186 923Q150 937 160 896Z"/>
+    <path d="M789 193L832 102Q843 83 863 94L876 101Q895 113 880 134L817 211C803 226 780 213 789 193ZM840 234L912 184Q926 176 938 192L944 202Q952 218 936 227L856 260C836 268 825 245 840 234Z"/>
+    <g fill="#0a32e5">
+      <path d="M300 644L509 341L725 644Z" stroke="#0a32e5" stroke-linejoin="round" stroke-width="45" fill="none"/>
+      <circle cx="300" cy="645" r="103"/><circle cx="509" cy="341" r="78"/><circle cx="725" cy="644" r="77"/>
+    </g>
+  </g>
+</svg>

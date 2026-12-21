@@ -15,7 +15,7 @@ window.PadScenes={
  transcript:['Voice transcript','Play a local recording at three rates. Scrub or reveal the example transcript. No transcription of files.'],
  audio:['Audio and files','Keep original names and sizes. Play only verified audio. The file menu offers Save as… and Share… with no transcription.'],
  offline:['Checking for messages','Check immediately with ⌘R. Leave the reader anchored when a batch arrives. The sidebar status opens Connection.'],
- invalid:['Unverified sender','Keep a failed signature hidden until explicit disclosure. Copy is unavailable until the recipient chooses to reveal the message.'],
+ invalid:['Incoming signatures','Select the time for Message info. Show pending and unavailable checks in neutral text. Keep an invalid signature hidden until Show message.'],
  delivery:['Delivery states','Select a receipt for its timing and route. Retry pending items for 24 hours. An accepted deposit is distinct from delivery.'],
  info:['Message info','Show route and timestamps only where the engine knows them. A receipt confirms delivery to a device.'],
  safety:['Block and report','Review the information in a report before submission. The demo sends nothing.'],
@@ -23,8 +23,8 @@ window.PadScenes={
  },
  'First run':{
  onboarding:['Choose your name','Start a new local identity or restore or import one. A second installation does not synchronize message history.'],
- setup:['Connect to a server','Enter the host and confirm the port. Suggestions never initiate a connection on their own.'],
- lan:['Local network','Explain why access is needed before handing control to iPadOS.'],
+ setup:['Connect to a server','Enter a server address and check the port. Only the port starts filled, with 4242. The optional name is a local label.'],
+ lan:['Local network','Show the server name or “Selected server” above the address and port before iPadOS asks for access.'],
  restore:['Restore from backup','Use an encrypted MagHop backup. All example files and passwords are simulated.'],
  import:['Import identity','Review the raw key warning and resulting address. Never accept real keys in this prototype.']
  },

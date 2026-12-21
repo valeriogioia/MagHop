@@ -91,6 +91,8 @@ const pending=person('Sam Rivera','dc51b65b3933622bed4062907a6ef1af','09:42',0,'
 const filesChat=person('Eli Brooks','21c45d3883d3cc96d2102278c1ffa8dc','09:42',0,'Active',
  msg('Here’s the updated trail map.','09:32'),msg('Trail map.pdf','09:33','','file'),msg('Any changes to the route?','09:39','Delivered'),msg('Directions.m4a','09:42','','music'));
 const warningChat=person('West Ridge','888f31143ea4494ea61b332ddd325917','09:42',0,'Not heard yet',
+ msg('The cabin is by the lake.','09:26','','unverified'),
+ msg('Message from my second device.','09:34','','unchecked'),
  msg('Message with invalid signature','09:42','','invalid'));
 const extraPeers=[person('Alice Scott','9670d501c0c83ccdb25f2c02811382e3','',0,'Active'),person('Hill station','81ca32cbd74d08fbb1d45ef1762385a2','',0,'Heard recently')];
 const start=query.get('screen')||'chat';
@@ -167,10 +169,18 @@ function audioRow(m){
  ${voice?`<div class="voice-foot"><button data-act="transcribe">${icon('sound',15)}${m.show?'Hide transcript':'Transcribe'}</button>${m.part?'':stamp(m)}</div>${m.show?'<div class="audio-text">'+transcript+'</div>':''}`:`<div class="voice-foot"><span>${esc(m.text)}</span>87 KB</div>`}`;
 }
 const statusIcon=d=>({'Delivered':'done','Sent':'check','Stored for delivery':'server','Not delivered':'alert'}[d]||'clock');
-function stamp(m){return `<button data-act="info" class="stamp ${m.reason?'error':''}" title="Message info">${m.time}${m.delivery?' · '+icon(statusIcon(m.delivery),13)+esc(m.delivery):''}${m.reason?': '+esc(m.reason):''}</button>`}
+function stamp(m){return `<button data-act="info" class="stamp ${m.reason?'error':''}" title="Message info"${MessageSignatures[m.type]?' aria-label="Message info, '+m.time+', '+MessageSignatures[m.type].value+'"':''}>${m.time}${MessageSignatures[m.type]?icon('info',13):''}${m.delivery?' · '+icon(statusIcon(m.delivery),13)+esc(m.delivery):''}${m.reason?': '+esc(m.reason):''}</button>`}
 function quoted(m,enabled=true){
  const content=`<span class="clip"><b>${m.delivery?'You':esc(current.name)}</b>${esc(m.text)}</span>`;
  return enabled?`<button class="quoted" data-act="quote:${current.messages.indexOf(m)}">${content}</button>`:`<div class="quoted">${content}${ib('cancelReply','close','Cancel reply',16)}</div>`;
+}
+function latestSignature(p){
+ const last=p.messages.findLast(m=>!m.delivery);
+ return !last?'Unknown':last.type==='invalid'?'Invalid':MessageSignatures[last.type]?.value||'Verified';
+}
+function signatureNotice(m){
+ const notice=MessageSignatures[m.type];
+ return '<div class="signature-note"><b>'+icon(m.type==='unchecked'?'clock':'info',16)+notice.title+'</b><p>'+esc(m.text)+'</p><small>'+notice.detail+'</small></div>';
 }
 function invalidMessage(m){
  return '<div class="invalid-card"><b>'+icon('alert',16)+' Invalid signature</b><p>This message may not be from the person shown.</p>'+(m.exposed?'<p>Meet me at the west gate.</p>':'')+btn('reveal',m.exposed?'Hide message':'Show message','link')+'</div>';
@@ -185,11 +195,12 @@ function bundle(m){
 function message(m,index){
  const voice=m.type==='voice',music=m.type==='music',photo=m.type==='photo',file=m.type==='file';
  const doc=`<button class="doc" data-act="file">${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
- const contents=m.parts?bundle(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mh-image"><img src="ipad/shared/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
- return `<article class="msg${m.early?' pad-old':''}${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(photo?'Photo. ':'')+m.text+(m.delivery?', '+m.delivery:''))}" aria-haspopup="menu">
+ const notice=MessageSignatures[m.type];
+ const contents=m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mh-image"><img src="ipad/shared/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
+ return `<article class="msg${m.early?' pad-old':''}${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+m.delivery:''))}" aria-haspopup="menu">
  <div class="bubble${m.parts?' bundle':photo?' picture':voice||music?' audio':''}">${m.quote?quoted(m.quote):''}${contents}${m.caption&&!m.parts?'<p class="caption">'+esc(m.caption)+'</p>':''}${m.emoji?`<button class="react-badge" data-act="react:${m.emoji}" title="Remove reaction">${m.emoji}</button>`:''}</div>
  ${voice?'':stamp(m)}${m.reason?`<div class="ref-buttons">${btn('again','Try again','link')}${btn('delete','Delete','link red')}</div>`:''}
- <div class="context-btns">${ib('reply','reply','Reply',15)}${ib('actions','more','Message actions',16)}</div></article>`;
+ <div class="context-btns">${notice||m.type==='invalid'?'':ib('reply','reply','Reply',15)}${ib('actions','more','Message actions',16)}</div></article>`;
 }
 function messageLog(){
  const list=current.messages,cut=reading?.person===current?reading.index:-1;
@@ -220,7 +231,7 @@ function inspector(){
  <div class="mini-heading">LXMF address</div><button data-act="address" class="mh-address"><code>${p.address.slice(0,16)}<br>${p.address.slice(16)}</code>${icon('copy',17)}</button>
  ${blocked?btn('screen:blocked','Manage blocked contacts','link'):`<div class="mini-heading">Network</div><div class="ins-data">
  <div>Last announce <strong>${p===maya?'09:33':esc(p.heard==='Not heard yet'?'Never':heard(p))}</strong></div><button data-act="path">Delivery path <strong>${live(p)?'2 hops':'Details'} ${icon('chevron',12)}</strong></button>
- <div>Signature <strong>${p.messages.some(m=>!m.delivery)?'Verified':'Unknown'}</strong></div></div>
+ <div>Signature <strong>${latestSignature(p)}</strong></div></div>
  <div class="mini-heading">Offline delivery</div><div class="ins-data"><div>Receipts <strong>${p===maya?'Supported':'Not seen yet'}</strong></div></div>
  <div class="ins-actions">${opt('block','ban','Block contact','','red')}${opt('screen:safety','shield','Report contact')}</div>`}</aside>`;
 }
@@ -244,6 +255,8 @@ const cancel=btn('close','Cancel');
 const tuple=(k,t)=>`<div><span>${k}</span><b>${t}</b></div>`;
 function messageInfo(m){
  const side=m.delivery?'You':current.name;
+ const notice=MessageSignatures[m.type];
+ if(notice)return frame('Message info','<p class="mini-heading">'+esc(side)+'</p>'+signatureNotice(m)+'<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature',notice.value)+'</div><p class="helper">'+notice.help+'</p>',btn('close','Done','main'));
  if(m.type==='invalid')return frame('Message info','<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature','Invalid')+'</div><p class="helper">The sender could not be verified. Treat this content with caution.</p>',btn('close','Done','main'));
  return frame('Message info',`<p class="mini-heading">${esc(side)}</p><p class="sample-text">${esc(m.text)}</p>
  <div class="ins-data">${tuple(m.delivery?'Sent':'Received',m.time)}${tuple('Status',m.delivery||'Received')+(m.parts?m.parts.map(f=>tuple(esc(f.title),f.kb+' KB')).join(''):'')+(m.type==='music'||m.type==='file'?tuple('Attachment',m.type==='music'?'87 KB':'124 KB'):'')}
@@ -286,6 +299,7 @@ function popup(){
  if(panel==='emoji'||panel==='actions')body=`<div class="emoji-list">${emojis.map(e=>`<button data-act="${panel==='emoji'?'insert':'react'}:${e}">${e}</button>`).join('')}</div>`;
  if(panel==='actions'){
  const m=focusMsg,d=m.delivery;
+ if(MessageSignatures[m.type])return '<div id="pop" role="group" aria-label="Actions">'+opt('copy','copy','Copy')+opt('info','info','Message info')+'</div>';
  if(m.type==='invalid')return '<div id="pop" role="group" aria-label="Actions">'+opt('reveal','eye',m.exposed?'Hide message':'Show message')+(m.exposed?opt('copy','copy','Copy'):'')+opt('info','info','Message info')+'</div>';
  body+='<hr>'+opt('reply','reply','Reply')+(m.type==='text'||m.type==='bundle'?opt('copy','copy','Copy'):opt('sampleSave','download','Save to Files')+opt('share','share','Share…'))+(m.show?opt('copyText','copy','Copy transcript'):'')+opt('info','info','Message info');
  if(['Waiting for path','Queued','Preparing'].includes(d))body+='<hr>'+opt('stop','ban','Stop sending','','red');

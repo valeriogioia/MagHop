@@ -4,11 +4,13 @@
 
 This is the proposed desktop experience for macOS 26. Keep the product’s one-to-one messaging model, network behavior and privacy choices. Keep one primary window, a collapsible conversation list, one selected thread and an optional trailing inspector. Settings has its own window. The Mac app uses a local identity. There is no paired-device sign-in or synchronized chat history in this proposal.
 
+[Compare the installed build with the Mac design](UI-review.html) · [Read the findings and acceptance checks](UI-review-2026-12-21.md)
+
 ## Try it
 
 1. Open `design/MagHop-macOS.html` in a browser. Use the center title to search the screen library. The arrows step through states. The header above the wallpaper belongs to the design reference. The expansion button hides it and Esc brings it back.
 2. Start in [Chats](../MagHop-macOS.html?screen=chat). Drag the divider, open Maya’s details, play the voice note and click **Transcribe**. Type a draft, switch chats and return. Secondary-click the photo to reply or react. Use the paperclip or paste an image to review example attachments.
-3. Try [first run](../MagHop-macOS.html?screen=onboarding). Enter a sample name, select the suggested local host and continue through the local network explanation. Use **New chat** or **Show my code** in the empty window.
+3. Try [first run](../MagHop-macOS.html?screen=onboarding). Enter a public name, then open [server setup](../MagHop-macOS.html?screen=setup). The address and optional name start empty. The editable port starts at 4242. To exercise [local network access](../MagHop-macOS.html?screen=lan) in the preview, type `node.local` and name it **Home**. Back keeps the draft. Without a name, show **Selected server** above the endpoint. See the [shared setup rules](../README.md#server-setup). Use **New chat** or **Show my code** in the empty window.
 4. Open [Appearance](../MagHop-macOS.html?screen=appearance) and switch themes and schemes independently. Try [the narrow window](../MagHop-macOS.html?screen=compact) and [Glass with details](../MagHop-macOS.html?screen=contact&theme=glass&scheme=dark).
 5. Choose [Connection](../MagHop-macOS.html?screen=connection), inspect a paused server and try a different relay. Filter [Activity log](../MagHop-macOS.html?screen=activity) by **Contacts only**, search for Maya and review a sample export.
 
@@ -22,13 +24,17 @@ In [New chat](../MagHop-macOS.html?screen=new) and [Add contact](../MagHop-macOS
 
 ## Shared in chat
 
+In [Files](../MagHop-macOS.html?screen=shared-files), play supported audio directly under its row. Open details with the filename. A single player owns playback and preserves its position across both views. Keep audio files separate from recorded voice notes.
+
+See [incoming signatures](../README.md#incoming-signatures) for the [verification examples](../MagHop-macOS.html?screen=invalid). Use **Couldn’t verify message** when the verification data is gone. Keep the text readable. The clock applies only to a pending check.
+
 [Photos](../MagHop-macOS.html?screen=shared-photos) · [Files](../MagHop-macOS.html?screen=shared-files) · [Voice notes](../MagHop-macOS.html?screen=shared-voice) · [Links](../MagHop-macOS.html?screen=shared-links)
 
 Open **Shared in chat** from the contact inspector. The sheet keeps the conversation selected. At 660 pt of available sheet width the four categories move to a sidebar. Narrower sheets use the top selector. Search with Command-F, move between photos with the arrow keys and press Escape to step back. Closing the collection restores focus to its entry. See the [common interaction and privacy rules](../README.md#shared-in-chat).
 
 ## Gallery
 
-The gallery has 47 named states and 188 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 51 named states and 204 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -61,13 +67,62 @@ Use semantic colors from [the app palette](../../Sources/MessengerUI/DesignSyste
 - Glass uses native material on navigation, toolbar groups and floating controls. Use the system’s contrast adaptations and a solid reading surface when transparency is reduced. Keep dense text and waveforms readable over any wallpaper.
 - Use `maghop.theme` and `reticulum.appearance` locally. Defaults are Pop and System. Theme changes preserve focus, scroll anchors, selection, drafts, playback position and transfers. Reuse the approved mark for both themes. The website and its short links play no role in setup.
 
+## Approved Mac components
+
+The [seven visual examples](Boards.html#system) and corresponding [Swift components](MagHopMacKit.swift) define the Mac layout in Pop and Glass, Light and Dark. Keep the existing native implementations and match these dimensions at default text size. The Swift examples live under `MagHopMacWindow` to avoid collisions. Increase targets and row heights when larger text needs more room.
+
+| Component | Layout and behavior |
+| --- | --- |
+| `MacSidebarToggle` | One 17 pt `sidebar.leading` symbol in a 32 pt target in the 44 pt window strip. Keep the native window controls and toggle visible when the list collapses. Name the action **Hide sidebar** or **Show sidebar**. |
+| `MacFilterChip` | **All** and **Unread** use a 24 pt capsule, 12 pt semibold text, 15 pt horizontal insets and a 6 pt gap. Announce selection. Preserve the active thread and its draft when the filter changes. |
+| `MacChatRow` | At least 63 pt tall, inset 9 pt from the list edges, with a 12 pt radius. Use 10 pt horizontal padding, 11 pt vertical padding, a 40 pt Pop or 36 pt Glass avatar and an 11 pt gap. Set name, time and preview at 14.5, 11.5 and 13 pt. Collapse the preview before the name or time. |
+| `MacChatHeaderBar` and `MacHeaderButton` | A 68 pt bar spans the thread. Place a 38 pt avatar 20 pt from the leading edge, then an 11 pt gap and the 17 pt name over 12 pt activity. Open details from the identity. Align Find, Info and More to the trailing edge with 20 pt inset, 34 pt targets and 4 pt gaps. Glass groups them in one capsule. |
+| `MacInspector` title | Reserve a 60 pt title row in the 282 pt pane. Use 15 pt side insets, **Contact details** at 16 pt and a trailing Close button. Restore focus to the initiating control on close. |
+| `MacSettingsPaneRow` | In the 202 pt navigation pane, use 36 pt minimum rows with 11 pt corners, a 23 pt tile with 7 pt corners, a white 15 pt symbol, 9 pt gap and a 13 pt label. Start with Profile. Keep the tile color and a selected accessibility trait. |
+| `MacComposerField` | Use a 15 pt AppKit text view in a 44 pt minimum field with 23 pt corners. Grow to about five lines, then scroll within. Preserve undo, selection and marked text. Return commits marked input before it can send. Paste images only on an explicit paste. |
+
+**Surface and selection.** Pop uses a white Chats sidebar in Light and `#1D1E23` in Dark. The conversation canvas uses `#FAF9F5` and `#101114` respectively. Glass uses the native material. For the selected chat, filter and Settings section, use opaque `#0A32E5` in both Pop schemes, `#145BBC` in Glass Light and `#22559C` in Glass Dark. Use white foreground, `#E3EAFF` secondary text and the selected fill around the live dot. Keep a single selection layer. Suppress the default list highlight where the row draws its own.
+
+**Settings tiles.** The values in [prefs.js](prefs.js) stay constant across schemes. Profile uses `#367BE4`, Appearance `#8E5AE8`, Voice notes `#EE6B27`, Notifications `#E64054`, Privacy `#24886D`, Identity `#4B5CD3`, Connection `#1986BD` and Activity log `#68788A`.
+
+### Final board decisions
+
+Use these boards for implementation in all four appearances.
+
+- [Lock](../MagHop-macOS.html?screen=locked) and [first run](../MagHop-macOS.html?screen=onboarding) center the content. Use compact actions and a 482 pt maximum setup panel. Keep **Back** in the footer of subsequent steps, clear of the window controls.
+- [Empty composer](../MagHop-macOS.html?screen=chat) keeps the 39 pt paperclip 10 pt outside the field. Inside, keep Emoji and a 34 pt microphone. In a [draft](../MagHop-macOS.html?screen=reply), replace only the microphone with Send when there is nonblank text or an attachment. Invalid drafts retain disabled Send. Never show a separate permanent Send button.
+- [New chat](../MagHop-macOS.html?screen=new) has one centered title in the panel toolbar. Start the content with search. Keep **Show my code** and **Add contact** in the footer.
+
+## Attaching files on Mac
+
+**Attach file** opens the standard file chooser immediately. Wire the paperclip, **File → Attach File…** and ⇧⌘A to one `NSOpenPanel` on the active chat window. Allow local files, including images and audio. Keep folders unselectable. The same panel can accept multiple files subject to the existing attachment limits. Skip source menus, Camera, Photo Library and permission prompts. Recording belongs only to the separate microphone. Existing audio files stay file attachments.
+
+- Use the hint **Choose a file to review before sending.** Preserve text, reply, selection and focus on Cancel or Esc.
+- After **Attach**, validate the files and show the [review tray](../MagHop-macOS.html?screen=attachment) for the originating conversation. Use the same tray for Finder drops and paste. Preserve the existing photo quality, per-item size, total, removal and relay checks. Wait for explicit Send.
+- The prototype invokes the browser file picker and shows samples based on file type. It never uploads the selected files or reads their contents. Native integration uses `chooseFiles(for:)` in [the Mac kit](MagHopMacKit.swift). iPhone and iPad retain their source menus.
+
+## Saving attachments
+
+Use **Save…** on the [photo viewer](../MagHop-macOS.html?screen=photo), [file menu](../MagHop-macOS.html?screen=file-menu), [voice note menu](../MagHop-macOS.html?screen=voice-menu) and corresponding Shared in chat items. Support secondary click and Shift-F10. Offer **Share…** separately in the menu.
+
+Open an `NSSavePanel` attached to the active window. Suggest a safe original name and extension, or a neutral name with the actual format for unnamed photos and recordings. Let the user choose the folder. Preserve the original bytes and omit transcripts. Write only after confirmation, let macOS handle replacement, and leave the attachment in the conversation. On failure, show **Couldn’t save the file.** and **Try again**. Cancel returns focus to the item. There is no Photos action or Photos permission request. The browser simulates this panel and writes no attachment.
+
+## Mac backups
+
+Open **Settings → Privacy → Mac backups**. The [switch](../MagHop-macOS.html?screen=chat-backups) reads **Include chats in Mac backups**. Default to Off on a new installation. Preserve the last applied choice on upgrade. Use the existing backup policy for installations predating the preference. Keep [encrypted identity export](../MagHop-macOS.html?screen=backup) independent.
+
+- **Off** asks macOS to exclude chat data. Explain that an excluded chat cannot be restored from that backup.
+- **On** makes chat data eligible. Anyone who restores an included copy may read it. Recommend encrypting the backup. Explain that MagHop runs no backups and that other tools can ignore macOS exclusions.
+- Switch on immediately. For On → Off, [confirm exclusion](../MagHop-macOS.html?screen=chat-backup-confirm) with **Keep chats out of Mac backups?**, **Cancel** and **Exclude chats**. Keep On until the exclusion succeeds. Cancel or Escape preserves On. On either write failure retain the previous state, show and announce **Backup settings couldn’t be changed. Try again.**
+- Apply the choice to messages, contacts, saved names, attachments, reactions and any persisted drafts. Keep the identity key separate. Always request exclusion for profile photos, voice transcripts, heard peers and the activity log. Leave local files and earlier backups intact. Files saved to a user-selected folder follow that folder’s backup policy.
+
 ## Menus and keyboard
 
 | Menu / control | Shortcut | Result |
 | --- | --- | --- |
 | MagHop → Settings… | ⌘, | Focus the Settings window. |
 | File → New Chat… | ⌘N | Search saved contacts and known peers. The plus menu also contains Add contact and Show my code. |
-| File → Attach… | ⇧⌘A | Review a selection from Finder. A drop or image paste uses the same tray. |
+| File → Attach File… | ⇧⌘A | Open the file picker directly. A drop or image paste uses the same tray. |
 | Edit → Find | ⌘F / Return | Search the current thread and move to the next match. |
 | Edit → Search Chats | ⇧⌘F | Search names, addresses and visible message text. Return opens a result. |
 | View → Show Sidebar | ⌃⌘S | Preserve the selected address across collapse. |
@@ -90,7 +145,7 @@ Only the native menu owns system commands. A browser may intercept shortcuts. Pr
 - Scrubbing and elapsed time follow media time. Keep a single active transport. Check audio contents before playback. Use the voice-only playback and on-device transcript policies. Preserve the original through Save and Share. Stop playback on lock. Never read a pasteboard just to draw the composer.
 - For a failed signature, conceal the body and disable copying until **Show message**. Warn before revealing and retain the warning. Keep blocking local. Review a report’s recipient, reason, both addresses, optional note and selected evidence. Moderators may reply. Include only approved public proof and evidence. **Also block** defaults on for an unblocked contact. Apply it only on successful submission. Follow the existing backend review, retry and privacy specifications.
 - Request local network or microphone permission in context. For contact exchange, prefer opening a QR image or pasting an address on Mac. Always review the decoded destination. Keep the public card export free of the photo and personal status. A raw key import requires an explicit warning. For replacement or deletion, offer **Back up first** and require separate confirmation.
-- App Lock starts with a PIN. Offer Touch ID only when available and authorized. Use the existing failed-attempt delays. Cover all app windows, previews and secondary content when locked. Restore focus after authentication. Notification previews remain independent with **Name and message** as the default. Do not copy iOS device-backup or app-switcher wording onto macOS. Review Mac backup policy separately before shipping.
+- App Lock starts with a PIN. Offer Touch ID only when available and authorized. Use the existing failed-attempt delays. Cover all app windows, previews and secondary content when locked. Restore focus after authentication. Notification previews remain independent with **Name and message** as the default. See [Mac backups](#mac-backups) for the separate chat setting.
 
 ## Motion, accessibility and performance
 
@@ -122,3 +177,9 @@ extension MagHopPalette: MagHopMacRoles {}
 Pass `roles: theme.palette(for: scheme)` and `pop: theme == .pop` at the window root. Use the app module’s cross-platform palette. The older iOS designer kit imports UIKit. Let the host supply validation, filtered and selected contacts, the plus menu, focus, real controls and asynchronous work. Connect the existing identity, network, messaging, verification and storage policies. The sample does not add a target or change the historical Phase 0 preview.
 
 The browser fixture reuses the app mark, portraits, cabin image, public QR and local recording from the iOS design reference. No service is contacted. It keeps temporary state in memory. Sample attachments stand in for dropped or pasted files. Playback uses the local clip. The transcript is prewritten. The preview simulates system panels, recording, QR decoding, storage, permissions, PIN, Touch ID, delivery, timings and reports. Explicit copy and download actions can write sample data to the clipboard or Downloads. Use only example information. Native performance, VoiceOver, drag security, lock coverage, key handling, permissions and real transport need validation in the future app. Calls, group chat, radio setup and multi-device sync are outside this design.
+
+## Mac app icon
+
+[AppIcon.svg](AppIcon.svg) is the bitmap master for the [Mac asset catalog](AppIcon.appiconset/Contents.json). Replace the contents of the Mac target’s AppIcon.appiconset together. The ten Mac slots cover 16, 32, 128, 256 and 512 pt at both scales. Keep the approved cobalt and lime mark in both themes. Leave the phone and tablet assets unchanged.
+
+The 1024 px master has a centered 824 px tile with a transparent surround, edge highlight and contact shadow. At 16 and 32 physical pixels the links widen from 45 to 62 design units and the two smaller nodes use radius 85. Check the [size strip](Boards.html#system) and Finder against light and dark desktops. Do not apply a second corner radius. For a future layered asset, supply the foreground group on its own and let the system shape the background as described in [Apple’s icon guidance](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass).
