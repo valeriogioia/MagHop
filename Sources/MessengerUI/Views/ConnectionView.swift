@@ -337,19 +337,16 @@ struct ConnectionOverviewView: View {
                 }
                 MagHopSecondaryButton(title: "Edit server", action: editServer)
             case .localNetworkDenied:
-                MagHopPrimaryButton(title: "Open Settings", action: openSystemSettings)
+                MagHopPrimaryButton(title: SystemSettingsLink.buttonTitle, action: openSystemSettings)
                 MagHopSecondaryButton(title: "Choose another server", action: editServer)
             }
         }
     }
 
-    /// Opens the app's page in iOS Settings, where Local Network can be turned on. The app
+    /// Opens the app's page in iOS Settings (System Settings → Privacy & Security → Local Network
+    /// on the Mac), where Local Network can be turned on. The app
     /// checks again when it returns to the foreground.
     private func openSystemSettings() {
-        #if canImport(UIKit)
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            openURL(url)
-        }
-        #endif
+        SystemSettingsLink.localNetwork.open()
     }
 }

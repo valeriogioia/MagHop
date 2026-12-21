@@ -116,7 +116,7 @@ struct ServerDetailView: View {
         case .connection(.lost(_, let reason)), .connection(.unreachable(_, let reason)):
             CalloutBox(systemImage: "exclamationmark.triangle", text: ConnectionPhase.shortReason(reason), tone: .warning)
         case .connection(.localNetworkDenied):
-            CalloutBox(systemImage: "wifi", text: "Allow Local Network in iOS Settings to reach this server.")
+            CalloutBox(systemImage: "wifi", text: ServerDetailText.localNetwork)
         case .connection, .disconnected:
             EmptyView()
         }
@@ -253,5 +253,17 @@ struct ServerDetailView: View {
                 errorMessage = message
             }
         }
+    }
+}
+
+/// The texts of the server detail.
+enum ServerDetailText {
+    /// The callout of a server blocked by local network access.
+    static var localNetwork: String {
+        #if os(macOS)
+        "Allow Local Network for MagHop in System Settings → Privacy & Security to reach this server."
+        #else
+        "Allow Local Network in iOS Settings to reach this server."
+        #endif
     }
 }

@@ -128,7 +128,7 @@ struct VoiceNoteSettingsView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Button("Open Settings") { openSystemSettings() }
+                    Button(SystemSettingsLink.buttonTitle) { openSystemSettings() }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MagHopStyle.accent)
                         .buttonStyle(.plain)
@@ -191,11 +191,7 @@ struct VoiceNoteSettingsView: View {
 
     /// Opens this app's page in the Settings app.
     private func openSystemSettings() {
-        #if canImport(UIKit)
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            openURL(url)
-        }
-        #endif
+        SystemSettingsLink.speechRecognition.open()
     }
 }
 

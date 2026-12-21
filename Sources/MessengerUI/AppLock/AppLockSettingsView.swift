@@ -147,8 +147,8 @@ struct AppLockSettingsView: View {
                         .buttonStyle(.plain)
                     }
                     if lock.biometricAvailability == .denied {
-                        hint("\(lock.biometry.name) access is off. Allow it in Settings, then turn on Use \(lock.biometry.name) here.")
-                        Button("Open Settings", action: openSystemSettings)
+                        hint("\(lock.biometry.name) access is off. Allow it in \(SystemSettingsLink.settingsName), then turn on Use \(lock.biometry.name) here.")
+                        Button(SystemSettingsLink.buttonTitle, action: openSystemSettings)
                             .font(.headline)
                             .foregroundStyle(MagHopThemedStyle.accent)
                             .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget)
@@ -266,11 +266,7 @@ struct AppLockSettingsView: View {
 
     /// Opens the app's page in the Settings app, after a known Face ID denial.
     private func openSystemSettings() {
-        #if os(iOS)
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            UIApplication.shared.open(url)
-        }
-        #endif
+        SystemSettingsLink.biometrics.open()
     }
 }
 

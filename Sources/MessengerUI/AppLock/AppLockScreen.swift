@@ -73,7 +73,7 @@ struct AppLockScreen: View {
                         lock: lock,
                         leading: .mark,
                         title: "Enter PIN",
-                        message: unavailable ? "Face ID is unavailable. Use your PIN." : "Use your 6-digit app PIN.",
+                        message: unavailable ? unavailableText : "Use your 6-digit app PIN.",
                         showsBiometricLink: !unavailable && lock.unlocksWithBiometrics,
                         useBiometrics: { promptBiometrics() },
                         forgot: { mode = .forgot },
@@ -159,6 +159,12 @@ struct AppLockScreen: View {
         }
     }
 
+    /// "Touch ID is unavailable. Use your PIN." with the device's biometry, or "Use your PIN."
+    /// without biometric hardware (audit 18).
+    private var unavailableText: String {
+        lock.biometry == .none ? "Use your PIN." : "\(lock.biometry.name) is unavailable. Use your PIN."
+    }
+
     /// Opens the Face ID prompt by itself once per locked entry, as soon as the scene is
     /// active: on a cold start, after Lock now, and on a return after the lock delay. A short
     /// pause lets the activation settle, as a prompt started mid-transition is cancelled by the
@@ -193,7 +199,7 @@ struct AppLockScreen: View {
             mode = .pin(unavailable: false)
         case .unavailable, .denied:
             mode = .pin(unavailable: true)
-            AccessibilityNotification.Announcement("Face ID is unavailable. Use your PIN.").post()
+            AccessibilityNotification.Announcement(unavailableText).post()
         }
         return outcome
     }
