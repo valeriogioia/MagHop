@@ -11,6 +11,13 @@
   strip below.
 - The composer matches the boards: 39 pt paperclip, 44 pt field, 34 pt Send, an inline emoji
   button (Emoji & Symbols) and 21 pt below the field.
+### Mac: Settings grid
+
+- The Settings window uses one desktop grid: a 202 pt navigation column on its own surface
+  with the kit's tile colors, 22 pt pane titles, 21/27 pt content insets and 14 pt groups in
+  Profile, Appearance, Notifications, Privacy, Voice notes and Identity. Switches sit on the
+  trailing edge of full-width rows, pane titles stay put when switching panes, and
+  Notifications keeps Enable notifications under the permission status.
 
 ### Mac: attach, save, share and Find
 

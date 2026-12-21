@@ -59,15 +59,17 @@ public struct MagHopSettingsWindow: View {
     /// The panes beside the selected one.
     private func split(model: MessengerModel) -> some View {
         @Bindable var state = state
-        return NavigationSplitView {
-            // The kit's pane rows (MacSettingsPaneRow) with one opaque selection, not the
-            // list's own highlight.
+        // A fixed 202 pt navigation column with its own surface 7 pt inside the window edge,
+        // not a NavigationSplitView: the split restored a ≈144 pt sidebar whatever width it
+        // was asked for (review 10; design/macos/prefs.css `.pref-side`).
+        return HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Settings")
-                        .font(.title2.weight(.bold))
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 8)
+                        .font(.system(size: 20, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.top, 6)
+                        .padding(.bottom, 16)
                         .accessibilityAddTraits(.isHeader)
                     ForEach(Self.groups.indices, id: \.self) { index in
                         if index > 0 {
@@ -80,16 +82,25 @@ public struct MagHopSettingsWindow: View {
                         }
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.top, 6)
+                .padding(.horizontal, 8)
+                // The caption strip under the window buttons.
+                .padding(.top, 40)
+                .padding(.bottom, 8)
             }
-            .navigationTitle("Settings")
-            .navigationSplitViewColumnWidth(min: 190, ideal: 200, max: 240)
-            .toolbar(removing: .sidebarToggle)
-        } detail: {
+            .scrollIndicators(.never)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(7)
+            .frame(width: MacLayout.settingsSidebar)
+            .ignoresSafeArea(edges: .top)
+            // One desktop grid for every pane: 22 pt titles, 21/27 pt insets, 14 pt groups.
             pane(state.settingsPane, model: model)
+                .environment(\.magHopSettingsPane, true)
+                .toggleStyle(MacSettingsSwitchStyle())
                 .id(state.settingsPane)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .navigationTitle("Settings")
         .onChange(of: state.settingsPathRequest, initial: true) { _, request in
             guard let request else { return }
             state.settingsPathRequest = nil
@@ -125,7 +136,8 @@ public struct MagHopSettingsWindow: View {
                 IdentitySettingsSection(model: model, backUp: state.identityStore == nil ? nil : {
                     path.wrappedValue.append(.backup)
                 })
-                .padding(20)
+                .magHopScreenInsets(20)
+                .padding(.vertical, 20)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
@@ -150,6 +162,25 @@ public struct MagHopSettingsWindow: View {
     }
 }
 
+/// A Settings switch across the full row: the label leading, the switch on the trailing edge
+/// (review 13 and 14), so a single setting never sizes its group to a checkbox. VoiceOver
+/// reads one switch with the label and its value.
+private struct MacSettingsSwitchStyle: ToggleStyle {
+    /// The label, the flexible gap and the system switch.
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            configuration.label
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+        }
+        .frame(minHeight: 27)
+    }
+}
+
 /// A pane in the Settings sidebar: a colored tile with the symbol, and the title.
 private struct MacSettingsPaneRow: View {
     let pane: MacSettingsPane
@@ -164,7 +195,7 @@ private struct MacSettingsPaneRow: View {
         Button(action: select) {
             HStack(spacing: 9) {
                 Image(systemName: pane.systemImage)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 15))
                     .foregroundStyle(.white)
                     .frame(width: 23, height: 23)
                     .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -183,17 +214,17 @@ private struct MacSettingsPaneRow: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// The tile color of each pane.
+    /// The tile color of each pane, the same in every scheme (design/macos/prefs.js).
     private var tint: Color {
         switch pane {
-        case .profile: .blue
-        case .appearance: .purple
-        case .voiceNotes: .orange
-        case .notifications: .red
-        case .privacy: .green
-        case .identity: .indigo
-        case .connection: .teal
-        case .activityLog: .gray
+        case .profile: MagHopPalette.color(0x367BE4)
+        case .appearance: MagHopPalette.color(0x8E5AE8)
+        case .voiceNotes: MagHopPalette.color(0xEE6B27)
+        case .notifications: MagHopPalette.color(0xE64054)
+        case .privacy: MagHopPalette.color(0x24886D)
+        case .identity: MagHopPalette.color(0x4B5CD3)
+        case .connection: MagHopPalette.color(0x1986BD)
+        case .activityLog: MagHopPalette.color(0x68788A)
         }
     }
 }

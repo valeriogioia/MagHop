@@ -49,6 +49,8 @@ enum MacLayout {
     static let overlayInspectorBelow: CGFloat = 1_025
     /// The Settings window's initial size.
     static let settingsWindow = CGSize(width: 756, height: 542)
+    /// The Settings navigation column, with the 7 pt inset around the sidebar surface.
+    static let settingsSidebar: CGFloat = 202
     /// A chat row's minimum height.
     static let chatRowMinimum: CGFloat = 63
 

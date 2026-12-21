@@ -20,6 +20,12 @@ import AppKit
 /// MagHop’s iOS design reference. Layout values are in points.
 enum MagHopStyle {
     static let screenInset: CGFloat = 25
+    /// The Mac Settings grid: leading and trailing content insets and the pane title size.
+    static let settingsLeadingInset: CGFloat = 21
+    static let settingsTrailingInset: CGFloat = 27
+    static let settingsPaneTitle: CGFloat = 22
+    static let settingsGroupRadius: CGFloat = 14
+    static let settingsPaneTop: CGFloat = 12
     static let actionGap: CGFloat = 10
     static let groupGap: CGFloat = 18
     static let groupRadius: CGFloat = 19

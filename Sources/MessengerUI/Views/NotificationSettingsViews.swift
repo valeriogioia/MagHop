@@ -14,24 +14,33 @@ struct NotificationSettingsView: View {
 
     @ViewState private var authorization = NotificationAuthorization()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The permission, the rows and the action.
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Image(systemName: "bell")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(MagHopThemedStyle.accent)
-                    .frame(width: 72, height: 72)
-                    .background(MagHopThemedStyle.infoFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .accessibilityHidden(true)
-                    .padding(.top, 12)
+                // In a Mac Settings pane the heading lines up with the other panes (review 15).
+                if !settingsPane {
+                    Image(systemName: "bell")
+                        .font(.system(size: 26, weight: .medium))
+                        .foregroundStyle(MagHopThemedStyle.accent)
+                        .frame(width: 72, height: 72)
+                        .background(MagHopThemedStyle.infoFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .accessibilityHidden(true)
+                        .padding(.top, 12)
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Notifications")
                         .magHopLargeTitle()
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     statusLabel
+                }
+                // In a Mac Settings pane the action stays beside the permission status
+                // (review 15) instead of at the bottom of the window.
+                if settingsPane, let action {
+                    MagHopPrimaryButton(title: LocalizedStringKey(action.title), action: action.perform)
                 }
                 VStack(alignment: .leading, spacing: 7) {
                     RowGroup {
@@ -62,14 +71,14 @@ struct NotificationSettingsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
+            .magHopScreenInsets(top: 0)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
-            if let action {
+            if !settingsPane, let action {
                 MagHopPrimaryButton(title: LocalizedStringKey(action.title), action: action.perform)
-                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .magHopScreenInsets()
                     .padding(.vertical, 8)
             }
         }
@@ -175,8 +184,7 @@ struct NotificationPreviewsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
+            .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())

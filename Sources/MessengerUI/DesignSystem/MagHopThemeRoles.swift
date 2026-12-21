@@ -180,15 +180,54 @@ extension View {
     func magHopCanvas() -> some View {
         background(MagHopSurface.background.ignoresSafeArea())
     }
+
+    /// The screen insets: `standard` on both edges and `top` above (when given), or inside a
+    /// Mac Settings pane the grid's 21/27 pt leading/trailing insets and one shared top inset,
+    /// so pane titles stay put when switching panes (design/macos/prefs.css).
+    func magHopScreenInsets(_ standard: CGFloat = MagHopStyle.screenInset, top: CGFloat? = nil) -> some View {
+        modifier(MagHopScreenInsetsModifier(standard: standard, top: top))
+    }
+}
+
+extension EnvironmentValues {
+    /// True inside a pane of the Mac Settings window, whose screens share one desktop grid:
+    /// 22 pt pane titles and 21/27 pt content insets. Always false on iOS.
+    @Entry var magHopSettingsPane = false
+}
+
+/// The Mac Settings grid's content insets inside a Settings pane, the standard ones elsewhere.
+private struct MagHopScreenInsetsModifier: ViewModifier {
+    let standard: CGFloat
+    let top: CGFloat?
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The content with its insets.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content
+                .padding(.leading, MagHopStyle.settingsLeadingInset)
+                .padding(.trailing, MagHopStyle.settingsTrailingInset)
+                .padding(.top, top == nil ? 0 : MagHopStyle.settingsPaneTop)
+        } else {
+            content
+                .padding(.horizontal, standard)
+                .padding(.top, top ?? 0)
+        }
+    }
 }
 
 /// Applies the large title font in the theme's weight.
 private struct MagHopLargeTitleModifier: ViewModifier {
     @Environment(\.magHopTheme) private var theme
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
-    /// The content with the title font.
+    /// The content with the title font: the 22 pt pane title inside a Mac Settings pane.
     func body(content: Content) -> some View {
-        content.font(.largeTitle.weight(theme.titleWeight))
+        if settingsPane {
+            content.font(.system(size: MagHopStyle.settingsPaneTitle, weight: theme.titleWeight))
+        } else {
+            content.font(.largeTitle.weight(theme.titleWeight))
+        }
     }
 }
 
