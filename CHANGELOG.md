@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+### Mac: windows, messages and keyboard
+
+- A notification click, or Message in Settings, opens the main window again when it was
+  closed, restores it from the Dock when it was minimized and shows the chat. Activating
+  MagHop through Settings, or with the main window minimized or closed, no longer marks new
+  messages in the open chat read.
+- Files dropped on a chat or chosen in the file panel are read without holding up typing. An
+  image that cannot be read as a photo is kept as a file, and an item that cannot be added
+  (a folder, an unreadable file, one over the file limit) is named while the others stay.
+- VoiceOver on the Mac says Save voice note and Saves a copy, without Files.
+- A message's actions open as a menu beside the bubble, with the quick reactions on top,
+  without dimming the chat or lifting the message. Reply and More show while the pointer is
+  over a message, Shift-F10 opens the menu of the focused message, and the arrow keys,
+  Return and Esc work in it.
+- Search Chats is one list: the arrow keys move from the chats into the message results and
+  open each at its message, also twice in a row or in the open chat, and Return never opens
+  a result of words you already replaced.
+- On the Mac only the timing line of a late message opens Message info, so its text stays
+  selectable. More reactions has Emoji & Symbols next to its field. A message refused for its
+  size offers Edit message in its menu instead of Try again, and Try again is not offered
+  when the attachments are gone or the contact is blocked. Message info explains that MagHop
+  retries while it runs, also with the window closed, and not after quitting.
+- Block, Unblock and Delete chat confirmations on the Mac have one title and Cancel with the
+  change as a trailing pair; Esc cancels. The report sheet shows each step's title once,
+  with Back in the footer and Cancel beside the step's action.
+- Help on the Mac explains reporting a message with Control-click or Shift-F10 and says links
+  open in your browser; Help, Licenses, Report a problem and My contact card show their
+  title once.
+- With Reduce Motion the Mac contact inspector appears and closes without sliding.
+
 ### Mac conversation type and shapes
 
 - The Mac thread uses the designed type: 17 pt contact name and 12 pt activity in the header,

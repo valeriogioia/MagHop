@@ -1911,6 +1911,7 @@ struct MessageRow: View {
                     // Secondary click or Control-click; no primary hold, so a press selects
                     // text and opens items at once (audit 08).
                     .onMacSecondaryClick { presentMenu() }
+                    .overlay(alignment: .leading) { macHoverActions(leading: true) }
                     .frame(maxWidth: MacLayout.messageMaximum, alignment: .trailing)
                     #else
                     .simultaneousGesture(longPress)
@@ -1926,6 +1927,7 @@ struct MessageRow: View {
                 }
                 #if os(macOS)
                 .onMacSecondaryClick { presentMenu() }
+                .overlay(alignment: .trailing) { macHoverActions(leading: false) }
                 .frame(maxWidth: MacLayout.messageMaximum, alignment: .leading)
                 #else
                 .simultaneousGesture(longPress)
@@ -1934,6 +1936,19 @@ struct MessageRow: View {
                 Spacer(minLength: 48)
             }
         }
+        #if os(macOS)
+        // Reply and More show while the pointer is over the row; with keyboard navigation the
+        // message takes focus and Shift-F10 opens its actions (audit 08).
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .focusable(interactions: .activate)
+        .onKeyPress(phases: .down) { press in
+            guard press.key.character == Character(UnicodeScalar(NSF10FunctionKey)!),
+                  press.modifiers.contains(.shift), openMenu != nil else { return .ignored }
+            presentMenu()
+            return .handled
+        }
+        #endif
         .sensoryFeedback(.impact(weight: .medium), trigger: menuOpenCount)
         .onChange(of: requestsMenu) { _, requested in
             if requested { presentMenu() }
@@ -1952,6 +1967,49 @@ struct MessageRow: View {
 
     /// How many times the menu opened, for its haptic.
     @ViewState private var menuOpenCount = 0
+
+    #if os(macOS)
+    /// Whether the pointer is over the message's row, which shows Reply and More.
+    @ViewState private var isHovered = false
+
+    /// Reply and More beside the bubble while the pointer is over its row, outside the bubble
+    /// on the side of the conversation's middle. VoiceOver reaches the same actions on the
+    /// message itself.
+    @ViewBuilder
+    private func macHoverActions(leading: Bool) -> some View {
+        if isHovered, openMenu != nil || reply != nil {
+            HStack(spacing: 2) {
+                if let reply {
+                    hoverButton("arrowshape.turn.up.left", help: "Reply", action: reply)
+                }
+                if openMenu != nil {
+                    hoverButton("ellipsis", help: "More", action: presentMenu)
+                }
+            }
+            .padding(2)
+            .background(MagHopSurface.group, in: Capsule())
+            .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
+            .fixedSize()
+            .alignmentGuide(leading ? .leading : .trailing) { dimensions in
+                leading ? dimensions[.trailing] + 6 : dimensions[.leading] - 6
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// One 26 pt round button of the hover actions.
+    private func hoverButton(_ systemImage: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+    #endif
 
     /// Touch and hold: opens the message menu.
     private var longPress: some Gesture {
@@ -1988,7 +2046,12 @@ struct MessageRow: View {
         // Copy transcript and Hide transcript follow the caption's Copy, else Reply (RM-088).
         var transcriptItems = transcriptMenuItems
         let caption = transcriptItems.isEmpty ? nil : "Copy caption"
+        var editPending = offersEditInMenu
         for action in actions {
+            if editPending, action == .info || action == .deleteMessage, let editMessage {
+                items.append(MessageMenuItem(title: "Edit message", systemImage: "pencil", action: editMessage))
+                editPending = false
+            }
             if action != .copy, !transcriptItems.isEmpty {
                 items += transcriptItems
                 transcriptItems = []
@@ -2163,7 +2226,7 @@ struct MessageRow: View {
     private var actions: [MessageAction] {
         MessageAction.actions(for: message, isRevealed: isRevealed).filter { action in
             switch action {
-            case .tryAgain: return retry != nil
+            case .tryAgain: return retry != nil && canTryAgain
             case .stopSending: return stopSending != nil
             case .info: return showInfo != nil
             case .deleteMessage: return delete != nil
@@ -2316,6 +2379,16 @@ struct MessageRow: View {
         return ConversationLateness.timeLabel(for: message, now: now, stacked: dynamicTypeSize.isAccessibilitySize)
     }
 
+    /// Whether only the timing line of a late message opens Message info (the Mac), rather
+    /// than the whole bubble (touch).
+    static var lateTimeOpensInfo: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
+
     /// Whether this message opens Message info: a received message that arrived late, also one
     /// that took only 2 to 5 minutes and shows the timing line.
     private var opensInfo: Bool {
@@ -2405,7 +2478,7 @@ struct MessageRow: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Returns the text and attachments to the composer")
-            } else if let retry {
+            } else if let retry, canTryAgain {
                 Button(action: retry) {
                     Text("Try again")
                         .font(.subheadline.weight(.semibold))
@@ -2433,6 +2506,28 @@ struct MessageRow: View {
                 .chatAccessibilityFocus(accessibilityFocus, .trash(message.id))
             }
         }
+    }
+
+    /// Whether Try again can work: on the Mac not for a message refused for its size (Edit
+    /// message instead), whose attachments are gone, or to a blocked contact (audit 11).
+    private var canTryAgain: Bool {
+        #if os(macOS)
+        // Without reading the stored files on every render: a removed attachment is recorded.
+        if isTooLarge || message.attachments?.contains(where: \.isRemoved) == true { return false }
+        return model?.isBlocked(message.peer) != true
+        #else
+        return true
+        #endif
+    }
+
+    /// Edit message in the menu and for VoiceOver, where Try again would be: on the Mac for a
+    /// message refused for its size, whose attachments are still stored.
+    private var offersEditInMenu: Bool {
+        #if os(macOS)
+        return isTooLarge && editMessage != nil
+        #else
+        return false
+        #endif
     }
 
     /// Whether our message was refused for its size: Edit message replaces Try again.
@@ -2596,7 +2691,7 @@ struct MessageRow: View {
     private var incoming: some View {
         let card = VStack(alignment: .leading, spacing: 4) {
             ReactionFooterLayout(outgoing: false, overlap: message.hasAttachments ? 0 : 6) {
-                bubbleBody(outgoing: false, selectable: !opensInfo)
+                bubbleBody(outgoing: false, selectable: !opensInfo || Self.lateTimeOpensInfo)
                     .foregroundStyle(colors.incomingText)
                     .background(colors.incomingFill, in: BubbleShape(outgoing: false, isPop: colors.isPop, picture: isPictureOnly))
                     .overlay {
@@ -2608,6 +2703,18 @@ struct MessageRow: View {
                 if voiceFooter {
                     // The time sits in the voice note's footer; no duplicate outside.
                     Color.clear.frame(width: 0, height: 0)
+                } else if Self.lateTimeOpensInfo, opensInfo, let showInfo {
+                    // On the Mac only the timing line opens Message info: the text stays
+                    // selectable, and links, attachments and playback work (audit 11).
+                    Button(action: showInfo) {
+                        incomingTimeText
+                            .font(ConversationType.secondary)
+                            .foregroundStyle(.secondary)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Message info")
+                    .padding(.leading, 4)
                 } else {
                     incomingTimeText
                         .font(ConversationType.secondary)
@@ -2619,7 +2726,7 @@ struct MessageRow: View {
             reactionFailureLine
         }
         // A voice note's own timing button opens Message info, leaving playback independent.
-        if opensInfo, !voiceFooter, let showInfo {
+        if opensInfo, !voiceFooter, !Self.lateTimeOpensInfo, let showInfo {
             Button(action: showInfo) {
                 card.contentShape(Rectangle())
             }
@@ -2770,6 +2877,9 @@ struct MessageRow: View {
            let model, let toggle = VoiceNoteSlots.togglePlayback {
             // Play or pause without the hold or the player's own controls (RM-085).
             Button("Play or pause voice note") { toggle(note, message.direction == .outbound) { model.attachmentData(note, of: message) } }
+        }
+        if offersEditInMenu, let editMessage {
+            Button("Edit message", action: editMessage)
         }
         ForEach(actions, id: \.self) { action in
             Button(action.title) { perform(action) }

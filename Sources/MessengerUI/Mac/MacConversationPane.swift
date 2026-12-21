@@ -20,6 +20,25 @@ struct MacConversationPane: View {
     let toggleInspector: () -> Void
     let toggleSidebar: () -> Void
 
+    /// The reply or reaction state of `--screen` for Maya Chen's demo chat (debug builds with
+    /// the mock engine only), so the Mac menu can be captured like the iPhone one.
+    private var referenceScreenshot: ReferenceScreenshot? {
+        #if DEBUG
+        let options = MacAppState.shared.options
+        guard options.useMockEngine, destination == DemoReferences.maya else { return nil }
+        return ReferenceScreenshot(screen: options.screen)
+        #else
+        return nil
+        #endif
+    }
+
+    /// The block and report state of `--screen` for Luca's demo chat (mock engine only).
+    private var safetyScreenshot: SafetyScreenshot? {
+        let options = MacAppState.shared.options
+        guard options.useMockEngine, destination == SafetyScreenshot.luca else { return nil }
+        return SafetyScreenshot(screen: options.screen)
+    }
+
     /// The conversation and the screens pushed over it.
     var body: some View {
         NavigationStack(path: $path) {
@@ -28,6 +47,8 @@ struct MacConversationPane: View {
                 destination: destination,
                 openContact: toggleInspector,
                 openMessageInfo: { path.append(.messageInfo(destination, $0)) },
+                safetyScreenshot: safetyScreenshot,
+                referenceScreenshot: referenceScreenshot,
                 focusMessageID: focus?.messageID,
                 focusQuery: focus?.query ?? "",
                 focusSequence: focus?.sequence ?? 0
@@ -185,9 +206,13 @@ enum MacSheet: String, Identifiable {
         }
     }
 
-    /// Whether the first screen draws its own large title (New chat, Add contact).
+    /// Whether the first screen draws its own large title (New chat, Add contact, My contact
+    /// card, Help, Licenses and Report a problem), so the bar shows no second one.
     var drawsOwnTitle: Bool {
-        self == .newChat || self == .addContact
+        switch self {
+        case .newChat, .addContact, .myCode, .help, .licenses, .reportProblem: true
+        case .connection, .activityLog: false
+        }
     }
 
     /// The sheet's size: the contact flows are compact, Connection and Activity log wider.

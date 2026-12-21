@@ -48,8 +48,55 @@ public final class MacAppState {
     /// a PIN recovery); cleared once applied.
     var settingsPathRequest: [MainRoute]?
 
+    /// Opens (or raises) the main window through the scene's `openWindow` action; set by the
+    /// menu commands, which exist while the app runs, also with every window closed.
+    @ObservationIgnored var openMainWindowAction: (() -> Void)?
+    /// Whether the open conversation of the main window is in sight: MagHop is active and the
+    /// main window is open, not minimized and not covered (audit 02).
+    @ObservationIgnored private(set) var isConversationVisible = true
+
     /// Creates the state.
     init() {}
+
+    /// Brings the main window forward (audit 02): opens it when it was closed, restores it
+    /// when it was minimized, and makes it key, so a notification click or Message from
+    /// Settings shows the thread.
+    func bringMainWindowForward() {
+        openMainWindowAction?()
+        NSApp.activate()
+        if let window = Self.mainWindow {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    /// The main conversation window, when it is open (minimized included).
+    static var mainWindow: NSWindow? {
+        NSApp.windows.first { window in
+            window.canBecomeMain && isMainWindow(window) && (window.isVisible || window.isMiniaturized)
+        }
+    }
+
+    /// Re-evaluates whether the open conversation is in sight, and tells the model when that
+    /// changes: only a conversation the user can see marks its new messages read, so
+    /// activating MagHop through Settings, or with the main window minimized or closed, leaves
+    /// them unread (audit 02).
+    func updateConversationVisibility() {
+        guard let model else { return }
+        let visible: Bool
+        if NSApp.isActive, let window = Self.mainWindow {
+            visible = window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible)
+        } else {
+            visible = false
+        }
+        guard visible != isConversationVisible else { return }
+        isConversationVisible = visible
+        if visible {
+            model.showConversationOnScreenAgain()
+        } else {
+            model.hideConversationOnScreen()
+        }
+    }
 
     /// Asks the main window to open `destination` at `messageID` (Show in chat).
     func showMessage(_ messageID: UUID, in destination: Data) {

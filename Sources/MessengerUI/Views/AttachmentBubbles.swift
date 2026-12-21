@@ -211,7 +211,7 @@ struct FileAttachmentRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("File \(attachment.name), \(AttachmentSizeText.item(attachment.size))\(note.map { ". \($0)" } ?? "")")
-        .accessibilityHint(note == nil ? "Opens a preview" : "Saves a copy to Files")
+        .accessibilityHint(note == nil ? "Opens a preview" : AttachmentSaveText.savesCopyHint)
         .accessibilityAddTraits(.isButton)
     }
 

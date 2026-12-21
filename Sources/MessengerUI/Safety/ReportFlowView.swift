@@ -60,8 +60,43 @@ struct ReportFlowView: View {
 
     private var isSubmitting: Bool { state == .submitting }
 
-    /// The current screen in a navigation bar with Back, Report and Cancel.
+    /// The current screen in a navigation bar with Back, Report and Cancel; on the Mac, one
+    /// title and a footer with Back leading and Cancel with the step's action trailing.
     var body: some View {
+        chrome
+            .interactiveDismissDisabled(isSubmitting)
+            .onAppear {
+                draft = model.startReport(about: destination, message: start.message)
+                applyScreenshot()
+            }
+            .onChange(of: draft) { _, updated in
+                model.updateReportDraft(updated)
+            }
+            .sheet(item: $blockRequest) { request in
+                SafetyConfirmationSheet(model: model, request: request) { _ in }
+                    .magHopAppearance()
+            }
+    }
+
+    #if os(macOS)
+    /// The Mac sheet (audit 14): the step's own title only, Back in the footer, Cancel beside
+    /// the step's action, Esc to cancel (never while submitting).
+    private var chrome: some View {
+        screen
+            .environment(\.reportFooterChrome, ReportFooterChrome(
+                back: backAction,
+                cancel: showsCancel ? { cancel() } : nil
+            ))
+            .background(MagHopSurface.background.ignoresSafeArea())
+            .frame(width: 460)
+            .frame(minHeight: 420, idealHeight: 600)
+            .onExitCommand {
+                if showsCancel { cancel() }
+            }
+    }
+    #else
+    /// The touch stack with Back and Cancel in the navigation bar.
+    private var chrome: some View {
         NavigationStack {
             screen
                 .background(MagHopSurface.background.ignoresSafeArea())
@@ -81,25 +116,19 @@ struct ReportFlowView: View {
                     if showsCancel {
                         ToolbarItem(placement: .primaryAction) {
                             Button("Cancel") {
-                                model.discardReportDraft(about: destination)
-                                dismiss()
+                                cancel()
                             }
                         }
                     }
                 }
         }
-        .interactiveDismissDisabled(isSubmitting)
-        .onAppear {
-            draft = model.startReport(about: destination, message: start.message)
-            applyScreenshot()
-        }
-        .onChange(of: draft) { _, updated in
-            model.updateReportDraft(updated)
-        }
-        .sheet(item: $blockRequest) { request in
-            SafetyConfirmationSheet(model: model, request: request) { _ in }
-                .magHopAppearance()
-        }
+    }
+    #endif
+
+    /// Cancel: the draft is discarded and the flow closes.
+    private func cancel() {
+        model.discardReportDraft(about: destination)
+        dismiss()
     }
 
     /// Whether Cancel shows: not while submitting, not on the confirmation.
@@ -516,6 +545,56 @@ private struct ReportScreen<Content: View, Footer: View>: View {
         self.footer = footer
     }
 
+    #if os(macOS)
+    @Environment(\.reportFooterChrome) private var chrome
+
+    /// The Mac screen: the title once, the scrolling content, and one footer row with Back
+    /// leading and Cancel with the step's actions trailing.
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let hero {
+                        ContactHero(systemImage: hero)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(title)
+                            .font(.system(size: 17, weight: .bold))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityFocused(titleFocus)
+                        Text(message)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    content()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+            }
+            Divider()
+            HStack(spacing: 10) {
+                if let back = chrome.back {
+                    MagHopSecondaryButton(title: "Back", action: back)
+                        .frame(width: 96)
+                }
+                Spacer(minLength: 0)
+                // Compact actions in a trailing group (design/macos/README.md, setup and lock).
+                HStack(spacing: 8) {
+                    if let cancel = chrome.cancel {
+                        MagHopSecondaryButton(title: "Cancel", action: cancel)
+                            .keyboardShortcut(.cancelAction)
+                    }
+                    footer()
+                }
+                .frame(maxWidth: 360)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+        }
+    }
+    #else
     /// The scrolling content above the actions.
     var body: some View {
         ScrollView {
@@ -551,7 +630,21 @@ private struct ReportScreen<Content: View, Footer: View>: View {
             .background(MagHopSurface.background)
         }
     }
+    #endif
 }
+
+#if os(macOS)
+/// Back and Cancel of the Mac report sheet, which each step's footer row shows.
+struct ReportFooterChrome {
+    var back: (() -> Void)?
+    var cancel: (() -> Void)?
+}
+
+extension EnvironmentValues {
+    /// Back and Cancel of the Mac report sheet.
+    @Entry var reportFooterChrome = ReportFooterChrome()
+}
+#endif
 
 /// A radio or checkbox row: the symbol carries the state, VoiceOver reads it as selected.
 struct ChoiceRow: View {

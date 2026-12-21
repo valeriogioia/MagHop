@@ -261,6 +261,24 @@ public enum AttachmentSaveText {
         #endif
     }
 
+    /// The hint of a file row whose tap saves a copy.
+    public static let savesCopyHint: String = {
+        #if os(macOS)
+        "Saves a copy"
+        #else
+        "Saves a copy to Files"
+        #endif
+    }()
+
+    /// The spoken Save action of a voice note this device cannot play.
+    public static let spokenVoiceNote: String = {
+        #if os(macOS)
+        "Save voice note"
+        #else
+        "Save audio to Files"
+        #endif
+    }()
+
     #if os(macOS)
     /// The action.
     public static let save = "Save…"

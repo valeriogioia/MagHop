@@ -631,11 +631,7 @@ struct AttachFlowModifier: ViewModifier {
                 // A drop joins the draft for review like a paste or Attach…; nothing is sent.
                 guard let urls, !isReadOnly else { return }
                 flow.droppedFiles = nil
-                let image = urls.first { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
-                if let image, let data = try? Data(contentsOf: image, options: .mappedIfSafe) {
-                    flow.paste(data)
-                }
-                addFiles(urls.filter { $0 != image })
+                Task { await addChosenFiles(urls) }
             }
             #endif
             #if canImport(UIKit)
@@ -767,7 +763,7 @@ struct AttachFlowModifier: ViewModifier {
     /// Normalizes a pasted image off the main thread, then adds it like a photo from the
     /// library, or keeps it while Replace photo? is asked. A read-only conversation takes
     /// nothing; bytes that are not a readable image show Couldn't attach.
-    private func paste(_ data: Data) async {
+    fileprivate func paste(_ data: Data) async {
         guard PastedImage.route(for: draft, isReadOnly: isReadOnly) != .refused else { return }
         guard let source = await DraftEncoding.pastedPhoto(data) else {
             flow.problem = "This image could not be read."
@@ -822,6 +818,68 @@ struct AttachFlowModifier: ViewModifier {
         }
     }
 }
+
+#if os(macOS)
+extension AttachFlowModifier {
+    /// Adds files dropped on the conversation or chosen in the file panel (audit 05): read off
+    /// the main thread while their access is held, the first readable image as the photo (with
+    /// Replace photo? when there is one), every other item as a file. An unreadable image
+    /// stays as a file, and an item that cannot be added is named without dropping the others.
+    func addChosenFiles(_ urls: [URL]) async {
+        let loaded = await DraftEncoding.readFiles(urls)
+        var failed: [String] = []
+        var photoTaken = false
+        for item in loaded {
+            guard let data = item.data else {
+                failed.append(item.name)
+                continue
+            }
+            if !photoTaken, item.isReadableImage {
+                photoTaken = true
+                await paste(data)
+                continue
+            }
+            if !draft.addFile(name: item.name, data: data) {
+                failed.append(item.name)
+            }
+        }
+        switch failed.count {
+        case 0: break
+        case 1: flow.problem = "“\(failed[0])” could not be added."
+        default: flow.problem = "\(failed.count) items could not be added: \(ListFormatter.localizedString(byJoining: failed))."
+        }
+    }
+}
+
+/// A file read for the draft on the Mac: its name, whether it is the first image that reads
+/// as a photo, and its bytes, or nil for a folder or an unreadable file.
+struct LoadedAttachmentFile: Sendable {
+    let name: String
+    let isReadableImage: Bool
+    let data: Data?
+}
+
+extension DraftEncoding {
+    /// Reads `urls` off the main thread, holding each one's security-scoped access while it is
+    /// read. Folders and unreadable files come back without bytes.
+    @concurrent
+    static func readFiles(_ urls: [URL]) async -> [LoadedAttachmentFile] {
+        var foundPhoto = false
+        return urls.map { url in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            let data = isFolder ? nil : try? Data(contentsOf: url, options: .mappedIfSafe)
+            var isPhoto = false
+            if !foundPhoto, let data, UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true {
+                isPhoto = PastedImage.photoSource(from: data) != nil
+                foundPhoto = isPhoto
+            }
+            return LoadedAttachmentFile(name: url.lastPathComponent, isReadableImage: isPhoto, data: data)
+        }
+    }
+}
+#endif
 
 /// A photo or file dropped into the conversation on iPad: an image's bytes, else a file's
 /// bytes with its name. It only reaches the draft, to be reviewed before sending.
