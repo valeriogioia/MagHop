@@ -181,10 +181,11 @@ extension View {
         background(MagHopSurface.background.ignoresSafeArea())
     }
 
-    /// The horizontal screen insets: `standard` on both edges, or the Mac Settings grid's
-    /// 21/27 pt leading/trailing insets inside a Settings pane (design/macos/prefs.css).
-    func magHopScreenInsets(_ standard: CGFloat = MagHopStyle.screenInset) -> some View {
-        modifier(MagHopScreenInsetsModifier(standard: standard))
+    /// The screen insets: `standard` on both edges and `top` above (when given), or inside a
+    /// Mac Settings pane the grid's 21/27 pt leading/trailing insets and one shared top inset,
+    /// so pane titles stay put when switching panes (design/macos/prefs.css).
+    func magHopScreenInsets(_ standard: CGFloat = MagHopStyle.screenInset, top: CGFloat? = nil) -> some View {
+        modifier(MagHopScreenInsetsModifier(standard: standard, top: top))
     }
 }
 
@@ -197,16 +198,20 @@ extension EnvironmentValues {
 /// The Mac Settings grid's content insets inside a Settings pane, the standard ones elsewhere.
 private struct MagHopScreenInsetsModifier: ViewModifier {
     let standard: CGFloat
+    let top: CGFloat?
     @Environment(\.magHopSettingsPane) private var settingsPane
 
-    /// The content with its horizontal insets.
+    /// The content with its insets.
     func body(content: Content) -> some View {
         if settingsPane {
             content
                 .padding(.leading, MagHopStyle.settingsLeadingInset)
                 .padding(.trailing, MagHopStyle.settingsTrailingInset)
+                .padding(.top, top == nil ? 0 : MagHopStyle.settingsPaneTop)
         } else {
-            content.padding(.horizontal, standard)
+            content
+                .padding(.horizontal, standard)
+                .padding(.top, top ?? 0)
         }
     }
 }

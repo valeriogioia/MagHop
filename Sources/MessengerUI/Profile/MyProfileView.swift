@@ -110,8 +110,7 @@ struct MyProfileView: View {
                         .padding(.top, 4)
                 }
             }
-            .magHopScreenInsets(20)
-            .padding(.top, 8)
+            .magHopScreenInsets(20, top: 8)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())

@@ -37,6 +37,11 @@ struct NotificationSettingsView: View {
                         .accessibilityAddTraits(.isHeader)
                     statusLabel
                 }
+                // In a Mac Settings pane the action stays beside the permission status
+                // (review 15) instead of at the bottom of the window.
+                if settingsPane, let action {
+                    MagHopPrimaryButton(title: LocalizedStringKey(action.title), action: action.perform)
+                }
                 VStack(alignment: .leading, spacing: 7) {
                     RowGroup {
                         CardRow(
@@ -66,12 +71,12 @@ struct NotificationSettingsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .magHopScreenInsets()
+            .magHopScreenInsets(top: 0)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
-            if let action {
+            if !settingsPane, let action {
                 MagHopPrimaryButton(title: LocalizedStringKey(action.title), action: action.perform)
                     .magHopScreenInsets()
                     .padding(.vertical, 8)
@@ -179,8 +184,7 @@ struct NotificationPreviewsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .magHopScreenInsets()
-            .padding(.top, 12)
+            .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())

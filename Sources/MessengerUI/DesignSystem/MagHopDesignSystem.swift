@@ -25,6 +25,7 @@ enum MagHopStyle {
     static let settingsTrailingInset: CGFloat = 27
     static let settingsPaneTitle: CGFloat = 22
     static let settingsGroupRadius: CGFloat = 14
+    static let settingsPaneTop: CGFloat = 12
     static let actionGap: CGFloat = 10
     static let groupGap: CGFloat = 18
     static let groupRadius: CGFloat = 19
