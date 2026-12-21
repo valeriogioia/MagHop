@@ -153,6 +153,13 @@ struct MacHomeView: View {
             state.settingsPane = MacSettingsPane(rawValue: String(screen.dropFirst("mac-settings-".count))) ?? .profile
             openSettings()
         }
+        // `--screen settings-import-STATE` (source, paste, replace, duplicate, invalid, …) opens
+        // Settings → Identity → Import identity at that state.
+        if options.useMockEngine, ImportScreenshot(screen: options.screen) != nil {
+            state.settingsPane = .identity
+            state.settingsPathRequest = [.importIdentity(pinVerified: false)]
+            openSettings()
+        }
         // `--screen mac-sheet-NAME` (newChat, addContact, myCode, connection, activityLog).
         if options.useMockEngine, let screen = options.screen, screen.hasPrefix("mac-sheet-") {
             sheet = MacSheet(rawValue: String(screen.dropFirst("mac-sheet-".count)))

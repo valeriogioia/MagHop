@@ -21,8 +21,15 @@ enum ImportScreenshot: String, CaseIterable {
     case replace = "settings-import-replace"
     /// Replace your identity? with the final confirmation open.
     case replaceAlert = "settings-import-replace-alert"
-    /// Identity already in use.
+    /// Identity already in use. Without the mock identity's key (the Mac, a mock engine without
+    /// one) the import compares the sample key with itself.
     case duplicate = "settings-import-duplicate"
+    /// Invalid key file: a file that holds no key.
+    case invalidFile = "settings-import-invalid"
+    /// Couldn't read key: pasted text that is no key.
+    case unreadableKey = "settings-import-unreadable"
+    /// Encrypted backup: a file that starts like a MagHop backup.
+    case encryptedBackup = "settings-import-encrypted"
 
     /// The state named by a `--screen` value, if it is one of these.
     init?(screen: String?) {
@@ -37,6 +44,19 @@ enum ImportScreenshot: String, CaseIterable {
     /// The sample PIN of the throwaway lock. It lives in an in-memory store only.
     static let samplePIN = "246810"
 
+    /// The LXMF address of the sample key, which `duplicate` uses as the identity in use when
+    /// the mock identity's key is unknown.
+    static var sampleAddress: Data? {
+        try? IdentityKeyImport.parse(sampleKey).identity.destinationHash(for: .lxmfDelivery)
+    }
+
+    /// The identity in use that the import compares with: `ownAddress`, or for `duplicate`
+    /// without the mock identity's key the sample key's own address.
+    func currentAddress(own ownAddress: Data, ownKey: Data?) -> Data {
+        guard self == .duplicate, ownKey == nil else { return ownAddress }
+        return Self.sampleAddress ?? ownAddress
+    }
+
     /// Prepares `flow` for the screenshot; `ownKey` is the mock identity's key, for `duplicate`.
     @MainActor
     func apply(to flow: IdentityImport, ownKey: Data?) {
@@ -49,9 +69,15 @@ enum ImportScreenshot: String, CaseIterable {
         case .replace, .replaceAlert:
             flow.openFile(Self.sampleKey, named: Self.sampleFileName)
         case .duplicate:
-            if let ownKey {
-                flow.openFile(ownKey, named: Self.sampleFileName)
-            }
+            flow.openFile(ownKey ?? Self.sampleKey, named: Self.sampleFileName)
+        case .invalidFile:
+            flow.openFile(Data("This file holds no key.".utf8), named: Self.sampleFileName)
+        case .unreadableKey:
+            flow.startPaste()
+            flow.paste("not a private key")
+            flow.reviewPastedKey()
+        case .encryptedBackup:
+            flow.openFile(IdentityBackupFormat.magic + Data(count: 64), named: IdentityBackup.suggestedFileName)
         }
     }
 
@@ -156,15 +182,20 @@ private struct LabeledAddress: View {
 
 // MARK: - Steps
 
-/// A step of the import: the shared `StepScreen`, or in a Mac Settings pane the pane's grid
-/// (built from the Mac Settings system; the Mac boards have no Settings import): the
-/// Import identity heading with the round Back, the step's symbol beside its title and help,
-/// the content, and Mac panel buttons on the trailing edge (Cancel, the other action, then
-/// the primary one; a destructive other action goes last in red, as in Delete this identity?).
-struct ImportStepScreen<Content: View>: View {
+/// A step of a Settings flow (Import identity, Back up identity): the shared `StepScreen`, or in
+/// a Mac Settings pane the pane's grid (built from the Mac Settings system where the Mac boards
+/// have no such step): the flow's heading with the round Back, the step's symbol beside its
+/// title and help, the content, and Mac panel buttons on the trailing edge (Cancel, the other
+/// action, then the primary one; a destructive other action goes last in red, as in Delete
+/// this identity?). A result step that cannot be left by going back drops the round Back.
+struct SettingsStepScreen<Content: View>: View {
     /// A titled action.
     typealias Action = (title: LocalizedStringKey, action: () -> Void)
 
+    /// The pane heading in a Mac Settings pane, such as Import identity.
+    var heading: String = "Import identity"
+    /// Whether the pane heading leads with the round Back; false for a result step.
+    var showsBack = true
     let title: String
     let message: String
     var leading: StepLeading = .none
@@ -179,6 +210,7 @@ struct ImportStepScreen<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.magHopSettingsPushed) private var settingsPushed
 
     /// The step.
     var body: some View {
@@ -215,9 +247,11 @@ struct ImportStepScreen<Content: View>: View {
     private var paneBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("Import identity")
+                Text(heading)
                     .magHopLargeTitle()
                     .accessibilityAddTraits(.isHeader)
+                    // A result step has no round Back (`magHopLargeTitle` draws it when pushed).
+                    .environment(\.magHopSettingsPushed, showsBack && settingsPushed)
                 hero
                 content()
                 if primary != nil || other != nil || cancel != nil {
@@ -232,6 +266,7 @@ struct ImportStepScreen<Content: View>: View {
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
+        .modifier(ResultStepBackHidden(hides: !showsBack))
     }
 
     /// The step's symbol beside its title and help, or the two lines alone.
@@ -296,6 +331,48 @@ struct ImportStepScreen<Content: View>: View {
     #endif
 }
 
+extension View {
+    /// A note under a step's content: the secondary footnote with a 4 pt leading inset, or in a
+    /// Mac Settings pane the grid's 12 pt note (`.pref-note`).
+    func magHopStepNote() -> some View {
+        modifier(StepNoteModifier())
+    }
+}
+
+/// The note of `magHopStepNote()`.
+private struct StepNoteModifier: ViewModifier {
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The note's font, color, wrapping and inset.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content.magHopSettingsNote()
+        } else {
+            content
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 4)
+        }
+    }
+}
+
+#if os(macOS)
+/// Hides the toolbar's back button of a result step in a Mac Settings pane, which neither the
+/// toolbar's back button nor the round one leaves; other steps keep what their flow sets.
+private struct ResultStepBackHidden: ViewModifier {
+    let hides: Bool
+
+    /// The step, without the toolbar's back button when `hides`.
+    func body(content: Content) -> some View {
+        if hides {
+            content.navigationBarBackButtonHidden(true)
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 /// Import identity (`mvp-import-identity`, first screen): Choose key file for a raw LXMF client or
 /// Python RNS file, Paste private key, and the warning that the key is not encrypted. At first
@@ -309,7 +386,7 @@ struct ImportSourceStep: View {
 
     /// The two sources and the warning.
     var body: some View {
-        ImportStepScreen(
+        SettingsStepScreen(
             title: "Import identity",
             message: "Use an existing identity from another app on the Reticulum network.",
             leading: .symbol("key"),
@@ -365,7 +442,7 @@ struct ImportPasteStep: View {
 
     /// The field, the warning, and the actions.
     var body: some View {
-        ImportStepScreen(
+        SettingsStepScreen(
             title: "Paste private key",
             message: "Use a private key in hexadecimal or Base64 format.",
             leading: .symbol("list.clipboard"),
@@ -450,7 +527,7 @@ struct ImportReviewStep: View {
 
     /// The address and the actions.
     var body: some View {
-        ImportStepScreen(
+        SettingsStepScreen(
             title: "Import this identity?",
             message: "Check that this address matches the one shown in your other app.",
             leading: .symbol("person.text.rectangle"),
@@ -515,7 +592,7 @@ struct ImportReplaceStep: View {
 
     /// The comparison, the warning, and the actions.
     var body: some View {
-        ImportStepScreen(
+        SettingsStepScreen(
             title: "Replace your identity?",
             message: "Check both LXMF addresses before continuing.",
             primary: backUpFirst.map { backUp in (title: "Back up first", isEnabled: !flow.isWorking, action: backUp) },
@@ -572,25 +649,31 @@ struct ImportProblemStep: View {
     /// Leaves the import.
     let cancel: () -> Void
 
+    /// Whether the identity in use shows, for a duplicate.
+    private var showsCurrentAddress: Bool {
+        problem == .duplicate && currentAddress != nil
+    }
+
     /// The result, the explanation, and the actions.
     var body: some View {
-        ImportStepScreen(
+        SettingsStepScreen(
             title: text.title,
             message: text.message,
             leading: .result(problem == .encryptedBackup ? "lock.doc" : "exclamationmark.circle", MagHopTone.warningText),
             primary: (title: LocalizedStringKey(text.actionTitle), isEnabled: true, action: primary),
             cancel: text.offersCancel ? cancel : nil
         ) {
-            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                if let detail = text.detail {
-                    Text(detail)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 4)
-                }
-                if problem == .duplicate, let currentAddress {
-                    LabeledAddress(label: "Current identity", address: currentAddress, kind: .current)
+            // Nothing at all without a detail or an address, so a Mac pane keeps one gap
+            // between the result and its actions.
+            if text.detail != nil || showsCurrentAddress {
+                VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
+                    if let detail = text.detail {
+                        Text(detail)
+                            .magHopStepNote()
+                    }
+                    if showsCurrentAddress, let currentAddress {
+                        LabeledAddress(label: "Current identity", address: currentAddress, kind: .current)
+                    }
                 }
             }
         }
@@ -822,7 +905,9 @@ struct SettingsIdentityImportFlow: View {
         self.pinVerified = pinVerified
         self.screenshot = screenshot
         self.screenshotOwnKey = screenshotOwnKey
-        _flow = ViewState(initialValue: IdentityImport(replacing: model.ownDestination))
+        _flow = ViewState(initialValue: IdentityImport(
+            replacing: screenshot?.currentAddress(own: model.ownDestination, ownKey: screenshotOwnKey) ?? model.ownDestination
+        ))
         _verified = ViewState(initialValue: pinVerified)
         _screenshotLock = ViewState(initialValue: screenshot == .pin ? ImportScreenshot.throwawayLock() : nil)
     }
@@ -910,24 +995,22 @@ struct ImportBackedUpView: View {
     /// Returns to Settings.
     let cancel: () -> Void
 
-    /// The result, the address, and the actions.
+    /// The result, the address, and the actions. In a Mac Settings pane it is a result step of
+    /// Back up identity (no board): Cancel and Select new key on the trailing edge.
     var body: some View {
-        StepScreen(
+        SettingsStepScreen(
+            heading: "Back up identity",
+            showsBack: false,
             title: "Identity backed up",
             message: "Your identity is still active. Select the new private key again to review both addresses.",
-            actionTitle: "Select new key",
-            actionEnabled: true,
             leading: .result("lock.doc", MagHopStyle.connected),
-            secondary: (title: "Cancel", action: cancel),
-            action: selectNewKey
+            primary: (title: "Select new key", isEnabled: true, action: selectNewKey),
+            cancel: cancel
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 LabeledAddress(label: "Backed up identity", address: address, kind: .current)
                 Text("The backup doesn’t contain your chats, contacts or pending messages.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 4)
+                    .magHopStepNote()
             }
         }
     }

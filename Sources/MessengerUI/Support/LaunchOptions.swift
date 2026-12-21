@@ -71,7 +71,10 @@ import RNSKit
 ///   (with `--mock-engine`, they really run the deletion of the mock identity; the second makes
 ///   the key removal fail), `backup-first` (the alert, then Back up first), the backup export
 ///   `backup`, `backup-password`, `backup-mismatch`, `backup-ready`, `backup-exporter`,
-///   `backup-saved`, `backup-failed` (see `BackupScreenshot`), the first-launch choice and restore
+///   `backup-saved`, `backup-failed` (see `BackupScreenshot`), the Settings import
+///   `settings-import-pin`, `-source`, `-paste`, `-replace`, `-replace-alert` and the problems
+///   `settings-import-duplicate`, `-invalid`, `-unreadable`, `-encrypted` (with `--mock-engine`,
+///   also on the Mac, on a public sample key; see `ImportScreenshot`), the first-launch choice and restore
 ///   `setup-identity`, `restore-file`, `restore-wrong-file`, `restore-password`,
 ///   `restore-wrong-password`, `restore-confirm` (with `--mock-engine`, on a throwaway in-memory
 ///   key store with a sample backup; see `IdentitySetupScreenshot`), or, with `--open-chat`,
