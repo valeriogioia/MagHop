@@ -38,6 +38,9 @@ struct ChatView: View {
     var focusMessageID: UUID?
     /// The words of that search, highlighted in the message.
     var focusQuery = ""
+    /// The number of the focus request: a change with the chat already open scrolls to the
+    /// message again (Show in chat, a second hit in the same chat).
+    var focusSequence = 0
 
     /// The peer and title shown, which change only with this peer (not with every announce).
     @ViewState private var presentation: ChatPeerPresentation
@@ -145,7 +148,8 @@ struct ChatView: View {
         safetyScreenshot: SafetyScreenshot? = nil,
         referenceScreenshot: ReferenceScreenshot? = nil,
         focusMessageID: UUID? = nil,
-        focusQuery: String = ""
+        focusQuery: String = "",
+        focusSequence: Int = 0
     ) {
         self.model = model
         self.destination = destination
@@ -156,6 +160,7 @@ struct ChatView: View {
         self.referenceScreenshot = referenceScreenshot
         self.focusMessageID = focusMessageID
         self.focusQuery = focusQuery
+        self.focusSequence = focusSequence
         _composerDraft = ViewState(initialValue: ComposerDraft(text: model.draft(for: destination)) { [model] text in
             model.setDraft(text, for: destination)
         })
@@ -341,6 +346,12 @@ struct ChatView: View {
                     } done: {
                         endSearch()
                     }
+                }
+            }
+            .onChange(of: focusSequence) { _, _ in
+                // A new request in the open chat: reveal and outline the message once.
+                if let focusMessageID, messages.contains(where: { $0.id == focusMessageID }) {
+                    scrollRequest = ScrollRequest(id: focusMessageID, highlights: true)
                 }
             }
             .onChange(of: scrollRequest) { _, request in
@@ -904,7 +915,12 @@ struct ChatView: View {
 
     /// Whether the message menu opened a moment ago: the release of its long press is ignored.
     private var menuJustOpened: Bool {
+        #if os(macOS)
+        // A secondary click has no release on the bubble to ignore (audit 08).
+        false
+        #else
         Date().timeIntervalSince(menuOpenedAt) < 0.8
+        #endif
     }
 
     /// The action, ignored right after the menu opened.
@@ -1801,10 +1817,13 @@ struct MessageRow: View {
             if message.direction == .outbound {
                 Spacer(minLength: 48)
                 outgoing
-                    .simultaneousGesture(longPress)
                     #if os(macOS)
+                    // Secondary click or Control-click; no primary hold, so a press selects
+                    // text and opens items at once (audit 08).
                     .onMacSecondaryClick { presentMenu() }
                     .frame(maxWidth: MacLayout.messageMaximum, alignment: .trailing)
+                    #else
+                    .simultaneousGesture(longPress)
                     #endif
                     .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
             } else {
@@ -1815,10 +1834,11 @@ struct MessageRow: View {
                     case .invalid: invalid.reportsFrame(to: frameBox)
                     }
                 }
-                .simultaneousGesture(longPress)
                 #if os(macOS)
                 .onMacSecondaryClick { presentMenu() }
                 .frame(maxWidth: MacLayout.messageMaximum, alignment: .leading)
+                #else
+                .simultaneousGesture(longPress)
                 #endif
                 .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
                 Spacer(minLength: 48)

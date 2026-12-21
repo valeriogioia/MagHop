@@ -14,6 +14,7 @@ import SwiftUI
 public struct MagHopSettingsWindow: View {
     @ViewState private var paths: [MacSettingsPane: [MainRoute]] = [:]
     private let state = MacAppState.shared
+    @Environment(\.openWindow) private var openWindow
 
     /// Creates the window's content.
     public init() {}
@@ -33,11 +34,19 @@ public struct MagHopSettingsWindow: View {
         }
         .frame(minWidth: 640, idealWidth: MacLayout.settingsWindow.width, minHeight: 420, idealHeight: MacLayout.settingsWindow.height)
         .overlay {
-            if AppLockEnvironment.controller(options: state.options).isLocked {
+            if lock.isLocked {
                 AppLockCover()
             }
         }
+        // The main window's one App Lock controller, for Privacy → App Lock and the identity
+        // import (audit 17); a second scene must never make its own.
+        .environment(lock)
         .magHopAppearance()
+    }
+
+    /// The process's App Lock controller, shared with the main window.
+    private var lock: AppLockController {
+        AppLockEnvironment.controller(options: state.options)
     }
 
     /// The sidebar's groups of panes: Profile; the preferences; the network.
@@ -118,15 +127,21 @@ public struct MagHopSettingsWindow: View {
             .background(MagHopSurface.background)
             .navigationTitle("Identity")
         case .connection:
-            MacRouteView(route: .connection, model: model, path: path, openConversation: open)
+            MacRouteView(route: .connection, model: model, path: path, openConversation: open, closePresentation: showMainWindow)
         case .activityLog:
             MacRouteView(route: .activityLog, model: model, path: path, openConversation: open)
         }
     }
 
-    /// Opens a conversation in the main window.
+    /// Opens a conversation in the main window, which comes forward (audit 02).
     private func open(_ destination: Data) {
         state.model?.requestConversation(destination)
+        showMainWindow()
+    }
+
+    /// Brings the main conversation window forward, restoring it when it was closed.
+    private func showMainWindow() {
+        openWindow(id: "main")
     }
 }
 

@@ -65,7 +65,7 @@ struct MagHopMacCommands: Commands {
                 .disabled(!state.acceptsChatCommands)
         }
         CommandGroup(before: .sidebar) {
-            Button("Show Sidebar") { send(.toggleSidebar) }
+            Button(state.isSidebarShown ? "Hide Sidebar" : "Show Sidebar") { send(.toggleSidebar) }
                 .keyboardShortcut("s", modifiers: [.command, .control])
                 .disabled(!state.acceptsChatCommands)
             Button("Contact Details") { send(.toggleInspector) }
@@ -104,6 +104,8 @@ struct MagHopMacCommands: Commands {
 public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     /// The wake observer.
     private var wakeObserver: NSObjectProtocol?
+    /// The key-window observer, which scopes the chat commands to the main window.
+    private var keyObserver: NSObjectProtocol?
     /// Shows the message alerts and the Dock badge.
     private let notifier = SystemMessageNotifier()
 
@@ -116,11 +118,22 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
     public func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
         NotificationPreviewEnvironment.registerCategory()
+        // Voice notes play in their bubble on the Mac too; recording stays off (audit 06).
+        VoiceNotes.install(recording: false)
         MessengerSession.shared.modelCreated = { [weak self] model in
             self?.attach(model)
         }
         if let model = MessengerSession.shared.model {
             attach(model)
+        }
+        // Chat commands follow the key window (audit 01).
+        keyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+        ) { notification in
+            guard let window = notification.object as? NSWindow else { return }
+            MainActor.assumeIsolated {
+                MacAppState.shared.isMainWindowKey = MacAppState.isMainWindow(window)
+            }
         }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main

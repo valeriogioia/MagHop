@@ -28,7 +28,8 @@ struct MacConversationPane: View {
                 openContact: toggleInspector,
                 openMessageInfo: { path.append(.messageInfo(destination, $0)) },
                 focusMessageID: focus?.messageID,
-                focusQuery: focus?.query ?? ""
+                focusQuery: focus?.query ?? "",
+                focusSequence: focus?.sequence ?? 0
             )
             .macRouteDestinations(model: model, path: $path)
         }
@@ -47,11 +48,24 @@ struct MacInspector: View {
     let openHistory: (Data) -> Void
 
     @ViewState private var path: [MainRoute] = []
+    /// Shared in chat, in its own sheet: the 282 pt inspector can't hold the collection.
+    @ViewState private var collection: MacSharedCollection?
     @Environment(\.magHopTheme) private var theme
 
     /// The title row and the details.
     var body: some View {
         content
+            .onChange(of: path) { _, routes in
+                // Audit 12: Shared in chat opens as a resizable sheet on the window, the
+                // contact details stay behind it.
+                if case .sharedInChat(let destination, let category)? = routes.last {
+                    path.removeLast()
+                    collection = MacSharedCollection(destination: destination, category: category)
+                }
+            }
+            .sheet(item: $collection) { collection in
+                MacSharedCollectionSheet(model: model, collection: collection) { self.collection = nil }
+            }
         #if DEBUG
             .task { openSharedScreenshot() }
         #endif
@@ -65,7 +79,10 @@ struct MacInspector: View {
         guard options.useMockEngine, path.isEmpty, let shared = SharedScreenshot(screen: options.screen) else { return }
         let route = shared.path(model: model)
         guard route.count > 2 else { return }
-        path = Array(route.dropFirst(2))
+        let rest = Array(route.dropFirst(2))
+        if case .sharedInChat(let destination, let category)? = rest.first {
+            collection = MacSharedCollection(destination: destination, category: category, initialPath: Array(rest.dropFirst()))
+        }
     }
     #endif
 
@@ -96,6 +113,55 @@ struct MacInspector: View {
     }
 }
 
+/// Shared in chat of one contact, opened from the contact details.
+struct MacSharedCollection: Identifiable {
+    let destination: Data
+    let category: SharedCategory
+    /// The screens already open over the collection (a screenshot state).
+    var initialPath: [MainRoute] = []
+    /// One sheet per contact.
+    var id: Data { destination }
+}
+
+/// Shared in chat in a resizable sheet: the category sidebar from 660 pt, the top selector
+/// below. Escape goes back one step (preview, item), then closes the collection.
+struct MacSharedCollectionSheet: View {
+    @Bindable var model: MessengerModel
+    let collection: MacSharedCollection
+    let close: () -> Void
+
+    @ViewState private var path: [MainRoute]
+
+    /// Creates the sheet of `collection`; `close` dismisses it.
+    init(model: MessengerModel, collection: MacSharedCollection, close: @escaping () -> Void) {
+        self.model = model
+        self.collection = collection
+        self.close = close
+        _path = ViewState(initialValue: collection.initialPath)
+    }
+
+    /// The collection's stack and Done.
+    var body: some View {
+        NavigationStack(path: $path) {
+            MacRouteView(
+                route: .sharedInChat(collection.destination, collection.category), model: model, path: $path,
+                closePresentation: close
+            )
+                .macRouteDestinations(model: model, path: $path, closePresentation: close)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done", action: close)
+                    }
+                }
+        }
+        .onExitCommand {
+            if path.isEmpty { close() } else { path.removeLast() }
+        }
+        .frame(minWidth: 540, idealWidth: 860, minHeight: 460, idealHeight: 620)
+        .magHopAppearance()
+    }
+}
+
 /// A sheet of the main window.
 enum MacSheet: String, Identifiable {
     case newChat, addContact, myCode, connection, activityLog
@@ -114,11 +180,20 @@ enum MacSheet: String, Identifiable {
         }
     }
 
+    /// Whether the first screen draws its own large title (New chat, Add contact).
+    var drawsOwnTitle: Bool {
+        self == .newChat || self == .addContact
+    }
+
     /// The sheet's size: the contact flows are compact, Connection and Activity log wider.
     var size: CGSize {
         switch self {
-        case .newChat, .addContact, .myCode: CGSize(width: 520, height: 600)
-        case .connection, .activityLog: CGSize(width: 640, height: 640)
+        // The boards (audit 03): New chat and Add contact at 440 pt, Connection at 594 pt and
+        // the Activity log at 812 pt where the screen allows.
+        case .newChat, .addContact: CGSize(width: 440, height: 600)
+        case .myCode: CGSize(width: 520, height: 600)
+        case .connection: CGSize(width: 594, height: 640)
+        case .activityLog: CGSize(width: 812, height: 640)
         }
     }
 }
@@ -137,8 +212,13 @@ struct MacSheetView: View {
     /// The stack and the Done button.
     var body: some View {
         NavigationStack(path: $path) {
-            MacRouteView(route: sheet.route, model: model, path: $path, identityStore: identityStore, openConversation: openConversation)
+            MacRouteView(
+                route: sheet.route, model: model, path: $path, identityStore: identityStore,
+                openConversation: openConversation, closePresentation: close
+            )
                 .macRouteDestinations(model: model, path: $path, identityStore: identityStore, openConversation: openConversation)
+                // One title: the screen's own heading, not a second one in the bar (audit 03).
+                .toolbar(removing: sheet.drawsOwnTitle ? .title : nil)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Done", action: close)
@@ -146,7 +226,7 @@ struct MacSheetView: View {
                     }
                 }
         }
-        .frame(minWidth: sheet.size.width, idealWidth: sheet.size.width, minHeight: 420, idealHeight: sheet.size.height)
+        .frame(minWidth: min(sheet.size.width, 440), idealWidth: sheet.size.width, minHeight: 420, idealHeight: sheet.size.height)
         .magHopAppearance()
     }
 }

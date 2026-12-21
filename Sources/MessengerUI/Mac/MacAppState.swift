@@ -32,6 +32,13 @@ public final class MacAppState {
     var isSheetPresented = false
     /// Whether a conversation is selected in the main window.
     var hasSelection = false
+    /// Whether the main window itself is the key window: false with Settings or a sheet of
+    /// its own (photo viewer, file panel) in front, so a shortcut never edits a hidden thread.
+    var isMainWindowKey = true
+    /// Whether the chats list is shown, for the Hide Sidebar / Show Sidebar title.
+    var isSidebarShown = true
+    /// The last Show in chat request for the main window, with a sequence number.
+    private(set) var messageRequest: (destination: Data, messageID: UUID, sequence: Int)?
 
     /// The last command a menu sent to the main window, with a sequence number.
     private(set) var command: (kind: MacCommand, sequence: Int)?
@@ -41,6 +48,11 @@ public final class MacAppState {
     /// Creates the state.
     init() {}
 
+    /// Asks the main window to open `destination` at `messageID` (Show in chat).
+    func showMessage(_ messageID: UUID, in destination: Data) {
+        messageRequest = (destination, messageID, (messageRequest?.sequence ?? 0) + 1)
+    }
+
     /// Sends `command` to the main window.
     func send(_ command: MacCommand) {
         self.command = (command, (self.command?.sequence ?? 0) + 1)
@@ -48,7 +60,15 @@ public final class MacAppState {
 
     /// Whether the chat commands of the menus apply now: a model, no setup and no sheet.
     var acceptsChatCommands: Bool {
-        model != nil && !isOnboarding && !isSheetPresented
+        model != nil && !isOnboarding && !isSheetPresented && isMainWindowKey
+    }
+
+    /// Whether `window`, now key, is the main window itself: not Settings, not a sheet.
+    static func isMainWindow(_ window: NSWindow) -> Bool {
+        // Settings carries the SwiftUI Settings identifier; panels and sheets are excluded.
+        // Unknown windows count as main, so a missed identifier never disables the menus.
+        guard window.sheetParent == nil, !(window is NSPanel) else { return false }
+        return window.identifier?.rawValue.localizedCaseInsensitiveContains("settings") != true
     }
 }
 

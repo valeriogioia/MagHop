@@ -17,6 +17,9 @@ struct MacRouteView: View {
     var identityStore: IdentityStore?
     /// Opens a conversation in the main window (closing the sheet or pane that asked).
     var openConversation: (Data) -> Void = { MacAppState.shared.model?.requestConversation($0) }
+    /// Closes the presentation that owns the stack (the sheet), or brings the main window
+    /// forward from Settings: Open chats at the root of Connection (audit 15).
+    var closePresentation: () -> Void = {}
 
     /// The screen.
     var body: some View {
@@ -110,9 +113,11 @@ struct MacRouteView: View {
         case .sharedInChat(let destination, let category):
             SharedInChatView(model: model, destination: destination, category: category)
         case .sharedItem(let destination, let item):
-            // Show in chat opens the conversation in the main window.
-            SharedItemDetailView(model: model, destination: destination, item: item) { _ in
-                openConversation(destination)
+            // Show in chat opens the conversation in the main window at the exact message, and
+            // closes the collection (audit 10).
+            SharedItemDetailView(model: model, destination: destination, item: item) { messageID in
+                MacAppState.shared.showMessage(messageID, in: destination)
+                closePresentation()
             }
         case .deliveryPath(let destination):
             DeliveryPathView(model: model, destination: destination)
@@ -131,7 +136,9 @@ struct MacRouteView: View {
         case .connection:
             ConnectionOverviewView(
                 model: model,
-                openChats: { path.removeAll() },
+                openChats: {
+                    if path.isEmpty { closePresentation() } else { path.removeAll() }
+                },
                 editServer: { path.append(.server) },
                 openPeer: openConversation
             )
@@ -188,11 +195,13 @@ extension View {
         model: MessengerModel,
         path: Binding<[MainRoute]>,
         identityStore: IdentityStore? = nil,
-        openConversation: @escaping (Data) -> Void = { MacAppState.shared.model?.requestConversation($0) }
+        openConversation: @escaping (Data) -> Void = { MacAppState.shared.model?.requestConversation($0) },
+        closePresentation: @escaping () -> Void = {}
     ) -> some View {
         navigationDestination(for: MainRoute.self) { route in
             MacRouteView(
-                route: route, model: model, path: path, identityStore: identityStore, openConversation: openConversation
+                route: route, model: model, path: path, identityStore: identityStore, openConversation: openConversation,
+                closePresentation: closePresentation
             )
         }
     }

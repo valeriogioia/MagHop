@@ -85,6 +85,11 @@ struct MacHomeView: View {
         .onChange(of: state.command?.sequence) { _, _ in
             if let command = state.command?.kind { handle(command) }
         }
+        .onChange(of: state.messageRequest?.sequence) { _, _ in
+            // Show in chat from Shared in chat or another window: the exact message (audit 10).
+            guard let request = state.messageRequest else { return }
+            showMessage(request.messageID, in: request.destination, query: "")
+        }
         .onChange(of: model.requestedConversation, initial: true) { _, destination in
             // A clicked notification opens its chat.
             guard let destination else { return }
@@ -177,6 +182,10 @@ struct MacHomeView: View {
         )
         let sidebarShown = visibility.wrappedValue != .detailOnly
         let overlaysInspector = sidebarShown && width < MacLayout.overlayInspectorBelow
+        if MacAppState.shared.isSidebarShown != sidebarShown {
+            // The View menu says Hide Sidebar or Show Sidebar (audit 01); deferred out of the body.
+            DispatchQueue.main.async { MacAppState.shared.isSidebarShown = sidebarShown }
+        }
         return NavigationSplitView(columnVisibility: visibility) {
             MacChatsSidebar(
                 model: model,
@@ -185,8 +194,7 @@ struct MacHomeView: View {
                 searchFocused: $searchFocused,
                 perform: handle,
                 openMessage: { destination, message, words in
-                    focus = MacMessageFocus(destination: destination, messageID: message, query: words)
-                    select(destination, keepsFocus: true)
+                    showMessage(message, in: destination, query: words)
                 },
                 openSettings: openSettings
             )
@@ -294,6 +302,13 @@ struct MacHomeView: View {
     }
 
     /// Shows or hides the chats list; the selection stays.
+    /// Selects `destination` and centers, outlines and highlights `messageID` in it, also when
+    /// the chat is already open or the same message is asked for twice.
+    private func showMessage(_ messageID: UUID, in destination: Data, query: String) {
+        focus = MacMessageFocus(destination: destination, messageID: messageID, query: query, sequence: (focus?.sequence ?? 0) + 1)
+        select(destination, keepsFocus: true)
+    }
+
     private func toggleSidebar() {
         if columnVisibility == .detailOnly || revealsNarrowSidebar == false && columnVisibility != .all {
             columnVisibility = .all
@@ -365,6 +380,8 @@ struct MacMessageFocus: Equatable {
     let destination: Data
     let messageID: UUID
     let query: String
+    /// The request number: a second request for the same message scrolls to it again.
+    var sequence = 0
 }
 
 /// The window without a selected conversation (`empty` board).
