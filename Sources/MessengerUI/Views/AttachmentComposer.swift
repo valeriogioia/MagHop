@@ -508,6 +508,10 @@ struct AttachFlow {
     var pasteRequest: PasteRequest?
     /// A pasted photo, normalized, kept while Replace photo? is asked.
     var pendingPastedPhoto: Data?
+    #if os(macOS)
+    /// Files dropped on the Mac conversation, waiting to join the draft for review.
+    var droppedFiles: [URL]?
+    #endif
 
     /// Asks for an image pasted into the composer to become the draft's photo.
     mutating func paste(_ data: Data) {
@@ -577,6 +581,18 @@ struct AttachFlowModifier: ViewModifier {
                 guard case .success(let urls) = result else { return }
                 addFiles(urls)
             }
+            #if os(macOS)
+            .onChange(of: flow.droppedFiles) { _, urls in
+                // A drop joins the draft for review like a paste or Attach…; nothing is sent.
+                guard let urls, !isReadOnly else { return }
+                flow.droppedFiles = nil
+                let image = urls.first { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
+                if let image, let data = try? Data(contentsOf: image, options: .mappedIfSafe) {
+                    flow.paste(data)
+                }
+                addFiles(urls.filter { $0 != image })
+            }
+            #endif
             #if canImport(UIKit)
             .fullScreenCover(isPresented: $flow.showsCamera) {
                 CameraPicker { data in

@@ -39,6 +39,8 @@ enum MacLayout {
     static let conversationMinimum: CGFloat = 482
     /// The widest centered reading column.
     static let readingColumn: CGFloat = 820
+    /// The widest message bubble.
+    static let messageMaximum: CGFloat = 540
     /// The inspector's width.
     static let inspector: CGFloat = 282
     /// Below this window width the chats list collapses, with a temporary reveal.

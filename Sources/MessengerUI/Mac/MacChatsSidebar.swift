@@ -39,6 +39,11 @@ struct MacChatsSidebar: View {
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
 
+    /// The active palette: text colors come from it, so they follow the app's scheme.
+    private var themePalette: MagHopPalette {
+        theme.palette(for: scheme)
+    }
+
     /// The header, the search, the list and the footer.
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -142,7 +147,7 @@ struct MacChatsSidebar: View {
                     .frame(width: 7, height: 7)
                 Text(summary.label)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(themePalette.ink)
             }
             .contentShape(Rectangle())
         }
@@ -198,7 +203,7 @@ struct MacChatsSidebar: View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(themePalette.muted)
                 .accessibilityHidden(true)
             TextField("Search chats", text: $query)
                 .textFieldStyle(.plain)
@@ -214,7 +219,7 @@ struct MacChatsSidebar: View {
                     query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(themePalette.muted)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
@@ -248,7 +253,7 @@ struct MacChatsSidebar: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(themePalette.muted)
             .disabled(!model.canRefreshInbox)
             .help("Check for messages (⌘R)")
             .accessibilityLabel("Check for messages")
@@ -398,10 +403,11 @@ struct MacChatsSidebar: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(name.isEmpty ? "No public name" : name)
                             .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(themePalette.ink)
                             .lineLimit(1)
                         Text("My profile")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(themePalette.muted)
                     }
                 }
                 .contentShape(Rectangle())
@@ -428,7 +434,7 @@ struct MacChatsSidebar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(themePalette.muted)
         .help(title)
         .accessibilityLabel(title)
     }

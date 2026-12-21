@@ -475,6 +475,12 @@ struct ChatView: View {
         .onChange(of: MacAppState.shared.command?.sequence) { _, _ in
             handleMacCommand(MacAppState.shared.command?.kind)
         }
+        .dropDestination(for: URL.self) { urls, _ in
+            // Dropped files and photos go to the attachment review above the composer.
+            guard !safety.isReadOnly, !urls.isEmpty else { return false }
+            attach.droppedFiles = urls
+            return true
+        }
         #endif
         #if os(iOS)
         .toolbar {
@@ -1765,6 +1771,10 @@ struct MessageRow: View {
                 Spacer(minLength: 48)
                 outgoing
                     .simultaneousGesture(longPress)
+                    #if os(macOS)
+                    .onMacSecondaryClick { presentMenu() }
+                    .frame(maxWidth: MacLayout.messageMaximum, alignment: .trailing)
+                    #endif
                     .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
             } else {
                 Group {
@@ -1775,6 +1785,10 @@ struct MessageRow: View {
                     }
                 }
                 .simultaneousGesture(longPress)
+                #if os(macOS)
+                .onMacSecondaryClick { presentMenu() }
+                .frame(maxWidth: MacLayout.messageMaximum, alignment: .leading)
+                #endif
                 .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
                 Spacer(minLength: 48)
             }
