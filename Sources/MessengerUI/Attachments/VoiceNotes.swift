@@ -9,8 +9,8 @@ import SwiftUI
 /// The voice note module: plugs the recorder and the bubble player into `VoiceNoteSlots`.
 @MainActor
 enum VoiceNotes {
-    /// Sets the slots. Called once at launch. Without `recording` (the Mac, until it has a
-    /// capture path) only playback is installed and the composer shows no mic (audit 06).
+    /// Sets the slots. Called once at launch, on iOS and on the Mac. Without `recording`
+    /// only playback is installed and the composer shows no mic (audit 06).
     static func install(recording: Bool = true) {
         // A temporary export copy left by a relaunch during Save to Files or Share… (RM-085).
         VoiceNoteExportStaging().releaseAll()

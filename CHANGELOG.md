@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Mac: voice notes
+
+- The Mac records voice notes: an empty composer shows the microphone next to Emoji, and
+  text or an attachment brings Send back in its place. Recording replaces the field with one
+  row (Discard, Recording…, the live level, the time and Stop); Stop opens the same review as
+  on iPhone, and only Add to message puts the note in the draft, which still waits for Send.
+- Microphone access is asked only on the first recording. When it is off, the row reads
+  Microphone access is off with Cancel and Open System Settings… (Privacy & Security →
+  Microphone), and access is checked again when MagHop becomes active. Escape discards the
+  take and keeps the draft.
+
 ### Mac conversation type and shapes
 
 - The Mac thread uses the designed type: 17 pt contact name and 12 pt activity in the header,
