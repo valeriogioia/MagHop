@@ -109,6 +109,7 @@ struct MacInspector: View {
         .background(MagHopSurface.background)
         // The inspector stands on the side surface, like the chats list (UI review, 17).
         .environment(\.usesSideSurface, true)
+        .environment(\.isMacInspector, true)
         .ignoresSafeArea(.container, edges: .top)
         .onChange(of: destination) { _, _ in path = [] }
     }
@@ -158,7 +159,7 @@ struct MacSharedCollectionSheet: View {
         .onExitCommand {
             if path.isEmpty { close() } else { path.removeLast() }
         }
-        .frame(minWidth: MacSheetView.fittingWidth(860), idealWidth: 860, minHeight: 460, idealHeight: 620)
+        .frame(minWidth: 440, idealWidth: MacSheetView.fittingWidth(810), maxWidth: 810, minHeight: 460, idealHeight: 690, maxHeight: 690)
         .magHopAppearance()
     }
 }
@@ -194,7 +195,10 @@ enum MacSheet: String, Identifiable {
         switch self {
         // The boards (audit 03): New chat and Add contact at 440 pt, Connection at 594 pt and
         // the Activity log at 812 pt where the screen allows.
-        case .newChat, .addContact: CGSize(width: 440, height: 600)
+        // New chat scrolls its results in a 440 × 560 panel; Add contact is content-sized,
+        // 440 × 346 before results (UI review, 08–09).
+        case .newChat: CGSize(width: 440, height: 560)
+        case .addContact: CGSize(width: 440, height: 346)
         case .myCode, .help, .licenses, .reportProblem: CGSize(width: 520, height: 600)
         case .connection: CGSize(width: 594, height: 640)
         case .activityLog: CGSize(width: 812, height: 640)
@@ -236,7 +240,7 @@ struct MacSheetView: View {
                     }
                 }
         }
-        .frame(minWidth: Self.fittingWidth(sheet.size.width), idealWidth: sheet.size.width, minHeight: 420, idealHeight: sheet.size.height)
+        .frame(minWidth: Self.fittingWidth(sheet.size.width), idealWidth: sheet.size.width, minHeight: min(420, sheet.size.height), idealHeight: sheet.size.height)
         .magHopAppearance()
     }
 }

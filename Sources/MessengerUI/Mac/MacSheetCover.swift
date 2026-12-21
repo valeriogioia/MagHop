@@ -14,10 +14,19 @@ import SwiftUI
 enum MacSheetCover {
     /// The cover windows, by the sheet they cover.
     private static var covers: [ObjectIdentifier: NSWindow] = [:]
+    /// The scenes (the main window and Settings) whose shield is up. Each scene has its own
+    /// phase, so one scene turning active never uncovers sheets another one still covers.
+    private static var coveringScenes: Set<UUID> = []
 
-    /// Covers all sheets when `covered`, else removes every cover.
-    static func update(covered: Bool) {
-        guard covered else {
+    /// Records whether the shield of `scene` is up, then covers all sheets while any scene's
+    /// shield is up, else removes every cover.
+    static func update(covered: Bool, scene: UUID) {
+        if covered {
+            coveringScenes.insert(scene)
+        } else {
+            coveringScenes.remove(scene)
+        }
+        guard !coveringScenes.isEmpty else {
             for (_, cover) in covers {
                 cover.parent?.removeChildWindow(cover)
                 cover.orderOut(nil)
