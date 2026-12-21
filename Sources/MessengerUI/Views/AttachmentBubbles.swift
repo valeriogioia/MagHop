@@ -529,7 +529,7 @@ struct AttachmentPresenter: ViewModifier {
                 defaultFilename: exportName
             ) { result in
                 if case .success = result {
-                    show("Saved to Files")
+                    show(AttachmentSaveText.saved)
                 }
             }
             #if os(iOS)

@@ -327,7 +327,7 @@ struct VoiceNoteBubbleContent: View {
                 .accessibilityElement(children: .combine)
             }
             if let saveToFiles {
-                Button("Save to Files", action: saveToFiles)
+                Button(AttachmentSaveText.save, action: saveToFiles)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(isOutgoing ? colors.outgoingText : colors.accent)
                     .buttonStyle(.plain)

@@ -92,18 +92,9 @@ struct PhotoViewer: View {
         }
     }
 
+    /// The viewer, with the temporary copy for Share and the decode tied to its lifetime.
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            // At fit the photo sits between the top and bottom controls; enlarged, it can pass
-            // under them.
-            GeometryReader { proxy in
-                photo(in: proxy.size)
-            }
-            .padding(.top, MagHopStyle.minimumTarget + 20)
-            .padding(.bottom, MagHopStyle.minimumTarget + 32)
-            chrome
-        }
+        viewer
         .onAppear {
             focused = true
             if let data = model.attachmentData(attachment, of: message) {
@@ -116,6 +107,49 @@ struct PhotoViewer: View {
         .onDisappear {
             AttachmentExport.release(shareURL)
         }
+    }
+
+    /// Full screen on black on iOS; on the Mac, the `photo` board's dark sheet sized to the
+    /// photo.
+    @ViewBuilder
+    private var viewer: some View {
+        #if os(macOS)
+        VStack(spacing: 0) {
+            macBar
+            // The full oriented photo fitted with a 4 pt inset (design/macos/README.md).
+            GeometryReader { proxy in
+                photo(in: proxy.size)
+            }
+            .padding(4)
+            .clipped()
+        }
+        .background(Color.black)
+        .overlay(alignment: .bottom) {
+            if let saveResult {
+                Text(saveResult)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 9)
+                    .background(Color.black.opacity(0.8), in: Capsule())
+                    .padding(.bottom, 18)
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: macSize.width, height: macSize.height)
+        #else
+        ZStack {
+            Color.black.ignoresSafeArea()
+            // At fit the photo sits between the top and bottom controls; enlarged, it can pass
+            // under them.
+            GeometryReader { proxy in
+                photo(in: proxy.size)
+            }
+            .padding(.top, MagHopStyle.minimumTarget + 20)
+            .padding(.bottom, MagHopStyle.minimumTarget + 32)
+            chrome
+        }
+        #endif
     }
 
     /// Decodes the viewer's copy off the main thread.
@@ -307,6 +341,109 @@ struct PhotoViewer: View {
             .padding(16)
         }
     }
+
+    #if os(macOS)
+    /// The height of the Mac viewer's bar.
+    private static let macBarHeight: CGFloat = 48
+
+    /// The Mac sheet's size: the photo fitted within 85% of the screen (below the bar), at
+    /// most its own pixel size, and never smaller than 480 × 320 pt.
+    private var macSize: CGSize {
+        let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+        let available = CGSize(width: screen.width * 0.85, height: screen.height * 0.85 - Self.macBarHeight)
+        let pixels = attachment.geometry.map { CGSize(width: $0.pixelWidth, height: $0.pixelHeight) }
+            ?? image.map { CGSize(width: $0.width, height: $0.height) }
+            ?? CGSize(width: 4, height: 3)
+        let points = CGSize(width: pixels.width / max(displayScale, 1), height: pixels.height / max(displayScale, 1))
+        var fitted = Self.fit(points, in: available)
+        if fitted.width > points.width || fitted.height > points.height {
+            fitted = points
+        }
+        return CGSize(
+            width: max(fitted.width + 8, 480),
+            height: max(fitted.height + 8, 320) + Self.macBarHeight
+        )
+    }
+
+    /// The `photo` board's bar: Close (Escape), the sender and time, Share and Save….
+    private var macBar: some View {
+        HStack(spacing: 4) {
+            macBarButton("xmark", label: "Close") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Spacer(minLength: 8)
+            Text(macTitle)
+                .font(.headline)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if let url = shareURL {
+                ShareLink(item: url, preview: SharePreview(PhotoCaption.displayName(of: attachment, in: message))) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Share")
+                .accessibilityLabel("Share photo")
+            }
+            macBarButton("square.and.arrow.down", label: AttachmentSaveText.save) { saveOnMac() }
+                .keyboardShortcut("s", modifiers: .command)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: Self.macBarHeight)
+        .background(Color(white: 0.1))
+    }
+
+    /// "Maya Chen · 09:38": who sent the photo, or You, and when.
+    private var macTitle: String {
+        let who = message.direction == .inbound
+            ? ContactsModel.shared(for: model).detail(for: message.peer).title
+            : "You"
+        return "\(who) · \(message.date.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// A plain symbol button of the Mac bar, with its label as help.
+    private func macBarButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.body.weight(.medium))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    /// Save…: the save panel, where the user chooses the folder; the original bytes and
+    /// format, named after the attachment or with the date.
+    private func saveOnMac() {
+        guard let data = model.attachmentData(attachment, of: message) else {
+            saveResult = "Couldn’t save the photo."
+            return
+        }
+        let ext = (attachment.name as NSString).pathExtension
+        let name = MacFileSaver.suggestedName(
+            message.direction == .inbound ? "" : attachment.name,
+            fallback: "Photo",
+            fileExtension: ext.isEmpty ? attachment.format?.lowercased() : ext,
+            date: message.date
+        )
+        Task {
+            switch await MacFileSaver.save(data, suggestedName: name) {
+            case .saved: saveResult = AttachmentSaveText.saved
+            case .failed: saveResult = "Couldn’t save the photo."
+            case .cancelled: return
+            }
+            AccessibilityNotification.Announcement(saveResult ?? "").post()
+            try? await Task.sleep(for: .seconds(2))
+            saveResult = nil
+        }
+    }
+    #endif
 
     /// A round button on the dark background.
     private func circleButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {

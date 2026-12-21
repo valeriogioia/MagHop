@@ -20,7 +20,7 @@ public enum VoiceNoteExport {
         /// The label in the message menu and in Message info.
         public var title: String {
             switch self {
-            case .saveToFiles: return "Save to Files"
+            case .saveToFiles: return AttachmentSaveText.save
             case .share: return "Share…"
             }
         }
@@ -43,7 +43,7 @@ public enum VoiceNoteExport {
     }
 
     /// The confirmation shown for two seconds after a confirmed save.
-    public static let savedText = "Saved to Files"
+    public static let savedText = AttachmentSaveText.saved
     /// The title of the alert after a save that failed.
     public static let failureTitle = "Couldn’t save the voice note"
     /// The explanation of the alert after a save that failed.
@@ -246,4 +246,20 @@ extension MessengerModel {
     public func exportableVoiceNote(of message: StoredMessage) -> StoredAttachment? {
         message.attachments?.first { $0.kind == .audio && canExportVoiceNote($0, of: message) }
     }
+}
+
+/// The words of saving an attachment: Save to Files on iOS; on the Mac, Save… for the save
+/// panel, where the user chooses the folder.
+public enum AttachmentSaveText {
+    #if os(macOS)
+    /// The action.
+    public static let save = "Save…"
+    /// The confirmation.
+    public static let saved = "Saved"
+    #else
+    /// The action.
+    public static let save = "Save to Files"
+    /// The confirmation.
+    public static let saved = "Saved to Files"
+    #endif
 }

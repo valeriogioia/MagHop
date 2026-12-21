@@ -186,7 +186,7 @@ struct AudioFileBubbleContent: View {
                 .font((large ? Font.body : .subheadline).weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
             nameLine(large: large)
-            Button("Save to Files", action: saveToFiles)
+            Button(AttachmentSaveText.save, action: saveToFiles)
                 .font((large ? Font.body : .subheadline).weight(.semibold))
                 .foregroundStyle(isOutgoing ? colors.outgoingText : colors.accent)
                 .buttonStyle(.plain)

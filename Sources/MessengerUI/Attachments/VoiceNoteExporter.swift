@@ -185,7 +185,11 @@ struct VoiceNoteExporter: ViewModifier {
             let url = try staging.stage(data, fileName: name)
             outcome = .cancelled
             lastRequest = request
+            #if os(macOS)
+            exportOnMac(request, url: url, name: name)
+            #else
             presented = VoiceNoteExportPresentation(request: request, url: url)
+            #endif
         } catch {
             staging.release()
             failed = request
@@ -208,6 +212,28 @@ struct VoiceNoteExporter: ViewModifier {
             restoreFocus?(request.message.id)
         }
     }
+
+    #if os(macOS)
+    /// Save…: the save panel, where the user chooses the folder; Share…: the share menu at
+    /// the pointer. The copy shared stays until the next export or until the screen goes,
+    /// since the chosen service reads it after the menu closes.
+    private func exportOnMac(_ request: VoiceNoteExportRequest, url: URL, name: String) {
+        switch request.action {
+        case .saveToFiles:
+            Task { @MainActor in
+                switch await MacFileSaver.save(contentsOf: url, suggestedName: name) {
+                case .saved: outcome = .saved
+                case .cancelled: outcome = .cancelled
+                case .failed: outcome = .failed
+                }
+                presentationDismissed()
+            }
+        case .share:
+            lastRequest = nil
+            MacFileSaver.share(url)
+        }
+    }
+    #endif
 
     /// The request of the sheet being dismissed, kept because `presented` is already nil.
     @ViewState private var lastRequest: VoiceNoteExportRequest?

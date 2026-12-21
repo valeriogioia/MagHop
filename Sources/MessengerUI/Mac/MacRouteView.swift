@@ -107,6 +107,13 @@ struct MacRouteView: View {
             ChooseRelayView(model: model)
         case .relayDetail(let destination):
             RelayDetailView(model: model, destination: destination, navigation: relayNavigation)
+        case .sharedInChat(let destination, let category):
+            SharedInChatView(model: model, destination: destination, category: category)
+        case .sharedItem(let destination, let item):
+            // Show in chat opens the conversation in the main window.
+            SharedItemDetailView(model: model, destination: destination, item: item) { _ in
+                openConversation(destination)
+            }
         case .deliveryPath(let destination):
             DeliveryPathView(model: model, destination: destination)
         case .recordedRelay(let destination):

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Mac photo viewer and Save…
+
+On the Mac, clicking a photo opened a short black strip with a tiny thumbnail. It now opens
+the full photo fitted in a dark sheet sized to it, with the sender and time, Share and Save….
+Save… opens the save panel so you choose the folder, and keeps the original file and format.
+Files and voice notes use the same Save… on the Mac instead of the iOS wording.
+
 ### Mac chats are marked read
 
 On the Mac, messages in the open chat stayed unread: the chat view was built twice, and the

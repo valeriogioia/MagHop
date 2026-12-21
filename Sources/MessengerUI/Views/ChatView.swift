@@ -1907,7 +1907,7 @@ struct MessageRow: View {
         guard let openAttachment else { return [] }
         return audioFiles.flatMap { file in
             [
-                MessageMenuItem(title: "Save to Files", systemImage: "folder") { openAttachment(.saveToFiles(file)) },
+                MessageMenuItem(title: AttachmentSaveText.save, systemImage: "folder") { openAttachment(.saveToFiles(file)) },
                 MessageMenuItem(title: "Share…", systemImage: "square.and.arrow.up") { openAttachment(.share(file)) },
             ]
         }
