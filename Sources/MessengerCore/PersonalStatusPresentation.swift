@@ -25,22 +25,79 @@ extension PeerPersonalStatus {
         isPublic ? "Public" : "Shared privately"
     }
 
-    /// The source and age on contact details: "Public · Announced 2 h ago" or
-    /// "Shared privately · Received 12 min ago". A private status is aged by local receipt
-    /// time, a public one by when its announce was heard.
-    public func sourceAndAge(now: Date) -> String {
-        "\(sourceLabel) · \(isPublic ? "Announced" : "Received") \(Self.age(since: updatedAt, now: now))"
+    /// The SF Symbol of the source on contact details: a globe for a public announce, a lock for
+    /// a status shared privately.
+    public var sourceSymbol: String {
+        isPublic ? "globe" : "lock"
+    }
+
+    /// The secondary line under the note on contact details: the source, then the current
+    /// network activity, for example "Shared privately · Active" or "Public · Heard recently".
+    /// It never says when the status was received or announced.
+    ///
+    /// - Parameter activity: The network activity text of the contact, as under the name.
+    public func secondaryLine(activity: String) -> String {
+        "\(sourceLabel) · \(activity)"
+    }
+
+    /// What VoiceOver reads for the note under the name: "Personal status: …", without a time.
+    public var noteAccessibilityLabel: String {
+        "Personal status: \(isolatedText)"
+    }
+
+    /// What VoiceOver reads for the secondary line: the source, then the reachability, for
+    /// example "Shared privately, direct link open".
+    ///
+    /// - Parameter reachability: The spoken network activity of the contact.
+    public func secondaryAccessibilityLabel(reachability: String) -> String {
+        "\(sourceLabel), \(reachability)"
     }
 
     /// What VoiceOver reads for the status after the name: the note, then its source.
     public var accessibilityDescription: String {
         "Status: \(isolatedText), \(isPublic ? "public" : "private")"
     }
+}
 
-    /// An age such as "just now", "12 min ago", "2 h ago" or "3 d ago".
-    static func age(since date: Date, now: Date) -> String {
-        let text = ContactFormatting.lastAnnounce(date, now: now)
-        return text == "Just now" ? "just now" : text
+/// The line under a contact's name on contact details (`mvp-status-contacts-*`,
+/// `mvp-profile-contacts-*`): the network activity alone, or, when the peer has a personal
+/// status, its source followed by the network activity. The note itself sits between the name
+/// and this line.
+public struct ContactStatusLine: Equatable, Sendable {
+    /// The personal status shown under the name; nil leaves no note, source or spacing.
+    public let status: PeerPersonalStatus?
+    /// The network activity of the contact.
+    public let activity: ContactActivity
+    /// The time the activity text is computed for.
+    public let now: Date
+
+    /// Creates the line of a contact.
+    public init(status: PeerPersonalStatus?, activity: ContactActivity, now: Date) {
+        self.status = status
+        self.activity = activity
+        self.now = now
+    }
+
+    /// The visible text: "Shared privately · Active", "Public · Heard recently", or the activity
+    /// alone ("Active") without a status.
+    public var text: String {
+        let activityText = activity.text(now: now)
+        return status?.secondaryLine(activity: activityText) ?? activityText
+    }
+
+    /// What VoiceOver reads for the line: the source, when there is a status, then the
+    /// reachability ("direct link open" while connected).
+    public var accessibilityLabel: String {
+        let reachability = activity.accessibilityText(now: now)
+        return status?.secondaryAccessibilityLabel(reachability: reachability) ?? reachability
+    }
+
+    /// The VoiceOver reading order of the whole header: the name, the note, then the source
+    /// with the reachability; without a status, the name and the reachability.
+    ///
+    /// - Parameter name: The contact's title.
+    public func spokenHeader(name: String) -> [String] {
+        [name] + (status.map { [$0.noteAccessibilityLabel] } ?? []) + [accessibilityLabel]
     }
 }
 

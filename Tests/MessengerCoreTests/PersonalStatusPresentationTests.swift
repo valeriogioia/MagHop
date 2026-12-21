@@ -10,16 +10,52 @@ import Testing
 struct PersonalStatusPresentationTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    @Test("Contact details give the source and the age of the status")
-    func sourceAndAge() {
+    @Test("Contact details pair the source with the network activity, never with a time")
+    func secondaryLine() {
         let shared = PeerPersonalStatus(text: "At the lake", provenance: .privateContact, updatedAt: now.addingTimeInterval(-12 * 60))
         let announced = PeerPersonalStatus(text: "Back Monday", provenance: .publicAnnounce, updatedAt: now.addingTimeInterval(-2 * 3600 - 5))
-        let fresh = PeerPersonalStatus(text: "Busy", provenance: .privateContact, updatedAt: now.addingTimeInterval(10))
-        #expect(shared.sourceAndAge(now: now) == "Shared privately · Received 12 min ago")
-        #expect(announced.sourceAndAge(now: now) == "Public · Announced 2 h ago")
-        #expect(fresh.sourceAndAge(now: now) == "Shared privately · Received just now")
+        #expect(shared.sourceSymbol == "lock")
+        #expect(announced.sourceSymbol == "globe")
+        let active = ContactStatusLine(status: shared, activity: .active, now: now)
+        #expect(active.text == "Shared privately · Active")
+        let recent = ContactStatusLine(status: announced, activity: .heardRecently, now: now)
+        #expect(recent.text == "Public · Heard recently")
+        #expect(!active.text.contains("ago") && !recent.text.contains("Announced"))
         #expect(announced.isPublic)
         #expect(!shared.isPublic)
+    }
+
+    @Test("Removing or expiring the status leaves the activity alone")
+    func cleared() {
+        let line = ContactStatusLine(status: nil, activity: .active, now: now)
+        #expect(line.text == "Active")
+        #expect(line.accessibilityLabel == "Active")
+        #expect(line.spokenHeader(name: "Luca") == ["Luca", "Active"])
+    }
+
+    @Test("VoiceOver reads the name, the note, the source, then the reachability")
+    func spokenOrder() {
+        let shared = PeerPersonalStatus(text: "At the lake", provenance: .privateContact, updatedAt: now.addingTimeInterval(-60))
+        let connected = ContactStatusLine(status: shared, activity: .connected, now: now)
+        #expect(connected.text == "Shared privately · Connected")
+        #expect(connected.spokenHeader(name: "Luca") == [
+            "Luca",
+            "Personal status: \u{2068}At the lake\u{2069}",
+            "Shared privately, direct link open",
+        ])
+        let announced = PeerPersonalStatus(text: "Back Monday", provenance: .publicAnnounce, updatedAt: now.addingTimeInterval(-3 * 3600))
+        let spoken = ContactStatusLine(status: announced, activity: .heardRecently, now: now).spokenHeader(name: "Alice")
+        #expect(spoken == ["Alice", "Personal status: \u{2068}Back Monday\u{2069}", "Public, Heard recently"])
+        #expect(spoken.allSatisfy { !$0.contains("ago") && !$0.contains("Received") })
+    }
+
+    @Test("New chat rows show the compact address and the activity tier")
+    func candidateLine() {
+        let destination = Data([0xAA, 0x3C] + Array(repeating: 0x00, count: 12) + [0x82, 0x17])
+        #expect(ContactFormatting.candidateLine(destination, lastHeard: now.addingTimeInterval(-60), now: now) == "aa3c…8217 · Active")
+        #expect(ContactFormatting.candidateLine(destination, lastHeard: now.addingTimeInterval(-3 * 3600), now: now) == "aa3c…8217 · Heard recently")
+        #expect(ContactFormatting.candidateLine(destination, lastHeard: now.addingTimeInterval(-26 * 3600), now: now) == "aa3c…8217 · Last heard 1 day ago")
+        #expect(ContactFormatting.candidateLine(destination, lastHeard: nil, now: now) == "aa3c…8217 · Not heard yet")
     }
 
     @Test("The status text is isolated and read with its source")
