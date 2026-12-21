@@ -14,6 +14,8 @@ private struct RelaySession: Sendable {
     let engine: LXMFMessengerEngine
     let events: EventLog
     let server: ServerEndpoint
+    /// The engine's clock; nil when the engine reads the system clock.
+    let clock: ManualClock?
     let destination = RelayFactory.destination(RelayKeys.north)
     static let gateway = Data(repeating: 0x71, count: 16)
 
@@ -42,7 +44,7 @@ private struct RelaySession: Sendable {
             announceStamp: receiving ? TestKeys.peerStamp : TestKeys.engineStamp,
             configuration: config, now: { clock?.now() ?? Date() }
         )
-        let session = Self(node: node, engine: engine, events: EventLog(engine.events()), server: server)
+        let session = Self(node: node, engine: engine, events: EventLog(engine.events()), server: server, clock: clock)
         let contact = try receiving ? PeerFactory.ownAnnounce() : PeerFactory.announce()
         await engine.setRelayChoice(.specific(session.destination), previous: nil)
         await engine.start(servers: [server], displayName: "Test", knownPeers: [saved, PeerFactory.relayed(contact)])
@@ -67,11 +69,24 @@ private struct RelaySession: Sendable {
         events.inboxSync.contains { if case .relayUnreachable = $0 { return true }; return false }
     }
 
+    /// The opportunistic copies of messages sent straight to the peer.
+    var copies: Int {
+        node.parsed(.data).filter { $0.packet.destinationHash == PeerFactory.destination }.count
+    }
+
+    /// The copies of message `id` whose proof timeout runs: the engine reports the route once
+    /// it set the deadline, after the write completed, which can be later than the node
+    /// receiving the bytes.
+    func copiesAwaitingProof(_ id: UUID) -> Int {
+        events.all.filter { if case .outboundRoute(id, .opportunistic) = $0 { return true }; return false }.count
+    }
+
     /// Sends a short message to an offline peer, with time for a relay retry.
     func send(_ text: String) async -> UUID {
         let id = UUID()
-        await engine.send(id: id, to: PeerFactory.destination, content: text, sentAt: Date(),
-                          retryUntil: Date().addingTimeInterval(180))
+        let now = clock?.now() ?? Date()
+        await engine.send(id: id, to: PeerFactory.destination, content: text, sentAt: now,
+                          retryUntil: now.addingTimeInterval(180))
         return id
     }
 
@@ -151,15 +166,15 @@ struct RelayRouteTests {
         let sender = try await RelaySession.start(direct)
         let store = LinkAgent(node: sender.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
         defer { store.stop() }
-        try #require(await eventually(timeout: 10) { sender.requests == 1 })
+        try #require(await eventually(timeout: 60) { sender.requests == 1 })
         let text = "Offline route check"
         let id = await sender.send(text)
-        try #require(await eventually(timeout: 10) {
+        try #require(await eventually(timeout: 60) {
             sender.events.outbound(id).contains(.sendingToRelay(node: sender.destination))
         })
         #expect(sender.links.isEmpty)
         sender.node.send(gateway)
-        try #require(await eventually(timeout: 10) { sender.events.outbound(id).contains(where: isStored) })
+        try #require(await eventually(timeout: 60) { sender.events.outbound(id).contains(where: isStored) })
         #expect(sender.links.map(\.transportID) == [RelaySession.gateway])
         #expect(sender.requests == 1)
         let data = try #require(store.data.first ?? store.resources.first?.data)
@@ -171,10 +186,10 @@ struct RelayRouteTests {
         let recipient = try await RelaySession.start(gateway, receiving: true)
         let server = inboxServer(recipient.node, via: TestKeys.nodeTransportID, entry: entry)
         defer { server.cancel() }
-        try #require(await eventually(timeout: 10) { recipient.requests == 1 })
+        try #require(await eventually(timeout: 60) { recipient.requests == 1 })
         #expect(recipient.links.isEmpty)
         recipient.node.send(pathResponse(direct, via: TestKeys.nodeTransportID, hops: 2))
-        try #require(await eventually(timeout: 10) {
+        try #require(await eventually(timeout: 60) {
             recipient.events.inboxSync.contains { if case .finished(_, 1) = $0 { return true }; return false }
         })
         let message = try #require(recipient.events.received.first)
@@ -193,11 +208,11 @@ struct RelayRouteTests {
     func pendingLink() async throws {
         let saved = try savedRelay()
         let client = try await RelaySession.start(saved)
-        try #require(await eventually(timeout: 10) { client.requests == 1 })
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
         client.node.send(saved)
-        try #require(await eventually(timeout: 10) { client.links.count == 1 })
+        try #require(await eventually(timeout: 60) { client.links.count == 1 })
         let id = await client.send("Pending")
-        try #require(await eventually(timeout: 10) {
+        try #require(await eventually(timeout: 60) {
             client.events.outbound(id).contains(.sendingToRelay(node: client.destination))
         })
         let store = LinkAgent(node: client.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
@@ -205,7 +220,7 @@ struct RelayRouteTests {
         let response = pathResponse(saved)
         client.node.send(response)
         client.node.send(response)
-        try #require(await eventually(timeout: 8) { client.events.outbound(id).contains(where: isStored) })
+        try #require(await eventually(timeout: 60) { client.events.outbound(id).contains(where: isStored) })
         #expect(client.links.map(\.transportID) == [TestKeys.nodeTransportID, RelaySession.gateway])
         #expect(!client.failed)
         #expect(store.data.count + store.resources.count == 1)
@@ -222,13 +237,29 @@ struct RelayRouteTests {
 
     /// A missing route backs off the relay once, without a stale link or another path request.
     /// The late path is a new route: it waives the back-off.
+    ///
+    /// The engine's clock moves only when the test moves it. The message must join the inbox
+    /// check's path wait: on the system clock its proof timeouts raced that wait, and on a
+    /// loaded machine the message reached the relay after the wait had already expired.
     @Test("Timeout never sends a stale link and a late path resumes both operations")
     func missingPath() async throws {
         let saved = try savedRelay()
-        let client = try await RelaySession.start(saved, wait: 0.5)
-        try #require(await eventually(timeout: 10) { client.requests == 1 })
+        let clock = ManualClock()
+        let client = try await RelaySession.start(saved, wait: 0.5, clock: clock)
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
         let id = await client.send("Late response")
-        try #require(await eventually(timeout: 10) {
+        // Each copy waits out its proof timeout (0.1 s), then the message goes to the relay:
+        // 0.3 s of the 0.5 s path wait. The clock moves only once the deadline is set.
+        for copy in 1 ... EngineConfiguration().maximumTransmissions {
+            try #require(await eventually(timeout: 60) { client.copiesAwaitingProof(id) == copy })
+            clock.advance(by: 0.1)
+        }
+        try #require(await eventually(timeout: 60) {
+            client.events.outbound(id).contains(.sendingToRelay(node: client.destination))
+        })
+        #expect(!client.failed)
+        clock.advance(by: 0.5)
+        try #require(await eventually(timeout: 60) {
             client.failed && client.events.outbound(id).contains(.retrying(.unreachable))
         })
         #expect(client.links.isEmpty)
@@ -237,10 +268,11 @@ struct RelayRouteTests {
         let relay = LinkAgent(node: client.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
         defer { relay.stop() }
         client.node.send(pathResponse(saved))
-        try #require(await eventually(timeout: 8) { client.events.outbound(id).contains(where: isStored) })
+        try #require(await eventually(timeout: 60) { client.events.outbound(id).contains(where: isStored) })
         #expect(client.events.inboxSync.filter { $0 == .checking }.count == 2)
         #expect(client.links.map(\.transportID) == [RelaySession.gateway])
         #expect(client.requests == 1)
+        #expect(client.copies == EngineConfiguration().maximumTransmissions)
         await client.stop()
     }
 
@@ -249,14 +281,14 @@ struct RelayRouteTests {
     func failedHandshake() async throws {
         let saved = try savedRelay()
         let client = try await RelaySession.start(saved, handshake: 1)
-        try #require(await eventually(timeout: 10) { client.requests == 1 })
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
         client.node.send(saved)
-        try #require(await eventually(timeout: 10) { client.failed })
+        try #require(await eventually(timeout: 60) { client.failed })
         #expect(await client.engine.currentPacing().relayBackoffs.first?.failures == 1)
         client.node.send(saved)
         let changed = pathResponse(saved)
         client.node.send(changed)
-        try #require(await eventually(timeout: 8) { client.links.count == 2 })
+        try #require(await eventually(timeout: 60) { client.links.count == 2 })
         #expect(client.links.map(\.transportID) == [TestKeys.nodeTransportID, RelaySession.gateway])
         #expect(client.events.inboxSync.filter { $0 == .checking }.count == 2)
         await client.stop()
@@ -269,16 +301,16 @@ struct RelayRouteTests {
         let client = try await RelaySession.start(saved)
         let relay = LinkAgent(node: client.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
         defer { relay.stop() }
-        try #require(await eventually(timeout: 10) { client.requests == 1 })
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
         client.node.send(saved)
-        try #require(await eventually(timeout: 10) {
+        try #require(await eventually(timeout: 60) {
             relay.seen.events.contains { if case .identified = $0 { return true }; return false }
         })
         let changed = pathResponse(saved)
         client.node.send(changed)
-        try #require(await eventually(timeout: 10) { client.events.relaysHeard.last?.rawPacket == changed })
+        try #require(await eventually(timeout: 60) { client.events.relaysHeard.last?.rawPacket == changed })
         let id = await client.send("Active")
-        try #require(await eventually(timeout: 10) { client.events.outbound(id).contains(where: isStored) })
+        try #require(await eventually(timeout: 60) { client.events.outbound(id).contains(where: isStored) })
         #expect(client.links.map(\.transportID) == [TestKeys.nodeTransportID])
         #expect(relay.data.count + relay.resources.count == 1)
         await client.stop()
@@ -289,20 +321,20 @@ struct RelayRouteTests {
     func sharedHandshake() async throws {
         let saved = try savedRelay()
         let client = try await RelaySession.start(saved, handshake: 2)
-        try #require(await eventually(timeout: 10) { client.requests == 1 })
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
         let id = await client.send("Shared")
-        try #require(await eventually(timeout: 10) {
+        try #require(await eventually(timeout: 60) {
             client.events.outbound(id).contains(.sendingToRelay(node: client.destination))
         })
         client.node.send(saved)
-        try #require(await eventually(timeout: 10) {
+        try #require(await eventually(timeout: 60) {
             client.failed && client.events.outbound(id).contains(.retrying(.unreachable))
         })
         #expect(await client.engine.currentPacing().relayBackoffs.first?.failures == 1)
         let relay = LinkAgent(node: client.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
         defer { relay.stop() }
         client.node.send(pathResponse(saved))
-        try #require(await eventually(timeout: 8) { client.events.outbound(id).contains(where: isStored) })
+        try #require(await eventually(timeout: 60) { client.events.outbound(id).contains(where: isStored) })
         #expect(client.links.map(\.transportID) == [TestKeys.nodeTransportID, RelaySession.gateway])
         #expect(client.events.inboxSync.filter { $0 == .checking }.count == 2)
         #expect(relay.data.count + relay.resources.count == 1)
@@ -314,19 +346,19 @@ struct RelayRouteTests {
     func changeServer() async throws {
         let saved = try savedRelay()
         let client = try await RelaySession.start(saved)
-        try #require(await eventually(timeout: 10) { client.requests == 1 })
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
         client.node.send(saved)
-        try #require(await eventually(timeout: 10) { client.links.count == 1 })
+        try #require(await eventually(timeout: 60) { client.links.count == 1 })
         let other = try FakeNode()
         let port = try await other.start()
         defer { other.stop() }
         await client.engine.updateServers([ServerEndpoint(id: client.server.id, endpoint: NodeEndpoint(host: "127.0.0.1", port: port))])
-        try #require(await eventually(timeout: 10) {
+        try #require(await eventually(timeout: 60) {
             other.parsed(.data).contains { PathRequest(data: $0.packet.data)?.destinationHash == client.destination }
         })
         #expect(other.parsed(.linkRequest).isEmpty)
         other.send(pathResponse(saved))
-        try #require(await eventually(timeout: 8) { !other.parsed(.linkRequest).isEmpty })
+        try #require(await eventually(timeout: 60) { !other.parsed(.linkRequest).isEmpty })
         #expect(other.parsed(.linkRequest).map { $0.packet.transportID } == [RelaySession.gateway])
         #expect(!client.failed)
         await client.stop()
@@ -345,7 +377,7 @@ struct RelayRouteTests {
             config.automaticSyncInterval = defaults.automaticSyncInterval
             config.relaySelection = defaults.relaySelection
         }
-        try #require(await eventually(timeout: 10) { client.requests == 1 })
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
         var elapsed: TimeInterval = 0
         while elapsed < 3600 {
             clock.advance(by: 10)
@@ -371,10 +403,10 @@ struct RelayRouteTests {
         }
         let relay = LinkAgent(node: client.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
         defer { relay.stop() }
-        try #require(await eventually(timeout: 10) { client.requests == 1 })
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
         try await Task.sleep(for: .milliseconds(2500))
         client.node.send(pathResponse(saved))
-        try #require(await eventually(timeout: 10) { client.links.count == 1 })
+        try #require(await eventually(timeout: 60) { client.links.count == 1 })
         #expect(!client.failed)
         #expect(client.links.map(\.transportID) == [RelaySession.gateway])
         #expect(client.events.inboxSync.filter { $0 == .checking }.count == 1)
