@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Mac: attach, save, share and Find
+
+- The paperclip and File > Attach File… (⇧⌘A) open the file panel at once; the chosen files
+  wait in the draft for Send, and Cancel keeps what you typed.
+- Every complete file (ZIP and GPX included) and every audio file has Save… and Share… in its
+  menu; Shared in chat saves audio too; Share of your contact card opens the share menu with
+  the card picture and text; the reviewed activity log is saved where you choose.
+- Find in chat (⌘F) takes the keyboard from Message, and Escape gives it back, so a search
+  term never ends up in a sent message.
+- The new Mac app icon.
+
 ### Mac colours and controls
 
 The Mac app follows the designer's review of all four appearances: the Pop chats list and
