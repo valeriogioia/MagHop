@@ -12,7 +12,15 @@ This is the proposed desktop experience for macOS 26. Keep the product’s one-t
 4. Open [Appearance](../MagHop-macOS.html?screen=appearance) and switch themes and schemes independently. Try [the narrow window](../MagHop-macOS.html?screen=compact) and [Glass with details](../MagHop-macOS.html?screen=contact&theme=glass&scheme=dark).
 5. Choose [Connection](../MagHop-macOS.html?screen=connection), inspect a paused server and try a different relay. Filter [Activity log](../MagHop-macOS.html?screen=activity) by **Contacts only**, search for Maya and review a sample export.
 
-The gallery has 42 named states and 168 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+## Shared in chat
+
+[Photos](../MagHop-macOS.html?screen=shared-photos) · [Files](../MagHop-macOS.html?screen=shared-files) · [Voice notes](../MagHop-macOS.html?screen=shared-voice) · [Links](../MagHop-macOS.html?screen=shared-links)
+
+Open **Shared in chat** from the contact inspector. The sheet keeps the conversation selected. At 660 pt of available sheet width the four categories move to a sidebar. Narrower sheets use the top selector. Search with Command-F, move between photos with the arrow keys and press Escape to step back. Closing the collection restores focus to its entry. See the [common interaction and privacy rules](../README.md#shared-in-chat).
+
+## Gallery
+
+The gallery has 46 named states and 184 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |

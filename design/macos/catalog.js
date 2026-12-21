@@ -2,6 +2,10 @@ window.MacScenes={
  'Messages':{
  chat:['Conversation','Select a chat or drag the divider. Return sends, Shift-Return adds a line. Click the contact name to open details.'],
  contact:['Contact details','A live link alone gets a dot. Route availability and last heard are separate. At narrow widths details overlay the conversation.'],
+  'shared-photos':['Shared photos','Open Shared in chat from contact details. See photos by month, view the full frame and return to the original message.'],
+  'shared-files':['Shared files','Review local documents with their names, senders and sizes. Audio sent as a file belongs here.'],
+  'shared-voice':['Shared voice notes','Listen inline, seek or change speed. Open the timestamp for details and the source message.'],
+  'shared-links':['Shared links','Inspect the full address before choosing Copy link or Open link. No remote previews load.'],
  search:['Search messages','Search names, LXMF addresses and safe message text. Choose an excerpt to jump. Drafts and transcripts stay out of search.'],
  unread:['Unread messages','Open at the first unread. Insert later deliveries at the end. Sort only a single received batch by send time.'],
  new:['New chat','Open the plus menu or press ⌘N. Search saved contacts and known peers, then choose a person to message.'],

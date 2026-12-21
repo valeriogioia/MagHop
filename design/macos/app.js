@@ -208,6 +208,7 @@ function inspector(){
  const p=current,blocked=prefs.isBlocked(p.name);
  return `<aside class="mac-inspect" aria-label="Contact details"><div class="ins-title">Contact details${ib('inspector','close','Close contact details')}</div>
  <div class="ins-top">${avatar(p.name,82,live(p))}<h2>${esc(p.name)}</h2><p>${blocked?'Blocked':heard(p)}</p></div>
+ ${blocked?'':ChatLibrary.entry({name:p.name,hasItems:p===maya})}
  <div class="mini-heading">LXMF address</div><button data-act="address" class="mac-address"><code>${p.address.slice(0,16)}<br>${p.address.slice(16)}</code>${icon('copy',17)}</button>
  ${blocked?btn('screen:blocked','Manage blocked contacts','link'):`<div class="mini-heading">Network</div><div class="ins-data">
  <div>Last announce <strong>${p===maya?'09:33':esc(p.heard==='Not heard yet'?'Never':heard(p))}</strong></div><button data-act="path">Delivery path <strong>${live(p)?'2 hops':'Details'} ${icon('chevron',12)}</strong></button>
@@ -329,6 +330,8 @@ function fields(){
  current.lengthBand=band;
 }
 function render(){
+ // Keep the live player, selection and scroll position across theme and size changes.
+ if(ChatLibrarySheet.active){setTheme();reference();return}
  const existingInspector=$('.mac-inspect'),old=$('.mac-log'),same=old&&activeChat===current;
  const top=same?old.scrollTop:0,stay=same&&old.scrollHeight-old.scrollTop-old.clientHeight>5;
  const left=$('.mac-list')?.scrollTop||0;
@@ -357,6 +360,7 @@ function selectChat(p,m=null){
  if(!m)$('#draft')?.focus({preventScroll:true});
 }
 function go(id,fixture=false){
+ ChatLibrarySheet.close();
  if(!ids.includes(id))id='chat';
  if(s.screen==='offline'&&id!=='offline')sync=0;
  if(id!=='record'&&id!=='appearance'&&!isPrefs())recording=0;
@@ -387,12 +391,15 @@ function go(id,fixture=false){
  if(id==='reply'){current.reply=focusMsg;current.draft='Saving this view for later.';current.preview=true}
  if(id==='record'){recording=1;startClock()}
  if(id==='attachment'){current.files=[sampleFile('photo'),sampleFile('file')];current.draft='The map and a photo from the north shore.';current.preview=true}
+ if(id.startsWith('shared-')){aside=true;peekSide=false}
  render();
+ if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya,id.slice(7));
  if(id==='search')$('#find')?.focus();
  if(id==='new')$('#who')?.focus();
 }
 function dismiss(){
  if($('#guide').open){$('#guide').close();return}
+ if(ChatLibrarySheet.active)return ChatLibrarySheet.back();
  if(isPrefs()&&prefs.dismiss?.())return;
  if(s.screen==='locked'){if(root.hasAttribute('data-full'))full();return}
  if(panel&&panel!=='threadFind'){showMenu(panel);if(s.screen==='menu'){s.screen='chat';reference()}return}
@@ -542,6 +549,12 @@ function handle(button){
  render();
 }
 document.addEventListener('click',e=>{
+ if(e.target.closest('[data-shared-open]')){
+   audio.pause();
+   audio.pause();ChatLibrarySheet.open(current.name,current===maya);
+   return;
+ }
+ if(e.target.closest('.shared-surface'))return;
  const button=e.target.closest('button[data-act]');
  if(button)return handle(button);
  if(e.target.matches('.scrim.dim')||e.target===$('#guide')&&e.target.getBoundingClientRect().left>e.clientX)dismiss();
@@ -625,4 +638,9 @@ window.addEventListener('resize',position);
 document.addEventListener('scroll',e=>{if(e.target?.matches?.('.mac-log,.mac-list')&&$('#pop'))position()},true);
 if(query.has('full'))full();
 setTheme();go(start,true);
+const shared=query.get('shared');
+if(aside&&shared&&!ChatLibrarySheet.active){
+ if(shared==='empty'){current=people[2];render()}
+ ChatLibrarySheet.open(current.name,current===maya,shared);
+}
 })();

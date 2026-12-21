@@ -2,7 +2,7 @@
 
 ## macOS
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 42 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 46 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -158,6 +158,8 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | New chat · Peer limits | Active and earlier group footnotes, search beyond the limit by name and address | [Light](mockups/mvp-peer-limits-light.png) | [Dark](mockups/mvp-peer-limits-dark.png) | [Light](mockups/glass/mvp-peer-limits-light.png) | [Dark](mockups/glass/mvp-peer-limits-dark.png) |
 | Add a contact | Method picker, QR scanner, lookup by name, address entry | [Light](mockups/mvp-add-light.png) | [Dark](mockups/mvp-add-dark.png) | [Light](mockups/glass/mvp-add-light.png) | [Dark](mockups/glass/mvp-add-dark.png) |
 | Contact review & recovery | Review, saved contact, unsupported QR, camera access off | [Light](mockups/mvp-save-light.png) | [Dark](mockups/mvp-save-dark.png) | [Light](mockups/glass/mvp-save-light.png) | [Dark](mockups/glass/mvp-save-dark.png) |
+| Shared in chat | Photos, files, voice notes and links | [Light](mockups/mvp-shared-chat-light.png) | [Dark](mockups/mvp-shared-chat-dark.png) | [Light](mockups/glass/mvp-shared-chat-light.png) | [Dark](mockups/glass/mvp-shared-chat-dark.png) |
+| Shared item details | Photo preview, link review, empty collection and unavailable file | [Light](mockups/mvp-shared-actions-light.png) | [Dark](mockups/mvp-shared-actions-dark.png) | [Light](mockups/glass/mvp-shared-actions-light.png) | [Dark](mockups/glass/mvp-shared-actions-dark.png) |
 | Contact & identity | Known contact, unheard address, Settings with Edit profile, edit public name | [Light](mockups/mvp-person-light.png) | [Dark](mockups/mvp-person-dark.png) | [Light](mockups/glass/mvp-person-light.png) | [Dark](mockups/glass/mvp-person-dark.png) |
 | My contact card | Full card, successful copy, iOS share preview | [Light](mockups/mvp-identity-card-light.png) | [Dark](mockups/mvp-identity-card-dark.png) | [Light](mockups/glass/mvp-identity-card-light.png) | [Dark](mockups/glass/mvp-identity-card-dark.png) |
 | Contact card states | Missing name, first announce pending, offline, both conditions, accessibility text | [Light](mockups/mvp-identity-states-light.png) | [Dark](mockups/mvp-identity-states-dark.png) | [Light](mockups/glass/mvp-identity-states-light.png) | [Dark](mockups/glass/mvp-identity-states-dark.png) |
@@ -1156,6 +1158,27 @@ The HTML’s **Design system**, [SwiftUI kit](kit/MagHopDesignSystem.swift), [iO
 | Composer byte counter | **Replace with the length ring for link messages** | Reveal the ring at 80%, add the warning mark at 95% and keep the exact limit sendable. On overflow, preserve the draft and show its exact trailing-character removal count. See Composer length ring above. |
 | Settings sections | **Profile first** | Put Preferences below Profile, then Connection and Identity. Keep Connect and Disconnect in Connection. Use monospaced, wrapping text for all 32 hexadecimal digits. Label the copy action, copy the unbroken lowercase address, and announce success only after writing it. Disconnect preserves local history and contacts. |
 | Connection lost and retry countdown | **Change** | The supplied live capture shows a black title, red dot and red technical detail. Use a stable “Connection” title, an amber “Connection lost” status, a short reason, a countdown and Retry now. Announce loss/restoration once. Keep chats accessible. Use a separate first-attempt failure with Try again and Edit server. |
+
+## Shared in chat
+
+Tap a conversation’s name or avatar, then **Shared in chat** under the contact’s name. The row shows the total number of items and a stack of up to three locally available photos. Keep it visible with **No items** for an empty conversation. Omit it on a blocked profile. [Start with Maya](MagHop-iOS.html?screen=mvp-rhDetail#library) or [compare the four categories](mockups/mvp-shared-chat-light.png).
+
+| Category | Browse | Select |
+| --- | --- | --- |
+| [Photos](MagHop-iOS.html?screen=mvp-shPhotos#library) | Three columns of square crops, grouped by month | Fit the whole photo, show sender and time, and offer previous and next. Keep automatic file names out of the viewer. |
+| [Files](MagHop-iOS.html?screen=mvp-shFiles#library) | File type, original name, size, sender and date | Preview a local copy. An audio file sent as a document stays here. If the bytes are missing, retain the name and the link to the original message. |
+| [Voice notes](MagHop-iOS.html?screen=mvp-shVoice#library) | Play, pause, seek and cycle through 1×, 1.5× and 2× | Select the recording for details. Keep one player active at a time and wait for an explicit play action. |
+| [Links](MagHop-iOS.html?screen=mvp-shLinks#library) | Host and a short excerpt from the visible message | Review the full destination, then choose **Copy link**, **Open link** or **Show in chat**. The prototype simulates opening example addresses. |
+
+### Implementation notes
+
+- Scope the collection to the current identity and full conversation destination. Include both sent and received messages. Count each attachment and link occurrence once, including separate items in a mixed message. Ignore quoted copies, automatic captions and hidden or invalid content. Refresh the count and thumbnails when visible history changes.
+- Follow the conversation’s arrival order, newest first. Preserve its tie-break for a batch. Group by local month. Search within the selected category using visible captions, names, dates, filenames and link text or destinations. Keep voice transcripts out of the shared index. Distinguish [an empty collection](MagHop-iOS.html?screen=mvp-shEmpty#library), a search with no matches and [an unavailable file](MagHop-iOS.html?screen=mvp-shMissing#library).
+- Build this view locally. Load thumbnails on demand. Opening the collection must never download a missing attachment or retrieve a site preview, favicon or tracking resource. Review the full address before leaving MagHop. Only offer external opening for validated web URLs.
+- **Show in chat** locates the original message by stable ID and item index. Keep the draft intact. Back restores category, search, scroll position and focus. The interactive examples show a local reconstruction of the source message.
+- Expose selected categories, sender, item type, date and availability to VoiceOver. Label playback, position and speed separately. Allow large text to wrap. Support keyboard focus, Command-F for category search, arrow keys in the photo viewer and Escape to step back. Respect Reduce Motion.
+
+Keep [the shared component and local samples](shared/chat/) beside the HTML when moving the reference. The same collection adapts to a sidebar at 660 pt of available panel width. Pop and Glass use the same controls in Light and Dark.
 
 ## Contact and message behavior
 

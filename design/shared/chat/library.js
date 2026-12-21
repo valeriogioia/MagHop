@@ -1,0 +1,335 @@
+/* Shared in chat · in-memory design fixtures only. No account data, link previews or network requests. */
+window.ChatLibrary = (() => {
+  const sources = new URL('.',document.currentScript.src);
+  const esc = text => String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const glyphs = {
+    photos:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm-2 12 5-5 5 5 3-3 5 5M16 8a1.3 1.3 0 1 1-2.6 0A1.3 1.3 0 0 1 16 8Z',
+    voice:'M2 10v4m4-8v12m4-16v20m4-15v10m4-13v16m4-10v4',
+    files:'M5 3a1 1 0 0 1 1-1h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1Zm9-1v6h5M9 12h6m-6 4h4',
+    links:'M10 13.8a4.9 4.9 0 0 0 7.4-.3l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.7M14 10.2a4.9 4.9 0 0 0-7.4.3l-2.4 2.4a5 5 0 0 0 7.1 7.1l1.7-1.7',
+    next:'m9 5 7 7-7 7',back:'m15 5-7 7 7 7',close:'M6 6l12 12M6 18 18 6',
+    search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5',
+    play:'M7 4.5q0-2 1.8-1l12 7.5q1.6 1 0 2l-12 7.5q-1.8 1-1.8-1Z',
+    pause:'M5 4h5v16H5zM14 4h5v16h-5z',
+    chat:'M20 5c-2-2-5-3-8-3C6.5 2 2 5.8 2 10.8c0 3 1.5 5.1 4.1 6.9L5 22l6.5-2.5c6 .2 10.5-3.8 10.5-8.7 0-2.1-.6-4-2-5.8Z',
+    copy:'M5 16H4q-2 0-2-2V4q0-2 2-2h10q2 0 2 2v1M10 8h10q2 0 2 2v10q0 2-2 2H10q-2 0-2-2V10q0-2 2-2Z',
+    external:'M14 4h6v6M20 4 9 15M9 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-4',
+    missing:'M12 3 2 21h20L12 3Zm0 6v5m0 3v.1',
+    folder:'M2 7V5q0-2 2-2h5l2 3h9q2 0 2 2v10q0 2-2 2H4q-2 0-2-2Zm0 2h20'
+  };
+  const icon = (id,n=20) => `<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="${['play','pause'].includes(id)?'currentColor':'none'}" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[id]}"/></svg>`;
+  const labels = {photos:'Photos',files:'Files',voice:'Voice notes',links:'Links'};
+  const dates = ['Dec 18','Dec 17','Dec 16','Dec 15','Nov 29','Nov 28','Nov 27','Nov 26'];
+  const times = ['09:38','09:15','08:56','17:40','16:27','11:08','10:52','09:32','08:41','18:19','14:02','13:25'];
+  const shots = ['Found the cabin. Worth the climb!','Coffee with a view','The trail to the ridge','A morning at the lake','Boats at the jetty','A curious cow','Mist in the pines','The red cable car','Alpine wildflowers','The village at sunset','A picnic on the trail','Last light over the peaks'];
+  const samples = {
+    photos:shots.map((title,i)=>({title,day:[0,0,0,1,1,2,4,4,4,5,6,7][i],time:times[i]})),
+    files:[
+      ['Trail map.pdf','482 KB',0],['Hiking notes.txt','2 KB',1],
+      ['Cabin booking.pdf','126 KB',2],['North ridge.gpx','35 KB',3],
+      ['Field recording.m4a','190 KB',4],['Packing list.txt','4 KB',5],
+      ['Trip documents.zip','830 KB',6,true]
+    ].map(([title,size,day,missing])=>({title,size,day,missing})),
+    voice:[
+      [0,0,23,'Hey, I just got to the lake. The bridge by the old mill is closed, so take the path past the bakery instead.'],
+      [1,0,4,''],[2,5,8,''],[3,13,10,''],[4,0,13,''],[6,14,9,'']
+    ].map(([day,start,length,transcript])=>({title:'Voice note',day,start,length,transcript})),
+    links:[
+      ['trails.example','/dolomites/lake-loop','The lake trail for tomorrow',0],
+      ['maps.example','/view?lat=46.62&lon=12.30','Meet at the trailhead',1],
+      ['huts.example','/visit/hours','The cabin is open until six.',2],
+      ['rail.example','/journey/mountain-line','Here’s the early train.',4],
+      ['weather.example','/forecast/north-ridge','Sunday looks good!',5]
+    ].map(([title,path,caption,day])=>({title,url:'https://'+title+path,caption,day}))
+  };
+  for (const [type,list] of Object.entries(samples)) list.forEach((v,i)=>Object.assign(v,{type,i,id:type+'-'+i,mine:i%3===1,time:type==='voice'&&i===0?'09:42':v.time||times[i+1]}));
+  const all=Object.values(samples).flat();
+  const thumb=(i,alt='')=>`<span class="sc-pic${i===0?' sc-cabin':''}" ${alt?'role="img" aria-label="'+esc(alt)+'"':'aria-hidden="true"'} style="--crop-x:${((i===3?0:i)%4)*100/3}%;--crop-y:${Math.floor(i/4)*50}%"></span>`;
+  function entry({name,hasItems}){
+    const summary=hasItems?all.length+' items':'No items';
+    return `<button type="button" class="sc-entry" data-shared-open aria-label="Shared in chat with ${esc(name)}, ${summary}"><span class="sc-entry-mark">${icon('folder',21)}</span><span class="sc-entry-copy"><strong>Shared in chat</strong><small>${summary}</small></span>${hasItems?'<span class="sc-stack">'+thumb(2)+thumb(1)+thumb(0)+'</span>':''}${icon('next',16)}</button>`;
+  }
+  const who=(s,item)=>item.mine?'You':s.name;
+  const meta=(s,item)=>esc(who(s,item))+' · '+dates[item.day]+' · '+item.time;
+  const length=t=>Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0');
+  const round=(act,ic,label,disabled=false)=>`<button ${disabled?'disabled ':''}type="button" aria-label="${esc(label)}" data-sc="${act}" class="sc-round">${icon(ic,21)}</button>`;
+  const action=(act,ic,text,primary=false)=>`<button type="button" data-sc="${act}" class="sc-action${primary?' sc-main':''}">${icon(ic,18)}${text}</button>`;
+  const documentIcon=item=>{
+    const ext=item.title.split('.').at(-1).toUpperCase();
+    return `<span aria-hidden="true" class="sc-doc sc-${ext}"><i></i><b>${ext}</b></span>`;
+  };
+  const cue=(s,item)=>who(s,item)+', '+dates[item.day]+', '+item.time;
+  function voice(s,item){
+    const isCurrent=s.playing===item.id, t=isCurrent?s.elapsed:0, playing=isCurrent&&!s.paused;
+    const bars=Array.from({length:47},(_,j)=>{
+      const x=j+item.i*6;
+      const h=3+Math.round(30*Math.abs(Math.sin(x*.267)*Math.cos(x*1.12))*(x%9===1?.1:1));
+      return '<i style="height:'+h+'px"></i>'
+    }).join('');
+    return `<div class="sc-voice" data-voice="${item.id}">
+      <div class="sc-vtop"><b>${esc(who(s,item))}</b><button type="button" class="sc-subtle" data-sc="item:${item.id}" aria-label="Voice note details, ${esc(cue(s,item))}">${dates[item.day]} · ${item.time} ${icon('next',15)}</button></div>
+      <div class="sc-audio">${round('play:'+item.id,playing?'pause':'play',(playing?'Pause':'Play')+' voice note, '+cue(s,item)+', '+item.length+' seconds')}
+        <div class="sc-wave"><span aria-hidden="true" style="--played:${100*t/item.length}%">${bars}</span><input aria-label="Playback position" type="range" min="0" max="${item.length}" step="0.1" value="${t}" aria-valuetext="${length(t)} of ${length(item.length)}"></div>
+        <span class="sc-clock">${length(t||item.length)}</span>
+        <button type="button" class="sc-speed" data-sc="rate" aria-label="Playback speed, ${s.speed} times">${s.speed}×</button>
+      </div>
+    </div>`;
+  }
+  function row(s,item){
+    const subtitle=meta(s,item);
+    if(item.type==='voice')return voice(s,item);
+    const attrs='type="button" data-sc="item:'+item.id+'"';
+    if(item.type==='photos')return `<button ${attrs} class="sc-tile" aria-label="${esc(item.title+', '+cue(s,item))}">${thumb(item.i)}</button>`;
+    const file=item.type==='files';
+    return `<button ${attrs} class="sc-row">
+      ${file?documentIcon(item):'<span class="sc-url">'+icon('links',21)+'</span>'}
+      <span class="sc-details"><b>${esc(item.title)}</b>
+      ${file?'':'<span class="sc-caption">'+esc(item.caption)+'</span>'}
+      <small>${file?(item.missing?'Unavailable':item.size)+' · ':''}${subtitle}</small></span>${icon('next',17)}
+    </button>`;
+  }
+  function requested(options){
+    const {initial='photos',name='Maya Chen',hasItems=true,platform='ios'}=options;
+    const item={photo:samples.photos[0],link:samples.links[0],missing:samples.files.at(-1)}[initial];
+    return {platform,name,hasItems:hasItems&&initial!=='empty',tab:item?.type|| (Object.hasOwn(labels,initial)?initial:'photos'),item,thread:false,search:false,query:'',offsets:{},speed:1,elapsed:0,paused:true};
+  }
+  function list(s){
+    const {tab,query}=s;
+    const matches=s.hasItems?samples[tab].filter(v=>
+      [v.title,v.caption,v.url,who(s,v),dates[v.day]].some(x=>x?.toLowerCase().includes(query.trim().toLowerCase()))):[];
+    if(!matches.length){
+      const what=labels[tab].toLowerCase();
+      return `<div class="sc-zero"><span>${icon(s.hasItems?'search':tab,36)}</span>
+        <strong>${s.hasItems?'No results':'No '+what+' yet'}</strong>
+        <p>${s.hasItems?'Try another search in '+what+'.':labels[tab]+' you and '+esc(s.name)+' share in this chat will appear here.'}</p>
+        ${s.hasItems?action('reset','close','Clear search'):''}</div>`;
+    }
+    return [0,4].map((start,i)=>{
+      const items=matches.filter(v=>v.day>=start&&v.day<start+4);
+      if(!items.length)return '';
+      return `<section class="sc-group"><div class="sc-month"><strong>${i?'November':'December'} 2026</strong><span>${items.length}</span></div>
+       <div class="${tab==='photos'?'sc-grid':'sc-records'}">${items.map(item=>row(s,item)).join('')}</div></section>`;
+    }).join('');
+  }
+
+
+  function content(s) {
+    const {tab,name}=s;
+    const tabs=Object.entries(labels).map(([id,label])=>`<button type="button" class="sc-tab" data-sc="tab:${id}" aria-label="${label}, ${s.hasItems?samples[id].length:0} items" aria-pressed="${tab===id}">${icon(id,19)}<span>${label}</span><b>${s.hasItems?samples[id].length:0}</b></button>`).join('');
+    const search=`<div class="sc-query">${icon('search',18)}<input type="search" autocomplete="off" placeholder="Search ${labels[tab].toLowerCase()}" aria-label="Search ${labels[tab].toLowerCase()}" value="${esc(s.query)}"></div>`;
+    return `<div class="sc-rail">
+      <div class="sc-head">${round('back',s.platform==='ios'?'back':'close','Back to contact details')}
+       <div><strong>Shared in chat</strong><small>${esc(name)}</small></div>
+       ${round('search',s.search?'close':'search',s.search?'Close search':'Search shared content')}</div>
+      <div class="sc-tabs" role="group" aria-label="Shared content type">${tabs}</div></div>
+      <div class="sc-body">
+       <div class="sc-wide-heading"><strong>${labels[tab]}</strong>${round('search',s.search?'close':'search',s.search?'Close search':'Search shared content')}</div>
+       ${s.search?search:''}
+       <div class="sc-feed" tabindex="0" role="region" aria-label="${labels[tab]}">${list(s)}</div>
+      </div>`;
+  }
+  function filePreview(item) {
+    if(item.missing)return `<div class="sc-zero"><span>${icon('missing',34)}</span>
+      <strong>File unavailable</strong><p>This file is no longer on this device. Ask the sender to share it again.</p></div>`;
+    if(item.title.endsWith('.m4a'))return `<audio controls preload="none" src="${sources}directions.m4a" aria-label="Audio file"></audio>`;
+    const pages = [
+      ['North Ridge','Lake loop','6.4 km round trip','Follow the water to the old mill. Turn left at the bridge and climb to the cabin.'],
+      ['Saturday','Trail notes','Start at 08:15','Take the blue trail if the bridge is open. Otherwise follow the signs to the bakery.'],
+      ['Pine House','Booking confirmed','Dec 17 – 19, 2026','Cabin 4 · Lake view. Pick up the key at the front desk after 15:00.'],
+      ['Valley trail','North ridge','Track · 9.2 km','Elevation gain 530 m. The descent follows the west side of the lake.'],
+      [],['Before we leave','Packing list','Overnight hike','Waterproof jacket, headlamp, water, snacks, gloves and spare socks.']
+    ];
+    const [label,title,sub,body]=pages[item.i];
+    return `<div class="sc-paper"><small>${label}</small><strong>${title}</strong>
+      ${[0,2,3].includes(item.i)?thumb([0,0,3,6][item.i]):''}
+      <b>${sub}</b><p>${body}</p></div>`;
+  }
+  const linkReview=item=>`<div class="sc-link-card"><span>${icon('links',27)}</span><strong>${esc(item.title)}</strong><p>${esc(item.url)}</p></div>`;
+  function preview(s) {
+    const m=s.item;
+    const photo=m.type==='photos',link=m.type==='links';
+    const title=photo?'Photo':link?'Link details':m.type==='files'?'File details':'Voice note';
+    const sender=esc(who(s,m));
+    const details=photo?`<div class="sc-fullpic">${thumb(m.i,m.title)}</div><p class="sc-note">${esc(m.title)}</p>`:
+      link?linkReview(m)+`<p class="sc-note">${esc(m.caption)}</p><p class="sc-hint">Check the address before opening this link in your browser.</p>`:
+      m.type==='files'?`<div class="sc-doc-head">${documentIcon(m)}<div><b>${esc(m.title)}</b><small>${m.size}</small></div></div>${filePreview(m)}`:
+      `<div class="sc-records">${voice(s,m)}</div>${m.transcript?'<p class="sc-transcript">'+esc(m.transcript)+'</p>':''}`;
+    const controls=photo?round('prev','back','Previous photo',m.i===0)+`<span>${m.i+1} of ${samples.photos.length}</span>`+round('next','next','Next photo',m.i===samples.photos.length-1):'';
+    return `<div class="sc-detail">
+      <div class="sc-head">${round('back','back','Back to '+labels[s.tab].toLowerCase())}
+       <div><strong>${title}</strong><small>${sender} · ${dates[m.day]} · ${m.time}</small></div></div>
+      <div class="sc-stage">${details}</div>
+      <div class="sc-foot">${photo?'<div class="sc-stepper">'+controls+'</div>':''}
+       ${link?'<div class="sc-link-buttons">'+action('copy','copy','Copy link')+action('open','external','Open link')+'</div>':''}
+       ${action('jump','chat','Show in chat',true)}</div></div>`;
+  }
+  function original(s){
+    const m=s.item;
+    const quote=m.type==='photos'?thumb(m.i,m.title)+esc(m.title):m.type==='voice'?voice(s,m):m.type==='links'?esc(m.caption)+'<br>'+esc(m.url):documentIcon(m)+' '+esc(m.title)+' · '+(m.missing?'Unavailable':m.size);
+    return `<div class="sc-detail">
+      <div class="sc-head">${round('back','back','Back to shared item')}<div><strong>${esc(s.name)}</strong><small>${dates[m.day]}, 2026</small></div></div>
+      <div class="sc-stage sc-thread"><div class="sc-bubble ${m.mine?'':'sc-out'}">${m.type==='photos'&&m.i===0?'How’s the view up there?':'How’s the trip going?'}</div>
+      <section tabindex="-1" class="sc-found" aria-label="Original message">
+       <div class="sc-bubble ${m.mine?'sc-out':''}">${quote}</div><small>${meta(s,m)}</small>
+      </section><div class="sc-bubble ${m.mine?'':'sc-out'}">${m.type==='photos'&&m.i===0?'Wow. Which trail did you take?':'Thanks for sending this!'}</div></div>
+      <div class="sc-foot">${action('return','back','Return to '+labels[s.tab].toLowerCase())}</div></div>`;
+  }
+  const render=s=>`<div class="sc-shell" data-platform="${s.platform}"><div class="sc-layout">${s.thread?original(s):s.item?preview(s):content(s)}</div><div class="sc-toast" role="status"></div></div>`;
+  const controllers=new WeakMap();
+  function mount(el,options){
+    controllers.get(el)?.dispose();
+    const s=requested(options);
+    const $=selector=>el.querySelector(selector);
+    let player=null,timer;
+    const announce=text=>{
+      const live=$('.sc-toast');
+      if(!live)return;
+      live.textContent=text;clearTimeout(timer);
+      timer=setTimeout(()=>{live.textContent=''},2600);
+    };
+    function sync(){
+      for(const row of el.querySelectorAll('[data-voice]')){
+        const item=samples.voice.find(m=>m.id===row.dataset.voice);
+        const current=s.playing===item.id, t=current?s.elapsed:0, playing=current&&!s.paused;
+        row.querySelectorAll('.sc-wave i').forEach((bar,i)=>bar.classList.toggle('sc-elapsed',i/47<t/item.length));
+        const button=row.querySelector('.sc-round');
+        const label=playing?'Pause':'Play';
+        if(!button.getAttribute('aria-label').startsWith(label)){
+          button.innerHTML=icon(playing?'pause':'play',21);
+          button.setAttribute('aria-label',label+' voice note, '+cue(s,item)+', '+item.length+' seconds');
+        }
+        const slider=row.querySelector('input');
+        slider.value=t;slider.setAttribute('aria-valuetext',length(t)+' of '+length(item.length));
+        row.querySelector('.sc-wave span').style.setProperty('--played',(100*t/item.length)+'%');
+        row.querySelector('.sc-clock').textContent=length(t||item.length);
+      }
+    }
+    function stop(){
+      player?.pause();s.paused=true;s.playing=null;s.elapsed=0;sync();
+    }
+    function usePlayer(){
+      if(player)return player;
+      player=new Audio(new URL('directions.m4a',sources).href);
+      player.addEventListener('timeupdate',()=>{
+        const item=samples.voice.find(m=>m.id===s.playing);
+        if(!item||player.seeking)return;
+        s.elapsed=Math.max(0,player.currentTime-item.start);
+        if(s.elapsed>=item.length)stop();
+        else sync();
+      });
+      player.addEventListener('ended',stop);
+      player.addEventListener('pause',()=>{s.paused=player.paused;sync()});
+      return player;
+    }
+    function play(item,offset){
+      const audio=usePlayer(),same=item.id===s.playing;
+      if(same&&!audio.paused&&offset===undefined){audio.pause();return}
+      if(!same||offset!==undefined){
+        s.elapsed=offset||0;s.playing=item.id;
+        audio.currentTime=item.start+s.elapsed;
+      }
+      if(offset===undefined){
+        el.ownerDocument.querySelectorAll('audio').forEach(a=>a.pause());
+        audio.playbackRate=s.speed;
+        audio.play().catch(()=>{if(s.playing){stop();announce('Couldn’t play this voice note.')}});
+      }
+      s.paused=audio.paused;sync();
+    }
+    function draw(target){
+      const detail=s.item?.missing?'missing':s.item?.type==='photos'?'photo':s.item?.type==='links'?'link':null;
+      options.onScene?.(s.hasItems ? (detail||s.tab) : 'empty');
+      el.innerHTML=render(s);
+      if($('.sc-feed'))$('.sc-feed').scrollTop=s.offsets[s.tab]||0;
+      if(target)$(target)?.focus({preventScroll:true});
+    }
+    function restore(){
+      const id=s.item.id;s.thread=false;s.item=null;
+      draw('[data-sc="item:'+id+'"]');
+      const target=$('[data-sc="item:'+id+'"]');
+      if(target)target.scrollIntoView({block:'nearest'});
+    }
+    function focusSearch(){
+      const trigger=[...el.querySelectorAll('[data-sc=search]')].find(v=>v.offsetWidth>0);
+      trigger?.focus({preventScroll:true});
+    }
+    function back(){
+      if(s.thread){s.thread=false;draw('[data-sc=jump]')}
+      else if(s.item)restore();
+      else if(s.search){s.query='';s.search=false;draw();focusSearch()}
+      else options.onBack?.();
+    }
+    function move(delta){
+      const photos=samples.photos;
+      const next=s.item.i+delta;
+      if(!photos[next])return;
+      s.item=photos[next];draw('[data-sc="'+(next===0?'next':next===photos.length-1?'prev':delta>0?'next':'prev')+'"]');
+    }
+    function click(e){
+      const button=e.target.closest('[data-sc]');
+      if(!button||!el.contains(button))return;
+      e.stopPropagation();
+      const [action,id]=button.dataset.sc.split(':');
+      const item=all.find(m=>m.id===id);
+      if($('.sc-feed')&&!s.search)s.offsets[s.tab]=$('.sc-feed').scrollTop;
+      switch(action){
+        case 'tab':
+          if(s.tab!==id){stop();s.tab=id;s.query='';s.search=false;options.onCategory?.(id)}
+          draw('[data-sc="tab:'+id+'"]');break;
+        case 'search':
+          s.search=!s.search;s.query='';draw(s.search?'.sc-query input':null);if(!s.search)focusSearch();break;
+        case 'reset':s.query='';draw('.sc-query input');break;
+        case 'item':
+          if(item.id!==s.playing)stop();
+          s.item=item;draw('[data-sc=back]');break;
+        case 'back':back();break;
+        case 'prev':move(-1);break;
+        case 'next':move(1);break;
+        case 'play':play(item);break;
+        case 'rate':
+          s.speed=s.speed===1?1.5:s.speed===1.5?2:1;
+          if(player)player.playbackRate=s.speed;
+          for(const node of el.querySelectorAll('.sc-speed')){
+            node.textContent=s.speed+'×';node.setAttribute('aria-label','Playback speed, '+s.speed+' times');
+          }
+          break;
+        case 'jump':s.thread=true;draw('.sc-found');break;
+        case 'return':restore();break;
+        case 'copy':
+          if(!navigator.clipboard?.writeText){announce('Clipboard unavailable.');break}
+          navigator.clipboard.writeText(s.item.url).then(()=>announce('Link copied')).catch(()=>announce('Couldn’t copy link.'));
+          break;
+        case 'open':announce('Preview only · This example link stays in MagHop.');break;
+      }
+    }
+    function input(e){
+      if(e.target.type==='search'){
+        s.query=e.target.value;
+        const feed=$('.sc-feed');feed.innerHTML=list(s);feed.scrollTop=0;
+        if(s.playing&&!feed.querySelector('[data-voice="'+s.playing+'"]'))stop();
+      }else if(e.target.type==='range'){
+        const id=e.target.closest('[data-voice]').dataset.voice;
+        play(samples.voice.find(m=>m.id===id),Number(e.target.value));
+      }
+    }
+    function keyboard(e){
+      if(e.key==='Escape'||e.key==='Tab')return;
+      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'&&!s.item){
+        e.preventDefault();s.search=true;draw('.sc-query input');
+      }
+      if(s.item?.type==='photos'&&!s.thread&&['ArrowLeft','ArrowRight'].includes(e.key)){
+        e.preventDefault();move(e.key==='ArrowLeft'?-1:1);
+      }
+      e.stopPropagation();
+    }
+    function dispose(){
+      stop();clearTimeout(timer);
+      el.removeEventListener('click',click);el.removeEventListener('input',input);el.removeEventListener('keydown',keyboard);
+      controllers.delete(el);
+    }
+    controllers.set(el,{dispose,back});
+    el.addEventListener('click',click);el.addEventListener('input',input);el.addEventListener('keydown',keyboard);
+    draw();
+    return dispose;
+  }
+  return {entry,view:options=>render(requested(options)),mount,back:el=>controllers.get(el)?.back()};
+})();
