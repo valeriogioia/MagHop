@@ -311,17 +311,13 @@ extension View {
 
 #if os(macOS)
 /// The top of the Mac Identity pane (`identity` board, `.pref-hero`): the 54 pt avatar beside
-/// the public name and the full address in accent monospaced digits with a copy symbol; one
-/// click copies all 32 digits and confirms it for 2.6 seconds.
+/// the public name and the copyable address.
 struct MacIdentityHeader: View {
     let model: MessengerModel
-
-    @ViewState private var copied = false
 
     /// The avatar, the name and the address.
     var body: some View {
         let name = model.settings.displayName
-        let full = PeerPresentation.fullAddress(model.ownDestination)
         HStack(spacing: 16) {
             OwnProfileAvatar(model: model, size: 54)
                 .accessibilityHidden(true)
@@ -330,37 +326,50 @@ struct MacIdentityHeader: View {
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(name.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .fixedSize(horizontal: false, vertical: true)
-                Button {
-                    copy(full)
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(AddressCard.wrappable(full))
-                            .font(.system(size: 12, design: .monospaced))
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .environment(\.layoutDirection, .leftToRight)
-                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 12))
-                            .accessibilityHidden(true)
-                    }
-                    .foregroundStyle(copied ? AnyShapeStyle(MagHopStyle.connected) : AnyShapeStyle(MagHopThemedStyle.accent))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Copy address")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("Copy address \(Text(verbatim: full).speechSpellsOutCharacters())"))
-                .accessibilityValue(copied ? "Copied" : "")
-                .accessibilityAddTraits(.isButton)
+                MacAddressCopyButton(address: PeerPresentation.fullAddress(model.ownDestination))
             }
             Spacer(minLength: 0)
         }
         .padding(.vertical, 3)
     }
+}
+
+/// The full address in accent monospaced digits with a copy symbol (`.pref-address` in
+/// design/macos/prefs.css), on the Identity pane and My contact card: one click copies all 32
+/// digits and confirms it for 2.6 seconds.
+struct MacAddressCopyButton: View {
+    /// The unbroken lowercase address.
+    let address: String
+
+    @ViewState private var copied = false
+
+    /// The digits and the copy symbol, as one button.
+    var body: some View {
+        Button(action: copy) {
+            HStack(spacing: 6) {
+                Text(AddressCard.wrappable(address))
+                    .font(.system(size: 12, design: .monospaced))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .environment(\.layoutDirection, .leftToRight)
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 12))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(copied ? AnyShapeStyle(MagHopStyle.connected) : AnyShapeStyle(MagHopThemedStyle.accent))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Copy address")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Copy address \(Text(verbatim: address).speechSpellsOutCharacters())"))
+        .accessibilityValue(copied ? "Copied" : "")
+        .accessibilityAddTraits(.isButton)
+    }
 
     /// Writes the address to the clipboard, then shows and announces the confirmation.
-    private func copy(_ full: String) {
-        guard Clipboard.copy(full) else {
+    private func copy() {
+        guard Clipboard.copy(address) else {
             AccessibilityNotification.Announcement("The address could not be copied.").post()
             return
         }

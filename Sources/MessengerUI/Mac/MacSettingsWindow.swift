@@ -198,6 +198,40 @@ private struct MacSettingsSwitchStyle: ToggleStyle {
     }
 }
 
+/// The top of a Mac Settings screen led by a symbol (`.pref-hero` with `.pref-glyph` in
+/// design/macos/prefs.css, `appLock` and `backup` boards): the accent symbol in a 56 pt circle
+/// on the surface with a hairline, beside the 18 pt title and a 12 pt line under it.
+struct MacSettingsHero: View {
+    let systemImage: String
+    let title: String
+    let subtitle: String
+
+    /// The symbol circle and the two lines.
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: systemImage)
+                .font(.system(size: 24))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(width: 56, height: 56)
+                .background(MagHopSurface.group, in: Circle())
+                .overlay(Circle().strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(.system(size: 18, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle)
+                    .font(.system(size: MagHopStyle.settingsNoteSize))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A pane in the Settings sidebar: a colored tile with the symbol, and the title.
 private struct MacSettingsPaneRow: View {
     let pane: MacSettingsPane

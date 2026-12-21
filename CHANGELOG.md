@@ -125,6 +125,13 @@
   on this device, without a separate On this device heading.
 - Profile → Public name opens a Mac panel titled Public name with one field, what the name is
   for, and Cancel and Save, instead of the iPhone Display name screen.
+- Screens opened from a Settings pane lead their title with a round Back button (also ⌘[)
+  instead of the window toolbar's.
+- App Lock, Back up identity, Blocked contacts and My contact card follow their Mac boards in
+  Settings: a symbol beside what the screen is for, full-width rows (Turn on App Lock…, Lock
+  after, Change PIN…, Turn off App Lock…, Lock now), Included and File type with Cancel and
+  Create backup…, Unblock… beside each blocked contact, and a compact card with the QR code,
+  the copyable address and Share…. Lock after and Use Touch ID still ask for your PIN first.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a

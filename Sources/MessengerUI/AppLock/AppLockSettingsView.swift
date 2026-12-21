@@ -61,11 +61,21 @@ struct AppLockSettingsView: View {
     /// The introduction or the settings.
     var body: some View {
         Group {
+            #if os(macOS)
+            if settingsPane {
+                paneBody
+            } else if lock.isEnabled {
+                settings
+            } else {
+                introduction
+            }
+            #else
             if lock.isEnabled {
                 settings
             } else {
                 introduction
             }
+            #endif
         }
         .magHopNavigationTitle()
         .navigationDestination(item: $flow) { flow in
@@ -203,6 +213,120 @@ struct AppLockSettingsView: View {
         .background(MagHopSurface.background.ignoresSafeArea())
     }
 
+    #if os(macOS)
+    /// The Mac Settings pane (`appLock` board): the lock symbol with what App Lock does, then
+    /// Turn on App Lock… while it is off; else the unlock options (Use Touch ID and Lock after,
+    /// both behind the current PIN), Change PIN… and Turn off App Lock…, and Lock now. The
+    /// notification previews note ends both states.
+    private var paneBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("App Lock")
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                MacSettingsHero(
+                    systemImage: "lock",
+                    title: "App Lock",
+                    subtitle: lock.isEnabled
+                        ? "Require your PIN when you return to MagHop."
+                        : "Protect your conversations with a six-digit PIN."
+                )
+                if lock.isEnabled {
+                    paneEnabledSections
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        RowGroup {
+                            Button {
+                                flow = .create
+                            } label: {
+                                CardRow(systemImage: nil, title: "Turn on App Lock…", showsChevron: true)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Text(lock.offersBiometrics
+                            ? "Keep your PIN safe. You can’t reset it. You can also use \(lock.biometry.name) once you have a PIN."
+                            : "Keep your PIN safe. You can’t reset it.")
+                            .magHopSettingsNote()
+                            .padding(.top, 4)
+                        previewsNote
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .magHopScreenInsets(top: 12)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+    }
+
+    /// The Mac pane's sections while App Lock is on.
+    @ViewBuilder
+    private var paneEnabledSections: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            RowGroup {
+                if lock.offersBiometrics {
+                    biometricsRow
+                    Divider().magHopGroupDividerInsets(leading: 16)
+                }
+                Button {
+                    flow = .timing
+                } label: {
+                    CardRow(systemImage: nil, title: "Lock after", showsChevron: true, value: lock.gracePeriod.label)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Asks for your PIN first")
+            }
+            if lock.biometricAvailability == .denied {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(lock.biometry.name) access is off. Allow it in \(SystemSettingsLink.settingsName), then turn on Use \(lock.biometry.name) here.")
+                        .magHopSettingsNote()
+                    Spacer(minLength: 0)
+                    Button(SystemSettingsLink.buttonTitle, action: openSystemSettings)
+                        .buttonStyle(.macPanel(.link))
+                }
+                .padding(.top, 4)
+            } else if biometricsUnavailable {
+                Text("\(lock.biometry.name) is unavailable. Use your PIN.")
+                    .magHopSettingsNote()
+                    .padding(.top, 4)
+            }
+            Text("When you switch apps, MagHop hides your chats immediately, even during the delay.")
+                .magHopSettingsNote()
+                .padding(.top, 4)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            RowGroup {
+                Button {
+                    flow = .change
+                } label: {
+                    CardRow(systemImage: nil, title: "Change PIN…", showsChevron: true)
+                }
+                .buttonStyle(.plain)
+                Divider().magHopGroupDividerInsets(leading: 16)
+                Button {
+                    flow = .turnOff
+                } label: {
+                    CardRow(systemImage: nil, title: "Turn off App Lock…", showsChevron: true)
+                }
+                .buttonStyle(.plain)
+            }
+            HStack {
+                Spacer(minLength: 0)
+                Button("Lock now") { lock.lockNow() }
+                    .buttonStyle(.macPanel(.main))
+            }
+            .padding(.top, 10)
+            previewsNote
+        }
+    }
+
+    /// Notification previews are a separate choice, the last note of the Mac pane.
+    private var previewsNote: some View {
+        Text("You can set notification previews separately in Notifications.")
+            .magHopSettingsNote()
+    }
+    #endif
+
     /// Use Face ID: a switch that asks for the current PIN before any change.
     private var biometricsRow: some View {
         Toggle(isOn: Binding(
@@ -311,6 +435,8 @@ struct AppLockFlowView: View {
     /// The current step with the back button.
     var body: some View {
         content
+            // The flow's own Back steps through the PIN entries.
+            .environment(\.magHopSettingsPushed, false)
             .magHopNavigationTitle()
             .navigationBarBackButtonHiddenOnIOS()
             .toolbar {

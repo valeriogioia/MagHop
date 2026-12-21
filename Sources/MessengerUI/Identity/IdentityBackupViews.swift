@@ -128,7 +128,7 @@ struct IdentityBackupFlow: View {
 
     /// The overview, with the password step pushed over it.
     var body: some View {
-        BackupOverviewStep(card: export.card) {
+        BackupOverviewStep(card: export.card, cancel: close) {
             export.createBackup()
             showsPassword = true
         }
@@ -151,13 +151,74 @@ struct IdentityBackupFlow: View {
 }
 
 /// The overview (`bkStart`): the owner's name and address suffix, what the file restores, and
-/// what stays out of it.
+/// what stays out of it. In the Mac Settings window it follows the `backup` board: the key
+/// symbol with the name and address suffix, what the file includes, Recovery, and Cancel and
+/// Create backup….
 struct BackupOverviewStep: View {
     let card: ContactCardPresentation
+    /// Leaves the flow, from the Mac pane's Cancel.
+    var cancel: () -> Void = {}
     let createBackup: () -> Void
+
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The profile, the contents, and Create backup.
     var body: some View {
+        #if os(macOS)
+        if settingsPane {
+            paneBody
+        } else {
+            standardBody
+        }
+        #else
+        standardBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane (`backup` board).
+    private var paneBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("Back up identity")
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                MacSettingsHero(systemImage: "key", title: "Encrypted identity backup", subtitle: "\(card.title) · …\(card.addressSuffix)")
+                    .accessibilityLabel("Encrypted identity backup, \(card.title), address ending in \(card.addressSuffix)")
+                VStack(alignment: .leading, spacing: 10) {
+                    RowGroup {
+                        CardRow(systemImage: nil, title: "Included", value: "Identity key and blocked addresses")
+                        Divider().magHopGroupDividerInsets(leading: 16)
+                        CardRow(systemImage: nil, title: "File type", value: "MagHop identity backup")
+                    }
+                    Text("Chats, saved contacts, settings and your public name are left out. This file won’t keep your devices in sync.")
+                        .magHopSettingsNote()
+                        .padding(.top, 4)
+                }
+                VStack(alignment: .leading, spacing: 7) {
+                    SectionTitle(text: "Recovery")
+                    Text("Keep the file somewhere safe, away from this device. You need the backup password to restore your identity. It can’t be reset.")
+                        .magHopSettingsNote()
+                }
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    Button("Cancel", action: cancel)
+                        .buttonStyle(.macPanel(.plain))
+                        .keyboardShortcut(.cancelAction)
+                    Button("Create backup…", action: createBackup)
+                        .buttonStyle(.macPanel(.main))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .magHopScreenInsets(top: 12)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+    }
+    #endif
+
+    /// The overview on iPhone and iPad, and outside the Mac Settings window.
+    private var standardBody: some View {
         StepScreen(
             title: "Back up identity",
             message: "Save an encrypted file to recover this identity on another device.",

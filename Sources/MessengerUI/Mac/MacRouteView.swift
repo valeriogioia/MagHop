@@ -223,6 +223,8 @@ extension View {
                 route: route, model: model, path: path, identityStore: identityStore, openConversation: openConversation,
                 closePresentation: closePresentation
             )
+            // In a Settings pane its title leads with the round Back button.
+            .environment(\.magHopSettingsPushed, true)
         }
     }
 }

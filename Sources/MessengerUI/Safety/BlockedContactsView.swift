@@ -17,6 +17,7 @@ struct BlockedContactsView: View {
     private let contacts: ContactsModel
     @ViewState private var request: SafetyRequest?
     @AccessibilityFocusState private var emptyFocused: Bool
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Creates the screen.
     init(model: MessengerModel, open: @escaping (MainRoute) -> Void) {
@@ -29,6 +30,111 @@ struct BlockedContactsView: View {
     var body: some View {
         // Reading the blocked set keeps the rows current after a change.
         let rows = model.blockedDestinations.isEmpty ? [] : contacts.blockedContacts()
+        Group {
+            #if os(macOS)
+            if settingsPane {
+                paneBody(rows)
+            } else {
+                standardBody(rows)
+            }
+            #else
+            standardBody(rows)
+            #endif
+        }
+        .safetyPresentations(model: model, request: $request, report: .constant(nil)) { outcome in
+            if case .unblocked = outcome, model.blockedDestinations.isEmpty {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    emptyFocused = true
+                }
+            }
+        }
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane (`blocked` board): what blocking does, then each blocked contact
+    /// with Unblock…, or the empty state; Block by address stays below.
+    private func paneBody(_ rows: [BlockedContactRow]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("Blocked contacts")
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                if rows.isEmpty {
+                    MacSettingsHero(systemImage: "nosign", title: "No blocked contacts", subtitle: "Block someone from their contact details.")
+                        .accessibilityFocused($emptyFocused)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("You won’t receive messages from blocked contacts. Unblocking won’t recover messages they sent while blocked.")
+                            .magHopSettingsNote()
+                        RowGroup {
+                            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                                if index > 0 {
+                                    Divider().magHopGroupDividerInsets(leading: 16)
+                                }
+                                paneRow(row)
+                            }
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    RowGroup {
+                        Button {
+                            open(.blockByAddress)
+                        } label: {
+                            CardRow(systemImage: nil, title: "Block by address…", showsChevron: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if !rows.isEmpty {
+                        Text("Your identity backup includes this list.")
+                            .magHopSettingsNote()
+                            .padding(.top, 4)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .magHopScreenInsets(top: 12)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .magHopNavigationTitle()
+    }
+
+    /// One blocked contact in the Mac pane: the 30 pt avatar and name, which open the history or
+    /// the details, and Unblock… on the trailing edge.
+    private func paneRow(_ row: BlockedContactRow) -> some View {
+        let name = model.titleName(row.destination)
+        return HStack(spacing: 10) {
+            Button {
+                open(row.hasHistory ? .chat(row.destination) : .contact(row.destination))
+            } label: {
+                HStack(spacing: 10) {
+                    PeerAvatar(peer: StoredPeer(destination: row.destination, displayName: row.alias ?? row.announcedName), size: 30, tones: .candidates)
+                    Text(name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(name), blocked, address ending \(Text(verbatim: String(row.destination.hex.suffix(4))).speechSpellsOutCharacters())"))
+            .accessibilityHint(row.hasHistory ? "Opens the read-only chat history" : "Opens contact details")
+            Button("Unblock…") {
+                request = .unblock(row.destination)
+            }
+            .buttonStyle(.macPanel(.plain))
+            .accessibilityLabel("Unblock \(name)")
+        }
+        .magHopGroupRowInsets(minHeight: 52)
+    }
+    #endif
+
+    /// The list or the empty state on iPhone and iPad, and outside the Mac Settings window.
+    private func standardBody(_ rows: [BlockedContactRow]) -> some View {
         ContactScreen(title: "Blocked contacts") {
             if rows.isEmpty {
                 VStack(spacing: 10) {
@@ -63,14 +169,6 @@ struct BlockedContactsView: View {
                 }
                 ReportHint("Blocked contacts can’t message or call you here. They won’t be notified.")
                 ReportHint("Your identity backup includes this list.")
-            }
-        }
-        .safetyPresentations(model: model, request: $request, report: .constant(nil)) { outcome in
-            if case .unblocked = outcome, model.blockedDestinations.isEmpty {
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 600_000_000)
-                    emptyFocused = true
-                }
             }
         }
     }

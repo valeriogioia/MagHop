@@ -468,6 +468,8 @@ struct ImportIdentitySteps: View {
     /// The current step.
     var body: some View {
         content
+            // The flow's own Back discards the step, so the Settings pane's round one stays out.
+            .environment(\.magHopSettingsPushed, false)
             .magHopNavigationTitle()
             .navigationBarBackButtonHidden(flow.step != .chooseSource)
             .toolbar {
