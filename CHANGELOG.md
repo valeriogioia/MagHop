@@ -30,6 +30,7 @@
 - Help on the Mac explains reporting a message with Control-click or Shift-F10 and says links
   open in your browser; Help, Licenses, Report a problem and My contact card show their
   title once.
+- With Reduce Motion the Mac contact inspector appears and closes without sliding.
 
 ### Mac conversation type and shapes
 

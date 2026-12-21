@@ -44,7 +44,13 @@ struct MacHomeView: View {
     @Environment(AppLockController.self) private var appLock: AppLockController?
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let state = MacAppState.shared
+
+    /// The inspector's 10 pt travel with a fade, or an immediate change with Reduce Motion.
+    private var inspectorTransition: AnyTransition {
+        reduceMotion ? .identity : .move(edge: .trailing).combined(with: .opacity)
+    }
 
     /// Creates the view; the setup is shown when the settings are incomplete at launch.
     init(
@@ -264,7 +270,7 @@ struct MacHomeView: View {
                     Divider()
                     inspector(destination)
                         .frame(width: MacLayout.inspector)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .transition(inspectorTransition)
                 }
             }
             .overlay(alignment: .trailing) {
@@ -276,10 +282,11 @@ struct MacHomeView: View {
                         .shadow(color: .black.opacity(0.18), radius: 18, y: 6)
                         .padding(.top, 64)
                         .padding([.trailing, .bottom], 10)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .transition(inspectorTransition)
                 }
             }
-            .animation(.easeOut(duration: 0.17), value: showsInspector)
+            // Reduce Motion: the inspector appears and goes at once (audit 03 and 21).
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: showsInspector)
         } else {
             MacEmptyConversation(perform: handle)
         }
