@@ -11,6 +11,7 @@
 - Files dropped on a chat or chosen in the file panel are read without holding up typing. An
   image that cannot be read as a photo is kept as a file, and an item that cannot be added
   (a folder, an unreadable file, one over the file limit) is named while the others stay.
+- VoiceOver on the Mac says Save voice note and Saves a copy, without Files.
 
 ### Mac conversation type and shapes
 

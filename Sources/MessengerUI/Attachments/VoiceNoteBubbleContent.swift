@@ -332,7 +332,7 @@ struct VoiceNoteBubbleContent: View {
                     .foregroundStyle(isOutgoing ? colors.outgoingText : colors.accent)
                     .buttonStyle(.plain)
                     .frame(minHeight: MagHopStyle.minimumTarget)
-                    .accessibilityLabel("Save audio to Files")
+                    .accessibilityLabel(AttachmentSaveText.spokenVoiceNote)
             }
         }
         .padding(8)
