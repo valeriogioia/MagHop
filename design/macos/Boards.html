@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en" data-mode="light" data-theme="pop">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MagHop · Mac design system and boards</title>
+<link rel="icon" href="../mockups/mvp-app-icon.png">
+<link rel="stylesheet" href="desktop.css">
+<style>
+body{display:block;height:auto;overflow:auto;background:var(--bg);letter-spacing:-.16px}
+a{color:inherit;text-decoration:none}
+header{height:65px;background:var(--surface);display:flex;align-items:center;justify-content:space-between;padding:0 4vw;border-bottom:1px solid var(--line);gap:10px;position:sticky;z-index:4;top:0}
+header nav{display:flex;gap:14px;align-items:center;font-size:13px;font-weight:600}
+.launch{padding:9px 16px;font-weight:630;color:var(--on-primary);background:var(--primary);border-radius:24px}
+main{width:92%;max-width:1540px;margin:0 auto 80px}
+h1{font-size:clamp(34px,4.2vw,66px);letter-spacing:-.052em;line-height:1;font-weight:var(--heavy)}
+h1 span{color:var(--accent)}
+.head{display:flex;gap:18px;align-items:end;justify-content:space-between;margin:43px 0 24px}
+.controls{display:flex;gap:9px;flex-wrap:wrap}
+.controls .ref-segment button{height:30px;font-size:13px;padding:0 16px}
+.tabs{display:flex;gap:23px;border-bottom:1px solid var(--line);position:relative;align-items:center;flex-wrap:wrap}
+.tabs button{font-weight:620;font-size:14px;height:53px;box-shadow:none;border-bottom:2px solid transparent;color:var(--muted)}
+.tabs button[aria-pressed=true]{color:var(--accent);border-bottom-color:currentColor}
+.tabs input{min-width:160px;width:210px;margin-left:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(377px,100%),1fr));gap:38px 23px;margin-top:27px}
+article{min-width:0}figure{padding:0;margin:0;display:grid;place-items:center;aspect-ratio:1.55;border-radius:14px;overflow:hidden;background:var(--muted-fill);border:1px solid var(--divider)}
+figure img{display:block;width:100%;height:100%;object-fit:contain;max-height:100%;min-height:0;grid-area:1/1}
+figure:has(img.dialog) img{padding:16px}
+figure:hover{border-color:var(--accent)}
+figcaption{display:flex;justify-content:space-between;align-items:center;font-weight:var(--weight);font-size:17px;margin:13px 0 5px;letter-spacing:-.52px}
+figcaption a:last-child{font-size:12px;letter-spacing:0;color:var(--accent)}
+p{color:var(--muted);max-width:67ch;line-height:1.47;font-size:14px}
+h2{font-size:27px;font-weight:var(--heavy);letter-spacing:-1px;margin-bottom:12px}
+h3{font-size:16px;margin-bottom:6px;letter-spacing:-.32px}
+#system{padding:24px 0;max-width:1180px}
+.colors{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));padding-top:10px}
+.swatch{font-size:12px;font-weight:600}
+.swatch i{display:block;min-height:55px;border-radius:12px;border:1px solid var(--divider);margin-bottom:7px}.swatch code{display:block;font:12px/1.5 ui-monospace,monospace;color:var(--muted)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:25px;border-block:1px solid var(--line);margin:26px 0;padding:24px 0}
+.rule-list{margin:12px 0;max-width:74ch;line-height:1.6;color:var(--muted);padding-left:16px}
+.parts{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:16px 0}
+.parts .sample{padding:10px 14px;border:1px solid var(--edge);background:var(--received);border-radius:17px 17px 17px 5px;font-size:15px}
+.parts .answer{background:var(--sent);color:var(--sent-ink);border-color:transparent;border-radius:17px 17px 5px 17px}
+.links{display:flex;gap:18px;color:var(--accent);font-weight:600;margin:26px 0;flex-wrap:wrap}
+footer{padding-top:36px;font-size:12px;color:var(--muted)}
+@media(max-width:780px){.head{flex-direction:column;align-items:start;margin:28px 0 11px}.tabs{gap:10px}.tabs button{height:39px;font-size:12px}.tabs input{width:100%;margin-bottom:7px}header{font-size:11px}header nav a:first-child{display:none}.launch{padding:7px 12px}.controls .ref-segment button{padding:0 12px}.grid{gap:24px}.ref-brand{font-size:17px}}
+</style>
+</head>
+<body>
+<header><a class="ref-brand" href="Boards.html"><img src="../mockups/mvp-app-icon.png" alt="">MagHop <small>macOS</small></a><nav><a href="#system">Design system</a><a class="launch" id="open" href="../MagHop-macOS.html">Open prototype ↗</a></nav></header>
+<main>
+<div class="head"><h1 id="title">Mac boards<span>.</span></h1>
+<div class="controls"><div class="ref-segment" aria-label="Theme"><button data-theme-choice="pop">Pop</button><button data-theme-choice="glass">Glass</button></div><div class="ref-segment" aria-label="Color scheme"><button data-mode-choice="light">Light</button><button data-mode-choice="dark">Dark</button></div></div></div>
+<nav class="tabs" aria-label="Sections"></nav>
+<div class="grid" id="cards"></div>
+<section id="system" hidden>
+<h2>Color roles</h2><p>Change the theme and scheme above to inspect each combination. Use the existing palette at the window root. Pair status colors with a text label.</p>
+<div class="colors"></div>
+<div class="rules">
+<div><h3>Window</h3><p>Open at 1,240 × 756 pt where space permits. Keep one selected conversation and one draft per address. The 310 pt sidebar resizes from 260 to 400 pt. Collapse it before squeezing the editor.</p></div>
+<div><h3>Inspector</h3><p>Reserve 282 pt for contact details and at least 482 pt for the thread. When the three columns no longer fit, present details above the conversation. Return focus to the same contact.</p></div>
+<div><h3>Type and spacing</h3><p>Use SF Pro at the system text size. Start at 33 pt for Chats, 17 pt for the contact, 15 pt for messages, 13 pt for controls and 12 pt for time. Build from a 4 pt grid. Preserve selectable text.</p></div>
+</div>
+<h2>Conversation</h2><div class="parts"><div class="sample">Meet you at the boathouse?</div><div class="sample answer">See you there!</div><span class="byline"><i></i>Connected</span><a class="launch" data-link="new">New chat</a></div>
+<p>Keep the reading column within 820 pt. Bubble width stops at 540 pt. Align replies to the sender, keep the short corner on that side, and show one adjacent receipt. Show the complete photo. A path or announcement alone never earns a green dot.</p>
+<div class="rules">
+<div><h3>Pointer and keyboard</h3><p>Show Reply and More on hover or keyboard focus. Secondary click opens the same menu as Shift-F10. Return sends, Shift-Return adds a line. Keep the system text menu for text selections.</p></div>
+<div><h3>Motion</h3><p>Show press feedback immediately. Fade a new link in over 120 ms and remove it immediately when it closes. Keep divider motion one-to-one. Reduce Motion keeps position changes instant.</p></div>
+<div><h3>Privacy</h3><p>Conceal every window on lock, including the inspector and media viewer. Ask for the PIN before Touch ID enrollment. Keep notification previews independent. Never accept real keys in this sample.</p></div>
+</div>
+<h2>Interaction targets</h2>
+<p>These are proposed engineering targets. Measure them in a release build on the oldest supported Mac.</p>
+<ul class="rule-list"><li>Keep the next frame available for selection, typing and scrolling. Target 60 Hz with a 16.7 ms frame budget and 120 Hz with 8.3 ms.</li><li>Show a cached thread or a useful placeholder within 100 ms of selection at the 95th percentile.</li><li>Keep search, decoding, compression and relay work off the UI thread. Discard stale results after switching chats.</li></ul>
+<div class="links"><a href="MagHopMacKit.swift">SwiftUI reference ↗</a><a href="README.md">Developer handoff ↗</a><a href="../MagHop-iOS.html#design-system">iOS design system ↗</a></div>
+</section>
+<footer></footer>
+</main>
+<script src="catalog.js"></script>
+<script>
+const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)];
+const main=document.documentElement;
+const variants=new URLSearchParams(location.search);
+main.dataset.theme=variants.get('theme')==='glass'?'glass':'pop';
+main.dataset.mode=variants.get('scheme')==='dark'?'dark':'light';
+const names=['All',...Object.keys(MacScenes),'Design system'], keys=['all','messages','first-run','network','settings','system'];
+let filter=keys.indexOf(location.hash.slice(1));if(filter<0)filter=0;
+$('.tabs').innerHTML=names.map((n,i)=>'<button data-section="'+i+'">'+n+'</button>').join('')+'<input type="search" class="mac-control" placeholder="Find a screen" aria-label="Find a screen">';
+const rows=Object.entries(MacScenes).flatMap(([section,items])=>Object.entries(items).map(([id,[label,summary]])=>({id,label,summary,section})));
+const href=id=>'../MagHop-macOS.html?screen='+id+'&theme='+main.dataset.theme+'&scheme='+main.dataset.mode;
+function show(){
+ const theme=main.dataset.theme,scheme=main.dataset.mode,system=keys[filter]==='system';
+ $('#cards').hidden=system;$('#system').hidden=!system;$('.tabs input').hidden=system;
+ $('#title').innerHTML=(system?'Design system':'Mac boards')+'<span>.</span>';
+ $('#open').href=href('chat');
+ all('[data-link]').forEach(a=>a.href=href(a.dataset.link));
+ all('button').forEach(b=>{const sel=b.dataset.themeChoice===theme||b.dataset.modeChoice===scheme||Number(b.dataset.section)===filter;b.setAttribute('aria-pressed',sel);b.classList.toggle('current',sel)});
+ const query=$('.tabs input').value.trim().toLowerCase();
+ const found=rows.filter(r=>(!filter||r.section===names[filter])&&[r.id,r.label,r.summary,r.section].join(' ').toLowerCase().includes(query));
+ $('#cards').innerHTML=found.map(({id,label,summary,section})=>{
+ const image='boards/'+theme+'-'+scheme+'/'+id+'.png';
+ const dialog=['Network','Settings'].includes(section)&&id!=='locked'||['info','new','add','safety'].includes(id);
+ return '<article><a href="'+href(id)+'"><figure><img loading="lazy" class="'+(dialog?'dialog':'')+'" alt="'+label+' · '+theme+' · '+scheme+'" src="'+image+'"></figure></a><figcaption><a href="'+href(id)+'">'+label+' ↗</a><a href="'+image+'">PNG ↓</a></figcaption><p>'+summary+'</p></article>';
+ }).join('')||'<p>No matching screens. Try another word.</p>';
+ $('footer').textContent=system?'MagHop for macOS 26 · Desktop design reference':found.length+' of '+rows.length+' screens · Select a board to open the interactive example.';
+ if(system){
+ const roles={bg:'Canvas',surface:'Surface',ink:'Text',muted:'Secondary',accent:'Accent',primary:'Action',sent:'Outgoing',received:'Incoming',ok:'Connected',danger:'Error'};
+ $('.colors').innerHTML=Object.entries(roles).map(([v,n])=>'<div class="swatch"><i style="background:var(--'+v+')"></i>'+n+'<code>'+getComputedStyle(main).getPropertyValue('--'+v).trim()+'</code></div>').join('');
+ }
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.themeChoice)main.dataset.theme=b.dataset.themeChoice;
+ if(b.dataset.modeChoice)main.dataset.mode=b.dataset.modeChoice;
+ if(b.dataset.section){filter=Number(b.dataset.section);$('.tabs input').value='';scrollTo(0,0)}
+ try{history.replaceState(null,'','?theme='+main.dataset.theme+'&scheme='+main.dataset.mode+'#'+keys[filter])}catch{}
+ show();
+});
+window.onhashchange=()=>{filter=Math.max(0,keys.indexOf(location.hash.slice(1)));show();scrollTo(0,0)};
+$('.tabs input').oninput=show;show();
+</script>
+</body></html>
