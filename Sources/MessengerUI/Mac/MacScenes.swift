@@ -51,7 +51,7 @@ struct MagHopMacCommands: Commands {
             Button("Show My Code") { send(.showMyCode) }
                 .disabled(!state.acceptsChatCommands)
             Divider()
-            Button("Attach…") { send(.attach) }
+            Button("Attach File…") { send(.attach) }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
                 .disabled(!state.acceptsChatCommands || !state.hasSelection)
         }

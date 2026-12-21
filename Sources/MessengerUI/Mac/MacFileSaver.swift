@@ -56,6 +56,22 @@ enum MacFileSaver {
         return await save(data, suggestedName: suggestedName)
     }
 
+    /// The Mac's one attach panel (paperclip, File → Attach File…, ⇧⌘A): the open panel,
+    /// attached to the key window, for any local files, photos and audio included. Returns
+    /// the chosen files, or none when the user cancelled or a sheet is already open.
+    static func chooseAttachments() async -> [URL] {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow, window.attachedSheet == nil else { return [] }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Attach"
+        let response = await withCheckedContinuation { continuation in
+            panel.beginSheetModal(for: window) { continuation.resume(returning: $0) }
+        }
+        return response == .OK ? panel.urls : []
+    }
+
     /// Shows the share menu for a file at the pointer, in the key window.
     static func share(_ url: URL) {
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let view = window.contentView else { return }

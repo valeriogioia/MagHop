@@ -822,7 +822,7 @@ struct ChatView: View {
                     limit: model.maximumContentLength,
                     focused: $inputFocused,
                     send: { send(sendDirectly: false) },
-                    attach: { attach.showsMenu = true },
+                    attach: { openAttach() },
                     hasAttachments: !attachments.isEmpty,
                     pasteImage: { data in attach.paste(data) },
                     maximumLargeLines: target == nil ? 3 : 2
@@ -2866,6 +2866,16 @@ extension ChatView {
         colors.isPop ? colors.headerText : colors.accent
     }
 
+    /// The Mac's attach: the open panel at once, with no source menu (UI review 04,
+    /// b482cd0). What is chosen joins the draft like a drop, the first image as the photo,
+    /// and waits for Send; Cancel leaves the draft as it was. Recording stays on the mic.
+    func openAttach() {
+        Task { @MainActor in
+            let urls = await MacFileSaver.chooseAttachments()
+            if !urls.isEmpty { attach.droppedFiles = urls }
+        }
+    }
+
     /// Runs a menu command meant for the open conversation: Find (⌘F) and Attach (⇧⌘A).
     func handleMacCommand(_ command: MacCommand?) {
         switch command {
@@ -2873,10 +2883,19 @@ extension ChatView {
             isSearching = true
         case .attach:
             guard !model.conversationSafety(with: destination).isReadOnly else { return }
-            attach.showsMenu = true
+            openAttach()
         default:
             break
         }
+    }
+}
+#endif
+
+#if !os(macOS)
+extension ChatView {
+    /// The paperclip: the Attach sheet with its sources (the Mac opens its file panel instead).
+    func openAttach() {
+        attach.showsMenu = true
     }
 }
 #endif
