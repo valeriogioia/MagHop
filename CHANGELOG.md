@@ -27,6 +27,9 @@
 - Block, Unblock and Delete chat confirmations on the Mac have one title and Cancel with the
   change as a trailing pair; Esc cancels. The report sheet shows each step's title once,
   with Back in the footer and Cancel beside the step's action.
+- Help on the Mac explains reporting a message with Control-click or Shift-F10 and says links
+  open in your browser; Help, Licenses, Report a problem and My contact card show their
+  title once.
 
 ### Mac conversation type and shapes
 

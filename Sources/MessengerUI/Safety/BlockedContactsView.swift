@@ -276,7 +276,7 @@ struct HelpView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Opens the contact form in Safari")
+                .accessibilityHint(HelpText.contactFormHint)
                 ContactRowDivider()
                 Button(action: openReportProblem) {
                     ContactRow(
@@ -294,7 +294,7 @@ struct HelpView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                ReportHint("To report someone, open their chat and choose More → Report. To include a specific message, touch and hold it.")
+                ReportHint(HelpText.reportHint)
             }
             ContactSection(title: "On the web") {
                 RowGroup {
@@ -314,7 +314,7 @@ struct HelpView: View {
             ContactRow(systemImage: systemImage, title: action.title)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Opens in Safari")
+        .accessibilityHint(HelpText.webHint)
     }
 }
 
@@ -359,7 +359,27 @@ struct ReportProblemView: View {
             MagHopPrimaryButton(title: "Open contact form") {
                 openURL(HelpAction.reportProblem.url)
             }
-            .accessibilityHint("Opens the contact form in Safari")
+            .accessibilityHint(HelpText.contactFormHint)
         }
     }
+}
+
+/// The platform words of Help: Safari and touch and hold on iPhone and iPad; the browser,
+/// Control-click and Shift-F10 on the Mac (audit 20).
+enum HelpText {
+    #if os(macOS)
+    /// How to report a person or a message.
+    static let reportHint = "To report someone, open their chat and choose More → Report. To include a specific message, Control-click it or press Shift-F10 and choose Report message."
+    /// The hint of the contact form.
+    static let contactFormHint = "Opens the contact form in your browser"
+    /// The hint of a web page.
+    static let webHint = "Opens in your browser"
+    #else
+    /// How to report a person or a message.
+    static let reportHint = "To report someone, open their chat and choose More → Report. To include a specific message, touch and hold it."
+    /// The hint of the contact form.
+    static let contactFormHint = "Opens the contact form in Safari"
+    /// The hint of a web page.
+    static let webHint = "Opens in Safari"
+    #endif
 }

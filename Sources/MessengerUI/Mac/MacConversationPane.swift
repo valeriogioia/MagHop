@@ -206,9 +206,13 @@ enum MacSheet: String, Identifiable {
         }
     }
 
-    /// Whether the first screen draws its own large title (New chat, Add contact).
+    /// Whether the first screen draws its own large title (New chat, Add contact, My contact
+    /// card, Help, Licenses and Report a problem), so the bar shows no second one.
     var drawsOwnTitle: Bool {
-        self == .newChat || self == .addContact
+        switch self {
+        case .newChat, .addContact, .myCode, .help, .licenses, .reportProblem: true
+        case .connection, .activityLog: false
+        }
     }
 
     /// The sheet's size: the contact flows are compact, Connection and Activity log wider.
