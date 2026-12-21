@@ -146,7 +146,8 @@ struct MagHopAppearancePicker: View {
 /// cobalt, Glass with a white (Dark: raised) pill in the accent. At accessibility sizes the
 /// segments stack as full-width rows. Each segment is one VoiceOver button with its selected
 /// state; every segment is at least 44 pt tall. With `sizesToLabels` each segment's width
-/// follows its label, on one line (the Shared in chat selector, `sc-tabs`).
+/// follows its label, on one line, and the segments stack when the labels don't fit side by side
+/// (the Shared in chat selector, `sc-tabs`).
 struct MagHopSegmentedControl<Option: Hashable>: View {
     /// What the control chooses, read by VoiceOver.
     let label: LocalizedStringKey
@@ -169,9 +170,27 @@ struct MagHopSegmentedControl<Option: Hashable>: View {
             ? AnyLayout(VStackLayout(spacing: 2))
             : sizesToLabels ? AnyLayout(ProportionalHStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
         let radius: CGFloat = large ? 24 : 26
-        layout {
-            ForEach(options, id: \.self) { option in
-                segment(option, large: large)
+        Group {
+            if sizesToLabels && !large {
+                // Labels stay on one line; when they don't fit side by side, the choices stack.
+                ViewThatFits(in: .horizontal) {
+                    ProportionalHStackLayout(spacing: 2) {
+                        ForEach(options, id: \.self) { option in
+                            segment(option, large: false)
+                        }
+                    }
+                    VStackLayout(spacing: 2) {
+                        ForEach(options, id: \.self) { option in
+                            segment(option, large: false, stacked: true)
+                        }
+                    }
+                }
+            } else {
+                layout {
+                    ForEach(options, id: \.self) { option in
+                        segment(option, large: large)
+                    }
+                }
             }
         }
         .padding(3)
@@ -180,8 +199,8 @@ struct MagHopSegmentedControl<Option: Hashable>: View {
         .accessibilityLabel(Text(label))
     }
 
-    /// One option.
-    private func segment(_ option: Option, large: Bool) -> some View {
+    /// One option; `stacked` is a full-width row of the stacked fallback of `sizesToLabels`.
+    private func segment(_ option: Option, large: Bool, stacked: Bool = false) -> some View {
         let selected = option == selection
         let palette = theme.palette(for: scheme)
         let pop = theme == .pop
@@ -193,9 +212,11 @@ struct MagHopSegmentedControl<Option: Hashable>: View {
                 .fontWeight(selected ? .semibold : .regular)
                 .foregroundStyle(selected ? (pop ? palette.filterSelectedText : palette.accent) : palette.ink)
                 .multilineTextAlignment(.center)
-                .lineLimit(sizesToLabels && !large ? 1 : nil)
+                .lineLimit(sizesToLabels && !large && !stacked ? 1 : nil)
+                .fixedSize(horizontal: sizesToLabels && !large && !stacked, vertical: false)
                 .padding(.horizontal, sizesToLabels && !large ? 8 : 0)
-                .frame(maxWidth: .infinity, minHeight: large ? 52 : MagHopStyle.minimumTarget)
+                .frame(minWidth: sizesToLabels ? MagHopStyle.minimumTarget : nil, maxWidth: .infinity,
+                       minHeight: large || stacked ? 52 : MagHopStyle.minimumTarget)
                 .background {
                     if selected {
                         Capsule()
@@ -250,7 +271,8 @@ struct ProportionalHStackLayout: Layout {
         let ideals = subviews.map { $0.sizeThatFits(.unspecified) }
         let idealWidth = ideals.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(0, subviews.count - 1))
         let height = ideals.map(\.height).max() ?? 0
-        return CGSize(width: proposal.width ?? idealWidth, height: height)
+        // Never narrower than the labels, so `ViewThatFits` can tell when they don't fit.
+        return CGSize(width: max(idealWidth, proposal.width ?? idealWidth), height: height)
     }
 
     /// Places the children left to right at their proportional widths.

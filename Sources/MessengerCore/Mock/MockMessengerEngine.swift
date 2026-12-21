@@ -891,6 +891,11 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case offReceived = "off-received"
     /// Message info of a message sent before midnight and received today.
     case offOvernight = "off-overnight"
+    /// Alice's conversation with a message still waiting for her identity and one that can no
+    /// longer be verified (`mvp-signature`).
+    case offUnverified = "off-unverified"
+    /// Message info of the message that can no longer be verified (`mvp-signatureInfo`).
+    case offUnverifiedInfo = "off-unverified-info"
     /// Connection with a named relay (Via North Ridge).
     case offRoute = "off-route"
     /// Connection with an unnamed relay (Via an automatic relay).
@@ -945,7 +950,8 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Whether the scenario is shown in Alice's conversation.
     public var opensConversation: Bool {
         switch self {
-        case .offLate, .offInfo, .offReceived, .offOvernight, .composer, .attachments, .photoSquare, .photoPanorama, .photoTall:
+        case .offLate, .offInfo, .offReceived, .offOvernight, .offUnverified, .offUnverifiedInfo, .composer, .attachments,
+             .photoSquare, .photoPanorama, .photoTall:
             return true
         default:
             return sendsOfflineMessage
@@ -955,7 +961,7 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Whether the scenario is shown on the Message info screen of the first late message.
     public var opensMessageInfo: Bool {
         switch self {
-        case .offInfo, .offReceived, .offOvernight: return true
+        case .offInfo, .offReceived, .offOvernight, .offUnverifiedInfo: return true
         default: return false
         }
     }

@@ -60,6 +60,48 @@ struct StorePresentationTests {
         #expect(SignatureNotice(outgoing) == .none)
     }
 
+    @Test("A check whose data is gone reads Couldn’t verify message, without a clock or waiting text; the body stays visible")
+    func unavailableSignatureNotice() {
+        let peer = Fixture.destination(0xA1)
+        let date = Date(timeIntervalSince1970: 0)
+        var unavailable = StoredMessage(peer: peer, direction: .inbound, text: "The cabin is by the lake.", date: date, signature: .unknownSender)
+        unavailable.signatureCheckEnded = true
+        let pending = StoredMessage(peer: peer, direction: .inbound, text: "Hi", date: date, signature: .unknownSender)
+        var invalid = StoredMessage(peer: peer, direction: .inbound, text: "Trust me", date: date, signature: .invalid)
+        invalid.signatureCheckEnded = true
+
+        let notice = SignatureNotice(unavailable)
+        #expect(notice == .unavailable)
+        #expect(notice.isNeutral)
+        #expect(notice.title == "Couldn’t verify message")
+        #expect(notice.detail == "MagHop lacks the data to check who sent this.")
+        #expect(SignatureNotice.pendingDetail(for: unavailable) == nil)
+        #expect(SignatureNotice.pendingDetail(for: pending) == "Waiting for sender identity")
+        #expect(MessageAction.actions(for: unavailable) == [.copy, .info], "Copy and Message info stay")
+        #expect(MessageAction.actions(for: pending) == [.copy, .info])
+
+        // Invalid bodies stay concealed whatever the flag says.
+        #expect(SignatureNotice(invalid) == .invalid)
+        #expect(!SignatureNotice(invalid).isNeutral)
+
+        // Message info: Couldn’t verify, with the explanation of both causes.
+        let info = MessageInfo(message: unavailable, now: date)
+        #expect(info.signature == "Couldn’t verify")
+        #expect(info.signatureHint?.contains("Older versions") == true)
+        #expect(info.signatureHint?.contains("7 days") == true)
+        let pendingInfo = MessageInfo(message: pending, now: date)
+        #expect(pendingInfo.signature == "Not verified yet")
+        #expect(pendingInfo.signatureHint?.contains("announces their identity within 7 days") == true)
+        #expect(MessageInfo(message: invalid, now: date).signature == "Invalid signature")
+        #expect(MessageInfo(message: invalid, now: date).signatureHint == nil)
+
+        // The contact inspector reflects the latest received message.
+        #expect(LatestSignatureStatus(latest: unavailable) == .couldNotVerify)
+        #expect(LatestSignatureStatus(latest: unavailable).text == "Couldn’t verify")
+        #expect(LatestSignatureStatus(latest: pending) == .notVerifiedYet)
+        #expect(LatestSignatureStatus(latest: invalid) == .invalid)
+    }
+
     @MainActor
     @Test("An invalidly signed body is replaced in the chat preview and never matches a search")
     func invalidPreview() throws {

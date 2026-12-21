@@ -128,6 +128,10 @@ struct ChatView: View {
     @Environment(\.colorScheme) private var colorScheme
     /// Where conversations were being read, kept across iPad layout changes; nil on iPhone.
     @Environment(\.conversationAnchors) private var anchors
+    /// The iPad window layout: the leading header and 20 pt margins beside Chats; nil on iPhone.
+    @Environment(\.windowLayout) private var windowLayout
+    /// Shows or hides Chats beside the conversation on iPad; nil in the stack and on iPhone.
+    @Environment(\.toggleSidebar) private var toggleSidebar
 
     /// The conversation's colors in the active theme and color scheme.
     private var colors: ConversationColors {
@@ -293,15 +297,18 @@ struct ChatView: View {
                         .accessibilityHidden(true)
                 }
                 .scrollTargetLayout()
+                #if os(macOS)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                #if os(macOS)
                 // The reading column, centered up to 820 pt (design/macos/README.md).
                 .frame(maxWidth: MacLayout.readingColumn)
                 .frame(maxWidth: .infinity)
                 #else
-                // The 720 pt reading area, centered in a wider window; wider than any iPhone.
+                // Up to 720 pt of content, centered in a wider window; wider than any iPhone.
                 .frame(maxWidth: ConversationLayout.readingWidth)
+                // 20 pt beside Chats on iPad, 16 pt in a single column as on iPhone.
+                .padding(.horizontal, ConversationLayout.sideMargin(for: windowLayout))
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
                 #endif
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
@@ -486,6 +493,8 @@ struct ChatView: View {
         .navigationTitle(Formatting.peerName(peer))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        // On iPad the leading header names the contact; the title stays for navigation.
+        .toolbar(removing: windowLayout == nil ? nil : .title)
         #endif
         #if os(macOS)
         // The Mac header spans the conversation under the title bar (see MacChatHeaderBar).
@@ -504,29 +513,10 @@ struct ChatView: View {
         #endif
         #if os(iOS)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                ChatHeader(
-                    model: model,
-                    destination: destination,
-                    peer: peer,
-                    title: title,
-                    openContact: openContact,
-                    accessibilityFocus: $accessibilityFocus
-                )
-            }
-            if Self.hasVoiceNotes(messages) {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        isSearching = true
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                    }
-                    .accessibilityLabel("Search in chat")
-                    .padKeyboardShortcut("f")
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                conversationMenu(isBlocked: safety == .blocked, name: title)
+            if windowLayout != nil {
+                padToolbar(peer: peer, title: title, isBlocked: safety == .blocked)
+            } else {
+                phoneToolbar(peer: peer, title: title, messages: messages, isBlocked: safety == .blocked)
             }
         }
         #endif
@@ -590,6 +580,87 @@ struct ChatView: View {
         } message: { _ in
             Text(LocalMessageDeletion.message)
         }
+    }
+
+    /// The iPhone header: the name centered, Search in chat with voice notes, and More.
+    @ToolbarContentBuilder
+    private func phoneToolbar(peer: StoredPeer, title: String, messages: [StoredMessage], isBlocked: Bool) -> some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            ChatHeader(
+                model: model,
+                destination: destination,
+                peer: peer,
+                title: title,
+                openContact: openContact,
+                accessibilityFocus: $accessibilityFocus
+            )
+        }
+        if Self.hasVoiceNotes(messages) {
+            ToolbarItem(placement: .primaryAction) {
+                searchButton
+            }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            conversationMenu(isBlocked: isBlocked, name: title)
+        }
+    }
+
+    /// The iPad header (design/ipad/README.md, Navigation and selection): the sidebar toggle
+    /// beside Chats (Back in the stack), the 44 pt avatar, name and activity on the leading
+    /// side, then Search, Info and More trailing.
+    @ToolbarContentBuilder
+    private func padToolbar(peer: StoredPeer, title: String, isBlocked: Bool) -> some ToolbarContent {
+        if let toggleSidebar {
+            ToolbarItem(placement: Self.leadingPlacement) {
+                Button(action: toggleSidebar) {
+                    Image(systemName: "sidebar.left")
+                }
+                .accessibilityLabel("Show or hide Chats")
+            }
+            ToolbarSpacer(.fixed, placement: Self.leadingPlacement)
+        }
+        ToolbarItem(placement: Self.leadingPlacement) {
+            ChatHeader(
+                model: model,
+                destination: destination,
+                peer: peer,
+                title: title,
+                openContact: openContact,
+                accessibilityFocus: $accessibilityFocus
+            )
+            .fixedSize()
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItemGroup(placement: .primaryAction) {
+            searchButton
+            if let openContact {
+                Button(action: openContact) {
+                    Image(systemName: "info.circle")
+                }
+                .accessibilityLabel("Contact details")
+            }
+            conversationMenu(isBlocked: isBlocked, name: title)
+        }
+    }
+
+    /// The leading side of the bar: after Back in the stack, at the start beside Chats.
+    private static var leadingPlacement: ToolbarItemPlacement {
+        #if os(iOS)
+        .topBarLeading
+        #else
+        .navigation
+        #endif
+    }
+
+    /// Search in chat (RM-088), with Command-F on iPad.
+    private var searchButton: some View {
+        Button {
+            isSearching = true
+        } label: {
+            Image(systemName: "magnifyingglass")
+        }
+        .accessibilityLabel("Search in chat")
+        .padKeyboardShortcut("f")
     }
 
     /// More in the header (`blMenu`): Contact details, Mute notifications, Block or Unblock,
@@ -1277,6 +1348,8 @@ struct ComposerBar: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    /// The iPad window layout, for the reading area and its margins; nil on iPhone.
+    @Environment(\.windowLayout) private var windowLayout
 
     /// The paperclip, then the field with its controls.
     var body: some View {
@@ -1287,7 +1360,10 @@ struct ComposerBar: View {
             }
             field
         }
-        .padding(.horizontal, 16)
+        // The same centered reading area as the messages; a no-op on iPhone.
+        .frame(maxWidth: ConversationLayout.readingWidth)
+        .padding(.horizontal, ConversationLayout.sideMargin(for: windowLayout))
+        .frame(maxWidth: .infinity)
         .padding(.top, 6)
         .padding(.bottom, ComposerGeometry.bottomInset)
         .background(MagHopSurface.background.opacity(0.94))
@@ -1744,7 +1820,8 @@ private struct NewMessagesButton: View {
 /// delivery, Storage unconfirmed, or Not delivered), the note of offline delivery, and, when the
 /// failure can be retried, Try again and a trash button on the next line
 /// (`mvp-failed-message-*`). Received messages lead in a card; a pending signature keeps
-/// the body with "Not verified yet"; an invalid signature leads with "Invalid signature" and
+/// the body with "Not verified yet" and one that can no longer be checked with "Couldn’t verify
+/// message"; an invalid signature leads with "Invalid signature" and
 /// hides the body until "Show message". A late message opens Message info from its bubble or
 /// its time, which carries an info symbol.
 struct MessageRow: View {
@@ -1843,7 +1920,7 @@ struct MessageRow: View {
                 Group {
                     switch SignatureNotice(message) {
                     case .none: incoming
-                    case .pending: pending.reportsFrame(to: frameBox)
+                    case .pending, .unavailable: pending.reportsFrame(to: frameBox)
                     case .invalid: invalid.reportsFrame(to: frameBox)
                     }
                 }
@@ -2579,13 +2656,16 @@ struct MessageRow: View {
         }
     }
 
-    /// A received message whose sender is not verified yet: readable, with a neutral label.
+    /// A received message whose sender is not verified yet, or can no longer be verified:
+    /// readable, with a neutral label. A pending check carries a clock and "Waiting for sender
+    /// identity"; an unavailable one an info symbol and "MagHop lacks the data to check who
+    /// sent this.".
     private var pending: some View {
-        let notice = SignatureNotice.pending
-        let detail = SignatureNotice.pendingDetail(for: message)
+        let notice = SignatureNotice(message)
+        let detail = notice.detail
         return VStack(alignment: .leading, spacing: 4) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(notice.title ?? "")
+                Label(notice.title ?? "", systemImage: notice == .unavailable ? "info.circle" : "clock")
                     .font(.body.weight(.semibold))
                 if let replyQuote {
                     ReplyQuoteView(quote: replyQuote, authorName: quoteAuthorName, outgoing: false, showOriginal: showOriginal, thumbnail: quoteThumbnail)
@@ -2593,7 +2673,7 @@ struct MessageRow: View {
                 BubbleText(message: message)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(["From \(senderName)", notice.title, spokenQuote, message.visibleText, MessageInfo.timeLabel(for: message, time: time), detail]
+            .accessibilityLabel(["From \(senderName)", notice.title, detail, spokenQuote, message.visibleText, MessageInfo.timeLabel(for: message, time: time)]
                 .compactMap { $0 }.joined(separator: ". "))
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
@@ -2836,6 +2916,8 @@ private struct ChatHeader: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    /// The iPad window layout, for the 44 pt avatar; nil on iPhone.
+    @Environment(\.windowLayout) private var windowLayout
 
     /// The header button.
     var body: some View {
@@ -2846,7 +2928,7 @@ private struct ChatHeader: View {
             openContact?()
         } label: {
             HStack(spacing: 10) {
-                LinkedPeerAvatar(peer: peer, size: 38, isLinkOpen: isLinkOpen)
+                LinkedPeerAvatar(peer: peer, size: windowLayout == nil ? 38 : 44, isLinkOpen: isLinkOpen)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(ConversationType.headerName(pop: colors.isPop))

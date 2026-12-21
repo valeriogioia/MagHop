@@ -160,6 +160,8 @@ extension DemoNetwork {
                 id: "d2", peerIndex: 0, minutesAgo: 23, text: "Great. Can you send your field notes?", isInPartialDownload: false
             )
             store.addInbound(second.inboundMessage(now: now, route: .direct), read: true)
+        case .offUnverified, .offUnverifiedInfo:
+            seedUnverified(store, now: now)
         default:
             for item in offlineCached {
                 store.addInbound(item.inboundMessage(now: now, route: .direct), read: true)
@@ -168,6 +170,42 @@ extension DemoNetwork {
         if scenario == .offSyncNone || scenario == .offSyncFail {
             store.recordInboxSync(at: now.addingTimeInterval(-120))
         }
+    }
+
+    /// Alice's two unchecked messages of the signature boards: "The cabin is by the lake.",
+    /// stored as by an earlier version without the data to check it (it shows "Couldn’t verify
+    /// message" from launch), and "Message from my second device.", whose data is kept for a
+    /// later check (it keeps "Waiting for sender identity").
+    static func seedUnverified(_ store: MessengerStore, now: Date) {
+        let alice = offlinePeers[0].destination
+        let calendar = Calendar.current
+        let older = calendar.date(bySettingHour: 16, minute: 20, second: 0, of: now.addingTimeInterval(-24 * 3600)) ?? now
+        store.addInbound(InboundMessage(
+            messageHash: messageHash("unverified"),
+            source: alice,
+            sentAt: older,
+            receivedAt: older.addingTimeInterval(120),
+            title: "",
+            content: "The cabin is by the lake.",
+            signature: .unknownSender,
+            route: .direct
+        ), read: true)
+        let pendingHash = messageHash("unchecked")
+        let pendingAt = now.addingTimeInterval(-6 * 60)
+        store.addInbound(InboundMessage(
+            messageHash: pendingHash,
+            source: alice,
+            sentAt: pendingAt,
+            receivedAt: pendingAt.addingTimeInterval(5),
+            title: "",
+            content: "Message from my second device.",
+            signature: .unknownSender,
+            route: .direct
+        ), read: true)
+        store.applyAwaitingKeyChange(MessagesAwaitingKeyChange(added: [MessageAwaitingKey(
+            messageHash: pendingHash, source: alice, receivedAt: pendingAt.addingTimeInterval(5), route: .direct,
+            packed: Data(repeating: 0x01, count: 64)
+        )], removed: []), at: now)
     }
 
     /// A 32-byte message hash made from a short id.

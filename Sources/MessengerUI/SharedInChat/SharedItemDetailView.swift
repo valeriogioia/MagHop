@@ -62,6 +62,15 @@ struct SharedItemDetailView: View {
         #endif
         .background(MagHopSurface.background.ignoresSafeArea())
         .sharedCollection($collection, model: model, destination: destination)
+        // A file playing in Files keeps playing here; leaving the details stops it.
+        .onAppear { SharedPlaybackScope.enter() }
+        .onDisappear {
+            // Not while the photo viewer covers the screen.
+            if viewing == nil {
+                VoiceNotePlayer.shared.stop()
+            }
+            SharedPlaybackScope.leave()
+        }
         .overlay(alignment: .bottom) {
             if let notice {
                 Label(notice, systemImage: "checkmark")
@@ -289,7 +298,7 @@ struct SharedItemDetailView: View {
 
     /// Show in chat, at the bottom of every item.
     private func footer(_ item: SharedItem) -> some View {
-        MagHopPrimaryButton(title: "Show in chat") {
+        MagHopPrimaryButton(title: "Show in chat", systemImage: "bubble.left") {
             VoiceNotePlayer.shared.stop()
             showInChat(item.id.messageID)
         }

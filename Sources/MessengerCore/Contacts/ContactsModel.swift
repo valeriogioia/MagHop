@@ -293,7 +293,7 @@ public final class ContactsModel {
             isSaved: isSaved(destination),
             lastHeard: peer?.lastHeard,
             hops: peer?.lastHeard == nil ? nil : peer?.hops,
-            latestSignature: latestInbound.map { LatestSignatureStatus($0.signature) } ?? .noReceivedMessages,
+            latestSignature: latestInbound.map { LatestSignatureStatus(latest: $0) } ?? .noReceivedMessages,
             isBlocked: messenger.isBlocked(destination)
         )
     }

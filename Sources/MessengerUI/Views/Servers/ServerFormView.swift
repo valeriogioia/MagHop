@@ -77,7 +77,7 @@ struct ServerFormView: View {
                 LabeledInputField(
                     label: "Server address",
                     text: $draft.host,
-                    prompt: "Hostname or IP address",
+                    prompt: "node.example",
                     kind: .host,
                     error: hostMessage
                 )

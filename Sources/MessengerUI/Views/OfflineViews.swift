@@ -204,8 +204,10 @@ struct MessageInfoView: View {
         if let messageID {
             return messages.first { $0.id == messageID }
         }
-        // Screenshots of a conversation without late messages show our latest message.
-        return messages.first { $0.isLate } ?? messages.last { $0.direction == .outbound }
+        // Screenshots of a conversation without late messages show a message that can no
+        // longer be verified, or else our latest message.
+        return messages.first { $0.isLate } ?? messages.first { SignatureNotice($0) == .unavailable }
+            ?? messages.last { $0.direction == .outbound }
     }
 
     /// The screen at a given time.
@@ -249,6 +251,12 @@ struct MessageInfoView: View {
             Text(Formatting.peerName(peer))
                 .font(.body.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
+            let notice = SignatureNotice(message)
+            if notice.isNeutral, let title = notice.title {
+                Label(title, systemImage: signatureSymbol(message))
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(excerpt)
                 .foregroundStyle(.secondary)
                 .lineLimit(6)
@@ -278,11 +286,18 @@ struct MessageInfoView: View {
                 CardRow(systemImage: routeSymbol(info.route), title: "Route", subtitle: info.route)
                 Divider().padding(.leading, 56)
                 CardRow(
-                    systemImage: signatureSymbol(message.signature),
+                    systemImage: signatureSymbol(message),
                     title: "Signature",
                     subtitle: info.signature,
                     tint: message.signature == .invalid ? MagHopTone.badText : nil
                 )
+            }
+            if let hint = info.signatureHint {
+                Text(hint)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
             }
         }
     }
@@ -463,12 +478,14 @@ struct MessageInfoView: View {
         }
     }
 
-    /// The symbol of a signature verdict.
-    private func signatureSymbol(_ signature: SignatureState?) -> String {
-        switch signature {
-        case .valid?: "checkmark.circle"
-        case .invalid?: "exclamationmark.triangle"
-        case .unknownSender?, nil: "questionmark.circle"
+    /// The symbol of a message's signature: a clock while the check can still resolve, an info
+    /// symbol once it never can.
+    private func signatureSymbol(_ message: StoredMessage) -> String {
+        switch SignatureNotice(message) {
+        case .pending: return "clock"
+        case .unavailable: return "info.circle"
+        case .invalid: return "exclamationmark.triangle"
+        case .none: return message.signature == .valid ? "checkmark.circle" : "questionmark.circle"
         }
     }
 }

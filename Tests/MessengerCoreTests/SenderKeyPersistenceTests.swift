@@ -311,7 +311,7 @@ struct SenderKeyPersistenceStoreTests {
     }
 
     @Test("The saved files follow the chat backup setting, like the conversations")
-    func followsBackupSetting() throws {
+    func followsBackupSetting() async throws {
         let directory = try TemporaryDirectory()
         let store = try MessengerStore(directory: directory.url)
         let saved = try AwaitingFixture.saved("Backup", receivedAt: Date().addingTimeInterval(-60))
@@ -319,21 +319,16 @@ struct SenderKeyPersistenceStoreTests {
         try store.flush()
         let file = store.awaitingKeyFile(saved.messageHash)
         let conversations = directory.url.appendingPathComponent("conversations")
-        /// The backup flag of an item, read without cached values.
-        func isExcluded(_ url: URL) throws -> Bool {
-            var url = URL(fileURLWithPath: url.path)
-            url.removeAllCachedResourceValues()
-            return try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup ?? false
-        }
         let locations = DeviceBackupLocations(roots: [directory.url])
         try locations.apply(included: false)
-        #expect(try isExcluded(file))
-        #expect(try isExcluded(store.awaitingKeyDirectory))
-        #expect(try isExcluded(conversations))
+        #expect(try BackupFlag.isExcluded(file))
+        #expect(try BackupFlag.isExcluded(store.awaitingKeyDirectory))
+        #expect(try BackupFlag.isExcluded(conversations))
         try locations.apply(included: true)
-        #expect(try !isExcluded(file))
-        #expect(try !isExcluded(store.awaitingKeyDirectory))
-        #expect(try !isExcluded(conversations))
+        try await BackupFlag.waitUntilSettled([(file, false), (store.awaitingKeyDirectory, false), (conversations, false)])
+        #expect(try !BackupFlag.isExcluded(file))
+        #expect(try !BackupFlag.isExcluded(store.awaitingKeyDirectory))
+        #expect(try !BackupFlag.isExcluded(conversations))
         #expect(!DeviceBackupLocations.isAlwaysExcluded(file))
     }
 }
@@ -454,8 +449,10 @@ struct UnverifiableSignatureTests {
         )))
         let ended = try #require(Self.stored(model, lost))
         #expect(ended.signatureCheckEnded == true)
-        #expect(SignatureNotice(ended) == .pending, "still not verified")
+        #expect(SignatureNotice(ended) == .unavailable, "never verified, and no longer waiting")
+        #expect(SignatureNotice(ended).title == "Couldn’t verify message")
         #expect(SignatureNotice.pendingDetail(for: ended) == nil, "no longer waiting")
+        #expect(SignatureNotice(try #require(Self.stored(model, saved.messageHash))) == .pending)
         let waiting = try #require(Self.stored(model, saved.messageHash))
         #expect(SignatureNotice.pendingDetail(for: waiting) == "Waiting for sender identity")
 
@@ -486,5 +483,28 @@ struct UnverifiableSignatureTests {
         let message = try #require(model.messages(with: PeerFactory.destination).first)
         #expect(message.signatureCheckEnded == true)
         #expect(SignatureNotice.pendingDetail(for: message) == nil)
+    }
+
+    @Test("At launch, unchecked messages without saved bytes stop waiting even when the sender's key is unknown; saved ones keep waiting")
+    func launchEndsWaitForUnknownSenders() async throws {
+        let directory = try TemporaryDirectory()
+        let saved = try AwaitingFixture.saved("Still kept", receivedAt: Date().addingTimeInterval(-60))
+        let lost = Data(repeating: 0x5C, count: 32)
+        do {
+            let store = try MessengerStore(directory: directory.url)
+            _ = store.addInbound(Self.inbound(lost, "From an earlier version"))
+            _ = store.addInbound(Self.inbound(saved.messageHash, "Still kept"))
+            store.applyAwaitingKeyChange(MessagesAwaitingKeyChange(added: [saved], removed: []))
+            try store.flush()
+        }
+        let store = try MessengerStore(directory: directory.url)
+        #expect(store.peers.allSatisfy { $0.identityHash == nil }, "the sender never announced")
+        let model = MessengerModel(engine: MockMessengerEngine(ownDestination: AwaitingFixture.ownDestination), store: store, now: { Date() })
+        await model.launch()
+        let ended = try #require(Self.stored(model, lost))
+        #expect(SignatureNotice(ended) == .unavailable)
+        let waiting = try #require(Self.stored(model, saved.messageHash))
+        #expect(SignatureNotice(waiting) == .pending)
+        #expect(SignatureNotice.pendingDetail(for: waiting) == "Waiting for sender identity")
     }
 }
