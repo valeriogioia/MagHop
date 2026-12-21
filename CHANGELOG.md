@@ -122,6 +122,16 @@ Settings, refresh the chats and show contact details; Shift-Command-F searches
 the chats. Photos and files dropped on a
 conversation go into the draft for review. iPhone is unchanged.
 
+### Mac app in the background and App Nap
+
+With its window closed or another app in front, the Mac app keeps its connection and receives
+messages live, and macOS may still put it to sleep (App Nap) to save energy. While a message or
+attachment is being sent or received, the relay inbox is being checked, or the connection is
+being opened again, MagHop now asks macOS to keep it awake, for at most two minutes per task
+without progress, and never keeps the Mac itself from sleeping. Its periodic timers allow a
+little delay so macOS can group them. When MagHop becomes the active app again, a dropped
+connection reconnects and a due inbox check runs, also with the window closed.
+
 ## 0.1.0 - 2026-12-20
 
 ### Licenses in Settings
