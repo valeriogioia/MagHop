@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Mac: Add contact
+
+- Add contact is one 440 × 346 pt panel: Find a peer by name (matches show under the field),
+  LXMF address and Open QR image…, with Cancel and Review in the footer. Review turns on for
+  a valid address, an invalid entry stays editable with the reason below it, and every route
+  shows Review contact before saving. The panel grows with the matches and the review.
+
 ### Mac: New chat
 
 - New chat is one 440 × 560 pt panel with a single title: a search for a name or an LXMF

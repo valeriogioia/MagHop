@@ -238,6 +238,13 @@ struct MacSheetView: View {
             }
             .frame(width: sheet.size.width, height: sheet.size.height)
             .magHopAppearance()
+        case .addContact:
+            NavigationStack(path: $path) {
+                MacAddContactPanel(model: model, openConversation: openConversation, close: close)
+                    .macRouteDestinations(model: model, path: $path, identityStore: identityStore, openConversation: openConversation)
+            }
+            .frame(width: sheet.size.width)
+            .magHopAppearance()
         default:
             stack
         }
