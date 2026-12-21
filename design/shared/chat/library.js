@@ -24,12 +24,16 @@ window.ChatLibrary = (() => {
   const shots = ['Found the cabin. Worth the climb!','Coffee with a view','The trail to the ridge','A morning at the lake','Boats at the jetty','A curious cow','Mist in the pines','The red cable car','Alpine wildflowers','The village at sunset','A picnic on the trail','Last light over the peaks'];
   const samples = {
     photos:shots.map((title,i)=>({title,day:[0,0,0,1,1,2,4,4,4,5,6,7][i],time:times[i]})),
+    // These local samples model the result of validating a complete attachment.
     files:[
-      ['Trail map.pdf','482 KB',0],['Hiking notes.txt','2 KB',1],
-      ['Cabin booking.pdf','126 KB',2],['North ridge.gpx','35 KB',3],
-      ['Field recording.m4a','190 KB',4],['Packing list.txt','4 KB',5],
-      ['Trip documents.zip','830 KB',6,true]
-    ].map(([title,size,day,missing])=>({title,size,day,missing})),
+      {title:'Trail map.pdf',size:'482 KB',day:0,preview:'pdf',page:['North Ridge','Lake loop','6.4 km round trip','Follow the water to the old mill. Turn left at the bridge and climb to the cabin.'],photo:0},
+      {title:'Hiking notes.txt',size:'2 KB',day:1,preview:'txt',text:'Saturday, 08:15\n\nMeet at the trailhead. Take the blue trail if the bridge is open. Otherwise follow the signs to the bakery.\n\nBring water and a warm layer.'},
+      {title:'Cabin booking.pdf',size:'126 KB',day:2,preview:'pdf',page:['Pine House','Booking confirmed','Dec 17 – 19, 2026','Cabin 4 · Lake view. Pick up the key at the front desk after 15:00.'],photo:3},
+      {title:'North ridge.gpx',size:'35 KB',day:3},
+      {title:'Field recording.m4a',size:'190 KB',day:4,preview:'audio',start:0,length:23},
+      {title:'Packing list.txt',size:'4 KB',day:5,preview:'txt',text:'Overnight hike\n\nWaterproof jacket\nHeadlamp\nWater\nSnacks\nGloves\nSpare socks'},
+      {title:'Trip documents.zip',size:'830 KB',day:6,missing:true}
+    ],
     voice:[
       [0,0,23,'Hey, I just got to the lake. The bridge by the old mill is closed, so take the path past the bakery instead.'],
       [1,0,4,''],[2,5,8,''],[3,13,10,''],[4,0,13,''],[6,14,9,'']
@@ -59,7 +63,8 @@ window.ChatLibrary = (() => {
     return `<span aria-hidden="true" class="sc-doc sc-${ext}"><i></i><b>${ext}</b></span>`;
   };
   const cue=(s,item)=>who(s,item)+', '+dates[item.day]+', '+item.time;
-  function voice(s,item){
+  const playbackLabel=(s,item)=> (item.type==='files'?item.title:'voice note')+', '+cue(s,item)+', '+item.length+' seconds';
+  function playerRow(s,item){
     const isCurrent=s.playing===item.id, t=isCurrent?s.elapsed:0, playing=isCurrent&&!s.paused;
     const bars=Array.from({length:47},(_,j)=>{
       const x=j+item.i*6;
@@ -67,8 +72,8 @@ window.ChatLibrary = (() => {
       return '<i style="height:'+h+'px"></i>'
     }).join('');
     return `<div class="sc-voice" data-voice="${item.id}">
-      <div class="sc-vtop"><b>${esc(who(s,item))}</b><button type="button" class="sc-subtle" data-sc="item:${item.id}" aria-label="Voice note details, ${esc(cue(s,item))}">${dates[item.day]} · ${item.time} ${icon('next',15)}</button></div>
-      <div class="sc-audio">${round('play:'+item.id,playing?'pause':'play',(playing?'Pause':'Play')+' voice note, '+cue(s,item)+', '+item.length+' seconds')}
+      ${item.type==='voice'?`<div class="sc-vtop"><b>${esc(who(s,item))}</b><button type="button" class="sc-subtle" data-sc="item:${item.id}" aria-label="Voice note details, ${esc(cue(s,item))}">${dates[item.day]} · ${item.time} ${icon('next',15)}</button></div>`:''}
+      <div class="sc-audio">${round('play:'+item.id,playing?'pause':'play',(playing?'Pause':'Play')+' '+playbackLabel(s,item))}
         <div class="sc-wave"><span aria-hidden="true" style="--played:${100*t/item.length}%">${bars}</span><input aria-label="Playback position" type="range" min="0" max="${item.length}" step="0.1" value="${t}" aria-valuetext="${length(t)} of ${length(item.length)}"></div>
         <span class="sc-clock">${length(t||item.length)}</span>
         <button type="button" class="sc-speed" data-sc="rate" aria-label="Playback speed, ${s.speed} times">${s.speed}×</button>
@@ -77,7 +82,7 @@ window.ChatLibrary = (() => {
   }
   function row(s,item){
     const subtitle=meta(s,item);
-    if(item.type==='voice')return voice(s,item);
+    if(item.type==='voice')return playerRow(s,item);
     const attrs='type="button" data-sc="item:'+item.id+'"';
     if(item.type==='photos')return `<button ${attrs} class="sc-tile" aria-label="${esc(item.title+', '+cue(s,item))}">${thumb(item.i)}</button>`;
     const file=item.type==='files';
@@ -90,7 +95,8 @@ window.ChatLibrary = (() => {
   }
   function requested(options){
     const {initial='photos',name='Maya Chen',hasItems=true,platform='ios'}=options;
-    const item={photo:samples.photos[0],link:samples.links[0],missing:samples.files.at(-1)}[initial];
+    const item={photo:samples.photos[0],link:samples.links[0]}[initial]||
+      samples.files.find(file=>fileScene(file)===initial);
     return {platform,name,hasItems:hasItems&&initial!=='empty',tab:item?.type|| (Object.hasOwn(labels,initial)?initial:'photos'),item,thread:false,search:false,query:'',offsets:{},speed:1,elapsed:0,paused:true};
   }
   function list(s){
@@ -128,21 +134,30 @@ window.ChatLibrary = (() => {
        <div class="sc-feed" tabindex="0" role="region" aria-label="${labels[tab]}">${list(s)}</div>
       </div>`;
   }
-  function filePreview(item) {
-    if(item.missing)return `<div class="sc-zero"><span>${icon('missing',34)}</span>
-      <strong>File unavailable</strong><p>This file is no longer on this device. Ask the sender to share it again.</p></div>`;
-    if(item.title.endsWith('.m4a'))return `<audio controls preload="none" src="${sources}directions.m4a" aria-label="Audio file"></audio>`;
-    const pages = [
-      ['North Ridge','Lake loop','6.4 km round trip','Follow the water to the old mill. Turn left at the bridge and climb to the cabin.'],
-      ['Saturday','Trail notes','Start at 08:15','Take the blue trail if the bridge is open. Otherwise follow the signs to the bakery.'],
-      ['Pine House','Booking confirmed','Dec 17 – 19, 2026','Cabin 4 · Lake view. Pick up the key at the front desk after 15:00.'],
-      ['Valley trail','North ridge','Track · 9.2 km','Elevation gain 530 m. The descent follows the west side of the lake.'],
-      [],['Before we leave','Packing list','Overnight hike','Waterproof jacket, headlamp, water, snacks, gloves and spare socks.']
-    ];
-    const [label,title,sub,body]=pages[item.i];
-    return `<div class="sc-paper"><small>${label}</small><strong>${title}</strong>
-      ${[0,2,3].includes(item.i)?thumb([0,0,3,6][item.i]):''}
-      <b>${sub}</b><p>${body}</p></div>`;
+  /** Unknown formats retain their metadata without invoking a viewer. */
+  function fileScene(item) {
+    if(item.missing)return 'missing';
+    return ['txt','pdf','audio'].includes(item.preview)?item.preview:'details';
+  }
+  function fileDetails(s,item) {
+    const kind=fileScene(item);
+    const header=`<div class="sc-doc-head">${documentIcon(item)}<div><b>${esc(item.title)}</b><small>${item.size}</small></div></div>`;
+    switch(kind){
+      case 'missing':
+        return header+`<div class="sc-zero"><span>${icon('missing',34)}</span>
+          <strong>File unavailable</strong><p>This file is no longer on this device. Ask the sender to share it again.</p></div>`;
+      case 'audio':
+        return `<div class="sc-records sc-file-player">${header}${playerRow(s,item)}</div>`;
+      case 'txt':
+        return header+`<div class="sc-paper sc-text-file">${esc(item.text)}</div>`;
+      case 'pdf': {
+        const [label,title,sub,body]=item.page;
+        return header+`<div class="sc-paper"><small>${esc(label)}</small><strong>${esc(title)}</strong>
+          ${thumb(item.photo)}<b>${esc(sub)}</b><p>${esc(body)}</p></div>`;
+      }
+      default:
+        return `<div class="sc-records sc-file-info">${header}<p>No preview for this file type.</p></div>`;
+    }
   }
   const linkReview=item=>`<div class="sc-link-card"><span>${icon('links',27)}</span><strong>${esc(item.title)}</strong><p>${esc(item.url)}</p></div>`;
   function preview(s) {
@@ -152,8 +167,8 @@ window.ChatLibrary = (() => {
     const sender=esc(who(s,m));
     const details=photo?`<div class="sc-fullpic">${thumb(m.i,m.title)}</div><p class="sc-note">${esc(m.title)}</p>`:
       link?linkReview(m)+`<p class="sc-note">${esc(m.caption)}</p><p class="sc-hint">Check the address before opening this link in your browser.</p>`:
-      m.type==='files'?`<div class="sc-doc-head">${documentIcon(m)}<div><b>${esc(m.title)}</b><small>${m.size}</small></div></div>${filePreview(m)}`:
-      `<div class="sc-records">${voice(s,m)}</div>${m.transcript?'<p class="sc-transcript">'+esc(m.transcript)+'</p>':''}`;
+      m.type==='files'?fileDetails(s,m):
+      `<div class="sc-records">${playerRow(s,m)}</div>${m.transcript?'<p class="sc-transcript">'+esc(m.transcript)+'</p>':''}`;
     const controls=photo?round('prev','back','Previous photo',m.i===0)+`<span>${m.i+1} of ${samples.photos.length}</span>`+round('next','next','Next photo',m.i===samples.photos.length-1):'';
     return `<div class="sc-detail">
       <div class="sc-head">${round('back','back','Back to '+labels[s.tab].toLowerCase())}
@@ -165,7 +180,7 @@ window.ChatLibrary = (() => {
   }
   function original(s){
     const m=s.item;
-    const quote=m.type==='photos'?thumb(m.i,m.title)+esc(m.title):m.type==='voice'?voice(s,m):m.type==='links'?esc(m.caption)+'<br>'+esc(m.url):documentIcon(m)+' '+esc(m.title)+' · '+(m.missing?'Unavailable':m.size);
+    const quote=m.type==='photos'?thumb(m.i,m.title)+esc(m.title):m.type==='voice'?playerRow(s,m):m.type==='links'?esc(m.caption)+'<br>'+esc(m.url):documentIcon(m)+' '+esc(m.title)+' · '+(m.missing?'Unavailable':m.size);
     return `<div class="sc-detail">
       <div class="sc-head">${round('back','back','Back to shared item')}<div><strong>${esc(s.name)}</strong><small>${dates[m.day]}, 2026</small></div></div>
       <div class="sc-stage sc-thread"><div class="sc-bubble ${m.mine?'':'sc-out'}">${m.type==='photos'&&m.i===0?'How’s the view up there?':'How’s the trip going?'}</div>
@@ -189,14 +204,14 @@ window.ChatLibrary = (() => {
     };
     function sync(){
       for(const row of el.querySelectorAll('[data-voice]')){
-        const item=samples.voice.find(m=>m.id===row.dataset.voice);
+        const item=all.find(m=>m.id===row.dataset.voice);
         const current=s.playing===item.id, t=current?s.elapsed:0, playing=current&&!s.paused;
         row.querySelectorAll('.sc-wave i').forEach((bar,i)=>bar.classList.toggle('sc-elapsed',i/47<t/item.length));
         const button=row.querySelector('.sc-round');
         const label=playing?'Pause':'Play';
         if(!button.getAttribute('aria-label').startsWith(label)){
           button.innerHTML=icon(playing?'pause':'play',21);
-          button.setAttribute('aria-label',label+' voice note, '+cue(s,item)+', '+item.length+' seconds');
+          button.setAttribute('aria-label',label+' '+playbackLabel(s,item));
         }
         const slider=row.querySelector('input');
         slider.value=t;slider.setAttribute('aria-valuetext',length(t)+' of '+length(item.length));
@@ -211,7 +226,7 @@ window.ChatLibrary = (() => {
       if(player)return player;
       player=new Audio(new URL('directions.m4a',sources).href);
       player.addEventListener('timeupdate',()=>{
-        const item=samples.voice.find(m=>m.id===s.playing);
+        const item=all.find(m=>m.id===s.playing);
         if(!item||player.seeking)return;
         s.elapsed=Math.max(0,player.currentTime-item.start);
         if(s.elapsed>=item.length)stop();
@@ -223,7 +238,7 @@ window.ChatLibrary = (() => {
     }
     function play(item,offset){
       const audio=usePlayer(),same=item.id===s.playing;
-      if(same&&!audio.paused&&offset===undefined){audio.pause();return}
+      if(same&&!audio.paused&&offset===undefined){audio.pause();s.paused=true;sync();return}
       if(!same||offset!==undefined){
         s.elapsed=offset||0;s.playing=item.id;
         audio.currentTime=item.start+s.elapsed;
@@ -231,18 +246,19 @@ window.ChatLibrary = (() => {
       if(offset===undefined){
         el.ownerDocument.querySelectorAll('audio').forEach(a=>a.pause());
         audio.playbackRate=s.speed;
-        audio.play().catch(()=>{if(s.playing){stop();announce('Couldn’t play this voice note.')}});
+        audio.play().catch(()=>{if(s.playing){stop();announce(item.type==='files'?'Couldn’t play this file.':'Couldn’t play this voice note.')}});
       }
       s.paused=audio.paused;sync();
     }
     function draw(target){
-      const detail=s.item?.missing?'missing':s.item?.type==='photos'?'photo':s.item?.type==='links'?'link':null;
+      const detail=s.item?.type==='files'?fileScene(s.item):s.item?.type==='photos'?'photo':s.item?.type==='links'?'link':null;
       options.onScene?.(s.hasItems ? (detail||s.tab) : 'empty');
       el.innerHTML=render(s);
       if($('.sc-feed'))$('.sc-feed').scrollTop=s.offsets[s.tab]||0;
       if(target)$(target)?.focus({preventScroll:true});
     }
     function restore(){
+      if(s.item.type==='files')stop();
       const id=s.item.id;s.thread=false;s.item=null;
       draw('[data-sc="item:'+id+'"]');
       const target=$('[data-sc="item:'+id+'"]');
@@ -292,7 +308,7 @@ window.ChatLibrary = (() => {
             node.textContent=s.speed+'×';node.setAttribute('aria-label','Playback speed, '+s.speed+' times');
           }
           break;
-        case 'jump':s.thread=true;draw('.sc-found');break;
+        case 'jump':if(s.item.type==='files')stop();s.thread=true;draw('.sc-found');break;
         case 'return':restore();break;
         case 'copy':
           if(!navigator.clipboard?.writeText){announce('Clipboard unavailable.');break}
@@ -308,7 +324,7 @@ window.ChatLibrary = (() => {
         if(s.playing&&!feed.querySelector('[data-voice="'+s.playing+'"]'))stop();
       }else if(e.target.type==='range'){
         const id=e.target.closest('[data-voice]').dataset.voice;
-        play(samples.voice.find(m=>m.id===id),Number(e.target.value));
+        play(all.find(m=>m.id===id),Number(e.target.value));
       }
     }
     function keyboard(e){

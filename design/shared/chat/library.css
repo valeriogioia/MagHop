@@ -134,6 +134,9 @@
 .sc-doc-head small{display:block;margin-top:3px}
 .sc-paper,.sc-link-card,.sc-stage>.sc-records{width:min(100%,412px)}
 .sc-paper,.sc-link-card{padding:24px;background:var(--sc-fill);border-radius:19px;border:1px solid var(--sc-border);box-shadow:var(--sc-shadow);display:grid;gap:12px;overflow-wrap:anywhere}
+.sc-text-file{white-space:pre-wrap;line-height:1.55;user-select:text}
+.sc-file-info .sc-doc-head,.sc-file-player .sc-doc-head{padding:17px 16px 10px;width:100%}
+.sc-file-info p{margin:0 16px;padding:13px 0 16px;border-top:1px solid var(--sc-border);color:var(--sc-secondary);font-size:.9em;line-height:1.4}
 .sc-paper strong{font-size:1.7em;letter-spacing:-.05em}
 .sc-paper small{font-weight:740;color:var(--sc-accent)}
 .sc-paper .sc-pic{aspect-ratio:1.7;border-radius:11px}

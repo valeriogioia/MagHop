@@ -9,7 +9,7 @@
   list:['Compact list','In a narrow window the list and selected conversation share a single navigation stack.'],
   contact:['Contact details','A direct link alone earns the dot. Keep the network path and offline delivery in the inspector.'],
   'shared-photos':['Shared photos','Open Shared in chat from contact details. See photos by month, view the full frame and return to the original message.'],
-  'shared-files':['Shared files','Review local documents with their names, senders and sizes. Audio sent as a file belongs here.'],
+  'shared-files':['Shared files','Preview TXT, PDF and playable audio files. Other formats show file details and a link to the message.'],
   'shared-voice':['Shared voice notes','Listen inline, seek or change speed. Open the timestamp for details and the source message.'],
   'shared-links':['Shared links','Inspect the full address before choosing Copy link or Open link. No remote previews load.'],
   sheet:['Contact sheet','In portrait, present details above the conversation. Close the sheet to continue typing in the same thread.'],
