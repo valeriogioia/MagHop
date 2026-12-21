@@ -56,6 +56,11 @@
   Microphone access is off with Cancel and Open System Settings… (Privacy & Security →
   Microphone), and access is checked again when MagHop becomes active. Escape discards the
   take and keeps the draft.
+- Review after Stop is one compact row in the composer's place, like recording: Discard,
+  Play, Review voice note, the waveform (click to seek), the position, Record again and Add
+  to message. Return adds the note, Esc discards it, and a take with its opening pause cut
+  shows the notice and Keep original under the row. A failed take shows Cancel and Record
+  again in the same row.
 
 ### Mac conversation type and shapes
 

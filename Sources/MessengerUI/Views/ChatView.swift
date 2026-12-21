@@ -3211,10 +3211,11 @@ extension ChatView {
     }
 
     #if DEBUG
-    /// `--screen mac-record[-denied|-restricted|-undetermined]` (mock engine): opens the
-    /// recorder as the mic would, with a simulated microphone state, so no system prompt shows
-    /// and no real microphone is used. `mac-record` records a synthetic signal; `undetermined`
-    /// answers the simulated prompt as Don't Allow.
+    /// `--screen mac-record[-review|-denied|-restricted|-undetermined]` (mock engine): opens
+    /// the recorder as the mic would, with a simulated microphone state, so no system prompt
+    /// shows and no real microphone is used. `mac-record` records a synthetic signal,
+    /// `mac-record-review` stops it after 4 s to show review; `undetermined` answers the
+    /// simulated prompt as Don't Allow.
     func openRecorderScreenshot() {
         let options = MessengerLaunchOptions.current
         guard options.useMockEngine, let screen = options.screen, screen.hasPrefix("mac-record"),
@@ -3223,6 +3224,9 @@ extension ChatView {
         case "mac-record-denied": VoiceCapture.simulatedAccess = .denied
         case "mac-record-restricted": VoiceCapture.simulatedAccess = .restricted
         case "mac-record-undetermined": VoiceCapture.simulatedAccess = .undetermined
+        case "mac-record-review":
+            VoiceCapture.simulatedAccess = .granted
+            VoiceCapture.simulatedTakeLength = 4
         default: VoiceCapture.simulatedAccess = .granted
         }
         recordAction?()
