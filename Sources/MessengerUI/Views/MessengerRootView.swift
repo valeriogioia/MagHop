@@ -549,6 +549,7 @@ struct HomeView: View {
             }
             conversationColumn(routes)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environment(\.isContactPaneOpen, routes.contact != nil)
                 .environment(\.toggleSidebar, {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                         isSidebarHidden.toggle()

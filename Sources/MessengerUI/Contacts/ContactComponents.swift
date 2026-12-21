@@ -317,10 +317,16 @@ struct CandidateRow: View {
 /// The full 32-digit address in a monospaced, wrapping card that copies it when tapped
 /// (`mvAddressCard` in the HTML). The copy is the unbroken lowercase address; the confirmation
 /// is shown and announced after the clipboard was written.
+///
+/// In the iPad contact pane (`.mh-address` on the iPad boards) the card holds only the address,
+/// in regular monospaced Footnote, and the copy symbol in the accent color, which turns into a
+/// green checkmark once copied; the "Copy address" line is left out.
 struct AddressCopyCard: View {
     let address: Data
 
     @ViewState private var copied = false
+    /// Whether the card is in the iPad inspector or contact sheet.
+    @Environment(\.isContactPane) private var isPane
 
     /// The card.
     var body: some View {
@@ -328,33 +334,44 @@ struct AddressCopyCard: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ContactFormatting.wrappingAddress(address))
-                        .font(.system(.callout, design: .monospaced).weight(.semibold))
+                        .font(isPane ? .system(.footnote, design: .monospaced) : .system(.callout, design: .monospaced).weight(.semibold))
+                        .lineSpacing(isPane ? 3 : 0)
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .environment(\.layoutDirection, .leftToRight)
-                    Text(copied ? "Copied to clipboard" : "Copy address")
-                        .font(.subheadline)
-                        .foregroundStyle(copied ? MagHopStyle.connected : .secondary)
+                    if !isPane {
+                        Text(copied ? "Copied to clipboard" : "Copy address")
+                            .font(.subheadline)
+                            .foregroundStyle(copied ? MagHopStyle.connected : .secondary)
+                    }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 18))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: isPane ? 17 : 18))
+                    .foregroundStyle(symbolStyle)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.horizontal, isPane ? 12 : 16)
+            .padding(.vertical, isPane ? 10 : 12)
             .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Copy full LXMF address, \(Text(verbatim: address.hex).speechSpellsOutCharacters())"))
+        .accessibilityValue(isPane && copied ? Text("Copied to clipboard") : Text(""))
         .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
                 .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
         }
+    }
+
+    /// The copy symbol's color: the ink on full screens, the accent in the iPad contact pane
+    /// and green there once copied.
+    private var symbolStyle: AnyShapeStyle {
+        guard isPane else { return AnyShapeStyle(.primary) }
+        return copied ? AnyShapeStyle(MagHopStyle.connected) : AnyShapeStyle(MagHopThemedStyle.accent)
     }
 
     /// Writes the address to the clipboard, then confirms it for 2.6 seconds.
