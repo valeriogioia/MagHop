@@ -42,6 +42,10 @@ struct OnboardingFlow: View {
     private let importedIdentity: Bool
     /// The restore confirmation of the name step, if the identity was just restored.
     private let restoredStatus: String?
+    #if DEBUG
+    /// The `--screen` launch argument, for the scripted `setup-typed-*` screens.
+    private let screen: String?
+    #endif
 
     /// Creates the flow. The address starts empty and the port at 4242, as the design asks.
     ///
@@ -53,6 +57,9 @@ struct OnboardingFlow: View {
     init(model: MessengerModel, screen: String? = nil, start: OnboardingStart? = nil, finish: @escaping (Data?) -> Void) {
         self.model = model
         self.finish = finish
+        #if DEBUG
+        self.screen = screen
+        #endif
         importedIdentity = start?.importedIdentity == true || screen == "setup-imported"
         restoredStatus = start?.restoredBlockedCount.map { count in
             count > 0 ? IdentityRestoreText.restoredAnnouncement(blockedCount: count) : "Identity restored"
@@ -74,7 +81,7 @@ struct OnboardingFlow: View {
         _form = ViewState(initialValue: form)
         let initialPath: [Step]
         switch screen {
-        case "setup-server", "setup-server-filled": initialPath = [.server]
+        case "setup-server", "setup-server-filled", "setup-typed-lan", "setup-typed-public": initialPath = [.server]
         case "setup-lan": initialPath = [.server, .localNetwork]
         default:
             // A name chosen in the identity step, or one already saved without a server (the
@@ -87,6 +94,14 @@ struct OnboardingFlow: View {
 
     /// The navigation stack of the steps.
     var body: some View {
+        stack
+        #if DEBUG
+            .task { await typeScriptedServer() }
+        #endif
+    }
+
+    /// The name step at the root, and the later steps pushed on it.
+    private var stack: some View {
         NavigationStack(path: $path) {
             DisplayNameStep(
                 form: $form,
@@ -104,14 +119,14 @@ struct OnboardingFlow: View {
                         if model.needsLocalNetworkRationale(for: form) {
                             path.append(.localNetwork)
                         } else {
-                            connect()
+                            connect(form)
                         }
                     }
                     .magHopNavigationTitle()
                 case .localNetwork:
-                    LocalNetworkStep(form: form) {
+                    LiveLocalNetworkStep(form: $form) { typed in
                         model.markLocalNetworkRationaleShown()
-                        connect()
+                        connect(typed)
                     }
                     .magHopNavigationTitle()
                 case .connection:
@@ -127,11 +142,36 @@ struct OnboardingFlow: View {
         }
     }
 
+    #if DEBUG
+    /// For `--screen setup-typed-lan` and `setup-typed-public`: fills in the server step after
+    /// it is shown, as typing does, then presses Connect, so a snapshot shows the step that
+    /// follows (the local network step for `node.local`, the connection for a public host).
+    private func typeScriptedServer() async {
+        let host: String
+        switch screen {
+        case "setup-typed-lan": host = DemoNetwork.localServerHost
+        case "setup-typed-public": host = DemoNetwork.serverEndpoint.host
+        default: return
+        }
+        try? await Task.sleep(for: .seconds(1))
+        form.host = host
+        form.nodeName = "Home"
+        try? await Task.sleep(for: .seconds(1))
+        if model.needsLocalNetworkRationale(for: form) {
+            path.append(.localNetwork)
+        } else {
+            connect(form)
+        }
+    }
+    #endif
+
     /// Saves the settings, which starts the engine (and lets iOS ask for local network access),
     /// and shows the connection. The optional server name is saved with the server; an empty
     /// name shows the host.
-    private func connect() {
-        let form = form
+    ///
+    /// - Parameter form: The form as typed, passed in because a destination of the stack can
+    ///   read a stale copy of the flow's state.
+    private func connect(_ form: SettingsForm) {
         Task {
             if await model.apply(form) {
                 path.append(.connection)
@@ -236,11 +276,20 @@ struct LocalNetworkStep: View {
     let form: SettingsForm
     let proceed: () -> Void
 
+    #if os(macOS)
+    /// The Mac wording (`lan` board of design/macos): macOS asks, not iOS.
+    private static let title = "Allow local network access"
+    private static let message = "MagHop needs permission to reach your Reticulum server on this network. Choose Allow when macOS asks."
+    #else
+    private static let title = "Connect on your local network"
+    private static let message = "MagHop needs local network access to reach this server over Wi-Fi."
+    #endif
+
     /// The hero symbol, the explanation, the selected server, and Continue.
     var body: some View {
         StepScreen(
-            title: "Connect on your local network",
-            message: "MagHop needs local network access to reach this server over Wi-Fi.",
+            title: Self.title,
+            message: Self.message,
             actionTitle: "Continue",
             actionEnabled: form.isEndpointValid,
             leading: .symbol("wifi"),
@@ -255,10 +304,12 @@ struct LocalNetworkStep: View {
                             .accessibilityLabel("Selected server, \(form.trimmedNodeName), \(endpointText)")
                     }
                 }
+                #if os(iOS)
                 Text("iOS will ask for permission when you continue.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.leading, 4)
+                #endif
             }
         }
     }
@@ -267,6 +318,25 @@ struct LocalNetworkStep: View {
     private var endpointText: String {
         guard let port = form.portNumber else { return form.trimmedHost }
         return Formatting.endpoint(NodeEndpoint(host: form.trimmedHost, port: port))
+    }
+}
+
+/// The local network step of the first-launch setup, reading the setup's form through a
+/// binding.
+///
+/// A `navigationDestination` closure can run against a copy of the flow whose state still holds
+/// the empty first-screen form (on macOS it showed only ":4242" and kept Continue disabled), so
+/// the step reads the form through the binding that the server step also edits.
+private struct LiveLocalNetworkStep: View {
+    @Binding var form: SettingsForm
+    /// Called with the form as typed when the user continues.
+    let proceed: (SettingsForm) -> Void
+
+    /// The local network step for the current form.
+    var body: some View {
+        LocalNetworkStep(form: form) {
+            proceed(form)
+        }
     }
 }
 

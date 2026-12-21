@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Mac setup keeps the typed server
+
+On the Mac, the local network step of the first-launch setup showed only the port and kept
+Continue disabled, because it read an old copy of the server you typed. It now shows the
+server and connects to it, with the Mac wording of the step: macOS asks for local network
+access when you continue.
+
 ### Name the server during setup
 
 Connect to a server now has an optional Name field after the address and port, built from the
