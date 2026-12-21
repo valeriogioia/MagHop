@@ -136,7 +136,9 @@
 - Identity → Import identity… follows the Mac Settings panes: the Import identity heading with
   the round Back (which steps back through the import), the step's symbol beside its title,
   and Mac buttons on the trailing edge, such as Cancel and Review address, or Cancel, Back up
-  first and Replace identity… in red. Replace identity? asks in a Mac panel.
+  first and Replace identity… in red. Replace identity? asks in a Mac panel. The import's
+  problems (Invalid key file, Couldn’t read key, Identity already in use, Encrypted backup,
+  Couldn’t import identity) use the pane's 12 pt note and one gap before their actions.
 - The later steps of Back up identity follow the same panes: Backup password with Password and
   Confirm password rows, Cancel and Choose location…, then Backup saved with Done, or
   Couldn’t save backup with Cancel and Try again, under the Back up identity heading. Back up

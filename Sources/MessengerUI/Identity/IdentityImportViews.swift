@@ -21,8 +21,15 @@ enum ImportScreenshot: String, CaseIterable {
     case replace = "settings-import-replace"
     /// Replace your identity? with the final confirmation open.
     case replaceAlert = "settings-import-replace-alert"
-    /// Identity already in use.
+    /// Identity already in use. Without the mock identity's key (the Mac, a mock engine without
+    /// one) the import compares the sample key with itself.
     case duplicate = "settings-import-duplicate"
+    /// Invalid key file: a file that holds no key.
+    case invalidFile = "settings-import-invalid"
+    /// Couldn't read key: pasted text that is no key.
+    case unreadableKey = "settings-import-unreadable"
+    /// Encrypted backup: a file that starts like a MagHop backup.
+    case encryptedBackup = "settings-import-encrypted"
 
     /// The state named by a `--screen` value, if it is one of these.
     init?(screen: String?) {
@@ -37,6 +44,19 @@ enum ImportScreenshot: String, CaseIterable {
     /// The sample PIN of the throwaway lock. It lives in an in-memory store only.
     static let samplePIN = "246810"
 
+    /// The LXMF address of the sample key, which `duplicate` uses as the identity in use when
+    /// the mock identity's key is unknown.
+    static var sampleAddress: Data? {
+        try? IdentityKeyImport.parse(sampleKey).identity.destinationHash(for: .lxmfDelivery)
+    }
+
+    /// The identity in use that the import compares with: `ownAddress`, or for `duplicate`
+    /// without the mock identity's key the sample key's own address.
+    func currentAddress(own ownAddress: Data, ownKey: Data?) -> Data {
+        guard self == .duplicate, ownKey == nil else { return ownAddress }
+        return Self.sampleAddress ?? ownAddress
+    }
+
     /// Prepares `flow` for the screenshot; `ownKey` is the mock identity's key, for `duplicate`.
     @MainActor
     func apply(to flow: IdentityImport, ownKey: Data?) {
@@ -49,9 +69,15 @@ enum ImportScreenshot: String, CaseIterable {
         case .replace, .replaceAlert:
             flow.openFile(Self.sampleKey, named: Self.sampleFileName)
         case .duplicate:
-            if let ownKey {
-                flow.openFile(ownKey, named: Self.sampleFileName)
-            }
+            flow.openFile(ownKey ?? Self.sampleKey, named: Self.sampleFileName)
+        case .invalidFile:
+            flow.openFile(Data("This file holds no key.".utf8), named: Self.sampleFileName)
+        case .unreadableKey:
+            flow.startPaste()
+            flow.paste("not a private key")
+            flow.reviewPastedKey()
+        case .encryptedBackup:
+            flow.openFile(IdentityBackupFormat.magic + Data(count: 64), named: IdentityBackup.suggestedFileName)
         }
     }
 
@@ -623,6 +649,11 @@ struct ImportProblemStep: View {
     /// Leaves the import.
     let cancel: () -> Void
 
+    /// Whether the identity in use shows, for a duplicate.
+    private var showsCurrentAddress: Bool {
+        problem == .duplicate && currentAddress != nil
+    }
+
     /// The result, the explanation, and the actions.
     var body: some View {
         SettingsStepScreen(
@@ -632,16 +663,17 @@ struct ImportProblemStep: View {
             primary: (title: LocalizedStringKey(text.actionTitle), isEnabled: true, action: primary),
             cancel: text.offersCancel ? cancel : nil
         ) {
-            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                if let detail = text.detail {
-                    Text(detail)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 4)
-                }
-                if problem == .duplicate, let currentAddress {
-                    LabeledAddress(label: "Current identity", address: currentAddress, kind: .current)
+            // Nothing at all without a detail or an address, so a Mac pane keeps one gap
+            // between the result and its actions.
+            if text.detail != nil || showsCurrentAddress {
+                VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
+                    if let detail = text.detail {
+                        Text(detail)
+                            .magHopStepNote()
+                    }
+                    if showsCurrentAddress, let currentAddress {
+                        LabeledAddress(label: "Current identity", address: currentAddress, kind: .current)
+                    }
                 }
             }
         }
@@ -873,7 +905,9 @@ struct SettingsIdentityImportFlow: View {
         self.pinVerified = pinVerified
         self.screenshot = screenshot
         self.screenshotOwnKey = screenshotOwnKey
-        _flow = ViewState(initialValue: IdentityImport(replacing: model.ownDestination))
+        _flow = ViewState(initialValue: IdentityImport(
+            replacing: screenshot?.currentAddress(own: model.ownDestination, ownKey: screenshotOwnKey) ?? model.ownDestination
+        ))
         _verified = ViewState(initialValue: pinVerified)
         _screenshotLock = ViewState(initialValue: screenshot == .pin ? ImportScreenshot.throwawayLock() : nil)
     }

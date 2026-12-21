@@ -82,7 +82,7 @@ struct MacRouteView: View {
                 backUp: backUpInsteadOfImport(route),
                 close: { pop(route) },
                 pinVerified: pinVerified,
-                screenshot: nil,
+                screenshot: importScreenshot,
                 screenshotOwnKey: nil
             )
         case .myCard:
@@ -199,6 +199,19 @@ struct MacRouteView: View {
     private var backUp: (() -> Void)? {
         guard identityStore != nil else { return nil }
         return { path.append(.backup) }
+    }
+
+    /// The import state of `--screen settings-import-*` (debug builds with `--mock-engine`);
+    /// nil in every other run. Without the mock identity's key, `duplicate` compares the sample
+    /// key with itself.
+    private var importScreenshot: ImportScreenshot? {
+        #if DEBUG
+        let options = MacAppState.shared.options
+        guard options.useMockEngine else { return nil }
+        return ImportScreenshot(screen: options.screen)
+        #else
+        return nil
+        #endif
     }
 
     /// Back up first from the import at `route`: the backup in place of the import, whose
