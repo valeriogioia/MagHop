@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Messages from new senders get verified
+
+A message from someone this device has never heard announce used to stay at "Waiting for
+sender identity", without a name or a profile photo, until that person happened to announce
+again. The app now asks the network for the sender's announce as soon as such a message
+arrives: one path request for a burst of messages, again after 2, 10, 30 and 50 minutes and
+on a new connection while the message still waits, at most five times. When the announce
+comes, the messages are verified, the sender's name appears, and profile photos, personal
+statuses and delivery receipts that arrived early are applied instead of being dropped.
+
 ## 0.1.0 - 2026-12-20
 
 ### Licenses in Settings
