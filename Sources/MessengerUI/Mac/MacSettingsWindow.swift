@@ -40,31 +40,40 @@ public struct MagHopSettingsWindow: View {
         .magHopAppearance()
     }
 
+    /// The sidebar's groups of panes: Profile; the preferences; the network.
+    private static let groups: [[MacSettingsPane]] = [
+        [.profile],
+        [.appearance, .voiceNotes, .notifications, .privacy, .identity],
+        [.connection, .activityLog],
+    ]
+
     /// The panes beside the selected one.
     private func split(model: MessengerModel) -> some View {
         @Bindable var state = state
         return NavigationSplitView {
-            List(selection: Binding(get: { state.settingsPane }, set: { state.settingsPane = $0 ?? .profile })) {
-                Section {
-                    MacSettingsPaneRow(pane: .profile).tag(MacSettingsPane.profile)
-                } header: {
+            // The kit's pane rows (MacSettingsPaneRow) with one opaque selection, not the
+            // list's own highlight.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Settings")
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .padding(.bottom, 6)
-                }
-                Section {
-                    ForEach([MacSettingsPane.appearance, .voiceNotes, .notifications, .privacy, .identity]) { pane in
-                        MacSettingsPaneRow(pane: pane).tag(pane)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 8)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(Self.groups.indices, id: \.self) { index in
+                        if index > 0 {
+                            Divider().padding(.vertical, 6).padding(.horizontal, 8)
+                        }
+                        ForEach(Self.groups[index]) { pane in
+                            MacSettingsPaneRow(pane: pane, isSelected: state.settingsPane == pane) {
+                                state.settingsPane = pane
+                            }
+                        }
                     }
                 }
-                Section {
-                    ForEach([MacSettingsPane.connection, .activityLog]) { pane in
-                        MacSettingsPaneRow(pane: pane).tag(pane)
-                    }
-                }
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
             }
-            .listStyle(.sidebar)
             .navigationTitle("Settings")
             .navigationSplitViewColumnWidth(min: 190, ideal: 200, max: 240)
             .toolbar(removing: .sidebarToggle)
@@ -124,18 +133,34 @@ public struct MagHopSettingsWindow: View {
 /// A pane in the Settings sidebar: a colored tile with the symbol, and the title.
 private struct MacSettingsPaneRow: View {
     let pane: MacSettingsPane
+    let isSelected: Bool
+    let select: () -> Void
 
-    /// The tile and the title.
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+
+    /// The 23 pt tile and the title in a 36 pt row, on the selection fill when selected.
     var body: some View {
-        Label {
-            Text(pane.title)
-        } icon: {
-            Image(systemName: pane.systemImage)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(tint, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        Button(action: select) {
+            HStack(spacing: 9) {
+                Image(systemName: pane.systemImage)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 23, height: 23)
+                    .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .accessibilityHidden(true)
+                Text(pane.title)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(minHeight: 36)
+            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .background(isSelected ? MacFill.selection(theme, scheme) : Color.clear, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     /// The tile color of each pane.

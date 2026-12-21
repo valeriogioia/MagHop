@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Mac colours and controls
+
+The Mac app follows the designer's review of all four appearances: the Pop chats list and
+contact details stand on white (dark grey in Dark) beside the reading canvas, selections use
+one opaque fill that stays readable in every look (Shared in chat in Pop Dark included), Glass
+bubbles and Send match the Appearance preview, and the chat rows, filters, header, inspector
+title and Settings sections match the Mac component kit.
+
 ### Mac photo viewer and Save…
 
 On the Mac, clicking a photo opened a short black strip with a tiny thumbnail. It now opens

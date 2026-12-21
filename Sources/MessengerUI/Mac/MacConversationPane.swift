@@ -47,34 +47,50 @@ struct MacInspector: View {
     let openHistory: (Data) -> Void
 
     @ViewState private var path: [MainRoute] = []
+    @Environment(\.magHopTheme) private var theme
 
     /// The title row and the details.
     var body: some View {
+        content
+        #if DEBUG
+            .task { openSharedScreenshot() }
+        #endif
+    }
+
+    #if DEBUG
+    /// `--screen shared-*` (mock engine): opens Shared in chat at the state, past the chat and
+    /// the contact that the inspector already shows.
+    private func openSharedScreenshot() {
+        let options = MessengerLaunchOptions.current
+        guard options.useMockEngine, path.isEmpty, let shared = SharedScreenshot(screen: options.screen) else { return }
+        let route = shared.path(model: model)
+        guard route.count > 2 else { return }
+        path = Array(route.dropFirst(2))
+    }
+    #endif
+
+    /// The title row and the details, in their navigation stack.
+    private var content: some View {
         VStack(spacing: 0) {
+            // The kit's inspector title row: 16 pt title, a 34 pt close button, 60 pt tall.
             HStack {
                 Text("Contact details")
-                    .font(.headline)
+                    .font(.system(size: 16, weight: theme == .pop ? .bold : .semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button(action: close) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("Close contact details (⌘I)")
-                .accessibilityLabel("Close contact details")
+                MacHeaderButton(title: "Close contact details", systemImage: "xmark", tint: .secondary, action: close)
+                    .help("Close contact details (⌘I)")
             }
-            .padding(.horizontal, 16)
-            .frame(height: 52)
+            .padding(.horizontal, 15)
+            .frame(minHeight: 60)
             NavigationStack(path: $path) {
                 ContactDetailView(model: model, destination: destination, onMessage: nil, openHistory: openHistory)
                     .macRouteDestinations(model: model, path: $path, openConversation: openHistory)
             }
         }
         .background(MagHopSurface.background)
+        // The inspector stands on the side surface, like the chats list (UI review, 17).
+        .environment(\.usesSideSurface, true)
         .ignoresSafeArea(.container, edges: .top)
         .onChange(of: destination) { _, _ in path = [] }
     }

@@ -56,11 +56,12 @@ struct MacChatsSidebar: View {
         .safetyPresentations(model: model, request: $safetyRequest, report: .constant(nil))
     }
 
-    /// The sidebar's surface: Pop's canvas, Glass's sidebar material.
+    /// The sidebar's surface: Pop's side surface (`#FFFFFF` / `#1D1E23`) under the title, the
+    /// rows and the footer; Glass's sidebar material.
     @ViewBuilder
     private var sidebarBackground: some View {
         if theme == .pop {
-            theme.palette(for: scheme).canvas.ignoresSafeArea()
+            theme.palette(for: scheme).surface.ignoresSafeArea()
         } else {
             Color.clear
         }
@@ -183,7 +184,7 @@ struct MacChatsSidebar: View {
                 .font(.system(size: 17, weight: pop ? .bold : .semibold))
                 .foregroundStyle(pop ? palette.inkOnLime : .white)
                 .frame(width: 36, height: 36)
-                .background(pop ? palette.lime : palette.accent, in: Circle())
+                .background(pop ? palette.lime : MacFill.glassAction, in: Circle())
                 .contentShape(Circle())
         }
         .menuStyle(.button)
@@ -552,14 +553,14 @@ struct MacChatRow: View {
         let pop = theme == .pop
         let palette = theme.palette(for: scheme)
         let primary: Color = isSelected ? .white : palette.ink
-        let secondary: Color = isSelected ? .white.opacity(0.85) : (pop ? palette.body : palette.muted)
+        let secondary: Color = isSelected ? MacFill.selectionSecondary : palette.muted
         let large = dynamicTypeSize.isAccessibilitySize
         HStack(alignment: .center, spacing: 11) {
             LinkedPeerAvatar(peer: chat.peer, size: MacLayout.rowAvatar(pop: pop), isLinkOpen: isLinkOpen, tones: .chats)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(Formatting.peerName(chat.peer))
-                        .font(.system(size: 14, weight: pop ? .bold : .semibold))
+                        .font(.system(size: 14.5, weight: pop ? .bold : .semibold))
                         .foregroundStyle(primary)
                         .lineLimit(large ? 3 : 1)
                     Spacer(minLength: 6)
@@ -571,13 +572,13 @@ struct MacChatRow: View {
                     }
                     if let date = chat.time {
                         Text(Formatting.listTime(date, now: now))
-                            .font(.caption.monospacedDigit())
+                            .font(.system(size: 11.5).monospacedDigit())
                             .foregroundStyle(secondary)
                     }
                 }
                 HStack(alignment: .center) {
                     preview
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13))
                         .foregroundStyle(secondary)
                         .lineLimit(large ? 3 : 1)
                     Spacer(minLength: 6)
@@ -589,7 +590,7 @@ struct MacChatRow: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 11)
         .frame(minHeight: MacLayout.chatRowMinimum)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -642,10 +643,10 @@ struct MacFilterChip: View {
                         .monospacedDigit()
                 }
             }
-            .foregroundStyle(isSelected ? palette.filterSelectedText : (pop ? palette.ink : palette.muted))
-            .padding(.horizontal, 11)
+            .foregroundStyle(isSelected ? Color.white : palette.ink)
+            .padding(.horizontal, 15)
             .frame(minWidth: 46, minHeight: 24)
-            .background(isSelected ? palette.filterSelected : (pop ? palette.fill : palette.fill.opacity(0.6)), in: Capsule())
+            .background(isSelected ? MacFill.selection(theme, scheme) : palette.fill, in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -665,14 +666,14 @@ struct MacRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let palette = theme.palette(for: scheme)
         let fill: Color = if isSelected {
-            theme == .pop ? palette.filterSelected : palette.accent.opacity(scheme == .dark ? 0.55 : 0.9)
+            MacFill.selection(theme, scheme)
         } else if configuration.isPressed {
             palette.ink.opacity(0.08)
         } else {
             .clear
         }
         configuration.label
-            .background(fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

@@ -25,25 +25,30 @@ struct MacChatHeaderBar<Title: View, Actions: View>: View {
         HStack(spacing: 4) {
             title
                 .frame(maxWidth: .infinity, alignment: .leading)
+            // Glass groups the tools in one thin-material capsule (kit: MacChatHeaderBar).
             HStack(spacing: 2) {
                 actions
             }
+            .padding(.horizontal, isPop ? 0 : 3)
+            .padding(.vertical, isPop ? 0 : 2)
+            .background(isPop ? AnyShapeStyle(Color.clear) : AnyShapeStyle(.thinMaterial), in: Capsule())
+            .fixedSize()
         }
-        .padding(.leading, 18 + leadingInset)
-        .padding(.trailing, 14)
-        .frame(height: 68)
+        .padding(.leading, 20 + leadingInset)
+        .padding(.trailing, 20)
+        .frame(minHeight: 68)
         .background {
             if isPop {
                 header.ignoresSafeArea(edges: .top)
             } else {
-                Rectangle().fill(.bar).ignoresSafeArea(edges: .top)
+                Rectangle().fill(.regularMaterial).ignoresSafeArea(edges: .top)
                     .overlay(alignment: .bottom) { Divider() }
             }
         }
     }
 }
 
-/// A 32 pt icon button of the conversation header, with its tooltip and label.
+/// A 34 pt icon button of the conversation header (17 pt symbol), with its tooltip and label.
 struct MacHeaderButton: View {
     let title: String
     let systemImage: String
@@ -54,7 +59,7 @@ struct MacHeaderButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: 17))
                 .foregroundStyle(tint)
                 .frame(width: 34, height: 34)
                 .contentShape(Rectangle())

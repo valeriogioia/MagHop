@@ -96,4 +96,33 @@ struct MacInitialSidebarWidth: NSViewRepresentable {
         return nil
     }
 }
+/// The paired fills of the Mac's selection and primary actions (design/macos/README.md,
+/// Surface and selection; UI-review-2026-12-21.md, 16-17), with white text on each.
+enum MacFill {
+    /// The selected chat, filter and Settings section: cobalt in Pop, `#145BBC` / `#22559C`
+    /// in Glass Light / Dark.
+    static func selection(_ theme: MagHopTheme, _ scheme: ColorScheme) -> Color {
+        MagHopPalette.color(theme == .pop ? 0x0A32E5 : (scheme == .dark ? 0x22559C : 0x145BBC))
+    }
+
+    /// The secondary text on `selection`.
+    static let selectionSecondary = MagHopPalette.color(0xE3EAFF)
+
+    /// The fill of Glass's primary actions (+, Send): `#164FB2` in both schemes. Pop keeps its
+    /// lime + and its palette action.
+    static let glassAction = MagHopPalette.color(0x164FB2)
+
+    /// The selected category of Shared in chat: cobalt in Pop, `#155AC1` in Glass.
+    static func sharedSelection(_ theme: MagHopTheme) -> Color {
+        MagHopPalette.color(theme == .pop ? 0x0A32E5 : 0x155AC1)
+    }
+
+    /// The count on a selected Shared in chat category, its fill and its ink: Pop's lime with
+    /// `#141519`; Glass `#1455BD` on `#E6EFFC` (Light) or `#AFCEFF` on `#263E63` (Dark).
+    static func sharedCount(_ theme: MagHopTheme, _ scheme: ColorScheme) -> (fill: Color, ink: Color) {
+        let color = MagHopPalette.color
+        if theme == .pop { return (color(0xDDFF29), color(0x141519)) }
+        return scheme == .dark ? (color(0x263E63), color(0xAFCEFF)) : (color(0xE6EFFC), color(0x1455BD))
+    }
+}
 #endif

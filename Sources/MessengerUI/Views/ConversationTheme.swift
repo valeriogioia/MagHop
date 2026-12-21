@@ -80,7 +80,13 @@ struct ConversationColors {
             headerText = palette.headerText
             chipFill = palette.surface
         } else {
+            #if os(macOS)
+            // The Mac draws Glass bubbles and Send from the palette, not the system accent, so
+            // the thread matches the Appearance preview (UI review, 18).
+            outgoingFill = palette.outgoing
+            #else
             outgoingFill = MagHopStyle.accent
+            #endif
             outgoingText = .white
             outgoingSecondary = Color.white.opacity(0.9)
             incomingFill = MagHopSurface.systemGroup
@@ -89,7 +95,11 @@ struct ConversationColors {
             incomingEdgeWidth = 1
             accent = MagHopStyle.accent
             accentTile = MagHopTone.infoFill
+            #if os(macOS)
+            action = palette.action
+            #else
             action = MagHopStyle.accent
+            #endif
             actionText = .white
             disabledFill = Color.secondary.opacity(0.15)
             disabledText = .secondary

@@ -116,7 +116,7 @@ struct MagHopThemedStyle: ShapeStyle {
         guard theme == .pop else { return Self.original(role) }
         let palette = theme.palette(for: environment.colorScheme)
         switch role {
-        case .canvas: return palette.canvas
+        case .canvas: return environment.usesSideSurface ? palette.surface : palette.canvas
         case .group: return palette.surface
         case .field: return palette.surface
         case .groupStroke: return palette.hairline
@@ -237,5 +237,19 @@ extension MagHopTheme {
     func chatsRays(dark: Bool) -> Color {
         guard self == .pop else { return .clear }
         return MagHopPalette.color(dark ? 0xDDFF29 : 0x101114)
+    }
+}
+
+/// The environment key of `usesSideSurface`.
+private struct MagHopSideSurfaceKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether screens in this subtree stand on a side surface rather than the reading canvas:
+    /// the Mac inspector, whose base is Pop's surface (`#FFFFFF` / `#1D1E23`). Off elsewhere.
+    var usesSideSurface: Bool {
+        get { self[MagHopSideSurfaceKey.self] }
+        set { self[MagHopSideSurfaceKey.self] = newValue }
     }
 }

@@ -173,6 +173,7 @@ struct SharedInChatView: View {
     @State private var width: CGFloat = 0
     @FocusState private var searchFocused: Bool
     @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
 
     /// Creates the screen, opening at `category`.
     init(model: MessengerModel, destination: Data, category: SharedCategory = .photos) {
@@ -255,6 +256,34 @@ struct SharedInChatView: View {
         searchFocused = isSearching
     }
 
+    /// The fill of the selected category: the theme's action on iOS; on the Mac the paired
+    /// selection, so its white label stays readable in Pop Dark (UI review, 16).
+    private var selectedCategoryFill: AnyShapeStyle {
+        #if os(macOS)
+        AnyShapeStyle(MacFill.sharedSelection(theme))
+        #else
+        AnyShapeStyle(MagHopThemedStyle.action)
+        #endif
+    }
+
+    /// The fill of the selected category's count.
+    private var selectedCountFill: AnyShapeStyle {
+        #if os(macOS)
+        AnyShapeStyle(MacFill.sharedCount(theme, colorScheme).fill)
+        #else
+        AnyShapeStyle(MagHopSurface.group)
+        #endif
+    }
+
+    /// The ink of the selected category's count.
+    private var selectedCountInk: AnyShapeStyle {
+        #if os(macOS)
+        AnyShapeStyle(MacFill.sharedCount(theme, colorScheme).ink)
+        #else
+        AnyShapeStyle(MagHopThemedStyle.accent)
+        #endif
+    }
+
     /// The categories in the wide layout: icon, label and count.
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -274,10 +303,10 @@ struct SharedInChatView: View {
                         Text("\(count)")
                             .font(.subheadline)
                             .monospacedDigit()
-                            .foregroundStyle(selected ? AnyShapeStyle(MagHopThemedStyle.accent) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(selected ? AnyShapeStyle(selectedCountInk) : AnyShapeStyle(.secondary))
                             .padding(.horizontal, selected ? 6 : 0)
                             .background {
-                                if selected { Capsule().fill(MagHopSurface.group) }
+                                if selected { Capsule().fill(selectedCountFill) }
                             }
                     }
                     .foregroundStyle(selected ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
@@ -285,7 +314,7 @@ struct SharedInChatView: View {
                     .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                     .background {
                         if selected {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(MagHopThemedStyle.action)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selectedCategoryFill)
                         }
                     }
                     .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

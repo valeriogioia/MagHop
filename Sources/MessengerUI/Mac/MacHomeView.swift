@@ -143,6 +143,13 @@ struct MacHomeView: View {
             return destination
         }
         #if DEBUG
+        // `--screen shared-*`: the chat of the shared items with its inspector, which opens
+        // Shared in chat at the state (see `MacInspector`).
+        if options.useMockEngine, let shared = SharedScreenshot(screen: options.screen),
+           case .chat(let destination)? = shared.path(model: model).first {
+            inspecting.insert(destination)
+            return destination
+        }
         if options.useMockEngine, ReferenceScreenshot(screen: options.screen) != nil {
             return DemoReferences.maya
         }
