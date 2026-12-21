@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Mac conversation type and shapes
+
+- The Mac thread uses the designed type: 17 pt contact name and 12 pt activity in the header,
+  15 pt message text and 11.5 pt times and receipts.
+- Bubbles have 17 pt corners with the 5 pt corner toward the sender in both themes; a photo
+  alone sits in a 12/5 pt picture frame with a 4 pt inset, 3 pt image corners and no empty
+  strip below.
+- The composer matches the boards: 39 pt paperclip, 44 pt field, 34 pt Send, an inline emoji
+  button (Emoji & Symbols) and 21 pt below the field.
+
 ### Mac: attach, save, share and Find
 
 - The paperclip and File > Attach File… (⇧⌘A) open the file panel at once; the chosen files

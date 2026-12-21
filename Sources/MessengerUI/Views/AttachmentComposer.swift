@@ -55,16 +55,59 @@ struct AttachButton: View {
         let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Button(action: action) {
             Image(systemName: "paperclip")
-                .font(.system(size: 19, weight: .medium))
+                .font(.system(size: ComposerGeometry.attachSymbol, weight: .medium))
                 .foregroundStyle(colors.controlGlyph)
-                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                .frame(width: ComposerGeometry.attach, height: ComposerGeometry.attach)
                 .background(MagHopSurface.field, in: Circle())
                 .overlay { Circle().strokeBorder(ConversationStyle.hairline, lineWidth: 1) }
         }
         .buttonStyle(.plain)
+        #if os(macOS)
+        .accessibilityLabel("Attach file")
+        .accessibilityHint("Choose a file to review before sending.")
+        .help("Attach File… (⇧⌘A)")
+        #else
         .accessibilityLabel("Attach")
         .accessibilityHint("Adds a photo, file or voice note")
+        #endif
     }
+}
+
+/// The composer's measures: on the Mac the boards' 39 pt paperclip, 10 pt gap, 44 pt field,
+/// 34 pt trailing action and 21 pt bottom inset (desktop.css .mac-compose); iOS keeps 44 pt
+/// targets.
+enum ComposerGeometry {
+    #if os(macOS)
+    /// The paperclip circle.
+    static let attach: CGFloat = 39
+    /// Its symbol.
+    static let attachSymbol: CGFloat = 16
+    /// The gap between the paperclip and the field.
+    static let gap: CGFloat = 10
+    /// The single-line field.
+    static let field: CGFloat = 44
+    /// Send (and the trailing action).
+    static let action: CGFloat = 34
+    /// The space below the field.
+    static let bottomInset: CGFloat = 21
+    /// The text's vertical padding inside a one-line field.
+    static let fieldPadding: CGFloat = 11
+    #else
+    /// The paperclip circle.
+    static let attach = MagHopStyle.minimumTarget
+    /// Its symbol.
+    static let attachSymbol: CGFloat = 19
+    /// The gap between the paperclip and the field.
+    static let gap: CGFloat = 8
+    /// The single-line field.
+    static let field: CGFloat = 50
+    /// Send (and the trailing action).
+    static let action = MagHopStyle.minimumTarget
+    /// The space below the field.
+    static let bottomInset: CGFloat = 8
+    /// The text's vertical padding inside a one-line field.
+    static let fieldPadding: CGFloat = 12
+    #endif
 }
 
 /// The Attach sheet: Photo library, Camera, Files and Voice note.

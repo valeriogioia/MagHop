@@ -202,6 +202,10 @@ struct ChatPhoto: View {
                     }
                 }
                 .frame(width: fit.targetSize.width, height: fit.targetSize.height)
+                #if os(macOS)
+                // The picture frame's 3 pt inner radius (desktop.css .picture .mac-image).
+                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                #endif
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

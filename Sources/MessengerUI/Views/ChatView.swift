@@ -5,6 +5,9 @@
 import MessengerCore
 import RNSKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// A conversation (`mvp-messages-*`, `mvp-draft-*`, `mvp-access-*`, `mvp-offline-send-*`,
 /// `mvp-offline-recovery-*`, `mvp-offline-details-*` and `mvp-contact-*` boards): a header with
@@ -886,8 +889,10 @@ struct ChatView: View {
             case .sent:
                 // A fresh recording with a long opening silence counts toward the suggestion.
                 VoiceNotePreferences.shared.noteAcceptedSend(pending.voice)
-                draft = ""
-                attachments = AttachmentDraft()
+                // Clear only the accepted snapshot: text typed or items added while the send
+                // was awaited stay for the next message (audit 05).
+                if draft == text { draft = "" }
+                if attachments == pending { attachments = AttachmentDraft() }
             case .needsDirectConfirmation(let decision):
                 attach.directConfirmation = DirectConfirmation(decision: decision)
             case .refused, .storageFailed:
@@ -1275,16 +1280,16 @@ struct ComposerBar: View {
 
     /// The paperclip, then the field with its controls.
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .bottom, spacing: ComposerGeometry.gap) {
             if let attach {
                 AttachButton(action: attach)
-                    .padding(.bottom, 3)
+                    .padding(.bottom, (ComposerGeometry.field - ComposerGeometry.attach) / 2)
             }
             field
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
-        .padding(.bottom, 8)
+        .padding(.bottom, ComposerGeometry.bottomInset)
         .background(MagHopSurface.background.opacity(0.94))
     }
 
@@ -1304,7 +1309,7 @@ struct ComposerBar: View {
             input(maximumLines: isLarge ? maximumLargeLines : 5)
                 .padding(.leading, expanded ? 8 : 18)
                 .padding(.trailing, expanded ? 8 : 0)
-                .padding(.vertical, expanded ? 6 : 12)
+                .padding(.vertical, expanded ? 6 : ComposerGeometry.fieldPadding)
                 .accessibilityLabel("Message")
                 .accessibilityHint(repair ?? "")
             if isLarge, let repair {
@@ -1324,6 +1329,14 @@ struct ComposerBar: View {
                 if meter.isVisible {
                     LengthRing(meter: meter, diameter: isLarge ? 28 : 24)
                 }
+                #if os(macOS)
+                // Inline emoji, as in the Mac kit: the system Emoji & Symbols viewer.
+                MacHeaderButton(title: "Insert emoji", systemImage: "face.smiling", tint: .secondary) {
+                    focused.wrappedValue = true
+                    DispatchQueue.main.async { NSApp.orderFrontCharacterPalette(nil) }
+                }
+                .help("Emoji & Symbols (⌃⌘Space)")
+                #endif
                 sendButton(enabled: state.canSend || (hasAttachments && !state.isTooLong))
             }
         }
@@ -1375,14 +1388,14 @@ struct ComposerBar: View {
         let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return Button(action: send) {
             Image(systemName: "arrow.up")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: ComposerGeometry.action > 40 ? 18 : 15, weight: .semibold))
                 .foregroundStyle(enabled ? colors.actionText : colors.disabledText)
-                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                .frame(width: ComposerGeometry.action, height: ComposerGeometry.action)
                 .background(enabled ? colors.action : colors.disabledFill, in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .padding(3)
+        .padding((ComposerGeometry.field - ComposerGeometry.action) / 2)
         .accessibilityLabel("Send message")
         // A hardware keyboard on iPad: Return adds a line, Command-Return sends.
         .padKeyboardShortcut(.return)
@@ -2061,7 +2074,7 @@ struct MessageRow: View {
     @ViewBuilder
     private func highlight(outgoing: Bool) -> some View {
         if isHighlighted {
-            BubbleShape(outgoing: outgoing, isPop: colors.isPop)
+            BubbleShape(outgoing: outgoing, isPop: colors.isPop, picture: isPictureOnly)
                 .stroke(colors.accent, lineWidth: 2)
                 .padding(-4)
                 .transition(.opacity)
@@ -2135,11 +2148,11 @@ struct MessageRow: View {
                 }
                 if outgoing {
                     receiptText(receipt)
-                        .font(.caption)
+                        .font(ConversationType.secondary)
                         .foregroundStyle(colors.outgoingSecondary)
                 } else {
                     Text(MessageInfo.timeLabel(for: message, time: time))
-                        .font(.caption)
+                        .font(ConversationType.secondary)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -2241,7 +2254,7 @@ struct MessageRow: View {
                 ReactionFooterLayout(outgoing: true, overlap: message.hasAttachments ? 0 : 6) {
                     bubbleBody(outgoing: true)
                         .foregroundStyle(colors.outgoingText)
-                        .background(colors.outgoingFill, in: BubbleShape(outgoing: true, isPop: colors.isPop))
+                        .background(colors.outgoingFill, in: BubbleShape(outgoing: true, isPop: colors.isPop, picture: isPictureOnly))
                         .overlay { highlight(outgoing: true) }
                         .reportsFrame(to: frameBox)
                     if voiceFooter {
@@ -2249,7 +2262,7 @@ struct MessageRow: View {
                         Color.clear.frame(width: 0, height: 0)
                     } else {
                         receiptText(receipt)
-                            .font(.caption)
+                            .font(ConversationType.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .foregroundStyle(Color.secondary)
                             .multilineTextAlignment(.trailing)
@@ -2282,7 +2295,7 @@ struct MessageRow: View {
                 }
                 if let deadline = receipt?.deadlineText {
                     Text(deadline)
-                        .font(.caption)
+                        .font(ConversationType.secondary)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2395,10 +2408,17 @@ struct MessageRow: View {
                 BubbleText(message: message, selectable: selectable)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
-            } else if !showsVoicePlayer {
+            } else if !showsVoicePlayer, !(ConversationType.picturesFillFrame && isPictureOnly) {
                 Color.clear.frame(width: 0, height: 10)
             }
         }
+    }
+
+    /// A photo alone, without a caption or a quote: the picture frame on the Mac (12/5 pt
+    /// corners, the 4 pt inset all round, no strip below).
+    private var isPictureOnly: Bool {
+        guard let attachments = message.attachments, !attachments.isEmpty, replyQuote == nil, !hasCaption else { return false }
+        return attachments.allSatisfy { $0.kind == .image && !$0.isRemoved }
     }
 
     /// Whether the bubble shows text: always without attachments, else when a caption remains
@@ -2501,9 +2521,9 @@ struct MessageRow: View {
             ReactionFooterLayout(outgoing: false, overlap: message.hasAttachments ? 0 : 6) {
                 bubbleBody(outgoing: false, selectable: !opensInfo)
                     .foregroundStyle(colors.incomingText)
-                    .background(colors.incomingFill, in: BubbleShape(outgoing: false, isPop: colors.isPop))
+                    .background(colors.incomingFill, in: BubbleShape(outgoing: false, isPop: colors.isPop, picture: isPictureOnly))
                     .overlay {
-                        BubbleShape(outgoing: false, isPop: colors.isPop)
+                        BubbleShape(outgoing: false, isPop: colors.isPop, picture: isPictureOnly)
                             .strokeBorder(colors.incomingEdge, lineWidth: colors.incomingEdgeWidth)
                     }
                     .overlay { highlight(outgoing: false) }
@@ -2513,7 +2533,7 @@ struct MessageRow: View {
                     Color.clear.frame(width: 0, height: 0)
                 } else {
                     incomingTimeText
-                        .font(.caption)
+                        .font(ConversationType.secondary)
                         .foregroundStyle(.secondary)
                         .padding(.leading, 4)
                 }
@@ -2579,7 +2599,7 @@ struct MessageRow: View {
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             cardTime(
                 (detail.map { Text("\(incomingTimeText) · \($0)") } ?? incomingTimeText)
-                    .font(.caption)
+                    .font(ConversationType.secondary)
                     .foregroundStyle(.secondary)
             )
             .padding(.top, 2)
@@ -2618,7 +2638,7 @@ struct MessageRow: View {
                     .frame(minHeight: MagHopStyle.minimumTarget)
                 if !opensInfo {
                     incomingTimeText
-                        .font(.caption)
+                        .font(ConversationType.secondary)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -2630,7 +2650,7 @@ struct MessageRow: View {
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             if opensInfo {
-                cardTime(incomingTimeText.font(.caption).foregroundStyle(.secondary))
+                cardTime(incomingTimeText.font(ConversationType.secondary).foregroundStyle(.secondary))
             }
         }
         .padding(.horizontal, 14)
@@ -2735,7 +2755,7 @@ private struct BubbleText: View {
         VStack(alignment: .leading, spacing: 3) {
             if !title.isEmpty {
                 Text(highlightedTitle(title))
-                    .font(.subheadline.weight(.semibold))
+                    .font(ConversationType.title)
             }
             if !message.hasAttachments || !PhotoCaption.visibleBody(of: message).isEmpty {
                 if selectable && Self.selectsText {
@@ -2748,6 +2768,7 @@ private struct BubbleText: View {
                 }
             }
         }
+        .font(ConversationType.body)
     }
 }
 
@@ -2828,15 +2849,15 @@ private struct ChatHeader: View {
                 LinkedPeerAvatar(peer: peer, size: 38, isLinkOpen: isLinkOpen)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(.headline.weight(colors.isPop ? .heavy : .semibold))
+                        .font(ConversationType.headerName(pop: colors.isPop))
                         .foregroundStyle(colors.headerText)
                         .lineLimit(lines)
                     if model.isBlocked(destination) {
                         Text("Blocked")
-                            .font(.caption)
+                            .font(ConversationType.headerStatus)
                             .foregroundStyle(colors.headerText.opacity(0.85))
                     } else {
-                        ContactStatusText(model: model, destination: destination, font: .caption, lineLimit: lines)
+                        ContactStatusText(model: model, destination: destination, font: ConversationType.headerStatus, lineLimit: lines)
                             // Light text on Pop's header in both schemes.
                             .environment(\.colorScheme, colors.isPop ? .dark : colorScheme)
                     }
