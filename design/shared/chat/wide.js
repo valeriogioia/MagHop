@@ -47,7 +47,7 @@ window.ChatLibrarySheet = (() => {
     layer.append(surface);
     app.append(layer);
     host.inert = true;
-    sheet = { layer, host, surface, inspector: entry.closest('aside'), origin:M.state.screen==='sheet'?'sheet':'contact' };
+    sheet = { layer, host, surface, inspector: entry.closest('aside'), origin:['sheet','contact-public'].includes(M.state.screen)?M.state.screen:'contact' };
     const onCategory = category => {
       if (hasItems && ['photos','files','voice','links'].includes(category)) {
         M.state.screen = 'shared-' + category;

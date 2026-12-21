@@ -12,6 +12,14 @@ This is the proposed desktop experience for macOS 26. Keep the product’s one-t
 4. Open [Appearance](../MagHop-macOS.html?screen=appearance) and switch themes and schemes independently. Try [the narrow window](../MagHop-macOS.html?screen=compact) and [Glass with details](../MagHop-macOS.html?screen=contact&theme=glass&scheme=dark).
 5. Choose [Connection](../MagHop-macOS.html?screen=connection), inspect a paused server and try a different relay. Filter [Activity log](../MagHop-macOS.html?screen=activity) by **Contacts only**, search for Maya and review a sample export.
 
+## Personal status
+
+In the [inspector](../MagHop-macOS.html?screen=contact) or narrow overlay, center the full note directly below the name. Leave 6 pt before the secondary line. A lock with **Shared privately** or a globe with **Public** identifies the source. Keep the contact’s network activity separate. Let both labels wrap. VoiceOver reads the name, note, source and reachability in that order. Omit the receipt and announcement time from the note and speech.
+
+Compare [Maya’s private status](boards/pop-light/contact.png) with [Sofia’s public status](boards/glass-dark/contact-public.png). Use the full destination to match an accepted note. Drop its text, source, divider and spacing on expiry, revocation or block. Only public notes expire after 24 hours. An absent status leaves the original network line. Retain the conversation header and Chats preview.
+
+In [New chat](../MagHop-macOS.html?screen=new) and [Add contact](../MagHop-macOS.html?screen=add), show the note under the name, followed by the compact address and activity. Search names and addresses only. See [Personal status](../README.md#personal-status-rm-063) for validation and privacy. The HTML references share [one profile component](../shared/contact-status.js) and its [styles](../shared/contact-status.css). Include [ContactStatusHeader.swift](../shared/ContactStatusHeader.swift) with the SwiftUI example.
+
 ## Shared in chat
 
 [Photos](../MagHop-macOS.html?screen=shared-photos) · [Files](../MagHop-macOS.html?screen=shared-files) · [Voice notes](../MagHop-macOS.html?screen=shared-voice) · [Links](../MagHop-macOS.html?screen=shared-links)
@@ -20,7 +28,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 46 named states and 184 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 47 named states and 188 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -103,7 +111,7 @@ Use SwiftUI observation at the row or message level. If tracing identifies layou
 
 ## Integration and limits
 
-[MagHopMacKit.swift](MagHopMacKit.swift) is an isolated example for the text conversation, status, selection, draft bindings, sidebar and inspector. In the native module, provide the palette adapter under the macOS guard.
+[MagHopMacKit.swift](MagHopMacKit.swift) is an example for the text conversation, status, selection, draft bindings, sidebar and inspector. In the native module, provide the palette adapter under the macOS guard.
 
 ```swift
 #if os(macOS)

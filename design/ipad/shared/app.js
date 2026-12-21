@@ -6,6 +6,7 @@ const $=q=>document.querySelector(q), $$=q=>Array.from(document.querySelectorAll
 const root=document.documentElement, query=new URLSearchParams(location.search);
 const esc=value=>String(value??'').replace(/[<>"'&]/g,c=>({'<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','&':'&amp;'})[c]);
 const paths={
+globe:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2c5 5 5 15 0 20M12 2c-5 5-5 15 0 20',
 close:'M6 6l12 12M6 18L18 6',plus:'M12 4v16M4 12h16',minus:'M4 12h16',chevron:'m9 5 7 7-7 7',back:'m15 5-7 7 7 7',down:'m6 9 6 6 6-6',arrow:'M12 20V4m-7 7 7-7 7 7',check:'m4 12 5 5L20 6',
 edit:'M20 13v5c0 2-1 3-3 3H6c-2 0-3-1-3-3V7c0-2 1-3 3-3h6M10 14l1-4L19 2l3 3-8 8z',
 user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3.5 21c0-9 17-9 17 0z',contacts:'M12 8a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0M1.5 20c0-8.6 14-8.6 14 0zM15 5c5.7 0 5.7 6.7 0 6.7M16 14c4 0 6 2 6 5h-3',
@@ -214,7 +215,7 @@ function fileTray(){
 function inspector(){
  const p=current,blocked=prefs.isBlocked(p.name);
  return `<aside class="mh-inspect" aria-label="Contact details"><div class="ins-title">Contact details${ib('inspector','close','Close contact details')}</div>
- <div class="ins-top">${avatar(p.name,82,live(p))}<h2>${esc(p.name)}</h2><p>${blocked?'Blocked':heard(p)}</p></div>
+ <div class="ins-top">${avatar(p.name,82,live(p))}<h2>${esc(p.name)}</h2>${ContactStatus.header(p,heard(p),blocked)}</div>
  ${blocked?'':ChatLibrary.entry({name:p.name,hasItems:p===maya})}
  <div class="mini-heading">LXMF address</div><button data-act="address" class="mh-address"><code>${p.address.slice(0,16)}<br>${p.address.slice(16)}</code>${icon('copy',17)}</button>
  ${blocked?btn('screen:blocked','Manage blocked contacts','link'):`<div class="mini-heading">Network</div><div class="ins-data">
@@ -236,7 +237,7 @@ function thread(){
 const selection=()=>people.concat(extraPeers.filter(p=>!people.includes(p)));
 function results(term=''){
  const matchPeople=selection().filter(p=>match(p.name+' '+p.address,term));
- return matchPeople.map(p=>`<button class="mh-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36)}<span class="item-copy"><strong>${esc(p.name)}</strong><small class="clip">${p.address.slice(0,8)}…${p.address.slice(-6)} · ${heard(p)}</small></span>${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
+ return matchPeople.map(p=>`<button class="mh-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36)}${ContactStatus.candidate(p,heard(p),prefs.isBlocked(p.name))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
 }
 const frame=(title,body,foot='',cls='')=>`<section class="mh-panel ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="panel-top">${traffic()}<strong>${esc(title)}</strong></div><div class="mh-scroll">${body}</div>${foot?'<div class="panel-foot">'+foot+'</div>':''}</section>`;
 const cancel=btn('close','Cancel');
@@ -391,7 +392,8 @@ function go(id,fixture=false){
  presentation?.open(id,fixture,current);
  if(id==='chat'){aside=false;recording=0;peekSide=false}
  if(id==='list'){peekSide=true}
- if(id==='contact'||id==='sheet'){aside=true;peekSide=false}
+ if(id==='contact-public')current=people.find(p=>p.address===ContactStatus.publicExample);
+ if(id==='contact'||id==='sheet'||id==='contact-public'){aside=true;peekSide=false}
  if(id==='empty'){blank=true;hideSide=false;peekSide=small()}
  if(id==='unread'){current=people.find(p=>p.name==='Luca Rossi')||people[1];reading={person:current,index:1};current.unread=0}
  if(id==='delivery'||(id==='info'&&fixture)){current=pending;if(!people.includes(pending))people.unshift(pending);focusMsg=pending.messages.find(m=>m.delivery==='Stored for delivery')||pending.messages.at(-1)}
@@ -546,10 +548,10 @@ function handle(button){
  case 'deleteYes':current.messages=current.messages.filter(m=>m!==focusMsg);overlay='';toast('Message deleted from this device.');break;
  case 'again':focusMsg.reason='';focusMsg.delivery='Waiting for path';focusMsg.time='09:43';overlay='';toast('Trying again for up to 24 hours.');break;
  case 'stopYes':focusMsg.delivery='Not delivered';focusMsg.reason='Sending stopped.';overlay='';break;
- case 'blockYes':prefs.block(current.name);audio.pause();overlay='';toast('Contact blocked.');break;
+ case 'blockYes':ContactStatus.remove(current.address);prefs.block(current.name);audio.pause();overlay='';toast('Contact blocked.');break;
  case 'reportMessage':go('safety');{const ch=$('input[name=reported][value="'+current.messages.indexOf(focusMsg)+'"]');if(ch)ch.checked=true}return;
  case 'report':report=esc($('#reason').value)+' · '+esc($('#reasonText').value.trim()||'No additional details');report+=$$('input[name=reported]:checked').map(i=>'<br>“'+esc(current.messages[+i.value].text)+'”').join('')||'<br>No messages selected.';overlay='checkReport';break;
- case 'submit':if($('#alsoBlock')?.checked)prefs.block(current.name);go('chat');toast('Preview complete. No report was sent.');return;
+ case 'submit':if($('#alsoBlock')?.checked){ContactStatus.remove(current.address);prefs.block(current.name)}go('chat');toast('Preview complete. No report was sent.');return;
  case 'scan':return go('scan');
  case 'review':{
  const address=$('#destination').value.trim().toLowerCase().replace(/^lxm:\/\//,'');
