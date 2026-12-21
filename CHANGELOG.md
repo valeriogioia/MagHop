@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Relay back-off counts each unanswered path request once
+
+When your relay did not answer a path request, a message sent just after the inbox check gave
+up waited on that same request, and counted it as a second failure. The relay then rested
+twice as long as it should (10 minutes instead of 5, and so on), delaying messages and inbox
+checks once it was reachable again. One unanswered path request now counts as one failure.
+
 ### iPad search, Show in chat and VoiceOver focus
 
 On iPad, **Command-F** opens Search in chat with the keyboard in the field, and pressing it

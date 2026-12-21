@@ -276,6 +276,37 @@ struct RelayRouteTests {
         await client.stop()
     }
 
+    /// A message that reaches the relay just after the inbox check's path wait expired starts
+    /// a wait of its own on the same path request (the gate holds a new one back). When that
+    /// wait expires too, the relay has still ignored only one path request: one failure, so the
+    /// back-off does not escalate twice as fast.
+    @Test("One unanswered path request counts as one relay failure")
+    func lateMessageJoinsTheExpiredPathRequest() async throws {
+        let saved = try savedRelay()
+        let clock = ManualClock()
+        let client = try await RelaySession.start(saved, wait: 0.5, clock: clock)
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
+        clock.advance(by: 0.5)
+        try #require(await eventually(timeout: 60) { client.failed })
+        #expect(await client.engine.currentPacing().relayBackoffs.first?.failures == 1)
+        let id = await client.send("Too late for the inbox check")
+        for copy in 1 ... EngineConfiguration().maximumTransmissions {
+            try #require(await eventually(timeout: 60) { client.copiesAwaitingProof(id) == copy })
+            clock.advance(by: 0.1)
+        }
+        try #require(await eventually(timeout: 60) {
+            client.events.outbound(id).contains(.sendingToRelay(node: client.destination))
+        })
+        clock.advance(by: 0.5)
+        try #require(await eventually(timeout: 60) {
+            client.events.outbound(id).contains(.retrying(.unreachable))
+        })
+        #expect(client.requests == 1)
+        #expect(client.links.isEmpty)
+        #expect(await client.engine.currentPacing().relayBackoffs.first?.failures == 1)
+        await client.stop()
+    }
+
     /// A repeated response on the failed hop must preserve the backoff. A different hop can recover.
     @Test("Only a new route permits an early retry after a failed handshake")
     func failedHandshake() async throws {
