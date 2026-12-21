@@ -471,6 +471,8 @@ struct ChatView: View {
         .navigationTitle(Formatting.peerName(peer))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        // On iPad the leading header names the contact; the title stays for navigation.
+        .toolbar(removing: windowLayout == nil ? nil : .title)
         #endif
         .toolbar {
             if windowLayout != nil {
@@ -570,14 +572,15 @@ struct ChatView: View {
     @ToolbarContentBuilder
     private func padToolbar(peer: StoredPeer, title: String, isBlocked: Bool) -> some ToolbarContent {
         if let toggleSidebar {
-            ToolbarItem(placement: .navigation) {
+            ToolbarItem(placement: Self.leadingPlacement) {
                 Button(action: toggleSidebar) {
                     Image(systemName: "sidebar.left")
                 }
                 .accessibilityLabel("Show or hide Chats")
             }
+            ToolbarSpacer(.fixed, placement: Self.leadingPlacement)
         }
-        ToolbarItem(placement: .navigation) {
+        ToolbarItem(placement: Self.leadingPlacement) {
             ChatHeader(
                 model: model,
                 destination: destination,
@@ -586,7 +589,9 @@ struct ChatView: View {
                 openContact: openContact,
                 accessibilityFocus: $accessibilityFocus
             )
+            .fixedSize()
         }
+        .sharedBackgroundVisibility(.hidden)
         ToolbarItemGroup(placement: .primaryAction) {
             searchButton
             if let openContact {
@@ -597,6 +602,15 @@ struct ChatView: View {
             }
             conversationMenu(isBlocked: isBlocked, name: title)
         }
+    }
+
+    /// The leading side of the bar: after Back in the stack, at the start beside Chats.
+    private static var leadingPlacement: ToolbarItemPlacement {
+        #if os(iOS)
+        .topBarLeading
+        #else
+        .navigation
+        #endif
     }
 
     /// Search in chat (RM-088), with Command-F on iPad.

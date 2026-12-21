@@ -693,7 +693,7 @@ struct HomeView: View {
                 MagHopPrimaryButton(title: "Add contact") {
                     path.append(.addContact)
                 }
-                .fixedSize()
+                .frame(maxWidth: 200)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
