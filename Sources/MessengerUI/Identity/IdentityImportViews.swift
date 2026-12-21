@@ -684,6 +684,10 @@ struct SettingsIdentityImportFlow: View {
             }
         }
         .magHopNavigationTitle()
+        #if os(macOS)
+        // The round Back of the Settings pane leaves the import; Forgot PIN? has its own.
+        .macSettingsBackRow(action: close, shows: !showsForgotPIN)
+        #endif
     }
 
     /// Replace identity: replaces through the deletion path; the root then loads the new one.

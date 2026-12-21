@@ -130,6 +130,9 @@
   and Cancel and Save. Who sees the status stays in Sharing.
 - Screens opened from a Settings pane lead their title with a round Back button (also ⌘[)
   instead of the window toolbar's.
+- The App Lock PIN steps in Settings (Create PIN, Confirm PIN, Enter current PIN, Lock after
+  and Forgot PIN?), also before Import identity…, use the same round Back button at the top
+  of the pane instead of a toolbar Back. Back from Confirm PIN still returns to the new PIN.
 - Turn off App Lock? and Keep chats out of Mac backups? ask in Mac panels like Delete this
   identity?: the title, what changes, then Cancel and Turn Off (red) or Exclude chats. Esc
   cancels and Return never confirms.

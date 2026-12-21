@@ -836,12 +836,27 @@ struct AppLockForgotView: View {
     }
 }
 
-/// The round back button of the boards, for screens outside a navigation stack.
+/// The round back button of the boards, for screens outside a navigation stack. In a Mac
+/// Settings pane it is the pane's 28 pt `MacSettingsBackButton`.
 struct AppLockBackButton: View {
     let action: () -> Void
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The chevron in a circle.
     var body: some View {
+        #if os(macOS)
+        if settingsPane {
+            MacSettingsBackButton(action: action)
+        } else {
+            touchButton
+        }
+        #else
+        touchButton
+        #endif
+    }
+
+    /// The 44 pt chevron in a circle.
+    private var touchButton: some View {
         Button(action: action) {
             Image(systemName: "chevron.left")
                 .font(.body.weight(.semibold))

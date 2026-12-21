@@ -475,6 +475,7 @@ struct AppLockFlowView: View {
     @ViewState private var saveFailed = false
     @ViewState private var isSaving = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Creates the flow at its first step, or at `initialStep` (screenshots).
     init(lock: AppLockController, flow: AppLockSettingsView.Flow, initialStep: Step? = nil, finish: @escaping () -> Void) {
@@ -484,15 +485,19 @@ struct AppLockFlowView: View {
         _step = ViewState(initialValue: initialStep ?? (flow == .create ? .choose : .current))
     }
 
-    /// The current step with the back button.
+    /// The current step with the back button: the round one of the Mac Settings pane, else the
+    /// toolbar's. Forgot PIN? has its own.
     var body: some View {
         content
             // The flow's own Back steps through the PIN entries.
             .environment(\.magHopSettingsPushed, false)
             .magHopNavigationTitle()
             .navigationBarBackButtonHiddenOnIOS()
+            #if os(macOS)
+            .macSettingsBackRow(action: back, shows: step != .forgot)
+            #endif
             .toolbar {
-                if step != .forgot {
+                if step != .forgot && !settingsPane {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(action: back) {
                             Image(systemName: "chevron.left")
