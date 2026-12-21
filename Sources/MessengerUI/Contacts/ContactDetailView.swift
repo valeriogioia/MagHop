@@ -117,12 +117,18 @@ struct ContactDetailView: View {
             } else {
                 phoneNetwork(detail: detail)
             }
-            ContactSection(title: "Notifications") {
-                RowGroup {
-                    muteToggle
+            if isPane {
+                // The board's inspector has no Notifications section: Mute notifications stays
+                // in the conversation's More menu and in the Chats row's swipe and context menu.
+                paneActions(name: detail.title)
+            } else {
+                ContactSection(title: "Notifications") {
+                    RowGroup {
+                        muteToggle
+                    }
                 }
+                safetySection(isBlocked: false, name: detail.title)
             }
-            safetySection(isBlocked: false, name: detail.title)
         } footer: {
             if let onMessage {
                 MagHopPrimaryButton(title: "Message") {
@@ -346,6 +352,46 @@ struct ContactDetailView: View {
                 .accessibilityLabel("Report \(name)")
             }
         }
+    }
+
+    /// The iPad pane's actions (`.ins-actions` on the iPad boards): Block contact in red and
+    /// Report contact in one untitled group, set apart from the rows above, each a plain row
+    /// with its symbol. They open the same confirmation and report flow as on iPhone.
+    private func paneActions(name: String) -> some View {
+        RowGroup {
+            paneActionRow(systemImage: "nosign", title: "Block contact", isDestructive: true) {
+                safetyRequest = .block(destination)
+            }
+            .accessibilityLabel("Block \(name)")
+            paneActionRow(systemImage: "checkmark.shield", title: "Report contact", isDestructive: false) {
+                reportStart = ReportStart(destination: destination)
+            }
+            .accessibilityLabel("Report \(name)")
+        }
+        .padding(.top, 6)
+    }
+
+    /// One action row of the iPad pane: the symbol and the title, red when destructive.
+    private func paneActionRow(systemImage: String, title: String, isDestructive: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.body)
+                    .frame(width: 22)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.body)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isDestructive ? AnyShapeStyle(MagHopTone.badText) : AnyShapeStyle(.primary))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// The avatar, the full name (wrapping), the complete personal status when there is one, the
