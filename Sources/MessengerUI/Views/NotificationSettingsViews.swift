@@ -40,7 +40,8 @@ struct NotificationSettingsView: View {
                 // In a Mac Settings pane the action stays beside the permission status
                 // (review 15) instead of at the bottom of the window.
                 if settingsPane, let action {
-                    MagHopPrimaryButton(title: LocalizedStringKey(action.title), action: action.perform)
+                    // The compact 32 pt Mac action, sized to its label (`.pref-main`).
+                    MagHopPrimaryButton(title: LocalizedStringKey(action.title), compact: true, action: action.perform)
                 }
                 VStack(alignment: .leading, spacing: 7) {
                     RowGroup {
@@ -51,7 +52,7 @@ struct NotificationSettingsView: View {
                                 ? Self.turnOnHint
                                 : Self.alertHint
                         )
-                        Divider().padding(.leading, 56)
+                        Divider().magHopGroupDividerInsets(leading: 56)
                         NavigationLink(value: MainRoute.notificationPreviews) {
                             CardRow(
                                 systemImage: "bell",
@@ -63,10 +64,7 @@ struct NotificationSettingsView: View {
                         .buttonStyle(.plain)
                     }
                     Text("Changing previews won’t turn notifications on or off.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
+                        .magHopSettingsNote()
                         .padding(.top, 4)
                 }
             }
@@ -163,7 +161,7 @@ struct NotificationPreviewsView: View {
                     RowGroup {
                         ForEach(Array(NotificationPreview.allCases.enumerated()), id: \.element) { index, choice in
                             if index > 0 {
-                                Divider().padding(.leading, 16)
+                                Divider().magHopGroupDividerInsets(leading: 16)
                             }
                             choiceRow(choice)
                         }
@@ -176,10 +174,7 @@ struct NotificationPreviewsView: View {
                             Text("You’ll still get a “New message” alert if notifications are on.")
                         }
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                    .magHopSettingsNote()
                     .padding(.top, 4)
                 }
             }

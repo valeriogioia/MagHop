@@ -221,13 +221,17 @@ struct MagHopPrimaryButton: View {
     @Environment(\.isEnabled) private var enabled
     let title: LocalizedStringKey
     let systemImage: String?
+    /// Whether this is the Mac's compact 32 pt action, sized to its label (design/macos
+    /// prefs.css `.pref-main`), instead of the full-width 49 pt one.
+    let compact: Bool
     let action: () -> Void
 
     /// Creates the button. A leading symbol is decorative: the visible title stays its spoken
-    /// label (the kit's `MagHopPrimaryButton`).
-    init(title: LocalizedStringKey, systemImage: String? = nil, action: @escaping () -> Void) {
+    /// label (the kit's `MagHopPrimaryButton`). `compact` makes the Mac's 32 pt action.
+    init(title: LocalizedStringKey, systemImage: String? = nil, compact: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.systemImage = systemImage
+        self.compact = compact
         self.action = action
     }
 
@@ -242,8 +246,9 @@ struct MagHopPrimaryButton: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: MagHopStyle.actionHeight)
+            .font(compact ? .system(size: 13, weight: .semibold) : .headline)
+            .padding(.horizontal, compact ? 16 : 0)
+            .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? 32 : MagHopStyle.actionHeight)
             .contentShape(Capsule())
         }
         .buttonBorderShape(.capsule)

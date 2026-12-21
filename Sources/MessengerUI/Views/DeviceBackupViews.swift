@@ -95,9 +95,7 @@ struct DeviceBackupSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .disabled(isWorking)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .frame(minHeight: 58)
+                .magHopGroupRowInsets(vertical: 8, minHeight: 58)
                 .accessibilityHint(accessibilityHint)
                 .accessibilityFocused($switchFocused)
             }
@@ -110,10 +108,7 @@ struct DeviceBackupSection: View {
                         .foregroundStyle(MagHopTone.badText)
                 }
             }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 4)
+            .magHopSettingsNote()
             .padding(.top, 4)
             .accessibilityHidden(true)
             NavigationLink(value: MainRoute.deviceBackups) {
@@ -280,10 +275,7 @@ struct DeviceBackupsView: View {
                     SectionTitle(text: "Identity backup")
                         .accessibilityAddTraits(.isHeader)
                     Text("Your encrypted identity backup never includes chats.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
+                        .magHopSettingsNote()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

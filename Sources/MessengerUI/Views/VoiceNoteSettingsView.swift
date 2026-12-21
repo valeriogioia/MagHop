@@ -55,26 +55,18 @@ struct VoiceNoteSettingsView: View {
                                 .font(.body.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .frame(minHeight: 54)
+                        .magHopGroupRowInsets(vertical: 8, minHeight: 54)
                         .accessibilityHint(Self.explanation)
                     }
                     Text(Self.explanation)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
+                        .magHopSettingsNote()
                         .accessibilityHidden(true)
                 }
                 transcriptionSection
                 VStack(alignment: .leading, spacing: 10) {
                     SectionTitle(text: "On this device")
                     Text(Self.deviceNote)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
+                        .magHopSettingsNote()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -102,11 +94,9 @@ struct VoiceNoteSettingsView: View {
                         .font(.body.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .frame(minHeight: 54)
+                .magHopGroupRowInsets(vertical: 8, minHeight: 54)
                 .accessibilityHint(VoiceTranscriptText.automaticHint)
-                Divider().padding(.leading, 16)
+                Divider().magHopGroupDividerInsets(leading: 16)
                 if settingsPane {
                     languageMenuRow
                 } else {
@@ -119,10 +109,7 @@ struct VoiceNoteSettingsView: View {
                 }
             }
             Text(VoiceTranscriptText.automaticHint)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+                .magHopSettingsNote()
                 .accessibilityHidden(true)
             if explaining {
                 consentPrompt
@@ -246,10 +233,7 @@ struct TranscriptionLanguageSettingsView: View {
                     transcription.setLanguage(language)
                 }
                 Text(VoiceTranscriptText.languageHint)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                    .magHopSettingsNote()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .magHopScreenInsets(top: 12)

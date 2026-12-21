@@ -88,11 +88,11 @@ struct MyProfileView: View {
                             )
                         }
                         .buttonStyle(.plain)
-                        Divider().padding(.leading, 56)
+                        Divider().magHopGroupDividerInsets(leading: 56)
                         PersonalStatusOwnerRow(model: model) {
                             editsStatus = true
                         }
-                        Divider().padding(.leading, 56)
+                        Divider().magHopGroupDividerInsets(leading: 56)
                         Button {
                             open(.myCard)
                         } label: {
@@ -108,10 +108,7 @@ struct MyProfileView: View {
                     Text(model.profilePhotoAudience == .nobody
                         ? "Only you can see your photo on this device. Your public name is still shared."
                         : "Your display name is public. Your photo is shared privately and stays out of public announcements.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
+                        .magHopSettingsNote()
                         .padding(.top, 4)
                 }
             }

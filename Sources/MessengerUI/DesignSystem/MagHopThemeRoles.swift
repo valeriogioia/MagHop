@@ -200,6 +200,12 @@ extension View {
     func magHopGroupRowInsets(horizontal: CGFloat = 16, vertical: CGFloat = 0, minHeight: CGFloat) -> some View {
         modifier(MagHopGroupRowInsetsModifier(horizontal: horizontal, vertical: vertical, minHeight: minHeight))
     }
+
+    /// The insets of a divider between rows of a group: 12 pt on both sides inside a Mac
+    /// Settings pane (`.pref-row + .pref-row`), `leading` elsewhere.
+    func magHopGroupDividerInsets(leading: CGFloat) -> some View {
+        modifier(MagHopGroupDividerInsetsModifier(leading: leading))
+    }
 }
 
 /// The Mac Settings grid's row and note metrics (design/macos/prefs.css).
@@ -223,6 +229,21 @@ private struct MagHopSettingsNoteModifier: ViewModifier {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, settingsPane ? 3 : 4)
+    }
+}
+
+/// A group divider's insets in the Mac Settings grid, or the given leading one.
+private struct MagHopGroupDividerInsetsModifier: ViewModifier {
+    let leading: CGFloat
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The divider with its insets.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content.padding(.horizontal, MagHopStyle.settingsRowInset)
+        } else {
+            content.padding(.leading, leading)
+        }
     }
 }
 

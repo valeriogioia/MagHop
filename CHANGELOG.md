@@ -28,6 +28,8 @@
 - Voice notes picks the Transcription language from a menu on the trailing edge of its row.
 - Privacy shows the Blocked contacts count and the Notification previews choice on the
   trailing edge, like App Lock.
+- Settings rows are at least 43 pt with 13 pt titles and values, group headings are 13 pt
+  bold and notes 12 pt; Notifications' Enable notifications is a compact 32 pt button.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a

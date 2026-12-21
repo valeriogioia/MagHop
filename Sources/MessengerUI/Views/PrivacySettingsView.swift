@@ -36,7 +36,7 @@ struct PrivacySettingsView: View {
                         AppLockPrivacyRow()
                     }
                     .buttonStyle(.plain)
-                    Divider().padding(.leading, 56)
+                    Divider().magHopGroupDividerInsets(leading: 56)
                     NavigationLink(value: MainRoute.blockedContacts) {
                         CardRow(
                             systemImage: "nosign",
@@ -47,7 +47,7 @@ struct PrivacySettingsView: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    Divider().padding(.leading, 56)
+                    Divider().magHopGroupDividerInsets(leading: 56)
                     NavigationLink(value: MainRoute.notificationPreviews) {
                         CardRow(
                             systemImage: "bell",
@@ -75,8 +75,7 @@ struct PrivacySettingsView: View {
                             Text("Send delivery receipts")
                                 .font(.body.weight(.semibold))
                         }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 58)
+                        .magHopGroupRowInsets(minHeight: 58)
                         .accessibilityHint(Self.explanation(enabled: model.sendsDeliveryReceipts).joined(separator: " "))
                     }
                     VStack(alignment: .leading, spacing: 10) {
@@ -84,20 +83,14 @@ struct PrivacySettingsView: View {
                             Text(paragraph)
                         }
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                    .magHopSettingsNote()
                     .padding(.top, 4)
                     .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 7) {
                     SectionTitle(text: "Direct delivery")
                     Text("The protocol always sends direct delivery proofs.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
+                        .magHopSettingsNote()
                 }
                 DeviceBackupSection(settings: backups)
             }

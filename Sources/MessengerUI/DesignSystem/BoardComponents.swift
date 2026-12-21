@@ -88,14 +88,24 @@ struct StatusLabel: View {
 /// The small heading above a group of rows.
 struct SectionTitle: View {
     let text: String
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
-    /// The heading text.
+    /// The heading text: in a Mac Settings pane the grid's 13 pt bold group heading in the
+    /// primary color (design/macos/prefs.css `.pref-group-title`).
     var body: some View {
-        Text(text)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.leading, 4)
-            .accessibilityAddTraits(.isHeader)
+        if settingsPane {
+            Text(text)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.primary)
+                .padding(.leading, 3)
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 }
 
@@ -113,8 +123,72 @@ struct CardRow: View {
     /// The title color; nil for the primary text color, the accent for an action row.
     var titleTint: Color?
 
-    /// The symbol, the two lines, and the chevron.
+    @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The symbol, the two lines, and the chevron; the Mac Settings grid's row in a pane.
     var body: some View {
+        if settingsPane {
+            settingsBody
+        } else {
+            standardBody
+        }
+    }
+
+    /// The Mac Settings grid's row (design/macos/prefs.css `.pref-row`): 12 pt sides, a 43 pt
+    /// minimum height, the 13 pt title, a 12 pt subtitle and the 13 pt value on the trailing
+    /// edge, which moves under the title at accessibility text sizes.
+    private var settingsBody: some View {
+        let stacksValue = typeSize.isAccessibilitySize
+        return HStack(spacing: 10) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15))
+                    .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(MagHopThemedStyle.accent))
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(titleTint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if stacksValue, let value {
+                    Text(value)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            if !stacksValue, let value {
+                Text(value)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, MagHopStyle.settingsRowInset)
+        .padding(.vertical, 7)
+        .frame(minHeight: MagHopStyle.settingsRowHeight)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The standard row.
+    private var standardBody: some View {
         HStack(spacing: 14) {
             if let systemImage {
                 Image(systemName: systemImage)
