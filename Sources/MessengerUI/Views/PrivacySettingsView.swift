@@ -15,6 +15,8 @@ struct PrivacySettingsView: View {
     @Bindable var model: MessengerModel
     /// Include chats in device backups, for the model's data directory.
     @ViewState private var backups: DeviceBackupSettings
+    /// Inside the Mac Settings window, values sit on the trailing edge (review 14).
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Opens Privacy for `model`.
     init(model: MessengerModel) {
@@ -39,8 +41,9 @@ struct PrivacySettingsView: View {
                         CardRow(
                             systemImage: "nosign",
                             title: "Blocked contacts",
-                            subtitle: Self.blockedSummary(model.blockedDestinations.count),
-                            showsChevron: true
+                            subtitle: settingsPane ? nil : Self.blockedSummary(model.blockedDestinations.count),
+                            showsChevron: true,
+                            value: settingsPane ? Self.blockedSummary(model.blockedDestinations.count) : nil
                         )
                     }
                     .buttonStyle(.plain)
@@ -49,8 +52,9 @@ struct PrivacySettingsView: View {
                         CardRow(
                             systemImage: "bell",
                             title: "Notification previews",
-                            subtitle: NotificationPreviewEnvironment.settings.preview.title,
-                            showsChevron: true
+                            subtitle: settingsPane ? nil : NotificationPreviewEnvironment.settings.preview.title,
+                            showsChevron: true,
+                            value: settingsPane ? NotificationPreviewEnvironment.settings.preview.title : nil
                         )
                     }
                     .buttonStyle(.plain)

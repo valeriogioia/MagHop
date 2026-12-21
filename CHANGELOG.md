@@ -26,6 +26,8 @@
 - Appearance previews each theme as a miniature Mac window with sidebar, toolbar and chat,
   chooses the color scheme with a compact segmented control, and shows one sample thread.
 - Voice notes picks the Transcription language from a menu on the trailing edge of its row.
+- Privacy shows the Blocked contacts count and the Notification previews choice on the
+  trailing edge, like App Lock.
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a
