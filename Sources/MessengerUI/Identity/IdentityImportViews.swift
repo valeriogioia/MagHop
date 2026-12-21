@@ -156,6 +156,147 @@ private struct LabeledAddress: View {
 
 // MARK: - Steps
 
+/// A step of the import: the shared `StepScreen`, or in a Mac Settings pane the pane's grid
+/// (built from the Mac Settings system; the Mac boards have no Settings import): the
+/// Import identity heading with the round Back, the step's symbol beside its title and help,
+/// the content, and Mac panel buttons on the trailing edge (Cancel, the other action, then
+/// the primary one; a destructive other action goes last in red, as in Delete this identity?).
+struct ImportStepScreen<Content: View>: View {
+    /// A titled action.
+    typealias Action = (title: LocalizedStringKey, action: () -> Void)
+
+    let title: String
+    let message: String
+    var leading: StepLeading = .none
+    /// The primary action and whether it is enabled.
+    var primary: (title: LocalizedStringKey, isEnabled: Bool, action: () -> Void)?
+    /// Another action, such as Restore from backup or Replace identity….
+    var other: Action?
+    /// Whether `other` is destructive (red).
+    var otherIsDestructive = false
+    /// Cancel, when the step offers it.
+    var cancel: (() -> Void)?
+    @ViewBuilder let content: () -> Content
+
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The step.
+    var body: some View {
+        #if os(macOS)
+        if settingsPane {
+            paneBody
+        } else {
+            stepScreen
+        }
+        #else
+        stepScreen
+        #endif
+    }
+
+    /// The shared step screen: the primary action, then the other one, then Cancel.
+    private var stepScreen: some View {
+        let quiet: [Action] = [other, cancel.map { (title: "Cancel", action: $0) }].compactMap { $0 }
+        return StepScreen(
+            title: title,
+            message: message,
+            actionTitle: primary?.title,
+            actionEnabled: primary?.isEnabled ?? false,
+            leading: leading,
+            secondary: quiet.first,
+            tertiary: quiet.count > 1 ? quiet[1] : nil,
+            secondaryTint: otherIsDestructive ? MagHopTone.badText : MagHopStyle.accent,
+            action: primary?.action ?? {},
+            content: content
+        )
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane.
+    private var paneBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("Import identity")
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                hero
+                content()
+                if primary != nil || other != nil || cancel != nil {
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        actions
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .magHopScreenInsets(top: 12)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+    }
+
+    /// The step's symbol beside its title and help, or the two lines alone.
+    @ViewBuilder
+    private var hero: some View {
+        switch leading {
+        case .symbol(let name):
+            MacSettingsHero(systemImage: name, title: title, subtitle: message)
+                .accessibilityAddTraits(.isHeader)
+        case .result(let name, let tint):
+            MacSettingsHero(systemImage: name, title: title, subtitle: message, tint: tint)
+                .accessibilityAddTraits(.isHeader)
+        case .none, .mark:
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(.system(size: 18, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text(message)
+                    .font(.system(size: MagHopStyle.settingsNoteSize))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// Cancel, the other action and the primary one, as Mac panel buttons.
+    @ViewBuilder
+    private var actions: some View {
+        if let cancel {
+            Button("Cancel", action: cancel)
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+        }
+        if otherIsDestructive {
+            primaryButton(kind: .plain)
+            otherButton
+        } else {
+            otherButton
+            primaryButton(kind: .main)
+        }
+    }
+
+    /// The other action: plain, or the red confirmation when destructive.
+    @ViewBuilder
+    private var otherButton: some View {
+        if let other {
+            Button(other.title, role: otherIsDestructive ? .destructive : nil, action: other.action)
+                .buttonStyle(.macPanel(otherIsDestructive ? .danger : .plain))
+        }
+    }
+
+    /// The primary action in `kind`.
+    @ViewBuilder
+    private func primaryButton(kind: MacPanelButtonStyle.Kind) -> some View {
+        if let primary {
+            Button(primary.title, action: primary.action)
+                .buttonStyle(.macPanel(kind))
+                .disabled(!primary.isEnabled)
+        }
+    }
+    #endif
+}
+
+
 /// Import identity (`mvp-import-identity`, first screen): Choose key file for a raw LXMF client or
 /// Python RNS file, Paste private key, and the warning that the key is not encrypted. At first
 /// launch Restore from backup sits at the bottom.
@@ -168,14 +309,11 @@ struct ImportSourceStep: View {
 
     /// The two sources and the warning.
     var body: some View {
-        StepScreen(
+        ImportStepScreen(
             title: "Import identity",
             message: "Use an existing identity from another app on the Reticulum network.",
-            actionTitle: nil,
-            actionEnabled: false,
             leading: .symbol("key"),
-            secondary: restore.map { (title: "Restore from backup", action: $0) },
-            action: {}
+            other: restore.map { (title: "Restore from backup", action: $0) }
         ) {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                 VStack(alignment: .leading, spacing: 7) {
@@ -227,14 +365,12 @@ struct ImportPasteStep: View {
 
     /// The field, the warning, and the actions.
     var body: some View {
-        StepScreen(
+        ImportStepScreen(
             title: "Paste private key",
             message: "Use a private key in hexadecimal or Base64 format.",
-            actionTitle: "Review address",
-            actionEnabled: flow.hasPastedKey,
             leading: .symbol("list.clipboard"),
-            secondary: (title: "Cancel", action: cancel),
-            action: { flow.reviewPastedKey() }
+            primary: (title: "Review address", isEnabled: flow.hasPastedKey, action: { flow.reviewPastedKey() }),
+            cancel: cancel
         ) {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                 VStack(alignment: .leading, spacing: 7) {
@@ -314,14 +450,12 @@ struct ImportReviewStep: View {
 
     /// The address and the actions.
     var body: some View {
-        StepScreen(
+        ImportStepScreen(
             title: "Import this identity?",
             message: "Check that this address matches the one shown in your other app.",
-            actionTitle: flow.isWorking ? "Importing…" : "Import identity",
-            actionEnabled: flow.canInstall,
             leading: .symbol("person.text.rectangle"),
-            secondary: (title: "Cancel", action: cancel),
-            action: install
+            primary: (title: flow.isWorking ? "Importing…" : "Import identity", isEnabled: flow.canInstall, action: install),
+            cancel: cancel
         ) {
             if let summary = flow.summary {
                 VStack(alignment: .leading, spacing: 10) {
@@ -354,18 +488,40 @@ struct ImportReplaceStep: View {
     var confirmsAtOnce = false
 
     @ViewState private var confirms = false
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The final confirmation's message, with both address suffixes.
+    private var confirmationMessage: String {
+        IdentityImportText.replaceAlert(
+            currentSuffix: String(currentAddress.suffix(8)),
+            newSuffix: flow.summary?.addressSuffix ?? ""
+        )
+    }
+
+    /// Whether the system alert asks Replace identity?: everywhere but a Mac Settings pane.
+    private var confirmationAlert: Binding<Bool> {
+        #if os(macOS)
+        if settingsPane { return .constant(false) }
+        #endif
+        return $confirms
+    }
+
+    #if os(macOS)
+    /// Whether the Mac panel asks Replace identity?, in a Mac Settings pane.
+    private var confirmationPanel: Binding<Bool> {
+        settingsPane ? $confirms : .constant(false)
+    }
+    #endif
 
     /// The comparison, the warning, and the actions.
     var body: some View {
-        StepScreen(
+        ImportStepScreen(
             title: "Replace your identity?",
             message: "Check both LXMF addresses before continuing.",
-            actionTitle: backUpFirst == nil ? nil : "Back up first",
-            actionEnabled: !flow.isWorking,
-            secondary: (title: flow.isWorking ? "Replacing identity…" : "Replace identity…", action: { confirms = true }),
-            tertiary: (title: "Cancel", action: cancel),
-            secondaryTint: MagHopTone.badText,
-            action: { backUpFirst?() }
+            primary: backUpFirst.map { backUp in (title: "Back up first", isEnabled: !flow.isWorking, action: backUp) },
+            other: (title: flow.isWorking ? "Replacing identity…" : "Replace identity…", action: { confirms = true }),
+            otherIsDestructive: true,
+            cancel: cancel
         ) {
             if let summary = flow.summary {
                 VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
@@ -385,15 +541,17 @@ struct ImportReplaceStep: View {
                 }
             }
         }
-        .alert("Replace identity?", isPresented: $confirms) {
+        .alert("Replace identity?", isPresented: confirmationAlert) {
             Button("Cancel", role: .cancel) {}
             Button("Replace identity", role: .destructive, action: replace)
         } message: {
-            Text(IdentityImportText.replaceAlert(
-                currentSuffix: String(currentAddress.suffix(8)),
-                newSuffix: flow.summary?.addressSuffix ?? ""
-            ))
+            Text(confirmationMessage)
         }
+        #if os(macOS)
+        .sheet(isPresented: confirmationPanel) {
+            MacReplaceIdentitySheet(message: confirmationMessage, replace: replace) { confirms = false }
+        }
+        #endif
         .task {
             if confirmsAtOnce {
                 confirms = true
@@ -416,14 +574,12 @@ struct ImportProblemStep: View {
 
     /// The result, the explanation, and the actions.
     var body: some View {
-        StepScreen(
+        ImportStepScreen(
             title: text.title,
             message: text.message,
-            actionTitle: LocalizedStringKey(text.actionTitle),
-            actionEnabled: true,
             leading: .result(problem == .encryptedBackup ? "lock.doc" : "exclamationmark.circle", MagHopTone.warningText),
-            secondary: text.offersCancel ? (title: "Cancel", action: cancel) : nil,
-            action: primary
+            primary: (title: LocalizedStringKey(text.actionTitle), isEnabled: true, action: primary),
+            cancel: text.offersCancel ? cancel : nil
         ) {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                 if let detail = text.detail {
@@ -444,6 +600,36 @@ struct ImportProblemStep: View {
     }
 }
 
+#if os(macOS)
+/// Replace identity? on the Mac, the import's final confirmation in a Settings pane, built from
+/// the Mac Settings panel (no board): both address suffixes and what is lost, then Cancel and
+/// the destructive Replace identity. Esc cancels and Return never confirms.
+struct MacReplaceIdentitySheet: View {
+    /// The message, with both address suffixes.
+    let message: String
+    /// Replaces the identity.
+    let replace: () -> Void
+    /// Closes the sheet.
+    let close: () -> Void
+
+    /// The title, the message and the actions.
+    var body: some View {
+        MacSettingsPanel(title: "Replace identity?") {
+            MacSettingsPanelNote(text: message)
+        } actions: {
+            Button("Cancel", action: close)
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            Button("Replace identity", role: .destructive) {
+                close()
+                replace()
+            }
+            .buttonStyle(.macPanel(.danger))
+        }
+    }
+}
+#endif
+
 // MARK: - Flow
 
 /// The import steps on one navigation screen, at first launch and in Settings: source, paste,
@@ -463,17 +649,20 @@ struct ImportIdentitySteps: View {
     var confirmsReplacementAtOnce = false
 
     @Environment(AppLockController.self) private var lock: AppLockController?
+    @Environment(\.magHopSettingsPane) private var settingsPane
     @ViewState private var picking = false
 
-    /// The current step.
+    /// The current step. Back on a later step discards it: the toolbar chevron, or in a Mac
+    /// Settings pane the pane's round Back, which leaves the import from the source step.
     var body: some View {
         content
-            // The flow's own Back discards the step, so the Settings pane's round one stays out.
-            .environment(\.magHopSettingsPushed, false)
+            // Only a Settings pane keeps its round Back, which then steps through the import.
+            .environment(\.magHopSettingsPushed, settingsPane)
+            .environment(\.magHopSettingsBack, stepBack)
             .magHopNavigationTitle()
             .navigationBarBackButtonHidden(flow.step != .chooseSource)
             .toolbar {
-                if flow.step != .chooseSource && flow.step != .installed {
+                if !isFirstStep && !settingsPane {
                     ToolbarItem(placement: .navigation) {
                         Button {
                             flow.discard()
@@ -501,6 +690,18 @@ struct ImportIdentitySteps: View {
             .onDisappear {
                 flow.discard()
             }
+    }
+
+    /// Whether the source step shows, whose Back leaves the import.
+    private var isFirstStep: Bool {
+        flow.step == .chooseSource || flow.step == .installed
+    }
+
+    /// What the pane's round Back does: discards a later step; nil leaves from the source step.
+    private var stepBack: (@MainActor () -> Void)? {
+        guard !isFirstStep else { return nil }
+        let flow = flow
+        return { flow.discard() }
     }
 
     /// The screen of the current step.

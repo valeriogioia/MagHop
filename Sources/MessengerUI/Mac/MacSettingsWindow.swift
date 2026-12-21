@@ -200,18 +200,21 @@ private struct MacSettingsSwitchStyle: ToggleStyle {
 
 /// The top of a Mac Settings screen led by a symbol (`.pref-hero` with `.pref-glyph` in
 /// design/macos/prefs.css, `appLock` and `backup` boards): the accent symbol in a 56 pt circle
-/// on the surface with a hairline, beside the 18 pt title and a 12 pt line under it.
+/// on the surface with a hairline, beside the 18 pt title and a 12 pt line under it. A result
+/// (an import problem) tints the symbol with its tone instead of the accent.
 struct MacSettingsHero: View {
     let systemImage: String
     let title: String
     let subtitle: String
+    /// The symbol's tint; nil is the theme's accent.
+    var tint: Color?
 
     /// The symbol circle and the two lines.
     var body: some View {
         HStack(spacing: 16) {
             Image(systemName: systemImage)
                 .font(.system(size: 24))
-                .foregroundStyle(MagHopThemedStyle.accent)
+                .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(MagHopThemedStyle.accent))
                 .frame(width: 56, height: 56)
                 .background(MagHopSurface.group, in: Circle())
                 .overlay(Circle().strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1))

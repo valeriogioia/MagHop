@@ -133,6 +133,10 @@
 - The App Lock PIN steps in Settings (Create PIN, Confirm PIN, Enter current PIN, Lock after
   and Forgot PIN?), also before Import identity…, use the same round Back button at the top
   of the pane instead of a toolbar Back. Back from Confirm PIN still returns to the new PIN.
+- Identity → Import identity… follows the Mac Settings panes: the Import identity heading with
+  the round Back (which steps back through the import), the step's symbol beside its title,
+  and Mac buttons on the trailing edge, such as Cancel and Review address, or Cancel, Back up
+  first and Replace identity… in red. Replace identity? asks in a Mac panel.
 - Turn off App Lock? and Keep chats out of Mac backups? ask in Mac panels like Delete this
   identity?: the title, what changes, then Cancel and Turn Off (red) or Exclude chats. Esc
   cancels and Return never confirms.

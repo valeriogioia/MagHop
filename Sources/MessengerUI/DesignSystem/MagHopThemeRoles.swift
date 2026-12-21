@@ -283,7 +283,7 @@ extension EnvironmentValues {
     @Entry var magHopSettingsPushed = false
     /// What the round Back button of a Mac Settings screen does instead of going back one
     /// screen: a flow with its own steps (the import) steps back through them. Nil goes back.
-    @Entry var magHopSettingsBack: (@MainActor @Sendable () -> Void)? = nil
+    @Entry var magHopSettingsBack: (@MainActor () -> Void)? = nil
 }
 
 /// The Mac Settings grid's content insets inside a Settings pane, the standard ones elsewhere.
