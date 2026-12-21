@@ -22,8 +22,8 @@ enum DeviceBackupText {
     static let confirmTitle = "Keep chats out of Mac backups?"
     /// The paragraphs of the confirmation.
     static let confirmMessage = [
-        "Your next Mac backup won’t include chats, contacts or attachments. Nothing will be deleted from this Mac or earlier backups.",
-        "Restoring that backup won’t bring your chats back.",
+        "MagHop will ask macOS to leave chats, contacts and attachments out of future backups. You can’t recover them from a backup that leaves them out.",
+        "Files on this Mac and earlier backups will stay as they are.",
     ]
     /// The confirmation's action.
     static var confirmAction: LocalizedStringKey { "Exclude chats" }
@@ -176,8 +176,9 @@ struct DeviceBackupSection: View {
     }
 }
 
-/// Keep chats out of backups? (`cbConfirm`): a bottom sheet with no destructive styling. Cancel,
-/// a swipe down and Escape leave the switch on; the sheet is modal, so VoiceOver stays inside.
+/// Keep chats out of backups? (`cbConfirm`): a bottom sheet with no destructive styling, a Mac
+/// panel on the Mac. Cancel, a swipe down and Escape leave the switch on; the sheet is modal, so
+/// VoiceOver stays inside.
 struct DeviceBackupConfirmationSheet: View {
     /// Called by Keep out of backups.
     let confirm: () -> Void
@@ -188,8 +189,35 @@ struct DeviceBackupConfirmationSheet: View {
     /// The measured height of the content, for the detent.
     @ViewState private var contentHeight: CGFloat = 340
 
-    /// The sheet.
+    /// The sheet: a Mac panel on the Mac, a bottom sheet elsewhere.
     var body: some View {
+        #if os(macOS)
+        macPanel
+        #else
+        bottomSheet
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac panel (`chat-backup-confirm` board): the title, both paragraphs, then Cancel and
+    /// Exclude chats. Esc cancels; Return does nothing, so the exclusion is always a click.
+    private var macPanel: some View {
+        MacSettingsPanel(title: DeviceBackupText.confirmTitle) {
+            ForEach(DeviceBackupText.confirmMessage, id: \.self) { paragraph in
+                MacSettingsPanelNote(text: paragraph)
+            }
+        } actions: {
+            Button("Cancel") { dismiss() }
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            Button(DeviceBackupText.confirmAction, action: confirm)
+                .buttonStyle(.macPanel(.main))
+        }
+    }
+    #endif
+
+    /// The bottom sheet of iPhone and iPad.
+    private var bottomSheet: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(DeviceBackupText.confirmTitle)

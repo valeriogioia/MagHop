@@ -127,6 +127,9 @@
   for, and Cancel and Save, instead of the iPhone Display name screen.
 - Screens opened from a Settings pane lead their title with a round Back button (also ⌘[)
   instead of the window toolbar's.
+- Turn off App Lock? and Keep chats out of Mac backups? ask in Mac panels like Delete this
+  identity?: the title, what changes, then Cancel and Turn Off (red) or Exclude chats. Esc
+  cancels and Return never confirms.
 - App Lock, Back up identity, Blocked contacts and My contact card follow their Mac boards in
   Settings: a symbol beside what the screen is for, full-width rows (Turn on App Lock…, Lock
   after, Change PIN…, Turn off App Lock…, Lock now), Included and File type with Cancel and
