@@ -430,6 +430,11 @@ struct VoiceLevelMeter: View {
     let levels: [Float]
     /// How many bars to draw.
     let count: Int
+    /// The bars' color: the recording red on iOS, the accent in the Mac recorder row.
+    var tint = AnyShapeStyle(MagHopStyle.error)
+    /// A fixed bar width with the bars spread over the row (the Mac recorder row); nil lets
+    /// the bars share the width.
+    var barWidth: CGFloat?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -442,8 +447,8 @@ struct VoiceLevelMeter: View {
             HStack(alignment: .center, spacing: 2) {
                 ForEach(Array(shown.enumerated()), id: \.offset) { _, level in
                     Capsule()
-                        .fill(MagHopStyle.error)
-                        .frame(height: max(3, geometry.size.height * CGFloat(max(0.08, level))))
+                        .fill(tint)
+                        .frame(width: barWidth, height: max(3, geometry.size.height * CGFloat(max(0.08, level))))
                         .frame(maxWidth: .infinity)
                 }
             }

@@ -128,6 +128,8 @@ struct MacHomeView: View {
             MacSheetView(sheet: sheet, model: model, identityStore: identityStore) { destination in
                 self.sheet = nil
                 select(destination)
+            } replace: { next in
+                self.sheet = next
             } close: {
                 self.sheet = nil
             }

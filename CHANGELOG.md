@@ -31,6 +31,31 @@
   open in your browser; Help, Licenses, Report a problem and My contact card show their
   title once.
 - With Reduce Motion the Mac contact inspector appears and closes without sliding.
+### Mac: Add contact
+
+- Add contact is one 440 × 346 pt panel: Find a peer by name (matches show under the field),
+  LXMF address and Open QR image…, with Cancel and Review in the footer. Review turns on for
+  a valid address, an invalid entry stays editable with the reason below it, and every route
+  shows Review contact before saving. The panel grows with the matches and the review.
+
+### Mac: New chat
+
+- New chat is one 440 × 560 pt panel with a single title: a search for a name or an LXMF
+  address, one scrolling Contacts and known peers list (saved contacts, then peers heard
+  recently and earlier) with the personal note, short address and activity, and Show my code
+  and Add contact in the footer. A complete address that isn't listed opens its chat from the
+  first row, and Return opens the first result.
+
+### Mac: voice notes
+
+- The Mac records voice notes: an empty composer shows the microphone next to Emoji, and
+  text or an attachment brings Send back in its place. Recording replaces the field with one
+  row (Discard, Recording…, the live level, the time and Stop); Stop opens the same review as
+  on iPhone, and only Add to message puts the note in the draft, which still waits for Send.
+- Microphone access is asked only on the first recording. When it is off, the row reads
+  Microphone access is off with Cancel and Open System Settings… (Privacy & Security →
+  Microphone), and access is checked again when MagHop becomes active. Escape discards the
+  take and keeps the draft.
 
 ### Mac conversation type and shapes
 

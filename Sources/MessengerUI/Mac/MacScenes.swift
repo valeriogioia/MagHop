@@ -139,8 +139,8 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
     public func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
         NotificationPreviewEnvironment.registerCategory()
-        // Voice notes play in their bubble on the Mac too; recording stays off (audit 06).
-        VoiceNotes.install(recording: false)
+        // Voice notes play in their bubble and record from the composer's mic (audit 06).
+        VoiceNotes.install()
         MessengerSession.shared.modelCreated = { [weak self] model in
             self?.attach(model)
         }

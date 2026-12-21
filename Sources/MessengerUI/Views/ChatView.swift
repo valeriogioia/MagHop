@@ -504,6 +504,9 @@ struct ChatView: View {
         .onChange(of: MacAppState.shared.command?.sequence) { _, _ in
             handleMacCommand(MacAppState.shared.command?.kind)
         }
+        #if DEBUG
+        .task { openRecorderScreenshot() }
+        #endif
         .dropDestination(for: URL.self) { urls, _ in
             // Dropped files and photos go to the attachment review above the composer.
             guard !safety.isReadOnly, !urls.isEmpty else { return false }
@@ -884,9 +887,22 @@ struct ChatView: View {
                 recorder(destination) { note in
                     attach.isRecording = false
                     if let note { attach.add(voice: note, to: &attachments) }
+                    #if os(macOS)
+                    // Back to the composer with the keyboard, the note in the review tray.
+                    inputFocused = true
+                    #endif
                 }
+                #if os(macOS)
+                // The recorder row takes the composer's place in the reading column.
+                .frame(maxWidth: ConversationLayout.readingWidth)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 6)
+                .padding(.bottom, ComposerGeometry.bottomInset - 4)
+                #else
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+                #endif
             } else {
                 let target = model.replyTarget(for: destination)
                 let notice = model.replyNotice(for: destination)
@@ -908,12 +924,28 @@ struct ChatView: View {
                     focused: $inputFocused,
                     send: { send(sendDirectly: false) },
                     attach: { openAttach() },
+                    record: recordAction,
                     hasAttachments: !attachments.isEmpty,
                     pasteImage: { data in attach.paste(data) },
                     maximumLargeLines: target == nil ? 3 : 2
                 )
             }
         }
+    }
+
+    /// The composer's mic on the Mac (`chat` board): records a voice note in the composer's
+    /// place. Nil on iPhone and iPad, which record from the Attach menu, without a recorder,
+    /// and in a read-only conversation.
+    private var recordAction: (() -> Void)? {
+        #if os(macOS)
+        guard VoiceNoteSlots.recorder != nil, !model.conversationSafety(with: destination).isReadOnly else { return nil }
+        return {
+            inputFocused = false
+            attach.isRecording = true
+        }
+        #else
+        return nil
+        #endif
     }
 
     /// Changes the photo quality: Medium and Original are encoded off the main thread once.
@@ -1337,6 +1369,9 @@ struct ComposerBar: View {
     let send: () -> Void
     /// Opens the attach menu from the paperclip; nil hides it.
     var attach: (() -> Void)?
+    /// Starts a voice note from the mic that stands in for Send on an empty draft (Mac);
+    /// nil keeps Send.
+    var record: (() -> Void)?
     /// Whether the draft has attachments, so that Send works with no text.
     var hasAttachments = false
     /// Receives the bytes of an image pasted into the field (iOS); nil pastes text only.
@@ -1413,7 +1448,13 @@ struct ComposerBar: View {
                 }
                 .help("Emoji & Symbols (⌃⌘Space)")
                 #endif
-                sendButton(enabled: state.canSend || (hasAttachments && !state.isTooLong))
+                if let record, !hasAttachments, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    // An empty draft: the mic in Send's place; text or an attachment brings
+                    // Send back, disabled while the draft is invalid (Mac kit).
+                    recordButton(record)
+                } else {
+                    sendButton(enabled: state.canSend || (hasAttachments && !state.isTooLong))
+                }
             }
         }
         .padding(expanded ? 8 : 0)
@@ -1457,6 +1498,24 @@ struct ComposerBar: View {
     /// Whether the text size is an accessibility size.
     private var isLargeText: Bool {
         dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// The round Record voice note button of an empty draft: the accent symbol on the soft
+    /// accent fill, the size of Send.
+    private func recordButton(_ record: @escaping () -> Void) -> some View {
+        Button(action: record) {
+            Image(systemName: "mic")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(width: ComposerGeometry.action, height: ComposerGeometry.action)
+                .background(MagHopThemedStyle.infoFill, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding((ComposerGeometry.field - ComposerGeometry.action) / 2)
+        .help("Record voice note")
+        .accessibilityLabel("Record voice note")
+        .accessibilityHint("Asks for the microphone the first time")
     }
 
     /// The round Send button, at least 44 × 44 pt.
@@ -3119,6 +3178,25 @@ extension ChatView {
             if !urls.isEmpty { attach.droppedFiles = urls }
         }
     }
+
+    #if DEBUG
+    /// `--screen mac-record[-denied|-restricted|-undetermined]` (mock engine): opens the
+    /// recorder as the mic would, with a simulated microphone state, so no system prompt shows
+    /// and no real microphone is used. `mac-record` records a synthetic signal; `undetermined`
+    /// answers the simulated prompt as Don't Allow.
+    func openRecorderScreenshot() {
+        let options = MessengerLaunchOptions.current
+        guard options.useMockEngine, let screen = options.screen, screen.hasPrefix("mac-record"),
+              !attach.isRecording else { return }
+        switch screen {
+        case "mac-record-denied": VoiceCapture.simulatedAccess = .denied
+        case "mac-record-restricted": VoiceCapture.simulatedAccess = .restricted
+        case "mac-record-undetermined": VoiceCapture.simulatedAccess = .undetermined
+        default: VoiceCapture.simulatedAccess = .granted
+        }
+        recordAction?()
+    }
+    #endif
 
     /// Runs a menu command meant for the open conversation: Find (⌘F) and Attach (⇧⌘A).
     func handleMacCommand(_ command: MacCommand?) {

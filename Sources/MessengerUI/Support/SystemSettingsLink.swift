@@ -19,6 +19,8 @@ enum SystemSettingsLink {
     case speechRecognition
     /// Touch ID or Face ID.
     case biometrics
+    /// Microphone, for voice notes.
+    case microphone
 
     /// The button title: "Open Settings" on iOS, "Open System Settings…" on the Mac.
     static var buttonTitle: LocalizedStringKey {
@@ -48,6 +50,8 @@ enum SystemSettingsLink {
             URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition")
         case .biometrics:
             URL(string: "x-apple.systempreferences:com.apple.Touch-ID-Settings.extension")
+        case .microphone:
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
         }
     }
     #endif
