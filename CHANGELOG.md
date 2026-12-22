@@ -324,6 +324,14 @@ message on a relay that asks for less takes longer than before.
 
 
 
+
+After your public name, MagHop now shows **Choose a server** with **Prometheus One**
+(`1.maghop.app:4242`) selected: press **Connect** if you're not sure. **Custom server** opens the
+form for your own address and port. Nothing is saved or connected before **Connect**, and going
+back keeps your name, your choice and what you typed. On iPad the setup now ends in Chats as soon
+as the server is connected. Servers you already saved are not changed, also when you set up a new
+identity after deleting the previous one.
+
 ### Contacts stay reachable with several servers
 
 With more than one server, MagHop remembered only the server that heard a contact first. When
