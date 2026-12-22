@@ -46,6 +46,22 @@ On the Mac, the **Offline delivery** pane shows the relay in use with its full a
 **Details**, then the three choices with what each does. With **Off**, **Conversation › Check for
 Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden.
 
+### Chats stays still during a check for messages
+
+On iPhone and iPad, a check for messages no longer adds a line above the chats. The status under
+**Chats** shows it instead: **Connected, checking for messages…**, then **Connected, receiving 4 of
+7** when the number is known, then **Connected** again. With large text or in a narrow window it
+says **Checking for messages…** or **Receiving 4 of 7**; VoiceOver always reads the whole status.
+Search, filters, chats and scroll position keep their place.
+
+- A check you ask for shows at once, an automatic one only if it lasts longer than 0.4 seconds.
+- What arrived (**12 new messages in 3 chats**), or **Up to date** after your own check, shows for a
+  moment over the end of the list, without blocking it.
+- On iPad, the refresh button fills a ring while messages arrive, and it is unavailable while
+  MagHop is not connected.
+- When a check fails, the reason and **Try again** stay in place while the next check runs. They
+  are hidden without a connection, when there is nothing to try.
+
 ### Smaller fixes on iPhone and iPad
 
 - Text you type or items you add while a message with attachments is being sent stay in the

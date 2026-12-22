@@ -943,11 +943,11 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case offCheck = "off-check"
     /// Chats: 8 of 12 messages downloaded.
     case offBatch = "off-batch"
-    /// Chats: a single message half downloaded (0 of 1, the bar half full).
+    /// Chats: a single message half downloaded (0 of 1, the ring half full).
     case offBatchOne = "off-batch-one"
     /// Chats: 12 new messages in 3 chats.
     case offDone = "off-done"
-    /// Chats: the same batch, completed two minutes ago (the summary is over; no line).
+    /// Chats: the same batch, completed two minutes ago (the result is over).
     case offUpdated = "off-updated"
     /// Chats: no relay for the check (Offline messages unavailable; Try again finds one).
     case offSyncNone = "off-sync-none"

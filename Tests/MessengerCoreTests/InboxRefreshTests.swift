@@ -37,7 +37,7 @@ struct InboxRefreshTests {
 
     nonisolated static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    @Test("A pull asks the engine once; an empty result shows Up to date for two seconds and announces it once")
+    @Test("A pull asks the engine once; an empty result shows Up to date for a moment and announces it once")
     func manualEmptyResult() async throws {
         let harness = try Harness(now: { Self.now })
         let model = harness.model
@@ -46,25 +46,23 @@ struct InboxRefreshTests {
         #expect(harness.checks == 1)
 
         model.handle(.inboxSync(.checking))
-        // Silent for the first 400 ms, then Checking for messages…
-        #expect(model.inboxSyncLine(now: Self.now.addingTimeInterval(0.3)) == .none)
-        #expect(model.inboxSyncLine(now: Self.now.addingTimeInterval(0.5)) == .checking)
-        #expect(model.inboxSyncLineDeadline() == Self.now.addingTimeInterval(InboxSyncLine.checkingDelay))
+        // The user asked for it: it shows at once.
+        #expect(model.mobileChatsSyncStatus(now: Self.now).label == "Connected, checking for messages…")
 
         model.handle(.inboxSync(.finished(at: Self.now, downloaded: 0)))
         #expect(model.announcement?.text == "Up to date.")
         let announced = model.announcement?.id
-        #expect(model.inboxSyncLine(now: Self.now) == .upToDate)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).result == "Up to date")
         #expect(InboxSyncLine.upToDate.title(now: Self.now) == "Up to date")
-        #expect(model.inboxSyncLineDeadline() == Self.now.addingTimeInterval(2))
-        #expect(model.inboxSyncLine(now: Self.now.addingTimeInterval(2)) == .none)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).nextChange == Self.now.addingTimeInterval(2.6))
+        #expect(model.mobileChatsSyncStatus(now: Self.now.addingTimeInterval(2.6)).result == nil)
 
         // The next automatic empty check is quiet and clears Up to date.
         model.handle(.inboxSync(.checking))
-        #expect(model.inboxSyncLine(now: Self.now) == .none)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).result == nil)
         model.handle(.inboxSync(.finished(at: Self.now, downloaded: 0)))
-        #expect(model.inboxSyncLine(now: Self.now) == .none)
-        #expect(model.inboxSyncLineDeadline() == nil)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).result == nil)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).nextChange == nil)
         #expect(model.announcement?.id == announced)
     }
 
@@ -96,7 +94,7 @@ struct InboxRefreshTests {
         #expect(await model.retryInboxSync() == .joined)
         #expect(harness.checks == 0)
         model.handle(.inboxSync(.finished(at: Self.now, downloaded: 0)))
-        #expect(model.inboxSyncLine(now: Self.now) == .upToDate)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).result == "Up to date")
         #expect(model.announcement?.text == "Up to date.")
     }
 
@@ -120,7 +118,7 @@ struct InboxRefreshTests {
         model.handle(.connection(.connected))
         model.handle(.inboxSync(.checking))
         model.handle(.inboxSync(.finished(at: Self.now, downloaded: 0)))
-        #expect(model.inboxSyncLine(now: Self.now) == .none)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).result == nil)
         #expect(model.announcement == nil)
     }
 
@@ -134,7 +132,7 @@ struct InboxRefreshTests {
         model.handle(.connection(.connected))
         model.handle(.inboxSync(.checking))
         model.handle(.inboxSync(.finished(at: Self.now, downloaded: 0)))
-        #expect(model.inboxSyncLine(now: Self.now) == .none)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).result == nil)
         #expect(model.announcement == nil)
         #expect(await model.retryInboxSync() == .started)
         #expect(harness.checks == 2)

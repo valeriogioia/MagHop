@@ -5,7 +5,8 @@
 import Foundation
 
 /// The one status line under the Chats title of the Mac, with the state of the refresh control
-/// beside the filters (design/macos/README.md, Chats sync on Mac).
+/// beside the filters (design/macos/README.md, Chats sync on Mac). `MobileChatsSyncStatus` takes
+/// its phase, counts and deadlines for the iPhone and iPad.
 ///
 /// The line names the transport and, while connected, the check for messages: "Connected",
 /// "Connected, checking for messages..." or "Connected, receiving 4 of 7". Nothing is inserted
@@ -167,7 +168,7 @@ extension MessengerModel {
         )
     }
 
-    /// Whether relays are checked at all: the only place where the Mac's Chats decides it.
+    /// Whether relays are checked at all: the only place where Chats decides it.
     private var chatsSyncUsesRelays: Bool {
         usesRelays
     }

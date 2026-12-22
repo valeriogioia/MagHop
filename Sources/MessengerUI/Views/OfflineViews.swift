@@ -6,103 +6,23 @@ import MessengerCore
 import RNSKit
 import SwiftUI
 
-extension MagHopTone {
-    /// Green text of a completed batch ("12 new messages in 3 chats"), readable in Light and
-    /// Dark.
-    static let goodText = MagHopSurface.adaptive(light: 0x176746, dark: 0x84E4B6)
-}
-
-/// The transient line under the Chats header (`mvp-offline-inbox-*`, `mvp-offline-recovery-*`
-/// and `mvp-offline-refresh-*` boards): "Checking for messages…" once a check lasts 400 ms,
-/// "Downloading messages…" with "8 of 12" and a progress bar, the summary of a batch, "Up to
-/// date" for two seconds after a check the user asked for found nothing, or a failure callout
-/// with Try again. Nothing otherwise: there is no last-update row.
-///
-/// An empty line takes no room. The enclosing screen refreshes `now` when a deadline of the
-/// line passes (see `MessengerModel.inboxSyncLineDeadline()`), because a view with no content
-/// never runs its tasks.
-///
-/// The count moves per message; the bar also follows the batch in flight
-/// (`InboxDownloadFill`), so a single message on a slow path fills it gradually.
-///
-/// Progress is silent for VoiceOver; the model announces the result once.
+/// The recovery callout under the Chats header (`mvp-offline-recovery-*` boards): what failed in
+/// the latest check for messages, with Try again. The check itself shows in the connection button
+/// (`ChatsConnectionButton`), never here.
 struct InboxSyncLineView: View {
     @Bindable var model: MessengerModel
-    /// Whether Reduce Motion is on: the bar then jumps to each value instead of easing.
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The time of the enclosing screen, refreshed at each deadline of the line.
-    let now: Date
+    /// The failure.
+    let line: InboxSyncLine
+    /// Whether the status shows the next check already: Try again then waits for its result.
+    let isChecking: Bool
 
-    /// The line for the current state of the check.
+    /// The callout.
     var body: some View {
-        content(model.inboxSyncLine(now: now), now: now)
-    }
-
-    /// The view of a line.
-    @ViewBuilder
-    private func content(_ line: InboxSyncLine, now: Date) -> some View {
-        switch line {
-        case .none:
-            EmptyView()
-        case .checking:
-            HStack(spacing: 8) {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityHidden(true)
-                Text(line.title(now: now) ?? "")
-                Spacer(minLength: 0)
-            }
-            .quietLineStyle()
-            .accessibilityElement(children: .combine)
-        case .downloading:
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 7) {
-                    Image(systemName: "square.and.arrow.down")
-                        .accessibilityHidden(true)
-                    Text(line.title(now: now) ?? "")
-                    Spacer(minLength: 8)
-                    if let count = line.countText {
-                        Text(count)
-                            .monospacedDigit()
-                    }
-                }
-                if let fraction = line.fraction {
-                    ProgressView(value: fraction)
-                        .tint(MagHopThemedStyle.accent)
-                        .animation(reduceMotion ? nil : .linear(duration: 0.25), value: fraction)
-                        .accessibilityHidden(true)
-                }
-            }
-            .quietLineStyle()
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel([line.title(now: now), line.countText.map { "\($0) downloaded" }].compactMap { $0 }.joined(separator: ", "))
-        case .summary:
-            HStack(spacing: 7) {
-                Image(systemName: "square.and.arrow.down")
-                    .accessibilityHidden(true)
-                Text(line.title(now: now) ?? "")
-                    .fontWeight(.semibold)
-                Spacer(minLength: 0)
-            }
-            .quietLineStyle(color: MagHopTone.goodText)
-            .accessibilityElement(children: .combine)
-        case .upToDate:
-            HStack(spacing: 7) {
-                Image(systemName: "checkmark.circle")
-                    .accessibilityHidden(true)
-                Text(line.title(now: now) ?? "")
-                    .fontWeight(.semibold)
-                Spacer(minLength: 0)
-            }
-            .quietLineStyle(color: MagHopTone.goodText)
-            .accessibilityElement(children: .combine)
-        case .unavailable, .interrupted, .unreachable, .lookingForRelay, .relayNotFound:
-            failureCallout(line, now: now)
-        }
+        failureCallout(line, now: Date())
     }
 
     /// The amber callout of a failed check: the title, the explanation, the last successful
-    /// time when there is one, and Try again ("Checking…" while the chosen relay is looked for).
+    /// time when there is one, and Try again ("Checking…" while the next check shows).
     private func failureCallout(_ line: InboxSyncLine, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 6) {
@@ -130,7 +50,7 @@ struct InboxSyncLineView: View {
                 Button {
                     Task { await model.retryInboxSync() }
                 } label: {
-                    Text(line.isBusy ? "Checking…" : "Try again")
+                    Text(isChecking ? "Checking…" : "Try again")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MagHopThemedStyle.accent)
                         .frame(minHeight: MagHopStyle.minimumTarget)
@@ -138,7 +58,7 @@ struct InboxSyncLineView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(model.inboxSync.isActive)
+                .disabled(isChecking)
                 .accessibilityLabel("Try checking for messages again")
                 if model.relayPreference.specificDestination != nil {
                     // With a chosen relay, its preference is one tap away.
@@ -158,16 +78,6 @@ struct InboxSyncLineView: View {
         .padding(.top, 12)
         .padding(.bottom, 2)
         .background(MagHopTone.warningFill, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-    }
-}
-
-private extension View {
-    /// The font and color of the quiet sync line.
-    func quietLineStyle(color: Color = .secondary) -> some View {
-        font(.subheadline)
-            .foregroundStyle(color)
-            .frame(minHeight: 22)
-            .padding(.vertical, 2)
     }
 }
 

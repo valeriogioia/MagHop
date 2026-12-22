@@ -55,27 +55,22 @@ public enum InboxRefreshRequest: Equatable, Sendable {
     case disabled
 }
 
-/// The transient line under the Chats header (`mvp-offline-inbox-*` and
-/// `mvp-offline-recovery-*` boards).
+/// What a check for messages has to say: its progress, its result, or a failure to recover from.
 ///
-/// "Checking for messages…" appears only when the check lasts longer than `checkingDelay`.
-/// A known total shows "Downloading messages…" with "8 of 12". A batch ends with one summary
-/// ("12 new messages in 3 chats"), shown for `summaryDuration`; then the line disappears. There
-/// is no last-update row, also after a check that found nothing. Failures show a callout with
-/// Try again and, after an earlier success, "Last updated at 09:39".
+/// `ChatsSyncStatus` takes the texts of the status, the ring and the result from it. A failure
+/// is the callout with Try again in Chats (`mvp-offline-recovery-*` boards) or the popover of
+/// the Mac's refresh control, with "Last updated at 09:39" after an earlier success.
 public enum InboxSyncLine: Equatable, Sendable {
     /// Nothing to show: no check yet, a check that has not lasted `checkingDelay`, or a
-    /// completed check whose summary is over (or that found nothing).
+    /// completed check.
     case none
     /// "Checking for messages…".
     case checking
     /// "Downloading messages…", with "completed of total" when the total is known (> 0). The
     /// bar shows `fill` when given (see `InboxDownloadFill`), else `completed / total`.
     case downloading(completed: Int, total: Int, fill: Double? = nil)
-    /// "12 new messages in 3 chats".
-    case summary(messages: Int, chats: Int)
-    /// "Up to date", with a checkmark: a check the user asked for found nothing new
-    /// (`mvp-offline-refresh-*` boards, last screen).
+    /// "Up to date": a check the user asked for found nothing new (`mvp-offline-refresh-*`
+    /// boards, last screen).
     case upToDate
     /// "Offline messages unavailable": no eligible relay.
     case unavailable(lastUpdated: Date?)
@@ -93,10 +88,6 @@ public enum InboxSyncLine: Equatable, Sendable {
 
     /// How long a check runs before "Checking for messages…" appears.
     public static let checkingDelay: TimeInterval = 0.4
-    /// How long the summary of a batch stays before the line disappears.
-    public static let summaryDuration: TimeInterval = 60
-    /// How long "Up to date" stays after a check the user asked for found nothing new.
-    public static let upToDateDuration: TimeInterval = 2
     /// What VoiceOver says, once, when a check the user asked for found nothing new.
     public static let upToDateAnnouncement = "Up to date."
 
@@ -115,10 +106,7 @@ public enum InboxSyncLine: Equatable, Sendable {
             return now.timeIntervalSince(since) >= checkingDelay ? .checking : .none
         case .downloading(let completed, let total, let fill):
             return .downloading(completed: completed, total: total, fill: fill)
-        case .finished(let at, let messages, let chats):
-            if messages > 0, now.timeIntervalSince(at) < summaryDuration {
-                return .summary(messages: messages, chats: chats)
-            }
+        case .finished:
             return .none
         case .failed(.noRelay):
             return .unavailable(lastUpdated: lastSuccess)
@@ -146,24 +134,6 @@ public enum InboxSyncLine: Equatable, Sendable {
             ? "Checking again shortly."
             : "Checking again at \(retryAt.formatted(date: .omitted, time: .shortened))."
         return "No relay answered. \(when) You can still chat directly."
-    }
-
-    /// The summary of a completed batch, counting only its messages that are still unread:
-    /// in each chat, at most the chat's current unread count. `.none` once all were read.
-    ///
-    /// - Parameters:
-    ///   - batch: The messages the check saved, per conversation.
-    ///   - unread: The current unread count of each conversation, as the chat rows show it.
-    public static func unreadSummary(batch: [Data: Int], unread: [Data: Int]) -> InboxSyncLine {
-        var messages = 0
-        var chats = 0
-        for (destination, saved) in batch {
-            let stillUnread = min(max(saved, 0), unread[destination] ?? 0)
-            guard stillUnread > 0 else { continue }
-            messages += stillUnread
-            chats += 1
-        }
-        return messages > 0 ? .summary(messages: messages, chats: chats) : .none
     }
 
     /// "12 new messages in 3 chats", "1 new message in 1 chat".
@@ -221,8 +191,6 @@ public enum InboxSyncLine: Equatable, Sendable {
             return "Checking for messages…"
         case .downloading:
             return "Downloading messages…"
-        case .summary(let messages, let chats):
-            return Self.summaryText(messages: messages, chats: chats)
         case .upToDate:
             return "Up to date"
         case .unavailable, .lookingForRelay:
