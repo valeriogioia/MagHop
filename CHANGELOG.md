@@ -7,9 +7,9 @@
 After your public name, MagHop now shows **Choose a server** with **Prometheus One**
 (`1.maghop.app:4242`) selected: press **Connect** if you're not sure. **Custom server** opens the
 form for your own address and port. Nothing is saved or connected before **Connect**, and going
-back keeps your name, your choice and what you typed. On iPad and Mac the setup now ends in Chats as soon
-as the server is connected. Servers you already saved are not changed, also when you set up a new
-identity after deleting the previous one.
+back keeps your name, your choice and what you typed. On iPad and Mac the setup now ends in Chats
+as soon as the server is connected. Servers you already saved are not changed, also when you set
+up a new identity after deleting the previous one.
 
 ### No extra step for a server on your local network
 
@@ -45,30 +45,60 @@ On the Mac, the **Offline delivery** pane shows the relay in use with its full a
 **Details**, then the three choices with what each does. With **Off**, **Conversation › Check for
 Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden.
 
+### Smaller fixes on iPhone and iPad
+
+- Text you type or items you add while a message with attachments is being sent stay in the
+  composer for the next message.
+- On devices with Touch ID, the lock screen says **Touch ID is unavailable** instead of naming
+  Face ID.
+- **Save to Files** and **Share** on a file whose local copy is gone say **This file isn’t
+  available.** instead of doing nothing.
+- On iPad, an open chat stays read after **Show in chat**: its new messages no longer count as
+  unread while you look at it.
+
+### MagHop for Mac
+
+A native Mac app for macOS 26, built from the designer's Mac handoff, with its own app icon: one
+window with a resizable chats list, the selected conversation in a centered reading column and an
+optional contact details inspector, plus a separate Settings window with Profile first. Return
+sends and Shift-Return breaks the line, pasted images go to the attachment review, and the menus
+carry the keyboard shortcuts (New Chat, Find, Search Chats, Contact Details, Check for
+Messages). Closing the window keeps MagHop receiving, and it reconnects after the Mac wakes.
+
+- Before the first connection to a server on your local network, MagHop explains the permission
+  and shows the server's name and address; macOS asks for access when you continue.
+- The chat on screen is marked read. Messages that arrive while you use another app stay unread
+  until you come back to MagHop.
+- Enable notifications asks macOS for permission, and new messages show alerts and the Dock badge
+  while you use another app. Clicking an alert opens its chat. When notifications are off,
+  Settings opens System Settings → Notifications → MagHop.
+- Clicking a photo opens it fitted in a dark sheet sized to it, with the sender and time, Share
+  and Save…. Save… opens the save panel so you choose the folder, and keeps the original file
+  and format. Files and voice notes use the same Save….
+
 ### Mac: windows, messages and keyboard
 
-- The chat list on the Mac no longer moves during a check for messages. The connection status
+- The chat list on the Mac stays in place during a check for messages. The connection status
   under Chats says "Connected, checking for messages..." and then "Connected, receiving 4 of 7"
-  with a progress ring in the refresh button, where a line used to push the chats down. A check
-  you start shows at once and ends with a short note over the list; an automatic one that ends
-  within 400 ms shows nothing. After a failed check the refresh button turns amber and opens the
-  reason, the next check and Try again. In a narrow list the + stays beside the title. New
-  messages no longer shift the chats you are looking at further down the list.
+  with a progress ring in the refresh button. A check you start shows at once and ends with a
+  short note over the list; an automatic one that ends within 400 ms shows nothing. After a
+  failed check the refresh button turns amber and opens the reason, the next check and Try
+  again. In a narrow list the + stays beside the title. When new messages arrive, the chats
+  you are looking at further down the list stay in place.
 - Connection on the Mac, in Settings and in its own window, uses the compact Mac layout: the
   state with Announce now beside it, a problem's notice with its recovery (Retry now, Edit
   server, Open System Settings…) right below, each server's status on the trailing edge, the
-  activity log, and Disconnect with Open chats at the end.
+  and the activity log. In Settings it ends with Disconnect and Open chats, which shows the
+  main window; in its own window, Disconnect sits beside Done.
 - The Connection window of the Mac is as tall as its content and scrolls only when the display
   has no more room; it grows as peers appear. My contact card, Help, Licenses and Report a
-  problem do the same, and the Activity log opens taller. Connection has Disconnect beside
-  Done, instead of an Open chats button that did the same as Done.
+  problem do the same, and the Activity log opens taller.
 - Server details on the Mac count the active peers and put Remove server…, Edit server,
   Disconnect and Retry now on one line; Remove server? asks in a Mac panel. Add server and
   Edit server have the port beside the address, and Return saves.
 - Offline delivery on the Mac leads with the relay in use, keeps a relay's problem next to its
-  Try again or Choose another relay, and shows Automatic and Specific relay in one group. Its
-  steps end with compact buttons, and a relay address is typed or pasted: the Mac no longer
-  offers a QR scan that it can't do.
+  Try again or Choose another relay, and shows Off, Automatic and Manual in one group. Its
+  steps end with compact buttons, and a relay address is typed or pasted.
 - The activity log on the Mac has Clear log…, Copy all and Share log… at the end of the page,
   smaller rows and filters, and a review that ends with Cancel and Save…. Block by address,
   the report steps, Report a problem and Couldn't delete identity have compact buttons too.
@@ -81,16 +111,16 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
 - New chat has a Close button. A click outside also closes it, as well as My contact card,
   Help, Licenses, Connection and the Activity log, unless a form or details are open in them.
 - New messages show a notification while MagHop is active but its main window is out of sight,
-  for example with Settings in front, minimized or closed. Before, macOS dropped those alerts.
+  for example with Settings in front, minimized or closed.
 - A notification click, or Message in Settings, opens the main window again when it was
   closed, restores it from the Dock when it was minimized and shows the chat. Activating
-  MagHop through Settings, or with the main window minimized or closed, no longer marks new
-  messages in the open chat read.
+  MagHop through Settings, or with the main window minimized or closed, leaves new messages in
+  the open chat unread.
 - Files dropped on a chat or chosen in the file panel are read without holding up typing. An
   image that cannot be read as a photo is kept as a file, and an item that cannot be added
   (a folder, an unreadable file, one over the file limit) is named while the others stay.
 - Files that are still loading when you switch chats join the draft of the chat you dropped
-  them on, not the chat you opened, and are no longer lost. If that chat already has a photo
+  them on, not the chat you opened. If that chat already has a photo
   and is no longer on screen, the new image joins as a file instead of replacing it.
 - VoiceOver on the Mac says Save voice note and Saves a copy, without Files.
 - A message's actions open as a menu beside the bubble, with the quick reactions on top,
@@ -112,6 +142,7 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
   open in your browser; Help, Licenses, Report a problem and My contact card show their
   title once.
 - With Reduce Motion the Mac contact inspector appears and closes without sliding.
+
 ### Mac: Add contact
 
 - Add contact is one 440 × 346 pt panel: Find a peer by name (matches show under the field),
@@ -156,6 +187,7 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
   strip below.
 - The composer matches the boards: 39 pt paperclip, 44 pt field, 34 pt Send, an inline emoji
   button (Emoji & Symbols) and 21 pt below the field.
+
 ### Mac: Settings grid
 
 - The Settings window uses one desktop grid: a 202 pt navigation column on its own surface
@@ -163,6 +195,7 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
   Profile, Appearance, Notifications, Privacy, Voice notes and Identity. Switches sit on the
   trailing edge of full-width rows, pane titles stay put when switching panes, and
   Notifications keeps Enable notifications under the permission status.
+
 ### Mac: Settings panes
 
 - Profile shows a horizontal identity row: a 64 pt portrait beside your public name with one
@@ -230,16 +263,14 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
   after, Change PIN…, Turn off App Lock…, Lock now), Included and File type with Cancel and
   Create backup…, Unblock… beside each blocked contact, and a compact card with the QR code,
   the copyable address and Share…. Lock after and Use Touch ID still ask for your PIN first.
+
 ### Mac: inspector, sheets and App Lock
 
 - The contact inspector uses its full width: one 15 pt side inset, an 82 pt portrait with a
   21 pt name, and Last heard, Last announce, Delivery path and the latest message signature in
   one Network panel.
-- Shared in chat opens in a sheet of up to 810 × 690 pt over the conversation.
-- New chat opens at 440 × 560 pt with Show my code and Add contact in its footer; Add contact
-  opens content-sized at 440 × 346 pt.
 - The lock screen centers its content and actions together in the window, and a window turning
-  active no longer uncovers sheets another window still covers.
+  active keeps sheets covered while another window still covers them.
 
 ### Mac: attach, save, share and Find
 
@@ -250,21 +281,20 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
   the card picture and text; the reviewed activity log is saved where you choose.
 - Find in chat (⌘F) takes the keyboard from Message, and Escape gives it back, so a search
   term never ends up in a sent message.
-- The new Mac app icon.
 - Menu shortcuts act only on the main window: with Settings or a sheet in front, ⌘F, ⌘I and
-  ⇧⌘A no longer reach the hidden chat; View shows Hide Sidebar or Show Sidebar.
-- Shared in chat opens in its own resizable window sheet with the category sidebar; Escape goes
-  back one step, and Show in chat jumps to the exact message, also in the chat already open.
-- New chat and Add contact sheets have one title and the designed sizes; Connection and the
-  Activity log get wider sheets, and Open chats closes Connection.
+  ⇧⌘A do not reach the hidden chat; View shows Hide Sidebar or Show Sidebar.
+- Shared in chat opens in its own resizable sheet, up to 810 × 690 pt, with the category
+  sidebar; Escape goes back one step, and Show in chat jumps to the exact message, also in the
+  chat already open.
+- Connection and the Activity log open in wider sheets.
 - App Lock settings in the Settings window use the same lock as the main window.
-- Voice notes play in their bubble on the Mac (recording is not available on the Mac yet).
+- Voice notes play in their bubble on the Mac.
 - Contacts: Open QR image reads a code from a picture or screenshot; Paste address works for
   relays too.
 - Mac wording: Open System Settings… for Local Network, speech and Touch ID, and the unlock
   screen names Touch ID (or just asks for the PIN).
-- Messages open their menu with a secondary click or Control-click; a normal press no longer
-  waits for a touch hold, and Message info and Save… work right after the menu opens.
+- Messages open their menu with a secondary click or Control-click; a normal press acts
+  at once, and Message info and Save… work right after the menu opens.
 
 ### Mac colours and controls
 
@@ -273,34 +303,6 @@ contact details stand on white (dark grey in Dark) beside the reading canvas, se
 one opaque fill that stays readable in every look (Shared in chat in Pop Dark included), Glass
 bubbles and Send match the Appearance preview, and the chat rows, filters, header, inspector
 title and Settings sections match the Mac component kit.
-
-### Mac photo viewer and Save…
-
-On the Mac, clicking a photo opened a short black strip with a tiny thumbnail. It now opens
-the full photo fitted in a dark sheet sized to it, with the sender and time, Share and Save….
-Save… opens the save panel so you choose the folder, and keeps the original file and format.
-Files and voice notes use the same Save… on the Mac instead of the iOS wording.
-
-### Mac chats are marked read
-
-On the Mac, messages in the open chat stayed unread: the chat view was built twice, and the
-first copy closing marked the chat as no longer on screen. The app now counts each open view,
-so the chat on screen stays read. Messages that arrive while you use another app stay unread
-until you come back to MagHop.
-
-### Mac notifications
-
-On the Mac, Enable notifications now asks macOS for permission, and new messages show alerts
-and the Dock badge while you use another app. Clicking an alert opens its chat. When
-notifications are off, Settings opens System Settings → Notifications → MagHop, in the Mac
-board's words.
-
-### Mac setup keeps the typed server
-
-On the Mac, the local network step of the first-launch setup showed only the port and kept
-Continue disabled, because it read an old copy of the server you typed. It now shows the
-server and connects to it, with the Mac wording of the step: macOS asks for local network
-access when you continue.
 
 ### Messages up to 25 MB
 
@@ -324,27 +326,14 @@ other. MagHop did only the work its own relay asked for, so relays that ask for 
 got the message. It now always does at least the work most relays accept (cost 20). Leaving a
 message on a relay that asks for less takes longer than before.
 
-
-
-
-After your public name, MagHop now shows **Choose a server** with **Prometheus One**
-(`1.maghop.app:4242`) selected: press **Connect** if you're not sure. **Custom server** opens the
-form for your own address and port. Nothing is saved or connected before **Connect**, and going
-back keeps your name, your choice and what you typed. On iPad the setup now ends in Chats as soon
-as the server is connected. Servers you already saved are not changed, also when you set up a new
-identity after deleting the previous one.
-
 ### Put your servers in your own order
 
-
-
-On iPhone and iPad, MagHop no longer explains local network access on a screen of its own: it
-connects at once, and the system asks for permission when it needs to. If access is off, the
-connection shows **Local access off**, also for a server set by IP address, and MagHop tries again
-as soon as you come back to the app.
-
-**Edit server** and **Choose another server** on a failed connection now keep the server's name,
-and refuse an address that is already in your list.
+With two or more servers, hold a row in **Connection** or **Servers** and drag it where you want
+it. A short tap still opens the server. The first time, the first row lifts briefly to show that
+rows move. With a pointer, a secondary click offers **Move up** and **Move down**; VoiceOver has
+the same actions, and **⌥↑** and **⌥↓** move the focused row on a hardware keyboard. The order is
+kept on this device and is only for display: MagHop still uses every server that is on, and
+connections, routes and retry times do not change.
 
 ### Contacts stay reachable with several servers
 
@@ -438,6 +427,7 @@ it back on can no longer leave the activity log, heard peers, profile photos or 
 transcripts included on the Mac, where an item reads as excluded while its folder is. Applying
 the setting to 5,051 items takes about the same time as before (191 to 613 ms against 288 to
 466 ms on the same Mac, within run-to-run noise).
+
 ### Couldn’t verify message
 
 A received message whose signature can never be checked, because the data needed for the
@@ -461,6 +451,7 @@ stacks its choices when they don't fit on one line.
 
 The server address field of setup and of Add a server now shows `node.example` as its
 placeholder. The address still starts empty and the port at 4242.
+
 ### iPad header, Chats footer, Settings and New chat
 
 On iPad the conversation header shows the contact on the leading side, with a button to hide
@@ -494,17 +485,9 @@ this follows the owner's request and reuses the voice note player.
 
 Connect to a server now has an optional Name field after the address and port, built from the
 existing server form (the setup boards have no mockup for it). The name is saved with the
-server, and an empty name shows the host as before. The local network step shows the name
-with the address and port below it.
+server, and an empty name shows the host as before. On the Mac, the local network step
+shows the name with the address and port below it.
 
-### MagHop for Mac
-
-A native Mac app for macOS 26, built from the designer's Mac handoff: one window with a
-resizable chats list, the selected conversation in a centered reading column and an optional
-contact details inspector, plus a separate Settings window with Profile first. Return sends
-and Shift-Return breaks the line, pasted images go to the attachment review, and the menus
-carry the keyboard shortcuts (New Chat, Find, Search Chats, Contact Details, Check for
-Messages). Closing the window keeps MagHop receiving, and it reconnects after the Mac wakes.
 ### Shared in chat and safer file previews
 
 Tap a conversation's name or avatar, then **Shared in chat** under the contact's name, to
@@ -542,6 +525,7 @@ the identity, and they follow your choice about chats in device backups.
 A message that can no longer be verified, because it arrived before this change or its copy
 expired, keeps "Not verified yet" but no longer says "Waiting for sender identity" once the
 sender's announce is known.
+
 ### MagHop on iPad
 
 MagHop now runs on iPad, in every orientation and in resizable windows (Split View, Slide

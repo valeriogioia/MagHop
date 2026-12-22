@@ -1,8 +1,8 @@
 # MagHop technical guide
 
-[About MagHop](README.md) · [Package layout](#package-layout) · [Requirements](#requirements) · [Tools](#tools) · [Build and test](#build-and-test) · [iOS app](#ios-app-mvp) · [Contributing](#contributing) · [Device backups](#device-backups) · [Backup format](#identity-backup-file-format)
+[About MagHop](README.md) · [Package layout](#package-layout) · [Requirements](#requirements) · [Tools](#tools) · [Build and test](#build-and-test) · [iOS app](#ios-app-mvp) · [Mac app](#mac-app) · [Contributing](#contributing) · [Device backups](#device-backups) · [Backup format](#identity-backup-file-format)
 
-MagHop is a native iOS messenger for the [Reticulum](https://reticulum.network) network, built on LXMF.
+MagHop is a native messenger for iPhone and iPad on the [Reticulum](https://reticulum.network) network, built on LXMF. The repository also contains a native [Mac app](#mac-app), which can be built from source.
 
 ## Phase 0 preview
 
@@ -24,7 +24,7 @@ The preview connects over TCP to a Reticulum node, removes the HDLC framing, par
 | `Sources/rnssend` | Command-line tool that **transmits** one LXMF message by opportunistic delivery and checks the delivery proof. |
 | `Sources/messengerctl` | Command-line driver of the messaging engine; it **transmits** (announces, proofs, messages). |
 | `Sources/netrate` | Traffic harness: drives the engine and the app model through lifecycle scenarios against local test servers. |
-| `App` | The iOS app: an Xcode project that hosts the `MessengerUI` screens. |
+| `App` | The iPhone and iPad app and the Mac app: an Xcode project whose targets host the `MessengerUI` screens. |
 | `Tests/RNSKitTests` | Unit tests and test vectors for `RNSKit`. |
 | `Tests/MessengerCoreTests` | Unit tests for the engine, the store, and the app model. |
 | `Tests/MessengerUITests` | Tests for the documents shown in Settings → Licenses. |
@@ -35,7 +35,7 @@ The preview connects over TCP to a Reticulum node, removes the HDLC framing, par
 ## Requirements
 
 - Swift 6 toolchain
-- macOS 26 or later for the command-line tools, iOS 26 or later for the app
+- macOS 26 or later for the command-line tools and the Mac app, iOS 26 or later for the iPhone and iPad app
 
 ## Tools
 

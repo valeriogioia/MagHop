@@ -31,7 +31,7 @@ Not yet: calls, group chats, direct radio interfaces and Tor.
 
 ## Status
 
-MagHop is in development. It runs on iPhone with iOS 26 or later. An App Store release is coming; until then, you can build it from source.
+MagHop is in development. It runs on iPhone and iPad with iOS 26 or later. An App Store release is coming; until then, you can build it from source. A native Mac app for macOS 26 or later can be built from source too.
 
 ## How it works
 
@@ -41,7 +41,7 @@ LXMF is the messaging format that runs on top of Reticulum. Messages are signed 
 
 ## Getting started
 
-Build and run the app from source with Xcode. The [technical guide](TECHNICAL.md) covers the [requirements](TECHNICAL.md#requirements), [building and testing the package](TECHNICAL.md#build-and-test), and [running the iOS app](TECHNICAL.md#ios-app-mvp) in the simulator or on a device. It also documents the [command-line tools](TECHNICAL.md#tools).
+Build and run the app from source with Xcode. The [technical guide](TECHNICAL.md) covers the [requirements](TECHNICAL.md#requirements), [building and testing the package](TECHNICAL.md#build-and-test), [running the iPhone and iPad app](TECHNICAL.md#ios-app-mvp) in the simulator or on a device, and [running the Mac app](TECHNICAL.md#mac-app). It also documents the [command-line tools](TECHNICAL.md#tools).
 
 ## Connecting to a node
 
@@ -66,7 +66,7 @@ Your public name and address help others find you, and anyone with your address 
 | `Sources/RNSKit` | The Reticulum and LXMF protocol library, with no UI dependencies. |
 | `Sources/MessengerCore` | The messaging engine, the store, and the app model. No UI framework. |
 | `Sources/MessengerUI` | The SwiftUI screens. |
-| `App/` | The iOS app: an Xcode project that hosts the `MessengerUI` screens. |
+| `App/` | The iPhone and iPad app and the Mac app: an Xcode project whose targets host the `MessengerUI` screens. |
 | `Tests/` | Unit tests and test vectors generated from the Python reference implementations. |
 | `tools/` | Helper and test-vector scripts. |
 | `design/` | The design system, mockups and SwiftUI kit. |

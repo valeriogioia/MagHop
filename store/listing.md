@@ -108,7 +108,7 @@ Don't repeat words from the name or the subtitle ("MagHop", "chats", "private" a
 
 Open items before submission:
 
-- **No server App Review can reach.** The app has no built-in server (removed on 17 December 2026). Before submitting, run a public Reticulum node that stays online during review, and give its host and port, plus a demo echo contact, in the review notes below.
+- **No server App Review can reach.** The first launch suggests the public server Prometheus One (`1.maghop.app:4242`), and connects only after the user presses Connect. Before submitting, run a public Reticulum node that stays online during review, and give its host and port, plus a demo echo contact, in the review notes below.
 - **Export compliance.** `Info.plist` sets `ITSAppUsesNonExemptEncryption` to true (since 0cea90e). In App Store Connect, answer that the app uses standard encryption algorithms only (CryptoKit, CommonCrypto, HTTPS); for France, file the ANSSI declaration or leave France out.
 - **Privacy nutrition label.** "Data not collected" except for what the user sends in a report (their MagHop address, the reported address, the reason and selected messages): declare those as User Content and Identifiers, used for app functionality (moderation), not linked to tracking.
 
