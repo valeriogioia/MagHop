@@ -84,6 +84,11 @@ struct ChatView: View {
     @ViewState private var isNearBottom: Bool
     /// Whether the reader is dragging the conversation; arrivals are not followed meanwhile.
     @ViewState private var isDragging = false
+    /// Whether the whole conversation is visible, so nothing scrolls it (see `scroll`). Always
+    /// false on the Mac.
+    @ViewState private var contentFits = false
+    /// The rows on screen on iPhone and iPad, to tell which new messages were seen.
+    @ViewState private var visibleRows = ConversationVisibleRows()
     /// Incoming messages that arrived below the viewport and were not seen yet, in order.
     @ViewState private var pendingNew: [UUID] = []
     /// The row the scroll view keeps in place when rows are inserted above it, such as a message
@@ -284,10 +289,12 @@ struct ChatView: View {
                         )
                         .equatable()
                         .id(AnyHashable(message.id))
+                        #if os(macOS)
                         .onAppear {
                             // Seen: it leaves the live count.
                             pendingNew.removeAll { $0 == message.id }
                         }
+                        #endif
                     }
                     ForEach(model.inboundTransfers[destination] ?? [], id: \.id) { transfer in
                         InboundTransferCard(transfer: transfer) {
@@ -319,13 +326,24 @@ struct ChatView: View {
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
             }
             .scrollDismissesKeyboard(.interactively)
-            .modifier(ScrollBottomTracking(isNearBottom: $isNearBottom, isDragging: $isDragging) {
+            .modifier(ScrollBottomTracking(isNearBottom: $isNearBottom, isDragging: $isDragging, contentFits: $contentFits) {
                 // The keyboard opened or the composer grew while the reader was at the end:
                 // the latest message stays just above the composer.
                 scrollToBottom(proxy, animated: false)
             })
             // A message delivered later inserts above the reader without moving what they read.
             .scrollPosition(id: $scrollAnchor)
+            #if os(iOS)
+            // Seen: a new message leaves the live count once half of it shows above the
+            // composer. The lazy stack also builds rows below the screen, so a built row was
+            // not necessarily seen.
+            .onScrollTargetVisibilityChange(idType: AnyHashable.self, threshold: 0.5) { ids in
+                visibleRows.ids = Set(ids)
+                if !pendingNew.isEmpty {
+                    pendingNew.removeAll { visibleRows.ids.contains(AnyHashable($0)) }
+                }
+            }
+            #endif
             .opacity(isPositioned || messages.isEmpty ? 1 : 0)
             .overlay(alignment: .bottom) {
                 if !pendingNew.isEmpty {
@@ -574,6 +592,12 @@ struct ChatView: View {
             }
         }
         .onChange(of: isNearBottom) { _, isNear in
+            #if os(iOS)
+            if isNear {
+                // Also a message too tall to ever show by half was seen at the end.
+                pendingNew = []
+            }
+            #endif
             if isNear, isPositioned, focusMessageID != nil {
                 model.readConversationToEnd(with: destination)
             }
@@ -1246,10 +1270,10 @@ struct ChatView: View {
     /// outlined for a moment.
     private func reveal(_ request: ScrollRequest, proxy: ScrollViewProxy) {
         if reduceMotion {
-            proxy.scrollTo(AnyHashable(request.id), anchor: .center)
+            scroll(proxy, to: AnyHashable(request.id), anchor: .center)
         } else {
             withAnimation {
-                proxy.scrollTo(AnyHashable(request.id), anchor: .center)
+                scroll(proxy, to: AnyHashable(request.id), anchor: .center)
             }
         }
         accessibilityFocus = .message(request.id)
@@ -1292,14 +1316,22 @@ struct ChatView: View {
         searchQuery = ""
     }
 
+    /// Scrolls to a row, unless the whole conversation is visible: there is nowhere to go, and
+    /// SwiftUI would leave content that fits lower by the height of the header when the app
+    /// starts in a conversation.
+    private func scroll(_ proxy: ScrollViewProxy, to id: AnyHashable, anchor: UnitPoint) {
+        guard !contentFits else { return }
+        proxy.scrollTo(id, anchor: anchor)
+    }
+
     /// Scrolls to the end of the conversation, below the latest message and transfer card.
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
         if animated && !reduceMotion {
             withAnimation {
-                proxy.scrollTo(AnyHashable(Self.bottomID), anchor: .bottom)
+                scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
             }
         } else {
-            proxy.scrollTo(AnyHashable(Self.bottomID), anchor: .bottom)
+            scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
         }
     }
 
@@ -1363,7 +1395,7 @@ struct ChatView: View {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
-                proxy.scrollTo(target.id, anchor: target.anchor)
+                scroll(proxy, to: target.id, anchor: target.anchor)
             }
             isPositioned = true
         }
@@ -1396,7 +1428,8 @@ struct ChatView: View {
         } else if !fresh.isEmpty {
             // In conversation order, so the live count goes first to the topmost new message,
             // also when one delivered later sits above those already waiting.
-            let waiting = Set(pendingNew).union(fresh)
+            // A message whose place is already on screen was seen at once.
+            let waiting = Set(pendingNew).union(fresh).filter { !visibleRows.ids.contains(AnyHashable($0)) }
             pendingNew = updated.map(\.id).filter { waiting.contains($0) }
             AccessibilityNotification.Announcement(ConversationUnread.newMessagesTitle(fresh.count)).post()
         }
@@ -1407,10 +1440,10 @@ struct ChatView: View {
     private func jumpToFirstNew(_ proxy: ScrollViewProxy) {
         guard let first = pendingNew.first else { return }
         if reduceMotion {
-            proxy.scrollTo(AnyHashable(first), anchor: .top)
+            scroll(proxy, to: AnyHashable(first), anchor: .top)
         } else {
             withAnimation {
-                proxy.scrollTo(AnyHashable(first), anchor: .top)
+                scroll(proxy, to: AnyHashable(first), anchor: .top)
             }
         }
         pendingNew.removeAll { $0 == first }
@@ -1759,10 +1792,13 @@ enum ChatFocus: Hashable {
 private struct ScrollBottomTracking: ViewModifier {
     @Binding var isNearBottom: Bool
     @Binding var isDragging: Bool
+    /// Whether the whole conversation is visible; set on iPhone and iPad only.
+    @Binding var contentFits: Bool
     /// Called when the visible height shrinks (the keyboard, a taller composer) while the end
     /// of the conversation was within 44 pt, to keep the end in view.
     var keepEnd: () -> Void = {}
 
+    #if os(macOS)
     /// The visible height of the scroll view and its distance from the end.
     private struct Viewport: Equatable {
         var visibleHeight: CGFloat
@@ -1791,6 +1827,24 @@ private struct ScrollBottomTracking: ViewModifier {
                 }
             }
     }
+    #else
+    /// The content with the scroll observers.
+    func body(content: Content) -> some View {
+        content
+            .onScrollPhaseChange { _, phase in
+                isDragging = phase == .interacting
+            }
+            .onScrollGeometryChange(for: ConversationViewport.self) { geometry in
+                ConversationViewport(geometry)
+            } action: { old, new in
+                contentFits = new.contentFits
+                isNearBottom = new.isNearEnd(after: old, wasNearEnd: isNearBottom)
+                if new.coversEnd(after: old), !isDragging {
+                    keepEnd()
+                }
+            }
+    }
+    #endif
 }
 
 /// Where Delete message was chosen, so that Cancel returns the focus there.

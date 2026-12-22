@@ -77,6 +77,12 @@ Search, filters, chats and scroll position keep their place.
   without a caption has the same narrow edge on all sides, with no empty strip below.
 - On iPhone, the search button of a chat with voice notes is white in the Pop theme, like the
   other header buttons, instead of blue on blue.
+- When MagHop opens again in the chat you left, a short chat starts right below the header,
+  without an empty strip above it, and the caption of a new photo no longer hides behind the
+  message field.
+- **1 new message** also appears when you had scrolled up only a little: before, a message that
+  arrived just below the screen counted as seen. A chat of about one screen, scrolled up, no
+  longer jumps to the end when a message arrives.
 
 ### MagHop for Mac
 
