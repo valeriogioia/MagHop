@@ -240,14 +240,21 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var linkIdleTimeout: TimeInterval = 600
     /// Seconds to wait for the proof of a link we open; nil for the reference's 6 s plus 6 s per hop.
     public var linkEstablishmentTimeout: TimeInterval?
-    /// Largest resource received on a link (a long message, or a download), in bytes. It is
-    /// also the largest message with attachments this device accepts; the app shows it when it
-    /// refuses a larger one. It stays at LXMF's default delivery limit (1000 KB) unless an app
-    /// configures more.
-    public var maximumIncomingResourceSize = 1_000_000
+    /// Largest message received, attachments included, in bytes: on a link, or from a
+    /// propagation node. The app shows it when it refuses a larger one. LXMF's default delivery
+    /// limit is 1000 KB, so other clients may refuse what this one accepts.
+    public var maximumIncomingResourceSize = 25_000_000
+    /// Largest response to an inbox request, in bytes: one message of
+    /// `maximumIncomingResourceSize` with what the node and the request add around it.
+    public var maximumInboxResponseSize: Int { maximumIncomingResourceSize + 1000 }
+    /// Most bytes, all together, of the resources above `ResourceTransfer.largeSize` that peers
+    /// may send at the same time on the links they opened: two messages of the largest size.
+    /// Anyone may open a link, so this bounds the memory strangers can take. Smaller resources
+    /// are not counted, and always get through.
+    public var maximumLargeIncomingBytes: Int { 2 * maximumIncomingResourceSize }
     /// Largest packed message, attachments included, that `send` accepts, in bytes. Above
     /// 1 MiB the resource travels in segments.
-    public var maximumOutgoingMessageSize = 16_000_000
+    public var maximumOutgoingMessageSize = AttachmentLimitDecision.maximumMessageSize
     /// Seconds to wait for a current relay path, or to choose a server for a direct link,
     /// counted from when the path request leaves. Only direct links may fall back to a stored
     /// route when the wait ends; a relay counts one failure and backs off instead.

@@ -25,6 +25,9 @@ enum InboxBatchPlan {
     static let responseOverhead = 24
     /// Bytes the node counts per message on top of its size (`per_message_overhead`).
     static let perMessageOverhead = 16
+    /// Messages asked for in one request under `fullTransferLimit`. Each may take megabytes and
+    /// a response cannot resume, so a link drop costs at most the message in transfer.
+    static let fullBatchSize = 1
 
     /// The next request of an inbox check.
     ///
@@ -73,22 +76,26 @@ enum InboxBatchPlan {
     /// largest message a default node takes for propagation), so that a batch of large messages
     /// comes one at a time, while short text messages still come `syncBatchSize` at a time. A
     /// node that announces a larger per-message limit gets that limit plus 1 KB, so that any
-    /// message it accepted fits alone with the node's overheads. The result never exceeds the
-    /// node's announced sync limit, the largest response we accept, or LXMF's default delivery
-    /// limit (1000 KB, what the reference client sends).
+    /// message it accepted fits alone with the node's overheads. The result never exceeds LXMF's
+    /// default delivery limit (1000 KB, what the reference client sends), so that a batch stays
+    /// small on a node that takes larger messages; those come under `fullTransferLimit`. Nor
+    /// does it exceed the node's announced sync limit or the largest response we accept.
     ///
     /// - Parameters:
     ///   - configured: `EngineConfiguration.syncTransferLimit`.
     ///   - nodeTransferLimit: The node's announced per-message limit, in kilobytes, if known.
     ///   - nodeSyncLimit: The node's announced sync limit, in kilobytes, if known.
-    ///   - maximumResponseSize: `EngineConfiguration.maximumIncomingResourceSize`, in bytes.
+    ///   - maximumResponseSize: `EngineConfiguration.maximumInboxResponseSize`, in bytes.
     static func transferLimit(
         configured: Double,
         nodeTransferLimit: Int64?,
         nodeSyncLimit: Int64?,
         maximumResponseSize: Int
     ) -> Double {
-        let ceiling = fullTransferLimit(nodeSyncLimit: nodeSyncLimit, maximumResponseSize: maximumResponseSize)
+        let ceiling = min(
+            LXMFPropagationSync.defaultTransferLimit,
+            fullTransferLimit(nodeSyncLimit: nodeSyncLimit, maximumResponseSize: maximumResponseSize)
+        )
         var limit = configured.isFinite && configured > 0 ? configured : LXMFPropagationSync.defaultTransferLimit
         if let node = nodeTransferLimit, node > 0, node < 1_000_000 {
             limit = max(limit, Double(node) + 1)
@@ -96,11 +103,11 @@ enum InboxBatchPlan {
         return min(limit, ceiling)
     }
 
-    /// The largest transfer limit, in kilobytes: LXMF's default delivery limit (1000 KB),
-    /// lowered to the node's announced sync limit and to the largest response we accept. Used
-    /// again when the node sent none of the messages asked for under the smaller limit.
+    /// The largest transfer limit, in kilobytes: the largest response we accept, lowered to the
+    /// node's announced sync limit. Used when the node sent none of the messages asked for under
+    /// the smaller limit; messages are then asked for one at a time (`fullBatchSize`).
     static func fullTransferLimit(nodeSyncLimit: Int64?, maximumResponseSize: Int) -> Double {
-        var ceiling = min(LXMFPropagationSync.defaultTransferLimit, Double(max(1, maximumResponseSize)) / 1000)
+        var ceiling = Double(max(1, maximumResponseSize)) / 1000
         if let sync = nodeSyncLimit, sync > 0 {
             ceiling = min(ceiling, Double(sync))
         }

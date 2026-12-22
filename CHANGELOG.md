@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Messages up to 25 MB
+
+MagHop now sends and receives messages with attachments up to **25 MB** (it sent up to 16 MB
+and received up to 1 MB). This also covers messages waiting on your relay, which could not be
+downloaded above 1 MB even when the relay had accepted them. Messages over 1 MB are downloaded
+one at a time, so a lost connection repeats at most the one in transfer.
+
+A message over 1 MB no longer has to go directly when your relay accepts its size: it is sent
+like any other and waits on the relay when the recipient is offline. The **Over 1 MB** notice
+stays, since other apps and earlier versions of MagHop refuse such messages by default. To
+protect memory, messages over 1 MB arriving directly at the same time are limited to 50 MB in
+all, and further ones wait for room; smaller messages are not affected.
+
 ### Messages no longer stop after a link to the recipient fails
 
 When a file or a long message timed out on a connection that had gone dead, MagHop sent it

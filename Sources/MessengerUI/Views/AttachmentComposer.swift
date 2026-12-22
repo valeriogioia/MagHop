@@ -329,7 +329,7 @@ struct AttachmentTray: View {
 }
 
 /// The amber notice under the tray: over the relay limit, over 1 MB, or too large to send,
-/// with Use Small (when Small fits) and Send directly.
+/// with Use Small (when Small fits) and Send directly (unless the relay takes the message).
 struct LimitNotice: View {
     let decision: AttachmentLimitDecision
     let useSmall: () -> Void
@@ -342,7 +342,7 @@ struct LimitNotice: View {
             Text(decision.noticeDetail)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
-            if !decision.exceedsSendLimit {
+            if decision.needsDirectConfirmation {
                 HStack {
                     if decision.smallFitsRelay {
                         Button("Use Small", action: useSmall)

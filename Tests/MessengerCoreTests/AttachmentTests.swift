@@ -136,9 +136,28 @@ struct AttachmentLimitTests {
         #expect(both.confirmationText() == "1.2 MB total. Messages over 1 MB may be refused with default settings."
             + " This exceeds the 256 KB relay limit. We’ll wait up to 24 hours for a direct link.")
         #expect(both.noticeDetail == "Over 1 MB. The recipient’s default settings may block this message. Send directly when a link is available.")
-        let huge = AttachmentLimitDecision(total: 16_000_001, smallTotal: nil, relay: nil)
+        #expect(!AttachmentLimitDecision(total: 25_000_000, smallTotal: nil, relay: nil).exceedsSendLimit)
+        let huge = AttachmentLimitDecision(total: 25_000_001, smallTotal: nil, relay: nil)
         #expect(huge.exceedsSendLimit && !huge.needsDirectConfirmation)
         #expect(huge.noticeTitle == "Too large to send")
+        #expect(huge.noticeDetail == "Messages can be up to 25 MB. Remove an item or send files in separate messages.")
+    }
+
+    @Test("Above 1 MB, a message the relay takes needs no confirmation and keeps the relay; the warning stays")
+    func largeMessageOnRelay() {
+        let relay = RelaySelection(destination: Data(count: 16), name: nil, hops: 1, transferLimit: 25_000, syncLimit: 26_000)
+        let fits = AttachmentLimitDecision(total: 20_000_000, smallTotal: nil, relay: relay)
+        #expect(fits.fitsRelay && fits.exceedsTypicalDirectLimit)
+        #expect(!fits.needsDirectConfirmation && fits.showsNotice)
+        #expect(fits.noticeTitle == "Over 1 MB")
+        #expect(fits.noticeDetail == "Over 1 MB. The recipient’s default settings may block this message.")
+        // The envelope takes the largest message over the relay's limit: it goes directly.
+        let over = AttachmentLimitDecision(total: 25_000_000, smallTotal: nil, relay: relay)
+        #expect(!over.fitsRelay && over.exceedsRelayLimit && over.needsDirectConfirmation)
+        #expect(over.noticeTitle == "Over the 25 MB relay limit")
+        // A relay whose limit is unknown promises nothing.
+        let unknown = RelaySelection(destination: Data(count: 16), name: nil, hops: 1)
+        #expect(AttachmentLimitDecision(total: 1_000_001, smallTotal: nil, relay: unknown).needsDirectConfirmation)
     }
 }
 
@@ -284,6 +303,20 @@ struct AttachmentModelTests {
         }
     }
 
+    @Test("Above 1 MB, a message the relay takes is sent at once and may go to the relay")
+    func largeMessageKeepsRelay() async throws {
+        let directory = try TemporaryDirectory()
+        let (model, engine, store) = try makeModel(directory)
+        await model.launch()
+        model.handle(.relay(RelaySelection(destination: Data(repeating: 9, count: 16), name: nil, hops: 1, transferLimit: 25_000, syncLimit: 26_000)))
+        var draft = AttachmentDraft()
+        draft.addFile(name: "Map tiles.bin", data: Data(repeating: 7, count: 1_100_000))
+        #expect(await model.send("The map", attachments: draft, sendDirectly: false, to: Self.peer) == .sent)
+        let sent = try #require(attachmentSends(engine).first)
+        #expect(!sent.directOnly)
+        #expect(store.outboundMessage(id: sent.id)?.sendsDirectly == nil)
+    }
+
     @Test("Above the direct limit, sending waits for Send directly; the choice and the bytes are kept on retry")
     func sendDirectlyKeptOnRetry() async throws {
         let directory = try TemporaryDirectory()
@@ -381,7 +414,7 @@ struct AttachmentModelTests {
         #expect(model.inboundTransfers[Self.peer]?.first?.state == .interrupted)
         model.askToResend(id, from: Self.peer)
         #expect(model.inboundTransfers[Self.peer] == nil)
-        #expect(model.draft(for: Self.peer) == MessengerModel.resendRequest(limit: "1 MB"))
+        #expect(model.draft(for: Self.peer) == MessengerModel.resendRequest(limit: "25 MB"))
 
         let outbound = UUID()
         model.handle(.outboundTransfer(id: outbound, .progress(.init(completed: 340_000, total: 1_200_000))))

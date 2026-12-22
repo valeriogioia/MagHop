@@ -279,6 +279,10 @@ public struct LinkResponder: Sendable {
     public let rejectResources: Bool
     /// Largest resource received, in bytes of data after decompression.
     public let maximumResourceSize: Int
+    /// Most bytes of data, all together over every link, of the incoming resources above
+    /// `ResourceTransfer.largeSize` in transfer. The offer of another one that does not fit
+    /// is left unanswered, and the sender repeats it.
+    public let largeResourceBudget: Int
     /// Most links open at the same time.
     public let maximumLinks: Int
     /// Open links, by link id.
@@ -311,6 +315,7 @@ public struct LinkResponder: Sendable {
     ///   - maximumResourceSize: Largest resource received, in bytes; LXMF
     ///     accepts delivery resources up to 1 000 000 bytes. A larger limit
     ///     admits resources split into segments, up to `ResourceTransfer.maximumSegmentedSize`.
+    ///   - largeResourceBudget: Most bytes of the large resources in transfer, over every link.
     ///   - maximumLinks: Most links open at the same time.
     public init(
         identity: Identity,
@@ -320,6 +325,7 @@ public struct LinkResponder: Sendable {
         proveDataPackets: Bool = true,
         rejectResources: Bool = true,
         maximumResourceSize: Int = 1_000_000,
+        largeResourceBudget: Int = .max,
         maximumLinks: Int = LinkResponder.defaultMaximumLinks
     ) {
         self.identity = identity
@@ -329,6 +335,7 @@ public struct LinkResponder: Sendable {
         self.proveDataPackets = proveDataPackets
         self.rejectResources = rejectResources
         self.maximumResourceSize = max(0, min(maximumResourceSize, ResourceTransfer.maximumSegmentedSize))
+        self.largeResourceBudget = max(0, largeResourceBudget)
         self.maximumLinks = max(1, maximumLinks)
     }
 
@@ -680,6 +687,11 @@ public struct LinkResponder: Sendable {
 
         default:
             // Responses, resources, and cache requests (RNS.Link.__receive, RNS.Resource).
+            if packet.context == LinkPacket.Context.resourceAdvertisement {
+                // This link may take what the large resources of the other links leave.
+                let others = sessions.reduce(0) { $1.key == linkID ? $0 : $0 + $1.value.transfers.largeIncomingBytes }
+                session.transfers.configuration.largeResourceBudget = max(0, largeResourceBudget - others)
+            }
             guard session.state != .handshake, let result = session.transfers.handle(packet, at: now) else {
                 output.events.append(.dropped(linkID: linkID, reason: "context 0x\(String(format: "%02x", packet.context)) is not supported"))
                 return

@@ -392,7 +392,7 @@ extension EngineCore {
         guard let request = InboxBatchPlan.next(
             listed: run.listed, downloaded: { downloaded.contains($0) }, awaitingStorage: { awaiting.contains($0) },
             acknowledged: run.acknowledged,
-            batchSize: configuration.syncBatchSize, transferLimit: limit
+            batchSize: run.fullLimit ? InboxBatchPlan.fullBatchSize : configuration.syncBatchSize, transferLimit: limit
         ) else {
             finishInboxSync()
             return
@@ -414,7 +414,7 @@ extension EngineCore {
         do {
             let sent = try link.initiator.request(
                 path: LXMFPropagationSync.path, data: request.value, timeout: configuration.syncRequestTimeout,
-                maximumResponseSize: configuration.maximumIncomingResourceSize, at: time
+                maximumResponseSize: configuration.maximumInboxResponseSize, at: time
             )
             link.lastActivity = time
             links[linkID] = link
@@ -436,12 +436,12 @@ extension EngineCore {
         let announced = relays[node]?.announce.node
         if full {
             return InboxBatchPlan.fullTransferLimit(
-                nodeSyncLimit: announced?.syncLimit, maximumResponseSize: configuration.maximumIncomingResourceSize
+                nodeSyncLimit: announced?.syncLimit, maximumResponseSize: configuration.maximumInboxResponseSize
             )
         }
         return InboxBatchPlan.transferLimit(
             configured: configuration.syncTransferLimit, nodeTransferLimit: announced?.transferLimit,
-            nodeSyncLimit: announced?.syncLimit, maximumResponseSize: configuration.maximumIncomingResourceSize
+            nodeSyncLimit: announced?.syncLimit, maximumResponseSize: configuration.maximumInboxResponseSize
         )
     }
 

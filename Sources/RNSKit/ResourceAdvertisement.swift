@@ -22,6 +22,9 @@ public enum ResourceTransfer {
     /// The reference sets no bound; this one keeps a reassembled resource,
     /// which is held in memory, within the size the reference decompresses (`Resource.AUTO_COMPRESS_MAX_SIZE`).
     public static let maximumSegmentedSize = 64 * 1024 * 1024
+    /// Data size above which a resource counts as large (`LinkTransfers.Configuration.largeResourceBudget`):
+    /// LXMF's default delivery limit, in bytes.
+    public static let largeSize = 1_000_000
     /// Extra time granted to a response, in seconds (`Resource.RESPONSE_MAX_GRACE_TIME`).
     public static let responseMaxGraceTime: TimeInterval = 10
     /// Factor of the proof timeout (`Resource.PROOF_TIMEOUT_FACTOR`).

@@ -244,13 +244,13 @@ struct SenderKeyPersistenceStoreTests {
         #expect(try MessengerStore(directory: directory.url).messagesAwaitingKey().count == 200)
     }
 
-    @Test("At most 20 MB are kept in all: the oldest are dropped first")
+    @Test("At most 30 MB are kept in all: the oldest are dropped first")
     func byteCapDropsOldest() throws {
         let start = Date().addingTimeInterval(-3600)
         let big = String(repeating: "x", count: 900_000)
-        let messages = try (0 ..< 23).map { try AwaitingFixture.saved("\($0)" + big, receivedAt: start.addingTimeInterval(Double($0))) }
+        let messages = try (0 ..< 34).map { try AwaitingFixture.saved("\($0)" + big, receivedAt: start.addingTimeInterval(Double($0))) }
         let bounded = MessageAwaitingKey.bounded(messages)
-        #expect(bounded.kept.count == 22)
+        #expect(bounded.kept.count == 33)
         #expect(bounded.dropped == [messages[0].messageHash])
         #expect(bounded.kept.reduce(0) { $0 + $1.packed.count } <= MessageAwaitingKey.byteCapacity)
 
