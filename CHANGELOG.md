@@ -100,6 +100,11 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
 
 ### Mac: windows, messages and keyboard
 
+- In a Mac conversation the message field, the attachments and the reply above it, the voice
+  recorder and Search in chat line up with the messages at every window width: one centered
+  column of up to 820 pt, with side margins that grow with the window. The attachments and the
+  reply start at the message field. The More button of the conversation has the size of Search
+  and Contact details beside it.
 - The chat list on the Mac stays in place during a check for messages. The connection status
   under Chats says "Connected, checking for messages..." and then "Connected, receiving 4 of 7"
   with a progress ring in the refresh button. A check you start shows at once and ends with a

@@ -232,7 +232,7 @@ struct AttachmentTray: View {
                     LimitNotice(decision: decision, useSmall: { setQuality(.small) }, sendDirectly: sendDirectly)
                 }
             }
-            .padding(.horizontal, 16)
+            .conversationMargins(besideAttach: true)
             .padding(.top, 8)
         }
         .scrollBounceBehavior(.basedOnSize)

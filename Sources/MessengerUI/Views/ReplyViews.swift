@@ -88,7 +88,7 @@ struct ReplyStrip: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(colors.hairline, lineWidth: 1)
         }
-        .padding(.horizontal, 16)
+        .conversationMargins(besideAttach: true)
         .padding(.top, 6)
     }
 }

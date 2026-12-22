@@ -59,7 +59,7 @@ struct ChatSearchPanel: View {
                     .buttonStyle(.plain)
                     .frame(minHeight: MagHopStyle.minimumTarget)
             }
-            .padding(.horizontal, 16)
+            .conversationMargins()
             .padding(.vertical, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -67,7 +67,12 @@ struct ChatSearchPanel: View {
                         Text("Search messages and voice transcripts in this chat.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            #if os(macOS)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .conversationMargins()
+                            #else
                             .padding(.horizontal, 20)
+                            #endif
                             .padding(.top, 12)
                     } else if matches.isEmpty {
                         EmptyStateView(systemImage: "magnifyingglass", title: "No results", message: "Try another word from the conversation.")
@@ -85,7 +90,7 @@ struct ChatSearchPanel: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .conversationMargins()
                         .padding(.top, 8)
                     }
                 }
@@ -201,7 +206,11 @@ struct ChatSearchResultBar: View {
         .foregroundStyle(colors.accent)
         .buttonStyle(.plain)
         .frame(minHeight: MagHopStyle.minimumTarget)
+        #if os(macOS)
+        .conversationMargins()
+        #else
         .padding(.horizontal, 18)
+        #endif
         .background(MagHopSurface.background)
         .overlay(alignment: .bottom) { Divider() }
     }
