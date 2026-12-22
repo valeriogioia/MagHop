@@ -175,8 +175,8 @@ enum MessengerBootstrap {
         }
         #endif
         if let name = options.displayName, store.settings.displayName.isEmpty {
-            // The app has no built-in server: a mock run with no saved server uses the demo
-            // server, while a real run keeps the name and opens the setup at the server step.
+            // No server is saved before the user chooses one: a mock run uses the demo server,
+            // while a real run keeps the name and opens the setup at Choose a server.
             var base = store.settings
             #if DEBUG
             if options.useMockEngine, base.endpoint.host.isEmpty {

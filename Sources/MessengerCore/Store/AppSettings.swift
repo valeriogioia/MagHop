@@ -270,8 +270,7 @@ extension NodeEndpoint {
 }
 
 extension SettingsForm {
-    /// Whether the host is on the local network, so connecting needs the local network
-    /// permission and its explanation first.
+    /// Whether the host is on the local network (see `NodeEndpoint.isLocalNetworkHost(_:)`).
     public var isLocalNetworkHost: Bool {
         NodeEndpoint.isLocalNetworkHost(trimmedHost)
     }

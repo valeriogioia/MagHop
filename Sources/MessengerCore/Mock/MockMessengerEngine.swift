@@ -1083,12 +1083,12 @@ public enum DemoReceiptStory: Sendable {
 /// The scripted peers of the demo network.
 public enum DemoNetwork {
     /// The name of the server that mock runs launched with `--display-name` use when none is
-    /// saved, since the app has no built-in server.
+    /// saved.
     public static let serverName = "Demo Server"
     /// Where that server is: a documentation address (RFC 5737) that is never reached, since
     /// the mock engine does not connect.
     public static let serverEndpoint = NodeEndpoint(host: "192.0.2.10", port: AppSettings.defaultPort)
-    /// A placeholder host on the local network, for the local network explanation screenshot.
+    /// A placeholder host on the local network, for the screenshot of the same-network hint.
     public static let localServerHost = "node.local"
 
     /// The twelve messages from Alice of the `unread` scenario, oldest first.

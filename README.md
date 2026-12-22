@@ -47,7 +47,7 @@ Build and run the app from source with Xcode. The [technical guide](TECHNICAL.md
 
 MagHop reaches the Reticulum network through a node: a computer running Reticulum (for example the Python `rnsd`) with a TCP server interface that accepts connections. You enter its address and port when you set up the app, and you can add more than one.
 
-MagHop has no built-in server. Use a node shared by your community, or run your own on a computer at home or on a server. A node on your local network works too.
+On first launch, MagHop suggests the public server Prometheus One (`1.maghop.app:4242`). Nothing connects until you press **Connect**. To use another server, choose **Custom server**: a node shared by your community, or your own on a computer at home or on a server. A node on your local network works too.
 
 ## Privacy
 
