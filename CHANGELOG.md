@@ -24,6 +24,10 @@
 - Forgot PIN? in Settings → App Lock on the Mac shows Mac buttons on the trailing edge below
   the explanation (Unlock with Touch ID, Try again, then the red Erase local data…) instead of
   the full-width iPhone buttons.
+- New chat has a Close button. A click outside also closes it, as well as My contact card,
+  Help, Licenses, Connection and the Activity log.
+- New messages show a notification while MagHop is active but its main window is out of sight,
+  for example with Settings in front, minimized or closed. Before, macOS dropped those alerts.
 - A notification click, or Message in Settings, opens the main window again when it was
   closed, restores it from the Dock when it was minimized and shows the chat. Activating
   MagHop through Settings, or with the main window minimized or closed, no longer marks new

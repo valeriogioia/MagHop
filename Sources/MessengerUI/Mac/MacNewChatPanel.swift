@@ -12,6 +12,9 @@ import SwiftUI
 /// hairline. The sheet window has no title bar of its own, so this is the only title.
 struct MacPanel<Content: View, Footer: View>: View {
     let title: String
+    /// Closes the panel from the board's button at the leading end of the title row; nil for a
+    /// panel whose footer already has Cancel.
+    var close: (() -> Void)?
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
 
@@ -23,6 +26,12 @@ struct MacPanel<Content: View, Footer: View>: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
                 .accessibilityAddTraits(.isHeader)
+                .overlay(alignment: .leading) {
+                    if let close {
+                        MacHeaderButton(title: "Close", systemImage: "xmark", tint: .secondary, action: close)
+                            .padding(.leading, 9)
+                    }
+                }
             Divider()
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -103,7 +112,7 @@ struct MacPanelHeading: View {
 /// name or an LXMF address, then one scrolling list, **Contacts and known peers** (saved
 /// contacts, peers active now, then peers heard earlier), and the footer with **Show my code**
 /// and **Add contact**. A complete address that is not in the list opens its chat from a row at
-/// the top; Return opens the first result. Escape closes the sheet.
+/// the top; Return opens the first result. Close, Escape and a click outside close the sheet.
 struct MacNewChatPanel: View {
     let model: MessengerModel
     /// Opens the conversation with a destination and closes the sheet.
@@ -137,7 +146,7 @@ struct MacNewChatPanel: View {
 
     /// The panel, refreshed every 30 seconds for the network tiers.
     var body: some View {
-        MacPanel(title: "New chat") {
+        MacPanel(title: "New chat", close: close) {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 content(now: context.date)
             }
