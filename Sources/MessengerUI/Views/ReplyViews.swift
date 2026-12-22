@@ -193,6 +193,11 @@ struct ReplyThumbnail: View {
 struct BubbleColumn: Layout {
     /// The space between children.
     var spacing: CGFloat = 0
+    /// The widest the column can be; nil leaves the limit to the proposal.
+    var maximumWidth: CGFloat?
+    /// Whether the column takes `maximumWidth`, or the whole narrower proposal, whatever its
+    /// children need.
+    var fillsWidth = false
 
     /// The size of the column for `proposal`.
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -227,14 +232,16 @@ struct BubbleColumn: Layout {
 
     /// The widest natural width of the children, within the proposal.
     private func columnWidth(proposal: ProposedViewSize, subviews: Subviews) -> CGFloat {
-        let limit = proposal.width ?? .infinity
+        let offered = maximumWidth.map { min(proposal.width ?? $0, $0) } ?? proposal.width
+        if fillsWidth, let offered { return offered }
+        let limit = offered ?? .infinity
         var width: CGFloat = 0
         for subview in subviews {
             let natural: CGFloat
             if subview[StretchesInBubble.self] {
                 natural = subview.sizeThatFits(.unspecified).width
             } else {
-                natural = subview.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).width
+                natural = subview.sizeThatFits(ProposedViewSize(width: offered, height: nil)).width
             }
             width = max(width, min(natural, limit))
         }

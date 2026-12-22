@@ -49,6 +49,26 @@ struct VoiceBubbleAccessories {
     let stackedTiming: AnyView
 }
 
+/// The measures of the last line of a voice note: Transcribe and the timing.
+enum VoiceNoteFooter {
+    #if os(macOS)
+    /// The least height of the line, its action and its timing (Mac voice notes,
+    /// design/Implementation-review-2026-12-22.md).
+    static let minimumHeight: CGFloat = 22
+    /// The space on each side of the spacer between the action and the timing.
+    static let spacing: CGFloat = 4
+    /// The space above the line when no transcript precedes it (desktop.css .voice-foot).
+    static let topInset: CGFloat = 5
+    #else
+    /// The least height of the line, its action and its timing.
+    static let minimumHeight = MagHopStyle.minimumTarget
+    /// The space on each side of the spacer between the action and the timing.
+    static let spacing: CGFloat = 8
+    /// The space above the line when no transcript precedes it.
+    static let topInset: CGFloat = 0
+    #endif
+}
+
 /// The environment key of `VoiceBubbleAccessories`.
 private struct VoiceBubbleAccessoriesKey: EnvironmentKey {
     static var defaultValue: VoiceBubbleAccessories? { nil }
@@ -108,6 +128,8 @@ struct VoiceTranscriptSection: View {
     @Environment(\.openURL) private var openURL
     /// The timing the message row lends the footer; nil keeps the time outside the bubble.
     @Environment(\.voiceBubbleAccessories) private var accessories
+    /// The Mac bubble around the note, whose insets already hold the text; nil elsewhere.
+    @Environment(\.attachmentBubbleKind) private var kind
     /// Whether the language picker is open after Language unavailable.
     @State private var choosingLanguage = false
 
@@ -143,9 +165,10 @@ struct VoiceTranscriptSection: View {
             }
             if !staticPreview {
                 footer(showsLeading: transcript == nil)
+                    .padding(.top, transcript == nil ? VoiceNoteFooter.topInset : 0)
             }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, kind == nil ? 6 : 0)
         .onChange(of: scenePhase) { _, phase in
             // Recheck access on return from Settings; resumes only the pending request.
             if phase == .active, case .failed(.accessDenied)? = controller.activities[attachment.id] {
@@ -216,25 +239,36 @@ struct VoiceTranscriptSection: View {
             busy(VoiceTranscriptText.transcribing)
         case nil:
             if controller.canTranscribe(attachment, in: message) {
-                link(VoiceTranscriptText.transcribe) {
-                    controller.transcribe(attachment, of: message)
-                }
-                .accessibilityHint("Turns this voice note into text on this device")
+                transcribeButton
+                    .accessibilityHint("Turns this voice note into text on this device")
             }
         default:
             EmptyView()
         }
     }
 
-    /// The 44 pt footer: the leading control and, when the bubble lends one, the timing button
-    /// at the trailing edge, at least 8 pt apart. When the two do not fit on one line the
+    /// Transcribe, as tall as the footer; the Mac boards put a waveform before it.
+    private var transcribeButton: some View {
+        #if os(macOS)
+        link(VoiceTranscriptText.transcribe, systemImage: "waveform", minimumHeight: VoiceNoteFooter.minimumHeight) {
+            controller.transcribe(attachment, of: message)
+        }
+        #else
+        link(VoiceTranscriptText.transcribe) {
+            controller.transcribe(attachment, of: message)
+        }
+        #endif
+    }
+
+    /// The footer (44 pt, 22 pt on the Mac): the leading control and, when the bubble lends one,
+    /// the timing button at the trailing edge, at least 8 pt apart. When the two do not fit on one line the
     /// timing phrases stack at the trailing edge first; only then does the timing move below
     /// the action and wrap. Accessibility text starts from the stacked phrases.
     @ViewBuilder
     private func footer(showsLeading: Bool) -> some View {
         let leading = showsLeading && hasLeading
         if let accessories {
-            let stackedRow = HStack(alignment: .center, spacing: 8) {
+            let stackedRow = HStack(alignment: .center, spacing: VoiceNoteFooter.spacing) {
                 if leading { leadingControl.fixedSize() }
                 Spacer(minLength: 0)
                 accessories.stackedTiming.fixedSize()
@@ -253,7 +287,7 @@ struct VoiceTranscriptSection: View {
                     }
                 } else {
                     ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .center, spacing: 8) {
+                        HStack(alignment: .center, spacing: VoiceNoteFooter.spacing) {
                             if leading { leadingControl.fixedSize() }
                             Spacer(minLength: 0)
                             accessories.timing.fixedSize()
@@ -263,20 +297,29 @@ struct VoiceTranscriptSection: View {
                     }
                 }
             }
-            .frame(minHeight: MagHopStyle.minimumTarget)
+            .frame(minHeight: VoiceNoteFooter.minimumHeight)
         } else if leading {
             leadingControl
         }
     }
 
-    /// A plain text action in the link colour, 15 pt semibold, on a 44 pt target.
-    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+    /// A plain text action in the link colour, 15 pt semibold, on a 44 pt target unless the
+    /// footer sets another height, with a symbol before it when given.
+    private func link(
+        _ title: String, systemImage: String? = nil, minimumHeight: CGFloat = MagHopStyle.minimumTarget, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(palette.link)
-                .frame(minHeight: MagHopStyle.minimumTarget, alignment: .leading)
-                .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(palette.link)
+            .frame(minHeight: minimumHeight, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -338,7 +381,7 @@ struct VoiceTranscriptSection: View {
                 .font(.subheadline)
         }
         .foregroundStyle(palette.text)
-        .frame(minHeight: MagHopStyle.minimumTarget, alignment: .leading)
+        .frame(minHeight: VoiceNoteFooter.minimumHeight, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 

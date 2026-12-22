@@ -44,6 +44,8 @@ enum MacLayout {
     static let readingColumn: CGFloat = 820
     /// The widest message bubble.
     static let messageMaximum: CGFloat = 540
+    /// The widest photo in a message.
+    static let photoMaximum: CGFloat = 310
     /// The gap between a message and its Reply and More, shown under the pointer.
     static let hoverActionsGap: CGFloat = 5
     /// The room beside the widest message for Reply and More (58 pt) and their gap.

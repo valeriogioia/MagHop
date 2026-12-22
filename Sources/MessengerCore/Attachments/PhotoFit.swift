@@ -89,8 +89,8 @@ public struct PhotoFit: Equatable, Sendable {
     /// The button around it: the image, grown to at least 44 × 44 pt with the pixels centered.
     public let targetSize: CGSize
 
-    /// The largest image width for a chat column `columnWidth` points wide.
-    public static func maximumWidth(columnWidth: CGFloat) -> CGFloat {
+    /// The largest image width for a chat column `columnWidth` points wide, at most `widthCap`.
+    public static func maximumWidth(columnWidth: CGFloat, widthCap: CGFloat = Self.widthCap) -> CGFloat {
         min(widthCap, columnWidth - 2 * gutter - oppositeSpacer - 2 * inset)
     }
 
@@ -101,11 +101,14 @@ public struct PhotoFit: Equatable, Sendable {
     }
 
     /// Fits upright `geometry` at `displayScale` pixels per point in a chat column `columnWidth`
-    /// wide and a window `windowHeight` high. Nil until every input is positive.
-    public static func fit(_ geometry: PhotoGeometry, displayScale: CGFloat, columnWidth: CGFloat, windowHeight: CGFloat) -> PhotoFit? {
+    /// wide and a window `windowHeight` high, at most `widthCap` wide. Nil until every input is
+    /// positive.
+    public static func fit(
+        _ geometry: PhotoGeometry, displayScale: CGFloat, columnWidth: CGFloat, windowHeight: CGFloat, widthCap: CGFloat = Self.widthCap
+    ) -> PhotoFit? {
         let w = CGFloat(geometry.pixelWidth)
         let h = CGFloat(geometry.pixelHeight)
-        let maxWidth = maximumWidth(columnWidth: columnWidth)
+        let maxWidth = maximumWidth(columnWidth: columnWidth, widthCap: widthCap)
         let maxHeight = maximumHeight(windowHeight: windowHeight)
         guard w > 0, h > 0, displayScale > 0, maxWidth > 0, maxHeight > 0 else { return nil }
         let factor = min(1 / displayScale, maxWidth / w, maxHeight / h)
