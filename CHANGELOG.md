@@ -252,6 +252,24 @@ Continue disabled, because it read an old copy of the server you typed. It now s
 server and connects to it, with the Mac wording of the step: macOS asks for local network
 access when you continue.
 
+### Contacts stay reachable with several servers
+
+With more than one server, MagHop remembered only the server that heard a contact first. When
+that server went away, the contact showed **No known path** although another server could reach
+it. MagHop now remembers how each server hears a contact, and moves to another one when the
+server in use disconnects, is removed, or does not get an answer.
+
+After a reconnection, also with one server, a node often answers with the contact's last
+announce. MagHop ignored it as already heard, so **No known path** stayed until the contact
+announced again; it now restores the path.
+
+### Delivery path shows only what belongs to the contact
+
+With no known path, **Delivery path** no longer lists the relay in use on this device under
+**Offline delivery**: it is one setting for every contact, in **Settings › Connection**, and it
+looked like a relay of that contact. **Recent deliveries** still shows the relay that stored each
+message.
+
 ### Messages no longer stop after a link to the recipient fails
 
 When a file or a long message timed out on a connection that had gone dead, MagHop sent it

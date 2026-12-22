@@ -204,23 +204,13 @@ struct DeliveryPathView: View {
                     title: "Path unavailable",
                     message: "There’s no current path information on this device."
                 )
-            } else if let relay = model.relay {
+            } else if model.relay != nil {
                 DeliveryPathEmptyCard(
                     systemImage: "tray",
                     name: name,
                     title: "No known path",
                     message: "A relay can store messages until the recipient collects them."
                 )
-                // A possible storage destination, never part of the direct path.
-                ContactSection(title: "Offline delivery") {
-                    RowGroup {
-                        NavigationLink(value: MainRoute.recordedRelay(relay.destination)) {
-                            ContactRow(systemImage: "tray", title: model.relayLabel(relay.destination), subtitle: "Available for storage")
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Opens the relay details")
-                    }
-                }
             } else {
                 DeliveryPathEmptyCard(
                     systemImage: "point.3.connected.trianglepath.dotted",
