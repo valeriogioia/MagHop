@@ -151,6 +151,8 @@ public final class MessengerModel {
     /// The owner's choice of relay for this identity on this device, with the observations of
     /// each relay (see `MessengerModel+RelayChoice`).
     public internal(set) var relayChoice: RelayChoiceRecord
+    /// When the engine last ended a check of the MagHop inbox in this launch, whatever its result.
+    @ObservationIgnored var magHopInboxCheckEndedAt: Date?
     /// Where the latest check for messages on the relay stands.
     public private(set) var inboxSync: InboxSyncProgress = .idle
     /// The latest sentence to announce to VoiceOver about offline delivery or the inbox check.

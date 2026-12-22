@@ -99,6 +99,28 @@ struct RelayChoiceModelTests {
         #expect(relaunched.model.previousRelay(now: Self.launch) == nil)
     }
 
+    @Test("The preferred inbox waits for its check until one ends, and only in Automatic with the switch on")
+    func awaitsPreferredInbox() async throws {
+        let harness = try Harness(directory: try TemporaryDirectory())
+        let model = harness.model
+        await model.launch()
+        #expect(model.awaitsPreferredInboxCheck(since: Self.launch))
+        // A check of another relay does not count.
+        harness.engine.emit(.relayActivity(RelayActivity(node: Self.north, kind: .checkSucceeded, at: Self.launch)))
+        try await harness.settle { model.relayChoice.observations(of: Self.north) != nil }
+        #expect(model.awaitsPreferredInboxCheck(since: Self.launch))
+        harness.engine.emit(.relayActivity(RelayActivity(node: MagHopInbox.destination, kind: .checkFailed, at: Self.launch)))
+        try await harness.settle { !model.awaitsPreferredInboxCheck(since: Self.launch) }
+        #expect(!model.awaitsPreferredInboxCheck(since: Self.launch))
+        let later = Self.launch.addingTimeInterval(900)
+        #expect(model.awaitsPreferredInboxCheck(since: later))
+        await model.setPrefersMagHopInboxes(false)
+        #expect(!model.awaitsPreferredInboxCheck(since: later))
+        await model.setPrefersMagHopInboxes(true)
+        await model.chooseRelay(Self.home, collectPrevious: false)
+        #expect(!model.awaitsPreferredInboxCheck(since: later))
+    }
+
     @Test("Opting out of the collection switches without a previous relay")
     func optOut() async throws {
         let harness = try Harness(directory: try TemporaryDirectory())

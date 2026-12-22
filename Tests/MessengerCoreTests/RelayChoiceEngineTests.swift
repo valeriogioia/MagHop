@@ -4,8 +4,9 @@
 
 import Foundation
 import MessengerCore
-import RNSKit
+@testable import RNSKit
 import Testing
+import os
 
 /// An engine connected to a fake node that plays the relays, for the relay choice (RM-060).
 private struct RelayChoiceHarness {
@@ -92,10 +93,111 @@ private struct RelayChoiceHarness {
         events.inboxSync.filter { if case .relayUnreachable = $0 { true } else { false } }.count
     }
 
+    /// The inbox checks reported as started so far.
+    var startedChecks: Int {
+        events.inboxSync.filter { $0 == .checking }.count
+    }
+
+    /// The inbox checks reported as completed so far.
+    var finishedChecks: Int {
+        events.inboxSync.filter { if case .finished = $0 { true } else { false } }.count
+    }
+
+    /// Lets both relays answer inbox checks, without messages.
+    func emptyInboxes() -> (north: InboxAgent, south: InboxAgent) {
+        (InboxAgent(node: node, identity: RelayKeys.north), InboxAgent(node: node, identity: RelayKeys.south))
+    }
+
     /// Stops the engine and the node.
     func finish() async {
         await engine.stop()
         node.stop()
+    }
+}
+
+/// Plays a relay that holds no messages: it answers every `/get` list request with an empty list,
+/// at once or, after `hold()`, on `release()`.
+private final class InboxAgent: @unchecked Sendable {
+    private struct State: @unchecked Sendable {
+        var responder: LinkResponder
+        var cursor: Int
+        var lists = 0
+        var isHeld = false
+        var held: [Data] = []
+    }
+
+    private let node: FakeNode
+    private let state: OSAllocatedUnfairLock<State>
+    private var task: Task<Void, Never>?
+
+    /// Starts answering for the `lxmf.propagation` destination of `identity`.
+    init(node: FakeNode, identity: Identity) {
+        self.node = node
+        let responder = LinkResponder(
+            identity: identity, fullName: KnownAspect.lxmfPropagation.rawValue, linkCost: 0, proveDataPackets: true, rejectResources: false
+        )
+        state = OSAllocatedUnfairLock(initialState: State(responder: responder, cursor: node.packets.count))
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.pump()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+    }
+
+    deinit {
+        task?.cancel()
+    }
+
+    /// The list requests received so far.
+    var lists: Int {
+        state.withLock { $0.lists }
+    }
+
+    /// Keeps the answers back until `release()`.
+    func hold() {
+        state.withLock { $0.isHeld = true }
+    }
+
+    /// Sends the answers kept back, and answers at once again.
+    func release() {
+        let answers = state.withLock { state in
+            defer { state.held = [] }
+            state.isHeld = false
+            return state.held
+        }
+        answers.forEach(node.send)
+    }
+
+    /// Handles the packets that arrived since the last call.
+    private func pump() {
+        let packets = node.packets
+        let outgoing: [Data] = state.withLock { state in
+            var outgoing: [Data] = []
+            let start = min(state.cursor, packets.count)
+            state.cursor = packets.count
+            for received in packets[start...] {
+                guard let packet = try? Packet(raw: LinkAgent.lastHop(received.raw)), state.responder.isAddressed(packet) else { continue }
+                guard packet.packetType == .data, packet.context == LinkPacket.Context.request else {
+                    outgoing += state.responder.receive(packet).packets
+                    continue
+                }
+                guard let session = state.responder.sessions[packet.destinationHash] else { continue }
+                state.lists += 1
+                let id = Data(LinkPacket.packetHash(of: packet).prefix(RNSHash.truncatedLength))
+                guard let payload = try? MsgPack.encode(.array([.binary(id), .array([])])) else { continue }
+                let answer = LinkPacket.build(
+                    destination: session.linkID, packetType: .data, context: LinkPacket.Context.response, payload: session.encrypt(payload)
+                )
+                if state.isHeld {
+                    state.held.append(answer)
+                } else {
+                    outgoing.append(answer)
+                }
+            }
+            return outgoing
+        }
+        outgoing.forEach(node.send)
     }
 }
 
@@ -561,6 +663,124 @@ struct RelayChoiceEngineTests {
         #expect(harness.linkRequests(to: south) >= 1)
         // The end of its back-off is enough: no announce, no change of the choice.
         #expect(await eventually(timeout: 15) { harness.events.relaySelections.last??.destination == south })
+        await harness.finish()
+    }
+
+    @Test("The MagHop inbox heard after the first check of another relay is checked once, at once")
+    func checksInboxHeardLater() async throws {
+        let inbox = south
+        let harness = try await RelayChoiceHarness.start { $0.magHopInbox = inbox }
+        let (north, south) = harness.emptyInboxes()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 1 })
+        #expect(north.lists == 1)
+        // Well within the 60 s between automatic checks.
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 2 })
+        #expect(south.lists == 1)
+        // Announced again, or selected again after the switch was off: no further check.
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 4)
+        await harness.engine.setRelayChoice(.automatic(prefersMagHopInboxes: false), previous: nil)
+        #expect(await eventually { harness.events.relaySelections.last??.destination == self.north })
+        await harness.engine.setRelayChoice(.standard, previous: nil)
+        #expect(await eventually { harness.events.relaySelections.last??.destination == inbox })
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(north.lists == 1)
+        #expect(south.lists == 1)
+        #expect(harness.startedChecks == 2)
+        await harness.finish()
+    }
+
+    @Test("The MagHop inbox heard during a check of another relay is checked once after it, whose result stays")
+    func checksInboxHeardDuringCheck() async throws {
+        let inbox = south
+        let harness = try await RelayChoiceHarness.start { $0.magHopInbox = inbox }
+        let (north, south) = harness.emptyInboxes()
+        north.hold()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        #expect(await eventually(timeout: 15) { north.lists == 1 })
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        #expect(await eventually { harness.events.relaySelections.last??.destination == inbox })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(south.lists == 0)
+        north.release()
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 2 })
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(north.lists == 1)
+        #expect(south.lists == 1)
+        // Checking, finished, checking, finished: no failure, and nothing between the checks.
+        #expect(harness.startedChecks == 2)
+        #expect(harness.events.inboxSync.count == 4)
+        await harness.finish()
+    }
+
+    @Test("Another relay that fails while the MagHop inbox is found hands the check over without a failure")
+    func handsFailedCheckOver() async throws {
+        let inbox = south
+        let harness = try await RelayChoiceHarness.start { configuration in
+            configuration.magHopInbox = inbox
+            configuration.linkEstablishmentTimeout = 2
+        }
+        let preferred = InboxAgent(node: harness.node, identity: RelayKeys.south)
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        #expect(await eventually(timeout: 15) { harness.linkRequests(to: north) == 1 })
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 1 })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(preferred.lists == 1)
+        #expect(harness.startedChecks == 1)
+        #expect(harness.unreachableReports == 0)
+        await harness.finish()
+    }
+
+    @Test("Off, Manual and the switch off never check the MagHop inbox when it is heard", arguments: [
+        RelayPreference.off, .specific(RelayFactory.destination(RelayKeys.north)), .automatic(prefersMagHopInboxes: false),
+    ])
+    func noInboxCheckWithoutPreference(preference: RelayPreference) async throws {
+        let inbox = south
+        let harness = try await RelayChoiceHarness.start { $0.magHopInbox = inbox }
+        await harness.engine.setRelayChoice(preference, previous: nil)
+        let (north, south) = harness.emptyInboxes()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        if preference != .off {
+            #expect(await eventually(timeout: 15) { harness.finishedChecks == 1 })
+        }
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        try await Task.sleep(for: .seconds(1))
+        #expect(north.lists == (preference == .off ? 0 : 1))
+        #expect(harness.linkRequests(to: inbox) == 0)
+        #expect(south.lists == 0)
+        await harness.finish()
+    }
+
+    @Test("A MagHop inbox that does not answer its check backs off, and is checked once more when that ends")
+    func failedInboxCheckBacksOff() async throws {
+        let inbox = south
+        let harness = try await RelayChoiceHarness.start { configuration in
+            configuration.magHopInbox = inbox
+            configuration.relaySelection.failureBackoff = 4
+        }
+        let other = InboxAgent(node: harness.node, identity: RelayKeys.north)
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 1 })
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        // It fails, and the same check ends on the other relay: no failure is shown.
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 2 })
+        #expect(harness.unreachableReports == 0)
+        let requests = harness.linkRequests(to: inbox)
+        #expect(requests >= 1)
+        // An announce on the same route does not end the back-off.
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(harness.linkRequests(to: inbox) == requests)
+        #expect(harness.startedChecks == 2)
+        // The back-off ends: one more check, which finds the inbox.
+        let preferred = InboxAgent(node: harness.node, identity: RelayKeys.south)
+        #expect(await eventually(timeout: 15) { preferred.lists == 1 })
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 3 })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(harness.startedChecks == 3)
+        #expect(other.lists == 2)
         await harness.finish()
     }
 

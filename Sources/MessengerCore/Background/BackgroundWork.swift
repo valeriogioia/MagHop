@@ -52,6 +52,9 @@ public protocol BackgroundWorkHost: AnyObject {
     /// has no check to wait for.
     var usesRelays: Bool { get }
 
+    /// Whether Automatic prefers the MagHop inbox and no check of that inbox ended since `start`.
+    func awaitsPreferredInboxCheck(since start: Date) -> Bool
+
     /// Whether an outgoing message is being attempted at `now` (see
     /// `MessengerModel.hasOutboundWorkInFlight(at:)`).
     func hasOutboundWorkInFlight(at now: Date) -> Bool

@@ -113,6 +113,15 @@ final class ScriptedHost: BackgroundWorkHost {
     /// Whether relays are checked; false plays relay selection Off.
     var usesRelays = true
 
+    /// Seconds after the start at which the check of the preferred MagHop inbox ends; nil: that
+    /// inbox is not preferred.
+    var preferredCheckEndsAfter: TimeInterval?
+
+    /// Whether the preferred inbox still waits for its check, per `preferredCheckEndsAfter`.
+    func awaitsPreferredInboxCheck(since start: Date) -> Bool {
+        preferredCheckEndsAfter.map { elapsed < $0 } ?? false
+    }
+
     /// The inbox state, per `inboxTimeline`.
     var inboxSync: InboxSyncProgress {
         guard startedAt != nil else { return initialInbox }
