@@ -152,6 +152,7 @@ struct ServerDisplayOrderTests {
         let hint = ServerOrderHint(defaults: defaults)
         #expect(!hint.shouldPlay(serverCount: 1, reduceMotion: false))
         #expect(!hint.shouldPlay(serverCount: 2, reduceMotion: true))
+        // Skipped under Reduce Motion or never played to its end, it stays eligible.
         #expect(hint.shouldPlay(serverCount: 2, reduceMotion: false))
         hint.markShown()
         #expect(!ServerOrderHint(defaults: defaults).shouldPlay(serverCount: 2, reduceMotion: false))

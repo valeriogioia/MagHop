@@ -61,7 +61,7 @@ struct ActivityExportReview: View {
                     Text("Anonymize")
                         .font(.headline)
                 }
-                .tint(MagHopStyle.connected)
+                .magHopSwitch()
                 .frame(minHeight: MagHopStyle.minimumTarget)
 
                 Text(anonymize

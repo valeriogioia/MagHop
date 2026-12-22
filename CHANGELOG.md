@@ -62,6 +62,18 @@ Search, filters, chats and scroll position keep their place.
 - When a check fails, the reason and **Try again** stay in place while the next check runs. They
   are hidden without a connection, when there is nothing to try.
 
+### Clearer switches, selections and retry notes
+
+- Every switch has the same blue when it is on, also in **App Lock**, **Privacy**, **Offline
+  delivery** and the small switches of Mac Settings. In Dark it is a deeper blue, so the white
+  thumb stands out.
+- The selected choice in **Offline delivery** and **Transcription language** keeps its name in the
+  normal text color, with a checkmark in the accent color. In Glass Dark, checkmarks, links and
+  notes use a lighter blue that is easier to read.
+- The note under a message that is still being tried mentions a relay only when one was tried.
+  Otherwise it says, for example, **Maya couldn’t be reached directly. Next attempt at 10:14.**
+- The short hint that servers can be reordered counts as seen only once it has played to its end.
+
 ### Smaller fixes on iPhone and iPad
 
 - Text you type or items you add while a message with attachments is being sent stay in the

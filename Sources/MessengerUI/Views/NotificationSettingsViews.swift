@@ -477,7 +477,7 @@ struct SettingsRadioMark: View {
         ZStack {
             if isSelected {
                 Circle()
-                    .fill(MagHopThemedStyle.accent)
+                    .fill(MagHopThemedStyle.accentFill)
                 Circle()
                     .fill(.white)
                     .frame(width: 6, height: 6)

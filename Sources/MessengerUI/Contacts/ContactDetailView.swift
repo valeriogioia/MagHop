@@ -398,6 +398,7 @@ struct ContactDetailView: View {
                 }
             }
         }
+        .magHopSwitch()
         .padding(.horizontal, 16)
         .frame(minHeight: 58)
     }

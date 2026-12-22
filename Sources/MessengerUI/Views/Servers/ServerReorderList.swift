@@ -225,7 +225,6 @@ struct ServerReorderList<Row: View, Destination: View>: View {
         guard drag == nil, opened == nil, ids.count > 1,
               let index = ServerDragLayout.row(at: y, heights: ids.map { heights[$0] ?? 0 }) else { return }
         interactions += 1
-        ServerOrderHint().markShown()
         ignoresTaps = true
         dragCount += 1
         withAnimation(motion(.easeOut(duration: 0.16))) {
@@ -299,7 +298,6 @@ struct ServerReorderList<Row: View, Destination: View>: View {
 
     /// Keeps the focus and the moved row in view, and says once where the row is now.
     private func finishMove(_ id: UUID, announcement: String) {
-        ServerOrderHint().markShown()
         focused = id
         let order = servers.displayedServers.map(\.id)
         if let index = order.firstIndex(of: id) {
@@ -335,14 +333,13 @@ struct ServerReorderList<Row: View, Destination: View>: View {
     }
 
     /// Shows once per device that rows can be dragged: the first one lifts, reveals its grip,
-    /// and settles. Anything the user does stops it.
+    /// and settles. Anything the user does stops it, and then it can play another time.
     private func playHint() async {
         let state = ServerOrderHint()
         guard scenePhase == .active, opened == nil, drag == nil,
               state.shouldPlay(serverCount: servers.servers.count, reduceMotion: reduceMotion) else { return }
         let start = interactions
         guard await waitUndisturbed(ServerOrderHint.delay, since: start) else { return }
-        state.markShown()
         // 1.15 s in all: press, lift, hold, settle.
         for (lift, duration, pause) in [
             (ServerRowLift.pressed, 0.207, 0.207), (.hinted, 0.276, 0.552), (.none, 0.391, 0.391),
@@ -353,6 +350,7 @@ struct ServerReorderList<Row: View, Destination: View>: View {
                 return
             }
         }
+        state.markShown()
     }
 
     /// Waits, checking often, until the time is over.

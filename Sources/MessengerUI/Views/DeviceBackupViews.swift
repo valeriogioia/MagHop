@@ -99,6 +99,7 @@ struct DeviceBackupSection: View {
                         .font(.body.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .magHopSwitch()
                 .disabled(isWorking)
                 .magHopGroupRowInsets(vertical: 8, minHeight: 58)
                 .accessibilityHint(accessibilityHint)

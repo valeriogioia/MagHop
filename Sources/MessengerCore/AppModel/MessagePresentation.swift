@@ -179,7 +179,7 @@ public struct DeliveryReceipt: Equatable, Sendable {
         case .retrying(let failure):
             kind = .retrying
             text = "Retrying delivery"
-            if failure == .recipientUnreachable {
+            if failure == .recipientUnreachable || failure == .noRelay {
                 note = Self.recipientUnreachableNote(recipientName, next: retryText)
             } else {
                 note = chosenRelayName.map { Self.retryingNote(failure, chosenRelay: $0, next: retryText) }
@@ -206,9 +206,9 @@ public struct DeliveryReceipt: Equatable, Sendable {
         [reason, next].compactMap { $0 }.joined(separator: " ")
     }
 
-    /// The explanation of a failed attempt of a message that goes to the recipient directly
-    /// only: "Maya couldn’t be reached directly. Next attempt at 09:49." It names no relay, since
-    /// none is involved.
+    /// The explanation of a failed attempt that no relay took part in, because the message goes
+    /// directly only or because no relay could be tried after the direct attempts: "Maya couldn’t
+    /// be reached directly. Next attempt at 09:49."
     ///
     /// - Parameters:
     ///   - name: The recipient's name; nil or blank reads "The recipient".
@@ -226,13 +226,11 @@ public struct DeliveryReceipt: Equatable, Sendable {
     ///   - next: What happens next (see `OutboundRetryText`); nil leaves it out.
     public static func retryingNote(_ failure: RelayFailure, next: String? = OutboundRetryText.whileOpen) -> String {
         switch failure {
-        case .noRelay:
-            return joined("No relay is available.", next: next)
         case .unreachable:
             return joined("No relay answered.", next: next)
         case .declined:
             return joined("The relay declined this attempt.", next: next)
-        case .recipientUnreachable:
+        case .noRelay, .recipientUnreachable:
             return recipientUnreachableNote(nil, next: next)
         }
     }
@@ -248,11 +246,11 @@ public struct DeliveryReceipt: Equatable, Sendable {
         _ failure: RelayFailure, chosenRelay name: String, next: String? = OutboundRetryText.whileOpen
     ) -> String {
         switch failure {
-        case .noRelay, .unreachable:
+        case .unreachable:
             return joined("\(name) isn’t responding.", next: next)
         case .declined:
             return joined("\(name) declined this deposit.", next: next)
-        case .recipientUnreachable:
+        case .noRelay, .recipientUnreachable:
             return recipientUnreachableNote(nil, next: next)
         }
     }

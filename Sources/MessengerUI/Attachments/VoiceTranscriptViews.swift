@@ -562,7 +562,7 @@ struct TranscriptionLanguageRows: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(language.title)
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(language == selected ? MagHopStyle.accent : Color.primary)
+                                .foregroundStyle(.primary)
                             if language == .automatic {
                                 Text("Use the device language")
                                     .font(.footnote)
@@ -572,7 +572,7 @@ struct TranscriptionLanguageRows: View {
                         Spacer()
                         if language == selected {
                             Image(systemName: "checkmark")
-                                .foregroundStyle(MagHopStyle.accent)
+                                .foregroundStyle(MagHopThemedStyle.accent)
                                 .accessibilityHidden(true)
                         }
                     }

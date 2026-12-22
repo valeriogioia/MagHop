@@ -118,7 +118,7 @@ struct RelayPaneModeRow: View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark")
                 .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
-                .foregroundStyle(MagHopStyle.accent)
+                .foregroundStyle(MagHopThemedStyle.accent)
                 .opacity(isSelected ? 1 : 0)
                 .frame(width: 22)
                 .accessibilityHidden(true)

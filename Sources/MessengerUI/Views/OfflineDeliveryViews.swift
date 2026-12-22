@@ -302,7 +302,7 @@ struct OfflineDeliveryView: View {
                 }
             }
         }
-        .tint(MagHopStyle.accent)
+        .magHopSwitch()
         .magHopGroupRowInsets(vertical: 10, minHeight: 52)
         .accessibilityHint(detail == nil ? preferenceHint : "")
     }
@@ -448,7 +448,7 @@ struct RelayListRow: View {
                     if isCurrent {
                         Text("Current")
                             .font(settingsPane ? .system(size: 12, weight: .semibold) : .footnote.weight(.semibold))
-                            .foregroundStyle(MagHopStyle.accent)
+                            .foregroundStyle(MagHopThemedStyle.accent)
                     }
                 }
                 Text("\(Text(RelayPresentation.shortAddress(relay.destination)).font(settingsPane ? .system(size: 12, weight: .semibold, design: .monospaced) : .footnote.monospaced().weight(.semibold))) · \(heard) · \(path)")
@@ -608,7 +608,7 @@ struct ConfirmRelayView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        .tint(MagHopStyle.accent)
+                        .magHopSwitch()
                         .magHopGroupRowInsets(vertical: 10, minHeight: 62)
                         .accessibilityLabel("Check \(name) for 24 hours after switching")
                     }
@@ -1003,7 +1003,7 @@ struct RelayAddressBlock: View {
                     Spacer(minLength: 8)
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
                         .font(.system(size: settingsPane ? 13 : 16))
-                        .foregroundStyle(MagHopStyle.accent)
+                        .foregroundStyle(MagHopThemedStyle.accent)
                 }
                 Text(AddressCard.wrappable(full))
                     .font(settingsPane ? .system(size: 13, weight: .semibold, design: .monospaced) : .body.monospaced().weight(.semibold))
@@ -1089,7 +1089,7 @@ struct RelayModeRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(isSelected ? AnyShapeStyle(MagHopStyle.accent) : AnyShapeStyle(.primary))
+                    .foregroundStyle(.primary)
                 if let subtitle {
                     Text(subtitle)
                         .font(.subheadline)
@@ -1100,7 +1100,7 @@ struct RelayModeRow: View {
             if isSelected || opensStep {
                 Image(systemName: isSelected ? "checkmark" : "chevron.right")
                     .font(isSelected ? .body.weight(.semibold) : .footnote.weight(.semibold))
-                    .foregroundStyle(isSelected ? AnyShapeStyle(MagHopStyle.accent) : AnyShapeStyle(HierarchicalShapeStyle.tertiary))
+                    .foregroundStyle(isSelected ? AnyShapeStyle(MagHopThemedStyle.accent) : AnyShapeStyle(HierarchicalShapeStyle.tertiary))
                     .accessibilityHidden(true)
             }
         }

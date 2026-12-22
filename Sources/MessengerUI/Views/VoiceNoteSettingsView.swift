@@ -65,6 +65,7 @@ struct VoiceNoteSettingsView: View {
                                 .font(.body.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        .magHopSwitch()
                         .magHopGroupRowInsets(vertical: 8, minHeight: 54)
                         .accessibilityHint(settingsPane ? Self.paneExplanation : Self.explanation)
                     }
@@ -107,6 +108,7 @@ struct VoiceNoteSettingsView: View {
                         .font(.body.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .magHopSwitch()
                 .magHopGroupRowInsets(vertical: 8, minHeight: 54)
                 .accessibilityHint(settingsPane ? Self.paneAutomaticHint : VoiceTranscriptText.automaticHint)
                 Divider().magHopGroupDividerInsets(leading: 16)
@@ -138,7 +140,7 @@ struct VoiceNoteSettingsView: View {
                     Spacer(minLength: 8)
                     Button(SystemSettingsLink.buttonTitle) { openSystemSettings() }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(MagHopStyle.accent)
+                        .foregroundStyle(MagHopThemedStyle.accent)
                         .buttonStyle(.plain)
                         .frame(minHeight: MagHopStyle.minimumTarget)
                 }
@@ -175,7 +177,7 @@ struct VoiceNoteSettingsView: View {
                 Button("Not Now") { explaining = false }
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(MagHopStyle.accent)
+            .foregroundStyle(MagHopThemedStyle.accent)
             .buttonStyle(.plain)
             .frame(minHeight: MagHopStyle.minimumTarget)
         }
