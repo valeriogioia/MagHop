@@ -34,6 +34,7 @@ struct ServerRow: View {
     var now: Date?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.serverRowShowsGrip) private var showsGrip
 
     /// The symbol, the three lines, and the chevron.
     var body: some View {
@@ -61,6 +62,7 @@ struct ServerRow: View {
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.tertiary)
+                .opacity(showsGrip ? 0 : 1)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 16)

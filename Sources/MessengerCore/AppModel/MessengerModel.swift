@@ -852,6 +852,20 @@ public final class MessengerModel {
         await updateEngineServers()
     }
 
+    /// Moves a server to a position of the server lists and saves the order. Only the display
+    /// changes: the engine is not told, and `settings.servers` keeps its order.
+    ///
+    /// - Returns: false when nothing moved (see `ServerDisplayOrder.move(_:to:in:)`).
+    @discardableResult
+    public func moveServer(_ id: UUID, to position: Int) -> Bool {
+        var updated = settings
+        guard updated.serverOrder.move(id, to: position, in: updated.servers) else { return false }
+        settings = updated
+        store.updateSettings(updated)
+        saveNow()
+        return true
+    }
+
     /// Hands the engine the current servers when they changed.
     private func updateEngineServers() async {
         let servers = engineServers

@@ -11,7 +11,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public static let defaultPort: UInt16 = 4242
 
     /// The servers to connect to; never empty.
-    public var servers: ServerList
+    public var servers: ServerList {
+        didSet { serverOrder.reconcile(with: servers) }
+    }
+    /// The order in which this device shows the servers, apart from the order of `servers`,
+    /// which the engine uses. It follows every change to `servers`.
+    public internal(set) var serverOrder = ServerDisplayOrder()
     /// The display name announced to other peers. Empty until the user chooses one.
     public var displayName: String
     /// Whether the user wants the app to stay connected. Turned off by "Disconnect".
@@ -72,7 +77,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// The keys of the saved settings. `endpoint` and `nodeName` are the single server of
     /// earlier versions, still written so that an earlier version keeps working.
     private enum CodingKeys: String, CodingKey {
-        case servers, endpoint, nodeName, displayName, connectionEnabled, localNetworkRationaleShown, sendsDeliveryReceipts
+        case servers, endpoint, nodeName, displayName, connectionEnabled, localNetworkRationaleShown, sendsDeliveryReceipts, serverOrder
     }
 
     /// Decodes saved settings; values missing from files written by earlier versions take
@@ -93,6 +98,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         connectionEnabled = try container.decodeIfPresent(Bool.self, forKey: .connectionEnabled) ?? defaults.connectionEnabled
         localNetworkRationaleShown = try container.decodeIfPresent(Bool.self, forKey: .localNetworkRationaleShown) ?? false
         sendsDeliveryReceipts = try container.decodeIfPresent(Bool.self, forKey: .sendsDeliveryReceipts) ?? true
+        // Display only: an unreadable order must not cost the user the settings.
+        serverOrder = (try? container.decodeIfPresent(ServerDisplayOrder.self, forKey: .serverOrder)) ?? ServerDisplayOrder()
+        serverOrder.reconcile(with: servers)
     }
 
     /// Encodes the settings with the server list and, for earlier versions, the primary server.
@@ -105,6 +113,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try container.encode(connectionEnabled, forKey: .connectionEnabled)
         try container.encode(localNetworkRationaleShown, forKey: .localNetworkRationaleShown)
         try container.encode(sendsDeliveryReceipts, forKey: .sendsDeliveryReceipts)
+        try container.encode(serverOrder, forKey: .serverOrder)
     }
 
     /// Whether the settings are enough to start the engine: a valid endpoint and a display name.

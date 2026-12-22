@@ -150,6 +150,8 @@ enum MessengerBootstrap {
         // The photo viewer over the latest photo of the open chat (`--screen photo-viewer`).
         PhotoViewerScreenshot.isRequested = options.useMockEngine && options.screen == "photo-viewer"
         VoiceMenuScreenshot.isRequested = options.useMockEngine && options.screen == "voice-menu"
+        // A server row held in the middle of a drag (`--screen server-order`).
+        ServerOrderScreenshot.isRequested = options.useMockEngine && options.screen?.hasPrefix("server-order") == true
         let safetyScreenshot = options.useMockEngine ? SafetyScreenshot(screen: options.screen) : nil
         if safetyScreenshot != nil {
             // Luca, the unsaved sender of the block and report boards.
@@ -179,7 +181,9 @@ enum MessengerBootstrap {
             // server, while a real run keeps the name and opens the setup at the server step.
             var base = store.settings
             #if DEBUG
-            if options.useMockEngine, base.endpoint.host.isEmpty {
+            if options.useMockEngine, options.mockScenario == .servers, let servers = DemoNetwork.boardServers {
+                base.servers = servers
+            } else if options.useMockEngine, base.endpoint.host.isEmpty {
                 base.endpoint = DemoNetwork.serverEndpoint
                 base.nodeName = DemoNetwork.serverName
             }
