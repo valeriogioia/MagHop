@@ -287,7 +287,8 @@ public final class ServersModel {
         }
     }
 
-    /// Whether saving `draft` should first explain the local network permission.
+    /// Whether saving `draft` should first explain the local network permission. Only for the Mac:
+    /// on iPhone and iPad the system asks by itself during the connection.
     public func needsLocalNetworkRationale(for draft: ServerDraft) -> Bool {
         draft.isLocalNetworkHost && !model.settings.localNetworkRationaleShown
     }
@@ -336,6 +337,20 @@ public final class ServersModel {
         }
         let result = await save(list)
         return result.isSaved ? .saved(server) : result
+    }
+
+    /// Changes a server and tries it now (Connect on the form of a connection that failed). A new
+    /// address is connected by the change itself; the same address gets a new attempt.
+    public func updateAndConnect(_ id: UUID, with draft: ServerDraft) async -> ServerChangeResult {
+        let previous = list.server(id)?.addressKey
+        let result = await update(id, with: draft)
+        guard result.isSaved else { return result }
+        if !model.settings.connectionEnabled {
+            await model.connect()
+        } else if list.server(id)?.addressKey == previous {
+            await model.retryConnection()
+        }
+        return result
     }
 
     /// Removes a server. The last server cannot be removed; it can only be disconnected.

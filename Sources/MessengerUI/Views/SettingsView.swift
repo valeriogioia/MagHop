@@ -299,55 +299,44 @@ struct DisplayNameSettingsView: View {
     }
 }
 
-/// Changes the server; Connect saves it, restarts the connection, and enables it. A first
-/// local server is preceded by the local network explanation.
+/// Changes the server in use, opened from a connection that failed: Connect saves it, keeping its
+/// place in the list, and tries it now.
 struct ServerSettingsView: View {
-    @Bindable var model: MessengerModel
+    let model: MessengerModel
 
-    @ViewState private var form: SettingsForm
-    @ViewState private var showsRationale = false
+    @ViewState private var draft: ServerDraft
+    @ViewState private var isSaving = false
     @Environment(\.dismiss) private var dismiss
+    /// The server being changed.
+    private let serverID: UUID
 
     /// Creates the screen with the saved server.
     init(model: MessengerModel) {
         self.model = model
-        _form = ViewState(initialValue: SettingsForm(settings: model.settings))
+        let server = model.settings.servers.primary
+        serverID = server.id
+        _draft = ViewState(initialValue: ServerDraft(server: server))
     }
 
-    /// The server step, or the local network explanation before connecting.
+    /// The server step.
     var body: some View {
-        Group {
-            if showsRationale {
-                LocalNetworkStep(form: form) {
-                    model.markLocalNetworkRationaleShown()
-                    save()
-                }
-            } else {
-                ServerSetupStep(form: $form) {
-                    if model.needsLocalNetworkRationale(for: form) {
-                        showsRationale = true
-                    } else {
-                        save()
-                    }
-                }
-            }
-        }
+        ServerSetupStep(
+            draft: $draft,
+            duplicateError: draft.duplicateError(in: model.settings.servers, editing: serverID),
+            connect: save
+        )
         .magHopNavigationTitle()
     }
 
-    /// Saves the server, which reconnects, and goes back.
+    /// Saves the server, connects to it now, and goes back.
     private func save() {
-        var form = form
-        form.updateNodeNameFromEndpoint()
-        let endpointChanged = form.trimmedHost != model.settings.endpoint.host
-            || form.portNumber != model.settings.endpoint.port
+        guard !isSaving else { return }
+        isSaving = true
         Task {
-            guard await model.apply(form) else { return }
-            // A new endpoint was already connected by `apply`; otherwise Connect retries now.
-            if !endpointChanged || !model.settings.connectionEnabled {
-                await model.connect()
+            if await ServersModel(model: model).updateAndConnect(serverID, with: draft).isSaved {
+                dismiss()
             }
-            dismiss()
+            isSaving = false
         }
     }
 }

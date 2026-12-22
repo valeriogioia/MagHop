@@ -236,7 +236,7 @@ struct StorePresentationTests {
 
     // MARK: - Server setup
 
-    @Test("Local network hosts need the explanation; public hosts do not")
+    @Test("Local network hosts are told apart from public hosts")
     func localNetworkHosts() {
         for host in ["192.168.1.20", "10.0.0.2", "172.16.5.4", "172.31.255.1", "169.254.10.1", "node.local", "Node.Local.",
                      "fd12:3456::1", "[fe80::1]", "FC00::5"] {
@@ -263,7 +263,7 @@ struct StorePresentationTests {
     }
 
     @MainActor
-    @Test("The local network explanation is shown once, and the flag survives a reload")
+    @Test("The Mac's local network explanation is shown once, and the flag survives a reload")
     func localNetworkRationaleOnce() throws {
         let harness = try StoreModelTests.Harness()
         var form = SettingsForm(settings: harness.model.settings)
