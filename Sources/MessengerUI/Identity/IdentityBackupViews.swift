@@ -128,7 +128,7 @@ struct IdentityBackupFlow: View {
 
     /// The overview, with the password step pushed over it.
     var body: some View {
-        BackupOverviewStep(card: export.card) {
+        BackupOverviewStep(card: export.card, cancel: close) {
             export.createBackup()
             showsPassword = true
         }
@@ -151,13 +151,74 @@ struct IdentityBackupFlow: View {
 }
 
 /// The overview (`bkStart`): the owner's name and address suffix, what the file restores, and
-/// what stays out of it.
+/// what stays out of it. In the Mac Settings window it follows the `backup` board: the key
+/// symbol with the name and address suffix, what the file includes, Recovery, and Cancel and
+/// Create backup….
 struct BackupOverviewStep: View {
     let card: ContactCardPresentation
+    /// Leaves the flow, from the Mac pane's Cancel.
+    var cancel: () -> Void = {}
     let createBackup: () -> Void
+
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The profile, the contents, and Create backup.
     var body: some View {
+        #if os(macOS)
+        if settingsPane {
+            paneBody
+        } else {
+            standardBody
+        }
+        #else
+        standardBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane (`backup` board).
+    private var paneBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("Back up identity")
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                MacSettingsHero(systemImage: "key", title: "Encrypted identity backup", subtitle: "\(card.title) · …\(card.addressSuffix)")
+                    .accessibilityLabel("Encrypted identity backup, \(card.title), address ending in \(card.addressSuffix)")
+                VStack(alignment: .leading, spacing: 10) {
+                    RowGroup {
+                        CardRow(systemImage: nil, title: "Included", value: "Identity key and blocked addresses")
+                        Divider().magHopGroupDividerInsets(leading: 16)
+                        CardRow(systemImage: nil, title: "File type", value: "MagHop identity backup")
+                    }
+                    Text("Chats, saved contacts, settings and your public name are left out. This file won’t keep your devices in sync.")
+                        .magHopSettingsNote()
+                        .padding(.top, 4)
+                }
+                VStack(alignment: .leading, spacing: 7) {
+                    SectionTitle(text: "Recovery")
+                    Text("Keep the file somewhere safe, away from this device. You need the backup password to restore your identity. It can’t be reset.")
+                        .magHopSettingsNote()
+                }
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    Button("Cancel", action: cancel)
+                        .buttonStyle(.macPanel(.plain))
+                        .keyboardShortcut(.cancelAction)
+                    Button("Create backup…", action: createBackup)
+                        .buttonStyle(.macPanel(.main))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .magHopScreenInsets(top: 12)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+    }
+    #endif
+
+    /// The overview on iPhone and iPad, and outside the Mac Settings window.
+    private var standardBody: some View {
         StepScreen(
             title: "Back up identity",
             message: "Save an encrypted file to recover this identity on another device.",
@@ -199,7 +260,7 @@ struct BackupOverviewStep: View {
                             subtitle: "Anyone with the file and its password can use your identity."
                         )
                     }
-                    Text("Your identity backup never includes chats, saved contacts, settings or your public name. Manage device backups in Privacy.")
+                    Text(IdentityBackupFooter.text)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -245,38 +306,46 @@ struct BackupPasswordStage: View {
 }
 
 /// Backup password (`bkPassword`, `bkMismatch`): two secure fields, the mismatch beside the
-/// confirmation, the rule, and Choose location, which presents the Files exporter.
+/// confirmation, the rule, and Choose location, which presents the Files exporter. In a Mac
+/// Settings pane it is a step of Back up identity with the round Back (the `backup` board's
+/// password panel as a pane step): the password rows, then Cancel and Choose location….
 struct BackupPasswordStep: View {
     @Bindable var export: IdentityBackupExport
     let close: () -> Void
 
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The primary action's title: Mac buttons that open a panel end with an ellipsis.
+    private var chooseTitle: LocalizedStringKey {
+        if export.isPreparing { return "Encrypting…" }
+        return settingsPane ? "Choose location…" : "Choose location"
+    }
+
     /// The form, the exporter, and the action.
     var body: some View {
-        StepScreen(
+        SettingsStepScreen(
+            heading: "Back up identity",
             title: "Backup password",
             message: "You’ll need this password and the file to restore your identity.",
-            actionTitle: export.isPreparing ? "Encrypting…" : "Choose location",
-            actionEnabled: export.canChooseLocation,
-            action: { Task { await export.chooseLocation() } }
+            primary: (title: chooseTitle, isEnabled: export.canChooseLocation, action: { Task { await export.chooseLocation() } }),
+            // The pane's step ends with Cancel, like the board's panel; elsewhere Back leaves.
+            cancel: settingsPane ? close : nil
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 RowGroup {
                     PasswordField(label: "Password", text: $export.password, isNew: true)
-                    Divider().padding(.leading, 16)
+                    Divider().magHopGroupDividerInsets(leading: 16)
                     PasswordField(label: "Confirm password", text: $export.confirmation, isNew: true)
                 }
                 if let mismatch = export.mismatchMessage {
                     Text(mismatch)
-                        .font(.footnote)
+                        .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .footnote)
                         .foregroundStyle(MagHopStyle.error)
-                        .padding(.leading, 4)
+                        .padding(.leading, settingsPane ? 3 : 4)
                         .accessibilityLabel("Confirm password: \(mismatch)")
                 }
                 Text(IdentityBackupText.passwordRule)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 4)
+                    .magHopStepNote()
             }
         }
         .fileExporter(
@@ -302,15 +371,50 @@ struct BackupPasswordStep: View {
 }
 
 /// A secure field with its label above it, inside a row group. Paste and password managers work
-/// as in any secure field; the text is never shown.
+/// as in any secure field; the text is never shown. In a Mac Settings pane it is the grid's row
+/// (`.pref-row`, the `backup` board's password panel): the 13 pt label on the leading edge and
+/// the borderless masked field filling the rest.
 struct PasswordField: View {
     let label: String
     @Binding var text: String
     /// Whether the field takes a new password (password managers offer to generate one).
     var isNew = false
 
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
     /// The label and the masked field.
     var body: some View {
+        if settingsPane {
+            paneRow
+        } else {
+            standardBody
+        }
+    }
+
+    /// The Mac Settings grid's row.
+    private var paneRow: some View {
+        HStack(spacing: 12) {
+            Text(label)
+                .font(.system(size: 13, weight: .semibold))
+                .fixedSize()
+                .accessibilityHidden(true)
+            SecureField(text: $text, prompt: Text(verbatim: "")) {
+                Text(label)
+            }
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .multilineTextAlignment(.trailing)
+            .autocorrectionDisabled()
+            .passwordContentType(isNew: isNew)
+            .accessibilityLabel(label)
+        }
+        .padding(.horizontal, MagHopStyle.settingsRowInset)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, minHeight: MagHopStyle.settingsRowHeight, alignment: .leading)
+    }
+
+    /// The label above the field, on iPhone and iPad and outside a Mac Settings pane.
+    private var standardBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
                 .font(.subheadline)
@@ -333,23 +437,21 @@ struct BackupSavedView: View {
     let receipt: IdentityBackupReceipt
     let done: () -> Void
 
-    /// The result, the file, and Done.
+    /// The result, the file, and Done. In a Mac Settings pane it is the result step of Back up
+    /// identity (the `backup` board's Backup saved panel as a pane step), with Done alone.
     var body: some View {
-        StepScreen(
+        SettingsStepScreen(
+            heading: "Back up identity",
+            showsBack: false,
             title: "Backup saved",
             message: "Keep the file and its password so you can restore this identity.",
-            actionTitle: "Done",
-            actionEnabled: true,
             leading: .result("checkmark", MagHopStyle.connected),
-            action: done
+            primary: (title: "Done", isEnabled: true, action: done)
         ) {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                 BackupFileCard(name: receipt.fileName, detail: receipt.location ?? "Encrypted identity backup")
                 Text("Keep a copy somewhere you can access if you lose this device.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 4)
+                    .magHopStepNote()
             }
         }
     }
@@ -361,16 +463,17 @@ struct BackupFailedView: View {
     let tryAgain: () -> Void
     let cancel: () -> Void
 
-    /// The result, the incomplete file, and the two actions.
+    /// The result, the incomplete file, and the two actions. In a Mac Settings pane it is a
+    /// result step of Back up identity (no board): Cancel and Try again on the trailing edge.
     var body: some View {
-        StepScreen(
+        SettingsStepScreen(
+            heading: "Back up identity",
+            showsBack: false,
             title: "Couldn’t save backup",
             message: "The export didn’t finish. Your identity is still on this device.",
-            actionTitle: "Try again",
-            actionEnabled: true,
             leading: .result("exclamationmark.circle", MagHopTone.warningText),
-            secondary: (title: "Cancel", action: cancel),
-            action: tryAgain
+            primary: (title: "Try again", isEnabled: true, action: tryAgain),
+            cancel: cancel
         ) {
             BackupFileCard(name: IdentityBackup.suggestedFileName, detail: "Save incomplete")
         }
@@ -447,6 +550,18 @@ extension View {
             .textInputAutocapitalization(.never)
         #else
         self
+        #endif
+    }
+}
+
+/// The footnote of the identity backup, which is separate from the chat backups switch.
+enum IdentityBackupFooter {
+    /// The footnote.
+    static var text: String {
+        #if os(macOS)
+        "Your identity backup never includes chats, saved contacts, settings or your public name. Manage Mac backups in Privacy."
+        #else
+        "Your identity backup never includes chats, saved contacts, settings or your public name. Manage device backups in Privacy."
         #endif
     }
 }

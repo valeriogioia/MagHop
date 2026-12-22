@@ -6,6 +6,8 @@ import MessengerCore
 import SwiftUI
 #if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// Where the app lock lives for a launch: the Keychain item (a separate one for the mock engine),
@@ -80,7 +82,7 @@ enum AppLockEnvironment {
     /// system launched the app in the background without a window.
     static func store(options: MessengerLaunchOptions) -> AppLockStore {
         AppLockStore(
-            secrets: SystemKeychain(service: MessengerBootstrap.keychainService),
+            secrets: MessengerBootstrap.secretStore(service: MessengerBootstrap.keychainService),
             account: options.useMockEngine ? mockAccount : AppLockStore.defaultAccount
         )
     }
@@ -173,6 +175,9 @@ struct AppLockGuard: ViewModifier {
     @ViewState private var lockedWhenInactive: Bool
     #if os(iOS)
     @ViewState private var presenter = AppLockWindowPresenter()
+    #else
+    /// This scene, for the sheet covers shared by the main window and Settings.
+    @ViewState private var sceneID = UUID()
     #endif
 
     /// Creates the guard with the controller of this process.
@@ -224,6 +229,20 @@ struct AppLockGuard: ViewModifier {
                 if shield != .none {
                     AppLockShieldView(lock: lock, options: options)
                 }
+            }
+            .onChange(of: shield, initial: true) { _, shield in
+                // Sheets are windows of their own on the Mac: cover them too.
+                MacSheetCover.update(covered: shield != .none, scene: sceneID)
+                // The PIN takes the keyboard while locked: give each window its focus back.
+                if shield == .none {
+                    MacFocusMemory.restore()
+                } else {
+                    MacFocusMemory.remember()
+                }
+            }
+            .onDisappear {
+                // A closed Settings window no longer holds the sheets covered.
+                MacSheetCover.update(covered: false, scene: sceneID)
             }
             #endif
             .onChange(of: scenePhase, initial: true) { previous, phase in
@@ -418,6 +437,47 @@ private extension UIResponder {
     /// Records the receiver, which is the first responder the action reached.
     @objc func reportAsFirstResponder(_ sender: Any?) {
         UIResponder.found = self
+    }
+}
+#endif
+
+#if os(macOS)
+/// The keyboard focus of each window from before the lock screen or the cover went up, given
+/// back once they come down, so a draft or a search field keeps the focus across App Lock
+/// (design/macos/README.md "Restore focus after authentication").
+@MainActor
+enum MacFocusMemory {
+    /// A window's first responder, held weakly so a closed window or view is simply skipped.
+    private struct Entry {
+        weak var window: NSWindow?
+        weak var responder: NSResponder?
+    }
+
+    /// The remembered focus, or nil when nothing is covered.
+    private static var entries: [Entry]?
+
+    /// Remembers every window's first responder, once per lock: a later shield change (the
+    /// cover becoming the lock screen) keeps the focus from before the first one.
+    static func remember() {
+        guard entries == nil else { return }
+        entries = NSApp.windows.compactMap { window in
+            guard window.isVisible, let responder = window.firstResponder, responder !== window else { return nil }
+            return Entry(window: window, responder: responder)
+        }
+    }
+
+    /// Gives each window its remembered first responder back when it is still in that window,
+    /// after the lock screen has left the view hierarchy.
+    static func restore() {
+        guard let remembered = entries else { return }
+        entries = nil
+        DispatchQueue.main.async {
+            for entry in remembered {
+                guard let window = entry.window, let responder = entry.responder else { continue }
+                if let view = responder as? NSView, view.window !== window { continue }
+                window.makeFirstResponder(responder)
+            }
+        }
     }
 }
 #endif

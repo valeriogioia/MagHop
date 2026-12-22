@@ -9,7 +9,9 @@ import SwiftUI
 /// Disconnect, Edit, and Remove (confirmed). The last server cannot be removed, only
 /// disconnected, and the screen says so.
 ///
-/// No mockup yet: built from the Connection screen. Needs a design review.
+/// No mockup yet: built from the Connection screen. Needs a design review. In a Mac Settings
+/// pane it follows the server details of design/macos/network.js, which count the active peers
+/// (Connection lists them) and offer Remove server… only while another server is saved.
 struct ServerDetailView: View {
     /// The active theme, for the list avatar size.
     @Environment(\.magHopTheme) private var theme
@@ -18,9 +20,12 @@ struct ServerDetailView: View {
     let serverID: UUID
 
     @ViewState private var confirmsRemoval = false
+    /// Whether the Mac panel asks Remove server?.
+    @ViewState private var confirmsPaneRemoval = false
     @ViewState private var errorMessage: String?
     @ViewState private var isWorking = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The screen, refreshed every second for the announce times, or a note once the server
     /// was removed.
@@ -28,7 +33,19 @@ struct ServerDetailView: View {
         Group {
             if let server = servers.server(serverID) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
+                    #if os(macOS)
+                    if settingsPane {
+                        paneContent(server: server, now: context.date)
+                    } else {
+                        content(server: server, now: context.date)
+                    }
+                    #else
                     content(server: server, now: context.date)
+                    #endif
+                }
+            } else if settingsPane {
+                SettingsPaneScroll(title: "Server details", note: "This server is no longer in your list.") {
+                    EmptyView()
                 }
             } else {
                 EmptyStateView(
@@ -106,6 +123,92 @@ struct ServerDetailView: View {
         }
     }
 
+    #if os(macOS)
+    /// The Mac Settings pane at a given time: the server with its status, the notice of a
+    /// problem, what the network shows, and the actions.
+    private func paneContent(server: ServerEntry, now: Date) -> some View {
+        let status = servers.status(of: server.id)
+        return SettingsPaneScroll(title: "Server details") {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    MacSettingsHero(
+                        systemImage: server.isLocalNetwork ? "wifi" : "globe",
+                        title: server.label,
+                        subtitle: server.address
+                    )
+                    StatusLabel(tone: MagHopTone(status), text: status.label(now: now), font: .system(size: 12))
+                        .fixedSize()
+                }
+                notice(for: status)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle(text: "Network")
+                RowGroup {
+                    CardRow(
+                        systemImage: "person.2",
+                        title: "Active peers",
+                        value: status.isConnected ? String(servers.activePeerCount(on: server.id, now: now)) : "—"
+                    )
+                    Divider().magHopGroupDividerInsets(leading: 56)
+                    CardRow(
+                        systemImage: "clock",
+                        title: "Last announce received",
+                        value: servers.lastAnnounce(on: server.id).map { Formatting.heardAgo($0, now: now) } ?? "None yet"
+                    )
+                }
+                if !servers.canRemoveServers {
+                    Text("This is your only server. You can disconnect it, but you can’t remove it.")
+                        .magHopSettingsNote()
+                }
+            }
+            if let errorMessage {
+                SettingsPaneError(text: errorMessage)
+            }
+            paneActions(server: server, status: status)
+        }
+        .sheet(isPresented: $confirmsPaneRemoval) {
+            MacRemoveServerSheet(name: server.label, remove: remove) { confirmsPaneRemoval = false }
+        }
+    }
+
+    /// Remove server… on the leading edge; Edit server, Disconnect, and Connect or Retry now on
+    /// the trailing one. Retry now reads "Connecting…" while its attempt runs.
+    private func paneActions(server: ServerEntry, status: ServerStatus) -> some View {
+        let retrying = servers.isRetrying(serverID)
+        return HStack(spacing: 8) {
+            if servers.canRemoveServers {
+                Button("Remove server…", role: .destructive) { confirmsPaneRemoval = true }
+                    .buttonStyle(.macPanel(.dangerLink))
+                    .disabled(isWorking)
+            }
+            Spacer(minLength: 0)
+            NavigationLink {
+                ServerFormView(servers: servers, mode: .edit(server.id))
+                    .macPushedPane()
+            } label: {
+                Text("Edit server")
+            }
+            .buttonStyle(.macPanel(.plain))
+            if status == .disconnected {
+                Button("Connect", action: connect)
+                    .buttonStyle(.macPanel(.main))
+                    .disabled(isWorking)
+            } else {
+                Button("Disconnect", action: disconnect)
+                    .buttonStyle(.macPanel(.plain))
+                    .disabled(isWorking)
+                    .accessibilityHint("Your chats and contacts stay on this device")
+                if status.offersRetry || retrying {
+                    Button(retrying ? "Connecting…" : "Retry now", action: retry)
+                        .buttonStyle(.macPanel(.main))
+                        .disabled(retrying || isWorking)
+                        .accessibilityHint("Tries this server once now")
+                }
+            }
+        }
+    }
+    #endif
+
     /// The notice of a problem with the server's connection.
     @ViewBuilder
     private func notice(for status: ServerStatus) -> some View {
@@ -116,7 +219,7 @@ struct ServerDetailView: View {
         case .connection(.lost(_, let reason)), .connection(.unreachable(_, let reason)):
             CalloutBox(systemImage: "exclamationmark.triangle", text: ConnectionPhase.shortReason(reason), tone: .warning)
         case .connection(.localNetworkDenied):
-            CalloutBox(systemImage: "wifi", text: "Allow Local Network in iOS Settings to reach this server.")
+            CalloutBox(systemImage: "wifi", text: ServerDetailText.localNetwork)
         case .connection, .disconnected:
             EmptyView()
         }
@@ -203,26 +306,35 @@ struct ServerDetailView: View {
     private func connectionAction(status: ServerStatus) -> some View {
         let retrying = servers.isRetrying(serverID)
         if status != .disconnected, status.offersRetry || retrying {
-            MagHopPrimaryButton(title: retrying ? "Connecting…" : "Retry now") {
-                Task { await servers.retry(serverID) }
-            }
+            MagHopPrimaryButton(title: retrying ? "Connecting…" : "Retry now", action: retry)
             .disabled(retrying || isWorking)
             .accessibilityHint("Tries this server once now")
         }
         if status == .disconnected {
-            MagHopPrimaryButton(title: "Connect") {
-                run { await servers.connect(serverID) }
-            }
+            MagHopPrimaryButton(title: "Connect", action: connect)
             .disabled(isWorking)
         } else {
-            MagHopSecondaryButton(title: "Disconnect") {
-                run {
-                    await servers.disconnect(serverID)
-                    AccessibilityNotification.Announcement("Disconnected").post()
-                }
-            }
+            MagHopSecondaryButton(title: "Disconnect", action: disconnect)
             .disabled(isWorking)
             .accessibilityHint("Your chats and contacts stay on this device")
+        }
+    }
+
+    /// Retry now: one attempt on this server.
+    private func retry() {
+        Task { await servers.retry(serverID) }
+    }
+
+    /// Turns this server on.
+    private func connect() {
+        run { await servers.connect(serverID) }
+    }
+
+    /// Turns this server off and announces it.
+    private func disconnect() {
+        run {
+            await servers.disconnect(serverID)
+            AccessibilityNotification.Announcement("Disconnected").post()
         }
     }
 
@@ -253,5 +365,17 @@ struct ServerDetailView: View {
                 errorMessage = message
             }
         }
+    }
+}
+
+/// The texts of the server detail.
+enum ServerDetailText {
+    /// The callout of a server blocked by local network access.
+    static var localNetwork: String {
+        #if os(macOS)
+        "Allow Local Network for MagHop in System Settings → Privacy & Security to reach this server."
+        #else
+        "Allow Local Network in iOS Settings to reach this server."
+        #endif
     }
 }

@@ -273,9 +273,10 @@ extension EngineCore {
     func startHeartbeatIfNeeded() {
         guard heartbeatTask == nil else { return }
         let interval = configuration.sessionHeartbeatInterval.isFinite ? max(0.01, configuration.sessionHeartbeatInterval) : 5
+        let tolerance = Duration.seconds(interval * Self.periodicTimerTolerance)
         heartbeatTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(interval))
+                try? await Task.sleep(for: .seconds(interval), tolerance: tolerance)
                 guard let self, await self.refreshSessionRecords() else { return }
             }
         }

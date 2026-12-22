@@ -12,7 +12,8 @@ import UIKit
 // RM-060, choosing the offline inbox relay (`mvp-offline-relay-*`, `mvp-offline-address-*`,
 // `mvp-offline-problems-*`, `mvp-offline-switch-*` and `mvp-offline-access-*` boards). Settings ›
 // Connection › Offline delivery and the Offline delivery row of Connection open the same
-// screen. The steps are routes of the main stack, so a confirmation returns to it.
+// screen. The steps are routes of the main stack, so a confirmation returns to it. In a Mac
+// Settings pane they follow the `relay` board of design/macos/network.js.
 
 /// What the relay screens need from the main navigation stack.
 struct RelayNavigation {
@@ -29,19 +30,46 @@ struct OfflineDeliveryView: View {
     @Bindable var model: MessengerModel
     let navigation: RelayNavigation
 
+    @Environment(\.magHopSettingsPane) private var settingsPane
     @Environment(\.isPadSettingsPane) private var isPadPane
 
     /// The screen, refreshed every 30 seconds for the relative times.
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
+            #if os(macOS)
+            if settingsPane {
+                paneContent(now: context.date)
+            } else {
+                content(now: context.date)
+            }
+            #else
             content(now: context.date)
+            #endif
         }
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane at a given time (`relay` and `relay-off` boards of
+    /// design/macos/network.js): the arrangement of the iPad pane in the Mac grid, with the
+    /// action of a chosen relay's problem right below it.
+    private func paneContent(now: Date) -> some View {
+        SettingsPaneScroll(title: "Offline delivery") {
+            paneSections(
+                mode: model.relaySelectionMode, notice: model.relayNotice(now: now), previous: previousRelay(now: now), now: now
+            )
+        }
+    }
+    #endif
+
+    /// The previous relay still checked, unless it is the relay in use again.
+    private func previousRelay(now: Date) -> PreviousRelayCollection? {
+        model.previousRelay(now: now).flatMap { $0.destination == model.currentRelayDestination ? nil : $0 }
     }
 
     /// The screen at a given time.
     private func content(now: Date) -> some View {
         let notice = model.relayNotice(now: now)
-        let previous = model.previousRelay(now: now).flatMap { $0.destination == model.currentRelayDestination ? nil : $0 }
+        let previous = previousRelay(now: now)
         let mode = model.relaySelectionMode
         return ScrollView {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
@@ -97,7 +125,7 @@ struct OfflineDeliveryView: View {
         }
     }
 
-    /// The iPad Settings pane under its title: the relay in use, the choice with what each mode
+    /// The iPad or Mac Settings pane under its title: the relay in use, the choice with what each mode
     /// does, the previous relay, and what the operator sees.
     @ViewBuilder
     private func paneSections(mode: RelaySelectionMode, notice: RelayNotice?, previous: PreviousRelayCollection?, now: Date) -> some View {
@@ -108,6 +136,13 @@ struct OfflineDeliveryView: View {
             } else if mode != .off {
                 RelayHint(text: RelayPresentation.paneLede)
             }
+            // The iPad pane keeps the action at the bottom, like the iPhone screen.
+            if settingsPane, let action = noticeAction(notice: notice) {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    ScreenActions(primary: action)
+                }
+            }
         }
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Relay selection")
@@ -116,12 +151,12 @@ struct OfflineDeliveryView: View {
                     RelayPaneModeRow(mode: .off, isSelected: mode == .off)
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 16)
+                Divider().magHopGroupDividerInsets(leading: 16)
                 Button(action: selectAutomatic) {
                     RelayPaneModeRow(mode: .automatic, isSelected: mode == .automatic)
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 16)
+                Divider().magHopGroupDividerInsets(leading: 16)
                 NavigationLink(value: MainRoute.chooseRelay) {
                     RelayPaneModeRow(mode: .manual, isSelected: mode == .manual)
                 }
@@ -257,20 +292,18 @@ struct OfflineDeliveryView: View {
         )) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Prefer MagHop inboxes")
-                    .font(.body.weight(.semibold))
+                    .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail)
-                        .font(.subheadline)
+                        .font(settingsPane ? .system(size: 12) : .subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .tint(MagHopStyle.accent)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(minHeight: 52)
+        .magHopGroupRowInsets(vertical: 10, minHeight: 52)
         .accessibilityHint(detail == nil ? preferenceHint : "")
     }
 
@@ -293,27 +326,29 @@ struct OfflineDeliveryView: View {
         }
     }
 
-    /// The action of the current problem: Try again, Choose another relay, or Review attachment.
+    /// The action of the current problem: Try again, Choose another relay, or Review attachment;
+    /// nil without a problem.
+    private func noticeAction(notice: RelayNotice?) -> ScreenAction? {
+        switch notice {
+        case .notHeardYet?, .notResponding?:
+            let busy = model.inboxSync.isActive
+            return ScreenAction(title: busy ? "Checking…" : "Try again", isEnabled: !busy && model.connection == .connected) {
+                Task { await model.retryInboxSync() }
+            }
+        case .stampCostTooHigh?, .depositRefused?:
+            return ScreenAction(title: "Choose another relay") { navigation.open(.chooseRelay) }
+        case .messageTooLarge(_, _, let peer, _)?:
+            return ScreenAction(title: "Review attachment") { navigation.open(.chat(peer)) }
+        case nil:
+            return nil
+        }
+    }
+
+    /// The action of the current problem at the bottom of the screen.
     @ViewBuilder
     private func footer(notice: RelayNotice?) -> some View {
-        let action: (title: LocalizedStringKey, run: () -> Void, disabled: Bool)? = {
-            switch notice {
-            case .notHeardYet?, .notResponding?:
-                let busy = model.inboxSync.isActive
-                return (busy ? "Checking…" : "Try again", {
-                    Task { await model.retryInboxSync() }
-                }, busy || model.connection != .connected)
-            case .stampCostTooHigh?, .depositRefused?:
-                return ("Choose another relay", { navigation.open(.chooseRelay) }, false)
-            case .messageTooLarge(_, _, let peer, _)?:
-                return ("Review attachment", { navigation.open(.chat(peer)) }, false)
-            case nil:
-                return nil
-            }
-        }()
-        if let action {
-            MagHopPrimaryButton(title: action.title, action: action.run)
-                .disabled(action.disabled)
+        if let action = noticeAction(notice: notice) {
+            ScreenActions(primary: action)
                 .padding(.horizontal, MagHopStyle.screenInset)
                 .padding(.vertical, 8)
                 .background(MagHopSurface.background.opacity(0.94))
@@ -326,6 +361,18 @@ struct OfflineDeliveryView: View {
 struct ChooseRelayView: View {
     @Bindable var model: MessengerModel
 
+    #if os(macOS)
+    /// The symbol of Enter relay address: the Mac has no camera scanning.
+    private static let entrySymbol = "pencil"
+    /// The ways to enter an address on the Mac.
+    private static let entrySubtitle = "Type or paste an address"
+    #else
+    /// The symbol of Enter relay address.
+    private static let entrySymbol = "qrcode.viewfinder"
+    /// The ways to enter an address.
+    private static let entrySubtitle = "Paste an address or scan a QR code"
+    #endif
+
     /// The screen, refreshed every 30 seconds for the relative times.
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -337,12 +384,12 @@ struct ChooseRelayView: View {
     private func content(now: Date) -> some View {
         let relays = model.heardRelays(now: now)
         let current = model.currentRelayDestination
-        return ContactScreen(title: "Choose a relay") {
+        return SettingsContactScreen(title: "Choose a relay") {
             RowGroup {
                 NavigationLink(value: MainRoute.relayAddress) {
                     CardRow(
-                        systemImage: "qrcode.viewfinder", title: "Enter relay address",
-                        subtitle: "Paste an address or scan a QR code", showsChevron: true
+                        systemImage: Self.entrySymbol, title: "Enter relay address",
+                        subtitle: Self.entrySubtitle, showsChevron: true
                     )
                 }
                 .buttonStyle(.plain)
@@ -358,7 +405,7 @@ struct ChooseRelayView: View {
                     } else {
                         ForEach(Array(relays.enumerated()), id: \.element.id) { index, relay in
                             if index > 0 {
-                                Divider().padding(.leading, 16)
+                                Divider().magHopGroupDividerInsets(leading: 16)
                             }
                             NavigationLink(value: MainRoute.relayDetail(relay.destination)) {
                                 RelayListRow(relay: relay, isCurrent: relay.destination == current, now: now)
@@ -382,6 +429,8 @@ struct RelayListRow: View {
     let isCurrent: Bool
     let now: Date
 
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
     /// The three lines and the chevron.
     var body: some View {
         let heard = RelayPresentation.lastHeard(relay.heardAt, now: now)
@@ -393,21 +442,21 @@ struct RelayListRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(relay.listName)
-                        .font(.headline)
+                        .font(settingsPane ? .system(size: 13, weight: .semibold) : .headline)
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                     if isCurrent {
                         Text("Current")
-                            .font(.footnote.weight(.semibold))
+                            .font(settingsPane ? .system(size: 12, weight: .semibold) : .footnote.weight(.semibold))
                             .foregroundStyle(MagHopStyle.accent)
                     }
                 }
-                Text("\(Text(RelayPresentation.shortAddress(relay.destination)).font(.footnote.monospaced().weight(.semibold))) · \(heard) · \(path)")
-                    .font(.footnote)
+                Text("\(Text(RelayPresentation.shortAddress(relay.destination)).font(settingsPane ? .system(size: 12, weight: .semibold, design: .monospaced) : .footnote.monospaced().weight(.semibold))) · \(heard) · \(path)")
+                    .font(settingsPane ? .system(size: 12) : .footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("\(deposit) · \(limit) · Stamp \(cost)")
-                    .font(.footnote)
+                    .font(settingsPane ? .system(size: 12) : .footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -417,9 +466,9 @@ struct RelayListRow: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
+        .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 16)
+        .padding(.vertical, settingsPane ? 9 : 11)
+        .frame(maxWidth: .infinity, minHeight: settingsPane ? MagHopStyle.settingsRowHeight : MagHopStyle.minimumTarget, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
@@ -452,7 +501,15 @@ struct RelayDetailView: View {
         let summary = model.relaySummary(destination)
         let isChosen = model.relayPreference.specificDestination == destination
         let isCurrent = model.currentRelayDestination == destination
-        return ContactScreen(title: summary.trimmedName ?? "Relay details") {
+        // The recorded relay keeps an empty footer: it offers no change.
+        let action: ScreenAction? = if isReadOnly {
+            nil
+        } else if isChosen {
+            ScreenAction(title: "Choose another relay") { navigation.open(.chooseRelay) }
+        } else {
+            ScreenAction(title: isCurrent ? "Use in Manual mode" : "Choose this relay") { navigation.open(.confirmRelay(destination)) }
+        }
+        return SettingsContactScreen(title: summary.trimmedName ?? "Relay details", actions: ScreenActions(primary: action)) {
             RowGroup {
                 RelayAddressBlock(destination: destination)
             }
@@ -460,11 +517,11 @@ struct RelayDetailView: View {
                 SectionTitle(text: "Network")
                 RowGroup {
                     RelayFactRow(label: "Last heard", value: RelayPresentation.lastHeard(summary.heardAt, now: now))
-                    Divider().padding(.leading, 16)
+                    Divider().magHopGroupDividerInsets(leading: 16)
                     RelayFactRow(label: "Path", value: summary.isHeard ? RelayPresentation.path(summary.hops) : "Unknown")
-                    Divider().padding(.leading, 16)
+                    Divider().magHopGroupDividerInsets(leading: 16)
                     RelayFactRow(label: "Last successful check", value: RelayPresentation.lastCheck(summary.lastSuccessfulCheck, now: now))
-                    Divider().padding(.leading, 16)
+                    Divider().magHopGroupDividerInsets(leading: 16)
                     RelayFactRow(label: "Last deposit", value: RelayPresentation.lastDeposit(summary.lastDeposit, now: now))
                 }
             }
@@ -472,25 +529,13 @@ struct RelayDetailView: View {
                 SectionTitle(text: "Sending")
                 RowGroup {
                     RelayFactRow(label: "Message limit", value: RelayPresentation.limit(summary.transferLimit))
-                    Divider().padding(.leading, 16)
+                    Divider().magHopGroupDividerInsets(leading: 16)
                     RelayFactRow(label: "Stamp cost", value: RelayPresentation.stampCost(summary.stampCost))
                 }
                 RelayHint(
                     text: "The limit includes text and attachments. A stamp is anti-spam work your device does before sending."
                         + " A higher cost takes longer."
                 )
-            }
-        } footer: {
-            if isReadOnly {
-                EmptyView()
-            } else if isChosen {
-                MagHopPrimaryButton(title: "Choose another relay") {
-                    navigation.open(.chooseRelay)
-                }
-            } else {
-                MagHopPrimaryButton(title: isCurrent ? "Use in Manual mode" : "Choose this relay") {
-                    navigation.open(.confirmRelay(destination))
-                }
             }
         }
     }
@@ -508,6 +553,7 @@ struct ConfirmRelayView: View {
     @ViewState private var collectsPrevious = true
     @ViewState private var isSaving = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The confirmation.
     var body: some View {
@@ -518,15 +564,22 @@ struct ConfirmRelayView: View {
         let changes = current != nil && current != destination && !keepsMagHopInbox
         let summary = destination.map { model.relaySummary($0) }
         let earlier = model.previousRelay(now: now)
-        ContactScreen(
+        SettingsContactScreen(
             title: destination == nil ? "Use Automatic?" : "Use this relay?",
-            message: destination == nil ? explanation(nil) : nil
+            message: destination == nil ? explanation(nil) : nil,
+            actions: ScreenActions(
+                primary: ScreenAction(title: destination == nil ? "Use Automatic" : "Use this relay", isEnabled: !isSaving) {
+                    confirm(changes: changes)
+                },
+                secondary: ScreenAction(title: "Cancel") { dismiss() },
+                secondaryIsCancel: true
+            )
         ) {
             if let destination, let summary {
                 RowGroup {
                     if let name = summary.trimmedName {
                         CardRow(systemImage: "tray", title: name)
-                        Divider().padding(.leading, 16)
+                        Divider().magHopGroupDividerInsets(leading: 16)
                     }
                     RelayAddressBlock(destination: destination)
                 }
@@ -547,18 +600,16 @@ struct ConfirmRelayView: View {
                         Toggle(isOn: $collectsPrevious) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Check \(name)")
-                                    .font(.body.weight(.semibold))
+                                    .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                                     .fixedSize(horizontal: false, vertical: true)
                                 Text("For 24 hours after switching")
-                                    .font(.subheadline)
+                                    .font(settingsPane ? .system(size: 12) : .subheadline)
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .tint(MagHopStyle.accent)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .frame(minHeight: 62)
+                        .magHopGroupRowInsets(vertical: 10, minHeight: 62)
                         .accessibilityLabel("Check \(name) for 24 hours after switching")
                     }
                     RelayHint(
@@ -570,14 +621,6 @@ struct ConfirmRelayView: View {
                         RelayHint(text: "Checking \(model.relaySummary(earlier.destination).displayName) as a previous relay will end.")
                     }
                 }
-            }
-        } footer: {
-            MagHopPrimaryButton(title: destination == nil ? "Use Automatic" : "Use this relay") {
-                confirm(changes: changes)
-            }
-            .disabled(isSaving)
-            MagHopSecondaryButton(title: "Cancel") {
-                dismiss()
             }
         }
     }
@@ -617,29 +660,77 @@ struct RelayAddressView: View {
     @ViewState private var text = ""
     @ViewState private var error: String?
     @FocusState private var focused: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
-    /// The field, Paste address and Scan QR code, and Review relay.
+    /// The field, Paste address and Scan QR code, and Review relay. The Mac has no camera
+    /// scanning; its Settings pane has Paste address under the field.
     var body: some View {
-        ContactScreen(
+        SettingsContactScreen(
             title: "Relay address",
-            message: "Enter the relay’s LXMF propagation address. Contact and server addresses won’t work."
+            message: "Enter the relay’s LXMF propagation address. Contact and server addresses won’t work.",
+            actions: ScreenActions(
+                primary: ScreenAction(
+                    title: "Review relay",
+                    isEnabled: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && error == nil,
+                    isDefault: true, action: review
+                ),
+                secondary: settingsPane ? ScreenAction(title: "Cancel") { dismiss() } : nil,
+                secondaryIsCancel: true
+            )
         ) {
-            field
-            RowGroup {
-                Button(action: paste) {
-                    CardRow(systemImage: "doc.on.doc", title: "Paste address", showsChevron: true)
-                }
-                .buttonStyle(.plain)
-                Divider().padding(.leading, 56)
-                NavigationLink(value: MainRoute.scanRelay) {
-                    CardRow(systemImage: "qrcode.viewfinder", title: "Scan QR code", showsChevron: true)
-                }
-                .buttonStyle(.plain)
+            #if os(macOS)
+            if settingsPane {
+                paneField
+            } else {
+                field
+                entryRows
             }
+            #else
+            field
+            entryRows
+            #endif
             RelayHint(text: "You’ll review the address before changing your relay.")
-        } footer: {
-            MagHopPrimaryButton(title: "Review relay", action: review)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || error != nil)
+        }
+    }
+
+    #if os(macOS)
+    /// The Mac pane's one-line field, the reason an entry was refused, and Paste address.
+    private var paneField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("Relay address", text: $text, prompt: Text("32 hexadecimal digits"))
+                .autocorrectionDisabled()
+                .focused($focused)
+                .environment(\.layoutDirection, .leftToRight)
+                .onChange(of: text) { error = nil }
+                .macSettingsPaneTextField(isInvalid: error != nil)
+                .fontDesign(.monospaced)
+                .accessibilityLabel("Relay address")
+                .accessibilityHint(error ?? "32 hexadecimal digits")
+            if let error {
+                SettingsPaneError(text: error)
+            }
+            Button("Paste address", action: paste)
+                .buttonStyle(.macPanel(.link))
+        }
+        .onAppear { focused = true }
+    }
+    #endif
+
+    /// Paste address, and Scan QR code where there is a camera.
+    private var entryRows: some View {
+        RowGroup {
+            Button(action: paste) {
+                CardRow(systemImage: "doc.on.doc", title: "Paste address", showsChevron: true)
+            }
+            .buttonStyle(.plain)
+            #if os(iOS)
+            Divider().padding(.leading, 56)
+            NavigationLink(value: MainRoute.scanRelay) {
+                CardRow(systemImage: "qrcode.viewfinder", title: "Scan QR code", showsChevron: true)
+            }
+            .buttonStyle(.plain)
+            #endif
         }
     }
 
@@ -686,11 +777,10 @@ struct RelayAddressView: View {
 
     /// Reads the clipboard, only on this request.
     private func paste() {
-        #if canImport(UIKit)
-        if let pasted = UIPasteboard.general.string {
+        // The shared reader, so Paste address also works on the Mac (audit 13).
+        if let pasted = Clipboard.pastedText() {
             text = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        #endif
     }
 
     /// Checks the entry: a known relay opens its details, an unknown one the confirmation; a
@@ -852,33 +942,38 @@ struct StopPreviousRelayView: View {
     let navigation: RelayNavigation
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The confirmation.
     var body: some View {
         let previous = model.previousRelay(now: Date())
         let name = previous.map { model.relaySummary($0.destination).displayName } ?? "the previous relay"
         let current = model.currentRelayDestination.map { model.relaySummary($0).displayName }
-        ContactScreen(title: "Stop checking \(name)?") {
+        SettingsContactScreen(
+            title: "Stop checking \(name)?",
+            actions: ScreenActions(
+                primary: ScreenAction(title: "Stop checking") {
+                    Task {
+                        await model.stopPreviousRelayCollection()
+                        AccessibilityNotification.Announcement("Stopped checking \(name).").post()
+                        navigation.finish()
+                    }
+                },
+                secondary: ScreenAction(title: "Keep checking") { dismiss() },
+                secondaryIsCancel: true
+            )
+        ) {
             if let previous {
                 RowGroup {
                     RelayAddressBlock(destination: previous.destination)
                 }
             }
             RelayHint(text: "Messages already there won’t move. You may miss messages you haven’t collected yet.")
-            ContactCallout(
-                systemImage: "tray",
-                text: current.map { "\($0) will stay your current relay." } ?? "Your relay selection won’t change."
-            )
-        } footer: {
-            MagHopPrimaryButton(title: "Stop checking") {
-                Task {
-                    await model.stopPreviousRelayCollection()
-                    AccessibilityNotification.Announcement("Stopped checking \(name).").post()
-                    navigation.finish()
-                }
-            }
-            MagHopSecondaryButton(title: "Keep checking") {
-                dismiss()
+            let outcome = current.map { "\($0) will stay your current relay." } ?? "Your relay selection won’t change."
+            if settingsPane {
+                CalloutBox(systemImage: "tray", text: outcome)
+            } else {
+                ContactCallout(systemImage: "tray", text: outcome)
             }
         }
     }
@@ -892,6 +987,7 @@ struct RelayAddressBlock: View {
     let destination: Data
 
     @ViewState private var copied = false
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The label, the copy symbol and the address.
     var body: some View {
@@ -902,23 +998,23 @@ struct RelayAddressBlock: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(copied ? "Copied to clipboard" : "Relay address")
-                        .font(.subheadline.weight(.semibold))
+                        .font(settingsPane ? .system(size: 12, weight: .semibold) : .subheadline.weight(.semibold))
                         .foregroundStyle(copied ? MagHopStyle.connected : .secondary)
                     Spacer(minLength: 8)
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 16))
+                        .font(.system(size: settingsPane ? 13 : 16))
                         .foregroundStyle(MagHopStyle.accent)
                 }
                 Text(AddressCard.wrappable(full))
-                    .font(.body.monospaced().weight(.semibold))
+                    .font(settingsPane ? .system(size: 13, weight: .semibold, design: .monospaced) : .body.monospaced().weight(.semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: 300, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .environment(\.layoutDirection, .leftToRight)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
+            .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 16)
+            .padding(.vertical, settingsPane ? 9 : 13)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -951,6 +1047,7 @@ struct RelayFactRow: View {
     let value: String
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The label and the value.
     var body: some View {
@@ -970,10 +1067,10 @@ struct RelayFactRow: View {
                 .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.subheadline)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
+        .font(settingsPane ? .system(size: 13) : .subheadline)
+        .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 16)
+        .padding(.vertical, settingsPane ? 7 : 11)
+        .frame(maxWidth: .infinity, minHeight: settingsPane ? MagHopStyle.settingsRowHeight : MagHopStyle.minimumTarget, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
@@ -1021,6 +1118,8 @@ struct RelayNoticeCallout: View {
     let notice: RelayNotice
     let now: Date
 
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
     /// The symbol, the title and the explanation.
     var body: some View {
         let waiting: Bool
@@ -1031,10 +1130,10 @@ struct RelayNoticeCallout: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(notice.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(settingsPane ? .system(size: 13, weight: .semibold) : .subheadline.weight(.semibold))
                     .foregroundStyle(MagHopTone.warningText)
                 Text(notice.detail(now: now))
-                    .font(.subheadline)
+                    .font(settingsPane ? .system(size: 13) : .subheadline)
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1042,7 +1141,7 @@ struct RelayNoticeCallout: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(MagHopTone.warningFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(MagHopTone.warningFill, in: RoundedRectangle(cornerRadius: settingsPane ? MagHopStyle.settingsGroupRadius : 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -1051,10 +1150,12 @@ struct RelayNoticeCallout: View {
 struct RelayHint: View {
     let text: String
 
-    /// The text.
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The text, the grid's note in a Mac Settings pane.
     var body: some View {
         Text(text)
-            .font(.footnote)
+            .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .footnote)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 4)
@@ -1063,6 +1164,8 @@ struct RelayHint: View {
 
 /// What the relay operator can see.
 struct RelayPrivacyNote: View {
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
     /// The lock and the text.
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -1070,7 +1173,7 @@ struct RelayPrivacyNote: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(RelayPresentation.privacy)
-                .font(.footnote)
+                .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

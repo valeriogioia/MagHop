@@ -80,7 +80,13 @@ struct ConversationColors {
             headerText = palette.headerText
             chipFill = palette.surface
         } else {
+            #if os(macOS)
+            // The Mac draws Glass bubbles and Send from the palette, not the system accent, so
+            // the thread matches the Appearance preview (UI review, 18).
+            outgoingFill = palette.outgoing
+            #else
             outgoingFill = MagHopStyle.accent
+            #endif
             outgoingText = .white
             outgoingSecondary = Color.white.opacity(0.9)
             incomingFill = MagHopSurface.systemGroup
@@ -89,7 +95,11 @@ struct ConversationColors {
             incomingEdgeWidth = 1
             accent = MagHopStyle.accent
             accentTile = MagHopTone.infoFill
+            #if os(macOS)
+            action = palette.action
+            #else
             action = MagHopStyle.accent
+            #endif
             actionText = .white
             disabledFill = Color.secondary.opacity(0.15)
             disabledText = .secondary
@@ -154,6 +164,8 @@ struct BubbleShape: InsettableShape {
     var outgoing: Bool
     /// Whether the Pop corners apply.
     var isPop: Bool
+    /// Whether it frames a photo alone (12/5 pt corners on the Mac).
+    var picture = false
     /// How far the outline is inset, for `strokeBorder`.
     var insetAmount: CGFloat = 0
 
@@ -163,10 +175,16 @@ struct BubbleShape: InsettableShape {
     /// The outline in `rect`.
     func path(in rect: CGRect) -> Path {
         let rect = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        #if os(macOS)
+        // The Mac boards (desktop.css .bubble): 17/5 pt for text and 12/5 pt for a picture in
+        // both themes, the tight corner toward the sender.
+        let large = (picture ? 12 : 17) - insetAmount
+        #else
         guard isPop else {
             return RoundedRectangle(cornerRadius: MagHopStyle.groupRadius - insetAmount, style: .continuous).path(in: rect)
         }
         let large = 20 - insetAmount
+        #endif
         let small = max(0, 5 - insetAmount)
         let radii = RectangleCornerRadii(
             topLeading: large,
@@ -183,4 +201,37 @@ struct BubbleShape: InsettableShape {
         shape.insetAmount += amount
         return shape
     }
+}
+
+/// The type of the conversation. On the Mac the boards' SF Pro sizes at standard size: 17 pt
+/// contact name, 12 pt activity, 15 pt message text, 11.5 pt times and receipts. iOS keeps
+/// its Dynamic Type styles.
+enum ConversationType {
+    #if os(macOS)
+    /// The contact's name in the header.
+    static func headerName(pop: Bool) -> Font { .system(size: 17, weight: pop ? .bold : .semibold) }
+    /// The activity under it.
+    static let headerStatus = Font.system(size: 12)
+    /// The message text.
+    static let body = Font.system(size: 15)
+    /// A message title.
+    static let title = Font.system(size: 15, weight: .semibold)
+    /// Times, receipts and notes beside a message.
+    static let secondary = Font.system(size: 11.5)
+    /// Whether a photo alone fills its frame without the strip below it.
+    static let picturesFillFrame = true
+    #else
+    /// The contact's name in the header.
+    static func headerName(pop: Bool) -> Font { .headline.weight(pop ? .heavy : .semibold) }
+    /// The activity under it.
+    static let headerStatus = Font.caption
+    /// The message text.
+    static let body = Font.body
+    /// A message title.
+    static let title = Font.subheadline.weight(.semibold)
+    /// Times, receipts and notes beside a message.
+    static let secondary = Font.caption
+    /// Whether a photo alone fills its frame without the strip below it.
+    static let picturesFillFrame = false
+    #endif
 }

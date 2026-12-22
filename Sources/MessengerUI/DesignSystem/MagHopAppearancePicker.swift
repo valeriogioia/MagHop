@@ -240,7 +240,9 @@ struct MagHopSegmentedControl<Option: Hashable>: View {
 
 /// Settings → Appearance: the large title and the picker on the theme's canvas.
 struct AppearanceSettingsView: View {
-    /// The title and the two groups.
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The title and the two groups: the Mac Settings pane's own picker inside that window.
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
@@ -248,11 +250,14 @@ struct AppearanceSettingsView: View {
                     .magHopLargeTitle()
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                MagHopAppearancePicker()
+                if settingsPane {
+                    MacAppearancePicker()
+                } else {
+                    MagHopAppearancePicker()
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .magHopScreenInsets(20, top: 8)
             .padding(.bottom, 24)
         }
         .magHopCanvas()
@@ -285,6 +290,243 @@ struct ProportionalHStackLayout: Layout {
             let width = total > 0 ? available * ideals[index] / total : available / CGFloat(max(1, subviews.count))
             subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
             x += width + spacing
+        }
+    }
+}
+
+/// Settings → Appearance in the Mac Settings window (`appearance` board, review 12): two
+/// miniature Mac windows with sidebar, toolbar and chat, so the themes differ at a glance; a
+/// compact system segmented control for the color scheme; and one contained sample thread in
+/// the active theme. Theme and scheme stay independent and apply at once. VoiceOver reads each
+/// theme once with its selected state; the miniatures and the sample are hidden.
+struct MacAppearancePicker: View {
+    @MagHopAppearanceStorage private var preferences
+    @Environment(\.magHopTheme) private var activeTheme
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The two groups and the sample.
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        VStack(alignment: .leading, spacing: 0) {
+            SectionTitle(text: "Theme")
+            layout {
+                ForEach(MagHopTheme.allCases, id: \.self) { candidate in
+                    choice(candidate)
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, 12)
+            SectionTitle(text: "Color Scheme")
+                .padding(.top, 19)
+                .padding(.bottom, 8)
+            Picker("Color Scheme", selection: Binding(
+                get: { preferences.colorScheme },
+                set: { preferences.colorScheme = $0 }
+            )) {
+                ForEach(AppearancePreferences.ColorSchemeChoice.allCases, id: \.self) { choice in
+                    Text(choice.title).tag(choice)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.large)
+            Text("System follows your device’s appearance.")
+                .magHopSettingsNote()
+                .padding(.top, 7)
+            sample
+                .padding(.top, 17)
+        }
+    }
+
+    /// One theme: its miniature window, then the name and the selection mark.
+    private func choice(_ candidate: MagHopTheme) -> some View {
+        let selected = MagHopTheme(preferences.theme) == candidate
+        let accent = activeTheme.palette(for: scheme).accent
+        return Button {
+            preferences.theme = candidate.preference
+        } label: {
+            VStack(spacing: 11) {
+                MacThemeMiniature(theme: candidate, dark: scheme == .dark)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(selected ? accent : Color.clear, lineWidth: 2.5)
+                            .padding(-4.5)
+                    }
+                HStack(spacing: 6) {
+                    Text(candidate.title)
+                        .font(.system(size: 13, weight: .semibold))
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 14))
+                        .foregroundStyle(selected ? accent : Color.secondary.opacity(0.6))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(4.5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(candidate.title))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// One sample thread in the active theme, on a soft contained surface (`.pref-live`).
+    private var sample: some View {
+        let colors = activeTheme.palette(for: scheme)
+        let incoming = UnevenRoundedRectangle(
+            topLeadingRadius: 16, bottomLeadingRadius: 4, bottomTrailingRadius: 16, topTrailingRadius: 16,
+            style: .continuous
+        )
+        let outgoing = UnevenRoundedRectangle(
+            topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 4, topTrailingRadius: 16,
+            style: .continuous
+        )
+        return VStack(spacing: 9) {
+            Text("How far are you from the lake?")
+                .padding(.horizontal, 13).padding(.vertical, 8)
+                .foregroundStyle(colors.ink)
+                .background(colors.incoming, in: incoming)
+                .overlay(incoming.strokeBorder(colors.edge))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("About ten minutes.")
+                .padding(.horizontal, 13).padding(.vertical, 8)
+                .foregroundStyle(colors.outgoingText)
+                .background(colors.outgoing, in: outgoing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 19)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// A miniature Mac window in one theme and scheme (design/macos/prefs.css `.pref-art`): the
+/// window controls and three chat rows in the sidebar, the toolbar, two incoming bubbles and
+/// one outgoing bubble, and the composer. Decorative: it shows no text.
+struct MacThemeMiniature: View {
+    let theme: MagHopTheme
+    let dark: Bool
+
+    /// The window drawn at a 1.96 aspect ratio.
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let height = geometry.size.height
+            let listWidth = width * 0.32
+            let threadWidth = width - listWidth
+            let rowHeight = height * 0.21
+            ZStack(alignment: .topLeading) {
+                canvas
+                // The sidebar: window controls and three chat rows, the first selected.
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: listWidth * 0.04) {
+                        ForEach([UInt32(0xF86662), 0xFFC43D, 0x32C76C], id: \.self) { color in
+                            Circle().fill(MagHopPalette.color(color)).frame(width: height * 0.045)
+                        }
+                    }
+                    .padding(.leading, listWidth * 0.06)
+                    .frame(height: rowHeight)
+                    ForEach(Array([UInt32(0xFFBB8E), 0xA7DFCA, 0xBDACF5].enumerated()), id: \.offset) { index, color in
+                        HStack(spacing: listWidth * 0.08) {
+                            Circle().fill(MagHopPalette.color(color)).frame(width: rowHeight * 0.6)
+                            VStack(alignment: .leading, spacing: rowHeight * 0.1) {
+                                Capsule().fill(Self.edge).frame(height: rowHeight * 0.15)
+                                Capsule().fill(Self.fade).frame(height: rowHeight * 0.15)
+                            }
+                            .frame(width: listWidth * 0.45)
+                        }
+                        .padding(.horizontal, listWidth * 0.05)
+                        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight, alignment: .leading)
+                        .background(index == 0 ? MagHopStyle.accent.opacity(0.15) : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    }
+                }
+                .padding(.horizontal, listWidth * 0.06)
+                .frame(width: listWidth, height: height, alignment: .top)
+                .background(colors.side)
+                .overlay(alignment: .trailing) {
+                    Rectangle().fill(Self.edge).frame(width: 1)
+                }
+                // The thread: toolbar, bubbles and composer.
+                ZStack(alignment: .topLeading) {
+                    HStack {
+                        Circle().fill(MagHopPalette.color(0xFFBB8E)).frame(width: threadWidth * 0.09)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, threadWidth * 0.07)
+                    .frame(width: threadWidth, height: rowHeight)
+                    .background(colors.bar)
+                    bubble(colors.incoming, x: 0.07, y: 0.30, width: 0.42, threadWidth: threadWidth, height: height)
+                    bubble(colors.sent, x: 1 - 0.07 - 0.53, y: 0.47, width: 0.53, threadWidth: threadWidth, height: height)
+                    bubble(colors.incoming, x: 0.07, y: 0.64, width: 0.31, threadWidth: threadWidth, height: height)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(colors.side)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Self.edge, lineWidth: 0.6)
+                        }
+                        .frame(width: threadWidth * 0.86, height: height * 0.10)
+                        .offset(x: threadWidth * 0.07, y: height * 0.85)
+                }
+                .frame(width: threadWidth, height: height, alignment: .topLeading)
+                .offset(x: listWidth)
+            }
+        }
+        .aspectRatio(1.96, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Self.edge, lineWidth: 1)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// The hairline edge (13% ink) and the faint fill (6% ink) of the reference.
+    private static let edge = Color.primary.opacity(0.13)
+    private static let fade = Color.primary.opacity(0.06)
+
+    /// One message bubble at a fraction of the thread's width and the window's height.
+    private func bubble(_ fill: Color, x: CGFloat, y: CGFloat, width: CGFloat, threadWidth: CGFloat, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(fill)
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Self.edge, lineWidth: 0.75)
+            }
+            .frame(width: threadWidth * width, height: height * 0.13)
+            .offset(x: threadWidth * x, y: height * y)
+    }
+
+    /// The window's canvas: Pop's flat color, Glass's cool gradient.
+    @ViewBuilder
+    private var canvas: some View {
+        let color = MagHopPalette.color
+        switch (theme, dark) {
+        case (.pop, false):
+            color(0xFAF9F4)
+        case (.pop, true):
+            color(0x18191F)
+        case (.glass, false):
+            LinearGradient(colors: [color(0xE1EFFF), color(0xF4F7FC)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case (.glass, true):
+            LinearGradient(colors: [color(0x17263B), color(0x101620)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+
+    /// The miniature's colors in this theme and scheme (`--mini-*`).
+    private var colors: (side: Color, bar: Color, sent: Color, incoming: Color) {
+        let color = MagHopPalette.color
+        switch (theme, dark) {
+        case (.pop, false):
+            return (.white, color(0x0A32E5), color(0xDDFF29), .white)
+        case (.pop, true):
+            return (color(0x24252C), color(0x0A32E5), color(0x0A32E5), color(0x2B2C33))
+        case (.glass, false):
+            return (Color.white.opacity(0.59), Color.white.opacity(0.6), color(0x145BBC), .white)
+        case (.glass, true):
+            return (color(0x26374B).opacity(0.59), color(0x203248).opacity(0.73), color(0x204D8E), color(0x293746))
         }
     }
 }

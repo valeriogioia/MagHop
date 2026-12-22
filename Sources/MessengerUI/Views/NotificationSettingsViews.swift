@@ -8,68 +8,37 @@ import SwiftUI
 /// Settings → Notifications (`mvp-notifications` board): the system permission, the row that
 /// opens the same Notification previews picker as Privacy, and the action of the state (Enable
 /// notifications, Open Settings or Manage in Settings). The permission is read again whenever
-/// the app returns, even when nothing changed. Choosing a preview never asks for it.
+/// the app returns, even when nothing changed. Choosing a preview never asks for it. In the Mac
+/// Settings window the pane follows the `notifications` board: the permission and its action in
+/// one group, and the three preview choices inline above the sample alert.
 struct NotificationSettingsView: View {
     let previews: NotificationPreviewSettings
 
-    @ViewState private var authorization = NotificationAuthorization()
+    @ViewState private var authorization: NotificationAuthorization
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// Opens Notifications on the system's permission, or on a fixed `authorization` for
+    /// previews and renders.
+    init(previews: NotificationPreviewSettings, authorization: NotificationAuthorization = NotificationAuthorization()) {
+        self.previews = previews
+        _authorization = ViewState(initialValue: authorization)
+    }
 
     /// The permission, the rows and the action.
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Image(systemName: "bell")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(MagHopThemedStyle.accent)
-                    .frame(width: 72, height: 72)
-                    .background(MagHopThemedStyle.infoFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .accessibilityHidden(true)
-                    .padding(.top, 12)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Notifications")
-                        .magHopLargeTitle()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    statusLabel
-                }
-                VStack(alignment: .leading, spacing: 7) {
-                    RowGroup {
-                        CardRow(
-                            systemImage: "message",
-                            title: "Message notifications",
-                            subtitle: authorization.status == .denied
-                                ? "Turn on notifications in Settings to get alerts for new messages."
-                                : "Get an alert when a message arrives while the app is in the background."
-                        )
-                        Divider().padding(.leading, 56)
-                        NavigationLink(value: MainRoute.notificationPreviews) {
-                            CardRow(
-                                systemImage: "bell",
-                                title: "Notification previews",
-                                subtitle: previews.preview.title,
-                                showsChevron: true
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Text("Changing previews won’t turn notifications on or off.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 4)
-                }
+            if settingsPane {
+                paneContent
+            } else {
+                standardContent
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
-            if let action {
+            if !settingsPane, let action {
                 MagHopPrimaryButton(title: LocalizedStringKey(action.title), action: action.perform)
-                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .magHopScreenInsets()
                     .padding(.vertical, 8)
             }
         }
@@ -79,6 +48,184 @@ struct NotificationSettingsView: View {
             guard phase == .active else { return }
             Task { await authorization.refresh() }
         }
+    }
+
+    /// The standard screen: the bell, the title over the permission, and the two rows.
+    private var standardContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: "bell")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(width: 72, height: 72)
+                .background(MagHopThemedStyle.infoFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityHidden(true)
+                .padding(.top, 12)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Notifications")
+                    .magHopLargeTitle()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                statusLabel
+            }
+            VStack(alignment: .leading, spacing: 7) {
+                RowGroup {
+                    CardRow(
+                        systemImage: "message",
+                        title: "Message notifications",
+                        subtitle: authorization.status == .denied
+                            ? Self.turnOnHint
+                            : Self.alertHint
+                    )
+                    Divider().magHopGroupDividerInsets(leading: 56)
+                    NavigationLink(value: MainRoute.notificationPreviews) {
+                        CardRow(
+                            systemImage: "bell",
+                            title: "Notification previews",
+                            subtitle: previews.preview.title,
+                            showsChevron: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text("Changing previews won’t turn notifications on or off.")
+                    .magHopSettingsNote()
+                    .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .magHopScreenInsets(top: 0)
+        .padding(.bottom, 24)
+    }
+
+    /// The Mac Settings pane (`notifications` board, review 15): the title where the other panes
+    /// have theirs; the permission with the action of its state right under it; the three
+    /// preview choices inline; and the fictional sample alert of the current choice.
+    private var paneContent: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Text("Notifications")
+                .magHopLargeTitle()
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 7) {
+                RowGroup {
+                    permissionRow
+                    if let action {
+                        Divider().magHopGroupDividerInsets(leading: 16)
+                        actionRow(action)
+                    }
+                }
+                if let hint = paneHint {
+                    Text(hint)
+                        .magHopSettingsNote()
+                        .padding(.top, 4)
+                }
+            }
+            VStack(alignment: .leading, spacing: 7) {
+                SectionTitle(text: "Notification previews")
+                RowGroup {
+                    ForEach(Array(NotificationPreview.allCases.enumerated()), id: \.element) { index, choice in
+                        if index > 0 {
+                            Divider().magHopGroupDividerInsets(leading: 16)
+                        }
+                        previewChoiceRow(choice)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Notification previews")
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(NotificationPreviewsView.appLockNote)
+                    if previews.preview == .hidden {
+                        Text("You’ll still get a “New message” alert if notifications are on.")
+                    }
+                }
+                .magHopSettingsNote()
+                .padding(.top, 4)
+            }
+            NotificationSampleWall(notification: .sample(for: previews.preview))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .magHopScreenInsets(top: 0)
+        .padding(.bottom, 24)
+    }
+
+    /// Notifications and the state as read, on the trailing edge: green only when allowed.
+    private var permissionRow: some View {
+        HStack(spacing: 10) {
+            Text("Notifications")
+                .font(.system(size: 13, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Text(authorization.status.label)
+                .font(.system(size: 13, weight: authorization.status == .authorized ? .semibold : .regular))
+                .foregroundStyle(authorization.status == .authorized ? AnyShapeStyle(MagHopStyle.connected) : AnyShapeStyle(.secondary))
+                .multilineTextAlignment(.trailing)
+        }
+        .magHopGroupRowInsets(minHeight: MagHopStyle.settingsRowHeight)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Notifications, \(authorization.status.label)")
+    }
+
+    /// The action of the state as a row: Enable notifications in the accent, or the System
+    /// Settings link with the arrow that it opens another app.
+    private func actionRow(_ action: (title: String, perform: () -> Void)) -> some View {
+        let opensSystemSettings = authorization.status != .notRequested
+        return Button(action: action.perform) {
+            HStack(spacing: 10) {
+                Text(action.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(opensSystemSettings ? AnyShapeStyle(.primary) : AnyShapeStyle(MagHopThemedStyle.accent))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                if opensSystemSettings {
+                    Image(systemName: "arrow.up.forward")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .magHopGroupRowInsets(minHeight: MagHopStyle.settingsRowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(action.title)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(opensSystemSettings ? "Opens System Settings" : "Asks macOS to allow notifications")
+    }
+
+    /// The note under the permission while alerts are off; none once they are allowed.
+    private var paneHint: String? {
+        switch authorization.status {
+        case .notRequested: return Self.alertHint
+        case .denied: return Self.turnOnHint
+        case .unknown, .authorized, .provisional: return nil
+        }
+    }
+
+    /// One preview choice in the pane: the whole row selects it at once, never asking for the
+    /// permission; the radio mark and the selected trait show the current one.
+    private func previewChoiceRow(_ choice: NotificationPreview) -> some View {
+        let selected = choice == previews.preview
+        return Button {
+            guard !selected else { return }
+            previews.select(choice)
+            AccessibilityNotification.Announcement(MessageNotification.sample(for: choice).accessibilityText).post()
+        } label: {
+            HStack(spacing: 10) {
+                Text(choice.title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                SettingsRadioMark(isSelected: selected)
+            }
+            .magHopGroupRowInsets(minHeight: MagHopStyle.settingsRowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     /// The dot and the state: green when on.
@@ -97,6 +244,21 @@ struct NotificationSettingsView: View {
         .accessibilityLabel("Permission, \(authorization.status.label)")
     }
 
+    #if os(macOS)
+    /// The hint of the Message notifications row while they are off.
+    private static let turnOnHint = "Turn on notifications in System Settings to get alerts for new messages."
+    /// The hint of the Message notifications row.
+    private static let alertHint = "Get an alert when a message arrives while you use another app."
+    /// The titles of the Mac board, which opens System Settings.
+    private static let openTitle = "Open System Settings…"
+    private static let manageTitle = "Manage in System Settings…"
+    #else
+    private static let turnOnHint = "Turn on notifications in Settings to get alerts for new messages."
+    private static let alertHint = "Get an alert when a message arrives while the app is in the background."
+    private static let openTitle = "Open Settings"
+    private static let manageTitle = "Manage in Settings"
+    #endif
+
     /// The action of the state, if any: the prompt once, else the Settings app.
     private var action: (title: String, perform: () -> Void)? {
         switch authorization.status {
@@ -105,9 +267,9 @@ struct NotificationSettingsView: View {
         case .notRequested:
             return ("Enable notifications", { Task { await authorization.request() } })
         case .denied:
-            return ("Open Settings", authorization.openSystemSettings)
+            return (Self.openTitle, authorization.openSystemSettings)
         case .authorized, .provisional:
-            return ("Manage in Settings", authorization.openSystemSettings)
+            return (Self.manageTitle, authorization.openSystemSettings)
         }
     }
 }
@@ -118,6 +280,13 @@ struct NotificationSettingsView: View {
 /// notification permission. A stricter choice removes the alerts already delivered.
 struct NotificationPreviewsView: View {
     let settings: NotificationPreviewSettings
+
+    #if os(macOS)
+    /// The note under the choices, in the Mac board's words.
+    static let appLockNote = "Also applies when App Lock is on. macOS may hide more."
+    #else
+    static let appLockNote = "This choice also applies when App Lock is on. iOS may hide more."
+    #endif
 
     /// The sample, the choices and the hints.
     var body: some View {
@@ -132,7 +301,7 @@ struct NotificationPreviewsView: View {
                     RowGroup {
                         ForEach(Array(NotificationPreview.allCases.enumerated()), id: \.element) { index, choice in
                             if index > 0 {
-                                Divider().padding(.leading, 16)
+                                Divider().magHopGroupDividerInsets(leading: 16)
                             }
                             choiceRow(choice)
                         }
@@ -140,21 +309,17 @@ struct NotificationPreviewsView: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Show in notifications")
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("This choice also applies when App Lock is on. iOS may hide more.")
+                        Text(Self.appLockNote)
                         if settings.preview == .hidden {
                             Text("You’ll still get a “New message” alert if notifications are on.")
                         }
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                    .magHopSettingsNote()
                     .padding(.top, 4)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
+            .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
@@ -193,58 +358,72 @@ struct NotificationPreviewsView: View {
 
 /// The sample alert on its wallpaper (`np-wall`): the app icon, the title and body the choice
 /// allows, and "now". VoiceOver reads only the shown title and body. At accessibility text sizes
-/// the lines wrap and "now" goes away.
+/// the lines wrap and "now" goes away. In a Mac Settings pane the banner stands alone, centered
+/// on the pane and at most 336 pt wide, as macOS shows alerts (`notifications` board, `.pref-banner`).
 struct NotificationSampleWall: View {
     let notification: MessageNotification
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
-    /// The wallpaper and the banner.
+    /// The wallpaper and the banner, or the bare banner in a Mac Settings pane.
     var body: some View {
-        banner
-            .padding(.horizontal, 12)
-            .padding(.vertical, typeSize.isAccessibilitySize ? 14 : 25)
-            .frame(maxWidth: .infinity)
-            .background {
-                Self.wallpaper
-                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        Group {
+            if settingsPane {
+                banner
+                    .frame(maxWidth: 336)
+                    .padding(.top, 10)
+                    .frame(maxWidth: .infinity)
+            } else {
+                banner
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, typeSize.isAccessibilitySize ? 14 : 25)
+                    .frame(maxWidth: .infinity)
+                    .background {
+                        Self.wallpaper
+                            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(notification.accessibilityText)
-            .accessibilityAddTraits(.updatesFrequently)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(notification.accessibilityText)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
-    /// The banner of the alert.
+    /// The banner of the alert: 40 pt icon and 24 pt corners, or the Mac pane's 32 pt icon and
+    /// 16 pt corners with 13 pt text.
     private var banner: some View {
-        HStack(alignment: .center, spacing: 10) {
+        let icon: CGFloat = settingsPane ? 32 : (typeSize.isAccessibilitySize ? 34 : 40)
+        let radius: CGFloat = settingsPane ? 16 : 24
+        return HStack(alignment: .center, spacing: settingsPane ? 14 : 10) {
             NotificationSampleIcon()
-                .frame(width: typeSize.isAccessibilitySize ? 34 : 40, height: typeSize.isAccessibilitySize ? 34 : 40)
+                .frame(width: icon, height: icon)
             VStack(alignment: .leading, spacing: 2) {
                 Text(notification.displayTitle)
-                    .font(.subheadline.weight(.semibold))
+                    .font(settingsPane ? .system(size: 13, weight: .bold) : .subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(notification.body)
-                    .font(.subheadline)
+                    .font(settingsPane ? .system(size: 13) : .subheadline)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(.primary)
             Spacer(minLength: 6)
             if !typeSize.isAccessibilitySize {
                 Text("now")
-                    .font(.caption)
+                    .font(settingsPane ? .system(size: 11) : .caption)
                     .foregroundStyle(.secondary)
                     .frame(maxHeight: .infinity, alignment: .top)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(12)
+        .padding(settingsPane ? 14 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
         }
-        .shadow(color: Color(red: 0.03, green: 0.08, blue: 0.16).opacity(0.15), radius: 14, y: 7)
+        .shadow(color: Color(red: 0.03, green: 0.08, blue: 0.16).opacity(settingsPane ? 0.12 : 0.15), radius: settingsPane ? 10 : 14, y: settingsPane ? 4 : 7)
     }
 
     /// The wallpaper of the board's sample: teal low on the left, blue high on the right, on
@@ -283,6 +462,31 @@ struct NotificationSampleIcon: View {
                 }
         }
         .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The radio mark of a Mac Settings choice row (`notifications` board, `.pref-radio`): an empty
+/// 16 pt ring, or the accent disc with a white center when selected. Decorative: the row
+/// carries the selected trait.
+struct SettingsRadioMark: View {
+    let isSelected: Bool
+
+    /// The ring or the filled disc.
+    var body: some View {
+        ZStack {
+            if isSelected {
+                Circle()
+                    .fill(MagHopThemedStyle.accent)
+                Circle()
+                    .fill(.white)
+                    .frame(width: 6, height: 6)
+            } else {
+                Circle()
+                    .strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1)
+            }
+        }
+        .frame(width: 16, height: 16)
         .accessibilityHidden(true)
     }
 }

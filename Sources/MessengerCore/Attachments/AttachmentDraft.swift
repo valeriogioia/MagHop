@@ -169,6 +169,30 @@ public struct AttachmentDraft: Equatable, Sendable {
         self = AttachmentDraft()
     }
 
+    /// Removes the items of `sent`, the draft as it was when it was handed to a send, and keeps
+    /// what was added since. The photo is recognized by its source, so it goes also when
+    /// another quality was selected or encoded meanwhile.
+    public mutating func removeSent(_ sent: AttachmentDraft) {
+        if let source = sent.photo?.source, photo?.source == source {
+            photo = nil
+        }
+        let sentFiles = Set(sent.files.map(\.id))
+        files.removeAll { sentFiles.contains($0.id) }
+        if voice == sent.voice {
+            voice = nil
+        }
+    }
+
+    /// Takes the photo of `encoded`, a copy of this draft whose photo was encoded at another
+    /// quality, and keeps the files and the voice note as they are now. Returns false, without
+    /// a change, when this draft has no photo or another one.
+    @discardableResult
+    public mutating func takePhotoQuality(from encoded: AttachmentDraft) -> Bool {
+        guard let updated = encoded.photo, updated.source == photo?.source else { return false }
+        photo = updated
+        return true
+    }
+
     /// The fields as they would be sent, with the photo at `quality` (the selected one when
     /// nil).
     public func fields(photoQuality quality: PhotoQuality? = nil) -> LXMFAttachmentFields {

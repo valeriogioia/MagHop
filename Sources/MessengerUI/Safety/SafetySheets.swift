@@ -95,6 +95,115 @@ struct SafetyConfirmationSheet: View {
 
     /// The sheet.
     var body: some View {
+        #if os(macOS)
+        macSheet
+        #else
+        touchSheet
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac confirmation (audit 14): one title, the explanation, and Cancel and the change
+    /// as a trailing group of native buttons; Esc cancels and Return does not confirm.
+    private var macSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(macTitle)
+                .font(.system(size: 17, weight: .bold))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let address = macAddress {
+                Text(SafetyText.twoLineAddress(address))
+                    .font(.system(.callout, design: .monospaced))
+                    .environment(\.layoutDirection, .leftToRight)
+                    .textSelection(.enabled)
+                    .accessibilityLabel(Text("Address \(Text(verbatim: address.hex).speechSpellsOutCharacters())"))
+            }
+            ForEach(macParagraphs, id: \.self) { paragraph in
+                Text(paragraph)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            failureText
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(role: macIsDestructive ? .destructive : nil) {
+                    Task { await run() }
+                } label: {
+                    Text(failure != nil ? "Try again" : macConfirmTitle)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(macIsDestructive ? Color.red : MagHopStyle.accent)
+                .accessibilityLabel(failure != nil ? "Try again" : macConfirmLabel)
+            }
+            .controlSize(.large)
+            .disabled(isWorking)
+            .padding(.top, 8)
+        }
+        .padding(20)
+        .frame(width: 420)
+        .background(MagHopSurface.group.ignoresSafeArea())
+        .interactiveDismissDisabled(isWorking)
+    }
+
+    /// The title of the Mac confirmation.
+    private var macTitle: String {
+        switch request {
+        case .block: "Block \(name)?"
+        case .deleteChat: "Delete chat with \(name)?"
+        case .blockAddress: "Block this address?"
+        case .unblock: "Unblock \(name)?"
+        }
+    }
+
+    /// The full address the Mac confirmation shows, for the address flows.
+    private var macAddress: Data? {
+        switch request {
+        case .blockAddress(let destination), .unblock(let destination): destination
+        case .block, .deleteChat: nil
+        }
+    }
+
+    /// The explanation of the Mac confirmation.
+    private var macParagraphs: [String] {
+        switch request {
+        case .block: SafetyText.blockMessage(name: name)
+        case .deleteChat: [SafetyText.deleteMessage]
+        case .blockAddress: [SafetyText.blockAddressMessage]
+        case .unblock: [SafetyText.unblockMessage]
+        }
+    }
+
+    /// The confirming button's title.
+    private var macConfirmTitle: String {
+        switch request {
+        case .block: "Block \(name)"
+        case .deleteChat: "Delete chat"
+        case .blockAddress: "Block"
+        case .unblock: "Unblock"
+        }
+    }
+
+    /// The confirming button's spoken label.
+    private var macConfirmLabel: String {
+        switch request {
+        case .block: "Block \(name)"
+        case .deleteChat: "Delete chat with \(name)"
+        case .blockAddress(let destination): "Block address ending \(destination.hex.suffix(4))"
+        case .unblock: "Unblock \(name)"
+        }
+    }
+
+    /// Whether the change is shown as destructive (all but Unblock).
+    private var macIsDestructive: Bool {
+        if case .unblock = request { return false }
+        return true
+    }
+    #endif
+
+    /// The touch sheet sized to its content.
+    private var touchSheet: some View {
         ScrollView {
             content
                 .padding(.horizontal, 20)

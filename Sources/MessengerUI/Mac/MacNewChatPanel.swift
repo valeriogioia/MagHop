@@ -1,0 +1,302 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+#if os(macOS)
+import MessengerCore
+import RNSKit
+import SwiftUI
+
+/// The frame of a Mac contact panel (`.mac-panel` on the `new` and `add` boards): one
+/// centered title above a hairline, the content, and a footer bar of actions under another
+/// hairline. The sheet window has no title bar of its own, so this is the only title.
+struct MacPanel<Content: View, Footer: View>: View {
+    let title: String
+    /// Closes the panel from the board's button at the leading end of the title row; nil for a
+    /// panel whose footer already has Cancel.
+    var close: (() -> Void)?
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let footer: () -> Footer
+
+    /// The title row, the content and the footer.
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .accessibilityAddTraits(.isHeader)
+                .overlay(alignment: .leading) {
+                    if let close {
+                        MacHeaderButton(title: "Close", systemImage: "xmark", tint: .secondary, action: close)
+                            .padding(.leading, 9)
+                    }
+                }
+            Divider()
+            content()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            Divider()
+            HStack(spacing: 8) {
+                footer()
+            }
+            .padding(.horizontal, 19)
+            .padding(.vertical, 13)
+        }
+        .background(MagHopSurface.background)
+    }
+}
+
+/// A field of the Mac panels (`.mac-field` and `.mac-control`): 11 pt corners on the muted
+/// fill with a hairline, 13.5 pt text, at least 33 pt tall, and the accent ring while focused.
+/// With `systemImage` it leads with that symbol (the search fields).
+struct MacPanelField: View {
+    let label: String
+    let prompt: String
+    @Binding var text: String
+    var systemImage: String?
+    var monospaced = false
+    var isError = false
+    var focused: FocusState<Bool>.Binding
+    var submit: () -> Void = {}
+
+    /// The field.
+    var body: some View {
+        HStack(spacing: 7) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            TextField(label, text: $text, prompt: Text(prompt))
+                .textFieldStyle(.plain)
+                .font(monospaced ? .system(size: 13.5, design: .monospaced) : .system(size: 13.5))
+                .autocorrectionDisabled()
+                .focused(focused)
+                .onSubmit(submit)
+                .accessibilityLabel(label)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: 33)
+        .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(isError ? AnyShapeStyle(MagHopStyle.error) : AnyShapeStyle(ConversationStyle.hairline), lineWidth: 1)
+        }
+        .overlay {
+            if focused.wrappedValue {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(MagHopThemedStyle.accent, lineWidth: 2)
+                    .padding(-1)
+            }
+        }
+    }
+}
+
+/// The small group heading of the panels (`.mini-heading`): 12 pt semibold secondary text.
+struct MacPanelHeading: View {
+    let title: String
+
+    /// The heading.
+    var body: some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// New chat on the Mac (`new` board, UI review 08), 440 × 560 pt: one title, the search for a
+/// name or an LXMF address, then one scrolling list, **Contacts and known peers** (saved
+/// contacts, peers active now, then peers heard earlier), and the footer with **Show my code**
+/// and **Add contact**. A complete address that is not in the list opens its chat from a row at
+/// the top; Return opens the first result. Close, Escape and a click outside close the sheet.
+struct MacNewChatPanel: View {
+    let model: MessengerModel
+    /// Opens the conversation with a destination and closes the sheet.
+    let openConversation: (Data) -> Void
+    /// Replaces this sheet with Show my code.
+    let showMyCode: () -> Void
+    /// Replaces this sheet with Add contact.
+    let addContact: () -> Void
+    let close: () -> Void
+
+    private let contacts: ContactsModel
+
+    @ViewState private var query = ""
+    @FocusState private var searchFocused: Bool
+
+    /// Creates the panel.
+    init(
+        model: MessengerModel,
+        openConversation: @escaping (Data) -> Void,
+        showMyCode: @escaping () -> Void,
+        addContact: @escaping () -> Void,
+        close: @escaping () -> Void
+    ) {
+        self.model = model
+        self.openConversation = openConversation
+        self.showMyCode = showMyCode
+        self.addContact = addContact
+        self.close = close
+        contacts = ContactsModel.shared(for: model)
+    }
+
+    /// The panel, refreshed every 30 seconds for the network tiers.
+    var body: some View {
+        MacPanel(title: "New chat", close: close) {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                content(now: context.date)
+            }
+        } footer: {
+            Button("Show my code", action: showMyCode)
+                .buttonStyle(.macPanel(.link))
+            Spacer(minLength: 0)
+            Button("Add contact", action: addContact)
+                .buttonStyle(.macPanel(.main))
+        }
+        .onExitCommand(perform: close)
+        .onAppear { searchFocused = true }
+    }
+
+    /// The search field above the list.
+    private func content(now: Date) -> some View {
+        let sections = contacts.newChatSections(matching: query, now: now)
+        let rows = sections.saved + sections.active + sections.earlier
+        let hidden = sections.activeHiddenCount + sections.earlierHiddenCount
+        let typed = typedAddress(in: rows)
+        return VStack(alignment: .leading, spacing: 0) {
+            MacPanelField(
+                label: "Search by name or LXMF address", prompt: "Search by name or LXMF address", text: $query,
+                systemImage: "magnifyingglass", focused: $searchFocused
+            ) {
+                submit(rows: rows, typed: typed)
+            }
+            .padding(.horizontal, 17)
+            .padding(.top, 15)
+            .padding(.bottom, 9)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    MacPanelHeading(title: "Contacts and known peers")
+                        .padding(.top, 9)
+                        .padding(.bottom, 7)
+                    if let typed {
+                        addressRow(typed)
+                        if !rows.isEmpty { ContactRowDivider() }
+                    }
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, candidate in
+                        if index > 0 {
+                            ContactRowDivider()
+                        }
+                        row(candidate, now: now)
+                    }
+                    if rows.isEmpty, typed == nil {
+                        noMatch
+                    }
+                    if hidden > 0 {
+                        Text(hiddenNote(hidden))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+                            .padding(.top, 8)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, 17)
+                .padding(.bottom, 12)
+            }
+        }
+    }
+
+    /// A complete, valid address typed in the search that no row shows yet.
+    private func typedAddress(in rows: [ContactCandidate]) -> Data? {
+        guard let destination = try? contacts.parseAddress(query).get(),
+              !rows.contains(where: { $0.destination == destination }) else { return nil }
+        return destination
+    }
+
+    /// The row that opens a chat with the typed address, before its first announce.
+    private func addressRow(_ destination: Data) -> some View {
+        Button {
+            openConversation(contacts.startConversation(with: destination))
+        } label: {
+            ContactRow(
+                systemImage: "at",
+                title: "Open chat with \(ContactFormatting.shortAddress(destination))",
+                subtitle: "Not heard yet"
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the conversation")
+    }
+
+    /// One candidate: a chat, or for a blocked match its read-only history or contact details.
+    @ViewBuilder
+    private func row(_ candidate: ContactCandidate, now: Date) -> some View {
+        if candidate.isBlocked {
+            if model.messages(with: candidate.destination).isEmpty {
+                NavigationLink {
+                    ContactDetailView(model: model, destination: candidate.destination)
+                } label: {
+                    CandidateRow(candidate: candidate, now: now)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens contact details")
+            } else {
+                Button {
+                    openConversation(candidate.destination)
+                } label: {
+                    CandidateRow(candidate: candidate, now: now)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the read-only chat history")
+            }
+        } else {
+            Button {
+                openConversation(contacts.startConversation(with: candidate.destination))
+            } label: {
+                CandidateRow(candidate: candidate, now: now, status: model.personalStatus(for: candidate.destination, at: now))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the conversation")
+        }
+    }
+
+    /// No peers, or no match: what to try, with Add contact in the footer.
+    private var noMatch: some View {
+        Group {
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ContactEmptyState(
+                    systemImage: "person.2",
+                    title: "No peers yet",
+                    message: "Peers appear here after they announce. You can still write to an address you know."
+                )
+            } else {
+                ContactEmptyState(
+                    systemImage: "magnifyingglass",
+                    title: "No matching peers",
+                    message: "Try a different name, or enter all 32 digits of an LXMF address."
+                )
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    /// The note under the list: how many matching peers are left out and how to reach them.
+    private func hiddenNote(_ hidden: Int) -> String {
+        let others = hidden == 1 ? "1 more peer" : "\(hidden) more peers"
+        return "Showing the most recent peers. Search by name or address to find \(others)."
+    }
+
+    /// Return: the typed address, else the first result that starts a chat.
+    private func submit(rows: [ContactCandidate], typed: Data?) {
+        if let typed {
+            openConversation(contacts.startConversation(with: typed))
+        } else if let first = rows.first(where: { !$0.isBlocked }) {
+            openConversation(contacts.startConversation(with: first.destination))
+        }
+    }
+}
+#endif

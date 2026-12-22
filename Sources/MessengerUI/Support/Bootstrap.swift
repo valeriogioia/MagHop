@@ -66,7 +66,7 @@ enum EngineFactory {
         guard let directory = try? MessengerStore.defaultDirectory(name: "HubGuard") else { return nil }
         return HubGuardStore(
             file: directory.appendingPathComponent("hub-guard.json"),
-            keychain: SystemKeychain(service: hubGuardKeychainService)
+            keychain: MessengerBootstrap.secretStore(service: hubGuardKeychainService)
         )
     }()
 
@@ -106,7 +106,7 @@ enum MessengerBootstrap {
     /// real one.
     static func identityStore(options: MessengerLaunchOptions) -> IdentityStore {
         let account = options.useMockEngine ? mockIdentityAccount : IdentityStore.defaultAccount
-        return IdentityStore(secrets: SystemKeychain(service: keychainService), account: account)
+        return IdentityStore(secrets: secretStore(service: keychainService), account: account)
     }
 
     /// Whether the identity of these options is in the Keychain. Background work never

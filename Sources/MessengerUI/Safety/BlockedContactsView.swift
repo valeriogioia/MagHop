@@ -17,6 +17,7 @@ struct BlockedContactsView: View {
     private let contacts: ContactsModel
     @ViewState private var request: SafetyRequest?
     @AccessibilityFocusState private var emptyFocused: Bool
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Creates the screen.
     init(model: MessengerModel, open: @escaping (MainRoute) -> Void) {
@@ -29,6 +30,111 @@ struct BlockedContactsView: View {
     var body: some View {
         // Reading the blocked set keeps the rows current after a change.
         let rows = model.blockedDestinations.isEmpty ? [] : contacts.blockedContacts()
+        Group {
+            #if os(macOS)
+            if settingsPane {
+                paneBody(rows)
+            } else {
+                standardBody(rows)
+            }
+            #else
+            standardBody(rows)
+            #endif
+        }
+        .safetyPresentations(model: model, request: $request, report: .constant(nil)) { outcome in
+            if case .unblocked = outcome, model.blockedDestinations.isEmpty {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    emptyFocused = true
+                }
+            }
+        }
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane (`blocked` board): what blocking does, then each blocked contact
+    /// with Unblock…, or the empty state; Block by address stays below.
+    private func paneBody(_ rows: [BlockedContactRow]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("Blocked contacts")
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                if rows.isEmpty {
+                    MacSettingsHero(systemImage: "nosign", title: "No blocked contacts", subtitle: "Block someone from their contact details.")
+                        .accessibilityFocused($emptyFocused)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("You won’t receive messages from blocked contacts. Unblocking won’t recover messages they sent while blocked.")
+                            .magHopSettingsNote()
+                        RowGroup {
+                            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                                if index > 0 {
+                                    Divider().magHopGroupDividerInsets(leading: 16)
+                                }
+                                paneRow(row)
+                            }
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    RowGroup {
+                        Button {
+                            open(.blockByAddress)
+                        } label: {
+                            CardRow(systemImage: nil, title: "Block by address…", showsChevron: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if !rows.isEmpty {
+                        Text("Your identity backup includes this list.")
+                            .magHopSettingsNote()
+                            .padding(.top, 4)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .magHopScreenInsets(top: 12)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .magHopNavigationTitle()
+    }
+
+    /// One blocked contact in the Mac pane: the 30 pt avatar and name, which open the history or
+    /// the details, and Unblock… on the trailing edge.
+    private func paneRow(_ row: BlockedContactRow) -> some View {
+        let name = model.titleName(row.destination)
+        return HStack(spacing: 10) {
+            Button {
+                open(row.hasHistory ? .chat(row.destination) : .contact(row.destination))
+            } label: {
+                HStack(spacing: 10) {
+                    PeerAvatar(peer: StoredPeer(destination: row.destination, displayName: row.alias ?? row.announcedName), size: 30, tones: .candidates)
+                    Text(name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(name), blocked, address ending \(Text(verbatim: String(row.destination.hex.suffix(4))).speechSpellsOutCharacters())"))
+            .accessibilityHint(row.hasHistory ? "Opens the read-only chat history" : "Opens contact details")
+            Button("Unblock…") {
+                request = .unblock(row.destination)
+            }
+            .buttonStyle(.macPanel(.plain))
+            .accessibilityLabel("Unblock \(name)")
+        }
+        .magHopGroupRowInsets(minHeight: 52)
+    }
+    #endif
+
+    /// The list or the empty state on iPhone and iPad, and outside the Mac Settings window.
+    private func standardBody(_ rows: [BlockedContactRow]) -> some View {
         ContactScreen(title: "Blocked contacts") {
             if rows.isEmpty {
                 VStack(spacing: 10) {
@@ -63,14 +169,6 @@ struct BlockedContactsView: View {
                 }
                 ReportHint("Blocked contacts can’t message or call you here. They won’t be notified.")
                 ReportHint("Your identity backup includes this list.")
-            }
-        }
-        .safetyPresentations(model: model, request: $request, report: .constant(nil)) { outcome in
-            if case .unblocked = outcome, model.blockedDestinations.isEmpty {
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 600_000_000)
-                    emptyFocused = true
-                }
             }
         }
     }
@@ -150,6 +248,7 @@ struct BlockByAddressView: View {
     @ViewState private var text: String
     @ViewState private var request: SafetyRequest?
     @FocusState private var focused: Bool
+    @Environment(\.magHopSettingsPane) private var settingsPane
     /// Whether the confirmation opens at once for the starting text (screenshots).
     private let confirmsAtOnce: Bool
 
@@ -164,54 +263,35 @@ struct BlockByAddressView: View {
     var body: some View {
         let result = model.validateBlockAddress(text)
         let error = errorMessage(result)
-        ContactScreen(title: "Block by address", message: "Enter the LXMF address you want to block on this device.") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("LXMF address")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 4)
-                TextField("LXMF address", text: $text, prompt: Text("32 hexadecimal digits"), axis: .vertical)
-                    .font(.system(.body, design: .monospaced))
-                    .lineLimit(2...4)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .focused($focused)
-                    .padding(14)
-                    .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(error == nil ? AnyShapeStyle(MagHopThemedStyle.groupStroke) : AnyShapeStyle(MagHopTone.badText), lineWidth: 1)
+        SettingsContactScreen(
+            title: "Block by address",
+            message: "Enter the LXMF address you want to block on this device.",
+            actions: ScreenActions(
+                primary: ScreenAction(title: "Continue", isEnabled: isValid(result), isDefault: true) {
+                    if case .success(let destination) = result {
+                        focused = false
+                        request = .blockAddress(destination)
                     }
-                    .accessibilityLabel("LXMF address")
-                    .accessibilityValue(error.map { "\(text). \($0)" } ?? text)
-                if let error {
-                    ReportError(error)
-                }
-                Button {
-                    if let pasted = Clipboard.pastedText() {
-                        text = pasted
-                    }
-                } label: {
-                    Text("Paste address")
-                        .font(.headline)
-                        .foregroundStyle(MagHopThemedStyle.accent)
-                        .frame(minHeight: MagHopStyle.minimumTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.leading, 4)
+                },
+                secondary: settingsPane ? ScreenAction(title: "Cancel") { dismiss() } : nil,
+                secondaryIsCancel: true
+            )
+        ) {
+            #if os(macOS)
+            if settingsPane {
+                paneField(error: error)
+            } else {
+                field(error: error)
             }
-            ReportHint("You can block an address even if you’ve never exchanged messages.")
-        } footer: {
-            MagHopPrimaryButton(title: "Continue") {
-                if case .success(let destination) = result {
-                    focused = false
-                    request = .blockAddress(destination)
-                }
+            #else
+            field(error: error)
+            #endif
+            if settingsPane {
+                Text(Self.hint)
+                    .magHopSettingsNote()
+            } else {
+                ReportHint(Self.hint)
             }
-            .disabled(!isValid(result))
         }
         .task {
             if confirmsAtOnce, case .success(let destination) = model.validateBlockAddress(text) {
@@ -228,6 +308,76 @@ struct BlockByAddressView: View {
             }
         }
     }
+
+    /// Under the field: an unknown address can be blocked too.
+    private static let hint = "You can block an address even if you’ve never exchanged messages."
+
+    /// Fills the field with the address on the clipboard.
+    private func paste() {
+        if let pasted = Clipboard.pastedText() {
+            text = pasted
+        }
+    }
+
+    /// The label, the monospaced field, its validation and Paste address.
+    private func field(error: String?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("LXMF address")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+            TextField("LXMF address", text: $text, prompt: Text("32 hexadecimal digits"), axis: .vertical)
+                .font(.system(.body, design: .monospaced))
+                .lineLimit(2...4)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .focused($focused)
+                .padding(14)
+                .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(error == nil ? AnyShapeStyle(MagHopThemedStyle.groupStroke) : AnyShapeStyle(MagHopTone.badText), lineWidth: 1)
+                }
+                .accessibilityLabel("LXMF address")
+                .accessibilityValue(error.map { "\(text). \($0)" } ?? text)
+            if let error {
+                ReportError(error)
+            }
+            Button(action: paste) {
+                Text("Paste address")
+                    .font(.headline)
+                    .foregroundStyle(MagHopThemedStyle.accent)
+                    .frame(minHeight: MagHopStyle.minimumTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, 4)
+        }
+    }
+
+    #if os(macOS)
+    /// The Mac pane's one-line field, its validation and Paste address.
+    private func paneField(error: String?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("LXMF address", text: $text, prompt: Text("32 hexadecimal digits"))
+                .autocorrectionDisabled()
+                .focused($focused)
+                .environment(\.layoutDirection, .leftToRight)
+                .macSettingsPaneTextField(isInvalid: error != nil)
+                .fontDesign(.monospaced)
+                .accessibilityLabel("LXMF address")
+                .accessibilityValue(error.map { "\(text). \($0)" } ?? text)
+            if let error {
+                SettingsPaneError(text: error)
+            }
+            Button("Paste address", action: paste)
+                .buttonStyle(.macPanel(.link))
+        }
+        .onAppear { focused = true }
+    }
+    #endif
 
     /// Whether the entry can be blocked.
     private func isValid(_ result: Result<Data, BlockAddressError>) -> Bool {
@@ -276,7 +426,7 @@ struct HelpView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Opens the contact form in Safari")
+                .accessibilityHint(HelpText.contactFormHint)
                 ContactRowDivider()
                 Button(action: openReportProblem) {
                     ContactRow(
@@ -294,7 +444,7 @@ struct HelpView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                ReportHint("To report someone, open their chat and choose More → Report. To include a specific message, touch and hold it.")
+                ReportHint(HelpText.reportHint)
             }
             ContactSection(title: "On the web") {
                 RowGroup {
@@ -314,7 +464,7 @@ struct HelpView: View {
             ContactRow(systemImage: systemImage, title: action.title)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Opens in Safari")
+        .accessibilityHint(HelpText.webHint)
     }
 }
 
@@ -326,7 +476,13 @@ struct ReportProblemView: View {
 
     /// The checklist and the footer action.
     var body: some View {
-        ContactScreen(title: "Report a problem", message: "Tell us what went wrong so we can help.") {
+        SettingsContactScreen(
+            title: "Report a problem",
+            message: "Tell us what went wrong so we can help.",
+            actions: ScreenActions(primary: ScreenAction(title: "Open contact form", hint: HelpText.contactFormHint) {
+                openURL(HelpAction.reportProblem.url)
+            })
+        ) {
             ContactSection(title: "What to include") {
                 RowGroup {
                     ContactRow(
@@ -355,11 +511,27 @@ struct ReportProblemView: View {
             ContactSection(title: "Reporting abuse?") {
                 ReportHint("Open the person’s chat and choose More → Report.")
             }
-        } footer: {
-            MagHopPrimaryButton(title: "Open contact form") {
-                openURL(HelpAction.reportProblem.url)
-            }
-            .accessibilityHint("Opens the contact form in Safari")
         }
+        .environment(\.magHopPanelActions, true)
     }
+}
+
+/// The platform words of Help: Safari and touch and hold on iPhone and iPad; the browser,
+/// Control-click and Shift-F10 on the Mac (audit 20).
+enum HelpText {
+    #if os(macOS)
+    /// How to report a person or a message.
+    static let reportHint = "To report someone, open their chat and choose More → Report. To include a specific message, Control-click it or press Shift-F10 and choose Report message."
+    /// The hint of the contact form.
+    static let contactFormHint = "Opens the contact form in your browser"
+    /// The hint of a web page.
+    static let webHint = "Opens in your browser"
+    #else
+    /// How to report a person or a message.
+    static let reportHint = "To report someone, open their chat and choose More → Report. To include a specific message, touch and hold it."
+    /// The hint of the contact form.
+    static let contactFormHint = "Opens the contact form in Safari"
+    /// The hint of a web page.
+    static let webHint = "Opens in Safari"
+    #endif
 }

@@ -123,11 +123,19 @@ public struct VoiceRecorderFlow: Equatable, Sendable {
         return [.stopCapture]
     }
 
+    #if os(macOS)
+    /// Why a take that is too short opens no review: a Mac user clicks.
+    static let tooShortMessage = "The recording was too short. Click Record again to try again."
+    #else
+    /// Why a take that is too short opens no review.
+    static let tooShortMessage = "The recording was too short. Tap Record again to try again."
+    #endif
+
     /// The encoded take. Too short a take returns to an error the user can dismiss.
     public mutating func encoded(_ note: VoiceNoteDraft) -> [Effect] {
         guard phase == .encoding else { return [] }
         if note.data.isEmpty || (note.duration ?? 0) < Self.minimumDuration {
-            phase = .failed("The recording was too short. Tap Record again to try again.")
+            phase = .failed(Self.tooShortMessage)
             return [.announce("The recording was too short.")]
         }
         phase = .review(note)

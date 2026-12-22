@@ -6,12 +6,15 @@ import MessengerCore
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// The voice note recorder shown in place of the composer bar (`mvp-attachment-voice-*`):
 /// the microphone permission and its "access is off" sheet, then **Cancel**, the elapsed
 /// time, the live meter and **Stop**; Stop opens review, where the take can be played,
-/// recorded again, discarded or added. Only **Add** hands it to the composer; sending stays a
+/// recorded again, discarded or added. On the Mac every phase, review included, is one
+/// compact row in the composer's place. Only **Add** hands it to the composer; sending stays a
 /// separate tap there.
 ///
 /// The prototype shows review as the draft tray item; here the recorder keeps the take until
@@ -31,6 +34,8 @@ struct VoiceRecorderView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
 
     /// Creates the recorder.
     ///
@@ -39,8 +44,301 @@ struct VoiceRecorderView: View {
         self.finish = finish
     }
 
-    /// The bar for the current phase, and the access sheet.
+    /// The bar for the current phase, and the access sheet (iOS) or row (Mac).
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        touchBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac recorder (`record` board): one row in place of the composer field, and the
+    /// "access is off" row with Open System Settings… instead of a sheet. Access is checked
+    /// again when MagHop becomes the active app, after a trip to System Settings.
+    private var macBody: some View {
+        macContent
+            .onAppear {
+                guard flow.phase == .idle else { return }
+                perform(flow.start(access: VoiceCapture.access))
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                perform(flow.accessChanged(VoiceCapture.access))
+            }
+            .onExitCommand {
+                // Escape: discard the take, as the close button does; the draft stays.
+                perform(flow.cancel())
+            }
+            .onDisappear {
+                capture.stop()
+                VoiceNotePlayer.shared.stop(key: reviewKey)
+            }
+    }
+
+    /// The Mac row for the phase.
+    @ViewBuilder
+    private var macContent: some View {
+        switch flow.phase {
+        case .accessOff(let restricted):
+            macAccessRow(restricted: restricted)
+        case .idle, .askingPermission, .finished, .encoding:
+            macRecordingRow(waiting: true)
+        case .recording:
+            macRecordingRow(waiting: false)
+        case .review(let note):
+            macReviewRow(note)
+        case .failed(let message):
+            macFailureRow(message)
+        }
+    }
+
+    /// Discard, "Recording…", the live meter, the elapsed time and Stop, in the composer's
+    /// place (`.recorder` on the board).
+    private func macRecordingRow(waiting: Bool) -> some View {
+        HStack(spacing: 12) {
+            MacHeaderButton(title: "Discard recording", systemImage: "xmark", tint: .secondary) {
+                perform(flow.cancel())
+            }
+            .help("Discard recording (Esc)")
+            Text(flow.phase == .askingPermission ? "Waiting for access…" : "Recording…")
+                .font(.system(size: 13.5, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize()
+            VoiceLevelMeter(levels: take.levels, count: take.levelCount, tint: AnyShapeStyle(MagHopThemedStyle.accent), barWidth: 3)
+                .frame(height: 22)
+            Text(VoiceNoteText.clock(take.duration))
+                .font(.system(size: 13))
+                .monospacedDigit()
+                .accessibilityLabel("Recording time")
+                .accessibilityValue(VoiceNoteText.spokenDuration(take.duration))
+            Button {
+                perform(flow.stop())
+            } label: {
+                Group {
+                    if waiting {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(MagHopStyle.error)
+                            .frame(width: 12, height: 12)
+                    }
+                }
+                .frame(width: 34, height: 34)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(waiting)
+            .keyboardShortcut(.return, modifiers: [])
+            .help("Stop recording and review (Return)")
+            .accessibilityLabel("Stop recording and review")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .frame(minHeight: 52)
+        .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
+                .strokeBorder(ConversationStyle.hairline, lineWidth: 1)
+        }
+    }
+
+    /// Review on the Mac, in the recorder row's place (`.recorder` in review on the `record`
+    /// board, which has no board of its own): Discard, Play, "Review voice note", the
+    /// waveform with seeking, the position, Record again and **Add to message**. A take cut by
+    /// Skip pause at the start shows the notice and **Keep original** under a hairline.
+    /// Return adds the take, Escape discards it; nothing is sent from here.
+    private func macReviewRow(_ note: VoiceNoteDraft) -> some View {
+        let player = VoiceNotePlayer.shared
+        let playing = player.isPlaying(reviewKey)
+        let position = player.position(of: reviewKey)
+        let duration = player.range(of: reviewKey, received: false)?.playableDuration ?? note.duration ?? 0
+        let colors = ConversationColors(theme: theme, scheme: colorScheme)
+        return VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                MacHeaderButton(title: "Discard recording", systemImage: "xmark", tint: .secondary) {
+                    perform(flow.cancel())
+                }
+                .help("Discard recording (Esc)")
+                Button {
+                    toggleReview(note)
+                } label: {
+                    ZStack {
+                        Circle().fill(colors.accentTile)
+                        if player.loadingKey == reviewKey {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: playing ? "pause.fill" : "play.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(colors.accent)
+                        }
+                    }
+                    .frame(width: 30, height: 30)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(playing ? "Pause" : "Play")
+                .accessibilityLabel(VoiceNoteText.controlLabel(owner: "Draft", duration: duration, isPlaying: playing))
+                Text("Review voice note")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                VoiceWaveformSlider(
+                    bars: player.bars(of: reviewKey, received: false) ?? VoiceWaveform.placeholder,
+                    position: position,
+                    duration: duration,
+                    played: colors.accent,
+                    unplayed: colors.accent.opacity(0.35),
+                    seek: { time in seekReview(note, to: time) }
+                )
+                .frame(minWidth: 60)
+                .frame(height: 22)
+                Text(VoiceNoteText.position(position, of: duration))
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityLabel("Position")
+                    .accessibilityValue(VoiceNoteText.position(position, of: duration))
+                MacHeaderButton(title: "Record again", systemImage: "arrow.counterclockwise", tint: .secondary) {
+                    reviewKey = UUID().uuidString
+                    take = VoiceTake()
+                    perform(flow.recordAgain())
+                }
+                Button("Add to message") { perform(flow.add()) }
+                    .buttonStyle(.macPanel(.main))
+                    .keyboardShortcut(.return, modifiers: [])
+                    .help("Add the voice note to the message (Return)")
+                    .accessibilityLabel("Add voice note to message")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .frame(minHeight: 52)
+            if let trimmed = note.trimmedLead, trimmed > 0 {
+                Divider()
+                HStack(spacing: 8) {
+                    Text(VoiceNoteText.trimmedNotice(trimmed))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button("Keep original") { perform(flow.keepOriginal()) }
+                        .buttonStyle(.macPanel(.link))
+                        .accessibilityHint("Restores the full recording for this voice note")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+            }
+        }
+        .onAppear { player.prepareLevels(key: reviewKey) { note.data } }
+        .onChange(of: reviewKey) { _, key in player.prepareLevels(key: key) { note.data } }
+        .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
+                .strokeBorder(ConversationStyle.hairline, lineWidth: 1)
+        }
+        .overlay(alignment: .bottomLeading) {
+            if player.failedKey == reviewKey {
+                Text("This voice note can’t be played.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(MagHopTone.badText)
+                    .padding(.leading, 16)
+                    .offset(y: 15)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Review voice note")
+    }
+
+    /// Plays or pauses the take under review at 1×.
+    private func toggleReview(_ note: VoiceNoteDraft) {
+        VoiceNotePlayer.shared.toggle(
+            key: reviewKey, detail: VoiceNotePlayer.detail(mode: note.mode, size: note.data.count), data: { note.data }
+        )
+    }
+
+    /// Seeks the take under review, starting it first when another note is current.
+    private func seekReview(_ note: VoiceNoteDraft, to time: TimeInterval) {
+        if VoiceNotePlayer.shared.currentKey != reviewKey {
+            toggleReview(note)
+        }
+        VoiceNotePlayer.shared.seek(key: reviewKey, to: time)
+    }
+
+    /// A failed or too-short take in the recorder row's place: the reason, then Cancel and
+    /// Record again as Mac panel buttons.
+    private func macFailureRow(_ message: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 15))
+                .foregroundStyle(MagHopTone.badText)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.system(size: 13))
+                .foregroundStyle(MagHopTone.badText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("Cancel") { perform(flow.cancel()) }
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            Button("Record again") {
+                take = VoiceTake()
+                perform(flow.recordAgain())
+            }
+            .buttonStyle(.macPanel(.main))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 52)
+        .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
+                .strokeBorder(ConversationStyle.hairline, lineWidth: 1)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// "Microphone access is off" in the composer's place, with Cancel and Open System
+    /// Settings… (Privacy & Security → Microphone); a restricted Mac only explains.
+    private func macAccessRow(restricted: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "mic.slash")
+                .font(.system(size: 17))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Microphone access is off")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(VoiceRecorderText.accessOffMessage(restricted: restricted))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("Cancel") { perform(flow.cancel()) }
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            if !restricted {
+                Button(SystemSettingsLink.buttonTitle) { SystemSettingsLink.microphone.open() }
+                    .buttonStyle(.macPanel(.main))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
+                .strokeBorder(ConversationStyle.hairline, lineWidth: 1)
+        }
+        .accessibilityElement(children: .contain)
+    }
+    #endif
+
+    /// The touch recorder: the bar for the current phase, and the access sheet.
+    private var touchBody: some View {
         content
             .padding(.horizontal, 16)
             .padding(.top, 6)
@@ -295,14 +593,12 @@ struct VoiceRecorderView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close")
             }
-            Text(restricted
-                ? "Microphone access is restricted on this iPhone, for example by Screen Time, so a voice note can’t be recorded."
-                : "Allow access in Settings to record a voice note.")
+            Text(VoiceRecorderText.accessOffMessage(restricted: restricted))
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !restricted {
-                MagHopPrimaryButton(title: "Open Settings", action: openSettings)
+                MagHopPrimaryButton(title: SystemSettingsLink.buttonTitle, action: openSettings)
             }
         }
         .padding(.horizontal, 20)
@@ -310,14 +606,10 @@ struct VoiceRecorderView: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    /// Opens the app's page in iOS Settings, where Microphone can be turned on. Access is
+    /// Opens the app's page in the system settings, where Microphone can be turned on. Access is
     /// rechecked when the app becomes active again.
     private func openSettings() {
-        #if canImport(UIKit)
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            openURL(url)
-        }
-        #endif
+        SystemSettingsLink.microphone.open()
     }
 
     // MARK: - Effects
@@ -401,5 +693,22 @@ struct VoiceRecorderView: View {
                 perform(flow.failed("The voice note couldn’t be saved. Try again."))
             }
         }
+    }
+}
+
+/// The recorder's words that differ by device.
+enum VoiceRecorderText {
+    /// The explanation under "Microphone access is off": where to turn it on, or, when a
+    /// device policy blocks it, that it can't be turned on here.
+    static func accessOffMessage(restricted: Bool) -> String {
+        #if os(macOS)
+        restricted
+            ? "Microphone access is restricted on this Mac, for example by Screen Time or your organization, so a voice note can’t be recorded."
+            : "Allow access in System Settings to record a voice note."
+        #else
+        restricted
+            ? "Microphone access is restricted on this iPhone, for example by Screen Time, so a voice note can’t be recorded."
+            : "Allow access in Settings to record a voice note."
+        #endif
     }
 }

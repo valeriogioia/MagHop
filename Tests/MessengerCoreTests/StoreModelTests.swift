@@ -175,6 +175,41 @@ struct StoreModelTests {
         #expect(reloaded.messages(with: bob).first?.delivery == .delivered(at: at))
     }
 
+    @Test("A late close of an earlier copy of the open conversation keeps it read")
+    func overlappingConversationViews() async throws {
+        let harness = try Harness()
+        let alice = Fixture.destination(0xA1)
+        await harness.model.launch()
+        // The second view appears before the first one disappears.
+        harness.model.openConversation(with: alice)
+        harness.model.openConversation(with: alice)
+        harness.model.closeConversation(with: alice)
+        harness.model.handle(.received(Fixture.inbound(Fixture.hash(1), from: alice)))
+        #expect(harness.model.peer(alice).unreadCount == 0)
+
+        harness.model.closeConversation(with: alice)
+        harness.model.handle(.received(Fixture.inbound(Fixture.hash(2), from: alice)))
+        #expect(harness.model.peer(alice).unreadCount == 1)
+    }
+
+    @Test("Messages arriving while the open conversation is out of sight stay unread until it shows again")
+    func hiddenConversation() async throws {
+        let harness = try Harness()
+        let alice = Fixture.destination(0xA1)
+        await harness.model.launch()
+        harness.model.openConversation(with: alice)
+        harness.model.hideConversationOnScreen()
+        harness.model.handle(.received(Fixture.inbound(Fixture.hash(1), from: alice)))
+        #expect(harness.model.peer(alice).unreadCount == 1)
+        #expect(!harness.model.isInForeground)
+
+        harness.model.showConversationOnScreenAgain()
+        #expect(harness.model.peer(alice).unreadCount == 0)
+        #expect(harness.model.isInForeground)
+        harness.model.handle(.received(Fixture.inbound(Fixture.hash(2), from: alice)))
+        #expect(harness.model.peer(alice).unreadCount == 0)
+    }
+
     @Test("Messages count as unread unless their conversation is open")
     func unreadCounts() async throws {
         let harness = try Harness()

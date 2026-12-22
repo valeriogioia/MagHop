@@ -88,14 +88,24 @@ struct StatusLabel: View {
 /// The small heading above a group of rows.
 struct SectionTitle: View {
     let text: String
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
-    /// The heading text.
+    /// The heading text: in a Mac Settings pane the grid's 13 pt bold group heading in the
+    /// primary color (design/macos/prefs.css `.pref-group-title`).
     var body: some View {
-        Text(text)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.leading, 4)
-            .accessibilityAddTraits(.isHeader)
+        if settingsPane {
+            Text(text)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.primary)
+                .padding(.leading, 3)
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 }
 
@@ -112,9 +122,78 @@ struct CardRow: View {
     var value: String?
     /// The title color; nil for the primary text color, the accent for an action row.
     var titleTint: Color?
+    /// Whether the symbol stays in a Mac Settings pane that drops row symbols, as Show my code
+    /// does on the Profile board.
+    var keepsSymbolInSettingsPane = false
 
-    /// The symbol, the two lines, and the chevron.
+    @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.magHopSettingsRowSymbols) private var settingsRowSymbols
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The symbol, the two lines, and the chevron; the Mac Settings grid's row in a pane.
     var body: some View {
+        if settingsPane {
+            settingsBody
+        } else {
+            standardBody
+        }
+    }
+
+    /// The Mac Settings grid's row (design/macos/prefs.css `.pref-row`): 12 pt sides, a 43 pt
+    /// minimum height, the 13 pt title, a 12 pt subtitle and the 13 pt value on the trailing
+    /// edge, which moves under the title at accessibility text sizes. The leading symbol shows
+    /// only where the pane's board has one.
+    private var settingsBody: some View {
+        let stacksValue = typeSize.isAccessibilitySize
+        return HStack(spacing: 10) {
+            if let systemImage, settingsRowSymbols || keepsSymbolInSettingsPane {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15))
+                    .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(MagHopThemedStyle.accent))
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(titleTint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if stacksValue, let value {
+                    Text(value)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            if !stacksValue, let value {
+                Text(value)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, MagHopStyle.settingsRowInset)
+        .padding(.vertical, 7)
+        .frame(minHeight: MagHopStyle.settingsRowHeight)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The standard row.
+    private var standardBody: some View {
         HStack(spacing: 14) {
             if let systemImage {
                 Image(systemName: systemImage)
@@ -157,6 +236,40 @@ struct CardRow: View {
     }
 }
 
+/// A row of a Mac Settings group with a choice on its trailing edge (design/macos/prefs.js
+/// `select`): the 13 pt title, and a system menu sized to the current choice. VoiceOver reads
+/// one menu with the title and its value.
+struct SettingsPickerRow<Value: Hashable>: View {
+    let title: String
+    let selection: Binding<Value>
+    let choices: [Value]
+    /// The text of a choice in the menu.
+    let label: (Value) -> String
+    /// What the choice decides, for VoiceOver.
+    var hint: String?
+
+    /// The title, the flexible gap and the menu.
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            Picker(title, selection: selection) {
+                ForEach(choices, id: \.self) { choice in
+                    Text(label(choice)).tag(choice)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityHint(hint.map { Text($0) } ?? Text(""))
+        }
+        .magHopGroupRowInsets(minHeight: 52)
+    }
+}
+
 /// A rounded notice with a symbol: amber for the retry notice, blue for information.
 struct CalloutBox: View {
     let systemImage: String
@@ -165,7 +278,10 @@ struct CalloutBox: View {
     /// A bold first line, as on the import warnings; nil for a single paragraph.
     var title: String?
 
-    /// The symbol and the text on the tinted background.
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The symbol and the text on the tinted background, in the Mac Settings grid's 13 pt and
+    /// 14 pt corners inside a pane (`.net-notice` in design/macos/network.css).
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: systemImage)
@@ -173,7 +289,7 @@ struct CalloutBox: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let title {
                     Text(title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(settingsPane ? .system(size: 13, weight: .semibold) : .subheadline.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(text)
@@ -181,13 +297,13 @@ struct CalloutBox: View {
             }
             Spacer(minLength: 0)
         }
-        .font(.subheadline)
+        .font(settingsPane ? .system(size: 13) : .subheadline)
         .foregroundStyle(tone == .warning ? AnyShapeStyle(MagHopTone.warningText) : AnyShapeStyle(MagHopThemedStyle.accent))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, settingsPane ? 15 : 16)
+        .padding(.vertical, settingsPane ? 13 : 14)
         .background(
             tone == .warning ? AnyShapeStyle(MagHopTone.warningFill) : AnyShapeStyle(MagHopThemedStyle.infoFill),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            in: RoundedRectangle(cornerRadius: settingsPane ? MagHopStyle.settingsGroupRadius : 16, style: .continuous)
         )
         .accessibilityElement(children: .combine)
     }

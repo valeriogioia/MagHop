@@ -534,7 +534,11 @@ public final class TCPClientInterface: @unchecked Sendable {
         guard keepaliveInterval.isFinite, keepaliveInterval > 0 else { return }
         let interval = min(max(keepaliveInterval, Self.keepaliveIntervalRange.lowerBound), Self.keepaliveIntervalRange.upperBound)
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(10))
+        // A tenth of the interval (at least 10 ms) of leeway lets the system coalesce the
+        // keepalive with other timers in the background; it stays far inside any idle timeout
+        // of the node, and the first keepalive above goes out at once.
+        let leeway = DispatchTimeInterval.nanoseconds(Int(max(0.01, interval / 10) * 1_000_000_000))
+        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: leeway)
         timer.setEventHandler {
             self.sendKeepalive()
         }

@@ -296,6 +296,9 @@ public final class MessengerModel {
     /// Receives the lines the model writes to the activity log itself (BLOCK, UNBLOCK, DROP);
     /// set by `ActivityLog.attach(_:)`.
     @ObservationIgnored public var activityLineHandler: (@MainActor (String) -> Void)?
+    /// Holds a background activity while short network work runs (the Mac app sets it, so App
+    /// Nap never delays a send, a transfer, an inbox check or a reconnect); nil does nothing.
+    @ObservationIgnored public var backgroundActivity: BackgroundActivityPolicy?
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var flushTask: Task<Void, Never>?
     /// New messages saved during the current inbox check, per conversation.
@@ -311,10 +314,16 @@ public final class MessengerModel {
     @ObservationIgnored private var syncSummaryBatch: [Data: Int] = [:]
     /// Whether the current inbox check was asked for by the user (Try again, pull to refresh or
     /// Refresh messages).
-    @ObservationIgnored private var syncRequestedByUser = false
+    private var syncRequestedByUser = false
     /// When the user's latest check was handed to the engine, until the engine reports a step
     /// of it: a second request meanwhile joins it instead of asking again.
-    @ObservationIgnored private var manualSyncDispatchedAt: Date?
+    private var manualSyncDispatchedAt: Date?
+    /// When the latest check the user asked for completed or failed; nil once another check
+    /// starts and when the connection is lost (see `ChatsSyncStatus`).
+    private var manualSyncSettledAt: Date?
+    /// Whether the check in `inboxSync` was running when the connection was lost: its progress
+    /// no longer counts, until the engine starts a check again (see `ChatsSyncStatus`).
+    public private(set) var inboxSyncLostTransport = false
     /// Counter of the announcements, so that the same sentence can be announced twice.
     @ObservationIgnored private var announcementCount = 0
     /// Counter of the message deletions, so that each one is reported once.
@@ -787,6 +796,14 @@ public final class MessengerModel {
         return .started
     }
 
+    /// What is known about a check the user asked for, for the status line of the Mac.
+    var manualInboxCheck: ChatsSyncStatus.ManualCheck {
+        ChatsSyncStatus.ManualCheck(
+            pendingUntil: manualSyncDispatchedAt?.addingTimeInterval(Self.manualSyncDispatchTimeout),
+            ownsRunningCheck: syncRequestedByUser, settledAt: manualSyncSettledAt
+        )
+    }
+
     /// Whether Chats offers Refresh messages and pull to refresh starts a check: while connected,
     /// and not with relay selection Off.
     public var canRefreshInbox: Bool {
@@ -1085,6 +1102,13 @@ public final class MessengerModel {
     /// A conversation opened at a search result keeps its later messages unread until the
     /// reader reaches the end (`readConversationToEnd(with:)`).
     public func openConversation(with destination: Data) {
+        openConversationViews[destination, default: 0] += 1
+        showConversation(destination)
+    }
+
+    /// Makes `destination` the conversation on screen and marks it read, unless it was opened
+    /// at a search result.
+    private func showConversation(_ destination: Data) {
         activeConversation = destination
         if !partiallyReadConversations.contains(destination) {
             store.markRead(destination)
@@ -1103,6 +1127,7 @@ public final class MessengerModel {
     ///   - messageID: The message the conversation opens at. When it no longer exists,
     ///     nothing is marked read.
     public func openConversation(with destination: Data, at messageID: UUID) {
+        openConversationViews[destination, default: 0] += 1
         activeConversation = destination
         partiallyReadConversations.insert(destination)
         let messages = store.messages(with: destination)
@@ -1120,12 +1145,22 @@ public final class MessengerModel {
     public func readConversationToEnd(with destination: Data) {
         guard partiallyReadConversations.remove(destination) != nil else { return }
         if activeConversation == destination {
-            openConversation(with: destination)
+            showConversation(destination)
         }
     }
 
-    /// Marks a conversation as no longer on screen.
+    /// Marks a conversation as no longer on screen, once every view that opened it closed it.
+    ///
+    /// A view can appear again before its previous copy disappears (the Mac split view builds
+    /// the conversation twice at launch); that late close must not leave the conversation on
+    /// screen counted as closed, or its new messages would stay unread.
     public func closeConversation(with destination: Data) {
+        let remaining = (openConversationViews[destination] ?? 1) - 1
+        if remaining > 0 {
+            openConversationViews[destination] = remaining
+            return
+        }
+        openConversationViews[destination] = nil
         if activeConversation == destination {
             activeConversation = nil
         }
@@ -1379,6 +1414,7 @@ public final class MessengerModel {
         messagesRevision &+= 1
         drafts = [:]
         activeConversation = nil
+        openConversationViews = [:]
         partiallyReadConversations = []
         relay = nil
         inboxSync = .idle
@@ -1386,6 +1422,7 @@ public final class MessengerModel {
         upToDateSince = nil
         syncRequestedByUser = false
         manualSyncDispatchedAt = nil
+        manualSyncSettledAt = nil
         syncBatch = [:]
         syncSummaryBatch = [:]
         hasConnectedToServer = false
@@ -1425,6 +1462,7 @@ public final class MessengerModel {
     /// the identity is being deleted, or after, are ignored.
     public func handle(_ event: MessengerEvent) {
         guard identityDeletion.isIdentityActive else { return }
+        backgroundActivity?.observe(event)
         if dropsBlockedEvent(event) {
             return
         }
@@ -1442,6 +1480,7 @@ public final class MessengerModel {
                 // user asked for ends without reporting success.
                 openDirectLinks = []
                 releaseManualSync()
+                inboxSyncLostTransport = inboxSync.isActive
             }
             switch status {
             case .connected:
@@ -1581,6 +1620,15 @@ public final class MessengerModel {
             upToDateSince = nil
         }
         switch state {
+        case .checking, .lookingForRelay:
+            manualSyncSettledAt = nil
+            inboxSyncLostTransport = false
+        case .downloading, .transferring:
+            break
+        case .finished, .failed, .relayUnreachable:
+            manualSyncSettledAt = syncRequestedByUser ? now() : nil
+        }
+        switch state {
         case .checking:
             if !inboxSync.isActive {
                 syncBatch = [:]
@@ -1668,6 +1716,7 @@ public final class MessengerModel {
     private func releaseManualSync() {
         syncRequestedByUser = false
         manualSyncDispatchedAt = nil
+        manualSyncSettledAt = nil
     }
 
     /// Publishes a sentence for VoiceOver.
@@ -1936,6 +1985,8 @@ public final class MessengerModel {
     /// Whether the app is in the foreground (active or briefly inactive). The app sets it; no
     /// notification is shown while it is true, and background work leaves the engine running.
     @ObservationIgnored public var isInForeground = false
+    /// How many views have a conversation open (`openConversation`) and did not close it yet.
+    @ObservationIgnored private var openConversationViews: [Data: Int] = [:]
     /// The conversation a tapped notification asked to open. The screens open it, then call
     /// `clearRequestedConversation()`.
     public private(set) var requestedConversation: Data?
@@ -2095,11 +2146,32 @@ public final class MessengerModel {
         // wait for the foreground (or a background task that can hold the socket).
         isPublicHubAccessClosedForBackground = true
         requestPublicHubAccess(.closed)
+        hideConversationOnScreen()
+        saveHeardPeers()
+    }
+
+    /// The conversation on screen is out of sight (the app went to the background, or on the
+    /// Mac another app became active): its new messages stay unread until
+    /// `showConversationOnScreenAgain()`.
+    public func hideConversationOnScreen() {
+        isInForeground = false
         if let destination = activeConversation {
             conversationHiddenInBackground = destination
             activeConversation = nil
         }
-        saveHeardPeers()
+    }
+
+    /// The conversation hidden by `hideConversationOnScreen()` is in sight again: it counts as
+    /// open, so what arrived meanwhile is read, and alerts stop.
+    public func showConversationOnScreenAgain() {
+        isInForeground = true
+        if let destination = conversationHiddenInBackground {
+            conversationHiddenInBackground = nil
+            if activeConversation == nil {
+                showConversation(destination)
+            }
+        }
+        updateNotifications()
     }
 
     /// Called when the app becomes active: no more notifications, the conversation that was on
@@ -2112,13 +2184,7 @@ public final class MessengerModel {
             isPublicHubAccessClosedForBackground = false
             await requestPublicHubAccess(.afterDelay).value
         }
-        if let destination = conversationHiddenInBackground {
-            conversationHiddenInBackground = nil
-            if activeConversation == nil {
-                openConversation(with: destination)
-            }
-        }
-        updateNotifications()
+        showConversationOnScreenAgain()
         guard isEngineSuspendedForBackground else { return }
         // A start while the engine is still stopping would be undone by the end of the stop.
         for _ in 0..<100 where isSuspendingEngine {

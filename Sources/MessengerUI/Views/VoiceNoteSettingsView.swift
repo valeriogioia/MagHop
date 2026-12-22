@@ -26,11 +26,18 @@ struct VoiceNoteSettingsView: View {
     @State private var accessOff = false
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// What the switch does, under it.
     static let explanation = "Trim opening silence on send and skip it on playback."
     /// What stays on the device.
     static let deviceNote = VoiceTranscriptText.deviceNote
+    /// What the switch does, under it in the Mac Settings pane (`voice` board).
+    static let paneExplanation = "Trim opening silence from new recordings and skip it when listening. Received files stay intact."
+    /// What Automatic transcription does, under the group in the Mac Settings pane.
+    static let paneAutomaticHint = "Transcribe new voice notes you receive on this device. You can still transcribe any playable voice note manually."
+    /// The language and where transcripts stay, the last note of the Mac Settings pane.
+    static let paneDeviceNote = "Automatic uses your device language. Transcripts stay on this device."
 
     /// The Settings row summary: "Opening pauses kept" or "Opening pauses skipped".
     static func summary(skipping: Bool) -> String {
@@ -45,6 +52,10 @@ struct VoiceNoteSettingsView: View {
                     .magHopLargeTitle()
                     .accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 10) {
+                    // The Mac board titles this group like Transcription (`voice` board).
+                    if settingsPane {
+                        SectionTitle(text: "Recording and playback")
+                    }
                     RowGroup {
                         Toggle(isOn: Binding(
                             get: { preferences.skipsOpeningPause },
@@ -54,31 +65,25 @@ struct VoiceNoteSettingsView: View {
                                 .font(.body.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .frame(minHeight: 54)
-                        .accessibilityHint(Self.explanation)
+                        .magHopGroupRowInsets(vertical: 8, minHeight: 54)
+                        .accessibilityHint(settingsPane ? Self.paneExplanation : Self.explanation)
                     }
-                    Text(Self.explanation)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
+                    Text(settingsPane ? Self.paneExplanation : Self.explanation)
+                        .magHopSettingsNote()
                         .accessibilityHidden(true)
                 }
                 transcriptionSection
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionTitle(text: "On this device")
-                    Text(Self.deviceNote)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
+                // The Mac board ends Transcription with a plain note instead (`voice` board).
+                if !settingsPane {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionTitle(text: "On this device")
+                        Text(Self.deviceNote)
+                            .magHopSettingsNote()
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
+            .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
@@ -102,24 +107,27 @@ struct VoiceNoteSettingsView: View {
                         .font(.body.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .frame(minHeight: 54)
-                .accessibilityHint(VoiceTranscriptText.automaticHint)
-                Divider().padding(.leading, 16)
-                NavigationLink {
-                    TranscriptionLanguageSettingsView(transcription: transcription)
-                } label: {
-                    CardRow(systemImage: nil, title: "Transcription language", subtitle: transcription.language.title, showsChevron: true)
+                .magHopGroupRowInsets(vertical: 8, minHeight: 54)
+                .accessibilityHint(settingsPane ? Self.paneAutomaticHint : VoiceTranscriptText.automaticHint)
+                Divider().magHopGroupDividerInsets(leading: 16)
+                if settingsPane {
+                    languageMenuRow
+                } else {
+                    NavigationLink {
+                        TranscriptionLanguageSettingsView(transcription: transcription)
+                    } label: {
+                        CardRow(systemImage: nil, title: "Transcription language", subtitle: transcription.language.title, showsChevron: true)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
-            Text(VoiceTranscriptText.automaticHint)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+            Text(settingsPane ? Self.paneAutomaticHint : VoiceTranscriptText.automaticHint)
+                .magHopSettingsNote()
                 .accessibilityHidden(true)
+            if settingsPane {
+                Text(Self.paneDeviceNote)
+                    .magHopSettingsNote()
+            }
             if explaining {
                 consentPrompt
             } else if accessOff {
@@ -128,7 +136,7 @@ struct VoiceNoteSettingsView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Button("Open Settings") { openSystemSettings() }
+                    Button(SystemSettingsLink.buttonTitle) { openSystemSettings() }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MagHopStyle.accent)
                         .buttonStyle(.plain)
@@ -137,6 +145,23 @@ struct VoiceNoteSettingsView: View {
                 .padding(.horizontal, 4)
             }
         }
+    }
+
+    /// The Mac Settings pane's Transcription language row (`voice` board, review 13): the label
+    /// leading and the language in a trailing menu, which applies at once to future transcripts.
+    /// A long language name wraps the label before it truncates the menu.
+    private var languageMenuRow: some View {
+        var languages = VoiceTranscriptionLanguage.suggested
+        if !languages.contains(transcription.language) {
+            languages.append(transcription.language)
+        }
+        return SettingsPickerRow(
+            title: "Transcription language",
+            selection: Binding(get: { transcription.language }, set: { transcription.setLanguage($0) }),
+            choices: languages,
+            label: \.title,
+            hint: VoiceTranscriptText.languageHint
+        )
     }
 
     /// The on-device explanation, with Continue and Not Now, before the switch turns on.
@@ -191,11 +216,7 @@ struct VoiceNoteSettingsView: View {
 
     /// Opens this app's page in the Settings app.
     private func openSystemSettings() {
-        #if canImport(UIKit)
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            openURL(url)
-        }
-        #endif
+        SystemSettingsLink.speechRecognition.open()
     }
 }
 
@@ -216,14 +237,10 @@ struct TranscriptionLanguageSettingsView: View {
                     transcription.setLanguage(language)
                 }
                 Text(VoiceTranscriptText.languageHint)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                    .magHopSettingsNote()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
+            .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())

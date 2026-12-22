@@ -25,14 +25,19 @@ struct OnboardingStart: Equatable {
 }
 
 /// The first-launch setup (`mvp-start-*` boards): choose a public name, choose a server (or type
-/// a custom one), then see the connection. On iPad the setup ends in Chats once connected.
+/// a custom one), then see the connection. On iPad and Mac the setup ends in Chats once
+/// connected.
 ///
-/// The system asks by itself for local network access while it connects, if needed.
+/// On iPhone and iPad the system asks by itself for local network access while it connects, if
+/// needed. On the Mac a step of its own explains it first for a local server.
 struct OnboardingFlow: View {
     /// The steps after the first one.
     private enum Step: Hashable {
         case serverChoice
         case server
+        #if os(macOS)
+        case localNetwork
+        #endif
         case connection
     }
 
@@ -63,7 +68,8 @@ struct OnboardingFlow: View {
     /// - Parameter screen: The `--screen` launch argument: `setup-choice` starts at the server
     ///   choice, `setup-choice-custom` with Custom server selected, `setup-server` at the custom
     ///   form, `setup-server-filled` with a documentation address (`192.0.2.10`) in it, and
-    ///   `setup-lan` with a placeholder `.local` server, which shows the same-network hint.
+    ///   `setup-lan` with a placeholder `.local` server, which shows the same-network hint (on the
+    ///   Mac, the local network step for that server).
     ///   `setup-connect` presses Connect on that documentation address.
     /// - Parameter start: Where the setup continues after the identity was chosen, with the name
     ///   typed then; nil starts at the name step.
@@ -96,7 +102,13 @@ struct OnboardingFlow: View {
         let initialPath: [Step]
         switch screen {
         case "setup-choice", "setup-choice-custom": initialPath = [.serverChoice]
-        case "setup-server", "setup-server-filled", "setup-connect", "setup-lan": initialPath = [.serverChoice, .server]
+        case "setup-server", "setup-server-filled", "setup-connect": initialPath = [.serverChoice, .server]
+        case "setup-lan":
+            #if os(macOS)
+            initialPath = [.serverChoice, .server, .localNetwork]
+            #else
+            initialPath = [.serverChoice, .server]
+            #endif
         default:
             // A name chosen in the identity step, or one already saved without a server (the
             // `--display-name` launch argument), opens at the server choice.
@@ -133,8 +145,16 @@ struct OnboardingFlow: View {
                     }
                     .magHopNavigationTitle()
                 case .server:
-                    ServerSetupStep(draft: $setup.draft, back: goBack, connect: connect)
+                    ServerSetupStep(draft: $setup.draft, back: goBack, connect: connectToCustomServer)
                         .magHopNavigationTitle()
+                #if os(macOS)
+                case .localNetwork:
+                    LocalNetworkStep(draft: setup.draft, back: goBack) {
+                        model.markLocalNetworkRationaleShown()
+                        connect()
+                    }
+                    .magHopNavigationTitle()
+                #endif
                 case .connection:
                     ConnectionOverviewView(
                         model: model,
@@ -168,7 +188,7 @@ struct OnboardingFlow: View {
         }
     }
 
-    /// Whether the setup ends in Chats as soon as the server is connected: on iPad, where the
+    /// Whether the setup ends in Chats as soon as the server is connected: on iPad and Mac, where the
     /// design shows the empty Chats window. On iPhone the connection stays on screen.
     private static var opensChatsWhenConnected: Bool {
         #if os(iOS)
@@ -205,6 +225,17 @@ struct OnboardingFlow: View {
                 path = [.connection]
             }
         }
+    }
+
+    /// Connect on the custom form: on the Mac, a first local server is explained before.
+    private func connectToCustomServer() {
+        #if os(macOS)
+        if ServersModel(model: model).needsLocalNetworkRationale(for: setup.draft) {
+            path.append(.localNetwork)
+            return
+        }
+        #endif
+        connect()
     }
 
     /// Saves the chosen server, which starts the connection (and lets the system ask for local
@@ -286,6 +317,16 @@ struct ServerSetupStep: View {
             back: back,
             action: connect
         ) {
+            #if os(macOS)
+            // The compact fields of the Mac panes.
+            MacServerFields(
+                host: $draft.host, port: $draft.port, name: $draft.name,
+                hostError: draft.trimmedHost.isEmpty ? nil : draft.hostError ?? duplicateError,
+                portError: draft.portError, nameError: draft.nameError,
+                isLocal: draft.isLocalNetworkHost
+            )
+            .environment(\.magHopSettingsPane, true)
+            #else
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                 if panel {
                     HStack(alignment: .top, spacing: 10) {
@@ -306,6 +347,7 @@ struct ServerSetupStep: View {
                     LocalServerHint()
                 }
             }
+            #endif
         }
     }
 

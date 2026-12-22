@@ -119,7 +119,7 @@ struct MagHopThemedStyle: ShapeStyle {
         guard theme == .pop else { return Self.original(role) }
         let palette = theme.palette(for: environment.colorScheme)
         switch role {
-        case .canvas: return palette.canvas
+        case .canvas: return environment.usesSideSurface ? palette.surface : palette.canvas
         case .group: return palette.surface
         case .field: return palette.surface
         case .groupStroke: return palette.hairline
@@ -187,17 +187,242 @@ extension View {
     func magHopCanvas() -> some View {
         background(MagHopSurface.background.ignoresSafeArea())
     }
+
+    /// The screen insets: `standard` on both edges and `top` above (when given), or inside a
+    /// Mac Settings pane the grid's 21/27 pt leading/trailing insets and one shared top inset,
+    /// so pane titles stay put when switching panes (design/macos/prefs.css).
+    func magHopScreenInsets(_ standard: CGFloat = MagHopStyle.screenInset, top: CGFloat? = nil) -> some View {
+        modifier(MagHopScreenInsetsModifier(standard: standard, top: top))
+    }
+
+    /// A note under a group: 12 pt with 3 pt side insets inside a Mac Settings pane
+    /// (design/macos/prefs.css `.pref-note`), the secondary subheadline with 4 pt insets elsewhere.
+    func magHopSettingsNote() -> some View {
+        modifier(MagHopSettingsNoteModifier())
+    }
+
+    /// The insets of a row in a group: inside a Mac Settings pane the grid's 12 pt sides, 7 pt
+    /// above and below and a 43 pt minimum height (`.pref-row`); elsewhere `horizontal`,
+    /// `vertical` and `minHeight`.
+    func magHopGroupRowInsets(horizontal: CGFloat = 16, vertical: CGFloat = 0, minHeight: CGFloat) -> some View {
+        modifier(MagHopGroupRowInsetsModifier(horizontal: horizontal, vertical: vertical, minHeight: minHeight))
+    }
+
+    /// The insets of a divider between rows of a group: 12 pt on both sides inside a Mac
+    /// Settings pane (`.pref-row + .pref-row`), `leading` elsewhere.
+    func magHopGroupDividerInsets(leading: CGFloat) -> some View {
+        modifier(MagHopGroupDividerInsetsModifier(leading: leading))
+    }
+}
+
+/// The Mac Settings grid's row and note metrics (design/macos/prefs.css).
+extension MagHopStyle {
+    /// The minimum height of a row in a Settings group (`.pref-row`).
+    static let settingsRowHeight: CGFloat = 43
+    /// The side inset of a row inside a Settings group (`.pref-group`).
+    static let settingsRowInset: CGFloat = 12
+    /// The size of a note under a Settings group (`.pref-note`).
+    static let settingsNoteSize: CGFloat = 12
+}
+
+/// A group note in the Mac Settings grid's 12 pt, or the standard subheadline.
+private struct MagHopSettingsNoteModifier: ViewModifier {
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The note's font, color, wrapping and side insets.
+    func body(content: Content) -> some View {
+        content
+            .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, settingsPane ? 3 : 4)
+    }
+}
+
+/// A group divider's insets in the Mac Settings grid, or the given leading one.
+private struct MagHopGroupDividerInsetsModifier: ViewModifier {
+    let leading: CGFloat
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The divider with its insets.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content.padding(.horizontal, MagHopStyle.settingsRowInset)
+        } else {
+            content.padding(.leading, leading)
+        }
+    }
+}
+
+/// A group row's insets in the Mac Settings grid, or the given ones.
+private struct MagHopGroupRowInsetsModifier: ViewModifier {
+    let horizontal: CGFloat
+    let vertical: CGFloat
+    let minHeight: CGFloat
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The row with its insets and minimum height.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content
+                .padding(.horizontal, MagHopStyle.settingsRowInset)
+                .padding(.vertical, 7)
+                .frame(minHeight: MagHopStyle.settingsRowHeight)
+        } else {
+            content
+                .padding(.horizontal, horizontal)
+                .padding(.vertical, vertical)
+                .frame(minHeight: minHeight)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// True inside a pane of the Mac Settings window, whose screens share one desktop grid:
+    /// 22 pt pane titles and 21/27 pt content insets. Also in the Mac's Connection and
+    /// Activity log sheets, which show the same screens. Always false on iOS.
+    @Entry var magHopSettingsPane = false
+    /// Whether rows of a Mac Settings pane show their leading symbols. Off in the preference
+    /// panes (Profile, Appearance, Voice notes, Notifications and Privacy, with the screens
+    /// they open), whose boards drop them; on in Identity and the network panes.
+    @Entry var magHopSettingsRowSymbols = true
+    /// True on a screen pushed over a Mac Settings pane, whose title then leads with the round
+    /// Back button instead of the window toolbar's. Flows with their own Back turn it off.
+    @Entry var magHopSettingsPushed = false
+    /// What the round Back button of a Mac Settings screen does instead of going back one
+    /// screen: a flow with its own steps (the import) steps back through them. Nil goes back.
+    @Entry var magHopSettingsBack: (@MainActor () -> Void)? = nil
+}
+
+/// The Mac Settings grid's content insets inside a Settings pane, the standard ones elsewhere.
+private struct MagHopScreenInsetsModifier: ViewModifier {
+    let standard: CGFloat
+    let top: CGFloat?
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The content with its insets.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content
+                .padding(.leading, MagHopStyle.settingsLeadingInset)
+                .padding(.trailing, MagHopStyle.settingsTrailingInset)
+                .padding(.top, top == nil ? 0 : MagHopStyle.settingsPaneTop)
+        } else {
+            content
+                .padding(.horizontal, standard)
+                .padding(.top, top ?? 0)
+        }
+    }
 }
 
 /// Applies the large title font in the theme's weight.
 private struct MagHopLargeTitleModifier: ViewModifier {
     @Environment(\.magHopTheme) private var theme
+    @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.magHopSettingsPushed) private var settingsPushed
 
-    /// The content with the title font.
+    /// The content with the title font: the 22 pt pane title inside a Mac Settings pane, led by
+    /// the round Back button on a screen pushed over the pane.
     func body(content: Content) -> some View {
-        content.font(.largeTitle.weight(theme.titleWeight))
+        if settingsPane {
+            #if os(macOS)
+            if settingsPushed {
+                HStack(spacing: 8) {
+                    MacSettingsBackButton()
+                    content.font(.system(size: MagHopStyle.settingsPaneTitle, weight: theme.titleWeight))
+                }
+                // The round button replaces the window toolbar's back button (`.pref-heading`).
+                .navigationBarBackButtonHidden(true)
+            } else {
+                content.font(.system(size: MagHopStyle.settingsPaneTitle, weight: theme.titleWeight))
+            }
+            #else
+            content.font(.system(size: MagHopStyle.settingsPaneTitle, weight: theme.titleWeight))
+            #endif
+        } else {
+            content.font(.largeTitle.weight(theme.titleWeight))
+        }
     }
 }
+
+#if os(macOS)
+/// Back on a screen pushed over a Mac Settings pane (`.pref-heading button` in
+/// design/macos/prefs.css): a 28 pt circle on the surface with a hairline and a chevron, beside
+/// the title. It goes back one screen, also with ⌘[.
+struct MacSettingsBackButton: View {
+    /// What Back does; nil uses the screen's `magHopSettingsBack`, else goes back one screen.
+    var action: (() -> Void)?
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsBack) private var settingsBack
+
+    /// The round button.
+    var body: some View {
+        Button {
+            if let action {
+                action()
+            } else if let settingsBack {
+                settingsBack()
+            } else {
+                dismiss()
+            }
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 28, height: 28)
+                .background(MagHopSurface.group, in: Circle())
+                .overlay(Circle().strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("[", modifiers: .command)
+        .help("Back")
+        .accessibilityLabel("Back")
+    }
+}
+
+extension View {
+    /// Leads a Mac Settings screen whose title is not a leading heading (the App Lock PIN
+    /// screens, centered in the pane) with the round Back button on its own row at the pane's
+    /// insets, in place of the window toolbar's back button. `action` is what Back does; nil goes
+    /// back one screen. Without `shows` (a step with a Back of its own) only the toolbar's
+    /// back button stays hidden. Outside a Settings pane the screen is unchanged.
+    func macSettingsBackRow(action: (() -> Void)?, shows: Bool = true) -> some View {
+        modifier(MacSettingsBackRowModifier(action: action, shows: shows))
+    }
+}
+
+/// The row of `macSettingsBackRow(action:)`.
+private struct MacSettingsBackRowModifier: ViewModifier {
+    let action: (() -> Void)?
+    let shows: Bool
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The content under the row, inside a Settings pane.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content
+                // The centered title must not lead with a second Back.
+                .environment(\.magHopSettingsPushed, false)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if shows {
+                        HStack {
+                            MacSettingsBackButton(action: action)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, MagHopStyle.settingsLeadingInset)
+                        .padding(.trailing, MagHopStyle.settingsTrailingInset)
+                        .padding(.top, MagHopStyle.settingsPaneTop)
+                    }
+                }
+                .navigationBarBackButtonHidden(true)
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 /// The fill and the initials color of a peer avatar.
 struct MagHopAvatarTone {
@@ -244,5 +469,19 @@ extension MagHopTheme {
     func chatsRays(dark: Bool) -> Color {
         guard self == .pop else { return .clear }
         return MagHopPalette.color(dark ? 0xDDFF29 : 0x101114)
+    }
+}
+
+/// The environment key of `usesSideSurface`.
+private struct MagHopSideSurfaceKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether screens in this subtree stand on a side surface rather than the reading canvas:
+    /// the Mac inspector, whose base is Pop's surface (`#FFFFFF` / `#1D1E23`). Off elsewhere.
+    var usesSideSurface: Bool {
+        get { self[MagHopSideSurfaceKey.self] }
+        set { self[MagHopSideSurfaceKey.self] = newValue }
     }
 }

@@ -169,8 +169,13 @@ public enum ConnectionPhase: Equatable, Sendable {
         "The server did not respond. Check the address and port, and make sure the server is running."
 
     /// The notice of a server iOS blocks because local network access is off.
+    #if os(macOS)
+    public static let localNetworkNotice =
+        "Allow Local Network for MagHop in System Settings → Privacy & Security to reach this server, or choose another server."
+    #else
     public static let localNetworkNotice =
         "Allow Local Network in iOS Settings to reach this server, or choose another server."
+    #endif
 
     /// The countdown to the next attempt: `Retrying in 8 s`, `Retrying in 4 min` from a
     /// minute on (rounded up), or `Retrying now…` when the attempt is due or running

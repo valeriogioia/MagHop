@@ -10,11 +10,19 @@ import SwiftUI
 /// Profile Photo audience (`mvp-profile-privacy-*`), which is independent of receipts. The first
 /// group holds App Lock, Blocked contacts and Notification previews, the device's preview
 /// choice, which App Lock never changes (`mvp-notification-previews-*`). Backups, after the
-/// delivery sections, holds Include chats in device backups (`mvp-chat-backups-*`).
+/// delivery sections, holds Include chats in device backups (`mvp-chat-backups-*`). In the Mac
+/// Settings window the pane follows the `privacy` board instead: Mac backups joins the first
+/// group and opens its own screen, Notification previews opens the Notifications pane, and the
+/// Profile photo audience is an inline menu.
 struct PrivacySettingsView: View {
     @Bindable var model: MessengerModel
     /// Include chats in device backups, for the model's data directory.
     @ViewState private var backups: DeviceBackupSettings
+    /// Inside the Mac Settings window, values sit on the trailing edge (review 14).
+    @Environment(\.magHopSettingsPane) private var settingsPane
+    /// Whether chats are included in Mac backups, for the Mac backups row's value; it follows
+    /// the switch on the Mac backups screen, which saves the choice under this key.
+    @AppStorage(DeviceBackupSettings.defaultsKey) private var backupsIncludeChats = false
 
     /// Opens Privacy for `model`.
     init(model: MessengerModel) {
@@ -29,81 +37,168 @@ struct PrivacySettingsView: View {
                 Text("Privacy")
                     .magHopLargeTitle()
                     .accessibilityAddTraits(.isHeader)
-                RowGroup {
-                    NavigationLink(value: MainRoute.appLock) {
-                        AppLockPrivacyRow()
-                    }
-                    .buttonStyle(.plain)
-                    Divider().padding(.leading, 56)
-                    NavigationLink(value: MainRoute.blockedContacts) {
-                        CardRow(
-                            systemImage: "nosign",
-                            title: "Blocked contacts",
-                            subtitle: Self.blockedSummary(model.blockedDestinations.count),
-                            showsChevron: true
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    Divider().padding(.leading, 56)
-                    NavigationLink(value: MainRoute.notificationPreviews) {
-                        CardRow(
-                            systemImage: "bell",
-                            title: "Notification previews",
-                            subtitle: NotificationPreviewEnvironment.settings.preview.title,
-                            showsChevron: true
-                        )
-                    }
-                    .buttonStyle(.plain)
+                if settingsPane {
+                    paneSections
+                } else {
+                    standardSections
                 }
-                VStack(alignment: .leading, spacing: 7) {
-                    SectionTitle(text: "Profile")
-                    RowGroup {
-                        ProfilePhotoAudienceRow(model: model)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 7) {
-                    SectionTitle(text: "Offline delivery")
-                    RowGroup {
-                        Toggle(isOn: Binding(
-                            get: { model.sendsDeliveryReceipts },
-                            set: { enabled in Task { await model.setSendsDeliveryReceipts(enabled) } }
-                        )) {
-                            Text("Send delivery receipts")
-                                .font(.body.weight(.semibold))
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 58)
-                        .accessibilityHint(Self.explanation(enabled: model.sendsDeliveryReceipts).joined(separator: " "))
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Self.explanation(enabled: model.sendsDeliveryReceipts), id: \.self) { paragraph in
-                            Text(paragraph)
-                        }
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 4)
-                    .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: 7) {
-                    SectionTitle(text: "Direct delivery")
-                    Text("The protocol always sends direct delivery proofs.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
-                }
-                DeviceBackupSection(settings: backups)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
+            .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .magHopNavigationTitle()
+    }
+
+    /// The sections on iPhone and iPad.
+    @ViewBuilder
+    private var standardSections: some View {
+        RowGroup {
+            NavigationLink(value: MainRoute.appLock) {
+                AppLockPrivacyRow()
+            }
+            .buttonStyle(.plain)
+            Divider().magHopGroupDividerInsets(leading: 56)
+            NavigationLink(value: MainRoute.blockedContacts) {
+                CardRow(
+                    systemImage: "nosign",
+                    title: "Blocked contacts",
+                    subtitle: Self.blockedSummary(model.blockedDestinations.count),
+                    showsChevron: true
+                )
+            }
+            .buttonStyle(.plain)
+            Divider().magHopGroupDividerInsets(leading: 56)
+            NavigationLink(value: MainRoute.notificationPreviews) {
+                CardRow(
+                    systemImage: "bell",
+                    title: "Notification previews",
+                    subtitle: NotificationPreviewEnvironment.settings.preview.title,
+                    showsChevron: true
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: "Profile")
+            RowGroup {
+                ProfilePhotoAudienceRow(model: model)
+            }
+        }
+        VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: "Offline delivery")
+            receiptsGroup(explanation: Self.explanation(enabled: model.sendsDeliveryReceipts))
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Self.explanation(enabled: model.sendsDeliveryReceipts), id: \.self) { paragraph in
+                    Text(paragraph)
+                }
+            }
+            .magHopSettingsNote()
+            .padding(.top, 4)
+            .accessibilityHidden(true)
+        }
+        VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: "Direct delivery")
+            Text("The protocol always sends direct delivery proofs.")
+                .magHopSettingsNote()
+        }
+        DeviceBackupSection(settings: backups)
+    }
+
+    /// The Mac Settings pane's sections (`privacy` board, review 14): App Lock, Blocked
+    /// contacts, Notification previews (which opens the Notifications pane) and Mac backups with
+    /// their values on the trailing edge; the Profile photo audience as an inline menu with who
+    /// sees the photo; Send delivery receipts with its notes.
+    @ViewBuilder
+    private var paneSections: some View {
+        RowGroup {
+            NavigationLink(value: MainRoute.appLock) {
+                AppLockPrivacyRow()
+            }
+            .buttonStyle(.plain)
+            Divider().magHopGroupDividerInsets(leading: 56)
+            NavigationLink(value: MainRoute.blockedContacts) {
+                CardRow(
+                    systemImage: "nosign",
+                    title: "Blocked contacts",
+                    showsChevron: true,
+                    value: Self.blockedSummary(model.blockedDestinations.count)
+                )
+            }
+            .buttonStyle(.plain)
+            Divider().magHopGroupDividerInsets(leading: 56)
+            Button(action: openNotificationsPane) {
+                CardRow(
+                    systemImage: "bell",
+                    title: "Notification previews",
+                    showsChevron: true,
+                    value: NotificationPreviewEnvironment.settings.preview.title
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens Notifications")
+            Divider().magHopGroupDividerInsets(leading: 56)
+            NavigationLink(value: MainRoute.deviceBackups) {
+                CardRow(
+                    systemImage: "externaldrive",
+                    title: DeviceBackupText.explanationTitle,
+                    showsChevron: true,
+                    value: backupsIncludeChats ? "Chats included" : "Chats excluded"
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: "Profile")
+            RowGroup {
+                SettingsPickerRow(
+                    title: "Profile photo",
+                    selection: Binding(get: { model.profilePhotoAudience }, set: { model.setProfilePhotoAudience($0) }),
+                    choices: ProfilePhotoAudience.allCases,
+                    label: \.title,
+                    hint: "Who can see your photo"
+                )
+            }
+            Text(MyProfileView.photoPolicy(model.profilePhotoAudience))
+                .magHopSettingsNote()
+                .padding(.top, 4)
+        }
+        VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: "Offline delivery")
+            receiptsGroup(explanation: Self.paneExplanation(enabled: model.sendsDeliveryReceipts))
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Self.paneExplanation(enabled: model.sendsDeliveryReceipts), id: \.self) { paragraph in
+                    Text(paragraph)
+                }
+            }
+            .magHopSettingsNote()
+            .padding(.top, 4)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// The group with the Send delivery receipts switch, which reads `explanation` as its hint.
+    private func receiptsGroup(explanation: [String]) -> some View {
+        RowGroup {
+            Toggle(isOn: Binding(
+                get: { model.sendsDeliveryReceipts },
+                set: { enabled in Task { await model.setSendsDeliveryReceipts(enabled) } }
+            )) {
+                Text("Send delivery receipts")
+                    .font(.body.weight(.semibold))
+            }
+            .magHopGroupRowInsets(minHeight: 58)
+            .accessibilityHint(explanation.joined(separator: " "))
+        }
+    }
+
+    /// Shows the Notifications pane of the Mac Settings window, where the preview choice lives
+    /// (`privacy` board); nothing elsewhere.
+    private func openNotificationsPane() {
+        #if os(macOS)
+        MacAppState.shared.settingsPane = .notifications
+        #endif
     }
 
     /// The count under Blocked contacts: "None", "1 address", "3 addresses".
@@ -113,6 +208,16 @@ struct PrivacySettingsView: View {
         case 1: return "1 address"
         default: return "\(count) addresses"
         }
+    }
+
+    /// The Mac pane's notes under the switch for its current value (`privacy` board).
+    static func paneExplanation(enabled: Bool) -> [String] {
+        [
+            enabled
+                ? "Let senders know when you collect their messages from a relay."
+                : "Neither side will get receipts for new messages stored on a relay.",
+            "Direct messages always send a delivery proof.",
+        ]
     }
 
     /// The paragraphs under the switch for its current value.

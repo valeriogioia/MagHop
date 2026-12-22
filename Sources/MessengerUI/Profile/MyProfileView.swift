@@ -28,6 +28,10 @@ enum ProfileScreenshot: String {
 /// The picked photo is made upright and stripped of metadata, then Crop Photo opens; Use Photo
 /// commits, Cancel changes nothing. Edit Photo offers Choose New Photo, Adjust Crop and Remove
 /// Photo; removal asks first. The original in Photos is never changed.
+///
+/// In the Mac Settings window the pane follows the `profile` board instead: Public name and
+/// Personal status with their values, Sharing with the photo and status audiences as menus, and
+/// Show my code.
 struct MyProfileView: View {
     @Bindable var model: MessengerModel
     /// Opens a route (Display name, My contact card).
@@ -51,8 +55,11 @@ struct MyProfileView: View {
     @ViewState private var isPreparing = false
     /// Whether the Personal status editor is open.
     @ViewState private var editsStatus = false
+    /// Whether the Mac Public name editor is open.
+    @ViewState private var editsName = false
     /// The VoiceOver focus, returned to the photo action after a sheet, a cancel, or a removal.
     @AccessibilityFocusState private var focusesPhotoAction: Bool
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// A photo in Crop Photo.
     struct CropSession: Identifiable {
@@ -65,52 +72,54 @@ struct MyProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("My profile")
+                Text(settingsPane ? "Profile" : "My profile")
                     .magHopLargeTitle()
                     .accessibilityAddTraits(.isHeader)
-                photoHeader
-                    .frame(maxWidth: .infinity)
-                section("Profile") {
-                    RowGroup {
-                        Button {
-                            open(.displayName)
-                        } label: {
-                            CardRow(
-                                systemImage: "person.text.rectangle", title: "Display name",
-                                subtitle: model.settings.displayName.isEmpty ? "Not set" : model.settings.displayName,
-                                showsChevron: true
-                            )
+                if settingsPane {
+                    // The Mac pane's horizontal identity row and the board's groups (review 11).
+                    identityRow
+                    paneSections
+                } else {
+                    photoHeader
+                        .frame(maxWidth: .infinity)
+                    section("Profile") {
+                        RowGroup {
+                            Button {
+                                open(.displayName)
+                            } label: {
+                                CardRow(
+                                    systemImage: "person.text.rectangle", title: "Display name",
+                                    subtitle: model.settings.displayName.isEmpty ? "Not set" : model.settings.displayName,
+                                    showsChevron: true
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            Divider().magHopGroupDividerInsets(leading: 56)
+                            PersonalStatusOwnerRow(model: model) {
+                                editsStatus = true
+                            }
+                            Divider().magHopGroupDividerInsets(leading: 56)
+                            Button {
+                                open(.myCard)
+                            } label: {
+                                CardRow(systemImage: "qrcode.viewfinder", title: "My contact card", showsChevron: true)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 56)
-                        PersonalStatusOwnerRow(model: model) {
-                            editsStatus = true
-                        }
-                        Divider().padding(.leading, 56)
-                        Button {
-                            open(.myCard)
-                        } label: {
-                            CardRow(systemImage: "qrcode.viewfinder", title: "My contact card", showsChevron: true)
-                        }
-                        .buttonStyle(.plain)
                     }
-                }
-                section("Privacy") {
-                    RowGroup {
-                        ProfilePhotoAudienceRow(model: model)
+                    section("Privacy") {
+                        RowGroup {
+                            ProfilePhotoAudienceRow(model: model)
+                        }
+                        Text(model.profilePhotoAudience == .nobody
+                            ? "Only you can see your photo on this device. Your public name is still shared."
+                            : "Your display name is public. Your photo is shared privately and stays out of public announcements.")
+                            .magHopSettingsNote()
+                            .padding(.top, 4)
                     }
-                    Text(model.profilePhotoAudience == .nobody
-                        ? "Only you can see your photo on this device. Your public name is still shared."
-                        : "Your display name is public. Your photo is shared privately and stays out of public announcements.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 4)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .magHopScreenInsets(20, top: 8)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
@@ -157,7 +166,15 @@ struct MyProfileView: View {
             cropView(session)
         }
         .sheet(isPresented: $editsStatus) {
-            statusEditor
+            if settingsPane {
+                // The Mac panel titled as on the board, not the iPhone editor.
+                MacPersonalStatusEditor(model: model, text: screenshotStatusText) { editsStatus = false }
+            } else {
+                statusEditor
+            }
+        }
+        .sheet(isPresented: $editsName) {
+            MacPublicNameEditor(model: model) { editsName = false }
         }
         #endif
         .task {
@@ -201,6 +218,134 @@ struct MyProfileView: View {
         .accessibilityLabel(hasPhoto ? "Edit Photo" : "Add Photo")
         .accessibilityHint(hasPhoto ? "Choose a new photo, adjust the crop, or remove the photo" : "Opens your photo library")
         .accessibilityFocused($focusesPhotoAction)
+    }
+
+    /// The Mac Settings pane's identity row (`profile` board, `.pref-hero`): the 64 pt portrait
+    /// beside the public name and one compact Add Photo… or Edit Photo… action. Edit Photo… is a
+    /// menu with Choose New Photo…, Adjust Crop… and Remove Photo…, so no sheet opens on the Mac.
+    private var identityRow: some View {
+        let hasPhoto = model.ownProfilePhoto != nil
+        let name = model.settings.displayName
+        return HStack(spacing: 16) {
+            OwnProfileAvatar(model: model, size: 64)
+                .opacity(isPreparing ? 0.6 : 1)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(name.isEmpty ? "Not set" : name)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(name.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                    .fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if hasPhoto {
+                        Menu {
+                            Button("Choose New Photo…") { isPicking = true }
+                            Button("Adjust Crop…") {
+                                if let saved = model.ownProfilePhotoSource() {
+                                    cropping = CropSession(source: saved.source, crop: saved.crop)
+                                }
+                            }
+                            Divider()
+                            Button("Remove Photo…", role: .destructive) { confirmsRemoval = true }
+                        } label: {
+                            MagHopCompactActionLabel(title: "Edit Photo…")
+                        }
+                        .menuStyle(.button)
+                        .menuIndicator(.hidden)
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                        .accessibilityHint("Choose a new photo, adjust the crop, or remove the photo")
+                    } else {
+                        Button {
+                            isPicking = true
+                        } label: {
+                            MagHopCompactActionLabel(title: "Add Photo…")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens your photo library")
+                    }
+                }
+                .disabled(isPreparing)
+                .accessibilityFocused($focusesPhotoAction)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+    }
+
+    /// The Mac Settings pane's groups (`profile` board): Public name and Personal status with
+    /// their values, then Sharing with both audiences as menus, and Show my code.
+    @ViewBuilder
+    private var paneSections: some View {
+        let name = model.settings.displayName
+        let status = model.ownStatus
+        VStack(alignment: .leading, spacing: 7) {
+            RowGroup {
+                Button {
+                    // The Mac editor titled as on the board, not the iOS Display name screen.
+                    editsName = true
+                } label: {
+                    CardRow(systemImage: nil, title: "Public name", showsChevron: true, value: name.isEmpty ? "Not set" : name)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Edit your public name")
+                Divider().magHopGroupDividerInsets(leading: 16)
+                Button {
+                    editsStatus = true
+                } label: {
+                    CardRow(
+                        systemImage: nil, title: "Personal status", showsChevron: true,
+                        value: status.hasText ? PersonalStatusText.isolate(status.text) : "None"
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Edit your personal status")
+            }
+            Text("People on the network can see your public name. Your status is shared privately.")
+                .magHopSettingsNote()
+                .padding(.top, 4)
+        }
+        section("Sharing") {
+            RowGroup {
+                SettingsPickerRow(
+                    title: "Profile photo",
+                    selection: Binding(get: { model.profilePhotoAudience }, set: { model.setProfilePhotoAudience($0) }),
+                    choices: ProfilePhotoAudience.allCases,
+                    label: \.title,
+                    hint: "Who can see your photo"
+                )
+                Divider().magHopGroupDividerInsets(leading: 16)
+                SettingsPickerRow(
+                    title: "Personal status",
+                    selection: Binding(
+                        get: { model.ownStatus.audience },
+                        set: { model.saveOwnStatus(text: model.ownStatus.text, audience: $0) }
+                    ),
+                    choices: StatusAudience.allCases,
+                    label: \.title,
+                    hint: "Who can see your personal status"
+                )
+            }
+            Text(Self.photoPolicy(model.profilePhotoAudience))
+                .magHopSettingsNote()
+                .padding(.top, 4)
+        }
+        RowGroup {
+            Button {
+                open(.myCard)
+            } label: {
+                CardRow(systemImage: "qrcode", title: "Show my code", showsChevron: true, keepsSymbolInSettingsPane: true)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// Who sees the photo, under Sharing in the Mac pane (design/macos/prefs.js `photoPolicy`).
+    static func photoPolicy(_ audience: ProfilePhotoAudience) -> String {
+        switch audience {
+        case .contacts: return "Only saved contacts who use MagHop can see your photo."
+        case .everyone: return "Anyone who uses MagHop and has your address can see your photo."
+        case .nobody: return "Your photo stays on this device."
+        }
     }
 
     /// The Edit Photo sheet: Choose New Photo, Adjust Crop, Remove Photo.
@@ -349,3 +494,67 @@ struct MyProfileView: View {
         }
     }
 }
+
+#if os(macOS)
+/// Public name on the Mac (`profile` board, `name` panel of design/macos/prefs.js): the name in
+/// one field, what it is for, and Cancel and Save. Save trims and announces the name, and is
+/// enabled only for a usable one; Return saves, Esc cancels and keeps the saved name.
+struct MacPublicNameEditor: View {
+    let model: MessengerModel
+    /// Closes the editor, after Save or Cancel.
+    let close: () -> Void
+
+    /// The name being edited, with the saved server settings.
+    @ViewState private var form: SettingsForm
+    /// Whether Save is running.
+    @ViewState private var isSaving = false
+    @FocusState private var focused: Bool
+
+    /// Creates the editor on the saved name.
+    init(model: MessengerModel, close: @escaping () -> Void) {
+        self.model = model
+        self.close = close
+        _form = ViewState(initialValue: SettingsForm(settings: model.settings))
+    }
+
+    /// The title, the field, the note and the actions.
+    var body: some View {
+        let error = form.trimmedDisplayName.isEmpty ? nil : form.displayNameError
+        MacSettingsPanel(title: "Public name") {
+            TextField("Public name", text: $form.displayName, prompt: Text("Your name"))
+                .macSettingsPanelTextField(isInvalid: error != nil)
+                .focused($focused)
+                .onSubmit(save)
+                .padding(.top, 14)
+                .accessibilityHint(error ?? "")
+            Text(error ?? "This is the name you announce on the network.")
+                .font(.system(size: 13))
+                .foregroundStyle(error == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(MagHopStyle.error))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10)
+        } actions: {
+            Button("Cancel", action: close)
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            Button("Save", action: save)
+                .buttonStyle(.macPanel(.main))
+                .keyboardShortcut(.defaultAction)
+                .disabled(form.displayNameError != nil || isSaving)
+        }
+        .onAppear { focused = true }
+    }
+
+    /// Saves and announces a usable name, then closes; a failure keeps the editor open.
+    private func save() {
+        guard form.displayNameError == nil, !isSaving else { return }
+        isSaving = true
+        Task {
+            let saved = await model.apply(form)
+            isSaving = false
+            if saved {
+                close()
+            }
+        }
+    }
+}
+#endif

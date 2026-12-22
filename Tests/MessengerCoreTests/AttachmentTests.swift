@@ -209,6 +209,56 @@ struct AttachmentDraftTests {
         #expect(throws: PhotoEncoder.EncodeError.unreadable) { try draft.setPhoto(Data("not an image".utf8), name: nil) }
         #expect(draft.count == 2)
     }
+
+    @Test("After a send only what was sent leaves the draft, also with another photo quality by then")
+    func removeSent() throws {
+        var draft = AttachmentDraft()
+        try draft.setPhoto(AttachmentSamples.jpeg(width: 400, height: 300), name: nil)
+        draft.addFile(name: "Trail notes.txt", data: Data("notes".utf8))
+        draft.setVoice(VoiceNoteDraft(data: Data([1]), duration: 1))
+        let sent = draft
+
+        // Nothing changed: the draft is empty.
+        var unchanged = draft
+        unchanged.removeSent(sent)
+        #expect(unchanged.isEmpty)
+
+        // The quality encoding ended and a file with the same name was added during the send.
+        try draft.setPhotoQuality(.medium)
+        draft.addFile(name: "Trail notes.txt", data: Data("notes".utf8))
+        let added = draft.files[1].id
+        draft.removeSent(sent)
+        #expect(draft.photo == nil)
+        #expect(draft.voice == nil)
+        #expect(draft.files.map(\.id) == [added])
+
+        // Another photo and voice note chosen during the send stay.
+        var replaced = sent
+        try replaced.setPhoto(AttachmentSamples.jpeg(width: 300, height: 200), name: nil)
+        replaced.setVoice(VoiceNoteDraft(data: Data([2]), duration: 1))
+        replaced.removeSent(sent)
+        #expect(replaced.photo != nil)
+        #expect(replaced.voice?.data == Data([2]))
+        #expect(replaced.files.isEmpty)
+    }
+
+    @Test("A photo encoded at another quality keeps what changed in the draft meanwhile")
+    func takePhotoQuality() throws {
+        var draft = AttachmentDraft()
+        try draft.setPhoto(AttachmentSamples.jpeg(width: 400, height: 300), name: nil)
+        var encoded = draft
+        try encoded.setPhotoQuality(.original)
+        draft.addFile(name: "Trail notes.txt", data: Data("notes".utf8))
+        let taken = draft.takePhotoQuality(from: encoded)
+        #expect(taken)
+        #expect(draft.photo?.quality == .original)
+        #expect(draft.files.count == 1)
+        // A photo removed or sent meanwhile does not come back.
+        draft.removePhoto()
+        let takenAfterRemoval = draft.takePhotoQuality(from: encoded)
+        #expect(!takenAfterRemoval)
+        #expect(draft.photo == nil)
+    }
 }
 
 @Suite("Ogg Opus voice notes")

@@ -55,16 +55,59 @@ struct AttachButton: View {
         let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Button(action: action) {
             Image(systemName: "paperclip")
-                .font(.system(size: 19, weight: .medium))
+                .font(.system(size: ComposerGeometry.attachSymbol, weight: .medium))
                 .foregroundStyle(colors.controlGlyph)
-                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                .frame(width: ComposerGeometry.attach, height: ComposerGeometry.attach)
                 .background(MagHopSurface.field, in: Circle())
                 .overlay { Circle().strokeBorder(ConversationStyle.hairline, lineWidth: 1) }
         }
         .buttonStyle(.plain)
+        #if os(macOS)
+        .accessibilityLabel("Attach file")
+        .accessibilityHint("Choose a file to review before sending.")
+        .help("Attach File… (⇧⌘A)")
+        #else
         .accessibilityLabel("Attach")
         .accessibilityHint("Adds a photo, file or voice note")
+        #endif
     }
+}
+
+/// The composer's measures: on the Mac the boards' 39 pt paperclip, 10 pt gap, 44 pt field,
+/// 34 pt trailing action and 21 pt bottom inset (desktop.css .mac-compose); iOS keeps 44 pt
+/// targets.
+enum ComposerGeometry {
+    #if os(macOS)
+    /// The paperclip circle.
+    static let attach: CGFloat = 39
+    /// Its symbol.
+    static let attachSymbol: CGFloat = 16
+    /// The gap between the paperclip and the field.
+    static let gap: CGFloat = 10
+    /// The single-line field.
+    static let field: CGFloat = 44
+    /// Send (and the trailing action).
+    static let action: CGFloat = 34
+    /// The space below the field.
+    static let bottomInset: CGFloat = 21
+    /// The text's vertical padding inside a one-line field.
+    static let fieldPadding: CGFloat = 11
+    #else
+    /// The paperclip circle.
+    static let attach = MagHopStyle.minimumTarget
+    /// Its symbol.
+    static let attachSymbol: CGFloat = 19
+    /// The gap between the paperclip and the field.
+    static let gap: CGFloat = 8
+    /// The single-line field.
+    static let field: CGFloat = 50
+    /// Send (and the trailing action).
+    static let action = MagHopStyle.minimumTarget
+    /// The space below the field.
+    static let bottomInset: CGFloat = 8
+    /// The text's vertical padding inside a one-line field.
+    static let fieldPadding: CGFloat = 12
+    #endif
 }
 
 /// The Attach sheet: Photo library, Camera, Files and Voice note.
@@ -508,6 +551,10 @@ struct AttachFlow {
     var pasteRequest: PasteRequest?
     /// A pasted photo, normalized, kept while Replace photo? is asked.
     var pendingPastedPhoto: Data?
+    #if os(macOS)
+    /// Files dropped on the Mac conversation, waiting to join the draft for review.
+    var droppedFiles: [URL]?
+    #endif
 
     /// Asks for an image pasted into the composer to become the draft's photo.
     mutating func paste(_ data: Data) {
@@ -543,15 +590,26 @@ struct AttachFlowModifier: ViewModifier {
     let hasVoiceRecorder: Bool
     /// Whether the conversation is read-only (blocked), so nothing is pasted into it.
     var isReadOnly = false
+    /// The model that keeps every conversation's draft. On the Mac, files that finish loading
+    /// after another chat was opened go to `peer`'s stored draft through it (audit 05).
+    var model: MessengerModel?
 
     @State private var photoItem: PhotosPickerItem?
     /// The source to open once the menu sheet is gone.
     @State private var nextSource: AttachSource?
+    #if os(macOS)
+    /// Whether this conversation is still on screen, for files that finish loading late.
+    @State private var presence = AttachPresence()
+    #endif
     /// The iPad window layout; drops into the conversation are accepted on iPad only.
     @Environment(\.windowLayout) private var windowLayout
 
     func body(content: Content) -> some View {
         droppable(content)
+            #if os(macOS)
+            .onAppear { presence.isPresent = true }
+            .onDisappear { presence.isPresent = false }
+            #endif
             .sheet(isPresented: $flow.showsMenu, onDismiss: openNext) {
                 AttachMenuSheet(sources: AttachSource.allCases.filter { $0 != .voiceNote || hasVoiceRecorder }) { source in
                     nextSource = source
@@ -579,6 +637,14 @@ struct AttachFlowModifier: ViewModifier {
                 guard case .success(let urls) = result else { return }
                 addFiles(urls)
             }
+            #if os(macOS)
+            .onChange(of: flow.droppedFiles) { _, urls in
+                // A drop joins the draft for review like a paste or Attach…; nothing is sent.
+                guard let urls, !isReadOnly else { return }
+                flow.droppedFiles = nil
+                Task { await addChosenFiles(urls) }
+            }
+            #endif
             #if canImport(UIKit)
             .fullScreenCover(isPresented: $flow.showsCamera) {
                 CameraPicker { data in
@@ -708,7 +774,7 @@ struct AttachFlowModifier: ViewModifier {
     /// Normalizes a pasted image off the main thread, then adds it like a photo from the
     /// library, or keeps it while Replace photo? is asked. A read-only conversation takes
     /// nothing; bytes that are not a readable image show Couldn't attach.
-    private func paste(_ data: Data) async {
+    fileprivate func paste(_ data: Data) async {
         guard PastedImage.route(for: draft, isReadOnly: isReadOnly) != .refused else { return }
         guard let source = await DraftEncoding.pastedPhoto(data) else {
             flow.problem = "This image could not be read."
@@ -763,6 +829,183 @@ struct AttachFlowModifier: ViewModifier {
         }
     }
 }
+
+#if os(macOS)
+extension AttachFlowModifier {
+    /// Adds files dropped on the conversation or chosen in the file panel (audit 05): read off
+    /// the main thread while their access is held, the first readable image as the photo (with
+    /// Replace photo? when there is one), every other item as a file. An unreadable image
+    /// stays as a file, and an item that cannot be added is named without dropping the others.
+    ///
+    /// Everything lands in the draft of the chat the files were dropped on, `peer`, also when
+    /// another chat was opened while they loaded: the result is merged into that chat's stored
+    /// draft, never into whatever the composer shows now. Replace photo? is asked only while
+    /// this chat is still on screen; otherwise the image joins as a file, so nothing is
+    /// replaced without asking and nothing is lost.
+    func addChosenFiles(_ urls: [URL]) async {
+        let plan = DroppedFilesPlan(await DraftEncoding.readFiles(urls))
+        var failed = plan.failed
+        var files = plan.files
+        var replacement: Data?
+        var target = storedDraft
+        if let image = plan.image, let bytes = image.data {
+            if let source = await DraftEncoding.pastedPhoto(bytes) {
+                target = storedDraft
+                switch PastedImage.route(for: target, isReadOnly: isReadOnly) {
+                case .add:
+                    if let encoded = await DraftEncoding.withPhoto(target, source, name: nil) {
+                        // Keep what changed in that draft while the photo was encoded.
+                        let current = storedDraft
+                        if current == target {
+                            target = encoded
+                        } else {
+                            target = current
+                            try? target.setPhoto(source, name: nil)
+                        }
+                    } else {
+                        files.insert(image, at: 0)
+                        target = storedDraft
+                    }
+                case .confirmReplacement:
+                    if presence.isPresent {
+                        replacement = source
+                    } else {
+                        files.insert(image, at: 0)
+                    }
+                case .refused:
+                    return
+                }
+            } else {
+                files.insert(image, at: 0)
+                target = storedDraft
+            }
+        }
+        failed += DroppedFilesPlan.add(files, to: &target)
+        store(target)
+        if let replacement {
+            flow.pendingPastedPhoto = replacement
+            flow.pendingReplacement = .photoLibrary
+        }
+        if let photo = target.photo?.selected?.data.count, plan.image != nil, replacement == nil, presence.isPresent {
+            AccessibilityNotification.Announcement("Photo added, Small, \(AttachmentSizeText.item(photo)).").post()
+        }
+        let problem: String?
+        switch failed.count {
+        case 0: problem = nil
+        case 1: problem = "“\(failed[0])” could not be added."
+        default: problem = "\(failed.count) items could not be added: \(ListFormatter.localizedString(byJoining: failed))."
+        }
+        if let problem {
+            // Shown by this chat's composer; spoken when another chat is on screen.
+            if presence.isPresent {
+                flow.problem = problem
+            } else {
+                AccessibilityNotification.Announcement(problem).post()
+            }
+        }
+    }
+
+    /// The stored draft of `peer`, the chat the files were dropped on; the composer's own
+    /// draft when no model is given.
+    private var storedDraft: AttachmentDraft {
+        model?.attachmentDraft(for: peer) ?? draft
+    }
+
+    /// Writes `updated` as the draft of `peer`, and into the composer while it still shows it.
+    private func store(_ updated: AttachmentDraft) {
+        if presence.isPresent {
+            draft = updated
+        }
+        model?.setAttachmentDraft(updated, for: peer)
+    }
+}
+
+/// Whether the conversation that owns an attach flow is on screen, so a result that arrives
+/// late can tell its own chat from the one that replaced it.
+@MainActor
+final class AttachPresence {
+    /// Set while the conversation's view is on screen.
+    var isPresent = false
+}
+
+/// How files read for a Mac drop or file choice split up: the first image that reads as a
+/// photo, the files to add, and the names of the items that could not be read (folders,
+/// unreadable files).
+struct DroppedFilesPlan {
+    /// The first readable image, to become the photo.
+    var image: LoadedAttachmentFile?
+    /// The other readable items, in order, to add as files.
+    var files: [LoadedAttachmentFile] = []
+    /// The names of the items without bytes.
+    var failed: [String] = []
+
+    /// Splits the read items.
+    init(_ loaded: [LoadedAttachmentFile]) {
+        for item in loaded {
+            if item.data == nil {
+                failed.append(item.name)
+            } else if image == nil, item.isReadableImage {
+                image = item
+            } else {
+                files.append(item)
+            }
+        }
+    }
+
+    /// Adds `files` to `draft` in order and returns the names of those it could not take (over
+    /// the file limit, or without bytes).
+    static func add(_ files: [LoadedAttachmentFile], to draft: inout AttachmentDraft) -> [String] {
+        var failed: [String] = []
+        for file in files {
+            guard let data = file.data, draft.addFile(name: file.name, data: data) else {
+                failed.append(file.name)
+                continue
+            }
+        }
+        return failed
+    }
+}
+
+/// A file read for the draft on the Mac: its name, whether it is the first image that reads
+/// as a photo, and its bytes, or nil for a folder or an unreadable file.
+struct LoadedAttachmentFile: Sendable {
+    let name: String
+    let isReadableImage: Bool
+    let data: Data?
+}
+
+extension DraftEncoding {
+    #if DEBUG
+    /// Seconds every read of dropped or chosen files is held, for `--screen mac-late-drop`;
+    /// nil reads at once.
+    nonisolated(unsafe) static var simulatedReadDelay: TimeInterval?
+    #endif
+
+    /// Reads `urls` off the main thread, holding each one's security-scoped access while it is
+    /// read. Folders and unreadable files come back without bytes.
+    @concurrent
+    static func readFiles(_ urls: [URL]) async -> [LoadedAttachmentFile] {
+        #if DEBUG
+        if let delay = simulatedReadDelay {
+            try? await Task.sleep(for: .seconds(delay))
+        }
+        #endif
+        var foundPhoto = false
+        return urls.map { url in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            let data = isFolder ? nil : try? Data(contentsOf: url, options: .mappedIfSafe)
+            var isPhoto = false
+            if !foundPhoto, let data, UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true {
+                isPhoto = PastedImage.photoSource(from: data) != nil
+                foundPhoto = isPhoto
+            }
+            return LoadedAttachmentFile(name: url.lastPathComponent, isReadableImage: isPhoto, data: data)
+        }
+    }
+}
+#endif
 
 /// A photo or file dropped into the conversation on iPad: an image's bytes, else a file's
 /// bytes with its name. It only reaches the draft, to be reviewed before sending.

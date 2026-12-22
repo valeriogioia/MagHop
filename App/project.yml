@@ -1,4 +1,4 @@
-# XcodeGen specification of the iOS app.
+# XcodeGen specification of the iOS app and the Mac app.
 #
 # Regenerate the Xcode project after editing this file:
 #   cd App && xcodegen generate
@@ -9,6 +9,7 @@ options:
   bundleIdPrefix: com.valeriogioia
   deploymentTarget:
     iOS: "26.0"
+    macOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: en
 packages:
@@ -110,6 +111,82 @@ targets:
           STRIP_INSTALLED_PRODUCT: YES
           STRIP_SWIFT_SYMBOLS: YES
           VALIDATE_PRODUCT: YES
+  # The native Mac app (design/macos/README.md). A separate target with the same bundle
+  # identifier as the iOS app, so both can ship as one universal purchase, while the iOS
+  # target keeps its own settings. The screens live in MessengerUI (Sources/MessengerUI/Mac).
+  MagHopMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: MagHopMac
+      # The same privacy manifest as the iOS app: the same package code runs on both.
+      - path: MagHop/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: ../LICENSE
+        buildPhase: resources
+      - path: ../LICENSE-EXCEPTION
+        buildPhase: resources
+      - path: ../NOTICE
+        buildPhase: resources
+    dependencies:
+      - package: LocalPackage
+        product: MessengerUI
+    info:
+      path: MagHopMac/Info.plist
+      properties:
+        CFBundleDisplayName: MagHop
+        CFBundleName: MagHop
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.social-networking
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        ITSAppUsesNonExemptEncryption: true
+        NSMicrophoneUsageDescription: Record voice notes on this Mac. MagHop uses the microphone only while you record.
+        NSLocalNetworkUsageDescription: Connects to Reticulum nodes on your local network.
+        NSSpeechRecognitionUsageDescription: Turn voice notes into text on this Mac. Your audio and transcripts stay here.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.valeriogioia.maghop.identity-backup
+            UTTypeDescription: MagHop identity backup
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - reticulumbackup
+    entitlements:
+      path: MagHopMac/MagHopMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.network.server: true
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.device.audio-input: true
+    configFiles:
+      Debug: Version.xcconfig
+      Release: Version.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.valeriogioia.maghop
+        # Sign to Run Locally. The data protection keychain needs a team-signed build: see
+        # "The Mac app" in TECHNICAL.md.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: YES
+        PRODUCT_NAME: MagHop
+        SWIFT_VERSION: "6.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        DEAD_CODE_STRIPPING: YES
+        COMBINE_HIDPI_IMAGES: YES
+      configs:
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          SWIFT_COMPILATION_MODE: wholemodule
+          ENABLE_TESTABILITY: NO
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_SWIFT_SYMBOLS: YES
 schemes:
   MagHop:
     build:
@@ -117,5 +194,15 @@ schemes:
         MagHop: all
     run:
       config: Debug
+    archive:
+      config: Release
+  MagHopMac:
+    build:
+      targets:
+        MagHopMac: all
+    run:
+      config: Debug
+      commandLineArguments:
+        "--mock-engine": false
     archive:
       config: Release

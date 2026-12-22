@@ -31,6 +31,48 @@ struct ServerChoiceStep: View {
     }
 }
 
+/// The sizes of the setup panel, in points: the iPad boards, or the smaller Mac ones
+/// (`.net-intro` and `.net-server-option` in design/ipad and design/macos).
+enum SetupPanelMetrics {
+    #if os(macOS)
+    static let width: CGFloat = 482
+    static let titleSize: CGFloat = 28
+    static let messageFont = Font.system(size: 14)
+    static let messageWidth: CGFloat = 358
+    static let optionTitleFont = Font.system(size: 13.5, weight: .semibold)
+    static let optionDetailFont = Font.system(size: 12)
+    static let optionHeight: CGFloat = 64
+    static let optionInset: CGFloat = 16
+    static let optionPadding: CGFloat = 10
+    static let optionGap: CGFloat = 10
+    static let checkSize: CGFloat = 20
+    static let buttonFont = Font.system(size: 13, weight: .semibold)
+    static let buttonHeight: CGFloat = 34
+    static let actionWidth: CGFloat = 148
+    #else
+    static let width: CGFloat = 528
+    static let radius: CGFloat = 34
+    static let titleSize: CGFloat = 0
+    static let messageFont = Font.callout
+    static let messageWidth: CGFloat = 390
+    static let optionTitleFont = Font.body.weight(.semibold)
+    static let optionDetailFont = Font.subheadline
+    static let optionHeight: CGFloat = 77
+    static let optionInset: CGFloat = 18
+    static let optionPadding: CGFloat = 14
+    static let optionGap: CGFloat = 12
+    static let checkSize: CGFloat = 24
+    static let buttonFont = Font.subheadline.weight(.semibold)
+    static let buttonHeight: CGFloat = MagHopStyle.minimumTarget
+    static let actionWidth: CGFloat = 0
+    #endif
+
+    /// The title in the theme's weight, scaling with the text size on iPad.
+    static func titleFont(_ weight: Font.Weight) -> Font {
+        titleSize > 0 ? .system(size: titleSize, weight: weight) : .title.weight(weight)
+    }
+}
+
 /// The single-selection group of the two servers. Each option is one VoiceOver button with its
 /// name, description and selected state; with a hardware keyboard, the arrow keys move the
 /// selection while the group has the focus.
@@ -42,12 +84,16 @@ struct ServerChoiceGroup: View {
 
     /// The two options.
     var body: some View {
-        VStack(spacing: panel ? 12 : 14) {
+        VStack(spacing: panel ? SetupPanelMetrics.optionGap : 14) {
             option(.defaultServer, title: DefaultServer.name, detail: DefaultServer.address)
             option(.custom, title: "Custom server", detail: "Use your own address and port.")
         }
         .focusable()
         .focused($focused)
+        #if os(macOS)
+        // The keyboard starts on the selected option, as on the board.
+        .onAppear { focused = true }
+        #endif
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
             selection = press.key == .upArrow ? .defaultServer : .custom
@@ -85,14 +131,15 @@ struct ServerOptionRow: View {
         let selection = panel && theme == .pop ? palette.action : palette.accent
         let check = panel && theme == .pop ? palette.actionText : palette.surface
         let shape = RoundedRectangle(cornerRadius: panel ? (theme == .pop ? 14 : 17) : MagHopStyle.groupRadius, style: .continuous)
+        let checkSize = panel ? SetupPanelMetrics.checkSize : 24
         Button(action: select) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.body.weight(.semibold))
+                        .font(panel ? SetupPanelMetrics.optionTitleFont : .body.weight(.semibold))
                         .foregroundStyle(palette.ink)
                     Text(detail)
-                        .font(.subheadline)
+                        .font(panel ? SetupPanelMetrics.optionDetailFont : .subheadline)
                         .foregroundStyle(palette.muted)
                 }
                 .multilineTextAlignment(.leading)
@@ -109,11 +156,11 @@ struct ServerOptionRow: View {
                             .foregroundStyle(check)
                     }
                 }
-                .frame(width: 24, height: 24)
+                .frame(width: checkSize, height: checkSize)
             }
-            .padding(.horizontal, panel ? 18 : 16)
-            .padding(.vertical, 14)
-            .frame(minHeight: 77)
+            .padding(.horizontal, panel ? SetupPanelMetrics.optionInset : 16)
+            .padding(.vertical, panel ? SetupPanelMetrics.optionPadding : 14)
+            .frame(minHeight: panel ? SetupPanelMetrics.optionHeight : 77)
             .background(isSelected && panel ? selection.opacity(0.06) : .clear, in: shape)
             .background(MagHopSurface.group, in: shape)
             .overlay {
@@ -184,13 +231,13 @@ struct SetupStepScreen<Content: View>: View {
                         .accessibilityHidden(true)
                         .padding(.bottom, 16)
                     Text(title)
-                        .font(.title.weight(theme.titleWeight))
+                        .font(SetupPanelMetrics.titleFont(theme.titleWeight))
                         .accessibilityAddTraits(.isHeader)
                         .padding(.bottom, 8)
                     Text(panelMessage ?? message)
-                        .font(.callout)
+                        .font(SetupPanelMetrics.messageFont)
                         .foregroundStyle(.secondary)
-                        .frame(maxWidth: 390)
+                        .frame(maxWidth: SetupPanelMetrics.messageWidth)
                         .padding(.bottom, 22)
                     content()
                         .multilineTextAlignment(.leading)
@@ -205,10 +252,13 @@ struct SetupStepScreen<Content: View>: View {
                 }
                 .multilineTextAlignment(.center)
                 .padding(36)
-                .frame(maxWidth: 528)
+                .frame(maxWidth: SetupPanelMetrics.width)
+                #if os(iOS)
+                // On the Mac the window itself is the panel.
                 .background(MagHopSurface.background, in: panelShape)
                 .overlay { panelShape.strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1) }
                 .background { panelShape.fill(.black.opacity(0.18)).blur(radius: 34).offset(y: 20) }
+                #endif
                 .padding(24)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
@@ -217,12 +267,18 @@ struct SetupStepScreen<Content: View>: View {
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .navigationBarHiddenOnIOS()
+        #if os(macOS)
+        // The panel has its own Back.
+        .navigationBarBackButtonHidden(true)
+        #endif
     }
 
+    #if os(iOS)
     /// The outline of the panel.
     private var panelShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: 34, style: .continuous)
+        RoundedRectangle(cornerRadius: SetupPanelMetrics.radius, style: .continuous)
     }
+    #endif
 }
 
 /// A button of the setup panel's footer: the action in the theme's color, or a quiet Back.
@@ -237,10 +293,10 @@ struct SetupPanelButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(SetupPanelMetrics.buttonFont)
                 .foregroundStyle(isPrimary ? AnyShapeStyle(MagHopThemedStyle.actionText) : AnyShapeStyle(.primary))
                 .padding(.horizontal, isPrimary ? 24 : 16)
-                .frame(minHeight: MagHopStyle.minimumTarget)
+                .frame(minWidth: isPrimary ? SetupPanelMetrics.actionWidth : 0, minHeight: SetupPanelMetrics.buttonHeight)
                 .background(isPrimary ? MagHopThemedStyle.action : MagHopThemedStyle.group, in: Capsule())
                 .overlay {
                     if !isPrimary {

@@ -73,7 +73,7 @@ struct AppLockScreen: View {
                         lock: lock,
                         leading: .mark,
                         title: "Enter PIN",
-                        message: unavailable ? "Face ID is unavailable. Use your PIN." : "Use your 6-digit app PIN.",
+                        message: unavailable ? unavailableText : "Use your 6-digit app PIN.",
                         showsBiometricLink: !unavailable && lock.unlocksWithBiometrics,
                         useBiometrics: { promptBiometrics() },
                         forgot: { mode = .forgot },
@@ -159,6 +159,12 @@ struct AppLockScreen: View {
         }
     }
 
+    /// "Touch ID is unavailable. Use your PIN." with the device's biometry, or "Use your PIN."
+    /// without biometric hardware (audit 18).
+    private var unavailableText: String {
+        lock.biometry == .none ? "Use your PIN." : "\(lock.biometry.name) is unavailable. Use your PIN."
+    }
+
     /// Opens the Face ID prompt by itself once per locked entry, as soon as the scene is
     /// active: on a cold start, after Lock now, and on a return after the lock delay. A short
     /// pause lets the activation settle, as a prompt started mid-transition is cancelled by the
@@ -193,7 +199,7 @@ struct AppLockScreen: View {
             mode = .pin(unavailable: false)
         case .unavailable, .denied:
             mode = .pin(unavailable: true)
-            AccessibilityNotification.Announcement("Face ID is unavailable. Use your PIN.").post()
+            AccessibilityNotification.Announcement(unavailableText).post()
         }
         return outcome
     }
@@ -207,9 +213,42 @@ struct AppLockCenteredScreen<Content: View>: View {
     /// Whether the lock screen sits in its iPad column.
     @Environment(\.isAppLockPadColumn) private var isPadColumn
 
-    /// The centered content and the actions: at the bottom on iPhone, right below the content
-    /// on iPad, as on the iPad `locked` board.
+    /// The centered content and the actions: one centered column on the Mac, at the bottom on
+    /// iPhone, right below the content on iPad, as on the `locked` boards.
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        touchBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac lock (`locked` board): the content and compact actions together in one column,
+    /// centered in the window, scrolling at large text sizes.
+    private var macBody: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 20) {
+                    VStack(spacing: 12) {
+                        content()
+                    }
+                    actions
+                }
+                .frame(maxWidth: 360)
+                .padding(.horizontal, MagHopStyle.screenInset)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+    }
+    #endif
+
+    /// The touch lock: the actions right below the content in the iPad column, at the bottom on
+    /// iPhone.
+    @ViewBuilder
+    private var touchBody: some View {
         if isPadColumn {
             GeometryReader { geometry in
                 ScrollView {
@@ -380,8 +419,123 @@ struct AppLockPINScreen: View {
     /// Whether the lock screen sits in its iPad column, where the group stays centered.
     @Environment(\.isAppLockPadColumn) private var isPadColumn
 
-    /// The header, the slots and the keypad; the whole screen scrolls at large text sizes.
+    #if os(macOS)
+    /// Whether the slots take the typed digits.
+    @FocusState private var entryFocused: Bool
+    #endif
+
+    /// The header, the slots and the keypad; the whole screen scrolls at large text sizes. On the
+    /// Mac, the keyboard enters the PIN instead of an on-screen keypad (`locked` board).
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        touchBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac PIN layout (`locked` board, `.pref-locked`, and the PIN panels): the mark or the
+    /// lock tile, the title, the help, the six slots that take the typed digits, the inline error
+    /// and the compact links, together in one 360 pt column centered in the window. Delete
+    /// removes the last digit; the sixth digit submits. The slots hold the keyboard focus while
+    /// the screen shows and get it back after a wait or a click.
+    private var macBody: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 18) {
+                    macHeader
+                    if !links.isEmpty {
+                        HStack(spacing: 22) {
+                            ForEach(links) { link in
+                                Button(link.title, action: link.action)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(MagHopThemedStyle.accent)
+                                    .frame(minHeight: 32)
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: 360)
+                .padding(.horizontal, MagHopStyle.screenInset)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .onAppear { entryFocused = true }
+        .onChange(of: isDisabled) { _, disabled in
+            if !disabled { entryFocused = true }
+        }
+    }
+
+    /// The Mac header: the mark or tile, the title, the help, and the slots or the wait.
+    private var macHeader: some View {
+        VStack(spacing: 8) {
+            switch leading {
+            case .mark:
+                MagHopMark()
+                    .frame(width: 92, height: 92)
+                    .accessibilityHidden(true)
+                    .padding(.bottom, 11)
+            case .lock:
+                ResultTile(systemImage: "lock")
+                    .padding(.bottom, 6)
+            }
+            Text(title)
+                .magHopLargeTitle()
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(message)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if let waitLabel {
+                    Text(waitLabel)
+                        .font(.headline)
+                        .foregroundStyle(MagHopTone.warningText)
+                        .monospacedDigit()
+                } else {
+                    AppLockPINDots(count: entry.count)
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 14)
+                        .contentShape(Rectangle())
+                        .focusable(!isDisabled)
+                        .focused($entryFocused)
+                        .focusEffectDisabled()
+                        .onTapGesture { entryFocused = true }
+                        .onKeyPress(characters: .decimalDigits, phases: .down) { keyPress in
+                            for character in keyPress.characters {
+                                if let digit = character.wholeNumberValue {
+                                    press(.digit(digit))
+                                }
+                            }
+                            return .handled
+                        }
+                        .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { _ in
+                            press(.delete)
+                            return .handled
+                        }
+                        .accessibilityHint("Type your 6-digit PIN.")
+                }
+            }
+            .padding(.top, 8)
+            Text(error ?? " ")
+                .font(.system(size: 12))
+                .foregroundStyle(MagHopStyle.error)
+                .multilineTextAlignment(.center)
+                .accessibilityHidden(error == nil)
+        }
+        .frame(maxWidth: .infinity)
+    }
+    #endif
+
+    /// The touch layout: the header, the links and the numeric keypad.
+    private var touchBody: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {
@@ -589,6 +743,17 @@ struct AppLockForgotView: View {
     @ViewState private var isErasing = false
     @ViewState private var erasureFailed = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// Whether the actions are Mac panel buttons on the trailing edge below the content (a Mac
+    /// Settings pane) instead of the full-width buttons at the bottom.
+    private var usesPaneActions: Bool {
+        #if os(macOS)
+        settingsPane
+        #else
+        false
+        #endif
+    }
 
     /// The explanation and the three actions.
     var body: some View {
@@ -629,6 +794,11 @@ struct AppLockForgotView: View {
                             .padding(.horizontal, 4)
                     }
                 }
+                #if os(macOS)
+                if usesPaneActions {
+                    paneActions(faceID: faceID)
+                }
+                #endif
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MagHopStyle.screenInset)
@@ -637,27 +807,9 @@ struct AppLockForgotView: View {
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) {
-                MagHopPrimaryButton(title: "Try again", action: tryAgain)
-                if faceID {
-                    MagHopSecondaryButton(title: LocalizedStringKey("Unlock with \(lock.biometry.name)"), action: recover)
-                }
-                Button {
-                    confirmsErasure = true
-                } label: {
-                    Text("Erase local data…")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(MagHopStyle.error)
-                .disabled(isErasing)
+            if !usesPaneActions {
+                touchActions(faceID: faceID)
             }
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.vertical, 8)
-            // Opaque with Reduce Transparency.
-            .background(MagHopSurface.background.opacity(reduceTransparency ? 1 : 0.94))
         }
         .alert("Erase local data?", isPresented: $confirmsErasure) {
             Button("Cancel", role: .cancel) {}
@@ -665,6 +817,53 @@ struct AppLockForgotView: View {
         } message: {
             Text("This permanently removes the identity, chats, contacts and pending messages from this device. Without a backup or private key, the identity is lost. This can’t be undone.")
         }
+    }
+
+    #if os(macOS)
+    /// The actions in a Mac Settings pane, as on the other pane steps: Mac panel buttons on the
+    /// trailing edge below the content, Unlock with Touch ID and Try again, then the red Erase
+    /// local data… last.
+    private func paneActions(faceID: Bool) -> some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            if faceID {
+                Button(LocalizedStringKey("Unlock with \(lock.biometry.name)"), action: recover)
+                    .buttonStyle(.macPanel(.plain))
+            }
+            Button("Try again", action: tryAgain)
+                .buttonStyle(.macPanel(.plain))
+            Button("Erase local data…", role: .destructive) {
+                confirmsErasure = true
+            }
+            .buttonStyle(.macPanel(.danger))
+            .disabled(isErasing)
+        }
+    }
+    #endif
+
+    /// The full-width actions at the bottom: Try again, Unlock with Face ID, Erase local data….
+    private func touchActions(faceID: Bool) -> some View {
+        VStack(spacing: 4) {
+            MagHopPrimaryButton(title: "Try again", action: tryAgain)
+            if faceID {
+                MagHopSecondaryButton(title: LocalizedStringKey("Unlock with \(lock.biometry.name)"), action: recover)
+            }
+            Button {
+                confirmsErasure = true
+            } label: {
+                Text("Erase local data…")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(MagHopStyle.error)
+            .disabled(isErasing)
+        }
+        .padding(.horizontal, MagHopStyle.screenInset)
+        .padding(.vertical, 8)
+        // Opaque with Reduce Transparency.
+        .background(MagHopSurface.background.opacity(reduceTransparency ? 1 : 0.94))
     }
 
     /// Erases the local data after the confirmation; on failure nothing changes.
@@ -682,12 +881,27 @@ struct AppLockForgotView: View {
     }
 }
 
-/// The round back button of the boards, for screens outside a navigation stack.
+/// The round back button of the boards, for screens outside a navigation stack. In a Mac
+/// Settings pane it is the pane's 28 pt `MacSettingsBackButton`.
 struct AppLockBackButton: View {
     let action: () -> Void
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The chevron in a circle.
     var body: some View {
+        #if os(macOS)
+        if settingsPane {
+            MacSettingsBackButton(action: action)
+        } else {
+            touchButton
+        }
+        #else
+        touchButton
+        #endif
+    }
+
+    /// The 44 pt chevron in a circle.
+    private var touchButton: some View {
         Button(action: action) {
             Image(systemName: "chevron.left")
                 .font(.body.weight(.semibold))

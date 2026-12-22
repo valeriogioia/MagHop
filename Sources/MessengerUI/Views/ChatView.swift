@@ -5,6 +5,9 @@
 import MessengerCore
 import RNSKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// A conversation (`mvp-messages-*`, `mvp-draft-*`, `mvp-access-*`, `mvp-offline-send-*`,
 /// `mvp-offline-recovery-*`, `mvp-offline-details-*` and `mvp-contact-*` boards): a header with
@@ -38,6 +41,9 @@ struct ChatView: View {
     var focusMessageID: UUID?
     /// The words of that search, highlighted in the message.
     var focusQuery = ""
+    /// The number of the focus request: a change with the chat already open scrolls to the
+    /// message again (Show in chat, a second hit in the same chat).
+    var focusSequence = 0
 
     /// The peer and title shown, which change only with this peer (not with every announce).
     @ViewState private var presentation: ChatPeerPresentation
@@ -155,7 +161,8 @@ struct ChatView: View {
         safetyScreenshot: SafetyScreenshot? = nil,
         referenceScreenshot: ReferenceScreenshot? = nil,
         focusMessageID: UUID? = nil,
-        focusQuery: String = ""
+        focusQuery: String = "",
+        focusSequence: Int = 0
     ) {
         self.model = model
         self.destination = destination
@@ -166,6 +173,7 @@ struct ChatView: View {
         self.referenceScreenshot = referenceScreenshot
         self.focusMessageID = focusMessageID
         self.focusQuery = focusQuery
+        self.focusSequence = focusSequence
         _composerDraft = ViewState(initialValue: ComposerDraft(text: model.draft(for: destination)) { [model] text in
             model.setDraft(text, for: destination)
         })
@@ -296,12 +304,20 @@ struct ChatView: View {
                         .accessibilityHidden(true)
                 }
                 .scrollTargetLayout()
+                #if os(macOS)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                // The reading column, centered up to 820 pt (design/macos/README.md).
+                .frame(maxWidth: MacLayout.readingColumn)
+                .frame(maxWidth: .infinity)
+                #else
                 // Up to 720 pt of content, centered in a wider window; wider than any iPhone.
                 .frame(maxWidth: ConversationLayout.readingWidth)
                 // 20 pt beside Chats on iPad, 16 pt in a single column as on iPhone.
                 .padding(.horizontal, ConversationLayout.sideMargin(for: windowLayout))
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
+                #endif
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
             }
             .scrollDismissesKeyboard(.interactively)
@@ -361,6 +377,12 @@ struct ChatView: View {
                     } done: {
                         endSearch()
                     }
+                }
+            }
+            .onChange(of: focusSequence) { _, _ in
+                // A new request in the open chat: reveal and outline the message once.
+                if let focusMessageID, messages.contains(where: { $0.id == focusMessageID }) {
+                    scrollRequest = ScrollRequest(id: focusMessageID, highlights: true)
                 }
             }
             .onChange(of: scrollRequest) { _, request in
@@ -471,7 +493,7 @@ struct ChatView: View {
         })
         .modifier(AttachFlowModifier(
             flow: $attach, draft: $attachments, peer: destination, hasVoiceRecorder: VoiceNoteSlots.recorder != nil,
-            isReadOnly: safety.isReadOnly
+            isReadOnly: safety.isReadOnly, model: model
         ))
         .sheet(item: $attach.directConfirmation) { confirmation in
             SendDirectlySheet(decision: confirmation.decision) {
@@ -495,6 +517,28 @@ struct ChatView: View {
         // On iPad the leading header names the contact; the title stays for navigation.
         .toolbar(removing: windowLayout == nil ? nil : .title)
         #endif
+        #if os(macOS)
+        // The Mac header spans the conversation under the title bar (see MacChatHeaderBar).
+        .safeAreaInset(edge: .top, spacing: 0) {
+            macHeader(peer: peer, title: title, isBlocked: safety == .blocked)
+        }
+        .onChange(of: MacAppState.shared.command?.sequence) { _, _ in
+            handleMacCommand(MacAppState.shared.command?.kind)
+        }
+        #if DEBUG
+        .task {
+            openRecorderScreenshot()
+            openLateDropScreenshot()
+        }
+        #endif
+        .dropDestination(for: URL.self) { urls, _ in
+            // Dropped files and photos go to the attachment review above the composer.
+            guard !safety.isReadOnly, !urls.isEmpty else { return false }
+            attach.droppedFiles = urls
+            return true
+        }
+        #endif
+        #if os(iOS)
         .toolbar {
             if windowLayout != nil {
                 padToolbar(peer: peer, title: title, isBlocked: safety == .blocked)
@@ -502,6 +546,7 @@ struct ChatView: View {
                 phoneToolbar(peer: peer, title: title, messages: messages, isBlocked: safety == .blocked)
             }
         }
+        #endif
         #if os(iOS)
         // White back button and symbols on Pop's header; the system's in Glass.
         .toolbarColorScheme(colors.isPop ? .dark : nil, for: .navigationBar)
@@ -910,9 +955,22 @@ struct ChatView: View {
                 recorder(destination) { note in
                     attach.isRecording = false
                     if let note { attach.add(voice: note, to: &attachments) }
+                    #if os(macOS)
+                    // Back to the composer with the keyboard, the note in the review tray.
+                    inputFocused = true
+                    #endif
                 }
+                #if os(macOS)
+                // The recorder row takes the composer's place in the reading column.
+                .frame(maxWidth: ConversationLayout.readingWidth)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 6)
+                .padding(.bottom, ComposerGeometry.bottomInset - 4)
+                #else
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+                #endif
             } else {
                 let target = model.replyTarget(for: destination)
                 let notice = model.replyNotice(for: destination)
@@ -933,7 +991,8 @@ struct ChatView: View {
                     limit: model.maximumContentLength,
                     focused: $inputFocused,
                     send: { send(sendDirectly: false) },
-                    attach: { attach.showsMenu = true },
+                    attach: { openAttach() },
+                    record: recordAction,
                     hasAttachments: !attachments.isEmpty,
                     pasteImage: { data in attach.paste(data) },
                     maximumLargeLines: target == nil ? 3 : 2
@@ -942,13 +1001,27 @@ struct ChatView: View {
         }
     }
 
+    /// The composer's mic on the Mac (`chat` board): records a voice note in the composer's
+    /// place. Nil on iPhone and iPad, which record from the Attach menu, without a recorder,
+    /// and in a read-only conversation.
+    private var recordAction: (() -> Void)? {
+        #if os(macOS)
+        guard VoiceNoteSlots.recorder != nil, !model.conversationSafety(with: destination).isReadOnly else { return nil }
+        return {
+            inputFocused = false
+            attach.isRecording = true
+        }
+        #else
+        return nil
+        #endif
+    }
+
     /// Changes the photo quality: Medium and Original are encoded off the main thread once.
     private func setPhotoQuality(_ quality: PhotoQuality) {
         let current = attachments
         Task {
             let result = await DraftEncoding.withQuality(current, quality)
-            if let result, result.photo?.source == attachments.photo?.source {
-                attachments = result
+            if let result, attachments.takePhotoQuality(from: result) {
                 if let size = result.photo?.selected?.data.count {
                     AccessibilityNotification.Announcement("\(quality.title), \(AttachmentSizeText.item(size))").post()
                 }
@@ -986,8 +1059,10 @@ struct ChatView: View {
             case .sent:
                 // A fresh recording with a long opening silence counts toward the suggestion.
                 VoiceNotePreferences.shared.noteAcceptedSend(pending.voice)
-                draft = ""
-                attachments = AttachmentDraft()
+                // Clear only what was sent: text typed or items added while the send was
+                // awaited stay for the next message (audit 05).
+                if draft == text { draft = "" }
+                attachments.removeSent(pending)
             case .needsDirectConfirmation(let decision):
                 attach.directConfirmation = DirectConfirmation(decision: decision)
             case .refused, .storageFailed:
@@ -1015,7 +1090,12 @@ struct ChatView: View {
 
     /// Whether the message menu opened a moment ago: the release of its long press is ignored.
     private var menuJustOpened: Bool {
+        #if os(macOS)
+        // A secondary click has no release on the bubble to ignore (audit 08).
+        false
+        #else
         Date().timeIntervalSince(menuOpenedAt) < 0.8
+        #endif
     }
 
     /// The action, ignored right after the menu opened.
@@ -1356,6 +1436,9 @@ struct ComposerBar: View {
     let send: () -> Void
     /// Opens the attach menu from the paperclip; nil hides it.
     var attach: (() -> Void)?
+    /// Starts a voice note from the mic that stands in for Send on an empty draft (Mac);
+    /// nil keeps Send.
+    var record: (() -> Void)?
     /// Whether the draft has attachments, so that Send works with no text.
     var hasAttachments = false
     /// Receives the bytes of an image pasted into the field (iOS); nil pastes text only.
@@ -1372,10 +1455,10 @@ struct ComposerBar: View {
 
     /// The paperclip, then the field with its controls.
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .bottom, spacing: ComposerGeometry.gap) {
             if let attach {
                 AttachButton(action: attach)
-                    .padding(.bottom, 3)
+                    .padding(.bottom, (ComposerGeometry.field - ComposerGeometry.attach) / 2)
             }
             field
         }
@@ -1384,7 +1467,7 @@ struct ComposerBar: View {
         .padding(.horizontal, ConversationLayout.sideMargin(for: windowLayout))
         .frame(maxWidth: .infinity)
         .padding(.top, 6)
-        .padding(.bottom, 8)
+        .padding(.bottom, ComposerGeometry.bottomInset)
         .background(MagHopSurface.background.opacity(0.94))
     }
 
@@ -1404,7 +1487,7 @@ struct ComposerBar: View {
             input(maximumLines: isLarge ? maximumLargeLines : 5)
                 .padding(.leading, expanded ? 8 : 18)
                 .padding(.trailing, expanded ? 8 : 0)
-                .padding(.vertical, expanded ? 6 : 12)
+                .padding(.vertical, expanded ? 6 : ComposerGeometry.fieldPadding)
                 .accessibilityLabel("Message")
                 .accessibilityHint(repair ?? "")
             if isLarge, let repair {
@@ -1424,7 +1507,21 @@ struct ComposerBar: View {
                 if meter.isVisible {
                     LengthRing(meter: meter, diameter: isLarge ? 28 : 24)
                 }
-                sendButton(enabled: state.canSend || (hasAttachments && !state.isTooLong))
+                #if os(macOS)
+                // Inline emoji, as in the Mac kit: the system Emoji & Symbols viewer.
+                MacHeaderButton(title: "Insert emoji", systemImage: "face.smiling", tint: .secondary) {
+                    focused.wrappedValue = true
+                    DispatchQueue.main.async { NSApp.orderFrontCharacterPalette(nil) }
+                }
+                .help("Emoji & Symbols (⌃⌘Space)")
+                #endif
+                if let record, !hasAttachments, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    // An empty draft: the mic in Send's place; text or an attachment brings
+                    // Send back, disabled while the draft is invalid (Mac kit).
+                    recordButton(record)
+                } else {
+                    sendButton(enabled: state.canSend || (hasAttachments && !state.isTooLong))
+                }
             }
         }
         .padding(expanded ? 8 : 0)
@@ -1448,9 +1545,11 @@ struct ComposerBar: View {
         #if os(iOS)
         ComposerTextView(text: $composerDraft.text, isFocused: $focused, maximumLines: maximumLines, pasteImage: pasteImage)
         #else
-        TextField("Message", text: $composerDraft.text, axis: .vertical)
-            .lineLimit(1...maximumLines)
-            .focused(focused)
+        // Return sends when Send would, Shift-Return breaks the line (MacComposerField).
+        MacComposerField(text: $composerDraft.text, focused: focused, maximumLines: maximumLines, send: {
+            let state = MessageDraft(text: composerDraft.text, limit: limit)
+            if state.canSend || (hasAttachments && !state.isTooLong) { send() }
+        }, pasteImage: pasteImage)
         #endif
     }
 
@@ -1468,19 +1567,37 @@ struct ComposerBar: View {
         dynamicTypeSize.isAccessibilitySize
     }
 
+    /// The round Record voice note button of an empty draft: the accent symbol on the soft
+    /// accent fill, the size of Send.
+    private func recordButton(_ record: @escaping () -> Void) -> some View {
+        Button(action: record) {
+            Image(systemName: "mic")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(width: ComposerGeometry.action, height: ComposerGeometry.action)
+                .background(MagHopThemedStyle.infoFill, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding((ComposerGeometry.field - ComposerGeometry.action) / 2)
+        .help("Record voice note")
+        .accessibilityLabel("Record voice note")
+        .accessibilityHint("Asks for the microphone the first time")
+    }
+
     /// The round Send button, at least 44 × 44 pt.
     private func sendButton(enabled: Bool) -> some View {
         let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return Button(action: send) {
             Image(systemName: "arrow.up")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: ComposerGeometry.action > 40 ? 18 : 15, weight: .semibold))
                 .foregroundStyle(enabled ? colors.actionText : colors.disabledText)
-                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                .frame(width: ComposerGeometry.action, height: ComposerGeometry.action)
                 .background(enabled ? colors.action : colors.disabledFill, in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .padding(3)
+        .padding((ComposerGeometry.field - ComposerGeometry.action) / 2)
         .accessibilityLabel("Send message")
         // A hardware keyboard on iPad: Return adds a line, Command-Return sends.
         .padKeyboardShortcut(.return)
@@ -1918,7 +2035,15 @@ struct MessageRow: View {
             if message.direction == .outbound {
                 Spacer(minLength: 48)
                 outgoing
+                    #if os(macOS)
+                    // Secondary click or Control-click; no primary hold, so a press selects
+                    // text and opens items at once (audit 08).
+                    .onMacSecondaryClick { presentMenu() }
+                    .overlay(alignment: .leading) { macHoverActions(leading: true) }
+                    .frame(maxWidth: MacLayout.messageMaximum, alignment: .trailing)
+                    #else
                     .simultaneousGesture(longPress)
+                    #endif
                     .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
             } else {
                 Group {
@@ -1928,11 +2053,30 @@ struct MessageRow: View {
                     case .invalid: invalid.reportsFrame(to: frameBox)
                     }
                 }
+                #if os(macOS)
+                .onMacSecondaryClick { presentMenu() }
+                .overlay(alignment: .trailing) { macHoverActions(leading: false) }
+                .frame(maxWidth: MacLayout.messageMaximum, alignment: .leading)
+                #else
                 .simultaneousGesture(longPress)
+                #endif
                 .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
                 Spacer(minLength: 48)
             }
         }
+        #if os(macOS)
+        // Reply and More show while the pointer is over the row; with keyboard navigation the
+        // message takes focus and Shift-F10 opens its actions (audit 08).
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .focusable(interactions: .activate)
+        .onKeyPress(phases: .down) { press in
+            guard press.key.character == Character(UnicodeScalar(NSF10FunctionKey)!),
+                  press.modifiers.contains(.shift), openMenu != nil else { return .ignored }
+            presentMenu()
+            return .handled
+        }
+        #endif
         .sensoryFeedback(.impact(weight: .medium), trigger: menuOpenCount)
         .onChange(of: requestsMenu) { _, requested in
             if requested { presentMenu() }
@@ -1951,6 +2095,49 @@ struct MessageRow: View {
 
     /// How many times the menu opened, for its haptic.
     @ViewState private var menuOpenCount = 0
+
+    #if os(macOS)
+    /// Whether the pointer is over the message's row, which shows Reply and More.
+    @ViewState private var isHovered = false
+
+    /// Reply and More beside the bubble while the pointer is over its row, outside the bubble
+    /// on the side of the conversation's middle. VoiceOver reaches the same actions on the
+    /// message itself.
+    @ViewBuilder
+    private func macHoverActions(leading: Bool) -> some View {
+        if isHovered, openMenu != nil || reply != nil {
+            HStack(spacing: 2) {
+                if let reply {
+                    hoverButton("arrowshape.turn.up.left", help: "Reply", action: reply)
+                }
+                if openMenu != nil {
+                    hoverButton("ellipsis", help: "More", action: presentMenu)
+                }
+            }
+            .padding(2)
+            .background(MagHopSurface.group, in: Capsule())
+            .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
+            .fixedSize()
+            .alignmentGuide(leading ? .leading : .trailing) { dimensions in
+                leading ? dimensions[.trailing] + 6 : dimensions[.leading] - 6
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// One 26 pt round button of the hover actions.
+    private func hoverButton(_ systemImage: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+    #endif
 
     /// Touch and hold: opens the message menu.
     private var longPress: some Gesture {
@@ -1987,7 +2174,12 @@ struct MessageRow: View {
         // Copy transcript and Hide transcript follow the caption's Copy, else Reply (RM-088).
         var transcriptItems = transcriptMenuItems
         let caption = transcriptItems.isEmpty ? nil : "Copy caption"
+        var editPending = offersEditInMenu
         for action in actions {
+            if editPending, action == .info || action == .deleteMessage, let editMessage {
+                items.append(MessageMenuItem(title: "Edit message", systemImage: "pencil", action: editMessage))
+                editPending = false
+            }
             if action != .copy, !transcriptItems.isEmpty {
                 items += transcriptItems
                 transcriptItems = []
@@ -2042,12 +2234,23 @@ struct MessageRow: View {
         return (message.attachments ?? []).filter(AudioFileValidator.isCandidate)
     }
 
-    /// Save to Files and Share… for each audio file of the bubble.
+    /// The files whose Save… and Share… are in the menu: the inline audio files, and on the
+    /// Mac every complete file of a verified message, ZIP and GPX included (audit 07).
+    private var exportableFiles: [StoredAttachment] {
+        #if os(macOS)
+        guard openAttachment != nil, SignatureNotice(message) == .none else { return [] }
+        return (message.attachments ?? []).filter { $0.kind == .file && !$0.isRemoved && $0.usability == .ready }
+        #else
+        return audioFiles
+        #endif
+    }
+
+    /// Save to Files and Share… for each audio file of the bubble (each file on the Mac).
     private var audioFileExportItems: [MessageMenuItem] {
         guard let openAttachment else { return [] }
-        return audioFiles.flatMap { file in
+        return exportableFiles.flatMap { file in
             [
-                MessageMenuItem(title: "Save to Files", systemImage: "folder") { openAttachment(.saveToFiles(file)) },
+                MessageMenuItem(title: AttachmentSaveText.save, systemImage: "folder") { openAttachment(.saveToFiles(file)) },
                 MessageMenuItem(title: "Share…", systemImage: "square.and.arrow.up") { openAttachment(.share(file)) },
             ]
         }
@@ -2139,7 +2342,7 @@ struct MessageRow: View {
     @ViewBuilder
     private func highlight(outgoing: Bool) -> some View {
         if isHighlighted {
-            BubbleShape(outgoing: outgoing, isPop: colors.isPop)
+            BubbleShape(outgoing: outgoing, isPop: colors.isPop, picture: isPictureOnly)
                 .stroke(colors.accent, lineWidth: 2)
                 .padding(-4)
                 .transition(.opacity)
@@ -2151,7 +2354,7 @@ struct MessageRow: View {
     private var actions: [MessageAction] {
         MessageAction.actions(for: message, isRevealed: isRevealed).filter { action in
             switch action {
-            case .tryAgain: return retry != nil
+            case .tryAgain: return retry != nil && canTryAgain
             case .stopSending: return stopSending != nil
             case .info: return showInfo != nil
             case .deleteMessage: return delete != nil
@@ -2213,11 +2416,11 @@ struct MessageRow: View {
                 }
                 if outgoing {
                     receiptText(receipt)
-                        .font(.caption)
+                        .font(ConversationType.secondary)
                         .foregroundStyle(colors.outgoingSecondary)
                 } else {
                     Text(MessageInfo.timeLabel(for: message, time: time))
-                        .font(.caption)
+                        .font(ConversationType.secondary)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -2305,6 +2508,16 @@ struct MessageRow: View {
         return ConversationLateness.timeLabel(for: message, now: now, stacked: dynamicTypeSize.isAccessibilitySize)
     }
 
+    /// Whether only the timing line of a late message opens Message info (the Mac), rather
+    /// than the whole bubble (touch).
+    static var lateTimeOpensInfo: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
+
     /// Whether this message opens Message info: a received message that arrived late, also one
     /// that took only 2 to 5 minutes and shows the timing line.
     private var opensInfo: Bool {
@@ -2320,7 +2533,7 @@ struct MessageRow: View {
                 ReactionFooterLayout(outgoing: true, overlap: message.hasAttachments ? 0 : 6) {
                     bubbleBody(outgoing: true)
                         .foregroundStyle(colors.outgoingText)
-                        .background(colors.outgoingFill, in: BubbleShape(outgoing: true, isPop: colors.isPop))
+                        .background(colors.outgoingFill, in: BubbleShape(outgoing: true, isPop: colors.isPop, picture: isPictureOnly))
                         .overlay { highlight(outgoing: true) }
                         .reportsFrame(to: frameBox)
                     if voiceFooter {
@@ -2328,7 +2541,7 @@ struct MessageRow: View {
                         Color.clear.frame(width: 0, height: 0)
                     } else {
                         receiptText(receipt)
-                            .font(.caption)
+                            .font(ConversationType.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .foregroundStyle(Color.secondary)
                             .multilineTextAlignment(.trailing)
@@ -2361,7 +2574,7 @@ struct MessageRow: View {
                 }
                 if let deadline = receipt?.deadlineText {
                     Text(deadline)
-                        .font(.caption)
+                        .font(ConversationType.secondary)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2394,7 +2607,7 @@ struct MessageRow: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Returns the text and attachments to the composer")
-            } else if let retry {
+            } else if let retry, canTryAgain {
                 Button(action: retry) {
                     Text("Try again")
                         .font(.subheadline.weight(.semibold))
@@ -2422,6 +2635,28 @@ struct MessageRow: View {
                 .chatAccessibilityFocus(accessibilityFocus, .trash(message.id))
             }
         }
+    }
+
+    /// Whether Try again can work: on the Mac not for a message refused for its size (Edit
+    /// message instead), whose attachments are gone, or to a blocked contact (audit 11).
+    private var canTryAgain: Bool {
+        #if os(macOS)
+        // Without reading the stored files on every render: a removed attachment is recorded.
+        if isTooLarge || message.attachments?.contains(where: \.isRemoved) == true { return false }
+        return model?.isBlocked(message.peer) != true
+        #else
+        return true
+        #endif
+    }
+
+    /// Edit message in the menu and for VoiceOver, where Try again would be: on the Mac for a
+    /// message refused for its size, whose attachments are still stored.
+    private var offersEditInMenu: Bool {
+        #if os(macOS)
+        return isTooLarge && editMessage != nil
+        #else
+        return false
+        #endif
     }
 
     /// Whether our message was refused for its size: Edit message replaces Try again.
@@ -2474,10 +2709,17 @@ struct MessageRow: View {
                 BubbleText(message: message, selectable: selectable)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
-            } else if !showsVoicePlayer {
+            } else if !showsVoicePlayer, !(ConversationType.picturesFillFrame && isPictureOnly) {
                 Color.clear.frame(width: 0, height: 10)
             }
         }
+    }
+
+    /// A photo alone, without a caption or a quote: the picture frame on the Mac (12/5 pt
+    /// corners, the 4 pt inset all round, no strip below).
+    private var isPictureOnly: Bool {
+        guard let attachments = message.attachments, !attachments.isEmpty, replyQuote == nil, !hasCaption else { return false }
+        return attachments.allSatisfy { $0.kind == .image && !$0.isRemoved }
     }
 
     /// Whether the bubble shows text: always without attachments, else when a caption remains
@@ -2578,11 +2820,11 @@ struct MessageRow: View {
     private var incoming: some View {
         let card = VStack(alignment: .leading, spacing: 4) {
             ReactionFooterLayout(outgoing: false, overlap: message.hasAttachments ? 0 : 6) {
-                bubbleBody(outgoing: false, selectable: !opensInfo)
+                bubbleBody(outgoing: false, selectable: !opensInfo || Self.lateTimeOpensInfo)
                     .foregroundStyle(colors.incomingText)
-                    .background(colors.incomingFill, in: BubbleShape(outgoing: false, isPop: colors.isPop))
+                    .background(colors.incomingFill, in: BubbleShape(outgoing: false, isPop: colors.isPop, picture: isPictureOnly))
                     .overlay {
-                        BubbleShape(outgoing: false, isPop: colors.isPop)
+                        BubbleShape(outgoing: false, isPop: colors.isPop, picture: isPictureOnly)
                             .strokeBorder(colors.incomingEdge, lineWidth: colors.incomingEdgeWidth)
                     }
                     .overlay { highlight(outgoing: false) }
@@ -2590,9 +2832,21 @@ struct MessageRow: View {
                 if voiceFooter {
                     // The time sits in the voice note's footer; no duplicate outside.
                     Color.clear.frame(width: 0, height: 0)
+                } else if Self.lateTimeOpensInfo, opensInfo, let showInfo {
+                    // On the Mac only the timing line opens Message info: the text stays
+                    // selectable, and links, attachments and playback work (audit 11).
+                    Button(action: showInfo) {
+                        incomingTimeText
+                            .font(ConversationType.secondary)
+                            .foregroundStyle(.secondary)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Message info")
+                    .padding(.leading, 4)
                 } else {
                     incomingTimeText
-                        .font(.caption)
+                        .font(ConversationType.secondary)
                         .foregroundStyle(.secondary)
                         .padding(.leading, 4)
                 }
@@ -2601,7 +2855,7 @@ struct MessageRow: View {
             reactionFailureLine
         }
         // A voice note's own timing button opens Message info, leaving playback independent.
-        if opensInfo, !voiceFooter, let showInfo {
+        if opensInfo, !voiceFooter, !Self.lateTimeOpensInfo, let showInfo {
             Button(action: showInfo) {
                 card.contentShape(Rectangle())
             }
@@ -2661,7 +2915,7 @@ struct MessageRow: View {
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             cardTime(
                 (detail.map { Text("\(incomingTimeText) · \($0)") } ?? incomingTimeText)
-                    .font(.caption)
+                    .font(ConversationType.secondary)
                     .foregroundStyle(.secondary)
             )
             .padding(.top, 2)
@@ -2700,7 +2954,7 @@ struct MessageRow: View {
                     .frame(minHeight: MagHopStyle.minimumTarget)
                 if !opensInfo {
                     incomingTimeText
-                        .font(.caption)
+                        .font(ConversationType.secondary)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -2712,7 +2966,7 @@ struct MessageRow: View {
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             if opensInfo {
-                cardTime(incomingTimeText.font(.caption).foregroundStyle(.secondary))
+                cardTime(incomingTimeText.font(ConversationType.secondary).foregroundStyle(.secondary))
             }
         }
         .padding(.horizontal, 14)
@@ -2753,6 +3007,9 @@ struct MessageRow: View {
             // Play or pause without the hold or the player's own controls (RM-085).
             Button("Play or pause voice note") { toggle(note, message.direction == .outbound) { model.attachmentData(note, of: message) } }
         }
+        if offersEditInMenu, let editMessage {
+            Button("Edit message", action: editMessage)
+        }
         ForEach(actions, id: \.self) { action in
             Button(action.title) { perform(action) }
         }
@@ -2763,8 +3020,8 @@ struct MessageRow: View {
             }
         }
         if let openAttachment {
-            ForEach(audioFiles) { file in
-                Button("Save \(file.name) to Files") { openAttachment(.saveToFiles(file)) }
+            ForEach(exportableFiles) { file in
+                Button(AttachmentSaveText.spoken(file.name)) { openAttachment(.saveToFiles(file)) }
                 Button("Share \(file.name)") { openAttachment(.share(file)) }
             }
         }
@@ -2817,7 +3074,7 @@ private struct BubbleText: View {
         VStack(alignment: .leading, spacing: 3) {
             if !title.isEmpty {
                 Text(highlightedTitle(title))
-                    .font(.subheadline.weight(.semibold))
+                    .font(ConversationType.title)
             }
             if !message.hasAttachments || !PhotoCaption.visibleBody(of: message).isEmpty {
                 if selectable && Self.selectsText {
@@ -2830,6 +3087,7 @@ private struct BubbleText: View {
                 }
             }
         }
+        .font(ConversationType.body)
     }
 }
 
@@ -2913,15 +3171,15 @@ private struct ChatHeader: View {
                 LinkedPeerAvatar(peer: peer, size: windowLayout == nil ? 38 : 44, isLinkOpen: isLinkOpen)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(.headline.weight(colors.isPop ? .heavy : .semibold))
+                        .font(ConversationType.headerName(pop: colors.isPop))
                         .foregroundStyle(colors.headerText)
                         .lineLimit(lines)
                     if model.isBlocked(destination) {
                         Text("Blocked")
-                            .font(.caption)
+                            .font(ConversationType.headerStatus)
                             .foregroundStyle(colors.headerText.opacity(0.85))
                     } else {
-                        ContactStatusText(model: model, destination: destination, font: .caption, lineLimit: lines)
+                        ContactStatusText(model: model, destination: destination, font: ConversationType.headerStatus, lineLimit: lines)
                             // Light text on Pop's header in both schemes.
                             .environment(\.colorScheme, colors.isPop ? .dark : colorScheme)
                     }
@@ -2945,3 +3203,122 @@ private struct ChatHeader: View {
         return "\(title), \(model.activity(of: destination, now: now).accessibilityText(now: now))"
     }
 }
+
+#if os(macOS)
+extension ChatView {
+    /// The Mac conversation header (`chat` board): the avatar, name and status, which open the
+    /// contact details, then Search in chat, Contact details and the conversation menu. Pop
+    /// paints it cobalt in Light and graphite in Dark; Glass uses the bar material.
+    func macHeader(peer: StoredPeer, title: String, isBlocked: Bool) -> some View {
+        MacChatHeaderBar(isPop: colors.isPop, header: colors.header, headerText: colors.headerText) {
+            ChatHeader(
+                model: model,
+                destination: destination,
+                peer: peer,
+                title: title,
+                openContact: openContact,
+                accessibilityFocus: $accessibilityFocus
+            )
+        } actions: {
+            MacHeaderButton(title: "Search in chat (⌘F)", systemImage: "magnifyingglass", tint: macHeaderTint) {
+                isSearching = true
+            }
+            MacHeaderButton(title: "Contact details (⌘I)", systemImage: "info.circle", tint: macHeaderTint) {
+                openContact?()
+            }
+            conversationMenu(isBlocked: isBlocked, name: title)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Conversation actions")
+        }
+    }
+
+    /// The symbols' color on the header: white on Pop's header, the accent in Glass.
+    private var macHeaderTint: Color {
+        colors.isPop ? colors.headerText : colors.accent
+    }
+
+    /// The Mac's attach: the open panel at once, with no source menu (UI review 04,
+    /// b482cd0). What is chosen joins the draft like a drop, the first image as the photo,
+    /// and waits for Send; Cancel leaves the draft as it was. Recording stays on the mic.
+    func openAttach() {
+        Task { @MainActor in
+            let urls = await MacFileSaver.chooseAttachments()
+            if !urls.isEmpty { attach.droppedFiles = urls }
+        }
+    }
+
+    #if DEBUG
+    /// `--screen mac-record[-review|-denied|-restricted|-undetermined]` (mock engine): opens
+    /// the recorder as the mic would, with a simulated microphone state, so no system prompt
+    /// shows and no real microphone is used. `mac-record` records a synthetic signal,
+    /// `mac-record-review` stops it after 4 s to show review; `undetermined` answers the
+    /// simulated prompt as Don't Allow.
+    func openRecorderScreenshot() {
+        let options = MessengerLaunchOptions.current
+        guard options.useMockEngine, let screen = options.screen, screen.hasPrefix("mac-record"),
+              !attach.isRecording else { return }
+        switch screen {
+        case "mac-record-denied": VoiceCapture.simulatedAccess = .denied
+        case "mac-record-restricted": VoiceCapture.simulatedAccess = .restricted
+        case "mac-record-undetermined": VoiceCapture.simulatedAccess = .undetermined
+        case "mac-record-review":
+            VoiceCapture.simulatedAccess = .granted
+            VoiceCapture.simulatedTakeLength = 4
+        default: VoiceCapture.simulatedAccess = .granted
+        }
+        recordAction?()
+    }
+    #endif
+
+    #if DEBUG
+    /// `--screen mac-late-drop` (mock engine, audit 05): drops a sample file on the first chat
+    /// opened, with its read held for 2 s, opens another chat after 0.5 s and the first one
+    /// again after 4 s, so the file shows in the draft of the chat it was dropped on.
+    func openLateDropScreenshot() {
+        let options = MessengerLaunchOptions.current
+        guard options.useMockEngine, options.screen == "mac-late-drop", DraftEncoding.simulatedReadDelay == nil else { return }
+        DraftEncoding.simulatedReadDelay = 2
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Trail notes.txt")
+        try? Data("Lower trail: clear after the second bridge.".utf8).write(to: url)
+        attach.droppedFiles = [url]
+        let first = destination
+        let model = model
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            if let other = model.peers.first(where: { $0.destination != first })?.destination {
+                model.requestConversation(other)
+            }
+            try? await Task.sleep(for: .seconds(4))
+            model.requestConversation(first)
+        }
+    }
+    #endif
+
+    /// Runs a menu command meant for the open conversation: Find (⌘F) and Attach (⇧⌘A).
+    func handleMacCommand(_ command: MacCommand?) {
+        switch command {
+        case .findInThread:
+            // Find owns the keyboard: the composer lets go first (audit 09).
+            inputFocused = false
+            isSearching = true
+        case .attach:
+            guard !model.conversationSafety(with: destination).isReadOnly else { return }
+            openAttach()
+        default:
+            break
+        }
+    }
+}
+#endif
+
+#if !os(macOS)
+extension ChatView {
+    /// The paperclip: the Attach sheet with its sources (the Mac opens its file panel instead).
+    func openAttach() {
+        attach.showsMenu = true
+    }
+}
+#endif

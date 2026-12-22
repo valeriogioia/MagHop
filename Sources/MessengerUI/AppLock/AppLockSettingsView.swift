@@ -42,6 +42,8 @@ struct AppLockSettingsView: View {
     }
 
     @Environment(AppLockController.self) private var lock
+    @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.magHopSettingsRowSymbols) private var settingsRowSymbols
     @ViewState private var flow: Flow?
     @ViewState private var confirmsTurnOff = false
     /// Whether the last Face ID opt-in found Face ID unavailable.
@@ -59,27 +61,61 @@ struct AppLockSettingsView: View {
     /// The introduction or the settings.
     var body: some View {
         Group {
+            #if os(macOS)
+            if settingsPane {
+                paneBody
+            } else if lock.isEnabled {
+                settings
+            } else {
+                introduction
+            }
+            #else
             if lock.isEnabled {
                 settings
             } else {
                 introduction
             }
+            #endif
         }
         .magHopNavigationTitle()
         .navigationDestination(item: $flow) { flow in
             AppLockFlowView(lock: lock, flow: flow, initialStep: initialStep, finish: { finish(flow) })
         }
-        .alert("Turn off App Lock?", isPresented: $confirmsTurnOff) {
+        .alert("Turn off App Lock?", isPresented: turnOffAlert) {
             Button("Cancel", role: .cancel) {}
-            Button("Turn Off", role: .destructive) {
-                if lock.disable() {
-                    AccessibilityNotification.Announcement("App Lock is off.").post()
-                }
-            }
+            Button("Turn Off", role: .destructive, action: turnOff)
         } message: {
             Text("Anyone using this device will be able to open MagHop without a PIN\(lock.biometry == .none ? "" : " or \(lock.biometry.name)").")
         }
+        #if os(macOS)
+        .sheet(isPresented: turnOffPanel) {
+            MacTurnOffAppLockSheet(turnOff: turnOff) { confirmsTurnOff = false }
+        }
+        #endif
         .onAppear { lock.refreshBiometrics() }
+    }
+
+    /// Whether the system alert asks Turn off App Lock?: everywhere but a Mac Settings pane,
+    /// which asks in a Mac panel instead.
+    private var turnOffAlert: Binding<Bool> {
+        #if os(macOS)
+        if settingsPane { return .constant(false) }
+        #endif
+        return $confirmsTurnOff
+    }
+
+    #if os(macOS)
+    /// Whether the Mac panel asks Turn off App Lock? (`turnOff` panel of the `appLock` board).
+    private var turnOffPanel: Binding<Bool> {
+        settingsPane ? $confirmsTurnOff : .constant(false)
+    }
+    #endif
+
+    /// Turns App Lock off after the confirmation and announces it.
+    private func turnOff() {
+        if lock.disable() {
+            AccessibilityNotification.Announcement("App Lock is off.").post()
+        }
     }
 
     /// App Lock off (`lkOff`).
@@ -147,8 +183,8 @@ struct AppLockSettingsView: View {
                         .buttonStyle(.plain)
                     }
                     if lock.biometricAvailability == .denied {
-                        hint("\(lock.biometry.name) access is off. Allow it in Settings, then turn on Use \(lock.biometry.name) here.")
-                        Button("Open Settings", action: openSystemSettings)
+                        hint("\(lock.biometry.name) access is off. Allow it in \(SystemSettingsLink.settingsName), then turn on Use \(lock.biometry.name) here.")
+                        Button(SystemSettingsLink.buttonTitle, action: openSystemSettings)
                             .font(.headline)
                             .foregroundStyle(MagHopThemedStyle.accent)
                             .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget)
@@ -201,6 +237,120 @@ struct AppLockSettingsView: View {
         .background(MagHopSurface.background.ignoresSafeArea())
     }
 
+    #if os(macOS)
+    /// The Mac Settings pane (`appLock` board): the lock symbol with what App Lock does, then
+    /// Turn on App Lock… while it is off; else the unlock options (Use Touch ID and Lock after,
+    /// both behind the current PIN), Change PIN… and Turn off App Lock…, and Lock now. The
+    /// notification previews note ends both states.
+    private var paneBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("App Lock")
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                MacSettingsHero(
+                    systemImage: "lock",
+                    title: "App Lock",
+                    subtitle: lock.isEnabled
+                        ? "Require your PIN when you return to MagHop."
+                        : "Protect your conversations with a six-digit PIN."
+                )
+                if lock.isEnabled {
+                    paneEnabledSections
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        RowGroup {
+                            Button {
+                                flow = .create
+                            } label: {
+                                CardRow(systemImage: nil, title: "Turn on App Lock…", showsChevron: true)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Text(lock.offersBiometrics
+                            ? "Keep your PIN safe. You can’t reset it. You can also use \(lock.biometry.name) once you have a PIN."
+                            : "Keep your PIN safe. You can’t reset it.")
+                            .magHopSettingsNote()
+                            .padding(.top, 4)
+                        previewsNote
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .magHopScreenInsets(top: 12)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+    }
+
+    /// The Mac pane's sections while App Lock is on.
+    @ViewBuilder
+    private var paneEnabledSections: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            RowGroup {
+                if lock.offersBiometrics {
+                    biometricsRow
+                    Divider().magHopGroupDividerInsets(leading: 16)
+                }
+                Button {
+                    flow = .timing
+                } label: {
+                    CardRow(systemImage: nil, title: "Lock after", showsChevron: true, value: lock.gracePeriod.label)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Asks for your PIN first")
+            }
+            if lock.biometricAvailability == .denied {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(lock.biometry.name) access is off. Allow it in \(SystemSettingsLink.settingsName), then turn on Use \(lock.biometry.name) here.")
+                        .magHopSettingsNote()
+                    Spacer(minLength: 0)
+                    Button(SystemSettingsLink.buttonTitle, action: openSystemSettings)
+                        .buttonStyle(.macPanel(.link))
+                }
+                .padding(.top, 4)
+            } else if biometricsUnavailable {
+                Text("\(lock.biometry.name) is unavailable. Use your PIN.")
+                    .magHopSettingsNote()
+                    .padding(.top, 4)
+            }
+            Text("When you switch apps, MagHop hides your chats immediately, even during the delay.")
+                .magHopSettingsNote()
+                .padding(.top, 4)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            RowGroup {
+                Button {
+                    flow = .change
+                } label: {
+                    CardRow(systemImage: nil, title: "Change PIN…", showsChevron: true)
+                }
+                .buttonStyle(.plain)
+                Divider().magHopGroupDividerInsets(leading: 16)
+                Button {
+                    flow = .turnOff
+                } label: {
+                    CardRow(systemImage: nil, title: "Turn off App Lock…", showsChevron: true)
+                }
+                .buttonStyle(.plain)
+            }
+            HStack {
+                Spacer(minLength: 0)
+                Button("Lock now") { lock.lockNow() }
+                    .buttonStyle(.macPanel(.main))
+            }
+            .padding(.top, 10)
+            previewsNote
+        }
+    }
+
+    /// Notification previews are a separate choice, the last note of the Mac pane.
+    private var previewsNote: some View {
+        Text("You can set notification previews separately in Notifications.")
+            .magHopSettingsNote()
+    }
+    #endif
+
     /// Use Face ID: a switch that asks for the current PIN before any change.
     private var biometricsRow: some View {
         Toggle(isOn: Binding(
@@ -212,19 +362,20 @@ struct AppLockSettingsView: View {
             }
         )) {
             HStack(spacing: 14) {
-                Image(systemName: lock.biometry.systemImage)
-                    .font(.system(size: 18))
-                    .foregroundStyle(MagHopThemedStyle.accent)
-                    .frame(width: 26)
-                    .accessibilityHidden(true)
+                // A Mac preference pane's rows drop their symbols (`appLock` board).
+                if !settingsPane || settingsRowSymbols {
+                    Image(systemName: lock.biometry.systemImage)
+                        .font(.system(size: 18))
+                        .foregroundStyle(MagHopThemedStyle.accent)
+                        .frame(width: 26)
+                        .accessibilityHidden(true)
+                }
                 Text("Use \(lock.biometry.name)")
                     .font(.body.weight(.semibold))
             }
         }
         .tint(MagHopStyle.connected)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(minHeight: 58)
+        .magHopGroupRowInsets(vertical: 10, minHeight: 58)
     }
 
     /// A footnote under a group.
@@ -266,13 +417,37 @@ struct AppLockSettingsView: View {
 
     /// Opens the app's page in the Settings app, after a known Face ID denial.
     private func openSystemSettings() {
-        #if os(iOS)
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            UIApplication.shared.open(url)
-        }
-        #endif
+        SystemSettingsLink.biometrics.open()
     }
 }
+
+#if os(macOS)
+/// Turn off App Lock? on the Mac (`turnOff` panel of the `appLock` board in
+/// design/macos/prefs.js): who could open the chats, then Cancel and the destructive Turn Off.
+/// Esc cancels and Return never confirms. It shows after the current PIN was verified.
+struct MacTurnOffAppLockSheet: View {
+    /// Turns App Lock off.
+    let turnOff: () -> Void
+    /// Closes the sheet.
+    let close: () -> Void
+
+    /// The title, the message and the actions.
+    var body: some View {
+        MacSettingsPanel(title: "Turn off App Lock?") {
+            MacSettingsPanelNote(text: "Anyone using this account on this Mac will be able to open your chats.")
+        } actions: {
+            Button("Cancel", action: close)
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            Button("Turn Off", role: .destructive) {
+                close()
+                turnOff()
+            }
+            .buttonStyle(.macPanel(.danger))
+        }
+    }
+}
+#endif
 
 /// The PIN flows of App Lock, pushed from its settings (`lkCreate`, `lkConfirm`, `lkMismatch`,
 /// `lkVerify`, `lkNew`, `lkDelay`): six digits including leading zeros, submitted on the sixth.
@@ -300,6 +475,7 @@ struct AppLockFlowView: View {
     @ViewState private var saveFailed = false
     @ViewState private var isSaving = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Creates the flow at its first step, or at `initialStep` (screenshots).
     init(lock: AppLockController, flow: AppLockSettingsView.Flow, initialStep: Step? = nil, finish: @escaping () -> Void) {
@@ -309,13 +485,19 @@ struct AppLockFlowView: View {
         _step = ViewState(initialValue: initialStep ?? (flow == .create ? .choose : .current))
     }
 
-    /// The current step with the back button.
+    /// The current step with the back button: the round one of the Mac Settings pane, else the
+    /// toolbar's. Forgot PIN? has its own.
     var body: some View {
         content
+            // The flow's own Back steps through the PIN entries.
+            .environment(\.magHopSettingsPushed, false)
             .magHopNavigationTitle()
             .navigationBarBackButtonHiddenOnIOS()
+            #if os(macOS)
+            .macSettingsBackRow(action: back, shows: step != .forgot)
+            #endif
             .toolbar {
-                if step != .forgot {
+                if step != .forgot && !settingsPane {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(action: back) {
                             Image(systemName: "chevron.left")
@@ -443,7 +625,17 @@ struct AppLockDelayView: View {
     let selection: AppLockGracePeriod
     let choose: (AppLockGracePeriod) -> Void
 
-    /// The title, the four choices and the note.
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    #if os(macOS)
+    /// What the delay leaves out, as the Mac board words it.
+    private static let note = "When you switch apps, MagHop hides your chats immediately, even during the delay. Restarting always locks the app."
+    #else
+    /// What the delay leaves out.
+    private static let note = "Your chats disappear from the app switcher immediately. This timer controls when you need to unlock again. Restarting always locks the app."
+    #endif
+
+    /// The title, the four choices and the note, on the grid of a Mac Settings pane there.
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
@@ -452,7 +644,7 @@ struct AppLockDelayView: View {
                         .magHopLargeTitle()
                         .accessibilityAddTraits(.isHeader)
                     Text("Choose how long MagHop can stay unlocked in the background.")
-                        .font(.body)
+                        .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .body)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -460,32 +652,32 @@ struct AppLockDelayView: View {
                     RowGroup {
                         ForEach(Array(AppLockGracePeriod.allCases.enumerated()), id: \.element) { index, period in
                             if index > 0 {
-                                Divider().padding(.leading, 16)
+                                Divider().magHopGroupDividerInsets(leading: 16)
                             }
                             Button {
                                 choose(period)
                             } label: {
                                 HStack {
                                     Text(period.label)
-                                        .font(.body.weight(.semibold))
+                                        .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     if period == selection {
                                         Image(systemName: "checkmark")
-                                            .font(.body.weight(.semibold))
+                                            .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                                             .foregroundStyle(MagHopThemedStyle.accent)
                                     }
                                 }
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 52)
+                                .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 16)
+                                .frame(minHeight: settingsPane ? MagHopStyle.settingsRowHeight : 52)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(period == selection ? [.isSelected] : [])
                         }
                     }
-                    Text("Your chats disappear from the app switcher immediately. This timer controls when you need to unlock again. Restarting always locks the app.")
-                        .font(.subheadline)
+                    Text(Self.note)
+                        .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)
@@ -493,8 +685,7 @@ struct AppLockDelayView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
+            .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())

@@ -6,7 +6,7 @@ import MessengerCore
 import SwiftUI
 
 // Offline delivery in a Settings pane beside the sidebar (`relay` and `relay-off` boards of
-// design/ipad/shared/network.js): the relay in use above the choice, with its address behind
+// design/ipad/shared/network.js and design/macos/network.js): the relay in use above the choice, with its address behind
 // Details, and what each mode does under its name.
 
 /// Marks the screens of the iPad Settings pane beside the sidebar.
@@ -30,6 +30,7 @@ struct RelayPaneHeader: View {
     let now: Date
 
     @ViewState private var showsDetails = false
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The header, then the details while they are open.
     var body: some View {
@@ -47,9 +48,9 @@ struct RelayPaneHeader: View {
                 if showsDetails {
                     RowGroup {
                         RelayAddressBlock(destination: current)
-                        Divider().padding(.leading, 16)
+                        Divider().magHopGroupDividerInsets(leading: 16)
                         RelayFactRow(label: "Last successful check", value: RelayPresentation.lastCheck(summary.lastSuccessfulCheck, now: now))
-                        Divider().padding(.leading, 16)
+                        Divider().magHopGroupDividerInsets(leading: 16)
                         RelayFactRow(label: "Last deposit", value: RelayPresentation.lastDeposit(summary.lastDeposit, now: now))
                     }
                 }
@@ -71,17 +72,17 @@ struct RelayPaneHeader: View {
     private func face(title: String, detail: String, opensDetails: Bool) -> some View {
         HStack(spacing: 14) {
             Image(systemName: "tray")
-                .font(.system(size: 20))
+                .font(.system(size: settingsPane ? 22 : 20))
                 .foregroundStyle(MagHopThemedStyle.accent)
                 .frame(width: 44, height: 44)
                 .background(MagHopStyle.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.title3.bold())
+                    .font(settingsPane ? .system(size: 18, weight: .bold) : .title3.bold())
                     .fixedSize(horizontal: false, vertical: true)
                 Text(detail)
-                    .font(.subheadline)
+                    .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -89,7 +90,7 @@ struct RelayPaneHeader: View {
             if opensDetails {
                 HStack(spacing: 6) {
                     Text("Details")
-                        .font(.subheadline)
+                        .font(settingsPane ? .system(size: 12) : .subheadline)
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                         .rotationEffect(.degrees(showsDetails ? 90 : 0))
@@ -110,21 +111,23 @@ struct RelayPaneModeRow: View {
     let mode: RelaySelectionMode
     let isSelected: Bool
 
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
     /// The check mark, the two lines and the chevron.
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark")
-                .font(.body.weight(.semibold))
+                .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                 .foregroundStyle(MagHopStyle.accent)
                 .opacity(isSelected ? 1 : 0)
                 .frame(width: 22)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(RelayPresentation.modeTitle(mode))
-                    .font(.body.weight(.semibold))
+                    .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                     .foregroundStyle(.primary)
                 Text(RelayPresentation.modeDetail(mode))
-                    .font(.subheadline)
+                    .font(settingsPane ? .system(size: 12) : .subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -136,9 +139,8 @@ struct RelayPaneModeRow: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .magHopGroupRowInsets(vertical: 10, minHeight: 52)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

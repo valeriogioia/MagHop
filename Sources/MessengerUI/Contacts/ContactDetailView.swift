@@ -44,6 +44,8 @@ struct ContactDetailView: View {
     @ViewState private var path: DeliveryPathLookup?
     /// The active theme, for the weight of the name.
     @Environment(\.magHopTheme) private var theme
+    /// In the Mac inspector: an 82 pt portrait, a 21 pt name and one network panel.
+    @Environment(\.isMacInspector) private var isMacInspector
     /// Whether the details are in the iPad inspector or contact sheet, with compact rows.
     @Environment(\.isContactPane) private var isPane
 
@@ -122,7 +124,36 @@ struct ContactDetailView: View {
             ContactSection(title: "LXMF address") {
                 AddressCopyCard(address: destination)
             }
-            if isPane {
+            if isMacInspector {
+                // The Mac inspector groups the network rows in one panel (UI review, 05).
+                ContactSection(title: "Network") {
+                    RowGroup {
+                        lastHeardRow
+                        ContactRowDivider()
+                        lastAnnounceRow(detail)
+                        ContactRowDivider()
+                        deliveryPathRow
+                        ContactRowDivider()
+                        signatureRow(detail)
+                    }
+                }
+                ContactSection(title: "Offline delivery") {
+                    let support = model.receiptSupport(of: destination)
+                    RowGroup {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ContactRow(systemImage: "tray", title: "Delivery receipts", subtitle: support.text, showsChevron: false)
+                            Text(support.detail)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.leading, 56)
+                                .padding(.trailing, 16)
+                                .padding(.bottom, 14)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            } else if isPane {
                 paneNetwork(detail: detail, now: now)
             } else {
                 phoneNetwork(detail: detail)
@@ -496,16 +527,57 @@ struct ContactDetailView: View {
         .padding(.top, 8)
     }
 
-    /// The avatar's diameter: 82 pt in the iPad contact pane (`.ins-top` on the iPad boards),
-    /// 74 pt on full screens.
+    /// The Last heard row.
+    private var lastHeardRow: some View {
+        valueRow(systemImage: "clock", title: "Last heard", value: ContactNetworkText.lastHeard(model.lastHeard(destination)))
+    }
+
+    /// The Last announce row, with its hops.
+    private func lastAnnounceRow(_ detail: ContactDetail) -> some View {
+        valueRow(
+            systemImage: "antenna.radiowaves.left.and.right",
+            title: "Last announce",
+            value: ContactNetworkText.lastAnnounce(detail.lastHeard, hops: detail.hops)
+        )
+    }
+
+    /// The cached delivery path; opens the passive Delivery path screen (RM-082), nothing is sent.
+    private var deliveryPathRow: some View {
+        let presentation = DeliveryPathPresentation(
+            lookup: path, relayAvailable: model.relay != nil, isLinkOpen: model.isDirectLinkOpen(destination)
+        )
+        return NavigationLink(value: MainRoute.deliveryPath(destination)) {
+            ContactRow(
+                systemImage: "point.3.connected.trianglepath.dotted",
+                title: presentation.title,
+                subtitle: presentation.detail
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the delivery path")
+    }
+
+    /// The signature status of the latest received message.
+    private func signatureRow(_ detail: ContactDetail) -> some View {
+        valueRow(
+            systemImage: signatureSymbol(detail.latestSignature),
+            title: isMacInspector ? "Latest message signature" : "Signature",
+            value: detail.latestSignature.text
+        )
+    }
+
+    /// The avatar's diameter: 82 pt in the iPad contact pane (`.ins-top` on the iPad boards) and
+    /// the Mac inspector, 74 pt on full screens.
     private var avatarSize: CGFloat {
-        isPane ? 82 : 74
+        isPane || isMacInspector ? 82 : 74
     }
 
     /// The font of the name under the avatar: the pane's bold Title 2 (`.ins-top h2`, 21 pt on
-    /// the iPad boards), or the full screen's Title in the theme's title weight.
+    /// the iPad boards), the Mac inspector's 21 pt, or the full screen's Title in the theme's title weight.
     private var nameFont: Font {
-        isPane ? .title2.weight(.bold) : .title.weight(theme.titleWeight)
+        if isMacInspector { return .system(size: 21, weight: theme.titleWeight) }
+        return isPane ? .title2.weight(.bold) : .title.weight(theme.titleWeight)
     }
 
     /// A row with a symbol, a title, and its value below, read as one element.

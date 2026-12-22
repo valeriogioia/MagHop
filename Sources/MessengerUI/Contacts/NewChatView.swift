@@ -57,7 +57,27 @@ struct NewChatView: View {
                 group("Active · Last 30 min", sections.active, hidden: sections.activeHiddenCount, now: now)
                 group("Heard earlier", sections.earlier, hidden: sections.earlierHiddenCount, now: now)
             }
+        } footer: {
+            footer
         }
+    }
+
+    /// The Mac sheet's footer: Show my code and Add contact (UI review, 08); none on iPhone
+    /// and iPad, which reach both from the plus menu.
+    @ViewBuilder
+    private var footer: some View {
+        #if os(macOS)
+        HStack(spacing: 12) {
+            NavigationLink(value: MainRoute.myCard) {
+                QuietButtonLabel(title: "Show my code")
+            }
+            .buttonStyle(.plain)
+            NavigationLink(value: MainRoute.addContact) {
+                QuietButtonLabel(title: "Add contact")
+            }
+            .buttonStyle(.plain)
+        }
+        #endif
     }
 
     /// One titled group of rows; nothing when it is empty. The heard groups show their newest
@@ -146,7 +166,7 @@ struct NewChatView: View {
             NavigationLink {
                 ScanQRCodeView(contacts: contacts, onOpenConversation: onOpenConversation)
             } label: {
-                QuietButtonLabel(title: "Scan QR code")
+                QuietButtonLabel(title: QRText.entry)
             }
             .buttonStyle(.plain)
         }

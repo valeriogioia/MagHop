@@ -20,6 +20,15 @@ struct ContactScreen<Content: View, Footer: View>: View {
     /// Whether the screen is in the iPad's 300 pt contact pane, with its 16 pt side margins.
     @Environment(\.isContactPane) private var isPane
 
+    /// Whether the screen fills the Mac inspector, which takes one 15 pt side inset.
+    @Environment(\.isMacInspector) private var isMacInspector
+
+    /// The side inset: 15 pt in the Mac inspector (≈251 pt inside its divider), else the
+    /// screen inset.
+    private var sideInset: CGFloat {
+        isMacInspector ? MagHopStyle.inspectorInset : MagHopStyle.screenInset
+    }
+
     /// The scrolling content with the footer below.
     var body: some View {
         ScrollView {
@@ -44,8 +53,8 @@ struct ContactScreen<Content: View, Footer: View>: View {
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, isPane ? 16 : MagHopStyle.screenInset)
-            .padding(.top, 12)
+            .padding(.horizontal, isPane ? 16 : sideInset)
+            .padding(.top, isMacInspector ? 0 : 12)
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -57,7 +66,7 @@ struct ContactScreen<Content: View, Footer: View>: View {
                 VStack(spacing: 4) {
                     footer()
                 }
-                .padding(.horizontal, isPane ? 16 : MagHopStyle.screenInset)
+                .padding(.horizontal, isPane ? 16 : sideInset)
                 .padding(.vertical, 8)
             }
         }
@@ -81,6 +90,26 @@ extension ContactScreen where Footer == EmptyView {
         self.content = content
         self.footer = { EmptyView() }
     }
+}
+
+/// The environment key of `isMacInspector`.
+private struct MacInspectorKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether the contact screens in this subtree fill the 282 pt Mac inspector: one 15 pt
+    /// side inset, an 82 pt portrait with a 21 pt name, and one network panel. Off on iPhone
+    /// and iPad.
+    var isMacInspector: Bool {
+        get { self[MacInspectorKey.self] }
+        set { self[MacInspectorKey.self] = newValue }
+    }
+}
+
+extension MagHopStyle {
+    /// The single side inset of the Mac inspector (UI review, 05).
+    static let inspectorInset: CGFloat = 15
 }
 
 /// The rounded tile with a symbol above the title of a step (`mvHero` in the HTML).

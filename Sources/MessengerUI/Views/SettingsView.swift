@@ -300,13 +300,15 @@ struct DisplayNameSettingsView: View {
 }
 
 /// Changes the server in use, opened from a connection that failed: Connect saves it, keeping its
-/// place in the list, and tries it now.
+/// place in the list, and tries it now. In a Mac Settings pane it is the Edit server form of
+/// design/macos/network.js, whose action stays Connect.
 struct ServerSettingsView: View {
     let model: MessengerModel
 
     @ViewState private var draft: ServerDraft
     @ViewState private var isSaving = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsPane) private var settingsPane
     /// The server being changed.
     private let serverID: UUID
 
@@ -320,13 +322,52 @@ struct ServerSettingsView: View {
 
     /// The server step.
     var body: some View {
-        ServerSetupStep(
-            draft: $draft,
-            duplicateError: draft.duplicateError(in: model.settings.servers, editing: serverID),
-            connect: save
-        )
+        #if os(macOS)
+        MacLocalNetworkGate(servers: ServersModel(model: model), draft: draft, heading: "Edit server", save: save) { submit in
+            if settingsPane {
+                paneForm(submit)
+            } else {
+                step(submit)
+            }
+        }
         .magHopNavigationTitle()
+        #else
+        step(save)
+            .magHopNavigationTitle()
+        #endif
     }
+
+    /// The message when another saved server has the address.
+    private var duplicateError: String? {
+        draft.duplicateError(in: model.settings.servers, editing: serverID)
+    }
+
+    /// The fields and Connect.
+    private func step(_ submit: @escaping () -> Void) -> some View {
+        ServerSetupStep(draft: $draft, duplicateError: duplicateError, connect: submit)
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane: the fields, then Cancel and Connect.
+    private func paneForm(_ submit: @escaping () -> Void) -> some View {
+        SettingsContactScreen(
+            title: "Edit server",
+            message: "Enter the address of your Reticulum server.",
+            actions: ScreenActions(
+                primary: ScreenAction(title: "Connect", isEnabled: draft.isValid && duplicateError == nil, isDefault: true, action: submit),
+                secondary: ScreenAction(title: "Cancel") { dismiss() },
+                secondaryIsCancel: true
+            )
+        ) {
+            MacServerFields(
+                host: $draft.host, port: $draft.port, name: $draft.name,
+                hostError: draft.trimmedHost.isEmpty ? nil : draft.hostError ?? duplicateError,
+                portError: draft.portError, nameError: draft.nameError,
+                isLocal: draft.isLocalNetworkHost
+            )
+        }
+    }
+    #endif
 
     /// Saves the server, connects to it now, and goes back.
     private func save() {

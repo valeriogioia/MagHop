@@ -28,6 +28,7 @@ struct MyContactCardView: View {
     @AccessibilityFocusState private var focus: Focus?
     /// The active theme: Pop draws the cobalt card (`mvp-identity-card`).
     @Environment(\.magHopTheme) private var theme
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Whether the card is drawn in Pop's cobalt style.
     private var pop: Bool {
@@ -52,11 +53,16 @@ struct MyContactCardView: View {
 
     /// The card, the notes, and Share above the bottom safe area.
     var body: some View {
-        ContactScreen(title: "My contact card") {
-            cardView
-            notes
-        } footer: {
-            shareButton
+        Group {
+            #if os(macOS)
+            if settingsPane {
+                paneBody
+            } else {
+                standardBody
+            }
+            #else
+            standardBody
+            #endif
         }
         .task {
             switch screenshot {
@@ -69,6 +75,73 @@ struct MyContactCardView: View {
             copyReset?.cancel()
         }
     }
+
+    /// The card on iPhone and iPad, and outside the Mac Settings window.
+    private var standardBody: some View {
+        ContactScreen(title: "My contact card") {
+            cardView
+            notes
+        } footer: {
+            shareButton
+        }
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane (`card` board): one centered column with the avatar, the public
+    /// name, the QR code on white, the copyable address, the notes and Share….
+    private var paneBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("My contact card")
+                    .magHopLargeTitle()
+                    .accessibilityAddTraits(.isHeader)
+                VStack(spacing: 10) {
+                    OwnProfileAvatar(model: model, size: 44, onCard: true)
+                        .accessibilityHidden(true)
+                    Text(card.title)
+                        .font(.system(size: 18, weight: .bold))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityActions { cardActions }
+                    ContactCardQRCode(payload: card.qrPayload, side: 160)
+                        .padding(12)
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
+                        }
+                    MacAddressCopyButton(address: card.address)
+                        .padding(.top, 2)
+                    VStack(spacing: 6) {
+                        Text(model.ownProfilePhoto == nil ? ContactCardPresentation.privacyText : ContactCardPresentation.privacyTextWithPhoto)
+                        if let notice {
+                            Text(notice.text)
+                        }
+                    }
+                    .font(.system(size: MagHopStyle.settingsNoteSize))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        share()
+                    } label: {
+                        Label("Share…", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.macPanel(.main))
+                    .disabled(isSharing)
+                    .accessibilityFocused($focus, equals: .share)
+                    .padding(.top, 4)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .magHopScreenInsets(top: 12)
+            .padding(.bottom, 24)
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .magHopNavigationTitle()
+    }
+    #endif
 
     // MARK: - Card
 
@@ -282,8 +355,14 @@ struct MyContactCardView: View {
             isSharing = false
             focus = .share
         }
-        #else
-        _ = Clipboard.copy(card.shareText)
+        #elseif os(macOS)
+        // The Mac share menu with the initials-only PNG and the text; only Copy writes the
+        // clipboard (audit 07). The PNG's folder goes at the next share or with the process.
+        var items: [Any] = []
+        if let file = ContactCardExport.pngFile(for: card) { items.append(file) }
+        items.append(card.shareText)
+        MacFileSaver.share(items: items)
+        focus = .share
         #endif
     }
 }

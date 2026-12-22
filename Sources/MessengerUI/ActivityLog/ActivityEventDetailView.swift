@@ -23,6 +23,7 @@ struct ActivityEventDetailView: View {
     /// Whether the line was just copied.
     @ViewState private var copied = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Creates the details of an event.
     init(model: MessengerModel, eventID: UInt64, expanded: Bool, open: @escaping (MainRoute) -> Void) {
@@ -39,6 +40,10 @@ struct ActivityEventDetailView: View {
         Group {
             if let event = log.event(eventID) {
                 details(event, context: log.context(contacts: contacts))
+            } else if settingsPane {
+                SettingsPaneScroll(title: "Event details", note: "This event was removed from the activity log.") {
+                    EmptyView()
+                }
             } else {
                 EmptyStateView(
                     systemImage: "waveform.path.ecg",
@@ -48,7 +53,7 @@ struct ActivityEventDetailView: View {
             }
         }
         .background(MagHopSurface.background.ignoresSafeArea())
-        .magHopInlineTitle("Event details")
+        .modifier(ActivityScreenTitle(title: "Event details"))
     }
 
     /// The details of a retained event.
@@ -57,18 +62,23 @@ struct ActivityEventDetailView: View {
         let stamped = ActivityPresentation.stampedLine(event.line, at: event.date)
         return ScrollView {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                VStack(alignment: .leading, spacing: 10) {
+                if settingsPane {
+                    Text("Event details")
+                        .magHopLargeTitle()
+                        .accessibilityAddTraits(.isHeader)
+                }
+                VStack(alignment: .leading, spacing: settingsPane ? 6 : 10) {
                     HStack(spacing: 10) {
                         ActivityMark(event: event, size: 30)
                         ActivityStyle.meta(of: event, showsInfo: true)
-                            .font(.subheadline)
+                            .font(settingsPane ? .system(size: 12) : .subheadline)
                     }
                     .accessibilityElement(children: .combine)
-                    Text(ActivityStyle.summary(ActivityPresentation.summary(of: event, context: context), font: .title.bold()))
+                    Text(ActivityStyle.summary(ActivityPresentation.summary(of: event, context: context), font: settingsPane ? .system(size: 18, weight: .bold) : .title.bold()))
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text(ActivityPresentation.exactTime(of: event.date))
-                        .font(.subheadline)
+                        .font(settingsPane ? .system(size: 12) : .subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -81,23 +91,23 @@ struct ActivityEventDetailView: View {
                     SectionTitle(text: "Original event")
                     RowGroup {
                         Text(stamped)
-                            .font(.callout.monospaced())
+                            .font(settingsPane ? .system(size: 12, design: .monospaced) : .callout.monospaced())
                             .foregroundStyle(.primary)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                             .environment(\.layoutDirection, .leftToRight)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                        Divider()
+                            .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 16)
+                            .padding(.vertical, settingsPane ? 11 : 14)
+                        Divider().magHopGroupDividerInsets(leading: 0)
                         Button {
                             copy(stamped)
                         } label: {
                             Label(copied ? "Copied to clipboard" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                                .font(.body.weight(.semibold))
+                                .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                                 .foregroundStyle(copied ? AnyShapeStyle(MagHopStyle.connected) : AnyShapeStyle(MagHopThemedStyle.accent))
-                                .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
-                                .padding(.horizontal, 16)
+                                .frame(maxWidth: .infinity, minHeight: settingsPane ? MagHopStyle.settingsRowHeight : MagHopStyle.minimumTarget, alignment: .leading)
+                                .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 16)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -121,8 +131,9 @@ struct ActivityEventDetailView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.leading, settingsPane ? MagHopStyle.settingsLeadingInset : 20)
+            .padding(.trailing, settingsPane ? MagHopStyle.settingsTrailingInset : 20)
+            .padding(.top, settingsPane ? MagHopStyle.settingsPaneTop : 8)
             .padding(.bottom, 24)
         }
     }
@@ -147,7 +158,7 @@ struct ActivityEventDetailView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .font(.body.weight(.semibold))
+                .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                 .foregroundStyle(MagHopThemedStyle.accent)
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             }
@@ -157,7 +168,7 @@ struct ActivityEventDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(.body)
+        .font(settingsPane ? .system(size: 13) : .body)
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -180,14 +191,14 @@ struct ActivityEventDetailView: View {
         case .contact:
             HStack(spacing: 12) {
                 if let peer = item.peer {
-                    PeerAvatar(peer: peer, size: 40)
+                    PeerAvatar(peer: peer, size: settingsPane ? 30 : 40)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
-                        .font(.body.weight(.semibold))
+                        .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text(item.subtitle)
-                        .font(.subheadline)
+                        .font(settingsPane ? .system(size: 12) : .subheadline)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
@@ -196,9 +207,7 @@ struct ActivityEventDetailView: View {
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .frame(minHeight: 62)
+            .magHopGroupRowInsets(vertical: 10, minHeight: 62)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         case .server:

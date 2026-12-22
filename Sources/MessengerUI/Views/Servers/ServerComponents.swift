@@ -34,10 +34,60 @@ struct ServerRow: View {
     var now: Date?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.magHopSettingsPane) private var settingsPane
     @Environment(\.serverRowShowsGrip) private var showsGrip
 
-    /// The symbol, the three lines, and the chevron.
+    /// The row, compact in a Mac Settings pane.
     var body: some View {
+        if settingsPane {
+            paneBody
+        } else {
+            standardBody
+        }
+    }
+
+    /// The Mac Settings grid's row (`connection` board in design/macos/network.js): the name
+    /// over the address with the active peers or the retry schedule, and the status on the
+    /// trailing edge, under the address at accessibility sizes.
+    private var paneBody: some View {
+        let stacksStatus = dynamicTypeSize.isAccessibilitySize
+        let label = StatusLabel(tone: MagHopTone(status), text: statusText, font: .system(size: 12))
+        return HStack(spacing: 10) {
+            Image(systemName: server.isLocalNetwork ? "wifi" : "globe")
+                .font(.system(size: 15))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(server.label)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(detail.map { "\(server.address) · \($0)" } ?? server.address)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+                if stacksStatus { label }
+            }
+            Spacer(minLength: 8)
+            if !stacksStatus { label.fixedSize() }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .opacity(showsGrip ? 0 : 1)
+                // The grip is wider than the chevron: the status makes room for it.
+                .padding(.leading, showsGrip ? 8 : 0)
+        }
+        .padding(.horizontal, MagHopStyle.settingsRowInset)
+        .padding(.vertical, 7)
+        .frame(minHeight: MagHopStyle.settingsRowHeight)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    /// The symbol, the three lines, and the chevron.
+    private var standardBody: some View {
         HStack(spacing: 14) {
             Image(systemName: server.isLocalNetwork ? "wifi" : "globe")
                 .font(.system(size: 18))

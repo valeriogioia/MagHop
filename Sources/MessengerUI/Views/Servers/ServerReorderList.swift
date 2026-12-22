@@ -109,7 +109,7 @@ struct ServerReorderList<Row: View, Destination: View>: View {
         .scaleEffect(isDragged && !reduceMotion ? pickup : 1)
         .overlay(alignment: .top) {
             Divider()
-                .padding(.leading, 56)
+                .magHopGroupDividerInsets(leading: 56)
                 .opacity(showsDivider(index: index, isDragged: isDragged, layout: layout) ? 1 : 0)
         }
         .modifier(ServerRowKeys(id: server.id, focused: $focused, open: { open(server.id) }, move: { move(server.id, by: $0) }))

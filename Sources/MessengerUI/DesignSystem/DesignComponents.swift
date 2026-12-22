@@ -271,9 +271,47 @@ struct LabeledInputField: View {
     var prompt: String = ""
     var kind: FieldKind = .text
     var error: String?
+    /// Whether the Mac pane's field writes `error` under itself; false where the form writes it
+    /// below a narrow field, which only turns red.
+    var showsPaneError = true
+
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The field, compact in a Mac Settings pane.
+    var body: some View {
+        #if os(macOS)
+        if settingsPane {
+            paneBody
+        } else {
+            standardBody
+        }
+        #else
+        standardBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane's field (`.net-field` in design/macos/network.css): the 13 pt
+    /// semibold label, the one-line field, and the message.
+    private var paneBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.system(size: 13, weight: .semibold))
+                .accessibilityHidden(true)
+            TextField(label, text: $text, prompt: Text(prompt))
+                .autocorrectionDisabled(kind != .text)
+                .macSettingsPaneTextField(isInvalid: error != nil)
+                .accessibilityLabel(label)
+            if let error, showsPaneError {
+                SettingsPaneError(text: error)
+                    .accessibilityLabel("\(label): \(error)")
+            }
+        }
+    }
+    #endif
 
     /// The label, the rounded field with a clear button, and the message.
-    var body: some View {
+    private var standardBody: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(label)
                 .font(.subheadline)
@@ -315,6 +353,26 @@ struct LabeledInputField: View {
     }
 }
 
+/// The label of the Mac Settings window's small secondary action, such as Add Photo… beside the
+/// profile portrait (design/macos/prefs.css `.pref-hero .pref-btn`): 12 pt semibold accent
+/// text in a 26 pt capsule on the group surface with a hairline edge.
+struct MagHopCompactActionLabel: View {
+    let title: LocalizedStringKey
+
+    /// The capsule and its title.
+    var body: some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(MagHopThemedStyle.accent)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 4)
+            .frame(minHeight: 26)
+            .background(MagHopSurface.group, in: Capsule())
+            .overlay { Capsule().strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1) }
+            .contentShape(Capsule())
+    }
+}
+
 /// The look of a `RowGroup` or a card shaped like one.
 enum RowGroupStyle {
     /// The group fill with a hairline outline and 19 pt corners, as in the design system's
@@ -334,19 +392,22 @@ enum RowGroupStyle {
 }
 
 extension View {
-    /// The background and outline of a group of rows in the given style.
-    func rowGroupBackground(_ style: RowGroupStyle) -> some View {
-        modifier(RowGroupBackground(style: style))
+    /// The background and outline of a group of rows in the given style, with the style's
+    /// corners unless `cornerRadius` overrides them (the Mac Settings grid's 14 pt).
+    func rowGroupBackground(_ style: RowGroupStyle, cornerRadius: CGFloat? = nil) -> some View {
+        modifier(RowGroupBackground(style: style, cornerRadius: cornerRadius))
     }
 }
 
 /// Draws a group's fill and, in the standard style, its hairline outline.
 private struct RowGroupBackground: ViewModifier {
     let style: RowGroupStyle
+    /// Corners that replace the style's own, or nil.
+    var cornerRadius: CGFloat?
 
     /// The content on the group's fill.
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius ?? style.cornerRadius, style: .continuous)
         switch style {
         case .standard:
             content
@@ -368,11 +429,13 @@ struct RowGroup<Content: View>: View {
     /// The outlined group of full screens, or the iPad contact pane's muted group.
     var style: RowGroupStyle = .standard
     @ViewBuilder let content: () -> Content
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
-    /// The rows on the group background.
+    /// The rows on the group background, with the Mac Settings grid's 14 pt corners in a pane.
     var body: some View {
+        let radius = settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius
         rows
-            .rowGroupBackground(style)
+            .rowGroupBackground(style, cornerRadius: style == .standard ? radius : nil)
     }
 
     /// The rows, stacked eagerly or lazily.

@@ -10,30 +10,50 @@
 		0443CC9814B8D08BD9A13C8A /* MessengerUI in Frameworks */ = {isa = PBXBuildFile; productRef = DCB69776B2040C1498CE13D0 /* MessengerUI */; };
 		06B55AE95E22B6DC5074B397 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 291EC7816A66D094A9AAB97B /* Assets.xcassets */; };
 		0A5ECC1BAC5AB2BD38FD1157 /* MagHopApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83A7BDE46F1BC8784D5E46E3 /* MagHopApp.swift */; };
+		3433A3A1B32B594822C70D58 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = 09883B4284599C35AE1ED6E2 /* NOTICE */; };
 		3F98798741E93281FEBB3F48 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = A910E94D2FEE7A115DB510E0 /* LICENSE */; };
+		55DABCFF3BE2523301781891 /* LICENSE-EXCEPTION in Resources */ = {isa = PBXBuildFile; fileRef = 9556C9E26537C4E79661C6E4 /* LICENSE-EXCEPTION */; };
+		573DC105DDD0653AA5B3B069 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 21A9FB7EDA6DC5E9F27C7AD9 /* PrivacyInfo.xcprivacy */; };
+		677F3225630A8EF596E6F1A4 /* MagHopMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1989DADBF3EC5582C4F0F249 /* MagHopMacApp.swift */; };
 		9443F38259937366FE4BCE50 /* LICENSE-EXCEPTION in Resources */ = {isa = PBXBuildFile; fileRef = 9556C9E26537C4E79661C6E4 /* LICENSE-EXCEPTION */; };
+		A4EFF28CD2415D94255C1749 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B28BFE25A856543DC0DD861F /* Assets.xcassets */; };
 		B2C6FA6F4342715840104BE9 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = 09883B4284599C35AE1ED6E2 /* NOTICE */; };
+		D2FD6DE6ABF0C8300ABBB108 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = A910E94D2FEE7A115DB510E0 /* LICENSE */; };
 		E5557AE2230437E0E6B3185B /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 48CA3A56BA3C62F2B76FDF37 /* Settings.bundle */; };
 		E81B3539CAD133241FC23B29 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 21A9FB7EDA6DC5E9F27C7AD9 /* PrivacyInfo.xcprivacy */; };
 		E8A42ABCB011A39F2918C4B9 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 492F07F19DF1198818791CB0 /* LaunchScreen.storyboard */; };
+		FD8810B47AB301498483CB76 /* MessengerUI in Frameworks */ = {isa = PBXBuildFile; productRef = 30749B281A52C3CAAB028617 /* MessengerUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		09883B4284599C35AE1ED6E2 /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
 		118B250A8FD32CF09DA5C8AD /* MagHop.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MagHop.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13054403A676B7F4120DC214 /* MagHop */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MagHop; path = ..; sourceTree = SOURCE_ROOT; };
+		1989DADBF3EC5582C4F0F249 /* MagHopMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagHopMacApp.swift; sourceTree = "<group>"; };
+		19954B490402495CD906DA5A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		21A9FB7EDA6DC5E9F27C7AD9 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		291EC7816A66D094A9AAB97B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		34175F115F6D4F1267311D0D /* MagHopMac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MagHopMac.entitlements; sourceTree = "<group>"; };
 		48CA3A56BA3C62F2B76FDF37 /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = wrapper.cfbundle; path = Settings.bundle; sourceTree = "<group>"; };
 		492F07F19DF1198818791CB0 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		536BA280DC3DC3AA6EA575F7 /* MagHopMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MagHopMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		83A7BDE46F1BC8784D5E46E3 /* MagHopApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagHopApp.swift; sourceTree = "<group>"; };
 		9556C9E26537C4E79661C6E4 /* LICENSE-EXCEPTION */ = {isa = PBXFileReference; path = "LICENSE-EXCEPTION"; sourceTree = "<group>"; };
 		A910E94D2FEE7A115DB510E0 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
+		B28BFE25A856543DC0DD861F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D36B75F3110B1A28EC2A7BFF /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		D9614A2A32F25510A7D1044F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A6C87248D9EAAED0CEA80268 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FD8810B47AB301498483CB76 /* MessengerUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		E5370E1E59EE0F012D1F50C2 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -70,6 +90,7 @@
 			isa = PBXGroup;
 			children = (
 				118B250A8FD32CF09DA5C8AD /* MagHop.app */,
+				536BA280DC3DC3AA6EA575F7 /* MagHopMac.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -79,6 +100,7 @@
 			children = (
 				837E94FEEE3971EC09251226 /* MagHop */,
 				02876A0B24EE4B8E0D624577 /* MagHop */,
+				88C3A494FF98641E82B95DFC /* MagHopMac */,
 				2DF4A5645F9039691DF9FB8A /* Packages */,
 				36273E21F14E6C9FA9B96DCA /* Products */,
 			);
@@ -112,6 +134,17 @@
 			path = MagHop;
 			sourceTree = "<group>";
 		};
+		88C3A494FF98641E82B95DFC /* MagHopMac */ = {
+			isa = PBXGroup;
+			children = (
+				B28BFE25A856543DC0DD861F /* Assets.xcassets */,
+				19954B490402495CD906DA5A /* Info.plist */,
+				34175F115F6D4F1267311D0D /* MagHopMac.entitlements */,
+				1989DADBF3EC5582C4F0F249 /* MagHopMacApp.swift */,
+			);
+			path = MagHopMac;
+			sourceTree = "<group>";
+		};
 		8EACF409CBF81DB31159DB95 /* App */ = {
 			isa = PBXGroup;
 			children = (
@@ -123,6 +156,26 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		0B30BEBAE705C8F1687F7DDC /* MagHopMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 890606B9F330A127A88155F1 /* Build configuration list for PBXNativeTarget "MagHopMac" */;
+			buildPhases = (
+				8370F189A73E0330487BF61C /* Sources */,
+				FF0A087C38CD2A86221EFC63 /* Resources */,
+				A6C87248D9EAAED0CEA80268 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MagHopMac;
+			packageProductDependencies = (
+				30749B281A52C3CAAB028617 /* MessengerUI */,
+			);
+			productName = MagHopMac;
+			productReference = 536BA280DC3DC3AA6EA575F7 /* MagHopMac.app */;
+			productType = "com.apple.product-type.application";
+		};
 		C4C4FFECBC2DE249F02A02F8 /* MagHop */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = FCF8F857AF7DE38CB6B3C16B /* Build configuration list for PBXNativeTarget "MagHop" */;
@@ -152,6 +205,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					0B30BEBAE705C8F1687F7DDC = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
 					C4C4FFECBC2DE249F02A02F8 = {
 						DevelopmentTeam = 2GXUWGST8J;
 						ProvisioningStyle = Automatic;
@@ -176,6 +233,7 @@
 			projectRoot = "";
 			targets = (
 				C4C4FFECBC2DE249F02A02F8 /* MagHop */,
+				0B30BEBAE705C8F1687F7DDC /* MagHopMac */,
 			);
 		};
 /* End PBXProject section */
@@ -195,6 +253,18 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FF0A087C38CD2A86221EFC63 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A4EFF28CD2415D94255C1749 /* Assets.xcassets in Resources */,
+				D2FD6DE6ABF0C8300ABBB108 /* LICENSE in Resources */,
+				55DABCFF3BE2523301781891 /* LICENSE-EXCEPTION in Resources */,
+				3433A3A1B32B594822C70D58 /* NOTICE in Resources */,
+				573DC105DDD0653AA5B3B069 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -203,6 +273,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				0A5ECC1BAC5AB2BD38FD1157 /* MagHopApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8370F189A73E0330487BF61C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				677F3225630A8EF596E6F1A4 /* MagHopMacApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -310,10 +388,10 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
@@ -372,14 +450,72 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B2E9FA551D9550F5214B6054 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D36B75F3110B1A28EC2A7BFF /* Version.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = MagHopMac/MagHopMac.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_TESTABILITY = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				INFOPLIST_FILE = MagHopMac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.valeriogioia.maghop;
+				PRODUCT_NAME = MagHop;
+				SDKROOT = macosx;
+				STRIP_INSTALLED_PRODUCT = YES;
+				STRIP_SWIFT_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		C1ECC4DD88D0EB3F5A74DC59 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D36B75F3110B1A28EC2A7BFF /* Version.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = MagHopMac/MagHopMac.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				INFOPLIST_FILE = MagHopMac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.valeriogioia.maghop;
+				PRODUCT_NAME = MagHop;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -391,6 +527,15 @@
 			buildConfigurations = (
 				AEB0C1DFF0F33BC33DF31D40 /* Debug */,
 				50295A93E4B3182410498163 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		890606B9F330A127A88155F1 /* Build configuration list for PBXNativeTarget "MagHopMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C1ECC4DD88D0EB3F5A74DC59 /* Debug */,
+				B2E9FA551D9550F5214B6054 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -414,6 +559,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		30749B281A52C3CAAB028617 /* MessengerUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MessengerUI;
+		};
 		DCB69776B2040C1498CE13D0 /* MessengerUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MessengerUI;
