@@ -12,8 +12,8 @@ By taking part in this project you agree to follow the [Code of Conduct](CODE_OF
 ## Requirements
 
 - The **Swift 6 toolchain** (the package uses swift-tools-version 6.2).
-- **Xcode 26** or later, only for the iOS app and the simulator.
-- macOS 26 or later for the command-line tools, iOS 26 or later for the app.
+- **Xcode 26** or later, only for the iPhone and iPad app, the simulator and the Mac app.
+- macOS 26 or later for the command-line tools and the Mac app, iOS 26 or later for the iPhone and iPad app.
 - Python 3 with the `rns` and `lxmf` packages, only to regenerate test vectors (see below).
 
 ## Build and test

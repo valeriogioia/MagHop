@@ -4,7 +4,7 @@
 
 **Private messaging without accounts or phone numbers.**
 
-MagHop is an iOS messenger for the [Reticulum](https://reticulum.network/) network, built on [LXMF](https://github.com/markqvist/LXMF). It is free software under the GNU General Public License, version 3 or later, with an additional permission for app stores.
+MagHop is a messenger for iPhone, iPad and Mac on the [Reticulum](https://reticulum.network/) network, built on [LXMF](https://github.com/markqvist/LXMF). It is free software under the GNU General Public License, version 3 or later, with an additional permission for app stores.
 
 [Website](https://maghop.app/) · [Technical guide](TECHNICAL.md) · [Changelog](CHANGELOG.md) · [Releasing](docs/releasing.md) · [Design reference](design/README.md)
 
@@ -21,9 +21,10 @@ Captured in the iOS Simulator with sample conversations.
 - **Messaging**: one-to-one LXMF messages with delivery status. You can see whether a message was sent, stored for delivery, or delivered to the other device.
 - **Offline delivery through relays**: when a contact is away, a propagation node (relay) holds the encrypted message until they reconnect. MagHop picks a relay automatically, the MagHop inbox first if you like, or you can choose one or turn relays off.
 - **Voice notes**, with **transcription on this device**: record and play voice notes, and turn them into text without sending audio or text anywhere.
-- **Photos**: send and receive photos, and paste an image into the composer.
+- **Photos and files**: send and receive them in messages of up to 25 MB, and paste an image into the composer. Other apps may refuse messages over 1 MB.
+- **Shared in chat**: browse and search the photos, files, voice notes and links of a conversation.
 - **Replies and reactions** to individual messages.
-- **Contacts by QR code or address**, a shareable contact card, and an encrypted identity backup.
+- **Contacts by QR code or address** (on the Mac, the code is read from an image), a shareable contact card, and an encrypted identity backup.
 - **App Lock**: protect the app with its own PIN, and optionally Face ID or Touch ID.
 - **Privacy controls**: notification previews, blocking, and abuse reports.
 

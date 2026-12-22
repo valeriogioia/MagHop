@@ -33,7 +33,8 @@ and refuse an address that is already in your list.
   the MagHop inbox (68ad…128c), recognized by its address, whenever it is available, and another
   compatible relay otherwise. With the switch off, it chooses from all compatible relays. When
   another relay is found first after connecting, the MagHop inbox is still checked as soon as it is
-  found, also during a background refresh.
+  found, also during a background refresh. The switch is also on after an update from 0.1.0, so
+  with Automatic your offline messages may move to the MagHop inbox.
 - **Manual** is what **Specific relay** was. A relay you had chosen stays chosen.
 
 The choice belongs to the identity on this device, and the switch keeps its value in every mode.
@@ -92,9 +93,10 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
   you are looking at further down the list stay in place.
 - Connection on the Mac, in Settings and in its own window, uses the compact Mac layout: the
   state with Announce now beside it, a problem's notice with its recovery (Retry now, Edit
-  server, Open System Settings…) right below, each server's status on the trailing edge, the
-  and the activity log. In Settings it ends with Disconnect and Open chats, which shows the
-  main window; in its own window, Disconnect sits beside Done.
+  server, Open System Settings…) right below, each server's status on the trailing edge,
+  then Offline delivery and the activity log, and the active peers. In Settings it ends with
+  Disconnect and Open chats, which shows the main window; in its own window, Disconnect sits
+  beside Done.
 - The Connection window of the Mac is as tall as its content and scrolls only when the display
   has no more room; it grows as peers appear. My contact card, Help, Licenses and Report a
   problem do the same, and the Activity log opens taller.
@@ -455,8 +457,8 @@ stacks its choices when they don't fit on one line.
 
 ### Server setup placeholders
 
-The server address field of setup and of Add a server now shows `node.example` as its
-placeholder. The address still starts empty and the port at 4242.
+The server address field of **Custom server** in setup and of Add a server now shows
+`node.example` as its placeholder. The address still starts empty and the port at 4242.
 
 ### iPad header, Chats footer, Settings and New chat
 
@@ -484,15 +486,14 @@ In **Shared in chat → Files**, an audio file that passes MagHop's audio check 
 inline player as voice notes, right under its row: play and pause, seek on the waveform and
 the speed control. Only one item plays at a time on the screen, voice notes included, and
 nothing plays until you tap Play. Audio files stay under Files, and a file that fails the check
-keeps the plain row with its details. The design boards still show audio files as plain rows;
-this follows the owner's request and reuses the voice note player.
+keeps the plain row with its details.
 
 ### Name the server during setup
 
-Connect to a server now has an optional Name field after the address and port, built from the
-existing server form (the setup boards have no mockup for it). The name is saved with the
-server, and an empty name shows the host as before. On the Mac, the local network step
-shows the name with the address and port below it.
+The **Custom server** form of setup now has an optional Name field after the address and port,
+as when you add a server later. The name is saved with the server, and an empty name shows the
+host as before. On the Mac, the local network step shows the name with the address and port
+below it.
 
 ### Shared in chat and safer file previews
 
@@ -522,15 +523,14 @@ comes, the messages are verified, the sender's name appears, and profile photos,
 statuses and delivery receipts that arrived early are applied instead of being dropped.
 
 These messages now wait for the sender's announce for up to seven days, also across app
-restarts: MagHop keeps a copy of at most 200 of them (20 MB in all, the oldest dropped first)
+restarts: MagHop keeps a copy of at most 200 of them (30 MB in all, the oldest dropped first)
 with the chat data, so they still get verified when the sender announces days later. After a
 restart it asks the network once more for each sender. The copies are deleted as soon as the
 message is checked, when it expires, when you block the sender or delete the chat, and with
 the identity, and they follow your choice about chats in device backups.
 
 A message that can no longer be verified, because it arrived before this change or its copy
-expired, keeps "Not verified yet" but no longer says "Waiting for sender identity" once the
-sender's announce is known.
+expired, reads **Couldn’t verify message**, as described above.
 
 ### MagHop on iPad
 
