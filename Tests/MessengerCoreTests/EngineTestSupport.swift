@@ -30,21 +30,71 @@ func eventually(timeout: TimeInterval = 60, _ condition: @Sendable () -> Bool) a
 /// on how fast a loaded machine runs. The engine still sleeps in real time between checks, so
 /// a wait ends at most a check interval after the test advances the clock past its end.
 final class ManualClock: Sendable {
-    private let current: OSAllocatedUnfairLock<Date>
+    /// The time, and how often it was read.
+    private struct State {
+        var time: Date
+        var reads = 0
+    }
+
+    private let current: OSAllocatedUnfairLock<State>
 
     /// Creates a clock that reads `start` until it is advanced.
     init(start: Date = Date(timeIntervalSinceReferenceDate: 800_000_000)) {
-        current = OSAllocatedUnfairLock(initialState: start)
+        current = OSAllocatedUnfairLock(initialState: State(time: start))
     }
 
     /// The current time; pass it as the engine's `now`.
     func now() -> Date {
-        current.withLock { $0 }
+        current.withLock { state in
+            state.reads += 1
+            return state.time
+        }
     }
 
     /// Moves the clock forward by `seconds`.
     func advance(by seconds: TimeInterval) {
-        current.withLock { $0 = $0.addingTimeInterval(seconds) }
+        current.withLock { $0.time = $0.time.addingTimeInterval(seconds) }
+    }
+
+    /// Moves the clock by `seconds` in steps of 1 s, for a test that nothing more happens.
+    func pass(_ seconds: Int) async {
+        for _ in 0 ..< seconds {
+            await step()
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+    }
+
+    /// Moves the clock by 1 s and waits until the engine read it again, so that the clock cannot
+    /// run ahead of an engine on a loaded machine.
+    private func step() async {
+        let reads = current.withLock { state in
+            state.time = state.time.addingTimeInterval(1)
+            return state.reads
+        }
+        _ = await eventually(timeout: 5) { current.withLock { $0.reads } >= reads + 2 }
+    }
+
+    /// Moves the clock in steps of 1 s, leaving the engine time to act on each, until
+    /// `condition`. Returns false when it does not hold after `seconds` of this clock.
+    ///
+    /// The engine stamps its link requests with the system clock, so every second this clock
+    /// falls behind it puts off the timeout of the next link by as much. What a slow machine
+    /// loses in that way is added to `seconds`.
+    func advance(upTo seconds: TimeInterval, until condition: @Sendable () -> Bool) async -> Bool {
+        let giveUp = Date().addingTimeInterval(600)
+        var passed: TimeInterval = 0
+        var lost = max(0, Date().timeIntervalSince(current.withLock { $0.time }))
+        while passed < seconds + lost, Date() < giveUp {
+            let started = Date()
+            for _ in 0 ..< 12 {
+                if condition() { return true }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            await step()
+            passed += 1
+            lost += max(0, Date().timeIntervalSince(started) - 1)
+        }
+        return await eventually(timeout: 5, condition)
     }
 }
 

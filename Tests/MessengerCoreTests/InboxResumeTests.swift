@@ -364,18 +364,22 @@ extension EngineCore {
 
 /// An engine connected to a fake node that also plays a propagation node whose links open but
 /// whose `/get` requests get no answer, like a node cut off in the middle of a check.
-private struct ResumeHarness {
+private struct ResumeHarness: Sendable {
     let node: FakeNode
     let engine: LXMFMessengerEngine
     let events: EventLog
+    /// The engine's clock: its timeouts and pauses pass only when a test moves it.
+    let clock: ManualClock
 
     /// Starts the node and the engine.
     static func start(configure: (inout EngineConfiguration) -> Void = { _ in }) async throws -> ResumeHarness {
         var configuration = testConfiguration()
-        configuration.linkEstablishmentTimeout = 0.8
+        // Never reached, so that a loaded machine cannot fail a link that the relay answers.
+        configuration.linkEstablishmentTimeout = 86_400
         configuration.relayDiscoveryWait = 0.5
         configuration.syncRequestTimeout = 30
         configure(&configuration)
+        let clock = ManualClock(start: Date())
         let node = try FakeNode()
         let port = try await node.start()
         var logHandler: (@Sendable (String) -> Void)?
@@ -383,12 +387,13 @@ private struct ResumeHarness {
             logHandler = { line in print("LOG \(line)") }
         }
         let engine = LXMFMessengerEngine(
-            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, logHandler: logHandler
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: clock.now,
+            logHandler: logHandler
         )
         let events = EventLog(engine.events())
         await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Resume test", knownPeers: [])
         #expect(await eventually { events.connectedCount >= 1 && node.connections >= 1 })
-        return ResumeHarness(node: node, engine: engine, events: events)
+        return ResumeHarness(node: node, engine: engine, events: events, clock: clock)
     }
 
     /// Delivers the relay's announce, as the node does on a connect or a path request.
@@ -410,7 +415,7 @@ private struct ResumeHarness {
     func reconnect() async throws {
         let connected = events.connectedCount
         node.dropClient()
-        #expect(await eventually(timeout: 20) { events.connectedCount > connected })
+        #expect(await eventually { events.connectedCount > connected })
         try announceNorth()
     }
 
@@ -428,12 +433,12 @@ struct InboxResumeEngineTests {
         let harness = try await ResumeHarness.start()
         let agent = LinkAgent(node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
         try harness.announceNorth()
-        #expect(await eventually(timeout: 15) { harness.checks == 1 && agent.seen.events.contains { if case .identified = $0 { true } else { false } } })
-        let started = Date()
+        #expect(await eventually { harness.checks == 1 && agent.seen.events.contains { if case .identified = $0 { true } else { false } } })
+        let started = harness.clock.now()
         try await harness.reconnect()
-        #expect(await eventually(timeout: 20) { harness.interruptions >= 1 })
-        #expect(await eventually(timeout: 20) { harness.checks == 2 && agent.linkRequests >= 2 })
-        #expect(Date().timeIntervalSince(started) < 50)
+        #expect(await eventually { harness.interruptions >= 1 })
+        #expect(await eventually { harness.checks == 2 && agent.linkRequests >= 2 })
+        #expect(harness.clock.now() == started, "no time passed for the engine")
         // The line goes back from "stopped" to checking.
         #expect(harness.events.inboxSync.last == .checking)
         // Saved with the pacing state until a check completes.
@@ -444,21 +449,23 @@ struct InboxResumeEngineTests {
 
     @Test("A relay that fails is not retried in a loop: the resumed check respects its back-off")
     func noResumeLoopWhileFailing() async throws {
-        let harness = try await ResumeHarness.start()
+        let harness = try await ResumeHarness.start { configuration in
+            configuration.linkEstablishmentTimeout = 30
+        }
         let north = RelayFactory.destination(RelayKeys.north)
         let agent = LinkAgent(node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
         try harness.announceNorth()
-        #expect(await eventually(timeout: 15) { harness.checks == 1 && agent.seen.events.contains { if case .identified = $0 { true } else { false } } })
+        #expect(await eventually { harness.checks == 1 && agent.seen.events.contains { if case .identified = $0 { true } else { false } } })
         // The relay goes silent: the resumed check cannot open a link, and the relay backs off.
         agent.stop()
         try await harness.reconnect()
-        #expect(await eventually(timeout: 20) {
+        #expect(await harness.clock.advance(upTo: 60) {
             harness.events.inboxSync.contains { if case .relayUnreachable = $0 { true } else { false } }
         })
         let requests = harness.node.parsed(.linkRequest).filter { $0.packet.destinationHash == north }.count
         let checks = harness.checks
         try await harness.reconnect()
-        try await Task.sleep(for: .seconds(3))
+        await harness.clock.pass(10)
         #expect(harness.node.parsed(.linkRequest).filter { $0.packet.destinationHash == north }.count == requests)
         #expect(harness.checks == checks)
         await harness.finish()
@@ -472,8 +479,8 @@ struct InboxResumeEngineTests {
         let agent = LinkAgent(node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
         try harness.announceNorth()
         // The first check, then three resumed ones, each cut off by an unanswered request.
-        #expect(await eventually(timeout: 30) { harness.interruptions >= 4 })
-        try await Task.sleep(for: .seconds(3))
+        #expect(await harness.clock.advance(upTo: 30) { harness.interruptions >= 4 })
+        await harness.clock.pass(10)
         #expect(harness.checks == 4)
         #expect(harness.interruptions == 4)
         #expect(await harness.engine.currentPacing().inboxResumeWanted == false)

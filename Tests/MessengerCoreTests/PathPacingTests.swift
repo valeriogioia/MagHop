@@ -6,6 +6,7 @@ import Foundation
 import MessengerCore
 import RNSKit
 import Testing
+import os
 
 /// The engine's own destination.
 private let ownDestination = TestKeys.engine.destinationHash(for: .lxmfDelivery)
@@ -51,7 +52,16 @@ struct PathPacingTests {
         configuration.pathRequestBackoff = 4 * 30
         configuration.pathRequestGate = 30
         let (node, server) = try await startServer()
-        let engine = LXMFMessengerEngine(identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration)
+        // When the engine connected, from its own log. A loaded machine can run either side late,
+        // so the earlier of this and the node's own time counts.
+        let connectedAt = OSAllocatedUnfairLock<Date?>(initialState: nil)
+        let engine = LXMFMessengerEngine(
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration,
+            logHandler: { line in
+                guard line.hasSuffix("Connected") else { return }
+                connectedAt.withLock { $0 = $0 ?? Date() }
+            }
+        )
         let events = EventLog(engine.events())
         await engine.start(servers: [server], displayName: "Paced", knownPeers: [])
         #expect(await eventually { events.connectedCount == 1 })
@@ -59,22 +69,26 @@ struct PathPacingTests {
         for destination in destinations {
             await engine.send(id: UUID(), to: destination, content: "Hi", sentAt: Date(), retryUntil: nil)
         }
-        // When each request arrived, as the node read it (the stamps of path requests take a
-        // while on a busy machine: the deadline is generous).
-        let pathRequestTimes: @Sendable () -> [Date] = {
-            node.timedPackets(.data).filter { $0.packet.destinationHash == PathRequest.controlDestinationHash }.map(\.time)
+        // When each request arrived, as the node read it, and for which destination (the stamps
+        // of path requests take a while on a busy machine: the deadline is generous). On the
+        // connect the engine also asks for the preferred relay, in the same slots.
+        let asked = Set(destinations + [configuration.magHopInbox])
+        let pathRequests: @Sendable () -> [(time: Date, destination: Data)] = {
+            node.timedPackets(.data).filter { $0.packet.destinationHash == PathRequest.controlDestinationHash }
+                .map { ($0.time, Data($0.packet.data.prefix(RNSHash.truncatedLength))) }
         }
-        #expect(await eventually(timeout: 60) { pathRequestTimes().count >= destinations.count })
-        let arrivals = pathRequestTimes()
-        #expect(arrivals.count == 3)
-        let accepted = try #require(node.connectionTimes.first)
+        #expect(await eventually(timeout: 60) { Set(pathRequests().map(\.destination)) == asked })
+        let requests = pathRequests()
+        #expect(requests.count == asked.count, "one request for each destination")
+        let arrivals = requests.map(\.time)
+        let connected = min(try #require(connectedAt.withLock { $0 }), try #require(node.connectionTimes.first))
         let first = try #require(arrivals.first)
-        #expect(first.timeIntervalSince(accepted) >= 0.9, "the first request waits the connect delay")
+        #expect(first.timeIntervalSince(connected) >= 0.9, "the first request waits the connect delay")
         // Each request has its own slot, 0.4 s after the one before, and never leaves before it.
         // (The gap between two arrivals can shrink when a loaded machine wakes the sender of an
         // earlier slot late, so the slots are checked from the connection.)
         for (index, arrival) in arrivals.enumerated() {
-            #expect(arrival.timeIntervalSince(accepted) >= 0.9 + 0.4 * Double(index), "request \(index + 1) waits for its slot")
+            #expect(arrival.timeIntervalSince(connected) >= 0.9 + 0.4 * Double(index), "request \(index + 1) waits for its slot")
         }
         await engine.stop()
         node.stop()

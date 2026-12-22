@@ -81,6 +81,7 @@ struct MacChatsSyncLayoutTests {
         // The first chats are there to compare.
         #expect((200..<330).contains { y in idle.colors(inRow: y, to: Int(width)).count > 1 })
         var labels: [String] = []
+        var shown = idle
         let phases: [(String, InboxSyncState)] = [
             ("checking", .checking), ("receiving", .downloading(completed: 4, total: 7)),
             ("done", .finished(at: Date(), downloaded: 0)), ("failed", .relayUnreachable(retryAt: Date().addingTimeInterval(480))),
@@ -90,7 +91,9 @@ struct MacChatsSyncLayoutTests {
             // The status of the check shows after 400 ms.
             try await Task.sleep(for: .milliseconds(name == "checking" ? 500 : 0))
             labels.append(model.chatsSyncStatus(now: Date()).label)
-            let moved = try await picture(of: host).rows(differingFrom: idle)
+            // Each phase looks different from the one before.
+            shown = try await picture(of: host, changedFrom: shown)
+            let moved = shown.rows(differingFrom: idle)
             #expect(moved.allSatisfy { $0 < Self.headerEnd }, "\(name) at \(width) pt: \(moved)")
             #expect(name != "checking" || !moved.isEmpty, "the status of the check is drawn")
         }
@@ -104,20 +107,23 @@ struct MacChatsSyncLayoutTests {
     @Test func arrivalsKeepTheReadingPlace() async throws {
         let sidebar = try Sidebar(width: 310, chats: 30)
         defer { sidebar.close() }
-        _ = try await picture(of: sidebar.host)
+        let top = try await picture(of: sidebar.host)
         let scroll = try #require(Self.scrollView(in: sidebar.host))
         scroll.contentView.scroll(to: CGPoint(x: 0, y: 630))
         scroll.reflectScrolledClipView(scroll.contentView)
-        let before = try await picture(of: sidebar.host)
+        let before = try await picture(of: sidebar.host, changedFrom: top)
+        let offset = scroll.contentView.bounds.minY
         sidebar.receive(from: 1, number: 100)
+        // The list makes up for the chat that moved to the top: the offset changes, the chats do not.
+        try await settle(sidebar.host) { scroll.contentView.bounds.minY != offset }
         let moved = try await picture(of: sidebar.host).rows(differingFrom: before).filter { (200..<540).contains($0) }
         #expect(moved.isEmpty, "\(moved.count) rows moved, offset \(scroll.contentView.bounds.minY)")
 
         scroll.contentView.scroll(to: .zero)
         scroll.reflectScrolledClipView(scroll.contentView)
-        _ = try await picture(of: sidebar.host)
+        let topAgain = try await picture(of: sidebar.host, changedFrom: before)
         sidebar.receive(from: 2, number: 101)
-        _ = try await picture(of: sidebar.host)
+        _ = try await picture(of: sidebar.host, changedFrom: topAgain)
         #expect(scroll.contentView.bounds.minY <= 0)
     }
 
@@ -140,9 +146,41 @@ struct MacChatsSyncLayoutTests {
     /// Where the header with the status line ends and the search field starts, in points.
     private static let headerEnd = 116
 
-    /// The picture of `view` after its updates settled.
-    private func picture(of view: NSView) async throws -> Picture {
-        try await Task.sleep(for: .milliseconds(400))
+    /// Lets the updates of `view` run until `condition`, for up to 30 s on a loaded machine; the
+    /// expectations after it tell whether it came true.
+    private func settle(_ view: NSView, until condition: () throws -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(30)
+        while try !condition(), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+            view.layoutSubtreeIfNeeded()
+        }
+    }
+
+    /// The picture of `view` after its updates settled: the same for 400 ms in a row, over at
+    /// least 10 looks, and different from `previous` when an update is known to come.
+    private func picture(of view: NSView, changedFrom previous: Picture? = nil) async throws -> Picture {
+        var latest = try draw(view)
+        if let previous {
+            try await settle(view) {
+                latest = try draw(view)
+                return latest.bytes != previous.bytes
+            }
+        }
+        let deadline = Date().addingTimeInterval(30)
+        var since = Date(), looks = 0
+        while Date().timeIntervalSince(since) < 0.4 || looks < 10, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+            let next = try draw(view)
+            looks += 1
+            if next.bytes != latest.bytes {
+                (latest, since, looks) = (next, Date(), 0)
+            }
+        }
+        return latest
+    }
+
+    /// The picture of `view` as it is now.
+    private func draw(_ view: NSView) throws -> Picture {
         view.layoutSubtreeIfNeeded()
         let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)
@@ -154,6 +192,11 @@ struct MacChatsSyncLayoutTests {
     private struct Picture {
         let bitmap: NSBitmapImageRep
         let size: CGSize
+
+        /// The pixels, to compare whole pictures.
+        var bytes: Data {
+            bitmap.bitmapData.map { Data(bytes: $0, count: bitmap.bytesPerRow * bitmap.pixelsHigh) } ?? Data()
+        }
 
         /// The color at a point, as text to compare.
         private func color(_ x: Int, _ y: Int) -> String {
