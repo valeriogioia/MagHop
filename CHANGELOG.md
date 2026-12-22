@@ -13,6 +13,13 @@ After a reconnection, also with one server, a node often answers with the contac
 announce. MagHop ignored it as already heard, so **No known path** stayed until the contact
 announced again; it now restores the path.
 
+### Delivery path shows only what belongs to the contact
+
+With no known path, **Delivery path** no longer lists the relay in use on this device under
+**Offline delivery**: it is one setting for every contact, in **Settings › Connection**, and it
+looked like a relay of that contact. **Recent deliveries** still shows the relay that stored each
+message.
+
 ### Messages no longer stop after a link to the recipient fails
 
 When a file or a long message timed out on a connection that had gone dead, MagHop sent it
