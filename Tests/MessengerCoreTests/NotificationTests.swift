@@ -402,7 +402,11 @@ struct BackgroundModelTests {
         clock.at(0.5) { model.handle(.connection(.connected)) }
         clock.at(1) { model.handle(.inboxSync(.checking)) }
         clock.at(1.5) { model.handle(.received(message)) }
-        clock.at(2) { model.handle(.inboxSync(.finished(at: BackgroundModelTests.now, downloaded: 1))) }
+        // The engine names the relay it checked: the preferred MagHop inbox, so no other check is awaited.
+        clock.at(2) {
+            model.handle(.relayActivity(RelayActivity(node: MagHopInbox.destination, kind: .checkSucceeded, at: clock.now())))
+            model.handle(.inboxSync(.finished(at: BackgroundModelTests.now, downloaded: 1)))
+        }
 
         let outcome = await BackgroundRefresh(host: model, clock: clock).run()
         guard case .completed(let report) = outcome else {

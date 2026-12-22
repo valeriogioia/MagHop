@@ -135,6 +135,7 @@ extension EngineCore {
         chosenRelayLookup = ChosenRelayLookup()
         syncWanted = false
         syncWantedByUser = false
+        preferredInboxCheckWanted = false
         syncRetryAt = nil
         syncRetryNodes.removeAll()
         relayDiscoveryDeadline = nil
@@ -246,6 +247,45 @@ extension EngineCore {
         }
         log("RELAY MagHop inbox \(preferred.hex) not heard yet; asking for a path")
         requestPath(for: preferred)
+    }
+
+    /// Asks for one automatic check of the preferred relay when it has just become the selected
+    /// one: the check after the connect may have gone to another relay, heard first, and the
+    /// messages waiting in the preferred inbox would stay there until the next periodic check.
+    /// Not when a check of it runs, completed on this connection, or completed less than
+    /// `automaticSyncInterval` ago, so an inbox that comes and goes is not checked again.
+    func wantPreferredInboxCheckIfDue() {
+        guard isConnected, let preferred = preferredRelay, selectedRelay == preferred, inboxSync?.node != preferred else { return }
+        if let checked = preferredInboxCheckedAt {
+            guard checked < connectedSince ?? .distantPast,
+                  now().timeIntervalSince(checked) >= configuration.automaticSyncInterval else { return }
+        }
+        preferredInboxCheckWanted = true
+    }
+
+    /// Whether the check asked for by `wantPreferredInboxCheckIfDue()` can still run: the
+    /// preferred relay is selected and not backing off after a failure.
+    func canCheckPreferredInbox(at time: Date) -> Bool {
+        guard preferredInboxCheckWanted, let preferred = preferredRelay, selectedRelay == preferred else { return false }
+        return relayFailures.backoffEnd(of: preferred, configuration: configuration.relaySelection).map { $0 <= time } ?? true
+    }
+
+    /// Remembers a completed check when `node` is the MagHop inbox.
+    func notePreferredInboxChecked(_ node: Data, at time: Date) {
+        guard node == configuration.magHopInbox else { return }
+        preferredInboxCheckedAt = time
+    }
+
+    /// Goes on after a check of the current relay ended: first the check the preferred relay
+    /// still waits for, at once, so no other state shows in between; otherwise, after an
+    /// automatic check, the previous relay.
+    func continueInboxChecks(after run: InboxSyncRun) {
+        if preferredInboxCheckWanted {
+            startInboxSyncIfWanted()
+        }
+        if !run.userInitiated {
+            startPreviousRelayCheckIfDue(afterChecking: run.node)
+        }
     }
 
     /// Asks the connected servers for a path to the chosen relay while it was never heard: its
@@ -406,6 +446,7 @@ extension EngineCore {
         inboxSync = nil
         let time = now()
         if succeeded {
+            notePreferredInboxChecked(run.node, at: time)
             relayFailures.recordSuccess(of: run.node)
         } else if recordFailure {
             relayFailures.recordFailure(of: run.node, at: time)

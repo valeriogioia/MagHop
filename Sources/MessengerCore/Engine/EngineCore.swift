@@ -258,6 +258,13 @@ actor EngineCore {
     /// Whether an inbox check should run as soon as possible, and whether the user asked for it.
     var syncWanted = false
     var syncWantedByUser = false
+    /// Whether the preferred relay became the selected one before it was checked on this
+    /// connection, and its own check did not start yet (see `wantPreferredInboxCheckIfDue()`).
+    var preferredInboxCheckWanted = false
+    /// When a check of the preferred relay last completed.
+    var preferredInboxCheckedAt: Date?
+    /// When the engine last went from no connected server to one.
+    var connectedSince: Date?
     /// Until when an automatic check waits for a node to be heard before reporting none.
     var relayDiscoveryDeadline: Date?
     /// The owner's choice of relay (see `EngineCore+RelayChoice`): Off, Automatic, or one node
@@ -1014,6 +1021,9 @@ actor EngineCore {
         }
         let connectedAt = now()
         let first = connections.isEmpty
+        if first {
+            connectedSince = connectedAt
+        }
         connections[id] = Connection(
             number: number, server: id, interface: interface, queue: input, sender: sender,
             connectedAt: connectedAt, wallConnectedAt: Date(),

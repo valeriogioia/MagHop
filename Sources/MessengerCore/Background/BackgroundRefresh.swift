@@ -15,7 +15,9 @@ import Foundation
 /// 3. Wait for the inbox check the engine runs by itself after every connect. A check that
 ///    reports "relay unreachable" ends at once; when none starts within `inboxStartGrace`
 ///    (for example because one ran a moment ago), or relay selection is Off, there is nothing
-///    to wait for.
+///    to wait for. While Automatic prefers the MagHop inbox and that inbox was not checked in
+///    this refresh, it gets `preferredInboxGrace` to be found: the first check may have gone to
+///    another relay, heard first.
 /// 4. Wait while outgoing messages are being attempted.
 /// 5. Save, then stop the engine cleanly.
 ///
@@ -39,6 +41,10 @@ public final class BackgroundRefresh {
         /// How long after connecting an inbox check may take to start before the refresh stops
         /// waiting for one.
         public var inboxStartGrace: TimeInterval = 4
+        /// How long after connecting the preferred MagHop inbox may take to be found and its check
+        /// to start: its path request leaves 3 s after the connection, and the answer may take
+        /// 5 s more.
+        public var preferredInboxGrace: TimeInterval = 10
         /// How long after connecting the engine gets to pick up the resumed outgoing messages
         /// before they are judged.
         public var outboundSettleDelay: TimeInterval = 2
@@ -157,7 +163,8 @@ public final class BackgroundRefresh {
         var outboundInFlight = false
         if let connectedAt, !expired, !returned {
             (inbox, outboundInFlight) = await waitForWork(
-                connectedAt: connectedAt, initialInbox: initialInbox, deadline: deadline, expired: &expired, returned: &returned
+                start: start, connectedAt: connectedAt, initialInbox: initialInbox, deadline: deadline,
+                expired: &expired, returned: &returned
             )
         } else if connectedAt != nil {
             inbox = Self.result(of: host.inboxSync, initial: initialInbox, interrupted: true)
@@ -223,6 +230,7 @@ public final class BackgroundRefresh {
     /// Waits for the inbox check and the outgoing messages, until both are done or the time is
     /// up. Returns how the check ended and whether messages are still being attempted.
     private func waitForWork(
+        start: Date,
         connectedAt: Date,
         initialInbox: InboxSyncProgress,
         deadline: Date,
@@ -236,7 +244,9 @@ public final class BackgroundRefresh {
             if state.isActive {
                 sawCheck = true
             }
-            let inboxDone = !state.isActive
+            let awaitsPreferred = host.connection == .connected && host.awaitsPreferredInboxCheck(since: start)
+                && time.timeIntervalSince(connectedAt) < configuration.preferredInboxGrace
+            let inboxDone = !state.isActive && !awaitsPreferred
                 && (!host.usesRelays || sawCheck || state != initialInbox || time.timeIntervalSince(connectedAt) >= configuration.inboxStartGrace)
             let settling = time.timeIntervalSince(connectedAt) < configuration.outboundSettleDelay
             let outbound = host.hasOutboundWorkInFlight(at: time)

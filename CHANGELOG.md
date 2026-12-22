@@ -53,7 +53,9 @@ and refuse an address that is already in your list.
   change. Chats no longer offers a refresh, since there is nothing to check.
 - **Automatic** is still the default. Its new switch **Prefer MagHop inboxes** is on: MagHop uses
   the MagHop inbox (68ad…128c), recognized by its address, whenever it is available, and another
-  compatible relay otherwise. With the switch off, it chooses from all compatible relays.
+  compatible relay otherwise. With the switch off, it chooses from all compatible relays. When
+  another relay is found first after connecting, the MagHop inbox is still checked as soon as it is
+  found, also during a background refresh.
 - **Manual** is what **Specific relay** was. A relay you had chosen stays chosen.
 
 The choice belongs to the identity on this device, and the switch keeps its value in every mode.

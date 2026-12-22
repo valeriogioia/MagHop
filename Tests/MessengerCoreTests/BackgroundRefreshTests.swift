@@ -79,6 +79,41 @@ struct BackgroundRefreshTests {
         #expect(result.duration == 5)
     }
 
+    @Test("A refresh waits for the preferred inbox although another relay was checked first")
+    func waitsForPreferredInbox() async throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let (outcome, report, _) = await run { host, _ in
+            host.inboxTimeline = [
+                (1.5, .checking(since: start)),
+                (3, .finished(at: start, newMessages: 0, chats: 0)),
+                (6, .checking(since: start)),
+                (14, .finished(at: start, newMessages: 2, chats: 1)),
+            ]
+            host.preferredCheckEndsAfter = 14
+        }
+        let result = try #require(report)
+        #expect(result.inbox == .finished(newMessages: 2))
+        // The check started within the grace period and runs on past it.
+        #expect(result.duration == 14)
+        #expect(outcome.success)
+    }
+
+    @Test("A preferred inbox that is never found holds the refresh only for its grace period")
+    func preferredInboxNotFound() async throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let (outcome, report, _) = await run { host, _ in
+            host.inboxTimeline = [
+                (1.5, .checking(since: start)),
+                (3, .finished(at: start, newMessages: 1, chats: 1)),
+            ]
+            host.preferredCheckEndsAfter = 100
+        }
+        let result = try #require(report)
+        #expect(result.inbox == .finished(newMessages: 1))
+        #expect(result.duration == 1 + BackgroundRefresh.Configuration().preferredInboxGrace)
+        #expect(outcome.success)
+    }
+
     @Test("With relay selection Off, the refresh does not wait for an inbox check")
     func relaysOff() async throws {
         let (_, report, _) = await run { host, _ in

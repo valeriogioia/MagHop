@@ -32,6 +32,13 @@ extension MessengerModel {
         relayChoice.prefersMagHopInboxes
     }
 
+    /// Whether Automatic prefers the MagHop inbox and no check of that inbox ended since `start`,
+    /// so a background refresh gives it a moment to be found (see `BackgroundRefresh`).
+    public func awaitsPreferredInboxCheck(since start: Date) -> Bool {
+        guard relayChoice.preference == .automatic(prefersMagHopInboxes: true) else { return false }
+        return magHopInboxCheckEndedAt.map { $0 < start } ?? true
+    }
+
     /// The previous relay whose old messages are still collected at `now`, if any.
     public func previousRelay(now: Date) -> PreviousRelayCollection? {
         relayChoice.previous.flatMap { $0.isActive(at: now) ? $0 : nil }
@@ -342,6 +349,9 @@ extension MessengerModel {
     /// Records the engine's observations of relays. Returns whether the event was handled.
     func handleRelayChoiceEvent(_ event: MessengerEvent) -> Bool {
         guard case .relayActivity(let activity) = event else { return false }
+        if activity.node == MagHopInbox.destination, activity.kind == .checkSucceeded || activity.kind == .checkFailed {
+            magHopInboxCheckEndedAt = activity.at
+        }
         var record = relayChoice
         record.record(activity)
         if let previous = record.previous, !previous.isActive(at: now()) {

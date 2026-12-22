@@ -83,7 +83,8 @@ extension EngineCore {
     }
 
     /// Selects the node for offline delivery and reports it when it changes. A node heard
-    /// after an inbox check found none starts a check. With a specific relay, the selection is
+    /// after an inbox check found none starts a check, and so does the preferred relay when it
+    /// was not checked on this connection yet. With a specific relay, the selection is
     /// that relay once it is known, whatever its failures, and nothing before. In Off, nothing.
     ///
     /// - Parameter afresh: Whether the relay in use gets no advantage over the others.
@@ -121,6 +122,9 @@ extension EngineCore {
         emit(.relay(selection))
         if previous == nil, chosen != nil, lastSyncFailure == .noRelay, isConnected {
             syncWanted = true
+        }
+        if chosen != previous {
+            wantPreferredInboxCheckIfDue()
         }
     }
 
@@ -173,13 +177,18 @@ extension EngineCore {
     ///
     /// After a connect, a check that resumes an interrupted one (`inboxResumeWanted`) starts at
     /// once, even within `automaticSyncInterval` of the previous automatic check. It is still an
-    /// automatic check: nodes backing off after failures are left out.
+    /// automatic check: nodes backing off after failures are left out. The check the
+    /// preferred relay waits for (`wantPreferredInboxCheckIfDue()`) skips that interval too,
+    /// since the previous automatic check went to another relay.
     func startInboxSyncIfWanted() {
-        guard syncWanted, !relaysAreOff, inboxSync == nil, running, isConnected else { return }
+        guard syncWanted || preferredInboxCheckWanted, !relaysAreOff, inboxSync == nil, running, isConnected else { return }
         let time = now()
+        let preferredDue = canCheckPreferredInbox(at: time)
+        preferredInboxCheckWanted = preferredDue
+        guard syncWanted || preferredDue else { return }
         let byUser = syncWantedByUser
         let resuming = !byUser && inboxResumeOnConnect && inboxResumeWanted
-        if !byUser, !resuming, let last = lastAutomaticSync, time.timeIntervalSince(last) < configuration.automaticSyncInterval {
+        if !byUser, !resuming, !preferredDue, let last = lastAutomaticSync, time.timeIntervalSince(last) < configuration.automaticSyncInterval {
             syncWanted = false
             inboxResumeOnConnect = false
             return
@@ -216,6 +225,7 @@ extension EngineCore {
         }
         syncWanted = false
         syncWantedByUser = false
+        preferredInboxCheckWanted = false
         inboxResumeOnConnect = false
         syncRetryAt = nil
         syncRetryNodes.removeAll()
@@ -299,9 +309,16 @@ extension EngineCore {
         reportRelayActivity(node, .checkFailed)
         run.tried.append(node)
         log("INBOX \(node.hex) unreachable: \(reason)")
+        if canCheckPreferredInbox(at: time), let preferred = preferredRelay, !run.order.contains(preferred) {
+            // Selected while this check ran: the check goes on with it instead of failing.
+            run.order.insert(preferred, at: 0)
+        }
         if let next = run.order.first(where: { !run.tried.contains($0) }) {
             run.node = next
             run.phase = .linking
+            if next == preferredRelay {
+                preferredInboxCheckWanted = false
+            }
             inboxSync = run
             log("INBOX trying \(next.hex)")
             openInboxLink()
@@ -320,9 +337,7 @@ extension EngineCore {
             ?? time.addingTimeInterval(configuration.relaySelection.failureBackoff)
         log("INBOX failed: no propagation node answered; next check at \(clock.string(from: retryAt))")
         reportSyncUnreachable(retryAt: retryAt)
-        if !run.userInitiated {
-            startPreviousRelayCheckIfDue(afterChecking: node)
-        }
+        continueInboxChecks(after: run)
     }
 
     /// Reports that the chosen relay cannot be checked now: never heard (it is looked for with a
@@ -708,6 +723,7 @@ extension EngineCore {
         inboxCarriedCompleted = 0
         inboxResumeFailures = []
         lastInboxNode = run.node
+        notePreferredInboxChecked(run.node, at: now())
         // Messages confirmed stored while the last request was in flight.
         let late = run.listed.filter { downloadedTransientIDs.contains($0) && !run.acknowledged.contains($0) }
         sendPurge(late, to: run.node)
@@ -716,9 +732,7 @@ extension EngineCore {
         reportRelayActivity(run.node, .checkSucceeded)
         emit(.inboxSync(.finished(at: now(), downloaded: run.delivered)))
         emitPacingIfChanged()
-        if !run.userInitiated {
-            startPreviousRelayCheckIfDue(afterChecking: run.node)
-        }
+        continueInboxChecks(after: run)
     }
 
     /// Ends the inbox check in progress with a failure.
@@ -752,9 +766,7 @@ extension EngineCore {
         log("INBOX failed: \(failure)" + (resumeNow ? "; resuming at once" : inboxResumeWanted ? "; resuming on the next connect" : ""))
         reportRelayActivity(run.node, .checkFailed)
         emit(.inboxSync(.failed(failure)))
-        if !run.userInitiated {
-            startPreviousRelayCheckIfDue(afterChecking: run.node)
-        }
+        continueInboxChecks(after: run)
     }
 
     /// Whether a check still had messages to download, or had not listed them yet.
