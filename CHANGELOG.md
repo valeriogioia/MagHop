@@ -56,7 +56,8 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
 - On iPad, an open chat stays read after **Show in chat**: its new messages no longer count as
   unread while you look at it.
 - The corners of a photo no longer stick out of its message bubble. On iPhone the bubble of a
-  photo has tighter corners around the whole picture; on iPad the picture itself is rounded.
+  photo has tighter corners around the whole picture; on iPad the picture itself is rounded. A photo
+  without a caption has the same narrow edge on all sides, with no empty strip below.
 
 ### MagHop for Mac
 
