@@ -675,7 +675,6 @@ struct ChatView: View {
         .sharedBackgroundVisibility(.hidden)
         ToolbarItemGroup(placement: .primaryAction) {
             searchButton
-                .tint(padGlyphTint)
             if let openContact {
                 Button(action: openContact) {
                     Image(systemName: "info.circle")
@@ -687,7 +686,7 @@ struct ChatView: View {
                         }
                         .contentShape(Circle())
                 }
-                .tint(padGlyphTint)
+                .tint(headerGlyphTint)
                 .accessibilityLabel("Contact details")
                 .accessibilityAddTraits(isContactPaneOpen ? .isSelected : [])
             }
@@ -703,9 +702,10 @@ struct ChatView: View {
         colors.isPop ? Color.white.opacity(0.19) : Color.primary.opacity(0.06)
     }
 
-    /// The color of Search and Info in the iPad header, like More: the header text on Pop's
-    /// solid header (white), the accent in Glass.
-    private var padGlyphTint: Color {
+    /// The color of Search and Info in the header, like More: the header text on Pop's solid
+    /// header (white), the accent in Glass. Without it they take the app's accent, which is
+    /// blue on Pop's blue header.
+    private var headerGlyphTint: Color {
         colors.isPop ? colors.headerText : colors.accent
     }
 
@@ -730,6 +730,7 @@ struct ChatView: View {
         } label: {
             Image(systemName: "magnifyingglass")
         }
+        .tint(headerGlyphTint)
         .accessibilityLabel("Search in chat")
         .padKeyboardShortcut("f")
     }

@@ -55,6 +55,8 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
   available.** instead of doing nothing.
 - On iPad, an open chat stays read after **Show in chat**: its new messages no longer count as
   unread while you look at it.
+- On iPhone, the search button of a chat with voice notes is white in the Pop theme, like the
+  other header buttons, instead of blue on blue.
 
 ### MagHop for Mac
 
