@@ -151,7 +151,7 @@ extension MessengerModel {
                 break
             }
             return true
-        case .outboundAttempt(let id, _), .outboundRoute(let id, _):
+        case .outboundAttempt(let id, _), .outboundSchedule(let id, _), .outboundRoute(let id, _):
             return store.isPendingReceipt(id)
         case .received(let inbound):
             noteReceivedForReceipts(inbound)
@@ -186,6 +186,7 @@ extension MessengerModel {
         for message in changed {
             // A confirmed message with attachments has no transfer left to show.
             outboundTransfers[message.id] = nil
+            outboundAttempts[message.id] = nil
         }
         saveNow()
         reloadConversation(receipt.source)
@@ -428,7 +429,7 @@ extension MessengerModel {
         }
         return OutboundMessageInfo(
             message: message, now: now, relayName: relayName, receiptSupport: receiptSupport(of: message.peer),
-            receiptsAvailableSince: store.receiptsAvailableSince
+            receiptsAvailableSince: store.receiptsAvailableSince, attempt: attemptState(for: message)
         )
     }
 }

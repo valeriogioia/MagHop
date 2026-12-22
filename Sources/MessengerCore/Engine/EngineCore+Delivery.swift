@@ -428,6 +428,7 @@ extension EngineCore {
         outbound[id] = message
         log(String(format: "MESSAGE %@: %@; trying again in %.0f s", id.uuidString, "\(status)", delay))
         emit(.outbound(id: id, status: status))
+        reportAttemptState(id)
     }
 
     /// Starts the next attempt of a message waiting after a failure: the direct way first when

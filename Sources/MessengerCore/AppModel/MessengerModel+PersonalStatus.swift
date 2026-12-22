@@ -283,7 +283,7 @@ extension MessengerModel {
                 break
             }
             return true
-        case .outboundAttempt(let id, _), .outboundRoute(let id, _):
+        case .outboundAttempt(let id, _), .outboundSchedule(let id, _), .outboundRoute(let id, _):
             return store.statusLedger.pending.contains { $0.id == id }
         case .received(let inbound):
             noteReceivedForStatuses(inbound)

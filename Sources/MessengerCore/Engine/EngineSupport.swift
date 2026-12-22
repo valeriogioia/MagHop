@@ -291,6 +291,9 @@ struct OutboundMessage: Sendable {
     var depositUnconfirmed = false
     /// When the engine last made an attempt for the message (`MessengerEvent.outboundAttempt`).
     var lastAttemptAt: Date?
+    /// What was last reported as the engine's next step for the message
+    /// (`MessengerEvent.outboundSchedule`); nil before the first report.
+    var reportedAttempt: OutboundAttemptState?
     /// The phase and the transmission count the message had when `stop()` set it aside: a
     /// `resume` goes on from them instead of starting over. Nil for a message not set aside.
     var paused: (phase: Phase, transmissions: Int)?

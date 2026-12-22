@@ -250,6 +250,23 @@ extension MessengerModel {
         }
     }
 
+    /// Forgets what the engine does next for a message once it ended or a relay holds it.
+    func settleOutboundAttempt(id: UUID, status: OutboundStatus) {
+        switch status {
+        case .delivered, .storedForDelivery, .failed, .relayFailed:
+            outboundAttempts[id] = nil
+        case .queued, .waitingForPath, .sent, .preparing, .sendingToRelay, .storageUnconfirmed, .retrying:
+            break
+        }
+    }
+
+    /// What the engine does next for one of our messages still in progress; nil when the
+    /// message ended or the engine reported nothing.
+    public func attemptState(for message: StoredMessage) -> OutboundAttemptState? {
+        guard message.delivery?.isInProgress == true else { return nil }
+        return outboundAttempts[message.id]
+    }
+
     /// The transfer line under one of our messages: the last reported transfer state, unless
     /// the message's delivery state already says it went out or ended (see
     /// `OutboundTransferState.visible(_:delivery:)`).
