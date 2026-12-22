@@ -19,12 +19,17 @@ private struct LinkFailureHarness: Sendable {
     private let lines: OSAllocatedUnfairLock<[String]>
 
     /// Starts a fake node and an engine. Every timeout of the engine passes on the manual clock.
-    static func start() async throws -> LinkFailureHarness {
+    ///
+    /// - Parameters:
+    ///   - retryInterval: Seconds before a message is tried again after a failure.
+    ///   - linkTimeout: Seconds a new link may take to open: by default never reached, so a
+    ///     loaded machine cannot fail a link that the peer answers.
+    static func start(retryInterval: TimeInterval = 20, linkTimeout: TimeInterval = 86_400) async throws -> LinkFailureHarness {
         var configuration = testConfiguration()
-        configuration.linkEstablishmentTimeout = 30
+        configuration.linkEstablishmentTimeout = linkTimeout
         configuration.depositProofTimeout = 5
         configuration.relayDiscoveryWait = 0.5
-        configuration.retryInterval = 20
+        configuration.retryInterval = retryInterval
         let clock = ManualClock(start: Date())
         let lines = OSAllocatedUnfairLock<[String]>(initialState: [])
         let echo = ProcessInfo.processInfo.environment["ENGINE_TEST_LOG"] != nil
@@ -60,7 +65,8 @@ private struct LinkFailureHarness: Sendable {
     }
 
     /// Moves the clock in steps, leaving the engine time to act on each, until `condition`.
-    /// Returns false when it does not hold after `seconds` of the manual clock.
+    /// Returns false when it does not hold after `seconds` of the manual clock. Stop it as soon
+    /// as the engine made its next move, so that no answer of the peer times out meanwhile.
     func advance(upTo seconds: TimeInterval, until condition: @Sendable () -> Bool) async -> Bool {
         var passed: TimeInterval = 0
         while passed < seconds {
@@ -116,7 +122,8 @@ struct LinkFailureTests {
             await harness.send(id, noiseText(index == 0 ? 9_000 : 3_000, seed: UInt64(10 + index)))
         }
         #expect(await eventually { ids.allSatisfy { harness.linksUsed(by: $0).count == 1 } })
-        #expect(await harness.advance(upTo: 60) { ids.allSatisfy { harness.events.outbound($0).contains(where: isDelivered) } })
+        #expect(await harness.advance(upTo: 60) { peer.linkRequests == 2 })
+        #expect(await eventually { ids.allSatisfy { harness.events.outbound($0).contains(where: isDelivered) } })
         #expect(peer.linkRequests == 2)
         for id in ids {
             let links = harness.linksUsed(by: id)
@@ -139,7 +146,8 @@ struct LinkFailureTests {
             await harness.send(id, noiseText(index < 2 ? 310 : 5_000, seed: UInt64(20 + index)))
         }
         #expect(await eventually { ids.allSatisfy { harness.linksUsed(by: $0).count == 1 } })
-        #expect(await harness.advance(upTo: 60) { ids.allSatisfy { harness.events.outbound($0).contains(where: isDelivered) } })
+        #expect(await harness.advance(upTo: 60) { peer.linkRequests == 2 })
+        #expect(await eventually { ids.allSatisfy { harness.events.outbound($0).contains(where: isDelivered) } })
         #expect(peer.data.count == 2)
         #expect(peer.linkRequests == 2)
         for id in ids {
@@ -157,14 +165,18 @@ struct LinkFailureTests {
         // The peer proves nothing: short messages go to the relay after their transmissions.
         let first = UUID()
         await harness.send(first, "The relay takes this one")
-        #expect(await harness.advance(upTo: 60) { harness.events.outbound(first).contains(where: isStored) })
+        #expect(await harness.advance(upTo: 60) {
+            harness.events.outbound(first).contains { if case .sendingToRelay = $0 { true } else { false } }
+        })
+        #expect(await eventually { harness.events.outbound(first).contains(where: isStored) })
         let requests = relay.linkRequests
         relay.abandonLinks()
         let ids = [UUID(), UUID()]
         for id in ids {
             await harness.send(id, "Deposited twice: \(id)")
         }
-        #expect(await harness.advance(upTo: 200) { ids.allSatisfy { harness.events.outbound($0).contains(where: isStored) } })
+        #expect(await harness.advance(upTo: 200) { relay.linkRequests > requests })
+        #expect(await eventually { ids.allSatisfy { harness.events.outbound($0).contains(where: isStored) } })
         #expect(relay.linkRequests > requests)
         #expect(relay.data.count == 3)
         await harness.finish()
@@ -192,7 +204,57 @@ struct LinkFailureTests {
                 retryUntil: sentAt.addingTimeInterval(3600), lastAttemptAt: sentAt
             )
         }
-        #expect(await harness.advance(upTo: 60) { ids.allSatisfy { harness.events.outbound($0).contains(where: isDelivered) } })
+        #expect(await harness.advance(upTo: 60) { peer.linkRequests == 2 })
+        #expect(await eventually { ids.allSatisfy { harness.events.outbound($0).contains(where: isDelivered) } })
+        await harness.finish()
+    }
+}
+
+@Suite("What the engine does next for a message", .serialized)
+struct AttemptStateTests {
+    /// What the engine said it does next for the message, in order.
+    private func schedule(_ harness: LinkFailureHarness, _ id: UUID) -> [OutboundAttemptState?] {
+        harness.events.all.compactMap { event -> OutboundAttemptState?? in
+            if case .outboundSchedule(let eventID, let state) = event, eventID == id { return .some(state) }
+            return nil
+        }
+    }
+
+    @Test("Trying, then the scheduled time, then waiting for the connection, each reported once")
+    func states() async throws {
+        let harness = try await LinkFailureHarness.start(linkTimeout: 30)
+        let id = UUID()
+        // A long message for a peer that opens no link, without a relay.
+        await harness.send(id, noiseText(2_000, seed: 40))
+        #expect(await eventually { schedule(harness, id) == [.trying] })
+        #expect(await harness.advance(upTo: 100) { harness.events.outbound(id).last == .retrying(.noRelay) })
+        let scheduledAt = try #require(schedule(harness, id).last.flatMap { $0 }.flatMap { state -> Date? in
+            if case .scheduled(let date) = state { return date } else { return nil }
+        })
+        // The time is the engine's own: the retry interval of the test after the failure.
+        let wait = scheduledAt.timeIntervalSince(harness.clock.now())
+        #expect(wait > 0 && wait <= 20)
+        #expect(schedule(harness, id) == [.trying, .scheduled(at: scheduledAt)])
+
+        harness.node.dropClient()
+        #expect(await eventually { schedule(harness, id).contains(.waitingForConnection) })
+        #expect(schedule(harness, id).prefix(3) == [.trying, .scheduled(at: scheduledAt), .waitingForConnection])
+        await harness.finish()
+        #expect(schedule(harness, id).last == .waitingForConnection)
+    }
+
+    @Test("No time is reported when the message ends before its next attempt")
+    func nothingScheduledAtTheEnd() async throws {
+        let harness = try await LinkFailureHarness.start(retryInterval: 600, linkTimeout: 30)
+        let id = UUID()
+        let start = harness.clock.now()
+        // Two links fail within a minute or so; the retry, ten minutes later, would come after the window.
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: noiseText(2_000, seed: 41), sentAt: start, retryUntil: start.addingTimeInterval(200)
+        )
+        #expect(await harness.advance(upTo: 150) { harness.events.outbound(id).last == .retrying(.noRelay) })
+        #expect(await eventually(timeout: 5) { schedule(harness, id).count == 2 })
+        #expect(schedule(harness, id) == [.trying, nil])
         await harness.finish()
     }
 }

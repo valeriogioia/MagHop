@@ -175,6 +175,7 @@ extension MessengerModel {
                 stopped.append(message.id)
             }
             outboundTransfers[message.id] = nil
+            outboundAttempts[message.id] = nil
         }
         // Queued and pending delivery receipts to it.
         for pending in store.pendingReceipts where pending.peer == destination {
@@ -247,6 +248,7 @@ extension MessengerModel {
         reloadConversation(destination)
         for message in removed where message.direction == .outbound && (message.delivery ?? .queued).isInProgress {
             outboundTransfers[message.id] = nil
+            outboundAttempts[message.id] = nil
             await engine.stopSending(id: message.id)
         }
         // Reaction changes on their way stop with the chat (the store discarded them).

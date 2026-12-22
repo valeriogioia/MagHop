@@ -231,6 +231,15 @@ func describe(_ event: MessengerEvent) -> String {
         }
     case .outboundAttempt(let id, _):
         return "OUTBOUND \(id.uuidString.prefix(8)) attempt"
+    case .outboundSchedule(let id, let state):
+        let next: String
+        switch state {
+        case .trying?: next = "now"
+        case .scheduled(let at)?: next = String(format: "in %.0f s", at.timeIntervalSinceNow)
+        case .waitingForConnection?: next = "when connected"
+        case nil: next = "none scheduled"
+        }
+        return "OUTBOUND \(id.uuidString.prefix(8)) next attempt: \(next)"
     case .messagesAwaitingKey(let change):
         return "AWAITING KEY +\(change.added.count) -\(change.removed.count)"
     case .pacing(let pacing):

@@ -269,7 +269,8 @@ extension MessengerModel {
             guard let pending = store.pendingReaction(id: id) else { return false }
             applyOutcome(status, of: pending)
             return true
-        case .outboundAttempt(let id, _), .outboundRoute(let id, _), .outboundMessage(let id, _, _), .outboundTransfer(let id, _):
+        case .outboundAttempt(let id, _), .outboundSchedule(let id, _), .outboundRoute(let id, _), .outboundMessage(let id, _, _),
+             .outboundTransfer(let id, _):
             return store.pendingReaction(id: id) != nil
         default:
             return false

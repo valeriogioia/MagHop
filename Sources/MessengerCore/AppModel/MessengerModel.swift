@@ -228,6 +228,9 @@ public final class MessengerModel {
     /// The transfer of each outbound message with attachments in flight: progress, or an
     /// interruption. Not persisted.
     public internal(set) var outboundTransfers: [UUID: OutboundTransferState] = [:]
+    /// What the engine does next for each outbound message still in progress: an attempt now,
+    /// one at a set time, or none until a server is connected. Not persisted.
+    public internal(set) var outboundAttempts: [UUID: OutboundAttemptState] = [:]
     /// Incoming transfers of identified senders, by sender: in progress, refused for size, or
     /// interrupted. Not persisted.
     public internal(set) var inboundTransfers: [Data: [InboundTransfer]] = [:]
@@ -1137,6 +1140,7 @@ public final class MessengerModel {
         saveNow()
         reloadConversation(message.peer)
         outboundTransfers[messageID] = nil
+        outboundAttempts[messageID] = nil
         guard isEngineRunning else { return true }
         await prepareReceiptChoice(for: message)
         // The same message, its attachments and its reply reference.
@@ -1151,6 +1155,7 @@ public final class MessengerModel {
     @discardableResult
     public func stopSending(messageID: UUID) async -> Bool {
         guard let message = store.markStopped(id: messageID) else { return false }
+        outboundAttempts[messageID] = nil
         saveNow()
         reloadConversation(message.peer)
         await engine.stopSending(id: messageID)
@@ -1467,6 +1472,7 @@ public final class MessengerModel {
                 transcribeIfAutomatic(message)
             }
         case .outbound(let id, let status):
+            settleOutboundAttempt(id: id, status: status)
             if let message = store.updateOutbound(id: id, status: status) {
                 settleOutboundTransfer(id: id, status: status)
                 saveNow()
@@ -1477,6 +1483,9 @@ public final class MessengerModel {
                 scheduleSave()
                 reloadConversation(message.peer)
             }
+        case .outboundSchedule(let id, let state):
+            guard outboundAttempts[id] != state, store.outboundMessage(id: id) != nil else { return }
+            outboundAttempts[id] = state
         case .propagationNode(let node):
             if store.recordRelay(node) != nil {
                 scheduleSave()
