@@ -4,6 +4,8 @@
 
 ### Mac: windows, messages and keyboard
 
+- New messages show a notification while MagHop is active but its main window is out of sight,
+  for example with Settings in front, minimized or closed. Before, macOS dropped those alerts.
 - A notification click, or Message in Settings, opens the main window again when it was
   closed, restores it from the Dock when it was minimized and shows the chat. Activating
   MagHop through Settings, or with the main window minimized or closed, no longer marks new

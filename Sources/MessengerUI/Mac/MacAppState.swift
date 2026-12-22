@@ -6,6 +6,7 @@
 import AppKit
 import MessengerCore
 import Observation
+import UserNotifications
 
 /// What the Mac app's scenes share: the model of the main window, so that the Settings
 /// window and the menu commands act on the same identity, and the commands the menus send
@@ -96,6 +97,12 @@ public final class MacAppState {
         } else {
             model.hideConversationOnScreen()
         }
+    }
+
+    /// How an alert shows while MagHop is active: not at all when the main window is in sight,
+    /// and as a banner, in Notification Center and with its sound when it is not.
+    static func alertOptions(isConversationVisible: Bool) -> UNNotificationPresentationOptions {
+        isConversationVisible ? [] : [.banner, .list, .sound, .badge]
     }
 
     /// Asks the main window to open `destination` at `messageID` (Show in chat).

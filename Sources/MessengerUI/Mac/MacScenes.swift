@@ -223,13 +223,18 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
         MacAppState.shared.updateConversationVisibility()
     }
 
-    /// Shows nothing while MagHop is active: the chats show the message already.
+    /// The system asks this only while MagHop is active. The alert shows when the main window
+    /// is out of sight (Settings in front of it, minimized or closed), and stays silent when
+    /// the chats already show the message.
     public nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([])
+        nonisolated(unsafe) let reply = completionHandler
+        Task { @MainActor in
+            reply(MacAppState.alertOptions(isConversationVisible: MacAppState.shared.isConversationVisible))
+        }
     }
 
     /// Opens the chat of a clicked alert, after the unlock while App Lock is on, in the main
