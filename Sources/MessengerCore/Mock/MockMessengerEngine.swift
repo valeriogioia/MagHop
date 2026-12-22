@@ -292,11 +292,11 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         let endpoint = servers.first?.endpoint ?? NodeEndpoint(host: "", port: 0)
         record(.start(endpoint: endpoint, displayName: displayName, knownPeerCount: knownPeers.count))
         guard behavior == .demo else { return }
-        playServerStatuses(servers)
         let isFirstStart = lock.withLock {
             startCount += 1
             return startCount == 1
         }
+        playServerStatuses(servers, failure: isFirstStart ? scenario.firstFailure : nil)
         emit(.connection(.connecting))
         if isFirstStart {
             lock.withLock { mergeChecksUntil = Date().addingTimeInterval(Self.firstCheckDuration) }
@@ -325,14 +325,14 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
             later(0.4) { engine in
                 engine.emit(.connection(.waitingToReconnect(
                     retryAt: Date().addingTimeInterval(600),
-                    reason: "Connection timed out after 10 seconds"
+                    reason: DemoScenario.unreachable.firstFailure ?? ""
                 )))
             }
         case .localNetworkDenied:
             later(0.4) { engine in
                 engine.emit(.connection(.waitingToReconnect(
                     retryAt: Date().addingTimeInterval(600),
-                    reason: "Host unreachable: DNS lookup failed (error -65570)"
+                    reason: DemoScenario.localNetworkDenied.firstFailure ?? ""
                 )))
             }
         default:
@@ -353,10 +353,18 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
 
     /// Plays one status per server (demo behavior): the first connects with the combined
     /// status, the second a second later, the others stay unreachable.
-    private func playServerStatuses(_ servers: [ServerEndpoint]) {
+    ///
+    /// - Parameter failure: Why no server connects, when the scenario starts with a failure.
+    private func playServerStatuses(_ servers: [ServerEndpoint], failure: String? = nil) {
         for (index, server) in servers.enumerated() {
             emit(.serverStatus(id: server.id, .connecting))
             switch index {
+            case _ where failure != nil:
+                later(0.4) { engine in
+                    engine.emit(.serverStatus(id: server.id, .waitingToReconnect(
+                        retryAt: Date().addingTimeInterval(600), reason: failure ?? ""
+                    )))
+                }
             case 0:
                 later(0.4) { engine in engine.emit(.serverStatus(id: server.id, .connected)) }
             case 1:
@@ -979,6 +987,15 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case offRelayPending = "off-relay-pending"
     /// Offline delivery with Home Relay chosen and not answering (Relay not responding).
     case offRelayQuiet = "off-relay-quiet"
+
+    /// The reason the first connection fails with, nil for a scenario that connects.
+    var firstFailure: String? {
+        switch self {
+        case .unreachable: "Connection timed out after 10 seconds"
+        case .localNetworkDenied: "Host unreachable: DNS lookup failed (error -65570)"
+        default: nil
+        }
+    }
 
     /// Whether the scenario plays the offline network (Alice, Zoë, Ridge station) instead of
     /// the usual demo peers.
