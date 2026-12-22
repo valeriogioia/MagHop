@@ -36,7 +36,6 @@ struct ServerChoiceStep: View {
 enum SetupPanelMetrics {
     #if os(macOS)
     static let width: CGFloat = 482
-    static let radius: CGFloat = 24
     static let titleSize: CGFloat = 28
     static let messageFont = Font.system(size: 14)
     static let messageWidth: CGFloat = 358
@@ -252,9 +251,12 @@ struct SetupStepScreen<Content: View>: View {
                 .multilineTextAlignment(.center)
                 .padding(36)
                 .frame(maxWidth: SetupPanelMetrics.width)
+                #if os(iOS)
+                // On the Mac the window itself is the panel.
                 .background(MagHopSurface.background, in: panelShape)
                 .overlay { panelShape.strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1) }
                 .background { panelShape.fill(.black.opacity(0.18)).blur(radius: 34).offset(y: 20) }
+                #endif
                 .padding(24)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
@@ -263,12 +265,18 @@ struct SetupStepScreen<Content: View>: View {
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .navigationBarHiddenOnIOS()
+        #if os(macOS)
+        // The panel has its own Back.
+        .navigationBarBackButtonHidden(true)
+        #endif
     }
 
+    #if os(iOS)
     /// The outline of the panel.
     private var panelShape: RoundedRectangle {
         RoundedRectangle(cornerRadius: SetupPanelMetrics.radius, style: .continuous)
     }
+    #endif
 }
 
 /// A button of the setup panel's footer: the action in the theme's color, or a quiet Back.
