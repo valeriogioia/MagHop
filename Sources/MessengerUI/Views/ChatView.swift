@@ -2030,17 +2030,26 @@ struct MessageRow: View {
         ConversationColors(theme: theme, scheme: colorScheme)
     }
 
+    /// The room kept free beside the widest bubble: on the Mac, Reply and More fit in it.
+    private static var oppositeRoom: CGFloat {
+        #if os(macOS)
+        MacLayout.hoverActionsRoom
+        #else
+        48
+        #endif
+    }
+
     /// The bubble or the card of the message.
     var body: some View {
         HStack(spacing: 0) {
             if message.direction == .outbound {
-                Spacer(minLength: 48)
+                Spacer(minLength: Self.oppositeRoom)
                 outgoing
                     #if os(macOS)
                     // Secondary click or Control-click; no primary hold, so a press selects
                     // text and opens items at once (audit 08).
                     .onMacSecondaryClick { presentMenu() }
-                    .overlay(alignment: .leading) { macHoverActions(leading: true) }
+                    .overlay(alignment: .topLeading) { macHoverActions(leading: true) }
                     .frame(maxWidth: MacLayout.messageMaximum, alignment: .trailing)
                     #else
                     .simultaneousGesture(longPress)
@@ -2056,13 +2065,13 @@ struct MessageRow: View {
                 }
                 #if os(macOS)
                 .onMacSecondaryClick { presentMenu() }
-                .overlay(alignment: .trailing) { macHoverActions(leading: false) }
+                .overlay(alignment: .topTrailing) { macHoverActions(leading: false) }
                 .frame(maxWidth: MacLayout.messageMaximum, alignment: .leading)
                 #else
                 .simultaneousGesture(longPress)
                 #endif
                 .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
-                Spacer(minLength: 48)
+                Spacer(minLength: Self.oppositeRoom)
             }
         }
         #if os(macOS)
@@ -2101,28 +2110,34 @@ struct MessageRow: View {
     /// Whether the pointer is over the message's row, which shows Reply and More.
     @ViewState private var isHovered = false
 
-    /// Reply and More beside the bubble while the pointer is over its row, outside the bubble
-    /// on the side of the conversation's middle. VoiceOver reaches the same actions on the
-    /// message itself.
+    /// Reply and More beside the message while the pointer is over its row, outside the bubble
+    /// on the side of the conversation's middle (`.context-btns` of the Mac boards). VoiceOver
+    /// reaches the same actions on the message itself.
+    ///
+    /// They hang from a point on the message's top edge, so they never cover it nor change the
+    /// size of the row.
     @ViewBuilder
     private func macHoverActions(leading: Bool) -> some View {
         if isHovered, openMenu != nil || reply != nil {
-            HStack(spacing: 2) {
-                if let reply {
-                    hoverButton("arrowshape.turn.up.left", help: "Reply", action: reply)
+            Color.clear
+                .frame(width: 0, height: 0)
+                .overlay(alignment: leading ? .topTrailing : .topLeading) {
+                    HStack(spacing: 2) {
+                        if let reply {
+                            hoverButton("arrowshape.turn.up.left", help: "Reply", action: reply)
+                        }
+                        if openMenu != nil {
+                            hoverButton("ellipsis", help: "More", action: presentMenu)
+                        }
+                    }
+                    .padding(2)
+                    .background(MagHopSurface.group, in: Capsule())
+                    .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
+                    .fixedSize()
+                    .padding(leading ? .trailing : .leading, MacLayout.hoverActionsGap)
+                    .padding(.top, 4)
                 }
-                if openMenu != nil {
-                    hoverButton("ellipsis", help: "More", action: presentMenu)
-                }
-            }
-            .padding(2)
-            .background(MagHopSurface.group, in: Capsule())
-            .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
-            .fixedSize()
-            .alignmentGuide(leading ? .leading : .trailing) { dimensions in
-                leading ? dimensions[.trailing] + 6 : dimensions[.leading] - 6
-            }
-            .accessibilityHidden(true)
+                .accessibilityHidden(true)
         }
     }
 

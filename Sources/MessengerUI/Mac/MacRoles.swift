@@ -44,6 +44,10 @@ enum MacLayout {
     static let readingColumn: CGFloat = 820
     /// The widest message bubble.
     static let messageMaximum: CGFloat = 540
+    /// The gap between a message and its Reply and More, shown under the pointer.
+    static let hoverActionsGap: CGFloat = 5
+    /// The room beside the widest message for Reply and More (58 pt) and their gap.
+    static let hoverActionsRoom: CGFloat = 64
     /// The inspector's width.
     static let inspector: CGFloat = 282
     /// Below this window width the chats list collapses, with a temporary reveal.
