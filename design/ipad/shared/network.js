@@ -1,18 +1,19 @@
 /* iPad design fixtures only. No real identities, servers or system dialogs. */
 (() => {
   const N = {
-    page:'', sub:'', name:'', host:'', port:'4242', serverName:'', pending:null, chosen:'',
+    page:'', sub:'', name:'', serverChoice:'prometheus', host:'', port:'4242', serverName:'', chosen:'',
     servers:[
       {label:'North station',host:'relay.north.example',port:'4242',peers:14,status:'Connected'},
       {label:'Community hub',host:'hub.community.example',port:'4242',peers:7,status:'Waiting to retry'}
     ],
-    selected:0, waiting:false, manual:'', relay:null, next:null, previous:null,
+    selected:0, waiting:false, manual:'', relay:null, relayOff:false, preferMagHop:true, next:null, previous:null,
     log:[], query:'', category:'All categories', problems:false, contacts:false, anon:true, copy:false, event:0, offset:0
   };
-  // A direct link to the LAN board has its own example. Never copy it into a form.
-  const lanExample={label:'Home',host:'node.local',port:'4242'};
+  // First run only. The preset joins the saved list only on an explicit Connect.
+  const prometheus={label:'Prometheus One',host:'1.maghop.app',port:'4242'};
   const names=new Intl.Segmenter(undefined,{granularity:'grapheme'});
   const address='c172b5de78f3106f96660c0f330900af';
+  const magHopInbox={name:'MagHop inbox',id:'68adfe8c7327a97e2db941af5e0a128c'};
   const relays=[
     {name:'North relay',id:'4b1f251f830e83f712cf1c2a0454c5e2',heard:'2 min ago',route:'2 hops',limit:'256 KB',cost:'23',deposit:'09:32'},
     {name:'Hilltop',id:'9a0c224208fa8b1a911e94a391f3d171',heard:'13 min ago',route:'1 hop',limit:'512 KB',cost:'18',deposit:'None yet'}
@@ -41,9 +42,9 @@
   const check=(id,title,checked)=>'<label class="net-check"><input type="checkbox" data-net="'+id+'" '+(checked?'checked':'')+'>'+title+'</label>';
   const input=(key,title,value,placeholder='',attrs='')=>'<label class="net-field">'+title+'<input autocomplete="off" spellcheck="false" data-net="'+key+'" value="'+e(value)+'" placeholder="'+e(placeholder)+'" '+attrs+'></label>';
   const feedback='<div class="net-feedback" role="alert"></div>';
-  const row=(action,symbol,title,sub='',aside='')=>{
+  const row=(action,symbol,title,sub='',aside='',attrs='')=>{
     const bits=(symbol?'<span class="net-leading">'+i(symbol,18)+'</span>':'')+'<span class="net-meta"><strong>'+title+'</strong>'+(sub?'<small>'+sub+'</small>':'')+'</span>'+(aside?'<span class="net-aside">'+aside+'</span>':'');
-    return action?b(action,bits+'<span class="net-tip">'+i('chevron',13)+'</span>','row'):'<div class="net-row">'+bits+'</div>';
+    return action?b(action,bits+'<span class="net-tip">'+i('chevron',13)+'</span>','row',attrs):'<div class="net-row">'+bits+'</div>';
   };
   const win=(title,body,tools='',cls='')=>'<section role="dialog" aria-modal="true" aria-label="'+e(title||'MagHop')+'" class="net-window '+cls+'"><div class="net-header"><div class="net-controls"><button class="pad-dismiss" aria-label="Close" data-act="close">×</button></div><h2>'+title+'</h2><div class="net-tools">'+tools+'</div></div><div class="net-body">'+body+'</div></section>';
   const intro=(sym,title,copy,inner)=>win('',(sym?'<div class="net-symbol">'+i(sym,29)+'</div>':'<img class="net-brand" src="mockups/mvp-app-icon.png" alt="MagHop">')+'<h3>'+title+'</h3><p class="net-description">'+copy+'</p>'+inner,'','net-intro');
@@ -60,16 +61,24 @@
     input('serverName','Name (optional)',N.serverName,'For example, Home','dir="auto"')+
     '</div>'+feedback+'<p class="net-muted net-local"'+(privateIP(N.host.trim())?'':' hidden')+'>For this local server, join the same network.</p>';
   const ready=()=>M.state.connected!==false;
+  const choiceAction=()=>N.serverChoice==='custom'?'Continue':'Connect';
+  /** Give both first-run choices the whole row as their radio target. */
+  function serverOption(value,title,subtitle){
+    return '<label class="net-server-option">'+
+      '<input type="radio" name="first-server" data-net="serverChoice" value="'+value+'"'+(N.serverChoice===value?' checked':'')+'>'+
+      '<span class="net-meta"><strong>'+title+'</strong><small>'+subtitle+'</small></span>'+
+      '<span class="net-server-tick" aria-hidden="true">'+i('check',15)+'</span></label>';
+  }
   function onboarding(page){
     if(page==='onboarding')return intro('','Choose your name','People on Reticulum will see this name. You can change it later in Settings.',
       (N.chosen?note(N.chosen):'')+input('name','Public name',N.name,'Your name','maxlength="64"')+feedback+'<div class="net-continue">'+action('name','Continue')+'</div>'+
       (N.chosen?'':'<div class="net-options">'+b('screen:restore',i('download',15)+'Restore from backup')+b('screen:import',i('key',15)+'Import identity')+'</div>'));
-    if(page==='setup')return intro('server','Connect to a server','Enter the address of a Reticulum server you trust. Ask your community for one or use your own.',hostFields()+pair('setup','Connect','screen:onboarding'));
-    if(page==='lan'){
-      const server=N.pending||lanExample;
-      return intro('network','Allow local network access','MagHop needs permission to reach your Reticulum server on this network. Choose Allow when iPadOS asks.',
-        stack(row('','server',e(server.label||'Selected server'),endpoint(server)))+pair('join','Continue','screen:setup'));
-    }
+    if(page==='server-choice')return intro('globe','Choose a server','<span id="net-server-hint">If you’re not sure, use Prometheus One.</span>',
+      '<div class="net-server-options" role="radiogroup" aria-label="Choose a server" aria-describedby="net-server-hint">'+
+      serverOption('prometheus',prometheus.label,endpoint(prometheus))+
+      serverOption('custom','Custom server','Use your own address and port.')+'</div>'+
+      pair('chooseServer',choiceAction(),'screen:onboarding'));
+    if(page==='setup')return intro('server','Connect to a server','Enter the address of a Reticulum server you trust. Ask your community for one or use your own.',hostFields()+pair('setup','Connect','screen:server-choice'));
     const restore=page==='restore', replace=M.state.replaceIdentity, cancel=replace?'cancelReplace':'screen:onboarding';
     if(N.sub==='pass')return intro('lock','Backup password','Use the password you set when you created this backup.',stack(row('','key','MagHop identity.reticulumbackup','Encrypted identity'))+note('The preview uses a sample password. No file or password is read.')+pair('review','Unlock sample'));
     if(N.sub==='replace')return intro('alert','Replace this identity?','Replace …83ecabeb with …330900af. Your current chats, contacts and pending sends will be removed from this device.',
@@ -95,6 +104,21 @@
       foot((N.servers.length>1?b('remove','Remove server…','link net-danger'):'')+b('edit','Edit server','quiet')+
       (on?b('toggle','Disconnect','quiet'):b('toggle',N.waiting?'Connecting…':retry?'Retry now':'Connect','btn',N.waiting?'disabled':''))),b('overview','All servers'));
   }
+  /** Preserve selection and live per-server timers by moving the same objects. */
+  document.addEventListener('server-move',({detail:{from,to}})=>{
+    const selected=current();
+    N.servers.splice(to,0,...N.servers.splice(from,1));
+    N.selected=N.servers.indexOf(selected);
+    M.render();
+  });
+  /** Keep drag targets on the rows that already open details. */
+  function serverList(online){
+    const attrs=k=>N.servers.length>1?ServerOrder.attrs(k):'';
+    const rows=N.servers.map((s,k)=>row('server-'+k,'server',e(s.label),
+      endpoint(s)+(online&&s.status==='Connected'?' · '+s.peers+' active peers':''),status(s),attrs(k))).join('');
+    const demo=N.page==='server-order'&&N.servers.length>1?' sort-demo':'';
+    return '<div class="net-stack'+demo+'">'+rows+row('add','plus','Add server')+'</div>'+ServerOrder.live;
+  }
   function connection(){
     if(N.sub==='remove')return win('Remove server?',note('Remove '+e(current().label)+' from this device? Chats and contacts will stay here.',true)+foot(b('detail','Cancel','quiet')+b('confirmRemove','Remove server','btn net-delete')));
     if(['edit','add'].includes(N.sub))return win(N.sub==='edit'?'Edit server':'Add server',hostFields()+foot(b(N.sub==='edit'?'detail':'overview','Cancel','quiet')+action('saveHost',N.sub==='edit'?'Save':'Add server')));
@@ -102,27 +126,64 @@
     const online=ready(), servers=N.servers.filter(s=>online&&s.status==='Connected');
     const info=servers.length?(N.servers.length===1?'1 server connected':servers.length+' of '+N.servers.length+' servers connected'):'Connect to announce.';
     return win('Connection',face('network',online?'Connected':'Disconnected',info,b('announce',N.announcing?'Announce requested.':'Announce now','quiet',!online||N.announcing?'disabled':''))+
-      head('Servers')+stack(N.servers.map((s,k)=>row('server-'+k,'server',e(s.label),endpoint(s)+(online&&s.status==='Connected'?' · '+s.peers+' active peers':''),status(s))).join('')+row('add','plus','Add server'))+
-      head('Delivery and diagnostics')+stack(row('screen:relay','message','Offline delivery','',N.relay?e(N.relay.name):'Automatic')+row('screen:activity','log','Activity log',N.log.length?'2 warnings in the last hour':''))+
+      head('Servers')+serverList(online)+
+      head('Delivery and diagnostics')+stack(row('screen:'+relayPage(),'message','Offline delivery','',relayMode())+row('screen:activity','log','Activity log',N.log.length?'2 warnings in the last hour':''))+
       foot(b('all',online?(N.servers.length>1?'Disconnect all':'Disconnect'):'Connect','quiet')+b('close','Done','btn')));
   }
+  const relayMode=()=>N.relayOff?'Off':N.relay?'Manual':'Automatic';
+  const relayPage=()=>N.relayOff?'relay-off':'relay';
+  // The fixture can model unavailability without changing the saved preference.
+  const preferredAvailable=()=>M.state.magHopInboxAvailable!==false;
+  const automaticRelay=()=>N.preferMagHop&&preferredAvailable()?magHopInbox:relays[0];
+  const currentRelay=()=>N.relayOff?null:N.relay||automaticRelay();
+  /** Disclose the exact propagation address without losing the selection controls. */
+  function relaySummary(r){
+    const route=ready()?r.route:'Disconnected';
+    const summary=r.id.slice(0,4)+'…'+r.id.slice(-4)+(route?' · '+route:'');
+    return '<details class="net-current-relay"><summary class="net-face">'+
+      '<span class="net-badge">'+i('message',24)+'</span><span class="net-meta"><strong>'+e(r.name)+'</strong><small>'+summary+'</small></span>'+
+      '<span class="net-disclosure">Details '+i('chevron',13)+'</span></summary>'+
+      head('Propagation address')+'<code class="net-raw net-addr" dir="ltr">'+e(r.id)+'</code>'+b('copyRelay','Copy address')+'</details>';
+  }
+  /** Mark the saved delivery mode separately from any unconfirmed relay. */
+  function relayOption(a,title,detail){
+    const selected=relayMode()===title;
+    return b(a,'<span class="net-mode-check">'+(selected?i('check',18):'')+'</span>'+
+      '<span class="net-meta"><strong>'+title+'</strong><small>'+detail+'</small></span>'+
+      (title==='Manual'?'<span class="net-tip">'+i('chevron',13)+'</span>':''),'row','aria-pressed="'+selected+'"');
+  }
+  /** Show the preferred-inbox switch only while Automatic is selected. */
+  function inboxPreference(){
+    const help=!N.preferMagHop?'MagHop can use any compatible relay.':preferredAvailable()?
+      'Try MagHop inboxes first. If none are available, use another compatible relay.':
+      'The MagHop inbox is unavailable. MagHop is using another compatible relay.';
+    return stack(b('preferMagHop','<span class="net-meta"><strong>Prefer MagHop inboxes</strong><small id="net-inbox-hint">'+help+'</small></span>'+
+      '<span class="net-inbox-switch" aria-hidden="true"></span>','row',
+      'role="switch" aria-label="Prefer MagHop inboxes" aria-describedby="net-inbox-hint" aria-checked="'+N.preferMagHop+'"'));
+  }
   function relay(){
-    const r=N.relay||relays[0];
-    if(N.sub==='review'||N.sub==='auto'){
+    const r=currentRelay();
+    if(['review','addressReview','auto'].includes(N.sub)){
       const d=N.next,auto=N.sub==='auto';
-      const previous=!auto&&d.id===r.id?'':head('Messages already stored here won’t move')+check('keep','Keep checking '+e(r.name)+' for 24 hours',N.keep)+hint('The previous operator can still see these checks.');
+      const previous=!r||(auto?automaticRelay():d).id===r.id?'':head('Messages already stored here won’t move')+check('keep','Keep checking '+e(r.name)+' for 24 hours',N.keep)+hint('The previous operator can still see these checks.');
       return win('Offline delivery',face('message',auto?'Use Automatic?':e(d.name),auto?'MagHop will choose a relay and try alternatives.':'Check the complete propagation address.')+
         (auto?'':pretty(d.id)+stack(row('','clock','Last heard','',d.heard||'Not heard yet')+row('','network','Path','',d.route||'Unknown')+row('','message','Last deposit','',d.deposit||'None yet')+row('','info','Limit and stamp cost','',d.limit?d.limit+' · '+d.cost:'Unknown')))+
         previous+note('Relay operators can see when you check for messages and the timing and size of stored messages. Messages stay end-to-end encrypted.')+
-        foot(b('back','Cancel','quiet')+action('saveRelay',auto?'Use Automatic':'Use this relay')));
+        foot(b('relayBack','Cancel','quiet')+action('saveRelay',auto?'Use Automatic':'Use this relay')));
     }
-    if(N.sub==='manual')return win('Enter relay address',input('manual','Propagation address',N.manual,'32 hexadecimal digits')+feedback+hint('Use a relay address, separate from a contact’s LXMF address.')+pair('manualReview','Review'));
-    if(N.sub==='choose')return win('Choose a relay',head('Heard on the network')+stack(relays.map((s,k)=>row('relay-'+k,'message',s.name+' · '+short(s.id),s.heard+' · '+s.route+' · '+s.limit+' · Stamp cost '+s.cost,s.id===r.id?'Current':'')).join('')+row('manual','edit','Enter relay address'))+hint('Review the full address before choosing a relay.')+foot(back()));
-    return win('Offline delivery',face('message',e(r.name),short(r.id)+' · '+(ready()?r.route||'Not heard yet':'Disconnected'))+
-      '<p class="net-paragraph">MagHop tries a direct connection first. A relay can hold encrypted messages while you or a contact are away.</p>'+
-      head('Relay selection')+stack(row('automatic',N.relay?'network':'check','Automatic','Choose a relay and try others when needed.',N.relay?'':'Selected')+row('choose',N.relay?'check':'server','Specific relay','Only use the relay you choose.',N.relay?e(r.name):''))+
-      (N.previous?head('Previous relay')+stack(row('stopPrevious','clock',e(N.previous.name),'Checking until tomorrow at 09:42','Stop checking')):'')+
-      note('The operator can see when you check and the timing and size of stored messages. Your choice applies to this device.')+
+    if(N.sub==='manual')return win('Enter relay address',input('manual','Propagation address',N.manual,'32 hexadecimal digits')+feedback+hint('Use a relay address, separate from a contact’s LXMF address.')+pair('manualReview','Review','relayBack'));
+    if(N.page==='relay-manual')return win('Choose a relay',head('Heard on the network')+stack(relays.map((s,k)=>row('relay-'+k,'message',s.name+' · '+short(s.id),s.heard+' · '+s.route+' · '+s.limit+' · Stamp cost '+s.cost,s.id===r?.id?'Current':'')).join('')+row('manual','edit','Enter relay address'))+hint('Review the full address before choosing a relay.')+foot(back('relayBack')));
+    const summary=r?relaySummary(r)+
+      '<p class="net-paragraph">MagHop tries direct delivery first. A relay can hold encrypted messages while you or a contact are away.</p>':
+      face('message','Direct delivery only','Direct messages still work. MagHop won’t check relays or store new messages on them.');
+    return win('Offline delivery',summary+
+      head('Relay selection')+'<div role="group" aria-label="Relay selection">'+stack(
+        relayOption('off','Off','Use direct delivery only.')+
+        relayOption('automatic','Automatic','Let MagHop choose a relay.')+
+        relayOption('screen:relay-manual','Manual','Use only the relay you choose.'))+'</div>'+
+      (relayMode()==='Automatic'?'<div class="net-inbox-preference">'+inboxPreference()+'</div>':'')+
+      (N.previous&&N.previous.id!==r?.id?head('Previous relay')+stack(row('stopPrevious','clock',e(N.previous.name),'Checking until tomorrow at 09:42','Stop checking')):'')+
+      note(r?'The operator can see when you check and the timing and size of stored messages. Your choice applies to this device.':'Messages already stored on relays stay there. This setting applies to this device.')+
       foot(b('screen:connection','Back to Connection','quiet')+b('close','Done','btn')));
   }
   function matches(){
@@ -192,21 +253,37 @@
     if(N.page!==page){
       const last=N.page;
       N.sub='';N.page=page;
+      if(page==='relay-off'){
+        N.relayOff=true;
+        N.relay=N.previous=N.next=null;
+      }
       if(page==='retry'){N.selected=Math.max(0,N.servers.findIndex(row=>row.status==='Waiting to retry'))}
       if(page!=='import')M.state.replaceIdentity=false;
       if(page==='diagnostics'){N.anon=true;N.copy=false}
-      if(page==='setup'&&last!=='lan'){N.host='';N.port='4242';N.serverName=''}
-      if(page!=='lan')N.pending=null;
+      // Back keeps the choice and any typed custom address for this setup flow only.
+      const setupSteps=['onboarding','server-choice','setup'];
+      if(setupSteps.includes(page)&&!setupSteps.includes(last)){
+        N.serverChoice='prometheus';N.host='';N.port='4242';N.serverName='';
+      }
+      if(page==='setup')N.serverChoice='custom';
     }
     switch(page){
+      case 'server-order':
       case 'connection':case 'retry':return connection();
       case 'activity':case 'diagnostics':return activity();
-      case 'relay':return relay();
+      case 'relay':case 'relay-off':case 'relay-manual':return relay();
       default:return onboarding(page);
     }
   }
   function read(el){
     const key=el.dataset.net;
+    if(key==='serverChoice'){
+      if(el.checked){
+        N.serverChoice=el.value;
+        el.closest('.net-window').querySelector('[data-net-default]').textContent=choiceAction();
+      }
+      return;
+    }
     if(!key||!['host','port','serverName','name','manual','query','category','problems','contacts','keep'].includes(key))return;
     N[key]=el.type==='checkbox'?el.checked:el.value;
     if(el.getAttribute('aria-invalid')){
@@ -233,7 +310,6 @@
     M.state.replaceIdentity=false;
     N.sub='';
     N.page='';
-    N.pending=null;
   }
   function show(sub){
     N.sub=sub;
@@ -303,14 +379,13 @@
     switch(a){
       case 'name':
         if(!N.name.trim()){err('Enter a public name to continue.','name');return}
-        M.state.name=N.name.trim();M.go('setup');return;
-      case 'setup':{
-        if(!hostOK())return;
-        const server={label:N.serverName,host:N.host,port:N.port};
-        if(privateIP(N.host)){N.pending=server;M.go('lan')}else join(server);
+        M.state.name=N.name.trim();M.go('server-choice');return;
+      case 'chooseServer':
+        if(N.serverChoice==='custom')M.go('setup');else join(prometheus);
         return;
-      }
-      case 'join':join(N.pending||lanExample);return;
+      case 'setup':
+        if(hostOK())join({label:N.serverName,host:N.host,port:N.port});
+        return;
       case 'back':show('');return;
       case 'accept':
         N.chosen=N.page==='import'?'Identity imported.':'Identity restored with 3 blocked contacts.';
@@ -356,19 +431,41 @@
       case 'confirmRemove':
         if(N.servers.length>1)N.servers.splice(N.selected,1);
         N.selected=0;M.state.connected=N.servers.some(s=>s.status==='Connected');M.go('connection');show('');return;
+      case 'relayBack':
+        if(N.sub){show(N.sub==='addressReview'?'manual':'');return}
+        M.go(N.page==='relay-manual'?relayPage():'connection');return;
+      case 'copyRelay':{
+        const address=currentRelay()?.id;
+        if(!address)return;
+        if(!navigator.clipboard?.writeText){M.toast('Copy is unavailable in this preview.');return}
+        navigator.clipboard.writeText(address).then(()=>M.toast('Address copied.')).catch(()=>M.toast('Couldn’t copy the address.'));
+        return;
+      }
+      case 'off':
+        if(!N.relayOff)M.go('relay-off');
+        return;
+      case 'preferMagHop':
+        if(relayMode()==='Automatic'){
+          N.preferMagHop=!N.preferMagHop;
+          if(N.previous?.id===currentRelay().id)N.previous=null;
+          M.render();
+        }
+        return;
       case 'automatic':
-        if(!N.relay){M.toast('Automatic is already selected.');return}
+        if(N.relayOff){N.relayOff=false;M.go('relay');return}
+        if(!N.relay)return;
         N.next=null;N.keep=true;show('auto');return;
       case 'manualReview':{
         const id=N.manual.trim().toLowerCase();
         if(!/^[a-f0-9]{32}$/.test(id)){err('Enter all 32 hexadecimal digits.','manual');return}
         if([maya,address,'beee2e9c5c91c097b3d2a9e283ecabeb'].includes(id)){err('That’s a contact address. Enter a relay address.','manual');return}
-        N.next=relays.find(s=>s.id===id)||{name:'Unnamed relay',id};N.keep=true;show('review');return;
+        N.next=[magHopInbox,...relays].find(s=>s.id===id)||{name:'Unnamed relay',id};N.keep=true;show('addressReview');return;
       }
       case 'saveRelay':{
-        const old=N.relay||relays[0];
-        N.previous=N.keep&&N.next?.id!==old.id?old:null;
-        N.relay=N.next;show('');M.toast('Offline delivery updated.');return;
+        const old=currentRelay(),next=N.next||automaticRelay();
+        if(old?.id!==next.id)N.previous=N.keep?old:null;
+        N.relayOff=false;N.relay=N.next;N.sub='';
+        M.go('relay');M.toast('Offline delivery updated.');return;
       }
       case 'stopPrevious':N.previous=null;M.render();return;
       case 'reset':reset();show('');return;
@@ -386,5 +483,5 @@
     const button=document.querySelector('.net-window [data-net-default]');
     if(button){event.preventDefault();button.click()}
   });
-  window.network={html,click,input:read,discard};
+  window.network={html,click,input:read,discard,currentRelay,relayEnabled:()=>!N.relayOff};
 })();
