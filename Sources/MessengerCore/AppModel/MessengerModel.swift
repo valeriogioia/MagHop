@@ -160,10 +160,15 @@ public final class MessengerModel {
     public private(set) var announcement: ModelAnnouncement?
     /// When the latest check for messages on a relay completed, from this or an earlier launch.
     public private(set) var lastInboxSyncAt: Date?
-    /// When a check the user asked for last found nothing new: Chats shows "Up to date" for
-    /// `InboxSyncLine.upToDateDuration` from then. Nil after an automatic check, and once a new
-    /// check starts.
-    public private(set) var upToDateSince: Date?
+    /// The failure of the latest check that Chats on iPhone and iPad offers to recover from. It
+    /// stays while the next check runs, so the chats keep their place until its result; nil after
+    /// a success, and after a download cut off with the connection, which resumes by itself.
+    public private(set) var inboxFailure: InboxSyncProgress?
+    /// When `inboxFailure` was set.
+    @ObservationIgnored private var inboxFailedAt: Date?
+    /// When the latest check completed with new messages, on the present connection; nil once
+    /// another check starts and when the connection is lost.
+    public private(set) var inboxBatchSettledAt: Date?
     /// The latest connection state of each server the engine uses, by `ServerEntry.id`.
     public private(set) var serverStatuses: [UUID: ConnectionStatus] = [:]
     /// The servers with a "Retry now" of the user that has not finished yet: from the request
@@ -309,9 +314,6 @@ public final class MessengerModel {
     /// The inbox check in progress, so the messages it downloads are ordered as one batch per
     /// conversation (`MessengerStore.addInbound(_:batch:)`); nil between checks.
     @ObservationIgnored var inboxCheckID: UUID?
-    /// New messages saved by the latest completed inbox check, per conversation: the summary
-    /// under the Chats header counts only those still unread (see `inboxSyncLine(now:)`).
-    @ObservationIgnored private var syncSummaryBatch: [Data: Int] = [:]
     /// Whether the current inbox check was asked for by the user (Try again, pull to refresh or
     /// Refresh messages).
     private var syncRequestedByUser = false
@@ -796,7 +798,7 @@ public final class MessengerModel {
         return .started
     }
 
-    /// What is known about a check the user asked for, for the status line of the Mac.
+    /// What is known about a check the user asked for, for the status under Chats.
     var manualInboxCheck: ChatsSyncStatus.ManualCheck {
         ChatsSyncStatus.ManualCheck(
             pendingUntil: manualSyncDispatchedAt?.addingTimeInterval(Self.manualSyncDispatchTimeout),
@@ -808,22 +810,6 @@ public final class MessengerModel {
     /// and not with relay selection Off.
     public var canRefreshInbox: Bool {
         connection == .connected && usesRelays
-    }
-
-    /// When the line under the Chats header must change by itself: after the checking delay, at
-    /// the end of "Up to date" or of a batch summary; nil when it changes only with the state of
-    /// the check.
-    public func inboxSyncLineDeadline() -> Date? {
-        switch inboxSync {
-        case .checking(let since):
-            return since.addingTimeInterval(InboxSyncLine.checkingDelay)
-        case .finished(let at, let messages, _) where messages > 0:
-            return at.addingTimeInterval(InboxSyncLine.summaryDuration)
-        case .finished:
-            return upToDateSince.map { $0.addingTimeInterval(InboxSyncLine.upToDateDuration) }
-        default:
-            return nil
-        }
     }
 
     /// Called when the app moves to the background: writes pending changes, the peers heard
@@ -1283,19 +1269,9 @@ public final class MessengerModel {
         messages(with: destination).first { $0.id == id }
     }
 
-    /// What the transient line under the Chats header shows at `now` (see `InboxSyncLine`).
-    ///
-    /// The summary of a completed check follows the unread counts of the chat rows: a message
-    /// of the batch that was read no longer counts, and the line disappears once every one is.
+    /// What the latest check for messages has to say at `now` (see `InboxSyncLine`).
     public func inboxSyncLine(now: Date) -> InboxSyncLine {
-        let line = InboxSyncLine.make(progress: inboxSync, lastSuccess: lastInboxSyncAt, now: now)
-        if case .finished(_, 0, _) = inboxSync, let since = upToDateSince, now >= since,
-           now.timeIntervalSince(since) < InboxSyncLine.upToDateDuration {
-            return .upToDate
-        }
-        guard case .summary = line else { return line }
-        let unread = Dictionary(peers.map { ($0.destination, $0.unreadCount) }, uniquingKeysWith: max)
-        return InboxSyncLine.unreadSummary(batch: syncSummaryBatch, unread: unread)
+        InboxSyncLine.make(progress: inboxSync, lastSuccess: lastInboxSyncAt, now: now)
     }
 
     // MARK: - Identity
@@ -1419,12 +1395,12 @@ public final class MessengerModel {
         relay = nil
         inboxSync = .idle
         lastInboxSyncAt = nil
-        upToDateSince = nil
+        inboxFailure = nil
+        inboxBatchSettledAt = nil
         syncRequestedByUser = false
         manualSyncDispatchedAt = nil
         manualSyncSettledAt = nil
         syncBatch = [:]
-        syncSummaryBatch = [:]
         hasConnectedToServer = false
         lastConnectionFailure = nil
         serverStatuses = [:]
@@ -1481,6 +1457,8 @@ public final class MessengerModel {
                 openDirectLinks = []
                 releaseManualSync()
                 inboxSyncLostTransport = inboxSync.isActive
+                inboxBatchSettledAt = nil
+                if inboxFailure == .failed(.interrupted) { inboxFailure = nil }
             }
             switch status {
             case .connected:
@@ -1616,12 +1594,14 @@ public final class MessengerModel {
     private func handleInboxSync(_ state: InboxSyncState) {
         // The engine took over the user's request, if there was one.
         manualSyncDispatchedAt = nil
-        if case .finished = state {} else {
-            upToDateSince = nil
-        }
         switch state {
         case .checking, .lookingForRelay:
             manualSyncSettledAt = nil
+            inboxBatchSettledAt = nil
+            // A check that goes on right after it was cut off: there is nothing to recover from.
+            if let inboxFailedAt, abs(now().timeIntervalSince(inboxFailedAt)) < InboxSyncLine.checkingDelay {
+                inboxFailure = nil
+            }
             inboxSyncLostTransport = false
         case .downloading, .transferring:
             break
@@ -1657,16 +1637,14 @@ public final class MessengerModel {
             // Count what the store saved, after its duplicate check, not what the engine sent.
             let messages = syncBatch.values.reduce(0, +)
             let chats = syncBatch.values.filter { $0 > 0 }.count
-            syncSummaryBatch = syncBatch
             syncBatch = [:]
             inboxCheckID = nil
             store.recordInboxSync(at: at)
             lastInboxSyncAt = at
             saveNow()
-            // "Up to date" shows only after a check the user asked for; an automatic empty check
-            // clears quietly.
-            upToDateSince = messages == 0 && syncRequestedByUser ? now() : nil
             inboxSync = .finished(at: at, newMessages: messages, chats: chats)
+            inboxFailure = nil
+            inboxBatchSettledAt = messages > 0 && connection == .connected && !inboxSyncLostTransport ? at : nil
             if messages > 0 {
                 announce(InboxSyncLine.summaryText(messages: messages, chats: chats) + ".")
             } else if syncRequestedByUser {
@@ -1679,12 +1657,14 @@ public final class MessengerModel {
             inboxCheckID = nil
             syncRequestedByUser = false
             inboxSync = .relayNotFound(at: now())
+            noteInboxFailure()
             announce(InboxSyncLine.relayNotFoundAnnouncement)
         case .failed(let failure):
             syncBatch = [:]
             inboxCheckID = nil
             syncRequestedByUser = false
             inboxSync = .failed(failure)
+            noteInboxFailure()
             announce(InboxSyncLine.failureTitle(failure) + ".")
         case .relayUnreachable(let retryAt):
             syncBatch = [:]
@@ -1692,6 +1672,7 @@ public final class MessengerModel {
             let wasReported: Bool
             if case .relayUnreachable = inboxSync { wasReported = true } else { wasReported = false }
             inboxSync = .relayUnreachable(retryAt: retryAt)
+            noteInboxFailure()
             // Automatic retries that fail again stay quiet; a new failure or the user's own
             // retry is announced once.
             if !wasReported || syncRequestedByUser {
@@ -1701,13 +1682,21 @@ public final class MessengerModel {
         }
     }
 
-    /// Forgets the check for messages and its line in Chats, when relay selection turns Off. The
+    /// Keeps the failure in `inboxSync` for the recovery callout of Chats, except a download cut
+    /// off by the lost connection.
+    private func noteInboxFailure() {
+        inboxFailedAt = now()
+        inboxFailure = inboxSync == .failed(.interrupted) && connection != .connected ? nil : inboxSync
+    }
+
+    /// Forgets the check for messages and its status in Chats, when relay selection turns Off. The
     /// messages it already saved stay.
     func clearInboxSync() {
         releaseManualSync()
         syncBatch = [:]
         inboxCheckID = nil
-        upToDateSince = nil
+        inboxFailure = nil
+        inboxBatchSettledAt = nil
         inboxSync = .idle
     }
 
@@ -2135,6 +2124,7 @@ public final class MessengerModel {
         if checkWasRunning || inboxSync == .failed(.interrupted) {
             inboxSync = .idle
         }
+        if inboxFailure == .failed(.interrupted) { inboxFailure = nil }
         saveNow()
     }
 

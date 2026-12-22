@@ -421,9 +421,9 @@ enum LaunchActions {
 /// screenshots (`mvp-offline-refresh-*` boards): the app pulls to refresh once, `delay`
 /// seconds after launch.
 enum RefreshScreenshot: String {
-    /// The check keeps running: "Checking for messages…" from 400 ms after the pull.
+    /// The check keeps running: "Connected, checking for messages…" from the pull on.
     case checking = "refresh-checking"
-    /// The check finds nothing new: "Up to date" for two seconds after the pull.
+    /// The check finds nothing new: "Up to date" over the list for 2.6 seconds.
     case upToDate = "refresh-up-to-date"
 
     /// Seconds after launch before the pull, past the mock engine's own first check.

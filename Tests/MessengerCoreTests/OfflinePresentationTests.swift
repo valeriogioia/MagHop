@@ -146,7 +146,7 @@ struct OfflinePresentationTests {
 
     // MARK: - Inbox sync line
 
-    @Test("The sync line: checking after 400 ms, progress, summary, then nothing (no last-update row)")
+    @Test("The sync line: checking after 400 ms, progress, then nothing (no last-update row)")
     func syncLine() {
         let start = Date(timeIntervalSince1970: 1_000)
         let earlier = start.addingTimeInterval(-120)
@@ -160,9 +160,9 @@ struct OfflinePresentationTests {
         #expect(downloading.title(now: start) == "Downloading messages…")
         #expect(downloading.countText == "8 of 12")
         #expect(InboxSyncLine.downloading(completed: 3, total: 0).countText == nil)
-        let summary = InboxSyncLine.make(progress: .finished(at: start, newMessages: 12, chats: 3), lastSuccess: start, now: start)
-        #expect(summary.title(now: start) == "12 new messages in 3 chats")
-        let settled = InboxSyncLine.make(progress: .finished(at: earlier, newMessages: 12, chats: 3), lastSuccess: earlier, now: start)
+        #expect(InboxSyncLine.summaryText(messages: 12, chats: 3) == "12 new messages in 3 chats")
+        #expect(InboxSyncLine.summaryText(messages: 1, chats: 1) == "1 new message in 1 chat")
+        let settled = InboxSyncLine.make(progress: .finished(at: start, newMessages: 12, chats: 3), lastSuccess: start, now: start)
         #expect(settled == .none)
         #expect(settled.title(now: start) == nil)
         // An empty foreground check leaves no line either.
@@ -342,23 +342,22 @@ struct OfflinePresentationTests {
         deliver(batch)
         model.handle(.inboxSync(.finished(at: now, downloaded: batch.count)))
         #expect(model.announcement?.text == "4 new messages in 2 chats.")
-        #expect(model.inboxSyncLine(now: now) == .summary(messages: 4, chats: 2))
+        #expect(model.mobileChatsSyncStatus(now: now).result == "4 new messages in 2 chats")
         #expect(model.peers.reduce(0) { $0 + $1.unreadCount } == 12)
 
         await model.retryInboxSync()
         model.handle(.inboxSync(.checking))
         model.handle(.inboxSync(.finished(at: now, downloaded: 0)))
         #expect(model.announcement?.text == "Up to date.")
-        // An empty manual check shows Up to date for two seconds, then leaves no last-update row.
-        #expect(model.inboxSyncLine(now: now) == .upToDate)
-        #expect(model.inboxSyncLine(now: now.addingTimeInterval(1.9)) == .upToDate)
-        #expect(model.inboxSyncLine(now: now.addingTimeInterval(2)) == .none)
-        #expect(model.inboxSyncLine(now: now.addingTimeInterval(120)) == .none)
+        // An empty manual check shows Up to date for 2.6 seconds, then leaves no last-update row.
+        #expect(model.mobileChatsSyncStatus(now: now.addingTimeInterval(2.5)).result == "Up to date")
+        #expect(model.mobileChatsSyncStatus(now: now.addingTimeInterval(2.6)).result == nil)
+        #expect(model.inboxSyncLine(now: now) == .none)
     }
 
     @MainActor
-    @Test("The inbox summary follows the unread counts: reading the chat removes it and clears the badge")
-    func summaryClearsWhenRead() async throws {
+    @Test("Reading a chat of a downloaded batch clears its unread count, notification and badge")
+    func batchClearsWhenRead() async throws {
         let directory = try TemporaryDirectory()
         let store = try MessengerStore(directory: directory.url)
         let engine = MockMessengerEngine(ownDestination: Fixture.destination(0x99))
@@ -375,28 +374,13 @@ struct OfflinePresentationTests {
             route: .propagated
         )))
         model.handle(.inboxSync(.finished(at: now, downloaded: 1)))
-        let line = model.inboxSyncLine(now: now)
-        #expect(line == .summary(messages: 1, chats: 1))
-        #expect(line.title(now: now) == "1 new message in 1 chat")
         await expectEventually { notifier.badges.last == 1 }
 
         model.openConversation(with: alice)
         model.closeConversation(with: alice)
-        #expect(model.inboxSyncLine(now: now) == .none)
-        #expect(model.inboxSyncLine(now: now.addingTimeInterval(10)).title(now: now) == nil)
         #expect(model.totalUnreadCount == 0)
         await expectEventually { notifier.badges.last == 0 }
         await expectEventually { notifier.removed == [alice] }
-    }
-
-    @Test("The unread summary counts at most the unread messages of each chat of the batch")
-    func unreadSummaryCounts() {
-        let a = Fixture.destination(1), b = Fixture.destination(2), c = Fixture.destination(3)
-        let batch = [a: 3, b: 2, c: 1]
-        #expect(InboxSyncLine.unreadSummary(batch: batch, unread: [a: 5, b: 2, c: 1]) == .summary(messages: 6, chats: 3))
-        #expect(InboxSyncLine.unreadSummary(batch: batch, unread: [a: 1, b: 0]) == .summary(messages: 1, chats: 1))
-        #expect(InboxSyncLine.unreadSummary(batch: batch, unread: [:]) == .none)
-        #expect(InboxSyncLine.unreadSummary(batch: [:], unread: [a: 4]) == .none)
     }
 
     // MARK: - Message info

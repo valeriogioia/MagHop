@@ -10,16 +10,17 @@ import SwiftUI
 ///
 /// The compact header puts "Chats" at the leading edge, the Settings gear and the plus at the
 /// trailing edge (Pop: a heavy cobalt or ink heading with three strokes, a lime plus; Glass: the
-/// original bold heading and blue plus), and the connection status (Connected, Reconnecting,
-/// or Disconnected) right under the title. The plus opens one native menu: New chat, then Add contact. Below
-/// the header: the Announce now receipt, the transient line of the check for offline
-/// messages, then, when there are chats, the search field, the All / Unread filter, and one
-/// row per conversation. A truly empty inbox offers New chat and Show my code instead.
+/// original bold heading and blue plus), and one line with the connection status and the check for
+/// messages (Connected, Reconnecting or Disconnected; "Connected, checking for messages…",
+/// "Connected, receiving 8 of 12") right under them. The plus opens one native menu: New chat,
+/// then Add contact. Below the header: the Announce now receipt, the recovery of a failed check,
+/// then, when there are chats, the search field, the All / Unread filter, and one row per
+/// conversation. A truly empty inbox offers New chat and Show my code instead.
 ///
 /// The header stays in place while the chats scroll, so the plus is always reachable; at
-/// accessibility text sizes it scrolls with the chats to leave them room. The sync line lives
-/// in the header too, so a check never moves the chats, the search focus, or the scroll
-/// position.
+/// accessibility text sizes it scrolls with the chats to leave them room. A check only changes the
+/// text of the status and shows its result over the list, so it never moves the chats, the search
+/// focus, or the scroll position (`ChatsSyncViews.swift`).
 ///
 /// Pulling the chats down (`mvp-offline-refresh-*` boards), also when the list is short, empty
 /// or filtered, checks for messages like Try again, with the system's threshold and control;
@@ -44,8 +45,6 @@ struct ChatsView: View {
     @ViewState private var swipedRow: Data?
     /// The Block or Delete chat confirmation of a row.
     @ViewState private var safetyRequest: SafetyRequest?
-    /// Changes when a deadline of the sync line passes (400 ms of checking, end of a summary).
-    @ViewState private var syncTick = 0
     /// Whether VoiceOver focus goes back to the plus when the chats reappear, after a trip to
     /// New chat or Add contact.
     @ViewState private var restoresPlusFocus = false
@@ -65,19 +64,14 @@ struct ChatsView: View {
     /// Pop's 43 pt Chats heading, scaled with the text size.
     @ScaledMetric(relativeTo: .largeTitle) private var popTitleSize: CGFloat = 43
 
-    /// The header and the conversations, refreshed every 30 seconds for the times and at each
-    /// deadline of the sync line.
+    /// The header and the conversations, refreshed every 30 seconds for the times.
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            // Reading the tick makes a passed deadline of the sync line refresh the screen.
-            screen(now: syncTick >= 0 ? max(context.date, Date()) : context.date)
+            screen(now: max(context.date, Date()))
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .navigationTitle("Chats")
         .navigationBarHiddenOnIOS()
-        .task(id: model.inboxSync) {
-            await waitForSyncDeadline()
-        }
         // The revision is read only while searching, so the chats do not re-render for every
         // conversation change otherwise.
         .task(id: MessageSearchKey(term: searchTerm, revision: searchTerm.isEmpty ? 0 : model.messagesRevision)) {
@@ -130,6 +124,9 @@ struct ChatsView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(PullToRefreshMessages(isEnabled: model.usesRelays, refresh: refreshMessages))
+            .overlay(alignment: .bottom) {
+                ChatsSyncResultNotice(model: model)
+            }
             if windowLayout?.isSplit == true {
                 profileFooter
             }
@@ -138,31 +135,40 @@ struct ChatsView: View {
 
     /// Pull to refresh and Refresh messages: the same check as Try again. The system's refresh
     /// control is released as soon as the check is handed over (or at once while
-    /// disconnected); the sync line in the header follows the check from there.
+    /// disconnected); the connection status in the header follows the check from there.
     private func refreshMessages() async {
         await model.retryInboxSync()
     }
 
-    /// The title with the gear and the plus, the connection status, the Announce now receipt,
-    /// and the sync line.
+    /// The title with the gear and the plus, the connection status across the width below them,
+    /// the Announce now receipt, and the recovery of a failed check.
     private func header(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center, spacing: 10) {
                     chatsTitle
-                    connectionStatus
+                        // Its descent lies over the 44 pt target of the status.
+                        .allowsHitTesting(false)
+                    Spacer(minLength: 8)
+                    settingsButton
+                    creationMenu
                 }
-                Spacer(minLength: 8)
-                settingsButton
-                creationMenu
-            }
-            .background {
-                if windowLayout != nil {
-                    keyboardShortcuts
+                .background {
+                    if windowLayout != nil {
+                        keyboardShortcuts
+                    }
                 }
+                // The gear and the plus keep their whole targets where the status reaches them.
+                .zIndex(1)
+                ChatsConnectionButton(
+                    model: model, openConnection: { navigate(.connection) }, refresh: refreshMessages
+                )
+                // The text sits close to the title and the search; its target takes the space.
+                .padding(.top, -12)
+                .padding(.bottom, -11)
             }
             AnnounceReceiptLine(model: model, now: now)
-            InboxSyncLineView(model: model, now: now)
+            ChatsRecovery(model: model)
         }
     }
 
@@ -497,6 +503,7 @@ struct ChatsView: View {
             if windowLayout?.isSplit != true, model.usesRelays {
                 Button("Refresh messages") { Task { await refreshMessages() } }
                     .keyboardShortcut("r", modifiers: .command)
+                    .disabled(!model.canRefreshInbox)
             }
         }
         .frame(width: 0, height: 0)
@@ -587,68 +594,6 @@ struct ChatsView: View {
         }
     }
 
-    /// Sleeps until the sync line must change by itself, then refreshes the screen.
-    private func waitForSyncDeadline() async {
-        guard let deadline = model.inboxSyncLineDeadline() else { return }
-        let wait = deadline.timeIntervalSinceNow
-        if wait > 0 {
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000) + 10_000_000)
-        }
-        guard !Task.isCancelled else { return }
-        syncTick += 1
-    }
-
-    /// The compact connection status under the title: a dot and Connected, Reconnecting, or
-    /// Disconnected, from the combined state of the servers. A tap opens Connection, where the
-    /// peer count and the last announce belong. A long press offers Announce now
-    /// (`mvp-manual-announce-*`), which runs only once chosen; VoiceOver gets it as a custom
-    /// action while connected.
-    private var connectionStatus: some View {
-        let summary = model.connectionPhase.summary
-        return Button {
-            navigate(.connection)
-        } label: {
-            HStack(spacing: 7) {
-                Circle()
-                    .fill(Self.tone(of: summary).color)
-                    .frame(width: 8, height: 8)
-                Text(summary.label)
-                    .font(.subheadline.weight(theme == .pop ? .semibold : .regular))
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.trailing, 8)
-            .frame(minHeight: 28, alignment: .leading)
-            // A 44 pt tall target without pushing the search field down.
-            .contentShape(Rectangle().inset(by: -8))
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            AnnounceNowButton(model: model)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Connection, \(summary.label)")
-        .accessibilityHint("Opens Connection")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityActions {
-            if model.canAnnounce {
-                Button("Announce now") {
-                    Task { await model.announceNow() }
-                }
-            }
-            refreshAction
-        }
-    }
-
-    /// The dot color of a status: green, amber, or gray (the word always carries the meaning).
-    private static func tone(of summary: ConnectionSummary) -> MagHopTone {
-        switch summary {
-        case .connected: .good
-        case .reconnecting: .warning
-        case .disconnected: .neutral
-        }
-    }
-
     /// The search pill: matches chat names and the safe preview, and the text of every
     /// message (Chats search in message text). Pop: a gray fill with a 24 pt
     /// radius; Glass: the original field.
@@ -697,25 +642,9 @@ struct ChatsView: View {
             .accessibilityLabel("Unread chats, \(model.unreadChatCount)")
             if windowLayout?.isSplit == true, model.usesRelays {
                 Spacer(minLength: 8)
-                refreshButton
+                ChatsRefreshButton(model: model, refresh: refreshMessages)
             }
         }
-    }
-
-    /// Refresh beside the filters on iPad, the same check as pulling the chats down (Command-R).
-    private var refreshButton: some View {
-        Button {
-            Task { await refreshMessages() }
-        } label: {
-            Image(systemName: "arrow.clockwise")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Refresh messages")
-        .keyboardShortcut("r", modifiers: .command)
     }
 
     /// A truly empty inbox: one obvious way to start the first conversation, and Show my code

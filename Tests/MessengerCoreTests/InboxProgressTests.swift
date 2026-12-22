@@ -231,9 +231,9 @@ struct InboxProgressModelTests {
         model.handle(.connection(.connected))
         model.handle(.inboxSync(.checking))
         model.handle(.inboxSync(.downloading(completed: 0, total: 1)))
-        #expect(model.inboxSyncLine(now: Self.now).fraction == 0)
+        #expect(model.chatsSyncStatus(now: Self.now).progress == 0)
         model.handle(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0)))
-        #expect(model.inboxSyncLine(now: Self.now).fraction == InboxDownloadFill.advertisedSliver)
+        #expect(model.chatsSyncStatus(now: Self.now).progress == InboxDownloadFill.advertisedSliver)
         model.handle(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0.5)))
         let line = model.inboxSyncLine(now: Self.now)
         #expect(line.fraction == 0.5)
@@ -243,7 +243,7 @@ struct InboxProgressModelTests {
         // The batch's response arrived: the count catches up; the bar stays full.
         model.handle(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 1)))
         model.handle(.inboxSync(.downloading(completed: 1, total: 1)))
-        #expect(model.inboxSyncLine(now: Self.now).fraction == 1)
+        #expect(model.chatsSyncStatus(now: Self.now).progress == 1)
         #expect(model.inboxSyncLine(now: Self.now).countText == "1 of 1")
     }
 
@@ -255,15 +255,15 @@ struct InboxProgressModelTests {
         model.handle(.connection(.connected))
         model.handle(.inboxSync(.checking))
         model.handle(.inboxSync(.transferring(completed: 0, total: 20, batch: 10, fraction: 1)))
-        #expect(model.inboxSyncLine(now: Self.now).fraction == 0.5)
+        #expect(model.chatsSyncStatus(now: Self.now).progress == 0.5)
         model.handle(.inboxSync(.downloading(completed: 7, total: 20)))
-        #expect(model.inboxSyncLine(now: Self.now).fraction == 0.5)
+        #expect(model.chatsSyncStatus(now: Self.now).progress == 0.5)
         #expect(model.inboxSyncLine(now: Self.now).countText == "7 of 20")
         // Cut off, then resumed with the carried count: the bar goes on from 8 of 12.
         model.handle(.inboxSync(.failed(.interrupted)))
         model.handle(.inboxSync(.checking))
         model.handle(.inboxSync(.downloading(completed: 8, total: 12)))
-        let resumed = try #require(model.inboxSyncLine(now: Self.now).fraction)
+        let resumed = try #require(model.chatsSyncStatus(now: Self.now).progress)
         #expect(abs(resumed - 8.0 / 12.0) < 0.0001)
     }
 
