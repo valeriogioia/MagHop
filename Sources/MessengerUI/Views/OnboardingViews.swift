@@ -43,6 +43,9 @@ struct OnboardingFlow: View {
 
     @ViewState private var path: [Step] = []
     @ViewState private var setup: FirstServerSetup
+    /// Whether the connection the setup starts by itself already ran; the task may run again when
+    /// the window comes back.
+    @ViewState private var hasStarted = false
     /// Whether the name step says "Identity imported".
     private let importedIdentity: Bool
     /// The restore confirmation of the name step, if the identity was just restored.
@@ -150,6 +153,8 @@ struct OnboardingFlow: View {
         }
         .environment(\.setupPanel, showsPanel)
         .task {
+            guard !hasStarted else { return }
+            hasStarted = true
             if path == [.connection] {
                 // The identity was replaced and its servers were kept: only the name was missing.
                 _ = await setup.connectToSavedServers()
@@ -206,7 +211,8 @@ struct OnboardingFlow: View {
     /// network access), and shows it.
     private func connect() {
         Task {
-            if await setup.connect() {
+            // A second press during the transition does not open the connection twice.
+            if path.last != .connection, await setup.connect(), path.last != .connection {
                 path.append(.connection)
             }
         }
