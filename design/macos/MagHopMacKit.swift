@@ -49,6 +49,29 @@ struct MagHopMacWindow: View {
         case reconnecting = "Reconnecting", disconnected = "Disconnected"
     }
 
+    /// The host suppresses short automatic checks for 400 ms and announces the result once.
+    enum InboxSync: Equatable {
+        case off, idle, checking
+        case receiving(Int, of: Int)
+
+        var progress: Double? {
+            guard case let .receiving(count, of: total) = self,
+                  total > 0, (0...total).contains(count) else { return nil }
+            return Double(count) / Double(total)
+        }
+
+        func status(for transport: Transport) -> String {
+            guard transport == .connected else { return transport.rawValue }
+            switch self {
+            case .idle, .off: return transport.rawValue
+            case let .receiving(count, of: total) where progress != nil:
+                return "Connected, receiving \(count) of \(total)"
+            case .checking, .receiving:
+                return "Connected, checking for messages..."
+            }
+        }
+    }
+
     struct Message: Identifiable {
         let id: String
         let text: String
@@ -82,6 +105,9 @@ struct MagHopMacWindow: View {
     let record: (Chat.ID) -> Void
     let enqueue: (Chat.ID, String) -> Bool
 
+    var inbox: InboxSync = .idle
+    var checkForMessages: () -> Void = {}
+    var announceNow: () -> Void = {}
     var findInChat: (Chat.ID) -> Void = { _ in }
     var showActions: (Chat.ID) -> Void = { _ in }
     var hasAttachment: (Chat.ID) -> Bool = { _ in false }
@@ -138,18 +164,38 @@ struct MagHopMacWindow: View {
                 .accessibilityLabel("New chat").help("New chat")
             }
             .padding(.horizontal)
-            Button(action: openConnection) {
-                HStack(spacing: 6) {
-                    Circle().fill(transportColor).frame(width: 7, height: 7)
-                    Text(transport.rawValue).font(.system(size: 12, weight: .semibold))
-                }
-            }
-            .buttonStyle(.plain).padding(.horizontal)
-            .accessibilityLabel("Network, \(transport.rawValue)").help("Connection")
+            MacChatsStatus(label: inbox.status(for: transport), dot: transportColor,
+                           openConnection: openConnection, announceNow: announceNow,
+                           connected: transport == .connected)
+                .padding(.horizontal)
             HStack(spacing: 6) {
                 ForEach([false, true], id: \.self) { unread in
                     MacFilterChip(label: unread ? "Unread" : "All", active: unreadOnly == unread,
                                   roles: roles, selectedFill: selectedFill) { unreadOnly = unread }
+                }
+                Spacer(minLength: 0)
+                if inbox != .off {
+                    // The host's Check for Messages command (⌘R) shares this action.
+                    Button(action: checkForMessages) {
+                        Group {
+                            if transport == .connected, let progress = inbox.progress {
+                                ZStack {
+                                    Circle().stroke(roles.hairline, lineWidth: 2)
+                                    Circle().trim(from: 0, to: CGFloat(progress))
+                                        .stroke(roles.accent, lineWidth: 2)
+                                        .rotationEffect(.degrees(-90))
+                                }
+                                .frame(width: 14, height: 14)
+                            } else {
+                                Image(systemName: "arrow.clockwise").foregroundStyle(roles.muted)
+                            }
+                        }
+                        .frame(width: 28, height: 24).contentShape(Rectangle())
+                        .accessibilityHidden(true)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(transport != .connected)
+                    .accessibilityLabel("Check for messages").help("Check for messages · ⌘R")
                 }
             }
             .padding(.horizontal, 15)
@@ -356,6 +402,33 @@ extension MagHopMacWindow {
             .help(hidden ? "Show sidebar" : "Hide sidebar")
             .accessibilityLabel(hidden ? "Show sidebar" : "Hide sidebar")
             .keyboardShortcut("s", modifiers: [.control, .command])
+        }
+    }
+
+    /// One stable button. The label is available on focus without speaking each increment.
+    struct MacChatsStatus: View {
+        let label: String
+        let dot: Color
+        let openConnection: () -> Void
+        let announceNow: () -> Void
+        let connected: Bool
+
+        var body: some View {
+            Button(action: openConnection) {
+                HStack(spacing: 6) {
+                    Circle().fill(dot).frame(width: 7, height: 7)
+                    Text(label).font(.system(size: 12, weight: .semibold))
+                        .monospacedDigit().lineLimit(1).truncationMode(.tail)
+                }
+                .frame(minHeight: 20)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(label)).accessibilityHint("Opens Connection")
+            .help(Text(label))
+            .contextMenu {
+                Button("Announce now", action: announceNow).disabled(!connected)
+            }
         }
     }
 

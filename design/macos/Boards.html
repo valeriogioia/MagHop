@@ -43,6 +43,23 @@ h3{font-size:16px;margin-bottom:6px;letter-spacing:-.32px}
 .specimen .av{--av:40px}
 [data-theme=glass] .specimen .av{--av:36px}
 .specimen .mac-filter{padding-block:12px}
+.sync-demo{grid-template-columns:100%;gap:12px}
+.sync-demo .sync-preview{padding-top:10px;container:sidebar / inline-size}
+.sync-preview .mac-current{margin-bottom:0}
+.sync-preview .mac-status-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sync-preview .mac-filter{padding-block:8px 12px}
+.sync-states{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:0;border:0;margin:0}
+.sync-states label{position:relative;font-size:12px;font-weight:600;cursor:pointer;padding:5px 9px;border-radius:20px}
+.sync-states input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.sync-states label:has(:checked){background:var(--chosen);color:white}
+.sync-states label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.sync-demo [data-sample]{display:none}
+.sync-demo:has(input[value=idle]:checked) [data-sample=idle],
+.sync-demo:has(input[value=checking]:checked) [data-sample=checking],
+.sync-demo:has(input[value=receiving]:checked) [data-sample=receiving]{display:inline}
+.sync-demo:has(input[value=receiving]:checked) .refresh-icon{display:none}
+.sync-demo .sync-ring{color:var(--accent)}
+.sync-doc-links a{color:var(--accent);font-weight:600}
 .specimen .ins-title{width:min(282px,100%);padding:0 15px}
 .specimen .chat-top,.specimen .mac-send{width:100%;min-height:68px}
 .specimen .chat-top{background:var(--bar)}
@@ -99,6 +116,27 @@ footer{padding-top:36px;font-size:12px;color:var(--muted)}
 <p>Choose a component to open its full screen. Measurements are in points at the default text size. Preserve keyboard focus and let rows grow with text.</p>
 <div id="mac-components">
 <article><h3><a data-link="compact">MacSidebarToggle</a></h3><div class="specimen" inert aria-hidden="true"><div class="mac-top"><div class="traffic"><i></i><i></i><i></i></div><span class="mac-icon "><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3M9 4v16m-4-12h1m-1 4h1"/></svg></span></div></div><p>Reserve a 32 pt target in the 44 pt window strip. Keep the 17 pt sidebar symbol beside the window controls when the list collapses. Toggle with ⌃⌘S.</p></article>
+<article>
+<h3><a data-link="checking">MacChatsStatus</a></h3>
+<div class="specimen sync-demo">
+<div class="sync-preview" inert aria-hidden="true">
+<div class="mac-current"><div>
+<h1>Chats<svg class="rays" viewBox="0 0 24 23" width="18" height="19"><path d="M3 13 6 3M9 15l8-10m-3 15 8-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></h1>
+<button class="byline"><i></i><span class="mac-status-text"><span data-sample="idle">Connected</span><span data-sample="checking">Connected, checking for messages...</span><span data-sample="receiving">Connected, receiving 4 of 7</span></span></button>
+</div><span class="mac-icon mac-plus"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></span></div>
+<div class="mac-filter"><button class="on">All</button><button>Unread</button><button class="sync">
+<svg class="refresh-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/></svg>
+<svg class="sync-ring" data-sample="receiving" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5" opacity=".18"/><circle cx="8" cy="8" r="6.5" pathLength="7" stroke-dasharray="4 3" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>
+</button></div>
+</div>
+<fieldset class="sync-states" aria-label="Preview Chats sync status">
+<label><input name="chats-status" type="radio" value="idle" aria-label="Idle, Connected">Idle</label>
+<label><input name="chats-status" type="radio" value="checking" aria-label="Connected, checking for messages..." checked>Checking</label>
+<label><input name="chats-status" type="radio" value="receiving" aria-label="Connected, receiving 4 of 7">Receiving</label>
+</fieldset>
+</div>
+<p class="sync-doc-links">Keep <a data-link="chat">Connected</a>, <a data-link="checking">checking</a> and <a data-link="offline">receiving</a> in the same 12 pt line. The status opens Connection. Show known progress in the refresh target. VoiceOver reads the full status on focus and announces the result once.</p>
+</article>
 <article><h3><a data-link="unread">MacFilterChip</a></h3><div class="specimen" inert aria-hidden="true"><div class="mac-filter"><button class="on">All</button><button>Unread</button></div></div><p>Use a 24 pt capsule, 12 pt semibold text, 15 pt side insets and a 6 pt gap. Give the selected filter a solid fill and a white label.</p></article>
 <article><h3><a data-link="chat">MacChatRow</a></h3><div class="specimen" inert aria-hidden="true"><div><div class="mac-row active"><span class="av"><img alt="" src="portrait.jpg"><i class="live"></i></span><span class="item-copy"><span class="item-top"><strong>Maya Chen</strong><time>09:42</time></span><span class="snippet">Connected · Voice note</span></span></div></div></div><p>Allow at least 63 pt per row. Use a 40 pt avatar in Pop and 36 pt in Glass. Leave 11 pt before the name and preview. Use solid selection and a 12 pt corner radius.</p></article>
 <article><h3><a data-link="contact">MacChatHeaderBar &amp; MacHeaderButton</a></h3><div class="specimen" inert aria-hidden="true"><div class="chat-top"><div class="ident"><span class="av" style="--av:38px"><img alt="" src="portrait.jpg"><i class="live"></i></span><span class="clip"><strong class="clip">Maya Chen</strong><small>Connected</small></span></div><div class="cover-tools"><span class="mac-icon "><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></svg></span><span class="mac-icon "><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0m-10-4v.4M11 11h1v5h1"/></svg></span><span class="mac-icon "><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h.2M12 12h.2M19 12h.2"/></svg></span></div></div></div><p>Span the conversation with a 68 pt bar and 20 pt side insets. Keep identity leading and 34 pt tools trailing, 4 pt apart. Group the tools in a capsule in Glass.</p></article>
