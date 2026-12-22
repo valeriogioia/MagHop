@@ -119,16 +119,27 @@ extension EngineCore {
             log("MESSAGE \(id): the recipient refused the resource; it is too large for them")
             fail(id, reason: OutboundStatus.tooLargeReason)
         case .failed(let reason):
-            directAttemptFailed(id, reason: reason)
-            // As LXMF does, tear the link down and start again with a new one.
+            // As LXMF does, tear the link down and start again with a new one. The link goes
+            // first: a message that moved on while it was still open went out over it again.
+            recordDirectFailure(id, reason: reason)
             closeLink(linkID, reason: "the delivery failed")
+            advance(id)
         }
     }
 
-    /// Counts a failed link delivery and moves on: another link, or a relay.
+    /// Counts a failed link delivery and moves on: another link, or a relay. The link that
+    /// failed must be gone already (`closeLink`), or the message would go out over it again.
     func directAttemptFailed(_ id: UUID, reason: String) {
+        recordDirectFailure(id, reason: reason)
+        advance(id)
+    }
+
+    /// Counts a failed link delivery and takes the message off its link, without starting the
+    /// next attempt.
+    func recordDirectFailure(_ id: UUID, reason: String) {
         guard var message = outbound[id] else { return }
-        if isConnected {
+        // Links the engine closes to stop say nothing about the recipient.
+        if isConnected, running {
             message.directLinkAttempts += 1
         }
         noteTransferInterrupted(&message)
@@ -136,7 +147,6 @@ extension EngineCore {
         message.phase = .queued
         outbound[id] = message
         log("MESSAGE \(id): link delivery attempt \(message.directLinkAttempts) failed: \(reason)")
-        advance(id)
     }
 
     /// Identifies on a link to a recipient after a delivery, so that its replies can come back

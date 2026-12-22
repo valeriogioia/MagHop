@@ -243,14 +243,14 @@ extension EngineCore {
         }
     }
 
-    /// Closes one outbound link with LINKCLOSE.
+    /// Closes one outbound link with LINKCLOSE. The link is gone when the messages still on it
+    /// move on, so each of them goes to another link or waits for its next attempt.
     func closeLink(_ linkID: Data, reason: String) {
         guard var link = links[linkID] else { return }
         log("LINK \(linkID.hex) to \(link.purpose.destination.hex) closing: \(reason)")
         let output = link.initiator.close(at: now())
         links[linkID] = link
         process(output, linkID: linkID)
-        links[linkID] = nil
     }
 
     /// Sends LINKCLOSE on every link, ours and those peers opened to us, and waits briefly
@@ -309,14 +309,20 @@ extension EngineCore {
     }
 
     /// Sends the packets of a link and handles its events.
+    ///
+    /// A link that closed leaves `links` before its events are handled: a message that fails
+    /// with it then never picks it again. Every event is handled even when an earlier one
+    /// closed the link, since each may settle another message.
     func process(_ output: LinkInitiator.Output, linkID: Data) {
-        if let interface = links[linkID]?.interface {
-            for packet in output.packets {
-                enqueue(packet, purpose: .link(Self.label(ofLinkPacket: packet)), on: [interface])
-            }
+        guard let link = links[linkID] else { return }
+        let purpose = link.purpose
+        for packet in output.packets {
+            enqueue(packet, purpose: .link(Self.label(ofLinkPacket: packet)), on: [link.interface])
+        }
+        if case .closed = link.initiator.state {
+            links[linkID] = nil
         }
         for event in output.events {
-            guard let purpose = links[linkID]?.purpose else { break }
             switch event {
             case .established(let rtt, let mtu):
                 log(String(format: "LINK %@ to %@ established, rtt %.3f s, mtu %d", linkID.hex, purpose.destination.hex, rtt, mtu))
@@ -324,12 +330,11 @@ extension EngineCore {
             case .stale:
                 log("LINK \(linkID.hex) stale")
             case .closed(let reason):
-                let wasActive = links[linkID]?.initiator.activatedAt != nil
-                if !wasActive, case .relay(let node) = purpose, let route = links[linkID]?.route {
-                    relays[node]?.routeFailure = .unanswered(route)
+                let wasActive = link.initiator.activatedAt != nil
+                if !wasActive, case .relay(let node) = purpose {
+                    relays[node]?.routeFailure = .unanswered(link.route)
                 }
                 log("LINK \(linkID.hex) to \(purpose.destination.hex) closed: \(reason)")
-                links[linkID] = nil
                 linkFailed(purpose, linkID: linkID, established: wasActive, reason: "the link closed (\(reason))")
             case .transfer(let transfer):
                 links[linkID]?.lastActivity = now()
@@ -369,6 +374,10 @@ extension EngineCore {
     ///   - recordFailure: Whether a relay link that never opened counts as a relay failure;
     ///     false when the failure was already counted (`isFirstExpiryOfPathRequest(to:)`).
     ///
+    /// Work that waits for a link fails only with a link that never opened: when an established
+    /// one closes, it waits for another link, which is still to come (a message that just left
+    /// the closed link, or one that found it stale).
+    ///
     /// A relay link that never opened counts as one relay failure, whether its handshake went
     /// unanswered or no current path arrived within `linkPathWait`: a relay that ignores our
     /// path requests then backs off like one that ignores our link requests (5 minutes,
@@ -385,14 +394,14 @@ extension EngineCore {
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
             switch (message.phase, purpose) {
-            case (.linking, .delivery(let destination)) where destination == message.destination:
+            case (.linking, .delivery(let destination)) where destination == message.destination && !established:
                 directAttemptFailed(id, reason: reason)
             case (.directSending(let used), _) where used == linkID:
                 directAttemptFailed(id, reason: reason)
             case (.depositing(let node), .relay(let destination)) where node == destination:
                 if message.depositTransfer != nil, message.depositLink == linkID {
                     depositUnconfirmed(id, node: node, reason: reason)
-                } else if message.depositTransfer == nil {
+                } else if message.depositTransfer == nil, !established {
                     relayUnreachable(id, node: node, reason: reason, recordFailure: false)
                 }
             default:
@@ -402,7 +411,9 @@ extension EngineCore {
         if case .relay(let node) = purpose, let run = inboxSync, run.node == node {
             if run.phase == .linking {
                 // No link: the next node, or a later check.
-                inboxNodeFailed(node, reason: reason, recordFailure: false)
+                if !established {
+                    inboxNodeFailed(node, reason: reason, recordFailure: false)
+                }
             } else {
                 endInboxSync(failure: .interrupted, resumable: true)
                 updateRelaySelection()
@@ -452,7 +463,8 @@ extension EngineCore {
         }
     }
 
-    /// Applies the outcome of a packet or resource we sent on a link to its message.
+    /// Applies the outcome of a packet or resource we sent on a link to its message. As LXMF
+    /// does, a deposit without a confirmation closes its link: the retry opens a new one.
     func transferOutcome(_ event: LinkTransfers.Event, linkID: Data) {
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
@@ -469,12 +481,14 @@ extension EngineCore {
                     return
                 case .packetTimedOut(let hash) where hash == transfer:
                     depositUnconfirmed(id, node: node, reason: "no confirmation from the node in time")
+                    closeLink(linkID, reason: "the deposit was not confirmed")
                     return
                 case .resourceFailed(let hash, true, let reason) where hash == transfer:
                     if reason == .rejected {
                         depositDeclined(id, node: node, reason: "the node refused the resource")
                     } else {
                         depositUnconfirmed(id, node: node, reason: "the upload failed: \(reason)")
+                        closeLink(linkID, reason: "the deposit was not confirmed")
                     }
                     return
                 default:

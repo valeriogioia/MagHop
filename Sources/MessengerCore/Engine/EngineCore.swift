@@ -1912,9 +1912,10 @@ actor EngineCore {
 
     // MARK: - Sending
 
-    /// Moves a message forward as far as the current state allows.
+    /// Moves a message forward as far as the current state allows. Nothing starts while the
+    /// engine stops: closing its links then leaves their messages queued.
     func advance(_ id: UUID) {
-        guard let message = outbound[id], isConnected else { return }
+        guard let message = outbound[id], isConnected, running else { return }
         switch message.phase {
         case .preparing, .sending, .awaitingProof, .waitingForPath, .linking, .directSending, .depositPreparing, .depositing,
              .retryWait:
