@@ -92,7 +92,7 @@ const start=query.get('screen')||'chat';
 const state={theme:query.get('theme')==='glass'?'glass':'pop',scheme:['dark','light'].includes(query.get('scheme'))?query.get('scheme'):'system',screen:'chat',name:'Alex Morgan',connected:true};
 const s=state;
 let current=maya,focusMsg=maya.messages[1],panel='',filter=false,find='',aside=false,hideSide=false,blank=false,narrow=false,peekSide=false,reading=null,selected=null,recording=0,sync=0,overlay='',jump=null;
-let audio=new Audio('macos/directions.m4a'),speed=1,hot=null,timer,toastTimer,priorFocus;
+let audio=new Audio('macos/directions.m4a'),speed=1,hot=null,timer,toastTimer,priorFocus,syncTimer,syncSnapshot=false;
 const isPrefs=()=>s.screen in catalog.Settings;
 const isNet=()=>s.screen in catalog.Network||s.screen in catalog['First run'];
 const showApp=()=>!(s.screen in catalog['First run'])&&s.screen!=='locked';
@@ -135,12 +135,24 @@ function list(){
  const hits=find?all.flatMap(p=>p.messages.filter(m=>m.type==='text'&&match(m.text,find)).reverse().map(m=>row(p,m))).join(''):'';
  return (matches.length&&find?'<div class="mini-heading">Chats</div>':'')+matches.map(p=>row(p)).join('')+(hits?'<div class="mini-heading">Messages</div>'+hits:'')||`<div class="no-items">${find?'No results':filter?'No unread chats':'No chats yet'}</div>`;
 }
+// Catalog examples can show a check without reconnecting or altering relay settings.
+const syncExample=()=>syncSnapshot&&['checking','offline'].includes(s.screen);
+const canRefresh=()=>syncExample()||(s.connected&&network.relayEnabled());
+function connectionText(){
+ if(!s.connected&&!syncExample())return 'Disconnected';
+ if(sync===1)return 'Connected, checking for messages...';
+ if(sync===2)return 'Connected, receiving 4 of 7';
+ return 'Connected';
+}
+function refreshIcon(){
+ if(sync!==2)return icon('refresh',15);
+ return '<svg class="sync-ring" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5" opacity=".18"/><circle cx="8" cy="8" r="6.5" pathLength="7" stroke-dasharray="4 3" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>';
+}
 function sidebar(){
  return `<aside class="mac-side" aria-label="Chats"><div class="mac-top">${traffic(true)}${ib('toggle','sidebar','Hide sidebar · ⌃⌘S',17)}</div>
- <div class="mac-current"><div><h1>Chats${mark}</h1><button data-act="screen:connection" class="byline ${s.connected?'':'off'}"><i></i>${s.connected?'Connected':'Disconnected'}</button></div>${ib('plus','plus','New chat or add contact',23,'mac-icon mac-plus')}</div>
+ <div class="mac-current"><div><h1>Chats${mark}</h1><button data-act="screen:connection" title="${connectionText()}" aria-description="Opens Connection" class="byline ${s.connected||syncExample()?'':'off'}"><i aria-hidden="true"></i><span class="mac-status-text">${connectionText()}</span></button></div>${ib('plus','plus','New chat or add contact',23,'mac-icon mac-plus')}</div>
  ${searchField('find','Search chats',find)}
- <div class="mac-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${network.relayEnabled()?ib('sync','refresh','Check for messages · ⌘R',15,'sync'):''}</div>
- ${sync&&network.relayEnabled()?'<div class="syncing" role="status">'+(sync===1?'Checking for messages…':'Receiving 4 of 7…<progress max="7" value="4"></progress>')+'</div>':''}
+ <div class="mac-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${network.relayEnabled()||syncExample()?`<button data-act="sync" class="sync" aria-label="Check for messages" title="Check for messages · ⌘R" ${canRefresh()?'':'disabled'}>${refreshIcon()}</button>`:''}</div>
  <div class="mac-list">${list()}</div>
  <div class="mac-person"><button class="person-tap" data-act="screen:profile">${avatar(s.name,32)}<span class="clip">${esc(s.name)}<small>My profile</small></span></button>${ib('screen:card','qr','Show my code',17)}${ib('screen:profile','settings','Settings · ⌘,',19)}</div>
  <div class="splitter" role="separator" aria-label="Resize chats" aria-orientation="vertical" aria-valuemin="260" aria-valuemax="400" aria-valuenow="310" tabindex="0"></div></aside>`;
@@ -315,6 +327,7 @@ function modal(){
 const emojis=['❤️','👍','😂','😮','😢','🙏'];
 function popup(){
  let body='';
+ if(panel==='announce')body=`<button class="mac-choice" data-act="announceNow" ${s.connected?'':'disabled'}>${icon('network',17)}<span>Announce now</span></button>`;
  if(panel==='plus')body=opt('screen:new','message','New chat','⌘N')+opt('screen:add','contacts','Add contact')+'<hr>'+opt('screen:card','qr','Show my code');
  if(panel==='tools')body=opt('inspector','info','Contact details','⌘I')+opt('threadSearch','search','Find in conversation','⌘F')+opt('screen:connection','server','Connection')+opt('screen:profile','settings','Settings','⌘,');
  if(panel==='emoji'||panel==='actions')body=`<div class="emoji-list">${emojis.map(e=>`<button data-act="${panel==='emoji'?'insert':'react'}:${e}">${e}</button>`).join('')}</div>`;
@@ -332,6 +345,7 @@ function popup(){
 function position(){
  const pop=$('#pop');if(!pop)return;
  let trigger=panel==='actions'?$('[data-index="'+current.messages.indexOf(focusMsg)+'"] .bubble'):$('[data-act="'+panel+'"]');
+ if(panel==='announce')trigger=$('.mac-current .byline');
  if(!trigger)return;
  const r=trigger.getBoundingClientRect(),a=$('#app').getBoundingClientRect(),x=r.left-a.left,y=r.top-a.top;
  const height=pop.offsetHeight,width=pop.offsetWidth;
@@ -342,6 +356,7 @@ function position(){
 function showMenu(which){
  if(which==='actions')audio.pause();
  panel=panel===which?'':which;$('#pop')?.remove();
+ if(which==='announce'&&!panel)$('.mac-current .byline')?.focus({preventScroll:true});
  $('#app').insertAdjacentHTML('beforeend',popup());position();$('#pop button')?.focus({preventScroll:true});
 }
 function fields(){
@@ -374,6 +389,8 @@ function fields(){
  current.lengthBand=band;
 }
 function render(){
+ if(!canRefresh())resetSync();
+ if(!syncTimer&&!['checking','offline'].includes(s.screen))sync=0;
  // Keep the live player, selection and scroll position across theme and size changes.
  if(ChatLibrarySheet.active){setTheme();reference();return}
  const existingInspector=$('.mac-inspect'),old=$('.mac-log'),same=old&&activeChat===current;
@@ -407,14 +424,14 @@ function selectChat(p,m=null){
 function go(id,fixture=false){
  ChatLibrarySheet.close();
  if(!ids.includes(id))id='chat';
- if(s.screen==='offline'&&id!=='offline')sync=0;
+ if(fixture||id==='checking'||id==='offline')resetSync();
+ syncSnapshot=fixture&&['checking','offline'].includes(id)&&(!s.connected||!network.relayEnabled());
  if(id!=='record'&&id!=='appearance'&&!isPrefs())recording=0;
  if(id==='contact'&&isNet())current=maya;
  if(s.screen==='import'&&id!=='import')s.replaceIdentity=false;
  if(isNet()&&!(id in catalog.Network)&&!(id in catalog['First run']))network.discard?.();
  if(id==='locked'||fixture||id==='photo')audio.pause();
  if(fixture){
- sync=0;
  if(people.includes(filesChat))people.splice(people.indexOf(filesChat),1);
  if(people.includes(warningChat))people.splice(people.indexOf(warningChat),1);
  if(people.includes(pending))people.splice(people.indexOf(pending),1);
@@ -430,7 +447,8 @@ function go(id,fixture=false){
  if(id==='empty'){blank=true;hideSide=false;peekSide=small()}
  if(id==='unread'){current=people.find(p=>p.name==='Luca Rossi')||people[1];reading={person:current,index:1};current.unread=0}
  if(id==='delivery'||(id==='info'&&fixture)){current=pending;if(!people.includes(pending))people.unshift(pending);focusMsg=pending.messages.find(m=>m.delivery==='Stored for delivery')||pending.messages.at(-1)}
- if(id==='offline'){sync=2}
+ if(id==='checking')sync=1;
+ if(id==='offline')sync=2;
  if(id==='invalid'||id==='audio'){current=id==='invalid'?warningChat:filesChat;people.unshift(current);focusMsg=current.messages.at(-1)}
  if(id==='search'){find='lake';peekSide=small()}
  if(id==='file-menu')current=people.find(p=>p.messages.some(m=>m.type==='file'))||filesChat;
@@ -529,12 +547,30 @@ function copy(text){
  if(!navigator.clipboard?.writeText)return toast('Copy unavailable in this browser.');
  navigator.clipboard.writeText(text).then(()=>toast('Copied')).catch(()=>toast('Copy unavailable in this browser.'));
 }
+function resetSync(){
+ clearTimeout(syncTimer);syncTimer=null;sync=0;
+}
+// Leave the sidebar, text editor, search selection and scroll anchors mounted.
+function showSync(step){
+ sync=step;
+ const label=$('.mac-status-text'),refresh=$('.mac-filter .sync');
+ if(label){
+   label.textContent=connectionText();
+   label.closest('button').title=label.textContent;
+ }
+ if(refresh)refresh.innerHTML=refreshIcon();
+}
 function announceSync(){
- if(!network.relayEnabled()){toast('Offline delivery is off.');return}
- if(!s.connected)return go('connection');if(sync&&s.screen!=='offline')return;
- sync=1;render();
- setTimeout(()=>{if(network.relayEnabled()&&['chat','contact','offline'].includes(s.screen)){sync=2;render()}},900);
- setTimeout(()=>{sync=0;if(network.relayEnabled()&&!$('.scrim')){render();toast('7 messages checked')}},2400);
+ if(!canRefresh()||syncTimer)return;
+ // A manual check gives immediate feedback. The catalog snapshots are static.
+ showSync(1);
+ syncTimer=setTimeout(()=>{
+   showSync(2);
+   syncTimer=setTimeout(()=>{
+     syncTimer=null;showSync(0);
+     if(!$('.scrim'))toast('7 messages checked');
+   },1500);
+ },900);
 }
 function pickContact(p){
  selected=p;overlay='verify';render();
@@ -557,6 +593,10 @@ function handle(button){
  case 'expand':return full();
  case 'toggle':if(small())peekSide=!peekSide;else hideSide=!hideSide;break;
  case 'sync':return announceSync();
+ case 'announceNow':
+   network.click('announce');
+   $('.mac-current .byline')?.focus({preventScroll:true});
+   return;
  case 'all':case 'unread':filter=a==='unread';break;
  case 'pick':return selectChat(people[k],people[k].messages[i]);
  case 'meet':return s.screen==='add'?pickContact(selection()[k]):selectChat(selection()[k]);
@@ -629,7 +669,10 @@ function resize(n){
  $('#app').style.setProperty('--side',size+'px');$('.splitter').setAttribute('aria-valuenow',size)
 }
 function context(el){focusMsg=current.messages[Number(el.dataset.index)];showMenu('actions')}
-document.addEventListener('contextmenu',e=>{const el=e.target.closest('.msg');if(el&&!e.target.closest('input')&&!e.altKey){e.preventDefault();context(el)}});
+document.addEventListener('contextmenu',e=>{
+ if(e.target.closest('.mac-current .byline')){e.preventDefault();showMenu('announce');return}
+ const el=e.target.closest('.msg');if(el&&!e.target.closest('input')&&!e.altKey){e.preventDefault();context(el)}
+});
 let hit=0;
 function localSearch(next){
  const q=$('#local').value.toLowerCase().trim();
@@ -680,6 +723,7 @@ document.addEventListener('keydown',e=>{
  if(k==='Enter'&&t.id==='local'){e.preventDefault();localSearch(true)}
  if(k==='Enter'&&t.id==='find')$('.mac-list button')?.click();
  if(k==='F10'&&e.shiftKey&&t.closest('.msg')){e.preventDefault();context(t.closest('.msg'))}
+ if(k==='F10'&&e.shiftKey&&t.closest('.mac-current .byline')){e.preventDefault();showMenu('announce')}
  if(t.matches('.splitter')&&k.startsWith('Arrow')){e.preventDefault();resize($('.mac-side').offsetWidth+(k==='ArrowRight'?12:-12))}
  if(['ArrowDown','ArrowUp'].includes(k)){
  const group=t.closest('#pop,.mac-list');if(group){e.preventDefault();const links=Array.from(group.querySelectorAll('button'));links[(links.indexOf(t)+(k==='ArrowUp'?-1:1)+links.length)%links.length].focus()}

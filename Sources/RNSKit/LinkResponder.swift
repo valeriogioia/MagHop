@@ -281,8 +281,9 @@ public struct LinkResponder: Sendable {
     public let maximumResourceSize: Int
     /// Most bytes of data, all together over every link, of the incoming resources above
     /// `ResourceTransfer.largeSize` in transfer. The offer of another one that does not fit
-    /// is left unanswered, and the sender repeats it.
-    public let largeResourceBudget: Int
+    /// is left unanswered, and the sender repeats it. An owner of several responders lowers it
+    /// by what the others are receiving (`largeIncomingBytes`), to share one budget.
+    public var largeResourceBudget: Int
     /// Most links open at the same time.
     public let maximumLinks: Int
     /// Open links, by link id.
@@ -296,6 +297,11 @@ public struct LinkResponder: Sendable {
                 sessions[linkID]?.transfers.configuration.refusedSources = refusedSources
             }
         }
+    }
+    /// Bytes of data, all together over every link, of the incoming resources above
+    /// `ResourceTransfer.largeSize` in transfer.
+    public var largeIncomingBytes: Int {
+        sessions.values.reduce(0) { $0 + $1.transfers.largeIncomingBytes }
     }
     /// Ids of links that closed, oldest first.
     private var closedLinkIDs: [Data] = []
@@ -689,7 +695,7 @@ public struct LinkResponder: Sendable {
             // Responses, resources, and cache requests (RNS.Link.__receive, RNS.Resource).
             if packet.context == LinkPacket.Context.resourceAdvertisement {
                 // This link may take what the large resources of the other links leave.
-                let others = sessions.reduce(0) { $1.key == linkID ? $0 : $0 + $1.value.transfers.largeIncomingBytes }
+                let others = largeIncomingBytes - session.transfers.largeIncomingBytes
                 session.transfers.configuration.largeResourceBudget = max(0, largeResourceBudget - others)
             }
             guard session.state != .handshake, let result = session.transfers.handle(packet, at: now) else {

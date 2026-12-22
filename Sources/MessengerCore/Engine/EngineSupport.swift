@@ -221,8 +221,9 @@ struct OutboundMessage: Sendable {
     /// The recipient's `lxmf.delivery` destination hash.
     let destination: Data
     /// The message, with its timestamp fixed at the first send, so that every
-    /// transmission carries the same message hash.
-    let message: LXMFMessage
+    /// transmission carries the same message hash. Without its content and fields once a
+    /// node stored it (`dropPayload`).
+    private(set) var message: LXMFMessage
     /// Where the message stands.
     var phase: Phase = .queued
     /// The way the message is trying to travel.
@@ -306,6 +307,15 @@ struct OutboundMessage: Sendable {
     /// Whether the message keeps trying after a failure.
     var hasRetryWindow: Bool {
         deadline > windowStart
+    }
+
+    /// Frees the content, the fields and the prepared deposits of a message a node stored: it
+    /// is never sent again, and each copy may take 25 MB.
+    mutating func dropPayload() {
+        deposits = [:]
+        message = LXMFMessage(
+            destinationHash: message.destinationHash, sourceHash: message.sourceHash, timestamp: message.timestamp, content: ""
+        )
     }
 }
 

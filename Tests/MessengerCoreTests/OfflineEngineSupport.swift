@@ -253,6 +253,16 @@ final class InitiatorAgent: @unchecked Sendable {
         task?.cancel()
     }
 
+    /// Stops reading: what the engine asks for from now on stays unanswered.
+    func stop() {
+        task?.cancel()
+    }
+
+    /// The id of the link.
+    var linkID: Data {
+        state.withLock { $0.initiator.linkID }
+    }
+
     /// Whether the link is established.
     var isActive: Bool {
         state.withLock { $0.initiator.isActive }

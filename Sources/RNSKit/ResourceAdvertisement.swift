@@ -25,6 +25,16 @@ public enum ResourceTransfer {
     /// Data size above which a resource counts as large (`LinkTransfers.Configuration.largeResourceBudget`):
     /// LXMF's default delivery limit, in bytes.
     public static let largeSize = 1_000_000
+    /// Longest wait for a new part of an incoming large resource, in seconds, before the
+    /// transfer fails and gives its share of the budget back.
+    ///
+    /// The other timeouts follow the RTT, which the peer reports, and start again with every
+    /// packet; this one counts only from the last part stored, so a peer that sends nothing
+    /// useful cannot hold a transfer open. It bounds the pause, never the whole transfer: at
+    /// 300 bytes per second a part takes 2 s and a lost round is asked for again after about
+    /// 30 s, so a slow link has some ten attempts at one new part. The reference sender itself
+    /// gives up after 78 s without a request on a fast link, plus 96 times the RTT.
+    public static let largeStallTimeout: TimeInterval = 300
     /// Extra time granted to a response, in seconds (`Resource.RESPONSE_MAX_GRACE_TIME`).
     public static let responseMaxGraceTime: TimeInterval = 10
     /// Factor of the proof timeout (`Resource.PROOF_TIMEOUT_FACTOR`).

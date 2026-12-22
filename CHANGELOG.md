@@ -262,8 +262,10 @@ one at a time, so a lost connection repeats at most the one in transfer.
 A message over 1 MB no longer has to go directly when your relay accepts its size: it is sent
 like any other and waits on the relay when the recipient is offline. The **Over 1 MB** notice
 stays, since other apps and earlier versions of MagHop refuse such messages by default. To
-protect memory, messages over 1 MB arriving directly at the same time are limited to 50 MB in
-all, and further ones wait for room; smaller messages are not affected.
+protect memory, messages over 1 MB arriving at the same time are limited to 50 MB in all, over
+every server. A further one is not answered: the sender's app offers it again a limited number of
+times, so it arrives if there is room by then. One that brings nothing new for 5 minutes is
+dropped. Smaller messages are not affected.
 
 ### Offline messages can reach stricter relays
 
