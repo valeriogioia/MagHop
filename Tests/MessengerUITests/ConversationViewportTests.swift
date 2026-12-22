@@ -51,6 +51,20 @@ struct ConversationViewportTests {
         #expect(!after.isNearEnd(after: before, wasNearEnd: false))
     }
 
+    @Test("A message that makes a whole visible conversation taller than the screen is followed")
+    func outgrows() {
+        // Seven messages, then a photo; and a text that adds just enough.
+        let seven = viewport(height: 530, offset: -116)
+        #expect(viewport(height: 813, offset: -116).outgrows(seven))
+        let full = viewport(height: 640, offset: -116)
+        #expect(viewport(height: 708, offset: -116).outgrows(full))
+        #expect(!full.outgrows(seven))
+        #expect(!viewport(height: 1017, offset: -46).outgrows(viewport(height: 734, offset: -46)))
+        // The keyboard in a conversation that fits only without it.
+        #expect(viewport(height: 530, offset: -116, bottom: 400).coversEnd(after: seven))
+        #expect(!viewport(height: 200, offset: -116, bottom: 400).coversEnd(after: viewport(height: 200, offset: -116)))
+    }
+
     @Test("The keyboard keeps the latest message in view only for a reader at the end")
     func keyboard() {
         let end = viewport(height: 2734, offset: 1966)

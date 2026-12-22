@@ -54,9 +54,16 @@ struct ConversationViewport: Equatable {
     }
 
     /// Whether the keyboard or a taller composer took room from a reader at the end, who then
-    /// keeps the latest message in view.
+    /// keeps the latest message in view. A conversation that still fits stays where it is.
     func coversEnd(after previous: ConversationViewport) -> Bool {
-        visibleHeight < previous.visibleHeight - 0.5 && previous.distanceToEnd <= Self.followDistance
+        !contentFits && visibleHeight < previous.visibleHeight - 0.5 && previous.distanceToEnd <= Self.followDistance
+    }
+
+    /// Whether a conversation that was whole on screen no longer is because it grew, by a
+    /// message, a transfer card or a longer receipt. The end is followed from here, since the
+    /// message can be handled before or after its row has a height.
+    func outgrows(_ previous: ConversationViewport) -> Bool {
+        previous.contentFits && !contentFits && contentHeight > previous.contentHeight
     }
 }
 

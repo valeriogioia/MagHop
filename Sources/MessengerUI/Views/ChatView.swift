@@ -326,10 +326,11 @@ struct ChatView: View {
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
             }
             .scrollDismissesKeyboard(.interactively)
-            .modifier(ScrollBottomTracking(isNearBottom: $isNearBottom, isDragging: $isDragging, contentFits: $contentFits) {
-                // The keyboard opened or the composer grew while the reader was at the end:
-                // the latest message stays just above the composer.
-                scrollToBottom(proxy, animated: false)
+            .modifier(ScrollBottomTracking(isNearBottom: $isNearBottom, isDragging: $isDragging, contentFits: $contentFits) { animated in
+                // The keyboard opened or the composer grew while the reader was at the end, or
+                // the conversation outgrew the screen: the latest message stays just above the
+                // composer.
+                scrollToBottom(proxy, animated: animated && isPositioned)
             })
             // A message delivered later inserts above the reader without moving what they read.
             .scrollPosition(id: $scrollAnchor)
@@ -1795,8 +1796,9 @@ private struct ScrollBottomTracking: ViewModifier {
     /// Whether the whole conversation is visible; set on iPhone and iPad only.
     @Binding var contentFits: Bool
     /// Called when the visible height shrinks (the keyboard, a taller composer) while the end
-    /// of the conversation was within 44 pt, to keep the end in view.
-    var keepEnd: () -> Void = {}
+    /// of the conversation was within 44 pt, to keep the end in view; on iPhone and iPad also,
+    /// with true for an animated scroll, when a conversation that fit outgrows the screen.
+    var keepEnd: (_ animated: Bool) -> Void = { _ in }
 
     #if os(macOS)
     /// The visible height of the scroll view and its distance from the end.
@@ -1823,7 +1825,7 @@ private struct ScrollBottomTracking: ViewModifier {
                 return Viewport(visibleHeight: visible.rounded(), distanceToEnd: maxOffset - geometry.contentOffset.y)
             } action: { old, new in
                 if new.visibleHeight < old.visibleHeight - 0.5, old.distanceToEnd <= 44, !isDragging {
-                    keepEnd()
+                    keepEnd(false)
                 }
             }
     }
@@ -1839,8 +1841,11 @@ private struct ScrollBottomTracking: ViewModifier {
             } action: { old, new in
                 contentFits = new.contentFits
                 isNearBottom = new.isNearEnd(after: old, wasNearEnd: isNearBottom)
-                if new.coversEnd(after: old), !isDragging {
-                    keepEnd()
+                guard !isDragging else { return }
+                if new.coversEnd(after: old) {
+                    keepEnd(false)
+                } else if new.outgrows(old) {
+                    keepEnd(true)
                 }
             }
     }
