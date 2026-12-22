@@ -94,7 +94,7 @@ struct VoicePauseSuggestionCard: View {
             RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
                 .strokeBorder(ConversationStyle.hairline, lineWidth: 1)
         }
-        .padding(.horizontal, 16)
+        .conversationMargins()
         .padding(.vertical, 8)
         .accessibilityElement(children: .contain)
     }

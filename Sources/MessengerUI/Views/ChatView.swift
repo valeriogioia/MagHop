@@ -305,11 +305,9 @@ struct ChatView: View {
                 }
                 .scrollTargetLayout()
                 #if os(macOS)
-                .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 // The reading column, centered up to 820 pt (design/macos/README.md).
-                .frame(maxWidth: MacLayout.readingColumn)
-                .frame(maxWidth: .infinity)
+                .conversationMargins()
                 #else
                 // Up to 720 pt of content, centered in a wider window; wider than any iPhone.
                 .frame(maxWidth: ConversationLayout.readingWidth)
@@ -774,9 +772,18 @@ struct ChatView: View {
             .accessibilityLabel("Delete chat with \(name)")
         } label: {
             Image(systemName: "ellipsis")
+                #if os(macOS)
+                // As Search and Contact details beside it (MacHeaderButton).
+                .font(.system(size: 17))
+                #else
                 .font(.body.weight(.semibold))
+                #endif
                 .foregroundStyle(colors.isPop ? AnyShapeStyle(colors.headerText) : AnyShapeStyle(MagHopThemedStyle.accent))
+                #if os(macOS)
+                .frame(width: 34, height: 34)
+                #else
                 .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                #endif
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Conversation actions")
@@ -963,9 +970,7 @@ struct ChatView: View {
                 }
                 #if os(macOS)
                 // The recorder row takes the composer's place in the reading column.
-                .frame(maxWidth: ConversationLayout.readingWidth)
-                .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity)
+                .conversationMargins()
                 .padding(.top, 6)
                 .padding(.bottom, ComposerGeometry.bottomInset - 4)
                 #else
@@ -1464,9 +1469,13 @@ struct ComposerBar: View {
             field
         }
         // The same centered reading area as the messages; a no-op on iPhone.
+        #if os(macOS)
+        .conversationMargins()
+        #else
         .frame(maxWidth: ConversationLayout.readingWidth)
         .padding(.horizontal, ConversationLayout.sideMargin(for: windowLayout))
         .frame(maxWidth: .infinity)
+        #endif
         .padding(.top, 6)
         .padding(.bottom, ComposerGeometry.bottomInset)
         .background(MagHopSurface.background.opacity(0.94))

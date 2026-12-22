@@ -42,6 +42,9 @@ enum MacLayout {
     static let conversationMinimum: CGFloat = 482
     /// The widest centered reading column.
     static let readingColumn: CGFloat = 820
+    /// Up to this conversation width, what stands above the message field starts at the
+    /// column's edge instead of the field's.
+    static let narrowConversation: CGFloat = 490
     /// The widest message bubble.
     static let messageMaximum: CGFloat = 540
     /// The gap between a message and its Reply and More, shown under the pointer.

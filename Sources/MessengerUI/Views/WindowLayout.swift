@@ -337,3 +337,18 @@ private struct PadKeyboardShortcut: ViewModifier {
         }
     }
 }
+
+extension View {
+    /// The side margins of what stands in a conversation across its full width: the reading
+    /// column on the Mac (`MacConversationColumn`), 16 pt on iPhone and iPad.
+    ///
+    /// - Parameter besideAttach: Whether the content starts at the message field, past the
+    ///   paperclip, on the Mac (desktop.css `.mac-compose .quoted` and `.tray`).
+    func conversationMargins(besideAttach: Bool = false) -> some View {
+        #if os(macOS)
+        MacConversationColumn(leadingInset: besideAttach ? ComposerGeometry.attach + ComposerGeometry.gap : 0) { self }
+        #else
+        padding(.horizontal, 16)
+        #endif
+    }
+}
