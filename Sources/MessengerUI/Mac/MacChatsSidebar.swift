@@ -38,6 +38,8 @@ struct MacChatsSidebar: View {
     /// item of the results while a message is chosen (audit 10).
     @ViewState private var activeHit: UUID?
     @ViewState private var safetyRequest: SafetyRequest?
+    /// The sidebar's width, which decides where the plus menu sits.
+    @ViewState private var width = MacLayout.sidebarIdeal
     @FocusState private var listFocused: Bool
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -53,6 +55,7 @@ struct MacChatsSidebar: View {
             content(now: context.date)
         }
         .background(sidebarBackground)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: MacSearchKey(term: searchTerm, revision: searchTerm.isEmpty ? 0 : model.messagesRevision)) {
             await searchMessages(searchTerm)
         }
@@ -70,19 +73,6 @@ struct MacChatsSidebar: View {
             theme.palette(for: scheme).surface.ignoresSafeArea()
         } else {
             Color.clear
-        }
-    }
-
-    /// The compact progress of Check for Messages below the filters (audit 16): checking,
-    /// the download count when known, the result or a retryable failure. It takes no room when
-    /// empty, so the selected row does not move; its own clock ends each state on time.
-    private var syncLine: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            if model.inboxSyncLine(now: context.date) != .none {
-                InboxSyncLineView(model: model, now: context.date)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 6)
-            }
         }
     }
 
@@ -110,10 +100,13 @@ struct MacChatsSidebar: View {
                 filters
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
-                syncLine
                 list(chats: chats, now: now)
             }
             footer
+                .overlay(alignment: .top) {
+                    MacSyncResultNotice(model: model)
+                        .alignmentGuide(.top) { $0[.bottom] + 12 }
+                }
         }
         // The toggle shares the row of the window controls.
         .ignoresSafeArea(.container, edges: .top)
@@ -121,15 +114,18 @@ struct MacChatsSidebar: View {
 
     // MARK: Header
 
-    /// The Chats heading with the transport status, and the plus menu, under the row of the
-    /// window controls and the sidebar toggle.
+    /// The Chats heading with the transport and sync status, and the plus menu, under the row of
+    /// the window controls and the sidebar toggle. The status is one line in every phase; in a
+    /// narrow sidebar it runs below the plus menu, which then stays on the title's row.
     private var header: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                chatsTitle
-                connectionStatus
-            }
-            Spacer(minLength: 8)
+        let compact = width < MacLayout.compactStatusBelow
+        return VStack(alignment: .leading, spacing: 0) {
+            chatsTitle
+            MacChatsStatus(model: model, isCompact: compact) { perform(.connection) }
+                .padding(.trailing, compact ? -10 : 40)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: compact ? .topTrailing : .trailing) {
             plusMenu
         }
     }
@@ -153,40 +149,6 @@ struct MacChatsSidebar: View {
             }
             .padding(.trailing, pop ? size * 0.51 : 0)
             .accessibilityAddTraits(.isHeader)
-    }
-
-    /// The transport status: a dot and Connected, Reconnecting or Disconnected. A click opens
-    /// Connection.
-    private var connectionStatus: some View {
-        let summary = model.connectionPhase.summary
-        return Button {
-            perform(.connection)
-        } label: {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(Self.tone(of: summary).color)
-                    .frame(width: 7, height: 7)
-                Text(summary.label)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(themePalette.ink)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("Connection")
-        .contextMenu {
-            AnnounceNowButton(model: model)
-        }
-        .accessibilityLabel("Connection, \(summary.label)")
-    }
-
-    /// The dot color of a status: green, amber, or gray (the word carries the meaning).
-    private static func tone(of summary: ConnectionSummary) -> MagHopTone {
-        switch summary {
-        case .connected: .good
-        case .reconnecting: .warning
-        case .disconnected: .neutral
-        }
     }
 
     /// The one plus menu: New chat, Add contact and Show my code. Pop: lime with dark ink;
@@ -265,19 +227,7 @@ struct MacChatsSidebar: View {
             }
             .accessibilityLabel("Unread chats, \(model.unreadChatCount)")
             Spacer(minLength: 0)
-            Button {
-                perform(.checkForMessages)
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(themePalette.muted)
-            .disabled(!model.canRefreshInbox)
-            .help("Check for messages (⌘R)")
-            .accessibilityLabel("Check for messages")
+            MacCheckForMessagesButton(model: model) { perform(.checkForMessages) }
         }
         .frame(height: 30)
     }

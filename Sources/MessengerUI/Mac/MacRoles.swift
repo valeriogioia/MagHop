@@ -35,6 +35,9 @@ enum MacLayout {
     static let sidebarMinimum: CGFloat = 260
     static let sidebarIdeal: CGFloat = 310
     static let sidebarMaximum: CGFloat = 400
+    /// Below this sidebar width the plus menu sits on the row of the Chats title, so the status
+    /// below has the full width.
+    static let compactStatusBelow: CGFloat = 309.5
     /// The conversation's minimum width in split view.
     static let conversationMinimum: CGFloat = 482
     /// The widest centered reading column.
