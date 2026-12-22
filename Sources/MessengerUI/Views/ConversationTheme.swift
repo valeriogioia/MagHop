@@ -158,13 +158,15 @@ struct ConversationStyle: ShapeStyle {
 
 /// The outline of a bubble: in Pop, 20 pt corners with a 5 pt corner at the bottom on the
 /// sender's side (leading for received, trailing for ours); in Glass, the original 19 pt
-/// continuous rounded rectangle. One shape type for both themes keeps the view tree stable.
+/// continuous rounded rectangle. A bubble that shows a photo has 12/5 pt corners in both themes on
+/// iPhone and the Mac, so the whole photo, 4 pt inside, stays within the outline (RM-084). One
+/// shape type for both themes keeps the view tree stable.
 struct BubbleShape: InsettableShape {
     /// Whether the bubble is ours.
     var outgoing: Bool
     /// Whether the Pop corners apply.
     var isPop: Bool
-    /// Whether it frames a photo alone (12/5 pt corners on the Mac).
+    /// Whether it frames a photo with 12/5 pt corners (`ConversationLayout.framesPhotos(in:)`).
     var picture = false
     /// How far the outline is inset, for `strokeBorder`.
     var insetAmount: CGFloat = 0
@@ -180,10 +182,10 @@ struct BubbleShape: InsettableShape {
         // both themes, the tight corner toward the sender.
         let large = (picture ? 12 : 17) - insetAmount
         #else
-        guard isPop else {
+        guard isPop || picture else {
             return RoundedRectangle(cornerRadius: MagHopStyle.groupRadius - insetAmount, style: .continuous).path(in: rect)
         }
-        let large = 20 - insetAmount
+        let large = (picture ? 12 : 20) - insetAmount
         #endif
         let small = max(0, 5 - insetAmount)
         let radii = RectangleCornerRadii(

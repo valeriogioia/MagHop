@@ -2342,7 +2342,7 @@ struct MessageRow: View {
     @ViewBuilder
     private func highlight(outgoing: Bool) -> some View {
         if isHighlighted {
-            BubbleShape(outgoing: outgoing, isPop: colors.isPop, picture: isPictureOnly)
+            BubbleShape(outgoing: outgoing, isPop: colors.isPop, picture: framesPhoto)
                 .stroke(colors.accent, lineWidth: 2)
                 .padding(-4)
                 .transition(.opacity)
@@ -2533,7 +2533,7 @@ struct MessageRow: View {
                 ReactionFooterLayout(outgoing: true, overlap: message.hasAttachments ? 0 : 6) {
                     bubbleBody(outgoing: true)
                         .foregroundStyle(colors.outgoingText)
-                        .background(colors.outgoingFill, in: BubbleShape(outgoing: true, isPop: colors.isPop, picture: isPictureOnly))
+                        .background(colors.outgoingFill, in: BubbleShape(outgoing: true, isPop: colors.isPop, picture: framesPhoto))
                         .overlay { highlight(outgoing: true) }
                         .reportsFrame(to: frameBox)
                     if voiceFooter {
@@ -2715,8 +2715,15 @@ struct MessageRow: View {
         }
     }
 
-    /// A photo alone, without a caption or a quote: the picture frame on the Mac (12/5 pt
-    /// corners, the 4 pt inset all round, no strip below).
+    /// Whether the bubble takes the corners of a photo frame: it shows a photo, with or without a
+    /// caption, a quote or files, and the layout frames photos.
+    private var framesPhoto: Bool {
+        ConversationLayout.framesPhotos(in: windowLayout)
+            && message.attachments?.contains { $0.kind == .image && !$0.isRemoved } == true
+    }
+
+    /// A photo alone, without a caption or a quote: on the Mac the 4 pt inset runs all round,
+    /// with no strip below.
     private var isPictureOnly: Bool {
         guard let attachments = message.attachments, !attachments.isEmpty, replyQuote == nil, !hasCaption else { return false }
         return attachments.allSatisfy { $0.kind == .image && !$0.isRemoved }
@@ -2822,9 +2829,9 @@ struct MessageRow: View {
             ReactionFooterLayout(outgoing: false, overlap: message.hasAttachments ? 0 : 6) {
                 bubbleBody(outgoing: false, selectable: !opensInfo || Self.lateTimeOpensInfo)
                     .foregroundStyle(colors.incomingText)
-                    .background(colors.incomingFill, in: BubbleShape(outgoing: false, isPop: colors.isPop, picture: isPictureOnly))
+                    .background(colors.incomingFill, in: BubbleShape(outgoing: false, isPop: colors.isPop, picture: framesPhoto))
                     .overlay {
-                        BubbleShape(outgoing: false, isPop: colors.isPop, picture: isPictureOnly)
+                        BubbleShape(outgoing: false, isPop: colors.isPop, picture: framesPhoto)
                             .strokeBorder(colors.incomingEdge, lineWidth: colors.incomingEdgeWidth)
                     }
                     .overlay { highlight(outgoing: false) }
