@@ -139,8 +139,8 @@ function sidebar(){
  return `<aside class="mac-side" aria-label="Chats"><div class="mac-top">${traffic(true)}${ib('toggle','sidebar','Hide sidebar · ⌃⌘S',17)}</div>
  <div class="mac-current"><div><h1>Chats${mark}</h1><button data-act="screen:connection" class="byline ${s.connected?'':'off'}"><i></i>${s.connected?'Connected':'Disconnected'}</button></div>${ib('plus','plus','New chat or add contact',23,'mac-icon mac-plus')}</div>
  ${searchField('find','Search chats',find)}
- <div class="mac-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${ib('sync','refresh','Check for messages · ⌘R',15,'sync')}</div>
- ${sync?'<div class="syncing" role="status">'+(sync===1?'Checking for messages…':'Receiving 4 of 7…<progress max="7" value="4"></progress>')+'</div>':''}
+ <div class="mac-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${network.relayEnabled()?ib('sync','refresh','Check for messages · ⌘R',15,'sync'):''}</div>
+ ${sync&&network.relayEnabled()?'<div class="syncing" role="status">'+(sync===1?'Checking for messages…':'Receiving 4 of 7…<progress max="7" value="4"></progress>')+'</div>':''}
  <div class="mac-list">${list()}</div>
  <div class="mac-person"><button class="person-tap" data-act="screen:profile">${avatar(s.name,32)}<span class="clip">${esc(s.name)}<small>My profile</small></span></button>${ib('screen:card','qr','Show my code',17)}${ib('screen:profile','settings','Settings · ⌘,',19)}</div>
  <div class="splitter" role="separator" aria-label="Resize chats" aria-orientation="vertical" aria-valuemin="260" aria-valuemax="400" aria-valuenow="310" tabindex="0"></div></aside>`;
@@ -252,7 +252,7 @@ function messageInfo(m){
  if(m.type==='invalid')return frame('Message info','<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature','Invalid')+'</div><p class="helper">The sender could not be verified. Treat this content with caution.</p>',btn('close','Done','main'));
  return frame('Message info',`<p class="mini-heading">${esc(side)}</p><p class="sample-text">${esc(m.text)}</p>
  <div class="ins-data">${tuple(m.delivery?'Sent':'Received',m.time)}${tuple('Status',m.delivery||'Received')+(m.parts?m.parts.map(f=>tuple(esc(f.title),f.kb+' KB')).join(''):'')+(m.type==='music'||m.type==='file'?tuple('Attachment',m.type==='music'?'87 KB':'124 KB'):'')}
- ${m.delivery==='Stored for delivery'?tuple('Relay','North relay')+tuple('Stored',m.time):['Sent','Queued'].includes(m.delivery)?tuple('Confirmation','Pending'):m.delivery==='Waiting for path'?tuple('Last attempt','09:43')+tuple('Attempts','3')+tuple('Trying until','Tomorrow at '+m.time):m.delivery==='Not delivered'?tuple('Reason',m.reason):tuple('Route','Direct link')+tuple(m.delivery?'Delivery confirmed':'Signature',m.delivery?m.time:'Verified')}
+ ${m.delivery==='Stored for delivery'?tuple('Relay',esc(m.relay||'North relay'))+tuple('Stored',m.time):['Sent','Queued'].includes(m.delivery)?tuple('Confirmation','Pending'):m.delivery==='Waiting for path'?tuple('Last attempt','09:43')+tuple('Attempts','3')+tuple('Trying until','Tomorrow at '+m.time):m.delivery==='Not delivered'?tuple('Reason',m.reason):tuple('Route','Direct link')+tuple(m.delivery?'Delivery confirmed':'Signature',m.delivery?m.time:'Verified')}
  </div><p class="helper">${m.delivery==='Stored for delivery'?'The relay has a copy. The recipient’s device has not confirmed delivery.':m.delivery==='Waiting for path'?'MagHop will try again while the app is running. Closing the window keeps the app running.':m.delivery==='Delivered'?'This time shows when delivery was confirmed. It does not indicate that the message was read.':m.reason?'Try again starts a new 24-hour window.':'The route describes this message only.'}</p>`,(m.delivery==='Waiting for path'?btn('stop','Stop sending','red'):m.reason?btn('again','Try again'):'')+btn('close','Done','main'));
 }
 
@@ -385,13 +385,14 @@ function render(){
  $('#app').innerHTML=(showApp()?`<div class="mac-window ${hideSide?'no-side':''} ${peekSide?'peek':''} ${aside?'detail':''}" ${layer?'inert':''}>${sidebar()}${thread()}</div>`:'')+
  (layer?`<div class="scrim ${showApp()?'dim':''} ${s.screen==='locked'?'opaque':''}">${layer}</div>`:'')+popup();
  activeChat=current;fields();position();updatePlayback();
+ if(isNet())ServerOrder.hint($('#app'));
  if(aside&&!existingInspector&&old) $('.mac-inspect')?.classList.add('opening');
  const log=$('.mac-log');if(log)log.scrollTop=stay?top:log.scrollHeight;
  if($('.mac-list'))$('.mac-list').scrollTop=left;
  const nextFocus=field?document.getElementById(field):action?$$('[data-act]').find(b=>b.dataset.act===action):null;
  if(nextFocus&&!nextFocus.closest('[inert]')){
  nextFocus.focus({preventScroll:true});if(caret!=null&&nextFocus.setSelectionRange)nextFocus.setSelectionRange(caret,caret);
- }else if(layer&&field!=='sceneQuery')$('.scrim input:not([type=checkbox],[type=range]),.scrim [autofocus]')?.focus({preventScroll:true});
+ }else if(layer&&field!=='sceneQuery')$('.scrim input:not([type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
  if(jump){const n=$('[data-index="'+current.messages.indexOf(jump)+'"]');n?.scrollIntoView({block:'center'});n?.classList.add('focus-msg');jump=null}
 }
 function selectChat(p,m=null){
@@ -452,6 +453,9 @@ function dismiss(){
  if(panel&&panel!=='threadFind'){showMenu(panel);if(['menu','file-menu','voice-menu'].includes(s.screen)){s.screen='chat';reference()}return}
  if(overlay){overlay='';render();return}
  if($('.scrim')){
+ if(s.screen==='server-order')return go('connection');
+ if($('.scrim [data-act="net:relayBack"]'))return network.click('relayBack');
+ if(['server-choice','setup','lan'].includes(s.screen))return $('.net-intro .net-footer .net-quiet').click();
  if(s.screen==='import'&&s.replaceIdentity)return go('identity');
  if(isNet())network.discard?.();
  go(aside?'contact':blank?'empty':'chat');priorFocus?.focus?.({preventScroll:true});return
@@ -497,7 +501,12 @@ function send(){
  if(people.includes(p)){people.splice(people.indexOf(p),1);people.unshift(p)}
  s.screen='chat';render();$('.mac-log').scrollTop=$('.mac-log').scrollHeight;$('#draft')?.focus();
  $('.msg:last-child')?.classList.add('just-sent');
- if(s.connected)setTimeout(()=>{added.forEach(m=>{if(m.delivery==='Sent')m.delivery=live(p)?'Delivered':'Stored for delivery'});if(current===p&&!$('.scrim')&&!panel){for(const m of added){const st=$('[data-index="'+p.messages.indexOf(m)+'"] .stamp');if(st)st.outerHTML=stamp(m)}$('.mac-list').innerHTML=list()}},1300)
+ if(s.connected)setTimeout(()=>{added.forEach(m=>{if(m.delivery!=='Sent')return;
+   if(live(p)){m.delivery='Delivered';return}
+   const relay=network.currentRelay();
+   if(relay){m.relay=relay.name;m.delivery='Stored for delivery'}
+   else m.delivery='Waiting for path';
+ });if(current===p&&!$('.scrim')&&!panel){for(const m of added){const st=$('[data-index="'+p.messages.indexOf(m)+'"] .stamp');if(st)st.outerHTML=stamp(m)}$('.mac-list').innerHTML=list()}},1300)
 }
 function mediaAt(el){
  const row=current.messages[+el.closest('[data-index]').dataset.index],part=el.closest('[data-part]');
@@ -521,10 +530,11 @@ function copy(text){
  navigator.clipboard.writeText(text).then(()=>toast('Copied')).catch(()=>toast('Copy unavailable in this browser.'));
 }
 function announceSync(){
+ if(!network.relayEnabled()){toast('Offline delivery is off.');return}
  if(!s.connected)return go('connection');if(sync&&s.screen!=='offline')return;
  sync=1;render();
- setTimeout(()=>{if(['chat','contact','offline'].includes(s.screen)){sync=2;render()}},900);
- setTimeout(()=>{sync=0;if(!$('.scrim')){render();toast('7 messages checked')}},2400);
+ setTimeout(()=>{if(network.relayEnabled()&&['chat','contact','offline'].includes(s.screen)){sync=2;render()}},900);
+ setTimeout(()=>{sync=0;if(network.relayEnabled()&&!$('.scrim')){render();toast('7 messages checked')}},2400);
 }
 function pickContact(p){
  selected=p;overlay='verify';render();
@@ -656,7 +666,7 @@ document.addEventListener('keydown',e=>{
  if(k==='Escape'){e.preventDefault();dismiss();return}
  if($('.scrim')){
  if(k==='Tab'){
- const fields=$$('.scrim :is(input,textarea,button,select,a,[tabindex="0"])').filter(n=>!n.disabled&&n.getClientRects().length);
+ const fields=$$('.scrim :is(input,textarea,button,select,a,summary,[tabindex="0"])').filter(n=>!n.disabled&&!n.matches('input[type=radio]:not(:checked)')&&n.getClientRects().length);
  if(!fields.includes(t)||t===(e.shiftKey?fields[0]:fields.at(-1))){e.preventDefault();(e.shiftKey?fields.at(-1):fields[0])?.focus()}
  }
  if(k==='Enter'&&t.id==='who')$('#peers button')?.click();
