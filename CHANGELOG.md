@@ -205,6 +205,9 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
   to message. Return adds the note, Esc discards it, and a take with its opening pause cut
   shows the notice and Keep original under the row. A failed take shows Cancel and Record
   again in the same row.
+- A voice note or an audio file in a chat is 320 pt wide at most instead of as wide as the
+  longest text, and the time sits close under the transcript, with no empty band around it.
+  Transcribe has its waveform symbol.
 
 ### Mac conversation type and shapes
 
@@ -212,7 +215,10 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
   15 pt message text and 11.5 pt times and receipts.
 - Bubbles have 17 pt corners with the 5 pt corner toward the sender in both themes; a photo,
   with or without a caption, sits in a 12/5 pt picture frame with a 4 pt inset and 3 pt image
-  corners, and a photo alone has no empty strip below.
+  corners, and is up to 310 pt wide. A photo without a caption has no empty strip below, also
+  when it answers a message; the same goes for iPhone and iPad.
+- A photo with a file shares one compact 330 pt bubble with a line between the two, and a file
+  alone is as wide as its name; a long name wraps. Both were as wide as the longest text.
 - The composer matches the boards: 39 pt paperclip, 44 pt field, 34 pt Send, an inline emoji
   button (Emoji & Symbols) and 21 pt below the field.
 

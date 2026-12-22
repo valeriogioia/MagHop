@@ -183,10 +183,11 @@ struct ChatPhoto: View {
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.windowLayout) private var windowLayout
+    @Environment(\.attachmentBubbleKind) private var kind
     @State private var decoded: CGImage?
 
     var body: some View {
-        if let fit = PhotoFit.fit(geometry, displayScale: displayScale, columnWidth: bounds.columnWidth, windowHeight: bounds.windowHeight) {
+        if let fit {
             let key = cacheKey(fit)
             let image = decoded ?? PhotoThumbnailCache.image(key)
             Button(action: open) {
@@ -208,7 +209,8 @@ struct ChatPhoto: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(PhotoFit.inset)
+            // The parts of a bundle share its inset.
+            .padding(kind == .bundle ? 0 : PhotoFit.inset)
             .layoutValue(key: BubbleColumnCentered.self, value: true)
             .accessibilityLabel("Photo, \(AttachmentSizeText.item(attachment.size))")
             .accessibilityHint("Opens the photo")
@@ -216,6 +218,20 @@ struct ChatPhoto: View {
                 await load(key)
             }
         }
+    }
+
+    /// The size of the photo: up to 280 pt wide, 310 pt on the Mac (desktop.css .mac-image),
+    /// where the bubble also leaves room for Reply and More.
+    private var fit: PhotoFit? {
+        #if os(macOS)
+        let bubble = kind == .bundle ? AttachmentBubbleKind.bundle.contentInsets.leading * 2 - PhotoFit.inset * 2 : 0
+        let column = bounds.columnWidth - (MacLayout.hoverActionsRoom - PhotoFit.oppositeSpacer) - bubble
+        return PhotoFit.fit(
+            geometry, displayScale: displayScale, columnWidth: column, windowHeight: bounds.windowHeight, widthCap: MacLayout.photoMaximum
+        )
+        #else
+        return PhotoFit.fit(geometry, displayScale: displayScale, columnWidth: bounds.columnWidth, windowHeight: bounds.windowHeight)
+        #endif
     }
 
     /// The tint of the frame before the pixels are ready.

@@ -95,11 +95,12 @@ struct AttachmentBubbleContent: View {
     let request: (AttachmentRequest) -> Void
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.attachmentBubbleKind) private var kind
 
     var body: some View {
         let attachments = message.attachments ?? []
         let colors = ConversationColors(theme: theme, scheme: colorScheme)
-        BubbleColumn(spacing: 6) {
+        BubbleColumn(spacing: kind == .bundle ? 0 : 6) {
             if !attachments.isEmpty, attachments.allSatisfy(\.isRemoved) {
                 Label("Attachments removed", systemImage: "paperclip")
                     .font(.subheadline)
@@ -108,6 +109,14 @@ struct AttachmentBubbleContent: View {
                     .padding(.top, 8)
             } else {
                 ForEach(attachments) { attachment in
+                    if kind == .bundle, attachment.id != attachments.first?.id {
+                        // A rule between the parts of a bundle (`.part+.part`).
+                        Rectangle()
+                            .fill(outgoing ? colors.outgoingText : colors.incomingText)
+                            .frame(height: 1)
+                            .padding(.vertical, 10)
+                            .accessibilityHidden(true)
+                    }
                     switch attachment.kind {
                     case .image:
                         photo(attachment)
@@ -145,6 +154,7 @@ struct AttachmentBubbleContent: View {
                 }
             }
         }
+        .padding(kind?.contentInsets ?? EdgeInsets())
         // A photo stays centered when a caption makes its bubble wider.
         .layoutValue(key: BubbleColumnCentered.self, value: attachments.contains { $0.kind == .image && !$0.isRemoved })
     }
@@ -182,35 +192,46 @@ struct FileAttachmentRow: View {
     let open: () -> Void
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.attachmentBubbleKind) private var kind
 
     var body: some View {
         let colors = ConversationColors(theme: theme, scheme: colorScheme)
+        let detail = kind == nil ? Font.caption : .system(size: 12)
         Button(action: open) {
             HStack(alignment: .center, spacing: 10) {
-                Image(systemName: Self.symbol(for: attachment.name))
-                    .font(.system(size: 18))
-                    .foregroundStyle(outgoing ? colors.outgoingText : colors.accent)
-                    .frame(width: 40, height: 40)
-                    .background(outgoing ? colors.outgoingTile(glassOpacity: 0.18) : colors.accentTile,
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                if kind == nil {
+                    Image(systemName: Self.symbol(for: attachment.name))
+                        .font(.system(size: 18))
+                        .foregroundStyle(outgoing ? colors.outgoingText : colors.accent)
+                        .frame(width: 40, height: 40)
+                        .background(outgoing ? colors.outgoingTile(glassOpacity: 0.18) : colors.accentTile,
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                } else {
+                    // The Mac boards draw the plain symbol beside a regular name (`.doc`).
+                    Image(systemName: Self.symbol(for: attachment.name))
+                        .font(.system(size: 21))
+                        .frame(width: 25)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(attachment.name)
-                        .font(.body.weight(.semibold))
+                        .font(kind == nil ? .body.weight(.semibold) : ConversationType.body)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(AttachmentSizeText.item(attachment.size))
-                        .font(.caption)
+                        .font(detail)
                         .opacity(0.8)
                     if let note {
                         Text(note)
-                            .font(.caption)
+                            .font(detail)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Spacer(minLength: 0)
+                // A file of its own on the Mac is as wide as its name.
+                if kind != .file {
+                    Spacer(minLength: 0)
+                }
             }
             .foregroundStyle(outgoing ? colors.outgoingText : colors.incomingText)
-            .padding(.horizontal, 10)
-            .padding(.top, 10)
+            .padding(kind?.fileInsets ?? EdgeInsets(top: 10, leading: 10, bottom: 0, trailing: 10))
             .frame(minHeight: MagHopStyle.minimumTarget)
             .contentShape(Rectangle())
         }

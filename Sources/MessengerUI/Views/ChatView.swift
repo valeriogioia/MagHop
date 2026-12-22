@@ -2712,13 +2712,15 @@ struct MessageRow: View {
 
     /// The attachments, then the title and text when there are any.
     private func bubbleBody(outgoing: Bool, selectable: Bool = true) -> some View {
-        // As wide as its widest part, with a photo centered (RM-084).
-        BubbleColumn {
+        let kind = bubbleKind
+        // As wide as its widest part, with a photo centered (RM-084); files and players take
+        // their designed width on the Mac.
+        return BubbleColumn(maximumWidth: kind?.maximumWidth, fillsWidth: kind?.fillsWidth ?? false) {
             if let replyQuote {
                 ReplyQuoteView(quote: replyQuote, authorName: quoteAuthorName, outgoing: outgoing, showOriginal: showOriginal, thumbnail: quoteThumbnail)
                     .padding(.horizontal, 6)
                     .padding(.top, 6)
-                    .padding(.bottom, message.hasAttachments ? 6 : 0)
+                    .padding(.bottom, message.hasAttachments && kind == nil ? 6 : 0)
                     .stretchesInBubble()
             }
             if message.hasAttachments, let model {
@@ -2726,31 +2728,42 @@ struct MessageRow: View {
                     openAttachment?(request)
                 }
                 .environment(\.voiceBubbleAccessories, voiceFooter ? voiceAccessories(outgoing: outgoing, selectable: selectable) : nil)
+                .environment(\.attachmentBubbleKind, kind)
             }
             if voiceFooter {
                 // The caption and the timing live inside the player (`mvp-maVCompact`).
                 EmptyView()
             } else if hasCaption {
                 BubbleText(message: message, selectable: selectable)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
+                    .padding(kind?.captionInsets ?? EdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 14))
             } else if !showsVoicePlayer, !isPictureOnly {
-                Color.clear.frame(width: 0, height: 10)
+                Color.clear.frame(width: 0, height: kind?.bottomInset ?? 10)
             }
         }
     }
 
+    /// The designed bubble of the attachments on the Mac; nil elsewhere, for a photo of its own
+    /// and for a message without attachments.
+    private var bubbleKind: AttachmentBubbleKind? {
+        guard let model else { return nil }
+        return AttachmentBubbleKind.of(
+            message, showsPhoto: { AttachmentBubbleContent.photoGeometry($0, of: message, model: model) != nil },
+            verdict: { AudioFileVerdicts.shared.verdicts[$0] }
+        )
+    }
+
     /// Whether the bubble takes the corners of a photo frame: it shows a photo, with or without a
-    /// caption, a quote or files, and the layout frames photos.
+    /// caption or a quote, and the layout frames photos. With files too, a Mac bubble keeps the
+    /// corners of a text message (`.bundle`).
     private var framesPhoto: Bool {
-        ConversationLayout.framesPhotos(in: windowLayout)
+        ConversationLayout.framesPhotos(in: windowLayout) && bubbleKind != .bundle
             && message.attachments?.contains { $0.kind == .image && !$0.isRemoved } == true
     }
 
-    /// A photo alone, without a caption, a quote or files: its 4 pt inset runs all round, with no
-    /// strip below (RM-084). A photo that cannot be shown is a file row, which keeps the strip.
+    /// A photo without a caption or files, also under a quote: its 4 pt inset runs all round, with
+    /// no strip below (RM-084). A photo that cannot be shown is a file row, which keeps the strip.
     private var isPictureOnly: Bool {
-        guard let attachments = message.attachments, !attachments.isEmpty, replyQuote == nil, !hasCaption else { return false }
+        guard let attachments = message.attachments, !attachments.isEmpty, !hasCaption else { return false }
         return attachments.allSatisfy { attachment in
             attachment.kind == .image && model.map { AttachmentBubbleContent.photoGeometry(attachment, of: message, model: $0) != nil } == true
         }
@@ -2772,7 +2785,7 @@ struct MessageRow: View {
             && VoiceNoteSlots.player != nil && model != nil
     }
 
-    /// Whether the time moves into the voice note's 44 pt footer (`mvp-maVCompact`): a
+    /// Whether the time moves into the voice note's footer (`mvp-maVCompact`): a
     /// playable voice note with a valid signature, or ours once it is no longer transferring
     /// and needs no recovery. Drafts, unsupported, removed and incomplete audio keep the
     /// time outside.
@@ -2802,7 +2815,7 @@ struct MessageRow: View {
             .font(.footnote)
             .foregroundStyle(outgoing ? colors.outgoingSecondary : Color.secondary)
             .multilineTextAlignment(.trailing)
-            .frame(minHeight: MagHopStyle.minimumTarget, alignment: .trailing)
+            .frame(minHeight: VoiceNoteFooter.minimumHeight, alignment: .trailing)
             .contentShape(Rectangle())
         if let showInfo {
             Button(action: showInfo) { label }

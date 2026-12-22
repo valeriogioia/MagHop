@@ -82,6 +82,8 @@ struct AudioFileBubbleContent: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.voiceNoteStaticPreview) private var staticPreview
+    /// The Mac bubble around the player, for its insets; nil elsewhere.
+    @Environment(\.attachmentBubbleKind) private var kind
 
     /// The shared player.
     private var player: VoiceNotePlayer { .shared }
@@ -150,7 +152,7 @@ struct AudioFileBubbleContent: View {
             }
         }
         .foregroundStyle(isOutgoing ? colors.outgoingText : colors.incomingText)
-        .padding(8)
+        .padding(kind?.playerInsets ?? EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
         .animation(reduceMotion ? nil : .default, value: playing)
         .onChange(of: player.failedKey) { _, failed in
             if failed == key { verdicts.markPlaybackFailed(attachment.id) }
@@ -199,8 +201,7 @@ struct AudioFileBubbleContent: View {
                 .accessibilityLabel(AttachmentSaveText.spoken(attachment.name))
         }
         .foregroundStyle(isOutgoing ? colors.outgoingText : colors.incomingText)
-        .padding(.horizontal, 10)
-        .padding(.top, 10)
+        .padding(kind?.playerInsets ?? EdgeInsets(top: 10, leading: 10, bottom: 0, trailing: 10))
     }
 
     /// The round play/pause control; progress while checking or loading.

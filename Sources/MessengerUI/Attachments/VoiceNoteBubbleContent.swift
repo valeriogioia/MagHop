@@ -49,6 +49,8 @@ struct VoiceNoteBubbleContent: View {
     @Environment(\.voiceTranscriptContext) private var transcriptContext
     /// The caption and timing the message row lends a chat note; nil elsewhere.
     @Environment(\.voiceBubbleAccessories) private var bubbleAccessories
+    /// The Mac bubble around a chat note, for its insets; nil elsewhere.
+    @Environment(\.attachmentBubbleKind) private var kind
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
 
@@ -165,7 +167,7 @@ struct VoiceNoteBubbleContent: View {
             // (`mvp-maVCompact`); with none, no row, padding or spacer.
             if inChat, !staticPreview, let caption = bubbleAccessories?.caption {
                 caption
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, kind == nil ? 6 : 0)
                     .padding(.top, 6)
             }
             // Transcribe, the transcript and the footer (RM-088), in chat bubbles only.
@@ -173,7 +175,7 @@ struct VoiceNoteBubbleContent: View {
                 VoiceTranscriptSection(context: transcriptContext, attachment: attachment, isOutgoing: isOutgoing, staticPreview: staticPreview)
             }
         }
-        .padding(8)
+        .padding(kind?.playerInsets ?? EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
         .animation(reduceMotion ? nil : .default, value: playing)
         .onAppear { player.prepareLevels(key: key, data: data) }
         .overlay(alignment: .bottomLeading) {
@@ -335,7 +337,7 @@ struct VoiceNoteBubbleContent: View {
                     .accessibilityLabel(AttachmentSaveText.spokenVoiceNote)
             }
         }
-        .padding(8)
+        .padding(kind?.playerInsets ?? EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
     }
 }
 
