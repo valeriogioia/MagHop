@@ -2709,7 +2709,7 @@ struct MessageRow: View {
                 BubbleText(message: message, selectable: selectable)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
-            } else if !showsVoicePlayer, !(ConversationType.picturesFillFrame && isPictureOnly) {
+            } else if !showsVoicePlayer, !isPictureOnly {
                 Color.clear.frame(width: 0, height: 10)
             }
         }
@@ -2722,11 +2722,13 @@ struct MessageRow: View {
             && message.attachments?.contains { $0.kind == .image && !$0.isRemoved } == true
     }
 
-    /// A photo alone, without a caption or a quote: on the Mac the 4 pt inset runs all round,
-    /// with no strip below.
+    /// A photo alone, without a caption, a quote or files: its 4 pt inset runs all round, with no
+    /// strip below (RM-084). A photo that cannot be shown is a file row, which keeps the strip.
     private var isPictureOnly: Bool {
         guard let attachments = message.attachments, !attachments.isEmpty, replyQuote == nil, !hasCaption else { return false }
-        return attachments.allSatisfy { $0.kind == .image && !$0.isRemoved }
+        return attachments.allSatisfy { attachment in
+            attachment.kind == .image && model.map { AttachmentBubbleContent.photoGeometry(attachment, of: message, model: $0) != nil } == true
+        }
     }
 
     /// Whether the bubble shows text: always without attachments, else when a caption remains

@@ -149,13 +149,19 @@ struct AttachmentBubbleContent: View {
         .layoutValue(key: BubbleColumnCentered.self, value: attachments.contains { $0.kind == .image && !$0.isRemoved })
     }
 
+    /// The upright size of a photo the bubble can show; nil when it is damaged, removed or
+    /// missing, and drawn as a file row instead.
+    static func photoGeometry(_ attachment: StoredAttachment, of message: StoredMessage, model: MessengerModel) -> PhotoGeometry? {
+        guard attachment.usability == .ready, !attachment.isRemoved else { return nil }
+        return PhotoThumbnailCache.geometry(attachment) { model.attachmentURL(attachment, of: message) }
+    }
+
     /// The whole photo, aspect-fit at its own size (RM-084); a damaged or missing one offers
     /// Save to Files instead.
     @ViewBuilder
     private func photo(_ attachment: StoredAttachment) -> some View {
         let url = model.attachmentURL(attachment, of: message)
-        if attachment.usability == .ready, let url,
-           let geometry = PhotoThumbnailCache.geometry(attachment, url: { url }) {
+        if let url, let geometry = Self.photoGeometry(attachment, of: message, model: model) {
             ChatPhoto(attachment: attachment, geometry: geometry, outgoing: outgoing, url: url) {
                 request(.viewPhoto(attachment))
             }

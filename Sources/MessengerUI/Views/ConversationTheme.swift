@@ -220,8 +220,6 @@ enum ConversationType {
     static let title = Font.system(size: 15, weight: .semibold)
     /// Times, receipts and notes beside a message.
     static let secondary = Font.system(size: 11.5)
-    /// Whether a photo alone fills its frame without the strip below it.
-    static let picturesFillFrame = true
     #else
     /// The contact's name in the header.
     static func headerName(pop: Bool) -> Font { .headline.weight(pop ? .heavy : .semibold) }
@@ -233,7 +231,5 @@ enum ConversationType {
     static let title = Font.subheadline.weight(.semibold)
     /// Times, receipts and notes beside a message.
     static let secondary = Font.caption
-    /// Whether a photo alone fills its frame without the strip below it.
-    static let picturesFillFrame = false
     #endif
 }
