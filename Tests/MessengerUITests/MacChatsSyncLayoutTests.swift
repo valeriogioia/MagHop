@@ -12,6 +12,47 @@ import Testing
 /// Chats sync on Mac: a check for messages never moves the chats.
 @MainActor
 struct MacChatsSyncLayoutTests {
+    /// A connected model with chats, and its sidebar in a window that is never shown.
+    @MainActor
+    private final class Sidebar {
+        let model: MessengerModel
+        let host: NSHostingView<Host>
+        private let directory: URL
+        private let window: NSWindow
+
+        /// Creates the chats of `chats` peers, the last one newest.
+        init(width: CGFloat, chats: UInt8) throws {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-sync-\(UUID().uuidString)")
+            let engine = MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16))
+            model = MessengerModel(engine: engine, store: try MessengerStore(directory: directory))
+            host = NSHostingView(rootView: Host(model: model))
+            window = NSWindow(
+                contentRect: CGRect(x: 0, y: 0, width: width, height: 600), styleMask: .borderless, backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            model.handle(.connection(.connected))
+            for peer in 1...chats {
+                receive(from: peer, number: peer)
+            }
+        }
+
+        /// Receives message `number` from a peer, sent `number` minutes after the first.
+        func receive(from peer: UInt8, number: UInt8) {
+            let sent = Date(timeIntervalSince1970: 1_700_000_000 + Double(number) * 60)
+            model.handle(.received(InboundMessage(
+                messageHash: Data(repeating: number, count: 32), source: Data(repeating: peer, count: 16),
+                sentAt: sent, receivedAt: sent, title: "", content: "Message \(number)", signature: .valid, route: .direct
+            )))
+        }
+
+        /// Takes the sidebar down and deletes its data.
+        func close() {
+            window.contentView = nil
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
     /// The sidebar as the window hosts it.
     private struct Host: View {
         let model: MessengerModel
@@ -32,25 +73,9 @@ struct MacChatsSyncLayoutTests {
     /// in every phase, at the three widths of the design.
     @Test(arguments: [CGFloat(260), 310, 400])
     func chatsKeepTheirPlace(width: CGFloat) async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-sync-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = try MessengerStore(directory: directory)
-        let model = MessengerModel(engine: MockMessengerEngine(ownDestination: Data(repeating: 9, count: 16)), store: store)
-        model.handle(.connection(.connected))
-        let sent = Date(timeIntervalSince1970: 1_700_000_000)
-        for index in UInt8(1)...4 {
-            model.handle(.received(InboundMessage(
-                messageHash: Data(repeating: index, count: 32), source: Data(repeating: index, count: 16),
-                sentAt: sent, receivedAt: sent, title: "", content: "Message \(index)", signature: .valid, route: .direct
-            )))
-        }
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: width, height: 600), styleMask: .borderless, backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: Host(model: model))
-        window.contentView = host
-        defer { window.contentView = nil }
+        let sidebar = try Sidebar(width: width, chats: 4)
+        defer { sidebar.close() }
+        let (model, host) = (sidebar.model, sidebar.host)
 
         let idle = try await picture(of: host)
         // The first chats are there to compare.
@@ -72,6 +97,34 @@ struct MacChatsSyncLayoutTests {
         #expect(labels == [
             "Connected, checking for messages...", "Connected, receiving 4 of 7", "Connected", "Connected",
         ])
+    }
+
+    /// Messages that arrive while the list is scrolled keep the chats being read in place; at the
+    /// top the newest chat shows.
+    @Test func arrivalsKeepTheReadingPlace() async throws {
+        let sidebar = try Sidebar(width: 310, chats: 30)
+        defer { sidebar.close() }
+        _ = try await picture(of: sidebar.host)
+        let scroll = try #require(Self.scrollView(in: sidebar.host))
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: 630))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        let before = try await picture(of: sidebar.host)
+        sidebar.receive(from: 1, number: 100)
+        let moved = try await picture(of: sidebar.host).rows(differingFrom: before).filter { (200..<540).contains($0) }
+        #expect(moved.isEmpty, "\(moved.count) rows moved, offset \(scroll.contentView.bounds.minY)")
+
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        _ = try await picture(of: sidebar.host)
+        sidebar.receive(from: 2, number: 101)
+        _ = try await picture(of: sidebar.host)
+        #expect(scroll.contentView.bounds.minY <= 0)
+    }
+
+    /// The first vertical scroll view under `view`.
+    private static func scrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView, (scroll.documentView?.frame.height ?? 0) > 600 { return scroll }
+        return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
     }
 
     /// The complete status fits on one line at every width of the sidebar.

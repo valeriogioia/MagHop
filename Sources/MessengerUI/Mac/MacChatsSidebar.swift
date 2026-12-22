@@ -38,6 +38,9 @@ struct MacChatsSidebar: View {
     /// item of the results while a message is chosen (audit 10).
     @ViewState private var activeHit: UUID?
     @ViewState private var safetyRequest: SafetyRequest?
+    /// Moves the list when arrivals reorder it, so the chats being read keep their place.
+    @ViewState private var listPosition = ScrollPosition()
+    @ViewState private var listScroll = MacListScroll()
     /// The sidebar's width, which decides where the plus menu sits.
     @ViewState private var width = MacLayout.sidebarIdeal
     @FocusState private var listFocused: Bool
@@ -88,7 +91,7 @@ struct MacChatsSidebar: View {
             .padding(.horizontal, 12)
             .padding(.top, 8)
             header
-                .padding(.top, 14)
+                .padding(.top, 10)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
             if all.isEmpty {
@@ -99,7 +102,8 @@ struct MacChatsSidebar: View {
                     .padding(.horizontal, 12)
                 filters
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                    .padding(.top, 10)
+                    .padding(.bottom, 6)
                 list(chats: chats, now: now)
             }
             footer
@@ -258,7 +262,17 @@ struct MacChatsSidebar: View {
                     }
                 }
                 .padding(.horizontal, 8)
-                .padding(.bottom, 8)
+                .padding(.bottom, MacListScroll.Geometry.bottomInset)
+            }
+            .scrollPosition($listPosition)
+            .onScrollGeometryChange(for: MacListScroll.Geometry.self) {
+                MacListScroll.Geometry(offset: $0.contentOffset.y, height: $0.contentSize.height)
+            } action: { _, geometry in
+                listScroll.geometry = geometry
+            }
+            .onChange(of: chats.map(\.peer.destination)) { old, new in
+                guard term.isEmpty, let offset = listScroll.geometry.offset(keepingPlaceFrom: old, to: new) else { return }
+                listPosition.scrollTo(y: offset)
             }
             .focusable()
             .focusEffectDisabled()

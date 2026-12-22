@@ -9,7 +9,8 @@
   with a progress ring in the refresh button, where a line used to push the chats down. A check
   you start shows at once and ends with a short note over the list; an automatic one that ends
   within 400 ms shows nothing. After a failed check the refresh button turns amber and opens the
-  reason, the next check and Try again. In a narrow list the + stays beside the title.
+  reason, the next check and Try again. In a narrow list the + stays beside the title. New
+  messages no longer shift the chats you are looking at further down the list.
 - Connection on the Mac, in Settings and in its own window, uses the compact Mac layout: the
   state with Announce now beside it, a problem's notice with its recovery (Retry now, Edit
   server, Open System Settings…) right below, each server's status on the trailing edge, the
