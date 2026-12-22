@@ -299,96 +299,85 @@ struct DisplayNameSettingsView: View {
     }
 }
 
-/// Changes the server; Connect saves it, restarts the connection, and enables it. A first
-/// local server is preceded by the local network explanation. In a Mac Settings pane it is the
-/// Edit server form of design/macos/network.js, whose action stays Connect.
+/// Changes the server in use, opened from a connection that failed: Connect saves it, keeping its
+/// place in the list, and tries it now. In a Mac Settings pane it is the Edit server form of
+/// design/macos/network.js, whose action stays Connect.
 struct ServerSettingsView: View {
-    @Bindable var model: MessengerModel
+    let model: MessengerModel
 
-    @ViewState private var form: SettingsForm
-    @ViewState private var showsRationale = false
+    @ViewState private var draft: ServerDraft
+    @ViewState private var isSaving = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.magHopSettingsPane) private var settingsPane
+    /// The server being changed.
+    private let serverID: UUID
 
     /// Creates the screen with the saved server.
     init(model: MessengerModel) {
         self.model = model
-        _form = ViewState(initialValue: SettingsForm(settings: model.settings))
+        let server = model.settings.servers.primary
+        serverID = server.id
+        _draft = ViewState(initialValue: ServerDraft(server: server))
     }
 
-    /// The server step, or the local network explanation before connecting.
+    /// The server step.
     var body: some View {
-        Group {
-            if showsRationale {
-                LocalNetworkStep(
-                    form: form,
-                    heading: "Edit server",
-                    cancel: settingsPane ? { showsRationale = false } : nil
-                ) {
-                    model.markLocalNetworkRationaleShown()
-                    save()
-                }
-                // In a Mac pane the round Back goes back to the form, not out of it.
-                .environment(\.magHopSettingsBack, { showsRationale = false })
+        #if os(macOS)
+        MacLocalNetworkGate(servers: ServersModel(model: model), draft: draft, heading: "Edit server", save: save) { submit in
+            if settingsPane {
+                paneForm(submit)
             } else {
-                #if os(macOS)
-                if settingsPane {
-                    paneForm
-                } else {
-                    ServerSetupStep(form: $form, connect: submit)
-                }
-                #else
-                ServerSetupStep(form: $form, connect: submit)
-                #endif
+                step(submit)
             }
         }
         .magHopNavigationTitle()
+        #else
+        step(save)
+            .magHopNavigationTitle()
+        #endif
+    }
+
+    /// The message when another saved server has the address.
+    private var duplicateError: String? {
+        draft.duplicateError(in: model.settings.servers, editing: serverID)
+    }
+
+    /// The fields and Connect.
+    private func step(_ submit: @escaping () -> Void) -> some View {
+        ServerSetupStep(draft: $draft, duplicateError: duplicateError, connect: submit)
     }
 
     #if os(macOS)
     /// The Mac Settings pane: the fields, then Cancel and Connect.
-    private var paneForm: some View {
+    private func paneForm(_ submit: @escaping () -> Void) -> some View {
         SettingsContactScreen(
             title: "Edit server",
             message: "Enter the address of your Reticulum server.",
             actions: ScreenActions(
-                primary: ScreenAction(title: "Connect", isEnabled: form.isServerStepValid, isDefault: true, action: submit),
+                primary: ScreenAction(title: "Connect", isEnabled: draft.isValid && duplicateError == nil, isDefault: true, action: submit),
                 secondary: ScreenAction(title: "Cancel") { dismiss() },
                 secondaryIsCancel: true
             )
         ) {
             MacServerFields(
-                host: $form.host, port: $form.port, name: $form.nodeName,
-                hostError: form.trimmedHost.isEmpty ? nil : form.hostError,
-                portError: form.portError, nameError: form.nodeNameError,
-                isLocal: form.isLocalNetworkHost
+                host: $draft.host, port: $draft.port, name: $draft.name,
+                hostError: draft.trimmedHost.isEmpty ? nil : draft.hostError ?? duplicateError,
+                portError: draft.portError, nameError: draft.nameError,
+                isLocal: draft.isLocalNetworkHost
             )
         }
     }
     #endif
 
-    /// Connect: shows the local network explanation first when needed, otherwise saves.
-    private func submit() {
-        if model.needsLocalNetworkRationale(for: form) {
-            showsRationale = true
-        } else {
-            save()
-        }
-    }
-
-    /// Saves the server, which reconnects, and goes back.
+    /// Saves the server, connects to it now, and goes back.
     private func save() {
-        var form = form
-        form.updateNodeNameFromEndpoint()
-        let endpointChanged = form.trimmedHost != model.settings.endpoint.host
-            || form.portNumber != model.settings.endpoint.port
+        guard !isSaving else { return }
+        isSaving = true
         Task {
-            guard await model.apply(form) else { return }
-            // A new endpoint was already connected by `apply`; otherwise Connect retries now.
-            if !endpointChanged || !model.settings.connectionEnabled {
-                await model.connect()
+            if await ServersModel(model: model).updateAndConnect(serverID, with: draft).isSaved {
+                dismiss()
             }
-            dismiss()
+            isSaving = false
         }
     }
 }

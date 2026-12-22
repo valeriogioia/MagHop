@@ -55,9 +55,11 @@ import RNSKit
 ///   or as soon as it is offered after that: on the first message of the open chat that offers
 ///   it, or else on the failed check for messages in Chats. For screenshots of the recovery
 ///   boards.
-/// - `--screen NAME`: opens a screen at launch, for screenshots: `setup-server` (the setup at its
-///   server step, fields empty), `setup-server-filled` (the same with the suggestion chosen),
-///   `setup-lan` (the local network explanation), `connection`, `settings`, `licenses`, `license-gpl`,
+/// - `--screen NAME`: opens a screen at launch, for screenshots: `setup-choice` (the setup at
+///   Choose a server), `setup-choice-custom` (the same with Custom server selected),
+///   `setup-server` (the custom form, empty), `setup-server-filled` (with a documentation
+///   address), `setup-lan` (with a `.local` server and its hint), `setup-connect` (presses Connect
+///   on the documentation address), `connection`, `settings`, `licenses`, `license-gpl`,
 ///   `license-exception`, `license-notice`, `appearance`, the relay choice
 ///   `offline-delivery`, `choose-relay`, `relay-address`, `relay-detail` (a heard relay other than
 ///   the current one), `relay-confirm` (Use this relay? for it), `relay-automatic` (Use

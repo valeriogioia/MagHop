@@ -5,6 +5,9 @@
 import MessengerCore
 import RNSKit
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Where the first-launch setup continues after the identity was chosen (see
 /// `IdentitySetupFlow`).
@@ -21,161 +24,220 @@ struct OnboardingStart: Equatable {
     var restoredBlockedCount: Int?
 }
 
-/// The first-launch setup (`mvp-start-*` boards): choose a public name, connect to a server
-/// (explaining local network access first for a local server), then see the connection.
+/// The first-launch setup (`mvp-start-*` boards): choose a public name, choose a server (or type
+/// a custom one), then see the connection. On iPad and Mac the setup ends in Chats once
+/// connected.
+///
+/// On iPhone and iPad the system asks by itself for local network access while it connects, if
+/// needed. On the Mac a step of its own explains it first for a local server.
 struct OnboardingFlow: View {
     /// The steps after the first one.
     private enum Step: Hashable {
+        case serverChoice
         case server
+        #if os(macOS)
         case localNetwork
+        #endif
         case connection
     }
 
-    @Bindable var model: MessengerModel
+    let model: MessengerModel
     /// Called when the user leaves the setup: with a peer to open its conversation, or nil for
     /// the chat list.
     let finish: (Data?) -> Void
 
     @ViewState private var path: [Step] = []
-    @ViewState private var form: SettingsForm
+    @ViewState private var setup: FirstServerSetup
     /// Whether the name step says "Identity imported".
     private let importedIdentity: Bool
     /// The restore confirmation of the name step, if the identity was just restored.
     private let restoredStatus: String?
-    #if DEBUG
-    /// The `--screen` launch argument, for the scripted `setup-typed-*` screens.
+    /// The `--screen` launch argument, if any.
     private let screen: String?
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// Creates the flow. The address starts empty and the port at 4242, as the design asks.
+    /// Creates the flow. Prometheus One is selected; the custom form starts empty with the port at
+    /// 4242, as the design asks.
     ///
-    /// - Parameter screen: The `--screen` launch argument: `setup-server` starts at the server
-    ///   step, `setup-server-filled` also fills in a documentation address (`192.0.2.10`),
-    ///   `setup-lan` shows the local network explanation for a placeholder `.local` server.
+    /// - Parameter screen: The `--screen` launch argument: `setup-choice` starts at the server
+    ///   choice, `setup-choice-custom` with Custom server selected, `setup-server` at the custom
+    ///   form, `setup-server-filled` with a documentation address (`192.0.2.10`) in it, and
+    ///   `setup-lan` with a placeholder `.local` server, which shows the same-network hint (on the
+    ///   Mac, the local network step for that server).
+    ///   `setup-connect` presses Connect on that documentation address.
     /// - Parameter start: Where the setup continues after the identity was chosen, with the name
     ///   typed then; nil starts at the name step.
     init(model: MessengerModel, screen: String? = nil, start: OnboardingStart? = nil, finish: @escaping (Data?) -> Void) {
         self.model = model
         self.finish = finish
-        #if DEBUG
         self.screen = screen
-        #endif
         importedIdentity = start?.importedIdentity == true || screen == "setup-imported"
         restoredStatus = start?.restoredBlockedCount.map { count in
             count > 0 ? IdentityRestoreText.restoredAnnouncement(blockedCount: count) : "Identity restored"
         }
-        var form = SettingsForm(settings: model.settings)
-        form.host = ""
-        form.port = String(AppSettings.defaultPort)
-        form.nodeName = ""
-        if let start, form.trimmedDisplayName.isEmpty {
-            form.displayName = start.name
-        }
+        let setup = FirstServerSetup(model: model, name: start?.name ?? "")
         #if DEBUG
-        if screen == "setup-server-filled" {
-            form.host = DemoNetwork.serverEndpoint.host
-        } else if screen == "setup-lan" {
-            // The sample of the direct preview: Home at node.local:4242.
-            form.host = DemoNetwork.localServerHost
-            form.nodeName = "Home"
+        switch screen {
+        case "setup-choice-custom", "setup-server":
+            setup.choice = .custom
+        case "setup-server-filled", "setup-connect":
+            setup.choice = .custom
+            setup.draft.host = DemoNetwork.serverEndpoint.host
+        case "setup-lan":
+            // The sample of the design: Home at node.local:4242.
+            setup.choice = .custom
+            setup.draft.host = DemoNetwork.localServerHost
+            setup.draft.name = "Home"
+        default:
+            break
         }
         #endif
-        _form = ViewState(initialValue: form)
+        _setup = ViewState(initialValue: setup)
         let initialPath: [Step]
         switch screen {
-        case "setup-server", "setup-server-filled", "setup-typed-lan", "setup-typed-public": initialPath = [.server]
-        case "setup-lan": initialPath = [.server, .localNetwork]
+        case "setup-choice", "setup-choice-custom": initialPath = [.serverChoice]
+        case "setup-server", "setup-server-filled", "setup-connect": initialPath = [.serverChoice, .server]
+        case "setup-lan":
+            #if os(macOS)
+            initialPath = [.serverChoice, .server, .localNetwork]
+            #else
+            initialPath = [.serverChoice, .server]
+            #endif
         default:
             // A name chosen in the identity step, or one already saved without a server (the
-            // `--display-name` launch argument), opens at the server step.
+            // `--display-name` launch argument), opens at the server choice.
             let nameChosen = start?.startsAtServer == true || (start == nil && !model.settings.displayName.isEmpty)
-            initialPath = nameChosen && form.displayNameError == nil ? [.server] : []
+            if nameChosen, setup.nameForm.displayNameError == nil {
+                initialPath = setup.hasSavedServer ? [.connection] : [.serverChoice]
+            } else {
+                initialPath = []
+            }
         }
         _path = ViewState(initialValue: initialPath)
     }
 
     /// The navigation stack of the steps.
     var body: some View {
-        stack
-        #if DEBUG
-            .task { await typeScriptedServer() }
-        #endif
-    }
-
-    /// The name step at the root, and the later steps pushed on it.
-    private var stack: some View {
         NavigationStack(path: $path) {
             DisplayNameStep(
-                form: $form,
+                form: $setup.nameForm,
                 actionTitle: "Continue",
                 showsMark: true,
-                status: importedIdentity ? "Identity imported" : restoredStatus
-            ) {
-                path.append(.server)
-            }
+                status: importedIdentity ? "Identity imported" : restoredStatus,
+                submit: continueFromName
+            )
             .navigationBarHiddenOnIOS()
             .navigationDestination(for: Step.self) { step in
                 switch step {
-                case .server:
-                    ServerSetupStep(form: $form) {
-                        if model.needsLocalNetworkRationale(for: form) {
-                            path.append(.localNetwork)
+                case .serverChoice:
+                    ServerChoiceStep(setup: setup, back: goBack) {
+                        if setup.choice == .custom {
+                            path.append(.server)
                         } else {
-                            connect(form)
+                            connect()
                         }
                     }
                     .magHopNavigationTitle()
+                case .server:
+                    ServerSetupStep(draft: $setup.draft, back: goBack, connect: connectToCustomServer)
+                        .magHopNavigationTitle()
+                #if os(macOS)
                 case .localNetwork:
-                    LiveLocalNetworkStep(form: $form) { typed in
+                    LocalNetworkStep(draft: setup.draft, back: goBack) {
                         model.markLocalNetworkRationaleShown()
-                        connect(typed)
+                        connect()
                     }
                     .magHopNavigationTitle()
+                #endif
                 case .connection:
                     ConnectionOverviewView(
                         model: model,
                         openChats: { finish(nil) },
-                        editServer: { path = [.server] },
+                        editServer: { path = setup.choice == .custom ? [.serverChoice, .server] : [.serverChoice] },
                         openPeer: { finish($0) }
                     )
                     .magHopNavigationTitle()
+                    .onChange(of: model.connectionPhase, initial: true) { _, phase in
+                        if phase == .connected, Self.opensChatsWhenConnected {
+                            finish(nil)
+                        }
+                    }
                 }
+            }
+        }
+        .environment(\.setupPanel, showsPanel)
+        .task {
+            if path == [.connection] {
+                // The identity was replaced and its servers were kept: only the name was missing.
+                _ = await setup.connectToSavedServers()
+            }
+            #if DEBUG
+            if screen == "setup-connect" {
+                try? await Task.sleep(for: .seconds(1))
+                connect()
+            }
+            #endif
+        }
+    }
+
+    /// Whether the setup ends in Chats as soon as the server is connected: on iPad and Mac, where the
+    /// design shows the empty Chats window. On iPhone the connection stays on screen.
+    private static var opensChatsWhenConnected: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        true
+        #endif
+    }
+
+    /// Whether the window is wide enough for the centered panel of the server steps.
+    private var showsPanel: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
+        #else
+        true
+        #endif
+    }
+
+    /// Leaves the current step, keeping what was typed and selected.
+    private func goBack() {
+        if !path.isEmpty {
+            path.removeLast()
+        }
+    }
+
+    /// Continue on the name step: the server choice, or the connection when servers were kept.
+    private func continueFromName() {
+        guard setup.hasSavedServer else {
+            path.append(.serverChoice)
+            return
+        }
+        Task {
+            if await setup.connectToSavedServers() {
+                path = [.connection]
             }
         }
     }
 
-    #if DEBUG
-    /// For `--screen setup-typed-lan` and `setup-typed-public`: fills in the server step after
-    /// it is shown, as typing does, then presses Connect, so a snapshot shows the step that
-    /// follows (the local network step for `node.local`, the connection for a public host).
-    private func typeScriptedServer() async {
-        let host: String
-        switch screen {
-        case "setup-typed-lan": host = DemoNetwork.localServerHost
-        case "setup-typed-public": host = DemoNetwork.serverEndpoint.host
-        default: return
-        }
-        try? await Task.sleep(for: .seconds(1))
-        form.host = host
-        form.nodeName = "Home"
-        try? await Task.sleep(for: .seconds(1))
-        if model.needsLocalNetworkRationale(for: form) {
+    /// Connect on the custom form: on the Mac, a first local server is explained before.
+    private func connectToCustomServer() {
+        #if os(macOS)
+        if ServersModel(model: model).needsLocalNetworkRationale(for: setup.draft) {
             path.append(.localNetwork)
-        } else {
-            connect(form)
+            return
         }
+        #endif
+        connect()
     }
-    #endif
 
-    /// Saves the settings, which starts the engine (and lets iOS ask for local network access),
-    /// and shows the connection. The optional server name is saved with the server; an empty
-    /// name shows the host.
-    ///
-    /// - Parameter form: The form as typed, passed in because a destination of the stack can
-    ///   read a stale copy of the flow's state.
-    private func connect(_ form: SettingsForm) {
+    /// Saves the chosen server, which starts the connection (and lets the system ask for local
+    /// network access), and shows it.
+    private func connect() {
         Task {
-            if await model.apply(form) {
+            if await setup.connect() {
                 path.append(.connection)
             }
         }
@@ -224,131 +286,97 @@ struct DisplayNameStep: View {
     }
 }
 
-/// "Connect to a server": address, port and optional name fields, and Connect. The app ships
-/// without a built-in server, so there are no suggested servers. The name field is built from
-/// the existing server form (`ServerFormView`); the setup boards have no mockup for it.
+/// "Connect to a server" (`mvp-server`, and `setup` on iPad): the address, port and optional name of
+/// a server, and Connect. No server is suggested here: the default one is on Choose a server.
 struct ServerSetupStep: View {
-    @Binding var form: SettingsForm
+    @Binding var draft: ServerDraft
+    /// The message under the address when another saved server has it.
+    var duplicateError: String?
+    /// Goes back to the server choice, for the panel's own Back.
+    var back: () -> Void = {}
     let connect: () -> Void
+
+    @Environment(\.setupPanel) private var panel
 
     /// The title, the fields, and the primary action.
     var body: some View {
-        StepScreen(
+        SetupStepScreen(
             title: "Connect to a server",
             message: "Enter the address of your Reticulum server.",
+            panelMessage: "Enter the address of a Reticulum server you trust. Ask your community for one or use your own.",
             actionTitle: "Connect",
-            actionEnabled: form.isServerStepValid,
+            actionEnabled: draft.isValid && duplicateError == nil,
+            systemImage: "server.rack",
+            showsSymbolOnPhone: false,
+            back: back,
             action: connect
         ) {
+            #if os(macOS)
+            // The compact fields of the Mac panes.
+            MacServerFields(
+                host: $draft.host, port: $draft.port, name: $draft.name,
+                hostError: draft.trimmedHost.isEmpty ? nil : draft.hostError ?? duplicateError,
+                portError: draft.portError, nameError: draft.nameError,
+                isLocal: draft.isLocalNetworkHost
+            )
+            .environment(\.magHopSettingsPane, true)
+            #else
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                LabeledInputField(
-                    label: "Server address",
-                    text: $form.host,
-                    prompt: "node.example",
-                    kind: .host,
-                    error: form.trimmedHost.isEmpty ? nil : form.hostError
-                )
-                LabeledInputField(
-                    label: "Port",
-                    text: $form.port,
-                    prompt: String(AppSettings.defaultPort),
-                    kind: .port,
-                    error: form.portError
-                )
+                if panel {
+                    HStack(alignment: .top, spacing: 10) {
+                        hostField
+                        portField.frame(width: 132)
+                    }
+                } else {
+                    hostField
+                    portField
+                }
                 LabeledInputField(
                     label: "Name (optional)",
-                    text: $form.nodeName,
+                    text: $draft.name,
                     prompt: "For example, Home",
-                    error: form.nodeNameError
+                    error: draft.nameError
                 )
-                if form.isLocalNetworkHost {
-                    Text("For this local server, join the same network.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, 4)
+                if draft.isLocalNetworkHost {
+                    LocalServerHint()
                 }
             }
+            #endif
         }
+    }
+
+    /// The host name or IP address.
+    private var hostField: some View {
+        LabeledInputField(
+            label: "Server address",
+            text: $draft.host,
+            prompt: "node.example",
+            kind: .host,
+            error: draft.trimmedHost.isEmpty ? nil : draft.hostError ?? duplicateError
+        )
+    }
+
+    /// The port, 4242 at first.
+    private var portField: some View {
+        LabeledInputField(
+            label: "Port",
+            text: $draft.port,
+            prompt: String(AppSettings.defaultPort),
+            kind: .port,
+            error: draft.portError
+        )
     }
 }
 
-/// "Connect on your local network": shown right before the first connection to a server on
-/// the local network. Continue starts the real connection, so iOS presents its own prompt.
-///
-/// In a Mac Settings pane it is a step of the server form (the `lan` board as a pane step):
-/// `heading` is the pane title, and Cancel goes back to the form.
-struct LocalNetworkStep: View {
-    let form: SettingsForm
-    /// The pane title in a Mac Settings pane, such as Add server.
-    var heading = "Connection"
-    /// Goes back to the server form; nil where the navigation's Back does.
-    var cancel: (() -> Void)?
-    let proceed: () -> Void
-
-    #if os(macOS)
-    /// The Mac wording (`lan` board of design/macos): macOS asks, not iOS.
-    private static let title = "Allow local network access"
-    private static let message = "MagHop needs permission to reach your Reticulum server on this network. Choose Allow when macOS asks."
-    #else
-    private static let title = "Connect on your local network"
-    private static let message = "MagHop needs local network access to reach this server over Wi-Fi."
-    #endif
-
-    /// The hero symbol, the explanation, the selected server, and Continue.
+/// The hint under the fields of a server on the local network. The host only decides whether the
+/// hint shows, never whether the app connects.
+struct LocalServerHint: View {
+    /// The sentence.
     var body: some View {
-        SettingsStepScreen(
-            heading: heading,
-            title: Self.title,
-            message: Self.message,
-            leading: .symbol("wifi"),
-            primary: (title: "Continue", isEnabled: form.isEndpointValid, action: proceed),
-            cancel: cancel
-        ) {
-            VStack(alignment: .leading, spacing: 10) {
-                RowGroup {
-                    if form.trimmedNodeName.isEmpty {
-                        CardRow(systemImage: "globe", title: "Selected server", subtitle: endpointText)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Selected server, \(endpointText)")
-                    } else {
-                        CardRow(systemImage: "globe", title: form.trimmedNodeName, subtitle: endpointText)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Selected server, \(form.trimmedNodeName), \(endpointText)")
-                    }
-                }
-                #if os(iOS)
-                Text("iOS will ask for permission when you continue.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 4)
-                #endif
-            }
-        }
-    }
-
-    /// The endpoint of the form, for example `192.0.2.10:4242`.
-    private var endpointText: String {
-        guard let port = form.portNumber else { return form.trimmedHost }
-        return Formatting.endpoint(NodeEndpoint(host: form.trimmedHost, port: port))
-    }
-}
-
-/// The local network step of the first-launch setup, reading the setup's form through a
-/// binding.
-///
-/// A `navigationDestination` closure can run against a copy of the flow whose state still holds
-/// the empty first-screen form (on macOS it showed only ":4242" and kept Continue disabled), so
-/// the step reads the form through the binding that the server step also edits.
-private struct LiveLocalNetworkStep: View {
-    @Binding var form: SettingsForm
-    /// Called with the form as typed when the user continues.
-    let proceed: (SettingsForm) -> Void
-
-    /// The local network step for the current form.
-    var body: some View {
-        LocalNetworkStep(form: form) {
-            proceed(form)
-        }
+        Text("For this local server, join the same network.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.leading, 4)
     }
 }
 

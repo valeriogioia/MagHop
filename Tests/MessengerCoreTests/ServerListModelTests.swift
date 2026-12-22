@@ -264,7 +264,7 @@ struct ServerListModelTests {
         #expect(await servers.update(UUID(), with: moved) == .failed(ServerListError.notFound.message))
     }
 
-    @Test("Local servers need the explanation once")
+    @Test("Local servers need the Mac's explanation once")
     func localNetworkRationale() async throws {
         let harness = try Harness()
         let servers = ServersModel(model: harness.model)

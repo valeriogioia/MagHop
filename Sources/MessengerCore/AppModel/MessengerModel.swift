@@ -706,10 +706,17 @@ public final class MessengerModel {
     /// which turned a server that closes connections into a loop of about 1,700 connections an
     /// hour), and the check for messages is an automatic one, paced by the engine, when it
     /// supports `PacedInboxChecking`. "Retry now" (`retryConnection()`) still connects at once.
+    ///
+    /// A server refused because local network access is off is the exception: the user may come
+    /// back from the system alert or from Settings, so it is tried again now. The system refuses
+    /// such an attempt by itself, without reaching the server.
     public func sceneDidBecomeActive() async {
         pruneStrangersIfDue()
         await reconcileReachability()
         guard isEngineRunning, settings.isComplete, settings.connectionEnabled else { return }
+        for server in engineServers where connectionPhase(of: server.id) == .localNetworkDenied {
+            await retryServer(server.id)
+        }
         switch connection {
         case .connected:
             if let engine = engine as? any PacedInboxChecking {
@@ -1030,6 +1037,7 @@ public final class MessengerModel {
 
     /// Whether connecting to the endpoint of `form` should first explain the local network
     /// permission: the host is on the local network and the explanation was not shown before.
+    /// Only for the Mac: on iPhone and iPad the system asks by itself during the connection.
     public func needsLocalNetworkRationale(for form: SettingsForm) -> Bool {
         form.isLocalNetworkHost && !settings.localNetworkRationaleShown
     }
