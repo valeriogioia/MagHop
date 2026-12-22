@@ -89,6 +89,9 @@ public final class TCPClientInterface: @unchecked Sendable {
 
     /// Seconds to wait for the connection to be established.
     public static let connectTimeout: TimeInterval = 10
+    /// The reason of `State.failed` when the system refuses the connection because the app has no
+    /// local network access, as Network.framework itself reports it.
+    public static let localNetworkDeniedReason = "Host unreachable: local network access is off"
     /// Default number of seconds between two keepalive frames. RGNode sends
     /// its own keepalive at the same pace and drops a client that sends
     /// nothing for 10 minutes.
@@ -469,6 +472,11 @@ public final class TCPClientInterface: @unchecked Sendable {
             }
         case .waiting(let error):
             // Network.framework would keep retrying; report the problem instead.
+            if connection?.currentPath?.unsatisfiedReason == .localNetworkDenied {
+                // An IP address reports only "network is down": the path tells the real reason.
+                finish(.failed(Self.localNetworkDeniedReason))
+                return
+            }
             finish(.failed("Host unreachable: \(Self.describe(error))"))
         case .failed(let error):
             let prefix = connected ? "Connection lost" : "Connection failed"

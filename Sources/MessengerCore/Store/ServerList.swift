@@ -441,13 +441,18 @@ public struct ServerDraft: Equatable, Sendable {
         return list.contains(host: trimmedHost, port: portNumber, excluding: editing) ? ServerListError.duplicate.message : nil
     }
 
-    /// Whether the draft can be saved into `list`.
-    public func isValid(in list: ServerList, editing: UUID? = nil) -> Bool {
-        hostError == nil && portError == nil && nameError == nil && duplicateError(in: list, editing: editing) == nil
+    /// Whether every field is usable, whatever servers are saved.
+    public var isValid: Bool {
+        hostError == nil && portError == nil && nameError == nil
     }
 
-    /// Whether the host is on the local network, so connecting needs the local network
-    /// permission and its explanation first.
+    /// Whether the draft can be saved into `list`.
+    public func isValid(in list: ServerList, editing: UUID? = nil) -> Bool {
+        isValid && duplicateError(in: list, editing: editing) == nil
+    }
+
+    /// Whether the host is on the local network: the forms then show the same-network hint. The
+    /// system decides by itself whether to ask for the local network permission.
     public var isLocalNetworkHost: Bool {
         NodeEndpoint.isLocalNetworkHost(trimmedHost)
     }
