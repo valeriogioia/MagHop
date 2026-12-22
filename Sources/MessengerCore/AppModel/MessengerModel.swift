@@ -309,10 +309,16 @@ public final class MessengerModel {
     @ObservationIgnored private var syncSummaryBatch: [Data: Int] = [:]
     /// Whether the current inbox check was asked for by the user (Try again, pull to refresh or
     /// Refresh messages).
-    @ObservationIgnored private var syncRequestedByUser = false
+    private var syncRequestedByUser = false
     /// When the user's latest check was handed to the engine, until the engine reports a step
     /// of it: a second request meanwhile joins it instead of asking again.
-    @ObservationIgnored private var manualSyncDispatchedAt: Date?
+    private var manualSyncDispatchedAt: Date?
+    /// When the latest check the user asked for completed or failed; nil once another check
+    /// starts and when the connection is lost (see `ChatsSyncStatus`).
+    private var manualSyncSettledAt: Date?
+    /// Whether the check in `inboxSync` was running when the connection was lost: its progress
+    /// no longer counts, until the engine starts a check again (see `ChatsSyncStatus`).
+    public private(set) var inboxSyncLostTransport = false
     /// Counter of the announcements, so that the same sentence can be announced twice.
     @ObservationIgnored private var announcementCount = 0
     /// Counter of the message deletions, so that each one is reported once.
@@ -779,6 +785,14 @@ public final class MessengerModel {
         manualSyncDispatchedAt = time
         await engine.checkForMessages()
         return .started
+    }
+
+    /// What is known about a check the user asked for, for the status line of the Mac.
+    var manualInboxCheck: ChatsSyncStatus.ManualCheck {
+        ChatsSyncStatus.ManualCheck(
+            pendingUntil: manualSyncDispatchedAt?.addingTimeInterval(Self.manualSyncDispatchTimeout),
+            ownsRunningCheck: syncRequestedByUser, settledAt: manualSyncSettledAt
+        )
     }
 
     /// Whether Chats offers Refresh messages and pull to refresh starts a check: while connected.
@@ -1384,6 +1398,7 @@ public final class MessengerModel {
         upToDateSince = nil
         syncRequestedByUser = false
         manualSyncDispatchedAt = nil
+        manualSyncSettledAt = nil
         syncBatch = [:]
         syncSummaryBatch = [:]
         hasConnectedToServer = false
@@ -1441,6 +1456,7 @@ public final class MessengerModel {
                 // user asked for ends without reporting success.
                 openDirectLinks = []
                 releaseManualSync()
+                inboxSyncLostTransport = inboxSync.isActive
             }
             switch status {
             case .connected:
@@ -1577,6 +1593,15 @@ public final class MessengerModel {
             upToDateSince = nil
         }
         switch state {
+        case .checking, .lookingForRelay:
+            manualSyncSettledAt = nil
+            inboxSyncLostTransport = false
+        case .downloading, .transferring:
+            break
+        case .finished, .failed, .relayUnreachable:
+            manualSyncSettledAt = syncRequestedByUser ? now() : nil
+        }
+        switch state {
         case .checking:
             if !inboxSync.isActive {
                 syncBatch = [:]
@@ -1654,6 +1679,7 @@ public final class MessengerModel {
     private func releaseManualSync() {
         syncRequestedByUser = false
         manualSyncDispatchedAt = nil
+        manualSyncSettledAt = nil
     }
 
     /// Publishes a sentence for VoiceOver.

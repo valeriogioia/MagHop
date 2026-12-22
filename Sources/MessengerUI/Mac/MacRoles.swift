@@ -35,6 +35,9 @@ enum MacLayout {
     static let sidebarMinimum: CGFloat = 260
     static let sidebarIdeal: CGFloat = 310
     static let sidebarMaximum: CGFloat = 400
+    /// Below this sidebar width the plus menu sits on the row of the Chats title, so the status
+    /// below has the full width.
+    static let compactStatusBelow: CGFloat = 309.5
     /// The conversation's minimum width in split view.
     static let conversationMinimum: CGFloat = 482
     /// The widest centered reading column.
@@ -63,6 +66,38 @@ enum MacLayout {
 
 #if os(macOS)
 import AppKit
+
+/// Where the chats list is scrolled, kept without drawing the list again at every step.
+@MainActor
+final class MacListScroll {
+    /// The offset and the content height of the list, in points.
+    struct Geometry: Equatable, Sendable {
+        var offset: CGFloat = 0
+        var height: CGFloat = 0
+        /// The room below the last chat.
+        static let bottomInset: CGFloat = 8
+
+        /// The offset that keeps the chats at the top edge in place after `old` became `new`, or
+        /// nil when nothing has to move: at the top of the list the newest chat shows.
+        ///
+        /// Every chat row is as tall as the others. The three rows from the top edge are asked,
+        /// because one of them may be the chat that moved up.
+        func offset<ID: Equatable>(keepingPlaceFrom old: [ID], to new: [ID]) -> CGFloat? {
+            guard offset > 1, !old.isEmpty else { return nil }
+            let row = (height - Self.bottomInset) / CGFloat(old.count)
+            guard row > 0 else { return nil }
+            let first = Int(offset / row)
+            let shifts = (first..<first + 3).compactMap { index in
+                old.indices.contains(index) ? new.firstIndex(of: old[index]).map { $0 - index } : nil
+            }
+            guard let shift = shifts.min(by: { abs($0) < abs($1) }), shift != 0 else { return nil }
+            return max(0, offset + CGFloat(shift) * row)
+        }
+    }
+
+    /// The latest geometry.
+    var geometry = Geometry()
+}
 
 /// Gives the chats list its ideal 310 pt width the first time the window opens. The split view
 /// starts a new window at the list's minimum and then remembers the width the user chooses
