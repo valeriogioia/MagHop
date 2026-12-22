@@ -274,8 +274,8 @@ struct ContactDetailView: View {
     }
 
     /// Blocked contact details (`blDetail`): the name with the Blocked label (plain text in the
-    /// iPad contact pane), the address, View chat history (read only) and Unblock and Report. The profile photo, the personal status
-    /// and the reachability cues are left out.
+    /// iPad contact pane), the address, View chat history (read only) and Unblock and Report. The
+    /// profile photo, the personal status and the reachability cues are left out.
     ///
     /// In the iPad contact pane, where the read-only conversation is already beside or behind
     /// it, the address is followed only by Manage blocked contacts, as on the iPad boards.

@@ -15,7 +15,8 @@ design, and the address card there shows only the address with the copy symbol, 
 a checkmark once copied. The pane's groups use the iPad design's muted grey fill with no outline
 and smaller corners. For a blocked contact the pane shows **Manage blocked contacts** under the
 address, which opens Blocked contacts in Settings, instead of the Safety section, and
-**Blocked** under the name as plain text rather than an outlined label. While the
+**Blocked** under the name as plain text rather than an outlined label. The pane and the contact sheet
+now sit on the theme's surface colour (white in Pop Light) instead of the screen background. While the
 details are open, Info in the conversation header shows as selected. **Block contact** and
 **Report contact** now sit together at the end of the pane, and **Mute notifications** moves to
 the conversation's More menu and the Chats row there (both already offered it).
