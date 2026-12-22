@@ -19,7 +19,7 @@ Captured in the iOS Simulator with sample conversations.
 ## Features
 
 - **Messaging**: one-to-one LXMF messages with delivery status. You can see whether a message was sent, stored for delivery, or delivered to the other device.
-- **Offline delivery through relays**: when a contact is away, a propagation node (relay) holds the encrypted message until they reconnect. MagHop picks a relay automatically, or you can choose one.
+- **Offline delivery through relays**: when a contact is away, a propagation node (relay) holds the encrypted message until they reconnect. MagHop picks a relay automatically, the MagHop inbox first if you like, or you can choose one or turn relays off.
 - **Voice notes**, with **transcription on this device**: record and play voice notes, and turn them into text without sending audio or text anywhere.
 - **Photos**: send and receive photos, and paste an image into the composer.
 - **Replies and reactions** to individual messages.

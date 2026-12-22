@@ -136,6 +136,18 @@ struct MacHomeView: View {
         }
     }
 
+    #if DEBUG
+    /// The path from Connection to a relay screen of `--screen`, as on iPhone.
+    private static func relayPath(screen: String?) -> [MainRoute]? {
+        switch screen {
+        case "offline-delivery": [.offlineDelivery]
+        case "choose-relay": [.offlineDelivery, .chooseRelay]
+        case "relay-automatic": [.offlineDelivery, .useAutomaticRelay]
+        default: nil
+        }
+    }
+    #endif
+
     /// Publishes the model and the launch state to the Settings window and the menus.
     private func publish() {
         state.model = model
@@ -152,6 +164,17 @@ struct MacHomeView: View {
         if options.useMockEngine, let screen = options.screen, screen.hasPrefix("mac-settings") {
             state.settingsPane = MacSettingsPane(rawValue: String(screen.dropFirst("mac-settings-".count))) ?? .profile
             openSettings()
+        }
+        // `--screen offline-delivery`, `choose-relay` and `relay-automatic` open Settings →
+        // Connection at that relay screen.
+        if options.useMockEngine, let path = Self.relayPath(screen: options.screen) {
+            state.settingsPane = .connection
+            openSettings()
+            // The first layout of a new Settings window resets a path it starts with.
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                state.settingsPathRequest = path
+            }
         }
         // `--screen settings-import-STATE` (source, paste, replace, duplicate, invalid, …) opens
         // Settings → Identity → Import identity at that state.

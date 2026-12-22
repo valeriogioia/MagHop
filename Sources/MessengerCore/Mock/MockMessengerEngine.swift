@@ -132,7 +132,7 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         self.maximumContentLength = maximumContentLength
         self.behavior = behavior
         self.scenario = scenario
-        currentRelay = scenario.relay
+        currentRelay = scenario.automaticRelay(prefersMagHopInboxes: true)
         (stream, continuation) = AsyncStream.makeStream(of: MessengerEvent.self)
     }
 
@@ -549,13 +549,15 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
 
     /// Records the owner's choice of relay; in demo mode, reports the chosen relay as the
     /// selection when the demo network knows it, none when it does not, and the scenario's
-    /// automatic relay in Automatic (see `RelayChoosing`).
+    /// automatic relay in Automatic (see `RelayChoosing`); none in Off.
     public func setRelayChoice(_ preference: RelayPreference, previous: PreviousRelayCollection?) async {
         record(.setRelayChoice(preference, previous: previous))
         guard behavior == .demo else { return }
         switch preference {
-        case .automatic:
-            setRelay(scenario.relay)
+        case .off:
+            setRelay(nil)
+        case .automatic(let prefersMagHopInboxes):
+            setRelay(scenario.automaticRelay(prefersMagHopInboxes: prefersMagHopInboxes))
         case .specific(let destination):
             setRelay(DemoNetwork.relayDirectory.first { $0.destination == destination }?.selection)
         }
@@ -978,8 +980,15 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// opening a long conversation at its first unread message, and one more six seconds after
     /// launch (new on every launch) for the live count while reading.
     case unread
-    /// Offline delivery in Automatic with four heard relays (`mvp-offline-relay-*`).
+    /// Offline delivery in Automatic with five heard relays and the MagHop inbox in use
+    /// (`mvp-offline-relay-*`).
     case offRelays = "off-relays"
+    /// The same with Prefer MagHop inboxes off, and North Ridge in use.
+    case offRelaysAny = "off-relays-any"
+    /// The same with the MagHop inbox preferred but not heard, and North Ridge in use.
+    case offRelaysFallback = "off-relays-fallback"
+    /// Offline delivery with Relay selection Off.
+    case offRelaysOff = "off-relays-off"
     /// Choose a relay before any relay was heard (`mvp-offline-switch-*`, last screen).
     case offRelaysNone = "off-relays-none"
     /// Offline delivery with Home Relay chosen and North Ridge collected for 24 hours.
@@ -1071,7 +1080,7 @@ public enum DemoScenario: String, Sendable, CaseIterable {
         switch self {
         case .offNoRelay, .offSyncNone, .offNoRoute, .offRelaysNone:
             return nil
-        case .offRelays, .offRelaySpecific, .offRelayPending, .offRelayQuiet:
+        case .offRelays, .offRelaysAny, .offRelaysFallback, .offRelaysOff, .offRelaySpecific, .offRelayPending, .offRelayQuiet:
             return DemoNetwork.relayDirectory[0].selection
         case .offAutoRoute:
             return RelaySelection(destination: DemoNetwork.northRidge.destination, name: nil, hops: 2)

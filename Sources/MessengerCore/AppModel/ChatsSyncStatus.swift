@@ -169,7 +169,6 @@ extension MessengerModel {
 
     /// Whether relays are checked at all: the only place where the Mac's Chats decides it.
     private var chatsSyncUsesRelays: Bool {
-        // Relay selection has no Off yet. Once it has, this is `usesRelays`.
-        true
+        usesRelays
     }
 }

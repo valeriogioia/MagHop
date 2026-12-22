@@ -20,8 +20,9 @@ extension EngineCore {
     }
 
     /// Whether a propagation node could take a deposit, even one backing off after a failure.
-    /// With a specific relay, whether that relay is known.
+    /// With a specific relay, whether that relay is known. Never in Off.
     var hasRelayCandidates: Bool {
+        if relaysAreOff { return false }
         if let chosen = chosenRelay {
             return relays[chosen] != nil
         }
@@ -161,9 +162,15 @@ extension EngineCore {
 
     // MARK: Relay
 
-    /// Moves a message to the relay stage after its direct attempts.
+    /// Moves a message to the relay stage after its direct attempts. In Off, and for a message
+    /// the user sends directly, the direct attempts start again later instead.
     func goToRelay(_ id: UUID, reason: String) {
         guard var message = outbound[id] else { return }
+        if relaysAreOff || message.directOnly {
+            log("MESSAGE \(id): \(reason)")
+            waitForDirectLink(id, reason: relayExcluded(message) ?? "")
+            return
+        }
         guard peers.entry(for: message.destination) != nil else {
             recipientUnknown(id)
             return
@@ -243,14 +250,20 @@ extension EngineCore {
             return chosen
         }
         let candidates = relays.values.map(\.candidate)
-        var ranked = relaySelector.ranked(candidates, now: now(), messageSize: size, failures: relayFailures)
+        let preferred = preferredRelay
+        var ranked = relaySelector.ranked(
+            candidates, now: now(), messageSize: size, failures: relayFailures, preferred: preferred
+        )
         if ranked.isEmpty {
             // Every eligible node failed recently: trying one is better than giving up.
-            ranked = relaySelector.ranked(candidates, now: now(), messageSize: size)
+            ranked = relaySelector.ranked(candidates, now: now(), messageSize: size, preferred: preferred)
         }
         let order = ranked.map(\.destinationHash).filter { !message.unreachableNodes.contains($0) }
         if message.userRetry, let last = message.lastNode, order.contains(last) {
             return last
+        }
+        if let preferred, order.first == preferred {
+            return preferred
         }
         if let selected = selectedRelay, order.contains(selected) {
             return selected
@@ -369,6 +382,11 @@ extension EngineCore {
             noteTransferInterrupted(&message)
             outbound[id] = message
         }
+        if relaysAreOff {
+            // The last deposit of the time before Off: the message goes on directly.
+            takeBackDeposit(id)
+            return
+        }
         scheduleRetry(id, status: .storageUnconfirmed(node: node), finalStatus: .storageUnconfirmed(node: node))
         updateRelaySelection()
     }
@@ -382,6 +400,10 @@ extension EngineCore {
             relayFailures.recordFailure(of: node, at: now())
         }
         reportRelayActivity(node, .depositRefused)
+        if relaysAreOff {
+            takeBackDeposit(id)
+            return
+        }
         relayAttemptFailed(id, failure: .declined)
         updateRelaySelection()
     }
@@ -458,8 +480,9 @@ extension EngineCore {
     }
 
     /// Starts again the messages that wait because no relay was available, when one appears.
-    /// With a specific relay, only when that relay is known.
+    /// With a specific relay, only when that relay is known. Never in Off.
     func relayBecameAvailable() {
+        guard !relaysAreOff else { return }
         if let chosen = chosenRelay, relays[chosen] == nil {
             return
         }

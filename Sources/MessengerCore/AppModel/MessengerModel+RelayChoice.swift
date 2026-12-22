@@ -17,19 +17,35 @@ extension MessengerModel {
         relayChoice.preference
     }
 
+    /// Off, Automatic or Manual, as Offline delivery shows it.
+    public var relaySelectionMode: RelaySelectionMode {
+        relayChoice.mode
+    }
+
+    /// Whether relays are used at all: false in Off, where nothing is checked or stored.
+    public var usesRelays: Bool {
+        relayChoice.mode != .off
+    }
+
+    /// Whether Automatic prefers the MagHop inbox (Prefer MagHop inboxes). Kept in every mode.
+    public var prefersMagHopInboxes: Bool {
+        relayChoice.prefersMagHopInboxes
+    }
+
     /// The previous relay whose old messages are still collected at `now`, if any.
     public func previousRelay(now: Date) -> PreviousRelayCollection? {
         relayChoice.previous.flatMap { $0.isActive(at: now) ? $0 : nil }
     }
 
-    /// The name of the relay the owner chose, for the notes that name it; nil in Automatic.
+    /// The name of the relay the owner chose, for the notes that name it; nil in Off and Automatic.
     public var chosenRelayName: String? {
         relayChoice.specific.map { relaySummary($0).displayName }
     }
 
-    /// The relay in use: the chosen one, else the one the engine selected.
+    /// The relay in use: the chosen one, else the one the engine selected; nil in Off.
     public var currentRelayDestination: Data? {
-        relayChoice.specific ?? relay?.destination
+        guard usesRelays else { return nil }
+        return relayChoice.specific ?? relay?.destination
     }
 
     /// What is known about one relay: its latest announce and this device's observations.
@@ -64,9 +80,10 @@ extension MessengerModel {
     }
 
     /// The Offline delivery row of Settings and Connection: "Automatic · North Ridge",
-    /// "Specific relay · Relay not responding", "Automatic · No relay available".
+    /// "Manual · Relay not responding", "Automatic · No relay available", or "Off".
     public func offlineDeliverySummary(now: Date) -> String {
-        let mode = relayChoice.specific == nil ? "Automatic" : "Specific relay"
+        guard usesRelays else { return "Off" }
+        let mode = relayChoice.specific == nil ? "Automatic" : "Manual"
         let status: String
         if connection != .connected, settings.connectionEnabled == false {
             status = "Disconnected"
@@ -192,7 +209,63 @@ extension MessengerModel {
 
     // MARK: - Changes
 
-    /// Chooses a specific relay. With `collectPrevious`, the relay in use until now keeps being
+    /// Turns relay selection Off, at once: no relay is checked, the previous one included, and
+    /// nothing new is stored on one. Messages still being sent go on directly, until their
+    /// deadline, without the relay problems shown so far. Accepted messages keep their receipts.
+    public func turnOffOfflineDelivery() async {
+        guard usesRelays else { return }
+        var record = relayChoice
+        record.isOff = true
+        record.specific = nil
+        record.previous = nil
+        relay = nil
+        clearInboxSync()
+        // While connected the engine reports what becomes of the deposits in progress.
+        for peer in store.clearPendingRelayFailures(includingDeposits: connection != .connected) {
+            reloadConversation(peer)
+        }
+        await saveRelayChoice(record)
+        announce("Offline delivery off. Direct messages still work.")
+    }
+
+    /// Turns Prefer MagHop inboxes on or off. In Automatic the relay is chosen again at once,
+    /// and a different one is announced once.
+    public func setPrefersMagHopInboxes(_ prefers: Bool) async {
+        guard prefers != relayChoice.prefersMagHopInboxes else { return }
+        var record = relayChoice
+        record.prefersMagHopInboxes = prefers
+        if record.mode == .automatic {
+            relayChangeAnnouncedUntil = now().addingTimeInterval(Self.relayChangeAnnouncementWindow)
+        }
+        await saveRelayChoice(record)
+    }
+
+    /// How long after a change of Prefer MagHop inboxes a new relay is announced, in seconds.
+    static let relayChangeAnnouncementWindow: TimeInterval = 10
+
+    /// Takes the relay the engine selected, and announces it when it follows from a change of
+    /// Prefer MagHop inboxes. In Off there is none.
+    func takeSelectedRelay(_ selection: RelaySelection?) {
+        let earlier = relay?.destination
+        relay = usesRelays ? selection : nil
+        guard let destination = relay?.destination, destination != earlier, let until = relayChangeAnnouncedUntil else { return }
+        relayChangeAnnouncedUntil = nil
+        if now() < until, relayChoice.mode == .automatic {
+            announce("Current relay, \(relaySummary(destination).displayName).")
+        }
+    }
+
+    /// The status to record for one of our messages: in Off a relay problem reported before the
+    /// change means only that the message is still being tried directly.
+    func withoutRelayFailure(_ status: OutboundStatus) -> OutboundStatus {
+        guard !usesRelays else { return status }
+        switch status {
+        case .retrying, .storageUnconfirmed: return .retrying(.recipientUnreachable)
+        default: return status
+        }
+    }
+
+    /// Chooses a specific relay (Manual). With `collectPrevious`, the relay in use until now keeps being
     /// checked for old incoming messages for 24 hours; an earlier exception ends either way.
     /// Pending messages keep their deadlines; accepted messages are never deposited again.
     public func chooseRelay(_ destination: Data, collectPrevious: Bool) async {
@@ -200,18 +273,22 @@ extension MessengerModel {
         var record = relayChoice
         record.previous = previousCollection(replacing: currentRelayDestination, with: destination, keep: collectPrevious)
         record.specific = destination
+        record.isOff = false
         await saveRelayChoice(record)
+        announce("\(relaySummary(destination).displayName) selected.")
     }
 
-    /// Returns to Automatic. With `collectPrevious`, the relay chosen until now keeps being
+    /// Returns to Automatic, from Off at once and from Manual after a confirmation. With `collectPrevious`, the relay chosen until now keeps being
     /// checked for old incoming messages for 24 hours; Automatic may select it again, which
     /// does not add checks.
     public func useAutomaticRelay(collectPrevious: Bool) async {
-        guard let chosen = relayChoice.specific else { return }
+        guard relayChoice.mode != .automatic else { return }
         var record = relayChoice
-        record.previous = previousCollection(replacing: chosen, with: nil, keep: collectPrevious)
+        record.previous = previousCollection(replacing: relayChoice.specific, with: nil, keep: collectPrevious)
         record.specific = nil
+        record.isOff = false
         await saveRelayChoice(record)
+        announce("Automatic relay selection enabled.")
     }
 
     /// Stops checking the previous relay at once, without changing the current choice or
@@ -241,11 +318,11 @@ extension MessengerModel {
     /// Hands the saved choice to an engine that supports `RelayChoosing`; an expired previous
     /// relay is dropped first.
     ///
-    /// - Parameter always: Whether to hand over Automatic without a previous relay too, which a
-    ///   new engine already uses; true after a change.
+    /// - Parameter always: Whether to hand over the standard choice without a previous relay
+    ///   too, which a new engine already uses; true after a change.
     func pushRelayChoice(always: Bool = false) async {
         dropExpiredPreviousRelay()
-        guard always || relayChoice.specific != nil || relayChoice.previous != nil else { return }
+        guard always || relayChoice.preference != .standard || relayChoice.previous != nil else { return }
         guard let engine = engine as? any RelayChoosing else { return }
         await engine.setRelayChoice(relayChoice.preference, previous: relayChoice.previous)
     }

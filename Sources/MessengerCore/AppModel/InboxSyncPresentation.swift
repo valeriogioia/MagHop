@@ -51,6 +51,8 @@ public enum InboxRefreshRequest: Equatable, Sendable {
     case joined
     /// Not connected: nothing was asked for or queued.
     case offline
+    /// Relay selection is Off: no relay is checked.
+    case disabled
 }
 
 /// The transient line under the Chats header (`mvp-offline-inbox-*` and

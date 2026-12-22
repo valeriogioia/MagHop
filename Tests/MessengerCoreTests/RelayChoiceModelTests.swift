@@ -50,7 +50,7 @@ struct RelayChoiceModelTests {
     func persistsPerIdentity() async throws {
         let directory = try TemporaryDirectory()
         let first = try Harness(directory: directory)
-        #expect(first.model.relayPreference == .automatic)
+        #expect(first.model.relayPreference == .standard)
         await first.model.launch()
         // A new engine already uses Automatic: nothing is handed over.
         #expect(first.choices.isEmpty)
@@ -66,7 +66,7 @@ struct RelayChoiceModelTests {
 
         // Another identity on the same storage starts in Automatic.
         let other = try Harness(directory: directory, identity: Fixture.destination(0x98))
-        #expect(other.model.relayPreference == .automatic)
+        #expect(other.model.relayPreference == .standard)
     }
 
     @Test("Switching relays collects the previous relay for 24 hours from the switch, never longer")
@@ -116,10 +116,10 @@ struct RelayChoiceModelTests {
         await harness.model.launch()
         await harness.model.chooseRelay(Self.home, collectPrevious: true)
         await harness.model.useAutomaticRelay(collectPrevious: true)
-        #expect(harness.model.relayPreference == .automatic)
+        #expect(harness.model.relayPreference == .standard)
         let expected = PreviousRelayCollection(destination: Self.home, until: Self.launch.addingTimeInterval(PreviousRelayCollection.duration))
         #expect(harness.model.previousRelay(now: Self.launch) == expected)
-        #expect(harness.choices.last == .setRelayChoice(.automatic, previous: expected))
+        #expect(harness.choices.last == .setRelayChoice(.standard, previous: expected))
         // Automatic selects the same relay: still one previous relay, no new window.
         harness.engine.emit(.relay(RelaySelection(destination: Self.home, name: "Home Relay", hops: 1)))
         try await harness.settle { harness.model.currentRelayDestination == Self.home }
@@ -128,7 +128,7 @@ struct RelayChoiceModelTests {
         // Without the collection, Automatic is handed over as such.
         await harness.model.chooseRelay(Self.north, collectPrevious: false)
         await harness.model.useAutomaticRelay(collectPrevious: false)
-        #expect(harness.choices.last == .setRelayChoice(.automatic, previous: nil))
+        #expect(harness.choices.last == .setRelayChoice(.standard, previous: nil))
     }
 
     @Test("Relay addresses need exactly 32 hexadecimal digits and cannot be our own or a contact's")
@@ -252,5 +252,153 @@ struct RelayChoiceModelTests {
         let line = model.inboxSyncLine(now: Self.launch)
         #expect(model.chosenRelayInboxDetail(line, now: Self.launch) == RelayPresentation.contactAddress)
         #expect(model.relayNotice(now: Self.launch)?.detail(now: Self.launch) == RelayPresentation.contactAddress)
+    }
+
+    // MARK: - Off and Prefer MagHop inboxes
+
+    @Test("Files of earlier versions load: a chosen relay becomes Manual, Automatic prefers the MagHop inbox")
+    func migratesOldFiles() async throws {
+        for chosen in [Self.home, nil] {
+            let directory = try TemporaryDirectory()
+            let first = try Harness(directory: directory)
+            await first.model.launch()
+            await first.model.chooseRelay(Self.home, collectPrevious: false)
+            if chosen == nil {
+                await first.model.useAutomaticRelay(collectPrevious: true)
+            }
+            // The file as an earlier version wrote it, without the new values.
+            let file = try #require(FileManager.default.enumerator(at: directory.url, includingPropertiesForKeys: nil)?
+                .compactMap { $0 as? URL }.first { $0.lastPathComponent == "relay-choice.json" })
+            var record = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+            #expect(record.removeValue(forKey: "isOff") != nil)
+            #expect(record.removeValue(forKey: "prefersMagHopInboxes") != nil)
+            try JSONSerialization.data(withJSONObject: record).write(to: file)
+
+            let relaunched = try Harness(directory: directory)
+            #expect(relaunched.model.relaySelectionMode == (chosen == nil ? .automatic : .manual))
+            #expect(relaunched.model.relayPreference == chosen.map(RelayPreference.specific) ?? .standard)
+            #expect(relaunched.model.prefersMagHopInboxes)
+            #expect((relaunched.model.previousRelay(now: Self.launch) != nil) == (chosen == nil))
+        }
+    }
+
+    @Test("Off is saved and handed over at once, clears the relay and its check, and keeps the switch and the receipts")
+    func turnOff() async throws {
+        let directory = try TemporaryDirectory()
+        let harness = try Harness(directory: directory)
+        let model = harness.model
+        await model.launch()
+        harness.engine.emit(.connection(.connected))
+        harness.engine.emit(.relay(RelaySelection(destination: Self.north, name: "North Ridge", hops: 2)))
+        let peer = Fixture.destination(0x41)
+        for text in ["Waiting", "Stored"] {
+            await model.send(text, to: peer)
+        }
+        let sent = model.messages(with: peer).map(\.id)
+        #expect(sent.count == 2)
+        harness.engine.emit(.outbound(id: sent[0], status: .retrying(.unreachable)))
+        harness.engine.emit(.outbound(id: sent[1], status: .storedForDelivery(at: Self.launch, node: Self.north)))
+        harness.engine.emit(.inboxSync(.relayUnreachable(retryAt: Self.launch.addingTimeInterval(300))))
+        try await harness.settle { model.inboxSync != .idle }
+        #expect(model.canRefreshInbox)
+        await model.setPrefersMagHopInboxes(false)
+        await model.chooseRelay(Self.home, collectPrevious: true)
+
+        await model.turnOffOfflineDelivery()
+        #expect(model.relaySelectionMode == .off)
+        #expect(harness.choices.last == .setRelayChoice(.off, previous: nil))
+        #expect(model.currentRelayDestination == nil)
+        #expect(model.previousRelay(now: Self.launch) == nil)
+        #expect(model.relayNotice(now: Self.launch) == nil)
+        #expect(model.offlineDeliverySummary(now: Self.launch) == "Off")
+        #expect(model.inboxSync == .idle)
+        #expect(!model.canRefreshInbox)
+        #expect(model.announcement?.text == "Offline delivery off. Direct messages still work.")
+        #expect(harness.store.outboundMessage(id: sent[0])?.delivery == .retrying(.recipientUnreachable))
+        #expect(harness.store.outboundMessage(id: sent[1])?.delivery == .storedForDelivery(at: Self.launch))
+
+        // No check on request, on return to the foreground, or in the background.
+        let checks = harness.engine.calls.filter { $0 == .checkForMessages }.count
+        #expect(await model.retryInboxSync() == .disabled)
+        await model.sceneDidBecomeActive()
+        #expect(harness.engine.calls.filter { $0 == .checkForMessages }.count == checks)
+        #expect(!model.usesRelays)
+
+        // What the engine reported before the change shows no relay problem.
+        harness.engine.emit(.outbound(id: sent[0], status: .waitingForPath))
+        harness.engine.emit(.outbound(id: sent[0], status: .retrying(.noRelay)))
+        harness.engine.emit(.inboxSync(.failed(.noRelay)))
+        harness.engine.emit(.relay(RelaySelection(destination: Self.north, name: "North Ridge", hops: 2)))
+        harness.engine.emit(.received(Fixture.inbound(Fixture.hash(0x78), from: Fixture.destination(0x42))))
+        try await harness.settle { !model.messages(with: Fixture.destination(0x42)).isEmpty }
+        #expect(harness.store.outboundMessage(id: sent[0])?.delivery == .retrying(.recipientUnreachable))
+        #expect(model.inboxSync == .idle)
+        #expect(model.currentRelayDestination == nil)
+
+        // After a relaunch it is still Off, and the switch kept its value through every mode.
+        let relaunched = try Harness(directory: directory)
+        #expect(relaunched.model.relaySelectionMode == .off)
+        #expect(!relaunched.model.prefersMagHopInboxes)
+        await relaunched.model.launch()
+        #expect(relaunched.choices == [.setRelayChoice(.off, previous: nil)])
+        await relaunched.model.useAutomaticRelay(collectPrevious: false)
+        #expect(relaunched.choices.last == .setRelayChoice(.automatic(prefersMagHopInboxes: false), previous: nil))
+        #expect(relaunched.model.announcement?.text == "Automatic relay selection enabled.")
+    }
+
+    @Test("Manual from Off collects no previous relay, and the choice is per identity")
+    func manualFromOff() async throws {
+        let directory = try TemporaryDirectory()
+        let harness = try Harness(directory: directory)
+        await harness.model.launch()
+        await harness.model.turnOffOfflineDelivery()
+        await harness.model.chooseRelay(Self.home, collectPrevious: true)
+        #expect(harness.model.relaySelectionMode == .manual)
+        #expect(harness.choices.last == .setRelayChoice(.specific(Self.home), previous: nil))
+        #expect(harness.model.offlineDeliverySummary(now: Self.launch).hasPrefix("Manual · "))
+        #expect(harness.model.announcement?.text.hasSuffix(" selected.") == true)
+        await harness.model.turnOffOfflineDelivery()
+        let other = try Harness(directory: directory, identity: Fixture.destination(0x98))
+        #expect(other.model.relayPreference == .standard)
+    }
+
+    @Test("The switch is handed over at once, and the relay it brings is announced once")
+    func switchAnnouncesRelay() async throws {
+        let harness = try Harness(directory: try TemporaryDirectory())
+        let model = harness.model
+        await model.launch()
+        harness.engine.emit(.relay(RelaySelection(destination: MagHopInbox.destination, name: "Some name", hops: 2)))
+        try await harness.settle { model.currentRelayDestination == MagHopInbox.destination }
+        #expect(model.offlineDeliverySummary(now: Self.launch).hasSuffix(MagHopInbox.name) || model.connection != .connected)
+        #expect(model.relaySummary(MagHopInbox.destination).displayName == MagHopInbox.name)
+        let before = model.announcement?.id ?? 0
+        await model.setPrefersMagHopInboxes(false)
+        #expect(harness.choices.last == .setRelayChoice(.automatic(prefersMagHopInboxes: false), previous: nil))
+        // The same value again changes nothing.
+        await model.setPrefersMagHopInboxes(false)
+        #expect(harness.choices.count == 1)
+        harness.engine.emit(.relay(RelaySelection(destination: Self.north, name: "North Ridge", hops: 2)))
+        try await harness.settle { model.currentRelayDestination == Self.north }
+        #expect(model.announcement?.text == "Current relay, North Ridge.")
+        // A later change of relay is not announced.
+        harness.engine.emit(.relay(RelaySelection(destination: Self.home, name: "Home Relay", hops: 2)))
+        try await harness.settle { model.currentRelayDestination == Self.home }
+        #expect(model.announcement?.id == before + 1)
+        // Failover and the switch never start a collection from the relay left behind.
+        #expect(model.previousRelay(now: Self.launch) == nil)
+    }
+
+    @Test("The MagHop inbox has its own name and address fragment, and the hints follow the switch and the relay")
+    func magHopInboxPresentation() {
+        #expect(MagHopInbox.destination.hex == "68adfe8c7327a97e2db941af5e0a128c")
+        #expect(RelayPresentation.shortAddress(MagHopInbox.destination) == "68ad…128c")
+        #expect(RelayPresentation.shortAddress(Data(hex: "9a0c3651568d14ea3b6fd26b973eee71")!) == "9a0c36…ee71")
+        #expect(RelaySummary(destination: MagHopInbox.destination, name: "Other").listName == MagHopInbox.name)
+        #expect(RelaySummary(destination: Self.home, name: MagHopInbox.name).isMagHopInbox == false)
+        #expect(RelayPresentation.preferenceHint(prefersMagHopInboxes: true, current: nil) == RelayPresentation.preferHint)
+        #expect(RelayPresentation.preferenceHint(prefersMagHopInboxes: true, current: MagHopInbox.destination) == RelayPresentation.preferHint)
+        #expect(RelayPresentation.preferenceHint(prefersMagHopInboxes: true, current: Self.home) == RelayPresentation.fallbackHint)
+        #expect(RelayPresentation.preferenceHint(prefersMagHopInboxes: false, current: Self.home) == RelayPresentation.anyRelayHint)
+        #expect(DeliveryPathPresentation(lookup: .noPath, relayAvailable: false, usesRelays: false).detail == DeliveryPathPresentation.directOnly)
     }
 }

@@ -210,16 +210,19 @@ public struct DeliveryPathPresentation: Equatable, Sendable {
     public static let relayFallback = "If direct delivery fails, a relay may be used."
     /// The sentence when no path is cached and no relay is eligible.
     public static let noRelay = "No relay available. Sending can still look for a direct path."
+    /// The sentence when no path is cached and relay selection is Off.
+    public static let directOnly = "Sending can still look for a direct path."
 
     /// Creates the row.
     ///
     /// - Parameters:
     ///   - lookup: What the path table says; nil while it was not read yet.
     ///   - relayAvailable: Whether a relay is selected for offline delivery.
+    ///   - usesRelays: Whether relay selection is not Off.
     ///   - isLinkOpen: Whether a direct link to the contact is open now (the state behind
     ///     Connected). It wins over the lookup, which is read less often: a lookup that still
     ///     names a link that closed since reads as no known path.
-    public init(lookup: DeliveryPathLookup?, relayAvailable: Bool, isLinkOpen: Bool = false) {
+    public init(lookup: DeliveryPathLookup?, relayAvailable: Bool, usesRelays: Bool = true, isLinkOpen: Bool = false) {
         if isLinkOpen {
             title = Self.linkOpen
             switch lookup {
@@ -236,7 +239,7 @@ public struct DeliveryPathPresentation: Equatable, Sendable {
             compactValue = detail ?? "Known"
         case .noPath?, .directLink?:
             title = "No known path"
-            detail = relayAvailable ? Self.relayFallback : Self.noRelay
+            detail = !usesRelays ? Self.directOnly : relayAvailable ? Self.relayFallback : Self.noRelay
             compactValue = title
         case .unavailable?, nil:
             title = "Current path"
