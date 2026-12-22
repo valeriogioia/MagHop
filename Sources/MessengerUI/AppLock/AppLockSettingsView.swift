@@ -625,7 +625,17 @@ struct AppLockDelayView: View {
     let selection: AppLockGracePeriod
     let choose: (AppLockGracePeriod) -> Void
 
-    /// The title, the four choices and the note.
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    #if os(macOS)
+    /// What the delay leaves out, as the Mac board words it.
+    private static let note = "When you switch apps, MagHop hides your chats immediately, even during the delay. Restarting always locks the app."
+    #else
+    /// What the delay leaves out.
+    private static let note = "Your chats disappear from the app switcher immediately. This timer controls when you need to unlock again. Restarting always locks the app."
+    #endif
+
+    /// The title, the four choices and the note, on the grid of a Mac Settings pane there.
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
@@ -634,7 +644,7 @@ struct AppLockDelayView: View {
                         .magHopLargeTitle()
                         .accessibilityAddTraits(.isHeader)
                     Text("Choose how long MagHop can stay unlocked in the background.")
-                        .font(.body)
+                        .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .body)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -642,32 +652,32 @@ struct AppLockDelayView: View {
                     RowGroup {
                         ForEach(Array(AppLockGracePeriod.allCases.enumerated()), id: \.element) { index, period in
                             if index > 0 {
-                                Divider().padding(.leading, 16)
+                                Divider().magHopGroupDividerInsets(leading: 16)
                             }
                             Button {
                                 choose(period)
                             } label: {
                                 HStack {
                                     Text(period.label)
-                                        .font(.body.weight(.semibold))
+                                        .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     if period == selection {
                                         Image(systemName: "checkmark")
-                                            .font(.body.weight(.semibold))
+                                            .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                                             .foregroundStyle(MagHopThemedStyle.accent)
                                     }
                                 }
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 52)
+                                .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 16)
+                                .frame(minHeight: settingsPane ? MagHopStyle.settingsRowHeight : 52)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(period == selection ? [.isSelected] : [])
                         }
                     }
-                    Text("Your chats disappear from the app switcher immediately. This timer controls when you need to unlock again. Restarting always locks the app.")
-                        .font(.subheadline)
+                    Text(Self.note)
+                        .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)
@@ -675,8 +685,7 @@ struct AppLockDelayView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
+            .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())

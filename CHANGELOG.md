@@ -18,6 +18,9 @@
 - The activity log on the Mac has Clear log…, Copy all and Share log… at the end of the page,
   smaller rows and filters, and a review that ends with Cancel and Save…. Block by address,
   the report steps, Report a problem and Couldn't delete identity have compact buttons too.
+- Lock after on the Mac says that MagHop hides your chats when you switch apps, instead of
+  naming the iPhone app switcher; a voice note that is too short asks to click Record again,
+  and the microphone access opens with Open System Settings….
 - Forgot PIN? in Settings → App Lock on the Mac shows Mac buttons on the trailing edge below
   the explanation (Unlock with Touch ID, Try again, then the red Erase local data…) instead of
   the full-width iPhone buttons.

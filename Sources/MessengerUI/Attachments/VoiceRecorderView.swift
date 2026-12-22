@@ -598,7 +598,7 @@ struct VoiceRecorderView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !restricted {
-                MagHopPrimaryButton(title: "Open Settings", action: openSettings)
+                MagHopPrimaryButton(title: SystemSettingsLink.buttonTitle, action: openSettings)
             }
         }
         .padding(.horizontal, 20)
@@ -606,7 +606,7 @@ struct VoiceRecorderView: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    /// Opens the app's page in iOS Settings, where Microphone can be turned on. Access is
+    /// Opens the app's page in the system settings, where Microphone can be turned on. Access is
     /// rechecked when the app becomes active again.
     private func openSettings() {
         SystemSettingsLink.microphone.open()
