@@ -199,6 +199,26 @@ extension EngineCore {
         links[packet.destinationHash]?.initiator.isAddressed(packet) ?? false
     }
 
+    /// Bytes of the large resources arriving now (`ResourceTransfer.largeSize`), over every
+    /// server and link, in both link directions: they share `maximumLargeIncomingBytes`.
+    func largeIncomingBytes() -> Int {
+        responders.values.reduce(0) { $0 + $1.largeIncomingBytes }
+            + links.values.reduce(0) { $0 + $1.initiator.largeIncomingBytes }
+    }
+
+    /// Hands a packet to the responder of the server it came from. A resource offer may take
+    /// what the large resources of the other servers and of our own links leave.
+    func receiveOnResponder(_ packet: Packet, from interface: InterfaceID, at time: Date) {
+        if packet.context == LinkPacket.Context.resourceAdvertisement, let own = responders[interface]?.largeIncomingBytes {
+            // Computed first: the sum reads `responders`, which the assignment modifies.
+            let budget = max(0, configuration.maximumLargeIncomingBytes - largeIncomingBytes() + own)
+            responders[interface]?.largeResourceBudget = budget
+        }
+        if let output = responders[interface]?.receive(packet, at: time) {
+            apply(output, on: interface)
+        }
+    }
+
     /// Hands a packet to its outbound link, when it came from the link's server.
     func receiveOnLink(_ packet: Packet, from interface: InterfaceID, at time: Date) {
         let linkID = packet.destinationHash
@@ -206,6 +226,10 @@ extension EngineCore {
         guard link.interface == interface else {
             log("LINK \(linkID.hex): packet received through another server dropped")
             return
+        }
+        if packet.context == LinkPacket.Context.resourceAdvertisement {
+            let others = largeIncomingBytes() - link.initiator.largeIncomingBytes
+            link.initiator.setLargeResourceBudget(configuration.maximumLargeIncomingBytes - others)
         }
         // Keepalives and proofs do not count as use: only transfers keep a link from going idle.
         let output = link.initiator.receive(packet, at: time)

@@ -491,6 +491,15 @@ extension EngineCore {
                         return
                     }
                     log("INBOX the node sent none of the \(current.pendingWants.count) messages asked for")
+                    // A listed message may have expired on the node meanwhile: go on without it.
+                    let skipped = current.pendingWants
+                    current.listed.removeAll { skipped.contains($0) }
+                    if hasDownloadLeft(current) {
+                        current.total -= skipped.count
+                        inboxSync = current
+                        requestNextBatch(on: linkID)
+                        return
+                    }
                     endInboxSync(failure: .interrupted)
                 } else {
                     reportInboxDownloading(current)

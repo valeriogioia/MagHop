@@ -40,10 +40,10 @@ public struct LinkTransfers: Sendable {
         public var maximumIncomingResources: Int
         /// Most bytes of data, all together, of the incoming resources above
         /// `ResourceTransfer.largeSize` in transfer. The offer of another one that does not fit
-        /// is left unanswered: the sender repeats it, and it starts once one ends. A refusal
-        /// would tell an LXMF sender that the message is too large for good. Responses to our
-        /// own requests are always accepted. One that stores no new part for
-        /// `ResourceTransfer.largeStallTimeout` fails.
+        /// is left unanswered: the sender repeats it a limited number of times, and it starts
+        /// if one ended by then. A refusal would tell an LXMF sender that the message is too
+        /// large for good. Responses to our own requests are always accepted. One that stores
+        /// no new part for `ResourceTransfer.largeStallTimeout` fails.
         public var largeResourceBudget: Int
         /// Most outgoing resources queued on the link.
         public var maximumOutgoingResources: Int

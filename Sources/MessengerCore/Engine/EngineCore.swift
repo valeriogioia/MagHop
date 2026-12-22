@@ -1700,8 +1700,8 @@ actor EngineCore {
                 receiveOpportunistic(packet, from: interface, at: time)
             } else if isOutboundLinkPacket(packet) {
                 receiveOnLink(packet, from: interface, at: time)
-            } else if addressedToResponder, let output = responders[interface]?.receive(packet, at: time) {
-                apply(output, on: interface)
+            } else if addressedToResponder {
+                receiveOnResponder(packet, from: interface, at: time)
             }
         case .linkRequest:
             if addressedToResponder {
