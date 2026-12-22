@@ -58,6 +58,8 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
 - The corners of a photo no longer stick out of its message bubble. On iPhone the bubble of a
   photo has tighter corners around the whole picture; on iPad the picture itself is rounded. A photo
   without a caption has the same narrow edge on all sides, with no empty strip below.
+- On iPhone, the search button of a chat with voice notes is white in the Pop theme, like the
+  other header buttons, instead of blue on blue.
 
 ### MagHop for Mac
 
