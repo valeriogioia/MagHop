@@ -334,13 +334,15 @@ identity after deleting the previous one.
 
 ### Put your servers in your own order
 
-With two or more servers, hold a row in **Connection** or **Servers** and drag it where you want
-it. A short tap still opens the server. The first time, the first row lifts briefly to show that
-rows move. With a pointer, a secondary click offers **Move up** and **Move down**; VoiceOver has
-the same actions, and **⌥↑** and **⌥↓** move the focused row on a hardware keyboard. The order is
-kept on this device and is only for display: MagHop still uses every server that is on, and
-connections, routes and retry times do not change. On the Mac this works in **Connection**, in Settings
-and in its own window; Escape puts the row back.
+
+
+On iPhone and iPad, MagHop no longer explains local network access on a screen of its own: it
+connects at once, and the system asks for permission when it needs to. If access is off, the
+connection shows **Local access off**, also for a server set by IP address, and MagHop tries again
+as soon as you come back to the app.
+
+**Edit server** and **Choose another server** on a failed connection now keep the server's name,
+and refuse an address that is already in your list.
 
 ### Contacts stay reachable with several servers
 
