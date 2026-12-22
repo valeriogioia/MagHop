@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Messages no longer stop after a link to the recipient fails
+
+When a file or a long message timed out on a connection that had gone dead, MagHop sent it
+again over the same dead connection, and could then lose track of it: the message stayed on
+**Queued** with **Transfer interrupted** and was never tried again until the app restarted. A
+failed connection is now closed before anything is sent again, and every message that was on it
+goes out over a new one. The same applies to short messages sent on such a connection, and to
+messages left with a relay that stops confirming.
+
 ### iPad contact details and header buttons
 
 On iPad, the contact details beside the conversation and in the contact sheet now carry the
