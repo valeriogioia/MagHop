@@ -79,6 +79,17 @@ struct BackgroundRefreshTests {
         #expect(result.duration == 5)
     }
 
+    @Test("With relay selection Off, the refresh does not wait for an inbox check")
+    func relaysOff() async throws {
+        let (_, report, _) = await run { host, _ in
+            host.usesRelays = false
+        }
+        let result = try #require(report)
+        #expect(result.inbox == .notRun)
+        // Only the time the pending messages get to start.
+        #expect(result.duration == 3)
+    }
+
     @Test("A failed connection ends the refresh at once when the next attempt is too late")
     func connectionFails() async throws {
         let (outcome, report, host) = await run { host, _ in

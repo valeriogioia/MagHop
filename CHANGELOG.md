@@ -43,6 +43,24 @@ as soon as you come back to the app.
 **Edit server** and **Choose another server** on a failed connection now keep the server's name,
 and refuse an address that is already in your list.
 
+### Turn offline delivery off, or prefer MagHop inboxes
+
+**Settings › Connection › Offline delivery** now has three choices under **Relay selection**:
+
+- **Off** uses direct delivery only. MagHop checks no relay, the previous one included, and stores
+  nothing new on one. A message on its way to a relay goes directly again, for as long as before,
+  and shows no relay problem. Messages already on a relay stay there, and past receipts do not
+  change. Chats no longer offers a refresh, since there is nothing to check.
+- **Automatic** is still the default. Its new switch **Prefer MagHop inboxes** is on: MagHop uses
+  the MagHop inbox (68ad…128c), recognized by its address, whenever it is available, and another
+  compatible relay otherwise. With the switch off, it chooses from all compatible relays.
+- **Manual** is what **Specific relay** was. A relay you had chosen stays chosen.
+
+The choice belongs to the identity on this device, and the switch keeps its value in every mode.
+
+A message you chose to **Send directly** now goes directly on **Try again** too. It could reach a
+relay before.
+
 ### Contacts stay reachable with several servers
 
 With more than one server, MagHop remembered only the server that heard a contact first. When

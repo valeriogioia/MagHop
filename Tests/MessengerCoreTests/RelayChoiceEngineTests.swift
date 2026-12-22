@@ -204,7 +204,7 @@ struct RelayChoiceEngineTests {
         try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
         try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "South Valley", hops: 4)
         #expect(await eventually { harness.events.relaySelections.last??.destination == south })
-        await harness.engine.setRelayChoice(.automatic, previous: nil)
+        await harness.engine.setRelayChoice(.standard, previous: nil)
         #expect(await eventually { harness.events.relaySelections.last??.destination == north })
         await harness.finish()
     }
@@ -349,5 +349,245 @@ struct RelayChoiceEngineTests {
         clock.advance(by: 600)
         try await harness.expectPathRequests(for: south, toStay: expected)
         await harness.finish()
+    }
+
+    // MARK: - Off
+
+    @Test("Off uses no relay: no deposit, no check, no previous relay, and the message keeps trying directly")
+    func offUsesNoRelay() async throws {
+        let harness = try await RelayChoiceHarness.start { configuration in
+            configuration.deliveryWindow = 120
+            configuration.retryInterval = 0.3
+            configuration.maximumRetryInterval = 0.3
+        }
+        let until = Date().addingTimeInterval(PreviousRelayCollection.duration)
+        await harness.engine.setRelayChoice(.off, previous: PreviousRelayCollection(destination: south, until: until))
+        try await harness.announcePeer()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge")
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "South Valley")
+        let reports = harness.events.inboxSync.count
+        await harness.engine.checkForMessages()
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "Directly or not at all", sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 15) {
+            harness.events.outbound(id).filter { $0 == .retrying(.recipientUnreachable) }.count >= 2
+        })
+        // It went out again after the first round of attempts.
+        #expect(messagesToPeer(harness.node).count > testConfiguration().maximumTransmissions)
+        let statuses = harness.events.outbound(id)
+        #expect(!statuses.contains(where: isRelayStatus))
+        #expect(harness.linkRequests(to: north) == 0)
+        #expect(harness.linkRequests(to: south) == 0)
+        #expect(harness.events.inboxSync.count == reports)
+        #expect(harness.events.relaySelections.last == .some(nil))
+        #expect(harness.activity.isEmpty)
+        await harness.finish()
+    }
+
+    @Test("Turning Off takes back a deposit on its way to a relay, without a relay failure")
+    func offTakesBackDeposit() async throws {
+        let harness = try await RelayChoiceHarness.start { configuration in
+            configuration.deliveryWindow = 120
+            configuration.linkEstablishmentTimeout = 20
+        }
+        try await harness.announcePeer()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge")
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "On its way", sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 15) { harness.events.outbound(id).contains(.sendingToRelay(node: north)) })
+        let direct = messagesToPeer(harness.node).count
+        let checks = harness.events.inboxSync.count
+        await harness.engine.setRelayChoice(.off, previous: nil)
+        #expect(await eventually { harness.events.outbound(id).last == .retrying(.recipientUnreachable) })
+        // The direct attempts start again at once, not after the retry delay.
+        #expect(await eventually { messagesToPeer(harness.node).count > direct })
+        let requests = harness.linkRequests(to: north)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(harness.linkRequests(to: north) == requests)
+        let after = harness.events.outbound(id).drop { $0 != .sendingToRelay(node: north) }.dropFirst()
+        #expect(!after.contains(where: isRelayStatus))
+        // The check in progress ends without a report, and nothing counts as a failure of the relay.
+        #expect(harness.events.inboxSync.count == checks)
+        #expect(!harness.activity.contains { $0.kind == .checkFailed })
+        #expect(harness.events.relaySelections.last == .some(nil))
+        await harness.finish()
+    }
+
+    @Test("A message waiting for a relay goes directly at once when relays are turned Off")
+    func offEndsRelayWait() async throws {
+        let harness = try await RelayChoiceHarness.start { configuration in
+            configuration.deliveryWindow = 120
+            configuration.retryInterval = 60
+            configuration.staleRouteWait = 0
+        }
+        try await harness.announcePeer()
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "No relay yet", sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 15) { harness.events.outbound(id).last == .retrying(.noRelay) })
+        let direct = messagesToPeer(harness.node).count
+        await harness.engine.setRelayChoice(.off, previous: nil)
+        #expect(await eventually { harness.events.outbound(id).last == .retrying(.recipientUnreachable) })
+        #expect(await eventually { messagesToPeer(harness.node).count > direct })
+        await harness.finish()
+    }
+
+    @Test("A deposit that left before Off waits for the relay's answer, and goes directly without one")
+    func offKeepsHandedOverDeposit() async throws {
+        let harness = try await RelayChoiceHarness.start { configuration in
+            configuration.deliveryWindow = 120
+            configuration.depositProofTimeout = 1.5
+        }
+        let relay = LinkAgent(
+            node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue, proveData: false
+        )
+        try await harness.announcePeer()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge")
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "Already there", sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 15) { relay.data.count == 1 })
+        await harness.engine.setRelayChoice(.off, previous: nil)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(harness.events.outbound(id).last == .sendingToRelay(node: north))
+        #expect(await eventually(timeout: 15) { harness.events.outbound(id).last == .retrying(.recipientUnreachable) })
+        #expect(!harness.events.outbound(id).contains(.storageUnconfirmed(node: north)))
+        #expect(relay.data.count == 1)
+        await harness.finish()
+    }
+
+    @Test("Turning Off ends the check of the previous relay at once")
+    func offEndsPreviousCheck() async throws {
+        let harness = try await RelayChoiceHarness.start { configuration in
+            configuration.linkEstablishmentTimeout = 1.5
+        }
+        let until = Date().addingTimeInterval(PreviousRelayCollection.duration)
+        await harness.engine.setRelayChoice(.specific(south), previous: PreviousRelayCollection(destination: north, until: until))
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "South Valley")
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge")
+        #expect(await eventually(timeout: 15) { harness.linkRequests(to: north) >= 1 })
+        await harness.engine.setRelayChoice(.off, previous: nil)
+        let (southRequests, northRequests) = (harness.linkRequests(to: south), harness.linkRequests(to: north))
+        try await Task.sleep(for: .seconds(2.5))
+        #expect(harness.linkRequests(to: south) == southRequests)
+        #expect(harness.linkRequests(to: north) == northRequests)
+        #expect(!harness.activity.contains { $0.isPreviousRelay })
+        await harness.finish()
+    }
+
+    @Test("Try again on an ended message goes directly in Off")
+    func offRetriesDirectly() async throws {
+        let harness = try await RelayChoiceHarness.start()
+        try await harness.announcePeer()
+        let id = UUID()
+        let sentAt = Date()
+        await harness.engine.send(id: id, to: PeerFactory.destination, content: "Once more", sentAt: sentAt, retryUntil: sentAt)
+        #expect(await eventually(timeout: 15) { harness.events.outbound(id).last == .relayFailed(.noRelay) })
+        await harness.engine.setRelayChoice(.off, previous: nil)
+        let direct = messagesToPeer(harness.node).count
+        let earlier = harness.events.outbound(id).count
+        await harness.engine.send(id: id, to: PeerFactory.destination, content: "Once more", sentAt: sentAt, retryUntil: sentAt)
+        #expect(await eventually(timeout: 15) {
+            if case .failed? = harness.events.outbound(id).last { true } else { false }
+        })
+        #expect(messagesToPeer(harness.node).count > direct)
+        #expect(!harness.events.outbound(id).dropFirst(earlier).contains(where: isRelayStatus))
+        await harness.finish()
+    }
+
+    @Test("Leaving Off checks a relay at once")
+    func leavingOff() async throws {
+        let harness = try await RelayChoiceHarness.start()
+        await harness.engine.setRelayChoice(.off, previous: nil)
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge")
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(harness.linkRequests(to: north) == 0)
+        await harness.engine.setRelayChoice(.standard, previous: nil)
+        #expect(await eventually { harness.events.relaySelections.last??.destination == north })
+        #expect(await eventually { harness.linkRequests(to: north) == 1 })
+        await harness.finish()
+    }
+
+    // MARK: - Prefer MagHop inboxes
+
+    @Test("Automatic uses the MagHop inbox although another relay is closer, and the switch chooses again at once")
+    func prefersMagHopInbox() async throws {
+        let inbox = south
+        let harness = try await RelayChoiceHarness.start { $0.magHopInbox = inbox }
+        // Never heard: its path is asked for once.
+        #expect(await eventually { harness.pathRequests(for: south) == 1 })
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        #expect(await eventually { harness.events.relaySelections.last??.destination == north })
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "Any name", hops: 5)
+        #expect(await eventually { harness.events.relaySelections.last??.destination == south })
+        await harness.engine.setRelayChoice(.automatic(prefersMagHopInboxes: false), previous: nil)
+        #expect(await eventually { harness.events.relaySelections.last??.destination == north })
+        await harness.engine.setRelayChoice(.automatic(prefersMagHopInboxes: true), previous: nil)
+        #expect(await eventually { harness.events.relaySelections.last??.destination == south })
+        #expect(harness.pathRequests(for: south) == 1)
+        await harness.finish()
+    }
+
+    @Test("A relay named like the MagHop inbox is not preferred: only the exact address counts")
+    func namesDoNotCount() async throws {
+        let harness = try await RelayChoiceHarness.start()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: MagHopInbox.name, hops: 5)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(harness.events.relaySelections.last??.destination == north)
+        await harness.finish()
+    }
+
+    @Test("Without an answer from the MagHop inbox another relay is used, until the inbox is eligible again")
+    func fallsBackAndReturns() async throws {
+        let inbox = south
+        // The links keep their own time, so this one runs on the system clock.
+        let harness = try await RelayChoiceHarness.start { configuration in
+            configuration.magHopInbox = inbox
+            configuration.relaySelection.failureBackoff = 3
+        }
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        #expect(await eventually { harness.events.relaySelections.last??.destination == south })
+        // Nobody answers the check for either relay: the inbox fails first.
+        await harness.engine.checkForMessages()
+        #expect(await eventually(timeout: 15) { harness.events.relaySelections.last??.destination == north })
+        #expect(harness.linkRequests(to: south) >= 1)
+        // The end of its back-off is enough: no announce, no change of the choice.
+        #expect(await eventually(timeout: 15) { harness.events.relaySelections.last??.destination == south })
+        await harness.finish()
+    }
+
+    @Test("A new message is stored on the MagHop inbox while it is preferred")
+    func depositsOnMagHopInbox() async throws {
+        let inbox = south
+        let harness = try await RelayChoiceHarness.start { $0.magHopInbox = inbox }
+        let preferred = LinkAgent(node: harness.node, identity: RelayKeys.south, fullName: KnownAspect.lxmfPropagation.rawValue)
+        let other = LinkAgent(node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
+        try await harness.announcePeer()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        let id = UUID()
+        await harness.engine.send(id: id, to: PeerFactory.destination, content: "Keep this for later")
+        #expect(await eventually(timeout: 15) { harness.events.outbound(id).contains(where: isStored) })
+        #expect(harness.events.outbound(id).contains(.sendingToRelay(node: south)))
+        #expect(preferred.data.count + preferred.resources.count >= 1)
+        #expect(other.data.isEmpty && other.resources.isEmpty)
+        await harness.finish()
+    }
+}
+
+/// Whether a status names a relay or a relay's failure, which Off must never show.
+private func isRelayStatus(_ status: OutboundStatus) -> Bool {
+    switch status {
+    case .preparing, .sendingToRelay, .storedForDelivery, .storageUnconfirmed, .relayFailed: return true
+    case .retrying(let failure): return failure != .recipientUnreachable
+    default: return false
     }
 }

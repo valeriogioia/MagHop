@@ -48,6 +48,9 @@ public protocol BackgroundWorkHost: AnyObject {
     var connection: ConnectionStatus { get }
     /// Where the latest check for messages on a relay stands.
     var inboxSync: InboxSyncProgress { get }
+    /// Whether relays are checked for messages: false with relay selection Off, when a refresh
+    /// has no check to wait for.
+    var usesRelays: Bool { get }
 
     /// Whether an outgoing message is being attempted at `now` (see
     /// `MessengerModel.hasOutboundWorkInFlight(at:)`).

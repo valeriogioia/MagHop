@@ -53,8 +53,15 @@ public struct RelaySummary: Equatable, Identifiable, Sendable {
         heardAt != nil
     }
 
-    /// The trimmed announced name, or nil when it has none.
+    /// Whether this is the MagHop inbox, by its exact address.
+    public var isMagHopInbox: Bool {
+        destination == MagHopInbox.destination
+    }
+
+    /// The trimmed announced name, or nil when it has none. The MagHop inbox always has its own
+    /// name, whatever it announces.
     public var trimmedName: String? {
+        if isMagHopInbox { return MagHopInbox.name }
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? nil : trimmed
     }
@@ -79,24 +86,72 @@ public struct RelaySummary: Equatable, Identifiable, Sendable {
 /// Texts and orderings of the relay screens, in one place so that tests check them.
 public enum RelayPresentation {
     /// The lede of Offline delivery.
-    public static let lede = "A relay holds messages for you while you’re offline. Your contacts can use a different relay."
-    /// The privacy note under every Offline delivery screen.
-    public static let privacy = "The relay operator sees when you check for messages and the size and timing of deposits."
-        + " Messages stay end-to-end encrypted."
-    /// The hint under Relay selection in Automatic.
-    public static let automaticHint = "MagHop tries another relay if one doesn’t respond."
-    /// The hint under Relay selection with a specific relay.
-    public static let specificHint = "New offline messages use only this relay."
+    public static let lede = "A relay holds encrypted messages while you’re offline."
+    /// The privacy note under Offline delivery, except in Off.
+    public static let privacy = "The relay sees check times, deposit times and message sizes. Messages stay end-to-end encrypted."
+    /// The hint under Relay selection in Off.
+    public static let offHint = "Direct messages still work. MagHop won’t check relays or store new messages on them."
+        + " Messages already on a relay stay there."
+    /// The hint under Relay selection in Manual.
+    public static let manualHint = "New offline messages use only this relay."
+    /// The hint under Prefer MagHop inboxes while it is on.
+    public static let preferHint = "Try MagHop inboxes first. If none are available, use another compatible relay."
+    /// The hint under Prefer MagHop inboxes while another relay is in use in its place.
+    public static let fallbackHint = "The MagHop inbox is unavailable. MagHop is using another compatible relay."
+    /// The hint under Prefer MagHop inboxes while it is off.
+    public static let anyRelayHint = "MagHop chooses from all compatible relays, including MagHop inboxes."
+
+    /// The texts of the iPad and Mac panes: under the relay in use, in place of the relay in
+    /// Off, under the switch while it is off, and the closing notes with a relay and in Off.
+    public static let paneLede = "MagHop tries direct delivery first. A relay can hold encrypted messages while you or a contact are away."
+    public static let offTitle = "Direct delivery only"
+    public static let offDetail = "Direct messages still work. MagHop won’t check relays or store new messages on them."
+    public static let paneAnyRelayHint = "MagHop can use any compatible relay."
+    public static let paneNote = "The operator can see when you check and the timing and size of stored messages. Your choice applies to this device."
+    public static let paneOffNote = "Messages already stored on relays stay there. This setting applies to this device."
+
+    /// "Off", "Automatic" or "Manual".
+    public static func modeTitle(_ mode: RelaySelectionMode) -> String {
+        switch mode {
+        case .off: return "Off"
+        case .automatic: return "Automatic"
+        case .manual: return "Manual"
+        }
+    }
+
+    /// What a mode does, under its title in the iPad and Mac panes.
+    public static func modeDetail(_ mode: RelaySelectionMode) -> String {
+        switch mode {
+        case .off: return "Use direct delivery only."
+        case .automatic: return "Let MagHop choose a relay."
+        case .manual: return "Use only the relay you choose."
+        }
+    }
+
+    /// The explanation of Use Automatic?, for the state of Prefer MagHop inboxes.
+    public static func automaticExplanation(prefersMagHopInboxes: Bool) -> String {
+        prefersMagHopInboxes
+            ? "MagHop will try the MagHop inbox first. If unavailable, it can use another compatible relay."
+            : "MagHop will choose from all compatible relays. It may choose the same one again."
+    }
+
+    /// The hint under Prefer MagHop inboxes for the switch and the relay in use, if any.
+    public static func preferenceHint(prefersMagHopInboxes: Bool, current: Data?) -> String {
+        guard prefersMagHopInboxes else { return anyRelayHint }
+        guard let current, current != MagHopInbox.destination else { return preferHint }
+        return fallbackHint
+    }
+
     /// The error of an entry that is not 32 hexadecimal digits.
     public static let malformedAddress = "Enter all 32 hexadecimal digits. Use 0–9 and A–F."
     /// The error of an entry that is a contact's address or our own.
     public static let contactAddress = "This is a contact address. Enter a relay address instead."
 
-    /// "9a0c36…ee71": the first six and the last four digits.
+    /// "9a0c36…ee71": the first six and the last four digits; "68ad…128c" for the MagHop inbox.
     public static func shortAddress(_ destination: Data) -> String {
         let hex = destination.hex
         guard hex.count > 10 else { return hex }
-        return "\(hex.prefix(6))…\(hex.suffix(4))"
+        return "\(hex.prefix(destination == MagHopInbox.destination ? 4 : 6))…\(hex.suffix(4))"
     }
 
     /// The address as VoiceOver reads it: digits one by one, in groups of four.

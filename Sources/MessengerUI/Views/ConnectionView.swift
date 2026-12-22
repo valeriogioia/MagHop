@@ -118,7 +118,7 @@ struct ConnectionOverviewView: View {
     }
 
     /// "Messaging": the Offline delivery row, which opens the relay choice (`mvp-offline-relay-*`):
-    /// "Automatic · North Ridge", "Specific relay · Home Relay", or the chosen relay's problem.
+    /// "Automatic · North Ridge", "Manual · Home Relay", "Off", or the chosen relay's problem.
     private func relaySection(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Messaging")

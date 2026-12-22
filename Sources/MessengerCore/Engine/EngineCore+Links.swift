@@ -245,7 +245,10 @@ extension EngineCore {
             links[linkID] = link
             process(output, linkID: linkID)
             guard let current = links[linkID], current.initiator.isActive else { continue }
-            if !isInUse(linkID), time.timeIntervalSince(current.lastActivity) >= configuration.linkIdleTimeout {
+            guard !isInUse(linkID) else { continue }
+            if relaysAreOff, case .relay = current.purpose {
+                closeLink(linkID, reason: "relay selection is Off")
+            } else if time.timeIntervalSince(current.lastActivity) >= configuration.linkIdleTimeout {
                 closeLink(linkID, reason: "idle")
             }
         }

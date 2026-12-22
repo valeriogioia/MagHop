@@ -260,9 +260,9 @@ actor EngineCore {
     var syncWantedByUser = false
     /// Until when an automatic check waits for a node to be heard before reporting none.
     var relayDiscoveryDeadline: Date?
-    /// The owner's choice of relay (see `EngineCore+RelayChoice`): Automatic, or one node
+    /// The owner's choice of relay (see `EngineCore+RelayChoice`): Off, Automatic, or one node
     /// used strictly for deposits and inbox checks.
-    var relayPreference: RelayPreference = .automatic
+    var relayPreference: RelayPreference = .standard
     /// The previous relay checked for incoming messages only, until its deadline.
     var previousRelay: PreviousRelayCollection?
     /// The search for the chosen relay while it was never heard (see `ChosenRelayLookup`).
@@ -709,9 +709,14 @@ actor EngineCore {
             receiptState.overrides[id] = nil
             earlier.directOnly = directOnly
             earlier.reportedProgress = nil
-            // A retry: the same message, its stamps and deposits, through a relay again.
+            // A retry: the same message, its stamps and deposits, through a relay again. A
+            // message that may not use a relay starts its direct attempts again.
             earlier.phase = .queued
-            earlier.stage = earlier.stage == .relay || earlier.directLinkAttempts > 0 ? .relay : .direct
+            if relaysAreOff || directOnly {
+                earlier.returnToDirect()
+            } else {
+                earlier.stage = earlier.stage == .relay || earlier.directLinkAttempts > 0 ? .relay : .direct
+            }
             earlier.unreachableNodes = []
             earlier.userRetry = true
             earlier.relayReported = false
@@ -822,6 +827,10 @@ actor EngineCore {
         default:
             earlier.phase = resumeWait(lastAttemptAt: earlier.lastAttemptAt, since: earlier.windowStart)
                 .map { .retryWait(until: min($0, earlier.deadline)) } ?? .queued
+        }
+        if relaysAreOff, earlier.stage == .relay {
+            // Relay selection turned Off while the message was set aside.
+            earlier.returnToDirect()
         }
         outbound[id] = earlier
         outboundOrder.append(id)
@@ -1037,13 +1046,14 @@ actor EngineCore {
             // An interrupted check goes on at once (see `startInboxSyncIfWanted`).
             inboxResumeOnConnect = true
         }
-        if first || relayServer == id || inboxResumeWanted {
+        if !relaysAreOff, first || relayServer == id || inboxResumeWanted {
             syncWanted = true
             relayDiscoveryDeadline = connectedAt.addingTimeInterval(configuration.relayDiscoveryWait)
         }
         // A new connection looks for a chosen relay never heard at once, and its automatic
         // path requests start again from the first delay.
         requestChosenRelayPathIfUnknown(restart: true)
+        requestPreferredRelayPathIfUnknown()
         if let node = chosenRelay ?? selectedRelay, relays[node]?.routeFailure != nil,
            !router.hasFreshPath(to: node, at: connectedAt) {
             requestPath(for: node)
@@ -1930,7 +1940,11 @@ actor EngineCore {
             break
         }
         if message.stage == .relay {
-            advanceRelay(id)
+            if relaysAreOff {
+                takeBackDeposit(id)
+            } else {
+                advanceRelay(id)
+            }
             return
         }
         let current = transportEpoch

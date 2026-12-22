@@ -40,6 +40,11 @@ import Foundation
 /// `Configuration.switchHopMargin` hops closer. A node that changes from fresh
 /// to stale, stops accepting messages, or fails, is replaced at once.
 ///
+/// **Preferred node.** The caller may name one destination that comes first whenever it is
+/// eligible, before the ranking and without hysteresis. While it is not (never heard, too
+/// expensive, too small for the message, backing off), the rule above applies to the others,
+/// and it takes over again as soon as it is eligible.
+///
 /// **Fallback.** When a deposit or a sync fails, record it in the `FailureLog`
 /// and select again: the failed node backs off (`Configuration.failureBackoff`,
 /// doubling with each consecutive failure up to `maximumFailureBackoff`) and the
@@ -160,15 +165,21 @@ public struct PropagationNodeSelector: Sendable, Equatable {
     ///   - messageSize: Size in bytes of the stamped message to deposit
     ///     (`LXMFPropagationDeposit.stampedData`), or nil when selecting for a sync.
     ///   - failures: Recent failures.
+    ///   - preferred: Destination hash of the node that comes first when it is eligible.
     public func ranked(
         _ candidates: [Candidate],
         now: Date,
         messageSize: Int? = nil,
-        failures: FailureLog = FailureLog()
+        failures: FailureLog = FailureLog(),
+        preferred: Data? = nil
     ) -> [Candidate] {
-        latest(candidates)
+        var order = latest(candidates)
             .filter { isEligible($0, now: now, messageSize: messageSize) && !isBackingOff($0, now: now, failures: failures) }
             .sorted { rankKey($0, now: now) < rankKey($1, now: now) }
+        if let preferred, let index = order.firstIndex(where: { $0.destinationHash == preferred }) {
+            order.insert(order.remove(at: index), at: 0)
+        }
+        return order
     }
 
     /// The node to use now, with hysteresis around the node in use.
@@ -179,16 +190,19 @@ public struct PropagationNodeSelector: Sendable, Equatable {
     ///   - now: The current time.
     ///   - messageSize: Size in bytes of the stamped message to deposit, or nil for a sync.
     ///   - failures: Recent failures.
+    ///   - preferred: Destination hash of the node to use whenever it is eligible.
     /// - Returns: The node to use, or nil when no node is eligible now.
     public func select(
         _ candidates: [Candidate],
         current: Data? = nil,
         now: Date,
         messageSize: Int? = nil,
-        failures: FailureLog = FailureLog()
+        failures: FailureLog = FailureLog(),
+        preferred: Data? = nil
     ) -> Candidate? {
-        let order = ranked(candidates, now: now, messageSize: messageSize, failures: failures)
+        let order = ranked(candidates, now: now, messageSize: messageSize, failures: failures, preferred: preferred)
         guard let best = order.first else { return nil }
+        if let preferred, best.destinationHash == preferred { return best }
         guard let current, let incumbent = order.first(where: { $0.destinationHash == current }) else { return best }
         if isFresh(best, now: now), !isFresh(incumbent, now: now) { return best }
         if incumbent.hops - best.hops >= max(configuration.switchHopMargin, 1) { return best }
