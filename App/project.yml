@@ -141,7 +141,7 @@ targets:
         LSApplicationCategoryType: public.app-category.social-networking
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         ITSAppUsesNonExemptEncryption: true
-        NSMicrophoneUsageDescription: Record a voice note for this chat.
+        NSMicrophoneUsageDescription: Record voice notes on this Mac. MagHop uses the microphone only while you record.
         NSLocalNetworkUsageDescription: Connects to Reticulum nodes on your local network.
         NSSpeechRecognitionUsageDescription: Turn voice notes into text on this Mac. Your audio and transcripts stay here.
         UTExportedTypeDeclarations:

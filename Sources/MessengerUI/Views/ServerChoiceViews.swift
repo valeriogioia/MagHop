@@ -43,6 +43,7 @@ enum SetupPanelMetrics {
     static let optionDetailFont = Font.system(size: 12)
     static let optionHeight: CGFloat = 64
     static let optionInset: CGFloat = 16
+    static let optionPadding: CGFloat = 10
     static let optionGap: CGFloat = 10
     static let checkSize: CGFloat = 20
     static let buttonFont = Font.system(size: 13, weight: .semibold)
@@ -58,6 +59,7 @@ enum SetupPanelMetrics {
     static let optionDetailFont = Font.subheadline
     static let optionHeight: CGFloat = 77
     static let optionInset: CGFloat = 18
+    static let optionPadding: CGFloat = 14
     static let optionGap: CGFloat = 12
     static let checkSize: CGFloat = 24
     static let buttonFont = Font.subheadline.weight(.semibold)
@@ -157,7 +159,7 @@ struct ServerOptionRow: View {
                 .frame(width: checkSize, height: checkSize)
             }
             .padding(.horizontal, panel ? SetupPanelMetrics.optionInset : 16)
-            .padding(.vertical, panel ? 10 : 14)
+            .padding(.vertical, panel ? SetupPanelMetrics.optionPadding : 14)
             .frame(minHeight: panel ? SetupPanelMetrics.optionHeight : 77)
             .background(isSelected && panel ? selection.opacity(0.06) : .clear, in: shape)
             .background(MagHopSurface.group, in: shape)
