@@ -501,7 +501,7 @@ struct ImportPasteStep: View {
                 }
                 .labelStyle(.titleAndIcon)
                 .buttonBorderShape(.capsule)
-                .tint(MagHopThemedStyle.accent)
+                .tint(MagHopThemedStyle.accentFill)
             }
         }
         .padding(.leading, 20)

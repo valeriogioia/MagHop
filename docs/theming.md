@@ -35,6 +35,7 @@ These are the kit's roles. Keep their names and values in sync with `design/kit/
 | `action`, `actionText` | primary button fill and label (Pop Dark: lime on ink) |
 | `incoming`, `edge` | incoming bubble fill and stroke (incoming text is `ink`) |
 | `outgoing`, `outgoingText` | outgoing bubble fill and text |
+| `switchOn` | the track of a switch that is on, under a white thumb: `#0A32E5` (Pop Light), `#075AE9` (Glass Light), `#2777E9` in both dark themes |
 
 The app adds these roles from the HTML reference (`:root[data-design=pop]`) in `MagHopThemeRoles.swift`:
 
@@ -64,7 +65,7 @@ Glass has values for every role too. They are used only by previews and samples.
 
 ### Themed styles: the easy path
 
-`MagHopThemedStyle` is a `ShapeStyle` that resolves from the environment. In Pop it takes the color from the palette. In Glass it returns the app's original color, so Glass stays pixel-identical. You can use it wherever a `ShapeStyle` is accepted:
+`MagHopThemedStyle` is a `ShapeStyle` that resolves from the environment. In Pop it takes the color from the palette. In Glass it returns the app's original color, except for `accent`, which is the palette's in both themes (`#075AE9`, in Dark `#80AEFF`; the system hue with Increase Contrast). You can use it wherever a `ShapeStyle` is accepted:
 
 ```swift
 .background(MagHopSurface.background.ignoresSafeArea())   // canvas
@@ -75,7 +76,7 @@ Glass has values for every role too. They are used only by previews and samples.
 .tint(MagHopThemedStyle.accent)
 ```
 
-Its roles are `canvas`, `group`, `field`, `groupStroke`, `accent`, `action`, `actionText` and `infoFill`. Its original colors are available as `MagHopSurface.systemBackground`, `MagHopSurface.systemGroup` and `MagHopThemedStyle.original(_:)`. In a ternary, wrap both branches in `AnyShapeStyle`.
+Its roles are `canvas`, `group`, `field`, `groupStroke`, `accent`, `accentFill` (behind a white symbol, and the connection in progress: Glass keeps the system hue), `action`, `actionText` and `infoFill`. Its original colors are available as `MagHopSurface.systemBackground`, `MagHopSurface.systemGroup` and `MagHopThemedStyle.original(_:)`. In a ternary, wrap both branches in `AnyShapeStyle`.
 
 `MagHopStyle.accent`, `.connected` and `.error` are the kit's fixed Glass colors. Use `MagHopThemedStyle.accent` for themed links. Never theme the semantic status colors.
 
@@ -97,9 +98,12 @@ Helpers:
 - Chats (`ChatsView`, `ChatRow`): the 43 pt black heading with the three strokes (`theme.chatsRays(dark:)`), lime plus, ink gear on the surface, gray search field, hairline separators and Pop avatar tones. New chat and Add contact use the theme title weight, the candidate tones and the soft cobalt hero tile.
 - `MagHopSegmentedControl` and `MagHopAppearancePicker` / `AppearanceSettingsView` (Settings → Appearance).
 
+- `MagHopSwitchStyle`: every switch, with the `switchOn` track. Add `.magHopSwitch()` to every `Toggle`, without a tint: a style set at the window root does not reach the sheets. The Mac's full-row switches use it in the small size.
+
 ## Rules
 
 - Write one view tree for both themes. Switch colors and sizes with values, not with `if theme == .pop { A } else { B }` around large subtrees. A different tree loses scroll position and focus when the theme changes.
+- A selected option keeps its label in the regular foreground, with a checkmark in `MagHopThemedStyle.accent`.
 - Keep the semantic texts and icons for connection, signature, delivery and warnings in every theme.
 - The external contact card PNG (`ContactCardShare`) stays white with initials in both themes. Only the in-app card follows the theme.
 - The static launch screen cannot follow the theme. It shows three 16 pt dots, 29 pt apart, centered in the full window, the `circle.fill` symbol tinted `LaunchDotColor` on `LaunchBackground` (cobalt on `#FAF9F5`, periwinkle on `#101114`). The launch canvas (`LaunchCanvas`, `LaunchMarkScene`) starts with the same frame and, on a cold launch, animates the mark for at most 980 ms: Pop forms the lime bubble and draws the triangle, Glass fades the launch colors out and its glass artwork in. It is replaced as soon as the destination is ready, and it is skipped on resume and with Reduce Motion.

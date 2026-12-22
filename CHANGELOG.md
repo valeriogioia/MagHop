@@ -46,6 +46,18 @@ On the Mac, the **Offline delivery** pane shows the relay in use with its full a
 **Details**, then the three choices with what each does. With **Off**, **Conversation › Check for
 Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden.
 
+### Clearer switches, selections and retry notes
+
+- Every switch has the same blue when it is on, also in **App Lock**, **Privacy**, **Offline
+  delivery** and the small switches of Mac Settings. In Dark it is a deeper blue, so the white
+  thumb stands out.
+- The selected choice in **Offline delivery** and **Transcription language** keeps its name in the
+  normal text color, with a checkmark in the accent color. In Glass Dark, checkmarks, links and
+  notes use a lighter blue that is easier to read.
+- The note under a message that is still being tried mentions a relay only when one was tried.
+  Otherwise it says, for example, **Maya couldn’t be reached directly. Next attempt at 10:14.**
+- The short hint that servers can be reordered counts as seen only once it has played to its end.
+
 ### Smaller fixes on iPhone and iPad
 
 - Text you type or items you add while a message with attachments is being sent stay in the

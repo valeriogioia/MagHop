@@ -15,6 +15,8 @@ extension MagHopPalette {
     /// Sets the roles that the kit's palette does not carry, for a theme and a scheme.
     mutating func applyAppRoles(of theme: MagHopTheme, dark: Bool) {
         let color = MagHopPalette.color
+        // Both dark themes share a blue that carries the white thumb; Light uses the accent.
+        switchOn = dark ? color(0x2777E9) : accent
         switch theme {
         case .pop:
             muted = color(dark ? 0xBEC1CE : 0x525562)
@@ -100,8 +102,11 @@ struct MagHopThemedStyle: ShapeStyle {
         /// The muted grey fill of the iPad contact pane's groups: the ink at 6 % over the pane
         /// (`--muted-fill` on the iPad boards), with no outline.
         case mutedFill
-        /// Links, symbols and quiet actions.
+        /// Links, symbols, selection checkmarks, informational text and quiet actions.
         case accent
+        /// The accent behind a white symbol, and the connection in progress: Glass keeps the
+        /// system hue here, deeper than its dark `accent`.
+        case accentFill
         /// The fill of the primary action.
         case action
         /// The text on `action`.
@@ -116,22 +121,26 @@ struct MagHopThemedStyle: ShapeStyle {
     /// The color of the role in the environment's theme and color scheme.
     func resolve(in environment: EnvironmentValues) -> Color {
         let theme = environment.magHopTheme
-        guard theme == .pop else { return Self.original(role) }
         let palette = theme.palette(for: environment.colorScheme)
+        guard theme == .pop else {
+            // Increase Contrast keeps the system's own hue.
+            return role == .accent && environment.colorSchemeContrast == .standard ? palette.accent : Self.original(role)
+        }
         switch role {
         case .canvas: return environment.usesSideSurface ? palette.surface : palette.canvas
         case .group: return palette.surface
         case .field: return palette.surface
         case .groupStroke: return palette.hairline
         case .mutedFill: return palette.ink.opacity(0.06)
-        case .accent: return palette.accent
+        case .accent, .accentFill: return palette.accent
         case .action: return palette.action
         case .actionText: return palette.actionText
         case .infoFill: return palette.softAccent
         }
     }
 
-    /// The app's colors before the themes, which Glass keeps.
+    /// The app's colors before the themes, which Glass keeps, except for `accent`: it takes the
+    /// palette's value unless Increase Contrast is on.
     static func original(_ role: Role) -> Color {
         switch role {
         case .canvas: MagHopSurface.systemBackground
@@ -139,7 +148,7 @@ struct MagHopThemedStyle: ShapeStyle {
         case .field: MagHopSurface.systemGroup
         case .groupStroke: Color.secondary.opacity(0.15)
         case .mutedFill: Color.primary.opacity(0.06)
-        case .accent: MagHopStyle.accent
+        case .accent, .accentFill: MagHopStyle.accent
         case .action: MagHopStyle.accent
         case .actionText: .white
         case .infoFill: MagHopTone.infoFill
@@ -167,8 +176,10 @@ struct MagHopThemedStyle: ShapeStyle {
     static let groupStroke = MagHopThemedStyle(role: .groupStroke)
     /// The muted grey fill of the iPad contact pane's groups.
     static let mutedFill = MagHopThemedStyle(role: .mutedFill)
-    /// Links, symbols and quiet actions.
+    /// Links, symbols, selection checkmarks, informational text and quiet actions.
     static let accent = MagHopThemedStyle(role: .accent)
+    /// The accent behind a white symbol, and the connection in progress.
+    static let accentFill = MagHopThemedStyle(role: .accentFill)
     /// The fill of the primary action.
     static let action = MagHopThemedStyle(role: .action)
     /// The text on the primary action.

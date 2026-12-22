@@ -136,7 +136,7 @@ public struct ServerDragLayout: Equatable, Sendable {
 
 /// The one-time hint that server rows can be dragged, remembered on this device.
 public struct ServerOrderHint {
-    /// The UserDefaults key set once the hint played or the user reordered servers.
+    /// The UserDefaults key set once the hint played to its end.
     public static let shownKey = "servers.orderHintShown"
     /// How long two servers are visible before the hint starts.
     public static let delay: TimeInterval = 0.75
@@ -153,7 +153,7 @@ public struct ServerOrderHint {
         serverCount > 1 && !reduceMotion && !defaults.bool(forKey: Self.shownKey)
     }
 
-    /// Records that the hint is not needed any more.
+    /// Records that the hint played to its end. A skipped or interrupted hint stays eligible.
     public func markShown() {
         defaults.set(true, forKey: Self.shownKey)
     }

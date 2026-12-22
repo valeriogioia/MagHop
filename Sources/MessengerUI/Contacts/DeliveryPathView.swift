@@ -483,7 +483,7 @@ struct DeliveryPathMap: View {
                     .font(.system(size: markerSize * 0.5, weight: .medium))
                     .foregroundStyle(.white)
                     .frame(width: markerSize, height: markerSize)
-                    .background(MagHopThemedStyle.accent, in: Circle())
+                    .background(MagHopThemedStyle.accentFill, in: Circle())
             } else {
                 Image(systemName: symbol)
                     .font(.system(size: markerSize * 0.45, weight: .medium))

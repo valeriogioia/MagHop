@@ -374,7 +374,7 @@ struct AppLockSettingsView: View {
                     .font(.body.weight(.semibold))
             }
         }
-        .tint(MagHopStyle.connected)
+        .magHopSwitch()
         .magHopGroupRowInsets(vertical: 10, minHeight: 58)
     }
 

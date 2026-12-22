@@ -183,14 +183,14 @@ public struct MagHopSettingsWindow: View {
 /// (review 13 and 14), so a single setting never sizes its group to a checkbox. VoiceOver
 /// reads one switch with the label and its value.
 private struct MacSettingsSwitchStyle: ToggleStyle {
-    /// The label, the flexible gap and the system switch.
+    /// The label, the flexible gap and the app's switch in its small size.
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .center, spacing: 10) {
             configuration.label
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityHidden(true)
             Toggle(isOn: configuration.$isOn) { configuration.label }
-                .toggleStyle(.switch)
+                .toggleStyle(MagHopSwitchStyle())
                 .labelsHidden()
                 .controlSize(.small)
         }

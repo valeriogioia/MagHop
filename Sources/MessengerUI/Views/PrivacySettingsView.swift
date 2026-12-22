@@ -188,6 +188,7 @@ struct PrivacySettingsView: View {
                 Text("Send delivery receipts")
                     .font(.body.weight(.semibold))
             }
+            .magHopSwitch()
             .magHopGroupRowInsets(minHeight: 58)
             .accessibilityHint(explanation.joined(separator: " "))
         }

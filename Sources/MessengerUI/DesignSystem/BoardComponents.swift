@@ -46,7 +46,7 @@ enum MagHopTone {
     /// takes the theme's accent; the semantic good, warning and bad tones are the same in
     /// every theme.
     var style: AnyShapeStyle {
-        self == .progress ? AnyShapeStyle(MagHopThemedStyle.accent) : AnyShapeStyle(color)
+        self == .progress ? AnyShapeStyle(MagHopThemedStyle.accentFill) : AnyShapeStyle(color)
     }
 
     /// The tone of a connection phase.
@@ -262,6 +262,7 @@ struct SettingsPickerRow<Value: Hashable>: View {
                 }
             }
             .pickerStyle(.menu)
+            .tint(MagHopThemedStyle.accent)
             .labelsHidden()
             .fixedSize()
             .accessibilityHint(hint.map { Text($0) } ?? Text(""))

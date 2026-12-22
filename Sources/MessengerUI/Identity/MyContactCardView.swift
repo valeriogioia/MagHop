@@ -420,7 +420,7 @@ struct CardShareButton: View {
                 .frame(maxWidth: .infinity, minHeight: MagHopStyle.actionHeight)
         }
         .buttonBorderShape(.capsule)
-        .tint(MagHopThemedStyle.accent)
+        .tint(MagHopThemedStyle.accentFill)
     }
 
     /// Pop: a solid capsule. Glass: Liquid Glass.

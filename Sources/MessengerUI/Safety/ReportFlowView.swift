@@ -330,6 +330,7 @@ struct ReportFlowView: View {
                             Text("Also block \(name)")
                                 .font(.body.weight(.semibold))
                         }
+                        .magHopSwitch()
                         .padding(.horizontal, 16)
                         .frame(minHeight: 58)
                     }

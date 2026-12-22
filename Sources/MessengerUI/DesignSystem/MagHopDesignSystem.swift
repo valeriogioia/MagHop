@@ -161,6 +161,8 @@ struct MagHopPalette {
     var unreadBadgeText: Color
     /// The large Chats heading (Pop Light: cobalt).
     var chatsTitle: Color
+    /// The track of a switch that is on, under its white thumb. Deeper than `accent` in Dark.
+    var switchOn: Color
 
     /// Convert the sRGB values from the design system once per palette.
     init(canvas: UInt32, ink: UInt32, surface: UInt32, accent: UInt32,
@@ -192,6 +194,7 @@ struct MagHopPalette {
         unreadBadge = self.accent
         unreadBadgeText = self.surface
         chatsTitle = self.ink
+        switchOn = self.accent
     }
 
     /// Decode one opaque RGB triplet.
