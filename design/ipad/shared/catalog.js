@@ -22,16 +22,19 @@ window.PadScenes={
  compact:['Narrow window','The sidebar yields to the thread. Use the sidebar button to change chats without discarding the draft.']
  },
  'First run':{
- onboarding:['Choose your name','Start a new local identity or restore or import one. A second installation does not synchronize message history.'],
- setup:['Connect to a server','Enter a server address and check the port. Only the port starts filled, with 4242. The optional name is a local label.'],
- lan:['Local network','Show the server name or “Selected server” above the address and port before iPadOS asks for access.'],
+ onboarding:['Choose your name','Start, restore or import a local identity. Continue to choose the first server. A second installation does not synchronize message history.'],
+ 'server-choice':['Choose a server','On first setup, Connect uses Prometheus One (1.maghop.app:4242). Custom server changes the action to Continue. Back keeps the selection. Existing installations and Add server keep their own settings.'],
+ setup:['Connect to a server','Start with a blank address and port 4242. The optional name is a local label. Back keeps the draft. For local addresses, show a same-network hint inline. Connect starts the connection immediately.'],
  restore:['Restore from backup','Use an encrypted MagHop backup. All example files and passwords are simulated.'],
  import:['Import identity','Review the raw key warning and resulting address. Never accept real keys in this prototype.']
  },
  'Network':{
  connection:['Connection','Open from the transport status under Chats. Inspect servers, announce manually and check offline delivery.'],
+ 'server-order':['Reorder servers','Press and hold a server for 350 ms, drag, then release to save. A quick click opens details. Option + ↑ or ↓ and Move up or Move down provide alternatives. Enabled servers still connect in parallel.'],
  retry:['Server backoff','Show a server refusing repeated connections without marking the whole app offline while another server is working.'],
- relay:['Offline delivery','Automatic is the default. Review reachability, the size limit and the previous relay before changing selection.'],
+ relay:['Offline delivery','Automatic starts with Prefer MagHop inboxes on. Open Details for the full MagHop inbox address. If unavailable, use another compatible relay. Turning off the preference keeps Automatic active.'],
+ 'relay-off':['Offline delivery off','Off stops relay checks, including checks on a previous relay. Stored messages remain on their relay. Direct delivery still works.'],
+ 'relay-manual':['Choose a relay','Manual uses a single relay. Choose a known relay or enter a propagation address, then review and confirm. Back keeps the current mode.'],
  activity:['Activity log','Filter local events and inspect details. Contacts only hides unrelated peers.'],
  diagnostics:['Share log','Review privacy first. Export a local example using sample identifiers.']
  },
