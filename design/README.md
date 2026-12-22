@@ -20,6 +20,10 @@ Read the developer handoff in the body of each new design commit. It includes th
 
 Use **this device** or **your device** in app-authored English UI and accessibility text. System pickers supply their own localized names.
 
+## iPhone Duo
+
+Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 16 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) covers the closed list and thread, the open split view and seated typing in Pop and Glass, Light and Dark. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
+
 ## iPadOS
 
 Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 61 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.

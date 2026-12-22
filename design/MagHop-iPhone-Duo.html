@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="pop" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MagHop · iPhone Duo</title>
+<link rel="icon" href="mockups/mvp-app-icon.png">
+<link rel="stylesheet" href="ipad/shared/base.css">
+<link rel="stylesheet" href="duo/duo.css">
+<link rel="stylesheet" href="duo/list.css">
+<link rel="stylesheet" href="duo/thread.css">
+</head>
+<body>
+<header id="duo-reference">
+  <a class="duo-brand" href="MagHop-iOS.html" title="Open the iOS reference"><img src="mockups/mvp-app-icon.png" alt="">MagHop <span>iPhone Duo</span></a>
+  <nav class="duo-switch" aria-label="Screen">
+    <button data-view="chats">Chats</button>
+    <button data-view="chat">Chat</button>
+    <button data-view="open">Open</button>
+    <button data-view="seated">Seated</button>
+  </nav>
+  <div class="duo-appearance">
+    <div class="duo-switch" role="group" aria-label="Theme">
+      <button data-theme-choice="pop">Pop</button><button data-theme-choice="glass">Glass</button>
+    </div>
+    <div class="duo-switch" role="group" aria-label="Appearance">
+      <button data-scheme="light">Light</button><button data-scheme="dark">Dark</button>
+    </div>
+    <a id="duo-boards" href="duo/Boards.html">Boards</a>
+  </div>
+</header>
+<main id="duo-stage" aria-label="iPhone Duo preview">
+  <div id="duo-device">
+    <div id="duo-screen" data-screen="open">
+      <section id="duo-list" aria-label="Chats"></section>
+      <section id="duo-thread" aria-label="Conversation"></section>
+      <div id="duo-system" aria-hidden="true">
+        <i></i><time>9:42</time>
+        <div>
+          <svg width="20" height="16" viewBox="0 0 20 15" fill="currentColor"><path d="M.6 4Q10-3.7 19.4 4L17 6.6Q10 1.1 3 6.6ZM4.3 8Q10 3.2 15.7 8L13.5 10.4Q10 7.5 6.5 10.4ZM7.7 11.9Q10 9.7 12.3 11.9L10 14.5Z"/></svg>
+          <svg width="27" height="14" viewBox="0 0 28 14" fill="currentColor"><rect x=".6" y=".6" width="24" height="12.8" rx="4" fill="none" stroke="currentColor" opacity=".65"/><rect x="2.2" y="2.2" width="19.8" height="9.6" rx="2.4"/><path opacity=".6" d="M26 5q3 2 0 4z"/></svg>
+        </div>
+      </div>
+      <nav id="duo-rail" aria-label="Quick actions"></nav>
+      <span class="duo-home" aria-hidden="true"></span>
+      <div id="duo-cover" hidden><div id="duo-sheet" role="dialog" aria-modal="true" aria-labelledby="duo-sheet-title"></div></div>
+      <div id="duo-toast" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+</main>
+<footer id="duo-caption">
+  <p><strong id="duo-pose"></strong><span id="duo-hint"></span></p>
+  <div><button id="duo-reset">Reset</button><a id="duo-png">View PNG</a><a href="duo/Boards.html#system" id="duo-system-link">Design system</a></div>
+</footer>
+<script src="duo/duo.js"></script>
+<script src="duo/list.js"></script>
+<script src="duo/thread.js"></script>
+<script src="duo/sheets.js"></script>
+<script>Duo.start()</script>
+</body></html>
