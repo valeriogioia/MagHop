@@ -215,6 +215,14 @@ enum MacSheet: String, Identifiable {
         }
     }
 
+    /// Whether a click outside closes the sheet: not where it would lose what the user typed.
+    var closesOnOutsideClick: Bool {
+        switch self {
+        case .addContact, .reportProblem: false
+        case .newChat, .myCode, .help, .licenses, .connection, .activityLog: true
+        }
+    }
+
     /// The sheet's size: the contact flows are compact, Connection and Activity log wider.
     var size: CGSize {
         switch self {
@@ -250,8 +258,15 @@ struct MacSheetView: View {
 
     @ViewState private var path: [MainRoute] = []
 
-    /// The sheet: the contact panels, or the stack with the Done button.
+    /// The sheet, which a click outside closes when nothing typed can be lost.
     var body: some View {
+        content
+            .macClosesOnOutsideClick(sheet.closesOnOutsideClick, action: close)
+    }
+
+    /// The contact panels, or the stack with the Done button.
+    @ViewBuilder
+    private var content: some View {
         switch sheet {
         case .newChat:
             NavigationStack(path: $path) {
