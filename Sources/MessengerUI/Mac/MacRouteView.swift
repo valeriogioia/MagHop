@@ -23,11 +23,14 @@ struct MacRouteView: View {
 
     /// Whether the stack is a pane of the Settings window, whose boards differ for some routes.
     @Environment(\.magHopSettingsPane) private var settingsPane
+    /// Set in a sheet, whose Done already goes back to the chats.
+    @Environment(\.reportMacSheetContent) private var reportSheetContent
 
     /// The screen.
     var body: some View {
         content
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            .reportsMacSheetContent()
     }
 
     /// The shared screen of the route.
@@ -174,7 +177,8 @@ struct MacRouteView: View {
                     if path.isEmpty { closePresentation() } else { path.removeAll() }
                 },
                 editServer: { path.append(.server) },
-                openPeer: openConversation
+                openPeer: openConversation,
+                offersOpenChats: reportSheetContent == nil
             )
         }
     }

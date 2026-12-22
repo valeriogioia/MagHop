@@ -184,7 +184,7 @@ struct ServerDetailView: View {
             Spacer(minLength: 0)
             NavigationLink {
                 ServerFormView(servers: servers, mode: .edit(server.id))
-                    .environment(\.magHopSettingsPushed, true)
+                    .macPushedPane()
             } label: {
                 Text("Edit server")
             }

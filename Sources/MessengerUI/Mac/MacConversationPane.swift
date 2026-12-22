@@ -217,18 +217,25 @@ enum MacSheet: String, Identifiable {
         }
     }
 
-    /// The sheet's size: the contact flows are compact, Connection and Activity log wider.
-    var size: CGSize {
+    /// The sheet's width: the contact flows are compact, Connection and Activity log wider
+    /// (the boards, audit 03: 440, 594 and 812 pt where the screen allows).
+    var width: CGFloat {
         switch self {
-        // The boards (audit 03): New chat and Add contact at 440 pt, Connection at 594 pt and
-        // the Activity log at 812 pt where the screen allows.
-        // New chat scrolls its results in a 440 × 560 panel; Add contact is content-sized,
-        // 440 × 346 before results (UI review, 08–09).
-        case .newChat: CGSize(width: 440, height: 560)
-        case .addContact: CGSize(width: 440, height: 346)
-        case .myCode, .help, .licenses, .reportProblem: CGSize(width: 520, height: 600)
-        case .connection: CGSize(width: 594, height: 640)
-        case .activityLog: CGSize(width: 812, height: 640)
+        case .newChat, .addContact: 440
+        case .myCode, .help, .licenses, .reportProblem: 520
+        case .connection: 594
+        case .activityLog: 812
+        }
+    }
+
+    /// The height of a sheet with a long list that searches and filters change: it scrolls at a
+    /// steady height. nil for a sheet as tall as its content (`MacSheetHeight`).
+    var listHeight: CGFloat? {
+        switch self {
+        // New chat scrolls its results in a 440 × 560 panel (UI review, 08–09).
+        case .newChat: 560
+        case .activityLog: 760
+        case .addContact, .myCode, .connection, .help, .licenses, .reportProblem: nil
         }
     }
 }
@@ -251,6 +258,10 @@ struct MacSheetView: View {
     let close: () -> Void
 
     @ViewState private var path: [MainRoute] = []
+    /// The height of a sheet as tall as its content, set when its screen reports it.
+    @ViewState private var contentHeight = MacSheetHeight.minimum
+    /// The sheet's window, for the room below it.
+    @ViewState private var sheetWindow = MacSheetWindow()
 
     /// The sheet, which a click outside closes when nothing typed can be lost.
     var body: some View {
@@ -270,14 +281,14 @@ struct MacSheetView: View {
                 )
                 .macRouteDestinations(model: model, path: $path, identityStore: identityStore, openConversation: openConversation)
             }
-            .frame(width: sheet.size.width, height: sheet.size.height)
+            .frame(width: sheet.width, height: sheet.listHeight)
             .magHopAppearance()
         case .addContact:
             NavigationStack(path: $path) {
                 MacAddContactPanel(model: model, openConversation: openConversation, close: close)
                     .macRouteDestinations(model: model, path: $path, identityStore: identityStore, openConversation: openConversation)
             }
-            .frame(width: sheet.size.width)
+            .frame(width: sheet.width)
             .magHopAppearance()
         default:
             stack
@@ -295,7 +306,8 @@ struct MacSheetView: View {
                 // One title: the screen's own heading, not a second one in the bar (audit 03).
                 .toolbar(removing: .title)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
+                    // Connection has Disconnect in the cancellation place, before its Done.
+                    ToolbarItem(placement: sheet == .connection ? .confirmationAction : .cancellationAction) {
                         Button("Done", action: close)
                             .keyboardShortcut(.cancelAction)
                     }
@@ -303,8 +315,27 @@ struct MacSheetView: View {
         }
         .environment(\.magHopSettingsPane, sheet.usesSettingsGrid)
         .modifier(MacSettingsSwitches(isOn: sheet.usesSettingsGrid))
-        .frame(minWidth: Self.fittingWidth(sheet.size.width), idealWidth: sheet.size.width, minHeight: min(420, sheet.size.height), idealHeight: sheet.size.height)
+        .environment(\.reportMacSheetContent) { content, isPushed in
+            resize(toContent: content, isPushed: isPushed)
+        }
+        .frame(width: Self.fittingWidth(sheet.width), height: stackHeight)
+        .readsMacSheetWindow(sheetWindow)
         .magHopAppearance()
+    }
+
+    /// The steady height of a list where the display allows it, else the content's height.
+    private var stackHeight: CGFloat {
+        guard let listHeight = sheet.listHeight else { return contentHeight }
+        return MacSheetHeight.fitting(content: listHeight, current: nil, tallest: MacSheetHeight.tallest(for: nil))
+    }
+
+    /// Follows the content of the current screen, up to what the display allows.
+    private func resize(toContent content: CGFloat, isPushed: Bool) {
+        guard sheet.listHeight == nil else { return }
+        let height = MacSheetHeight.fitting(
+            content: content, current: contentHeight, tallest: MacSheetHeight.tallest(for: sheetWindow.window), isPushed: isPushed
+        )
+        if height != contentHeight { contentHeight = height }
     }
 }
 #endif

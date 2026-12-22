@@ -8,6 +8,10 @@
   state with Announce now beside it, a problem's notice with its recovery (Retry now, Edit
   server, Open System Settings…) right below, each server's status on the trailing edge, the
   activity log, and Disconnect with Open chats at the end.
+- The Connection window of the Mac is as tall as its content and scrolls only when the display
+  has no more room; it grows as peers appear. My contact card, Help, Licenses and Report a
+  problem do the same, and the Activity log opens taller. Connection has Disconnect beside
+  Done, instead of an Open chats button that did the same as Done.
 - Server details on the Mac count the active peers and put Remove server…, Edit server,
   Disconnect and Retry now on one line; Remove server? asks in a Mac panel. Add server and
   Edit server have the port beside the address, and Return saves.

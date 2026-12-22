@@ -33,6 +33,9 @@ struct ConnectionOverviewView: View {
     let editServer: () -> Void
     /// Opens the conversation with an active peer.
     var openPeer: ((Data) -> Void)?
+    /// Whether the Mac layout ends with Disconnect and Open chats; false in the sheet, whose
+    /// Done goes back to the chats and whose bar has Disconnect.
+    private let offersOpenChats: Bool
 
     @ViewState private var servers: ServersModel
     @Environment(\.openURL) private var openURL
@@ -44,16 +47,19 @@ struct ConnectionOverviewView: View {
     ///   - openChats: Leaves for the chat list.
     ///   - editServer: Opens the server form.
     ///   - openPeer: Opens the conversation with an active peer.
+    ///   - offersOpenChats: Whether the Mac layout ends with Disconnect and Open chats.
     init(
         model: MessengerModel,
         openChats: @escaping () -> Void,
         editServer: @escaping () -> Void,
-        openPeer: ((Data) -> Void)? = nil
+        openPeer: ((Data) -> Void)? = nil,
+        offersOpenChats: Bool = true
     ) {
         _model = Bindable(model)
         self.openChats = openChats
         self.editServer = editServer
         self.openPeer = openPeer
+        self.offersOpenChats = offersOpenChats
         _servers = ViewState(initialValue: ServersModel(model: model))
     }
 
@@ -409,9 +415,17 @@ struct ConnectionOverviewView: View {
             case .unreachable, .localNetworkDenied:
                 EmptyView()
             }
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
+            if offersOpenChats {
                 paneEndActions(for: phase)
+            }
+        }
+        .toolbar {
+            // In the sheet Done goes back to the chats, and Disconnect sits beside it as on the
+            // board.
+            if !offersOpenChats && phase != .off {
+                ToolbarItem(placement: .cancellationAction) {
+                    paneDisconnectButton
+                }
             }
         }
     }
@@ -476,22 +490,29 @@ struct ConnectionOverviewView: View {
         }
     }
 
-    /// Disconnect (or Disconnect all) while the connection is on, and Open chats, which is the
-    /// primary action unless a recovery is.
-    @ViewBuilder
+    /// Disconnect while the connection is on, and Open chats, which is the primary action
+    /// unless a recovery is.
     private func paneEndActions(for phase: ConnectionPhase) -> some View {
-        if phase != .off {
-            Button(servers.namesServers ? "Disconnect all" : "Disconnect") {
-                Task {
-                    await servers.disconnectAll()
-                    AccessibilityNotification.Announcement("Disconnected").post()
-                }
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            if phase != .off {
+                paneDisconnectButton
+                    .buttonStyle(.macPanel(.plain))
             }
-            .buttonStyle(.macPanel(.plain))
-            .accessibilityHint("Your chats and contacts stay on this device")
+            Button("Open chats", action: openChats)
+                .buttonStyle(.macPanel(paneRecovery(for: phase) == nil ? .main : .plain))
         }
-        Button("Open chats", action: openChats)
-            .buttonStyle(.macPanel(paneRecovery(for: phase) == nil ? .main : .plain))
+    }
+
+    /// Disconnect, or Disconnect all with several servers.
+    private var paneDisconnectButton: some View {
+        Button(servers.namesServers ? "Disconnect all" : "Disconnect") {
+            Task {
+                await servers.disconnectAll()
+                AccessibilityNotification.Announcement("Disconnected").post()
+            }
+        }
+        .accessibilityHint("Your chats and contacts stay on this device")
     }
 
     /// "Servers": every saved server with its status, each opening its details, then Add
@@ -503,7 +524,7 @@ struct ConnectionOverviewView: View {
                 ForEach(servers.servers) { server in
                     NavigationLink {
                         ServerDetailView(servers: servers, serverID: server.id)
-                            .environment(\.magHopSettingsPushed, true)
+                            .macPushedPane()
                     } label: {
                         ServerRow(
                             server: server,
@@ -518,7 +539,7 @@ struct ConnectionOverviewView: View {
                 }
                 NavigationLink {
                     ServerFormView(servers: servers, mode: .add)
-                        .environment(\.magHopSettingsPushed, true)
+                        .macPushedPane()
                 } label: {
                     CardRow(systemImage: "plus", title: "Add server", showsChevron: true)
                 }
