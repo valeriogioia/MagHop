@@ -781,7 +781,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
                     engine.emit(.received(message))
                 }
                 engine.emit(.inboundTransfer(InboundTransfer(
-                    id: Data(repeating: 0xD1, count: 16), sender: alice, state: .refused(size: 2_400_000, limit: 1_000_000)
+                    id: Data(repeating: 0xD1, count: 16), sender: alice,
+                    state: .refused(size: 31_400_000, limit: EngineConfiguration().maximumIncomingResourceSize)
                 )))
             }
         }

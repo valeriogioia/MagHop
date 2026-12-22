@@ -636,6 +636,50 @@ struct ResourceSegmentLoopbackTests {
         #expect(offers.count == 1)
     }
 
+    /// Whether the responder accepted a resource, nil when it answered no offer.
+    private func accepted(_ pair: LinkPair) -> Bool? {
+        pair.responderEvents.compactMap { event -> Bool? in
+            if case .resourceAdvertised(_, _, let rejected) = event { return !rejected }
+            return nil
+        }.last
+    }
+
+    @Test("Large resources share one budget over every link: one too many waits, a small one gets through", .timeLimit(.minutes(2)))
+    func largeResourceBudget() throws {
+        var responder = LinkResponder(
+            identity: recipient, linkCost: 3.25, rejectResources: false, maximumResourceSize: 4_000_000, largeResourceBudget: 5_000_000
+        )
+        /// Opens a link to `responder` and offers it a resource of `size` bytes, without its parts.
+        func offer(_ size: Int) throws -> LinkPair {
+            var pair = try LinkPair.open(responder: responder, recipient: recipient, at: start)
+            pair.absorb(try pair.initiator.sendResource(resourceBytes("budget", count: size), at: pair.now).output)
+            // Only the advertisement travels: the transfer stays open.
+            pair.run(maximumPackets: 1)
+            responder = pair.responder
+            return pair
+        }
+        let first = try offer(3_000_000)
+        #expect(accepted(first) == true)
+        var waiting = try offer(3_000_000)
+        #expect(accepted(waiting) == nil)
+        #expect(waiting.toInitiator.isEmpty)
+        #expect(try accepted(offer(900_000)) == true)
+        #expect(try accepted(offer(2_000_000)) == true)
+        #expect(try accepted(offer(1_100_000)) == nil)
+        // A resource above the size limit is still refused.
+        #expect(try accepted(offer(4_100_000)) == false)
+
+        // A transfer that ends gives its share back, and the repeated offer is accepted.
+        let linkID = try #require(responder.sessions.keys.first { first.responder.sessions[$0] != nil })
+        _ = responder.close(linkID: linkID, at: waiting.now)
+        waiting.responder = responder
+        for _ in 0 ..< 30 where accepted(waiting) == nil {
+            waiting.tick(by: 1)
+        }
+        #expect(accepted(waiting) == true)
+        #expect(waiting.initiatorTransfers.allSatisfy { if case .resourceFailed = $0 { false } else { true } })
+    }
+
     @Test("A responder with the default limit refuses a split resource at once", .timeLimit(.minutes(2)))
     func refusedByDefault() throws {
         let responder = LinkResponder(identity: recipient, linkCost: 3.25, rejectResources: false)

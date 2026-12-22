@@ -38,6 +38,12 @@ public struct LinkTransfers: Sendable {
         public var maximumResourceSize: Int
         /// Most resources received at the same time on the link.
         public var maximumIncomingResources: Int
+        /// Most bytes of data, all together, of the incoming resources above
+        /// `ResourceTransfer.largeSize` in transfer. The offer of another one that does not fit
+        /// is left unanswered: the sender repeats it, and it starts once one ends. A refusal
+        /// would tell an LXMF sender that the message is too large for good. Responses to our
+        /// own requests are always accepted.
+        public var largeResourceBudget: Int
         /// Most outgoing resources queued on the link.
         public var maximumOutgoingResources: Int
         /// Most requests waiting for a response.
@@ -62,6 +68,7 @@ public struct LinkTransfers: Sendable {
             acceptsResources: Bool = true,
             maximumResourceSize: Int = 1_000_000,
             maximumIncomingResources: Int = 4,
+            largeResourceBudget: Int = .max,
             maximumOutgoingResources: Int = 16,
             maximumPendingRequests: Int = 64,
             provesDataPackets: Bool = true,
@@ -72,6 +79,7 @@ public struct LinkTransfers: Sendable {
             self.acceptsResources = acceptsResources
             self.maximumResourceSize = max(0, min(maximumResourceSize, ResourceTransfer.maximumSegmentedSize))
             self.maximumIncomingResources = max(1, maximumIncomingResources)
+            self.largeResourceBudget = max(0, largeResourceBudget)
             self.maximumOutgoingResources = max(1, maximumOutgoingResources)
             self.maximumPendingRequests = max(1, maximumPendingRequests)
             self.provesDataPackets = provesDataPackets
@@ -760,6 +768,12 @@ public struct LinkTransfers: Sendable {
         if refusal == nil, incomingTransferCount >= configuration.maximumIncomingResources {
             refusal = .tooManyTransfers
         }
+        // A resource above the limit is refused below, for its size.
+        if refusal == nil, pendingIndex == nil, advertisement.dataSize > ResourceTransfer.largeSize,
+           advertisement.dataSize <= limit, advertisement.dataSize > configuration.largeResourceBudget - largeIncomingBytes {
+            output.events.append(.dropped("offer of a resource of \(advertisement.dataSize) B: large resources are arriving already"))
+            return
+        }
 
         var receiver: ResourceReceiver?
         if refusal == nil {
@@ -809,6 +823,13 @@ public struct LinkTransfers: Sendable {
     /// Resources being received, a resource split into segments counting once between its segments.
     private var incomingTransferCount: Int {
         incoming.count + incomingSegments.filter { $0.activeHash == nil }.count
+    }
+
+    /// Bytes of data, all together, of the incoming resources above `ResourceTransfer.largeSize`
+    /// in transfer, counted whole from their advertisement.
+    var largeIncomingBytes: Int {
+        let whole = incoming.values.filter { !$0.advertisement.isSplit }.map(\.advertisement.dataSize)
+        return (whole + incomingSegments.map(\.totalSize)).filter { $0 > ResourceTransfer.largeSize }.reduce(0, +)
     }
 
     /// The advertisement of a segment after the first of a split resource. It

@@ -270,12 +270,17 @@ extension EngineCore {
         let lxmf = message.message
         let stamp = recipient.stampCost == nil ? nil : message.stamp
         let info = relay.announce.node
-        log(String(format: "MESSAGE %@: preparing a deposit for %@ (stamp cost %.1f)", id.uuidString, node.hex, info.requiredStampCost))
+        let minimumCost = configuration.minimumRelayStampCost
+        log(String(
+            format: "MESSAGE %@: preparing a deposit for %@ (stamp cost %.1f)",
+            id.uuidString, node.hex, max(info.requiredStampCost, minimumCost)
+        ))
         preparationTasks[id] = Task { [weak self] in
             let result: Result<LXMFPropagationDeposit, any Error>
             do {
                 result = .success(try await LXMFPropagationDeposit.prepare(
-                    message: lxmf, signer: signer, recipient: recipient, messageStamp: stamp, node: info
+                    message: lxmf, signer: signer, recipient: recipient, messageStamp: stamp, node: info,
+                    minimumStampCost: minimumCost
                 ))
             } catch {
                 result = .failure(error)

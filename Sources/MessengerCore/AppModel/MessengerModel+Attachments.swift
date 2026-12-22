@@ -63,8 +63,9 @@ extension MessengerModel {
         case storageFailed
     }
 
-    /// Sends a caption with attachments as one message. Messages over the typical direct limit
-    /// or the relay's limit need `sendDirectly` (the user confirmed Send directly?); the choice
+    /// Sends a caption with attachments as one message. Messages over the relay's limit, or over
+    /// the typical direct limit with no relay known to take them, need `sendDirectly` (the user
+    /// confirmed Send directly?, see `AttachmentLimitDecision.needsDirectConfirmation`); the choice
     /// is stored with the message and kept on every retry. The attachments are stored privately
     /// first, then the message, then it goes to the engine. The draft of the conversation is
     /// cleared on success.
@@ -311,7 +312,7 @@ extension MessengerModel {
         "Your attachment didn’t arrive. Could you send it again, smaller than \(limit)?"
     }
 
-    /// The largest message this device accepts, as shown ("1 MB").
+    /// The largest message this device accepts, as shown ("25 MB").
     public var inboundLimitText: String {
         AttachmentSizeText.item(EngineConfiguration().maximumIncomingResourceSize)
     }

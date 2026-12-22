@@ -68,7 +68,11 @@ extension EngineCore {
         let run = runNumber
         let number = connection.number
         let mtu = LinkRequest.defaultMTU
-        let transfers = LinkTransfers.Configuration(maximumResourceSize: configuration.maximumIncomingResourceSize)
+        // An inbox response carries a whole message and what the node adds around it.
+        let transfers = LinkTransfers.Configuration(
+            maximumResourceSize: configuration.maximumInboxResponseSize,
+            largeResourceBudget: configuration.maximumLargeIncomingBytes
+        )
         let establishmentTimeout = configuration.linkEstablishmentTimeout
         log("LINK opening to \(purpose.destination.hex) (\(hops) hops\(nextHop.map { ", via \($0.hex)" } ?? "")"
             + "\(servers.count > 1 ? ", through \(interface)" : ""))")

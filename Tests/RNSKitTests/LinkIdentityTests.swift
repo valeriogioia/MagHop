@@ -188,11 +188,11 @@ struct LinkIdentityTests {
         receiver.maximumPendingSize = 2_000_000
         let big = String(repeating: "x", count: 1_500_000)
         var hashes: [Data] = []
-        for index in 0 ..< 14 {
+        for index in 0 ..< 20 {
             hashes.append(try deliver(&receiver, try packed("\(index)" + big), at: start.addingTimeInterval(Double(index))).message.hash)
         }
         #expect(receiver.pendingByteCount <= LinkLXMFReceiver.pendingByteCapacity)
-        #expect(receiver.pendingMessageHashes == Array(hashes.suffix(13)))
+        #expect(receiver.pendingMessageHashes == Array(hashes.suffix(19)))
 
         receiver.maximumPendingSize = 1000
         let large = try deliver(&receiver, try packed(String(repeating: "y", count: 2000)), at: start.addingTimeInterval(20))

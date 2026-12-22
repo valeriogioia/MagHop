@@ -205,6 +205,16 @@ struct PropagationMessageTests {
         #expect(received.message.hash == (try message.hash()))
         #expect(received.message.signatureValid(senderPublicKey: sender.publicKey))
 
+        // A minimum above the node's cost raises the stamp; one below it changes nothing.
+        let raised = try await LXMFPropagationDeposit.prepare(
+            message: message, signer: sender, recipient: recipient, node: node, minimumStampCost: 13, workerCount: 2
+        )
+        #expect(raised.stampValue >= 13)
+        let lower = try await LXMFPropagationDeposit.prepare(
+            message: message, signer: sender, recipient: recipient, node: node, minimumStampCost: 2, workerCount: 2
+        )
+        #expect(lower.stampValue >= 9.5)
+
         // A disabled node, and a node whose limit is too small, are refused before any work.
         let disabledNode = try LXMFPropagationNodeInfo(appData: try MsgPack.encode(.array([
             .bool(false), .int(1), .bool(false), .int(256), .int(10240), .array([.int(10), .int(2), .int(24)]),

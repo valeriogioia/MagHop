@@ -140,14 +140,18 @@ struct InboxBatchPlanTests {
 
     @Test("The transfer limit is 256 KB, raised to the node's per-message limit plus 1 KB, within the node's and our limits")
     func transferLimit() {
-        let response = EngineConfiguration().maximumIncomingResourceSize
+        let response = EngineConfiguration().maximumInboxResponseSize
         #expect(InboxBatchPlan.transferLimit(configured: 256, nodeTransferLimit: nil, nodeSyncLimit: nil, maximumResponseSize: response) == 256)
         #expect(InboxBatchPlan.transferLimit(configured: 256, nodeTransferLimit: 256, nodeSyncLimit: 10240, maximumResponseSize: response) == 257)
         #expect(InboxBatchPlan.transferLimit(configured: 256, nodeTransferLimit: 64, nodeSyncLimit: 10240, maximumResponseSize: response) == 256)
         #expect(InboxBatchPlan.transferLimit(configured: 256, nodeTransferLimit: 5000, nodeSyncLimit: 10240, maximumResponseSize: response) == 1000)
         #expect(InboxBatchPlan.transferLimit(configured: 256, nodeTransferLimit: 256, nodeSyncLimit: 100, maximumResponseSize: response) == 100)
         #expect(InboxBatchPlan.transferLimit(configured: 256, nodeTransferLimit: nil, nodeSyncLimit: nil, maximumResponseSize: 200_000) == 200)
-        #expect(InboxBatchPlan.fullTransferLimit(nodeSyncLimit: 10240, maximumResponseSize: response) == 1000)
+        // A node that takes 25 MB messages still sends ordinary batches of at most 1000 KB.
+        #expect(InboxBatchPlan.transferLimit(configured: 256, nodeTransferLimit: 25_000, nodeSyncLimit: 26_000, maximumResponseSize: response) == 1000)
+        #expect(InboxBatchPlan.fullTransferLimit(nodeSyncLimit: 10240, maximumResponseSize: response) == 10240)
+        #expect(InboxBatchPlan.fullTransferLimit(nodeSyncLimit: 26_000, maximumResponseSize: response) == 25_001)
+        #expect(InboxBatchPlan.fullTransferLimit(nodeSyncLimit: nil, maximumResponseSize: 200_000) == 200)
         #expect(EngineConfiguration().syncTransferLimit == 256)
     }
 
@@ -170,6 +174,34 @@ struct InboxBatchPlanTests {
         }
         // 18 texts: 10, then 8 with the first picture; then the pictures one by one.
         #expect(batches == [10, 9, 1, 1, 1])
+        #expect(store.sizes.isEmpty)
+    }
+
+    @Test("Messages over 1 MB come one per request under the full limit, up to the largest a 25 MB node takes")
+    func largeMessages() {
+        let response = EngineConfiguration().maximumInboxResponseSize
+        let small = InboxBatchPlan.transferLimit(configured: 256, nodeTransferLimit: 25_000, nodeSyncLimit: 26_000, maximumResponseSize: response)
+        let full = InboxBatchPlan.fullTransferLimit(nodeSyncLimit: 26_000, maximumResponseSize: response)
+        let store = FakePropagationStore(sizes: [600, 700, 3_000_000, 2_000_000, 25_000_000])
+        var downloaded: Set<Data> = []
+        var acknowledged: Set<Data> = []
+        var batches: [Int] = []
+        var usesFull = false
+        // The engine's rule: the first empty answer switches the check to the full limit.
+        for _ in 0 ..< 20 {
+            guard let request = InboxBatchPlan.next(
+                listed: store.list(), downloaded: { downloaded.contains($0) }, acknowledged: acknowledged,
+                batchSize: usesFull ? InboxBatchPlan.fullBatchSize : 10, transferLimit: usesFull ? full : small
+            ) else { break }
+            if case .download(_, let haves, _) = request { acknowledged.formUnion(haves) }
+            if case .purge(let haves) = request { acknowledged.formUnion(haves) }
+            let sent = store.answer(request)
+            if case .purge = request { break }
+            batches.append(sent.count)
+            if sent.isEmpty { usesFull = true }
+            downloaded.formUnion(sent)
+        }
+        #expect(batches == [2, 0, 1, 1, 1])
         #expect(store.sizes.isEmpty)
     }
 

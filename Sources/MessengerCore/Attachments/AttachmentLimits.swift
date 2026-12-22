@@ -111,6 +111,9 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
     public let smallFitsRelay: Bool
     /// The message is larger than this app sends at all.
     public let exceedsSendLimit: Bool
+    /// The selected relay announced limits the message fits: it can wait there when the
+    /// recipient is offline.
+    public let fitsRelay: Bool
 
     /// Decides for a message.
     ///
@@ -127,21 +130,24 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
         if let relay, !relay.accepts(depositLength: MessageSizing.depositLength(packedLength: total)) {
             exceedsRelayLimit = true
             relayLimitKilobytes = relay.transferLimit
+            fitsRelay = false
             smallFitsRelay = smallTotal.map { relay.accepts(depositLength: MessageSizing.depositLength(packedLength: $0)) } ?? false
         } else {
             exceedsRelayLimit = false
             relayLimitKilobytes = nil
+            fitsRelay = relay?.transferLimit != nil
             smallFitsRelay = false
         }
     }
 
-    /// Largest packed message the app sends: 16 MB, segmented above 1 MiB.
-    public static let maximumMessageSize = 16_000_000
+    /// Largest packed message the app sends: 25 MB, segmented above 1 MiB.
+    public static let maximumMessageSize = 25_000_000
 
     /// Whether sending needs the user's confirmation that it goes directly only (Send
-    /// directly?).
+    /// directly?). A message the selected relay takes needs none, whatever its size: it goes
+    /// like any other, and the notice still warns above the typical direct limit.
     public var needsDirectConfirmation: Bool {
-        !exceedsSendLimit && (exceedsTypicalDirectLimit || exceedsRelayLimit)
+        !exceedsSendLimit && (exceedsRelayLimit || (exceedsTypicalDirectLimit && !fitsRelay))
     }
 
     /// Whether the composer shows the amber notice.
@@ -166,7 +172,9 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
         if exceedsTypicalDirectLimit {
             lines.append("Over 1 MB. The recipient’s default settings may block this message.")
         }
-        lines.append("Send directly when a link is available.")
+        if needsDirectConfirmation {
+            lines.append("Send directly when a link is available.")
+        }
         return lines.joined(separator: " ")
     }
 

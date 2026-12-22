@@ -224,8 +224,9 @@ public struct LinkLXMFReceiver: Sendable {
     /// Most messages kept waiting for their sender's key. When full, the oldest is dropped.
     public static let pendingCapacity = 200
     /// Most bytes of packed messages kept waiting for their sender's key, all together. When
-    /// full, the oldest are dropped.
-    public static let pendingByteCapacity = 20_000_000
+    /// full, the oldest are dropped. Room for one message of the largest size the engine
+    /// receives (25 MB) and some more.
+    public static let pendingByteCapacity = 30_000_000
     /// Seconds a message waits for its sender's key before it is dropped from the pending set:
     /// seven days.
     public static let pendingLifetime: TimeInterval = 7 * 86_400

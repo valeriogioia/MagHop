@@ -366,7 +366,8 @@ actor EngineCore {
             identity: identity,
             linkCost: configuration.linkCost,
             rejectResources: false,
-            maximumResourceSize: configuration.maximumIncomingResourceSize
+            maximumResourceSize: configuration.maximumIncomingResourceSize,
+            largeResourceBudget: configuration.maximumLargeIncomingBytes
         )
     }
 

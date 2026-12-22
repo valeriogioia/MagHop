@@ -1038,7 +1038,7 @@ struct ChatView: View {
         inputFocused = true
     }
 
-    /// Sends the draft with its attachments. A message over the direct or relay limit asks
+    /// Sends the draft with its attachments. A message no known relay limit allows for asks
     /// Send directly? first; `sendDirectly` is the confirmed choice.
     private func send(sendDirectly: Bool, confirmFirst: Bool = false) {
         guard !attachments.isEmpty else {

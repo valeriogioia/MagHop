@@ -198,9 +198,9 @@ public struct LXMFPropagationDeposit: Sendable, Equatable {
 
     /// Packs, seals, and stamps a message for a propagation node.
     ///
-    /// The propagation stamp is generated at `node.requiredStampCost`, which can
-    /// take a while: see `LXMFPropagationStamp.generate`. Cancel the calling
-    /// task to stop it.
+    /// The propagation stamp is generated at `node.requiredStampCost`, or at
+    /// `minimumStampCost` when that is higher, which can take a while: see
+    /// `LXMFPropagationStamp.generate`. Cancel the calling task to stop it.
     ///
     /// - Parameters:
     ///   - message: The message. Its source must be the `lxmf.delivery` destination of `signer`.
@@ -208,6 +208,9 @@ public struct LXMFPropagationDeposit: Sendable, Equatable {
     ///   - recipient: The recipient, from its `lxmf.delivery` announce.
     ///   - messageStamp: The recipient's message stamp when it requires one (`LXMFMessage.generateStamp`).
     ///   - node: What the chosen propagation node announced.
+    ///   - minimumStampCost: Lowest cost to stamp for, even when the node asks for less. The stamp
+    ///     stays with the message when nodes sync, and a node drops messages stamped below what
+    ///     the next node accepts (`LXMPeer.sync`).
     ///   - timestamp: Time to write into the container.
     ///   - workerCount: Number of parallel workers of the stamp search.
     ///   - priority: Priority of the stamp search.
@@ -217,6 +220,7 @@ public struct LXMFPropagationDeposit: Sendable, Equatable {
         recipient: LXMFRecipient,
         messageStamp: Data? = nil,
         node: LXMFPropagationNodeInfo,
+        minimumStampCost: Double = 0,
         timestamp: Double = Date().timeIntervalSince1970,
         workerCount: Int? = nil,
         priority: TaskPriority? = nil
@@ -227,7 +231,7 @@ public struct LXMFPropagationDeposit: Sendable, Equatable {
         let size = sealed.lxmfData.count + LXMFPropagationStamp.length
         guard node.accepts(messageSize: size) else { throw PreparationError.tooLargeForNode(size) }
         let search = try await LXMFPropagationStamp.generate(
-            transientID: sealed.transientID, cost: node.requiredStampCost, workerCount: workerCount, priority: priority
+            transientID: sealed.transientID, cost: max(node.requiredStampCost, minimumStampCost), workerCount: workerCount, priority: priority
         )
         return try LXMFPropagationDeposit(message: sealed, stamp: search.stamp, timestamp: timestamp)
     }
