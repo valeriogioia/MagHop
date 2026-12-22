@@ -40,6 +40,12 @@ final class ServerListHost {
         scrollView.map { $0.isDragging || $0.isDecelerating } ?? false
     }
 
+    /// Whether the finger that lifted a row is still down, also after Escape put the row back.
+    var isHolding: Bool {
+        guard let hold = view?.hold else { return false }
+        return hold.state == .began || hold.state == .changed
+    }
+
     /// Keeps the screen still under the lifted row, and gives Escape to `cancel`.
     func beginDrag(cancel: @escaping () -> Void) {
         scrollView?.panGestureRecognizer.isEnabled = false
@@ -83,6 +89,9 @@ final class ServerListHost {
 
     /// Whether the user scrolls the screen now; the Mac does not tell.
     var isScrolling: Bool { false }
+
+    /// Whether the press that lifted a row is still down; not followed on the Mac.
+    var isHolding: Bool { false }
 
     /// Gives Escape to `cancel`, before it can close a sheet or a window.
     func beginDrag(cancel: @escaping () -> Void) {

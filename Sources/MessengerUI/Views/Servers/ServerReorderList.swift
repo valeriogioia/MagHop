@@ -275,9 +275,13 @@ struct ServerReorderList<Row: View, Destination: View>: View {
         if let announcement {
             finishMove(ended.id, announcement: announcement)
         }
-        // A click or a tap that ends with the drag must not open the server as well.
+        // A click or a tap that ends with the drag must not open the server as well, however long
+        // the finger stays down after Escape.
         let current = dragCount
         Task {
+            while host.isHolding, dragCount == current {
+                try? await Task.sleep(for: .seconds(0.05))
+            }
             try? await Task.sleep(for: .seconds(0.55))
             if dragCount == current { ignoresTaps = false }
         }
