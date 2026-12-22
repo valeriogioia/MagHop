@@ -2260,7 +2260,8 @@ actor EngineCore {
     }
 
     /// Forgets a message that is delivered or failed. With `keep`, the message is retired:
-    /// kept for a retry, and proofs of its earlier transmissions still count as delivery.
+    /// kept for a retry, and proofs of its earlier transmissions still count as delivery. One
+    /// stored on a relay is never sent again, so only what identifies it is kept.
     func finish(_ id: UUID, keep: Bool = false) {
         guard let message = outbound.removeValue(forKey: id) else { return }
         outboundOrder.removeAll { $0 == id }
@@ -2283,6 +2284,9 @@ actor EngineCore {
         if keep {
             var kept = message
             kept.phase = .queued
+            if kept.storedOn != nil {
+                kept.dropPayload()
+            }
             retired[id] = kept
             retiredOrder.removeAll { $0 == id }
             retiredOrder.append(id)

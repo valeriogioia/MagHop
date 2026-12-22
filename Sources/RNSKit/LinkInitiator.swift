@@ -570,6 +570,15 @@ public struct LinkInitiator: Sendable {
         }
     }
 
+    /// Bytes of data of the incoming resources above `ResourceTransfer.largeSize` in transfer.
+    public var largeIncomingBytes: Int { transfers?.largeIncomingBytes ?? 0 }
+
+    /// Sets the budget for large incoming resources from now on
+    /// (`LinkTransfers.Configuration.largeResourceBudget`), for an owner that shares one over several links.
+    public mutating func setLargeResourceBudget(_ budget: Int) {
+        transfers?.configuration.largeResourceBudget = max(0, budget)
+    }
+
     /// Cancels a resource in either direction.
     public mutating func cancelResource(_ hash: Data, at now: Date = Date()) -> Output {
         guard var transfers else { return Output() }
