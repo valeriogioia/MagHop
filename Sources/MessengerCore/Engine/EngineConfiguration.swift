@@ -247,10 +247,11 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Largest response to an inbox request, in bytes: one message of
     /// `maximumIncomingResourceSize` with what the node and the request add around it.
     public var maximumInboxResponseSize: Int { maximumIncomingResourceSize + 1000 }
-    /// Most bytes, all together, of the resources above `ResourceTransfer.largeSize` that peers
-    /// may send at the same time on the links they opened: two messages of the largest size.
-    /// Anyone may open a link, so this bounds the memory strangers can take. Smaller resources
-    /// are not counted, and always get through.
+    /// Most bytes, all together over every server and link, of the resources above
+    /// `ResourceTransfer.largeSize` that peers may send at the same time: two messages of the
+    /// largest size. Anyone may open a link, so this bounds the memory strangers can take.
+    /// Smaller resources are not counted, and always get through; so do the answers to our own
+    /// inbox requests, which do count.
     public var maximumLargeIncomingBytes: Int { 2 * maximumIncomingResourceSize }
     /// Largest packed message, attachments included, that `send` accepts, in bytes. Above
     /// 1 MiB the resource travels in segments.

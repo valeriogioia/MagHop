@@ -34,9 +34,9 @@ public struct ReceivedResource: Sendable, Equatable {
 /// against the resource hash, and proves it.
 ///
 /// Everything that comes from the sender is untrusted: the sizes of the
-/// advertisement are checked against `maximumSize` before anything is
-/// allocated, parts are accepted only when their map hash is expected and
-/// they fit the announced transfer size, and decompression stops at `maximumSize`.
+/// advertisement are checked against `maximumSize` and against each other before
+/// anything is allocated, parts are accepted only when their map hash is expected and
+/// they fit the announced transfer size, and decompression stops at the announced data size.
 public struct ResourceReceiver: Sendable {
     /// Where the transfer stands.
     public enum State: Sendable, Equatable {
@@ -70,6 +70,9 @@ public struct ResourceReceiver: Sendable {
     public private(set) var state: State = .transferring
     /// Parts received so far.
     public private(set) var receivedCount = 0
+    /// When the last new part was stored, or the transfer started. `LinkTransfers` sets an
+    /// earlier time on a segment, so that the wait before its advertisement counts too.
+    public internal(set) var lastNewPartAt: Date
     /// Window of parts requested at once, kept by the link for the next transfer.
     public var window: Int { flow.window }
     /// Estimated throughput in bits per second, kept by the link for the next transfer.
@@ -109,7 +112,8 @@ public struct ResourceReceiver: Sendable {
     ///   - linkRTT: The RTT of the link, in seconds.
     ///   - establishmentCost: Bytes of the link request and its proof, for the first rate estimate.
     ///   - maximumSize: Largest data size accepted, metadata included, after decompression.
-    ///     For a split resource it bounds the whole resource, and each segment is bounded by its own expected size.
+    ///     It bounds the announced size, which in turn bounds what the resource, or each segment
+    ///     of a split one, may transfer and decompress to.
     ///   - previousWindow: The window of the previous transfer on the link, if any.
     ///   - previousExpectedRate: The rate of the previous transfer on the link, if any.
     ///   - now: The time of reception.
@@ -128,7 +132,9 @@ public struct ResourceReceiver: Sendable {
         try advertisement.validateSegmentFields()
         // On a split resource "d" is the size of the whole resource, so the limit applies to the total.
         guard advertisement.dataSize <= maximumSize else { throw .tooLarge(advertisement.dataSize) }
-        let segmentLimit = advertisement.isSplit ? advertisement.segmentDataSize : maximumSize
+        // The reference announces the exact size before compression, metadata included, and
+        // compresses only when that makes the data smaller: honest data never exceeds it.
+        let segmentLimit = advertisement.segmentDataSize
         // Prefix, padding, and the token add at most 4 + 16 + 48 bytes to the data.
         let overhead = ResourceTransfer.randomHashLength + Token.blockSize + Token.overhead
         guard advertisement.transferSize > 0, advertisement.transferSize <= segmentLimit + overhead else {
@@ -150,6 +156,7 @@ public struct ResourceReceiver: Sendable {
         parts = [Data?](repeating: nil, count: partCount)
         hashmap = [Data?](repeating: nil, count: partCount)
         lastActivity = now
+        lastNewPartAt = now
         // Start from the previous transfer's throughput, else from what the link establishment took.
         var seed = previousExpectedRate.map { $0 / 8 }
         if seed == nil, linkRTT > 0, establishmentCost > 0 {
@@ -211,6 +218,7 @@ public struct ResourceReceiver: Sendable {
 
         let part = Data(payload)
         guard !part.isEmpty, part.count <= partSize, store(part) else { return ([], .none) }
+        lastNewPartAt = now
         if receivedCount == partCount {
             return assemble()
         }

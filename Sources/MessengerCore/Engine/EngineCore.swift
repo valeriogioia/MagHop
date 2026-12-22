@@ -1700,8 +1700,8 @@ actor EngineCore {
                 receiveOpportunistic(packet, from: interface, at: time)
             } else if isOutboundLinkPacket(packet) {
                 receiveOnLink(packet, from: interface, at: time)
-            } else if addressedToResponder, let output = responders[interface]?.receive(packet, at: time) {
-                apply(output, on: interface)
+            } else if addressedToResponder {
+                receiveOnResponder(packet, from: interface, at: time)
             }
         case .linkRequest:
             if addressedToResponder {
@@ -2260,7 +2260,8 @@ actor EngineCore {
     }
 
     /// Forgets a message that is delivered or failed. With `keep`, the message is retired:
-    /// kept for a retry, and proofs of its earlier transmissions still count as delivery.
+    /// kept for a retry, and proofs of its earlier transmissions still count as delivery. One
+    /// stored on a relay is never sent again, so only what identifies it is kept.
     func finish(_ id: UUID, keep: Bool = false) {
         guard let message = outbound.removeValue(forKey: id) else { return }
         outboundOrder.removeAll { $0 == id }
@@ -2283,6 +2284,9 @@ actor EngineCore {
         if keep {
             var kept = message
             kept.phase = .queued
+            if kept.storedOn != nil {
+                kept.dropPayload()
+            }
             retired[id] = kept
             retiredOrder.removeAll { $0 == id }
             retiredOrder.append(id)

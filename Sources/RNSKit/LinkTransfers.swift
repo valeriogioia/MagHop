@@ -40,9 +40,10 @@ public struct LinkTransfers: Sendable {
         public var maximumIncomingResources: Int
         /// Most bytes of data, all together, of the incoming resources above
         /// `ResourceTransfer.largeSize` in transfer. The offer of another one that does not fit
-        /// is left unanswered: the sender repeats it, and it starts once one ends. A refusal
-        /// would tell an LXMF sender that the message is too large for good. Responses to our
-        /// own requests are always accepted.
+        /// is left unanswered: the sender repeats it a limited number of times, and it starts
+        /// if one ended by then. A refusal would tell an LXMF sender that the message is too
+        /// large for good. Responses to our own requests are always accepted. One that stores
+        /// no new part for `ResourceTransfer.largeStallTimeout` fails.
         public var largeResourceBudget: Int
         /// Most outgoing resources queued on the link.
         public var maximumOutgoingResources: Int
@@ -570,15 +571,21 @@ public struct LinkTransfers: Sendable {
 
         for hash in incomingOrder {
             guard var receiver = incoming[hash] else { continue }
-            let result = receiver.tick(at: now)
+            let result: (packets: [Data], update: ResourceReceiver.Update)
+            if Self.isStalled(receiver, at: now) {
+                result = (receiver.cancel(reason: .timedOut), .failed(.timedOut))
+            } else {
+                result = receiver.tick(at: now)
+            }
             incoming[hash] = receiver
             output.append(applyReceiver(result, hash: hash, at: now))
         }
-        let segmentWait = max(
+        // A split resource is always a large one, so its wait is bounded whatever RTT the peer reported.
+        let segmentWait = min(ResourceTransfer.largeStallTimeout, max(
             configuration.minimumSegmentWait,
             (rtt * LinkSession.trafficTimeoutFactor + ResourceTransfer.processingGrace) * Double(ResourceTransfer.maximumAdvertisementRetries + 1)
                 + ResourceTransfer.senderGraceTime
-        )
+        ))
         while let index = incomingSegments.firstIndex(where: { assembly in
             assembly.waitingSince.map { now >= $0.addingTimeInterval(segmentWait) } ?? false
         }) {
@@ -820,6 +827,12 @@ public struct LinkTransfers: Sendable {
         incomingOrder.append(hash)
     }
 
+    /// Whether an incoming large resource stored no new part for `ResourceTransfer.largeStallTimeout`.
+    private static func isStalled(_ receiver: ResourceReceiver, at now: Date) -> Bool {
+        receiver.advertisement.dataSize > ResourceTransfer.largeSize
+            && now >= receiver.lastNewPartAt.addingTimeInterval(ResourceTransfer.largeStallTimeout)
+    }
+
     /// Resources being received, a resource split into segments counting once between its segments.
     private var incomingTransferCount: Int {
         incoming.count + incomingSegments.filter { $0.activeHash == nil }.count
@@ -827,7 +840,7 @@ public struct LinkTransfers: Sendable {
 
     /// Bytes of data, all together, of the incoming resources above `ResourceTransfer.largeSize`
     /// in transfer, counted whole from their advertisement.
-    var largeIncomingBytes: Int {
+    public var largeIncomingBytes: Int {
         let whole = incoming.values.filter { !$0.advertisement.isSplit }.map(\.advertisement.dataSize)
         return (whole + incomingSegments.map(\.totalSize)).filter { $0 > ResourceTransfer.largeSize }.reduce(0, +)
     }
@@ -871,6 +884,8 @@ public struct LinkTransfers: Sendable {
             output.append(failSegments(at: index, reason: failure, notify: true))
             return
         }
+        // The wait for this advertisement counts as a wait for a new part.
+        receiver.lastNewPartAt = assembly.waitingSince ?? now
         incomingSegments[index].activeHash = hash
         incomingSegments[index].waitingSince = nil
         output.packets += receiver.start(at: now)

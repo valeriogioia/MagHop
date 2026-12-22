@@ -3,7 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
-import MessengerCore
+@testable import MessengerCore
 import RNSKit
 import Testing
 
@@ -221,6 +221,12 @@ struct OfflineEngineTests {
         let message = try openDeposit(resource.data)
         #expect(message.contentText == content)
         #expect(message.timestamp == sentAt.timeIntervalSince1970)
+
+        // The engine keeps the id of a stored message, not its content nor its sealed copy.
+        let kept = try #require(await harness.engine.core.retired[id])
+        #expect(kept.storedOn == node)
+        #expect(kept.deposits.isEmpty)
+        #expect(kept.message.content.isEmpty && kept.message.fields.isEmpty)
 
         // A retry of a stored message reports it stored again and sends nothing.
         let requests = relay.linkRequests
