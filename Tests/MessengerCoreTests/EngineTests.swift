@@ -53,6 +53,11 @@ private func retryTimes(_ events: EventLog) -> [Date] {
     }
 }
 
+/// Whether a parsed packet is a path request for `destination`.
+private func isPathRequest(_ packet: Packet, for destination: Data) -> Bool {
+    packet.destinationHash == PathRequest.controlDestinationHash && PathRequest(data: packet.data)?.destinationHash == destination
+}
+
 @Suite("Messaging engine", .serialized)
 struct EngineTests {
     @Test("The own destination and the content limit")
@@ -394,9 +399,9 @@ struct EngineTests {
         let second = UUID()
         await harness.engine.send(id: first, to: PeerFactory.destination, content: "Are you there?")
         await harness.engine.send(id: second, to: PeerFactory.destination, content: "Second")
-        #expect(await eventually { harness.node.parsed(.data).contains { $0.packet.destinationHash == PathRequest.controlDestinationHash } })
+        #expect(await eventually { harness.node.parsed(.data).contains { isPathRequest($0.packet, for: PeerFactory.destination) } })
         try await Task.sleep(for: .milliseconds(300))
-        let requests = harness.node.parsed(.data).filter { $0.packet.destinationHash == PathRequest.controlDestinationHash }
+        let requests = harness.node.parsed(.data).filter { isPathRequest($0.packet, for: PeerFactory.destination) }
         #expect(requests.count == 1)
         let requestPacket = try #require(requests.first).packet
         let request = try #require(PathRequest(data: requestPacket.data))
@@ -419,7 +424,7 @@ struct EngineTests {
         let id = UUID()
         await harness.engine.send(id: id, to: Data(repeating: 0x11, count: 16), content: "Into the void")
         #expect(await eventually { harness.events.outbound(id).contains(where: isFailed) })
-        #expect(harness.node.parsed(.data).filter { $0.packet.destinationHash == PathRequest.controlDestinationHash }.count == 1)
+        #expect(harness.node.parsed(.data).filter { isPathRequest($0.packet, for: Data(repeating: 0x11, count: 16)) }.count == 1)
         await harness.finish()
     }
 
@@ -435,7 +440,7 @@ struct EngineTests {
         let id = UUID()
         await harness.engine.send(id: id, to: PeerFactory.destination, content: "Waiting")
         let isRequest: @Sendable ((connection: Int, packet: Packet)) -> Bool = {
-            $0.packet.destinationHash == PathRequest.controlDestinationHash
+            isPathRequest($0.packet, for: PeerFactory.destination)
         }
         #expect(await eventually { harness.node.parsed(.data).filter(isRequest).count == 1 })
         harness.node.dropClient()
@@ -463,7 +468,7 @@ struct EngineTests {
         #expect(await eventually { messagesToPeer(node).count >= 1 })
         // The seeded route is from before this connection: the engine also asks once for a fresh path.
         #expect(await eventually {
-            node.parsed(.data).contains { $0.packet.destinationHash == PathRequest.controlDestinationHash }
+            node.parsed(.data).contains { isPathRequest($0.packet, for: PeerFactory.destination) }
         })
         let packet = try #require(messagesToPeer(node).first)
         node.send(try #require(PacketProof.packet(provingPacketHash: packet.packetHash, identity: TestKeys.peer)))
@@ -485,7 +490,7 @@ struct EngineTests {
         await harness.engine.send(id: id, to: PeerFactory.destination, content: "After the reboot")
         #expect(await eventually { messagesToPeer(harness.node).count == 1 })
         #expect(await eventually {
-            harness.node.parsed(.data).contains { $0.connection == 2 && $0.packet.destinationHash == PathRequest.controlDestinationHash }
+            harness.node.parsed(.data).contains { $0.connection == 2 && isPathRequest($0.packet, for: PeerFactory.destination) }
         })
         // The node learns the path again and answers with the peer's announce.
         harness.node.send(PeerFactory.relayed(try PeerFactory.announce(emitted: Date().addingTimeInterval(5))))

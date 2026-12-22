@@ -51,8 +51,9 @@ extension EngineCore {
             randomHash: announce.randomHash,
             routeFailure: existing?.routeFailure
         )
-        // The chosen and the previous relay are never evicted: they are used by address.
-        let kept: Set<Data> = Set([chosenRelay, previousRelay?.destination].compactMap { $0 })
+        // The chosen relay, the previous one and the MagHop inbox are never evicted: they are
+        // used by address.
+        let kept: Set<Data> = Set([chosenRelay, previousRelay?.destination, configuration.magHopInbox].compactMap { $0 })
         if relays.count > Self.relayCapacity,
            let oldest = relays.filter({ !kept.contains($0.key) }).min(by: { $0.value.heardAt < $1.value.heardAt })?.key {
             relays[oldest] = nil
@@ -83,14 +84,24 @@ extension EngineCore {
 
     /// Selects the node for offline delivery and reports it when it changes. A node heard
     /// after an inbox check found none starts a check. With a specific relay, the selection is
-    /// that relay once it is known, whatever its failures, and nothing before.
-    func updateRelaySelection() {
+    /// that relay once it is known, whatever its failures, and nothing before. In Off, nothing.
+    ///
+    /// - Parameter afresh: Whether the relay in use gets no advantage over the others.
+    func updateRelaySelection(afresh: Bool = false) {
+        if relaysAreOff {
+            guard selectedRelay != nil || !relayReported else { return }
+            selectedRelay = nil
+            relayReported = true
+            emit(.relay(nil))
+            return
+        }
         let chosen: Data?
         if let specific = chosenRelay {
             chosen = relays[specific] == nil ? nil : specific
         } else {
             chosen = relaySelector.select(
-                relays.values.map(\.candidate), current: selectedRelay, now: now(), failures: relayFailures
+                relays.values.map(\.candidate), current: afresh ? nil : selectedRelay, now: now(), failures: relayFailures,
+                preferred: preferredRelay
             )?.destinationHash
         }
         if chosen != nil, chosenRelayLookup.destination != nil {
@@ -121,7 +132,7 @@ extension EngineCore {
     /// is skipped while a check runs or a failure back-off is pending.
     func tickPeriodicInboxCheck(at time: Date) {
         let interval = configuration.inboxCheckInterval
-        guard interval > 0, running, isConnected, publicHubAccess == .afterDelay else { return }
+        guard interval > 0, running, isConnected, !relaysAreOff, publicHubAccess == .afterDelay else { return }
         guard inboxSync == nil, syncRetryAt == nil, !syncWanted else { return }
         guard let last = lastInboxActivity else {
             lastInboxActivity = time
@@ -135,8 +146,12 @@ extension EngineCore {
 
     /// Asks for an inbox check. A check the user asks for runs even shortly after another. With
     /// a specific relay, a check the user asks for while that relay is being checked is the
-    /// same check: there is never a parallel attempt.
+    /// same check: there is never a parallel attempt. In Off, nothing is checked.
     func requestInboxSync(userInitiated: Bool) {
+        guard !relaysAreOff else {
+            log("INBOX not checked: relay selection is Off")
+            return
+        }
         if userInitiated, let chosen = chosenRelay, let run = inboxSync, !run.isPreviousRelay, run.node == chosen {
             log("INBOX \(chosen.hex) is being checked already")
             return
@@ -160,7 +175,7 @@ extension EngineCore {
     /// once, even within `automaticSyncInterval` of the previous automatic check. It is still an
     /// automatic check: nodes backing off after failures are left out.
     func startInboxSyncIfWanted() {
-        guard syncWanted, inboxSync == nil, running, isConnected else { return }
+        guard syncWanted, !relaysAreOff, inboxSync == nil, running, isConnected else { return }
         let time = now()
         let byUser = syncWantedByUser
         let resuming = !byUser && inboxResumeOnConnect && inboxResumeWanted
@@ -239,7 +254,8 @@ extension EngineCore {
         }
         let candidates = relays.values.map(\.candidate)
         let ranked = relaySelector.ranked(
-            candidates, now: now(), failures: ignoringBackoff ? PropagationNodeSelector.FailureLog() : relayFailures
+            candidates, now: now(), failures: ignoringBackoff ? PropagationNodeSelector.FailureLog() : relayFailures,
+            preferred: preferredRelay
         ).map(\.destinationHash)
         var order = ranked
         if let selected = selectedRelay, let index = order.firstIndex(of: selected) {
@@ -636,9 +652,9 @@ extension EngineCore {
 
     /// Sends a purge request (`[nil, haves]`) on the open link to `node`, without waiting for
     /// its answer, as the reference client does after a download. Nothing is sent without an
-    /// open link: the next check reports the messages instead.
+    /// open link, nor in Off: the next check reports the messages instead.
     func sendPurge(_ haves: [Data], to node: Data) {
-        guard !haves.isEmpty,
+        guard !haves.isEmpty, !relaysAreOff,
               let (linkID, found) = links.first(where: { $0.value.purpose == .relay(node) }), found.initiator.isActive,
               var link = links[linkID] else { return }
         let time = now()

@@ -14,7 +14,8 @@ import Foundation
 ///    the refresh early.
 /// 3. Wait for the inbox check the engine runs by itself after every connect. A check that
 ///    reports "relay unreachable" ends at once; when none starts within `inboxStartGrace`
-///    (for example because one ran a moment ago) there is nothing to wait for.
+///    (for example because one ran a moment ago), or relay selection is Off, there is nothing
+///    to wait for.
 /// 4. Wait while outgoing messages are being attempted.
 /// 5. Save, then stop the engine cleanly.
 ///
@@ -236,7 +237,7 @@ public final class BackgroundRefresh {
                 sawCheck = true
             }
             let inboxDone = !state.isActive
-                && (sawCheck || state != initialInbox || time.timeIntervalSince(connectedAt) >= configuration.inboxStartGrace)
+                && (!host.usesRelays || sawCheck || state != initialInbox || time.timeIntervalSince(connectedAt) >= configuration.inboxStartGrace)
             let settling = time.timeIntervalSince(connectedAt) < configuration.outboundSettleDelay
             let outbound = host.hasOutboundWorkInFlight(at: time)
             if inboxDone, !settling, !outbound || host.connection != .connected {

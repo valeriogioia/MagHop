@@ -87,6 +87,7 @@ struct PadSettingsView: View {
                     }
             }
             .id(selection)
+            .environment(\.isPadSettingsPane, true)
         }
         .onAppear {
             // Start with Profile; a narrower sheet then shows it pushed over the list.

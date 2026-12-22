@@ -251,8 +251,9 @@ public final class MessengerStore {
         relaysByDestination[node.destination] = relay
         let excess = relaysByDestination.count - limits.relays
         if excess > 0 {
-            // The chosen and the previous relay stay: the engine needs their announces.
-            let kept = Set([relayChoiceRecord?.specific, relayChoiceRecord?.previous?.destination].compactMap { $0 })
+            // The chosen relay, the previous one and the MagHop inbox stay: the engine needs
+            // their announces.
+            let kept = Set([relayChoiceRecord?.specific, relayChoiceRecord?.previous?.destination, MagHopInbox.destination].compactMap { $0 })
             for old in relaysByDestination.values.filter({ !kept.contains($0.destination) })
                 .sorted(by: { $0.heardAt < $1.heardAt }).prefix(excess) {
                 relaysByDestination.removeValue(forKey: old.destination)
@@ -656,6 +657,33 @@ public final class MessengerStore {
         conversations[destination] = messages
         dirtyConversations.insert(destination)
         return messages[index]
+    }
+
+    /// Turns the relay problems of the messages still being sent into a plain retry, when relay
+    /// selection turns Off: they go on directly. Returns the conversations that changed.
+    ///
+    /// - Parameter includingDeposits: Whether the messages shown on their way to a relay are
+    ///   turned too, because no engine is connected to report how their deposit ends.
+    func clearPendingRelayFailures(includingDeposits: Bool) -> [Data] {
+        var changed: [Data] = []
+        for (destination, messages) in conversations {
+            var updated = messages
+            for index in updated.indices where updated[index].direction == .outbound {
+                switch updated[index].delivery {
+                case .retrying(.noRelay)?, .retrying(.declined)?, .retrying(.unreachable)?, .storageUnconfirmed?:
+                    updated[index].delivery = .retrying(.recipientUnreachable)
+                case .preparing? where includingDeposits, .sendingToRelay? where includingDeposits:
+                    updated[index].delivery = .retrying(.recipientUnreachable)
+                default:
+                    continue
+                }
+            }
+            guard updated != messages else { continue }
+            conversations[destination] = updated
+            dirtyConversations.insert(destination)
+            changed.append(destination)
+        }
+        return changed
     }
 
     /// The outbound message with this id, if it is stored.

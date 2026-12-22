@@ -3,21 +3,50 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
+import RNSKit
 
-// The owner's choice of offline inbox relay (RM-060): Automatic, or one specific propagation
-// node that is used strictly for both deposits and inbox checks. The app keeps the choice per
-// identity on this device (`RelayChoiceRecord` in `relay-choice.json`) and hands it to an
-// engine that supports `RelayChoosing` before every start. Nothing here changes the wire format.
+// The owner's choice of offline inbox relay (RM-060): Off, Automatic, or Manual with one
+// propagation node that is used strictly for both deposits and inbox checks. The app keeps the
+// choice per identity on this device (`RelayChoiceRecord` in `relay-choice.json`) and hands it
+// to an engine that supports `RelayChoosing` before every start. Nothing here changes the wire
+// format.
+
+/// The MagHop inbox: the relay that Automatic prefers with **Prefer MagHop inboxes** on.
+public enum MagHopInbox {
+    /// Its `lxmf.propagation` destination. The relay is recognized by this exact address only,
+    /// never by the name it announces.
+    public static let destination = Data(hex: "68adfe8c7327a97e2db941af5e0a128c")!
+    /// The name the screens show for that address.
+    public static let name = "MagHop inbox"
+}
+
+/// Relay selection as the screens offer it.
+public enum RelaySelectionMode: Equatable, Hashable, Sendable {
+    /// Direct delivery only.
+    case off
+    /// MagHop chooses the relay (the default).
+    case automatic
+    /// Only the relay the owner confirmed.
+    case manual
+}
 
 /// Which propagation node holds this device's offline messages.
 public enum RelayPreference: Equatable, Hashable, Sendable {
-    /// The engine ranks the heard relays and tries others on failure (the default).
-    case automatic
+    /// No relay at all: no new deposit, and no check of any relay, the previous one included.
+    /// Messages go directly only, within their usual deadline.
+    case off
+    /// The engine ranks the heard relays and tries others on failure. With
+    /// `prefersMagHopInboxes`, the MagHop inbox comes first whenever it is eligible.
+    case automatic(prefersMagHopInboxes: Bool)
     /// Only this `lxmf.propagation` destination (16 bytes) takes deposits and inbox checks.
     /// On failure the engine keeps trying it and never falls back to another operator.
     case specific(Data)
 
-    /// The chosen destination, or nil in Automatic.
+    /// What a new identity, and an engine that was told nothing, use: Automatic with the
+    /// MagHop inbox preferred.
+    public static let standard = RelayPreference.automatic(prefersMagHopInboxes: true)
+
+    /// The chosen destination, or nil in Off and Automatic.
     public var specificDestination: Data? {
         if case .specific(let destination) = self {
             return destination
@@ -88,7 +117,10 @@ public struct RelayActivity: Equatable, Sendable {
 /// An engine that follows the owner's choice of relay.
 ///
 /// Optional on top of `MessengerEngine`: when the engine conforms, the app model hands it the
-/// saved choice before every start and after every change. With a specific relay the engine
+/// saved choice before every start and after every change. In Off the engine uses no relay: it
+/// takes back the deposits that did not leave yet, ends every check at once, and keeps trying
+/// the pending messages directly, reporting `.retrying(.recipientUnreachable)` and never a relay
+/// failure. With a specific relay the engine
 /// deposits on and checks only that destination; the direct route still runs first, pending
 /// messages keep their deadlines, and a check the user asks for is one check of that relay.
 /// With a previous relay, the engine also checks it for incoming messages only after automatic

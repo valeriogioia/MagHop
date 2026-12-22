@@ -129,9 +129,7 @@ struct ChatsView: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
-            .refreshable {
-                await refreshMessages()
-            }
+            .modifier(PullToRefreshMessages(isEnabled: model.usesRelays, refresh: refreshMessages))
             if windowLayout?.isSplit == true {
                 profileFooter
             }
@@ -488,14 +486,15 @@ struct ChatsView: View {
 
     /// The iPad hardware keyboard shortcuts of the header: Command-N for New chat (the plus
     /// menu's items are not reachable from the keyboard while it is closed), Shift-Command-F
-    /// for Search chats, and Command-R for Refresh where no refresh button is shown.
+    /// for Search chats, and Command-R for Refresh where no refresh button is shown. With relay
+    /// selection Off there is nothing to refresh.
     private var keyboardShortcuts: some View {
         ZStack {
             Button("New chat") { open(.newChat) }
                 .keyboardShortcut("n", modifiers: .command)
             Button("Search chats") { isSearchFocused = true }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
-            if windowLayout?.isSplit != true {
+            if windowLayout?.isSplit != true, model.usesRelays {
                 Button("Refresh messages") { Task { await refreshMessages() } }
                     .keyboardShortcut("r", modifiers: .command)
             }
@@ -696,7 +695,7 @@ struct ChatsView: View {
                 unreadOnly = true
             }
             .accessibilityLabel("Unread chats, \(model.unreadChatCount)")
-            if windowLayout?.isSplit == true {
+            if windowLayout?.isSplit == true, model.usesRelays {
                 Spacer(minLength: 8)
                 refreshButton
             }
@@ -936,5 +935,20 @@ private struct ChatsTitleRays: Shape {
             path.addLine(to: point(end.0, end.1))
         }
         return path
+    }
+}
+
+/// Pull to refresh in Chats, left out with relay selection Off, when no relay is checked.
+private struct PullToRefreshMessages: ViewModifier {
+    let isEnabled: Bool
+    let refresh: () async -> Void
+
+    /// The chats, refreshable while relays are used.
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.refreshable { await refresh() }
+        } else {
+            content
+        }
     }
 }

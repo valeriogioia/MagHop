@@ -48,10 +48,14 @@ extension EngineCore {
         return LXMFPropagatedMessage.stampedLength(packedLength: packed)
     }
 
-    /// Why a message may not go to a relay, or nil when it may: the user chose Send directly,
+    /// Why a message may not go to a relay, or nil when it may: relay selection is Off, the user
+    /// chose Send directly,
     /// or every known relay announced a limit the message exceeds. The limit is checked again
     /// at every handoff, against the latest announces.
     func relayExcluded(_ message: OutboundMessage) -> String? {
+        if relaysAreOff {
+            return "relay selection is Off"
+        }
         if message.directOnly {
             return "it goes directly only"
         }
@@ -71,7 +75,8 @@ extension EngineCore {
     /// new link to the recipient later, until its deadline.
     func waitForDirectLink(_ id: UUID, reason: String) {
         guard let message = outbound[id] else { return }
-        log("MESSAGE \(id): \(message.directLinkAttempts) links to the recipient failed; not using a relay: \(reason)")
+        let failed = message.directLinkAttempts > 0 ? "\(message.directLinkAttempts) links to the recipient failed; " : ""
+        log("MESSAGE \(id): \(failed)not using a relay: \(reason)")
         scheduleRetry(
             id, status: .retrying(.recipientUnreachable), finalStatus: .failed(reason: "The recipient could not be reached directly")
         )

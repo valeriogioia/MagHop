@@ -301,6 +301,8 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// `pathRequestGate`, so no request is ignored by the nodes, and none is longer than
     /// `inboxCheckInterval` (when positive): 0, 50, 170, 470 s, then every 5 minutes.
     public var chosenRelayLookupDelays: [TimeInterval] = [50, 120, 300]
+    /// The relay that Automatic prefers with Prefer MagHop inboxes on. Only tests change it.
+    public var magHopInbox = MagHopInbox.destination
 
     /// Creates the default configuration.
     public init() {}

@@ -147,7 +147,7 @@ public final class MessengerModel {
     /// The reason of the latest failed or dropped connection since the last successful one.
     public private(set) var lastConnectionFailure: String?
     /// The propagation node the engine selected for offline delivery; nil when none is eligible.
-    public private(set) var relay: RelaySelection?
+    public internal(set) var relay: RelaySelection?
     /// The owner's choice of relay for this identity on this device, with the observations of
     /// each relay (see `MessengerModel+RelayChoice`).
     public internal(set) var relayChoice: RelayChoiceRecord
@@ -298,6 +298,9 @@ public final class MessengerModel {
     @ObservationIgnored private var flushTask: Task<Void, Never>?
     /// New messages saved during the current inbox check, per conversation.
     @ObservationIgnored private var syncBatch: [Data: Int] = [:]
+    /// Until when a new relay is announced after a change of Prefer MagHop inboxes; nil when no
+    /// change waits for one.
+    @ObservationIgnored var relayChangeAnnouncedUntil: Date?
     /// The inbox check in progress, so the messages it downloads are ordered as one batch per
     /// conversation (`MessengerStore.addInbound(_:batch:)`); nil between checks.
     @ObservationIgnored var inboxCheckID: UUID?
@@ -709,6 +712,8 @@ public final class MessengerModel {
         guard isEngineRunning, settings.isComplete, settings.connectionEnabled else { return }
         switch connection {
         case .connected:
+            // In Off no relay is checked.
+            guard usesRelays else { return }
             if let engine = engine as? any PacedInboxChecking {
                 await engine.checkForMessagesIfDue()
             } else {
@@ -753,9 +758,11 @@ public final class MessengerModel {
     /// The engine keeps the current relay choice. The call returns once the check is handed
     /// over; the inbox events report its progress and completion.
     ///
-    /// - Returns: Whether the check was started, joined, or not asked for while disconnected.
+    /// - Returns: Whether the check was started, joined, or not asked for while disconnected or
+    ///   with relay selection Off.
     @discardableResult
     public func retryInboxSync() async -> InboxRefreshRequest {
+        guard usesRelays else { return .disabled }
         guard connection == .connected else { return .offline }
         syncRequestedByUser = true
         let time = now()
@@ -771,9 +778,10 @@ public final class MessengerModel {
         return .started
     }
 
-    /// Whether Chats offers Refresh messages and pull to refresh starts a check: while connected.
+    /// Whether Chats offers Refresh messages and pull to refresh starts a check: while connected,
+    /// and not with relay selection Off.
     public var canRefreshInbox: Bool {
-        connection == .connected
+        connection == .connected && usesRelays
     }
 
     /// When the line under the Chats header must change by itself: after the checking delay, at
@@ -1471,7 +1479,8 @@ public final class MessengerModel {
                 reloadConversation(message.peer)
                 transcribeIfAutomatic(message)
             }
-        case .outbound(let id, let status):
+        case .outbound(let id, let reported):
+            let status = withoutRelayFailure(reported)
             settleOutboundAttempt(id: id, status: status)
             if let message = store.updateOutbound(id: id, status: status) {
                 settleOutboundTransfer(id: id, status: status)
@@ -1491,8 +1500,10 @@ public final class MessengerModel {
                 scheduleSave()
             }
         case .relay(let selection):
-            relay = selection
+            takeSelectedRelay(selection)
         case .inboxSync(let state):
+            // What a check reported before relay selection turned Off is over.
+            guard usesRelays else { return }
             handleInboxSync(state)
         case .directLink(let destination, let isOpen):
             if isOpen {
@@ -1616,6 +1627,16 @@ public final class MessengerModel {
             }
             syncRequestedByUser = false
         }
+    }
+
+    /// Forgets the check for messages and its line in Chats, when relay selection turns Off. The
+    /// messages it already saved stay.
+    func clearInboxSync() {
+        releaseManualSync()
+        syncBatch = [:]
+        inboxCheckID = nil
+        upToDateSince = nil
+        inboxSync = .idle
     }
 
     /// Forgets the user's request for a check, when the connection or the engine stops: its

@@ -484,4 +484,18 @@ struct ActivityLogExportTests {
         #expect(ActivityPresentation.segments(of: "Relay 4b1f…e2 timed out").map(\.isCode) == [false, true, false])
         #expect(ActivityPresentation.stampedLine("Stopped", at: date, timeZone: ActivityFixture.zone) == "2026-12-14 09:40:33  Stopped")
     }
+
+    @Test("Relay selection and the checks it stops are plain events, not warnings")
+    func relaySelectionLines() throws {
+        for (line, title) in [
+            ("RELAY choice: off", "Relay selection set to Off"),
+            ("RELAY choice: automatic, MagHop inboxes first", "Relay selection set to Automatic, MagHop inboxes first"),
+            ("RELAY choice: automatic, any relay", "Relay selection set to Automatic"),
+            ("INBOX check of \(ActivityFixture.relay) stopped: relay selection is Off", "Checks for messages stopped"),
+        ] {
+            let event = try #require(ActivityClassifier.classify(line))
+            #expect(event.summary == title)
+            #expect(event.severity == .info)
+        }
+    }
 }

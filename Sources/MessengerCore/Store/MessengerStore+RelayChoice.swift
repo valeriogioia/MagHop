@@ -37,15 +37,23 @@ public struct RelayObservations: Codable, Equatable, Sendable {
 
 /// The owner's choice of relay for one identity on this device, saved in `relay-choice.json`
 /// next to the identity's other data (see `RelayChoosing`). It survives relaunches and server
-/// changes; a different identity starts in Automatic.
+/// changes; a different identity starts in Automatic with the MagHop inbox preferred.
+///
+/// Files of versions without Off and without the inbox preference still load: a chosen relay
+/// stays the Manual choice, and Automatic prefers the MagHop inbox.
 public struct RelayChoiceRecord: Codable, Equatable, Sendable {
     /// Most relays whose observations are kept; the least recently observed are dropped.
     public static let maximumObservations = 64
 
     /// The identity's `lxmf.delivery` destination hash: a record of another identity is ignored.
     public var identity: Data
-    /// The chosen relay's destination hash; nil in Automatic.
+    /// The relay chosen in Manual, by destination hash; nil in Off and Automatic.
     public var specific: Data?
+    /// Whether relay selection is Off. It wins over `specific`.
+    public var isOff: Bool
+    /// Whether Automatic prefers the MagHop inbox. Kept in every mode, for the next return to
+    /// Automatic.
+    public var prefersMagHopInboxes: Bool
     /// The previous relay collected for 24 hours after a switch, if any.
     public var previous: PreviousRelayCollection?
     /// The observations of the relays this device checked or deposited on.
@@ -53,17 +61,40 @@ public struct RelayChoiceRecord: Codable, Equatable, Sendable {
 
     /// Creates a record.
     public init(
-        identity: Data, specific: Data? = nil, previous: PreviousRelayCollection? = nil, observations: [RelayObservations] = []
+        identity: Data, specific: Data? = nil, isOff: Bool = false, prefersMagHopInboxes: Bool = true,
+        previous: PreviousRelayCollection? = nil, observations: [RelayObservations] = []
     ) {
         self.identity = identity
         self.specific = specific
+        self.isOff = isOff
+        self.prefersMagHopInboxes = prefersMagHopInboxes
         self.previous = previous
         self.observations = observations
     }
 
+    /// Reads a record; the values added after the first version have defaults.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            identity: try values.decode(Data.self, forKey: .identity),
+            specific: try values.decodeIfPresent(Data.self, forKey: .specific),
+            isOff: try values.decodeIfPresent(Bool.self, forKey: .isOff) ?? false,
+            prefersMagHopInboxes: try values.decodeIfPresent(Bool.self, forKey: .prefersMagHopInboxes) ?? true,
+            previous: try values.decodeIfPresent(PreviousRelayCollection.self, forKey: .previous),
+            observations: try values.decode([RelayObservations].self, forKey: .observations)
+        )
+    }
+
+    /// The mode the screens show.
+    public var mode: RelaySelectionMode {
+        if isOff { return .off }
+        return specific == nil ? .automatic : .manual
+    }
+
     /// The choice as the engine takes it.
     public var preference: RelayPreference {
-        specific.map(RelayPreference.specific) ?? .automatic
+        if isOff { return .off }
+        return specific.map(RelayPreference.specific) ?? .automatic(prefersMagHopInboxes: prefersMagHopInboxes)
     }
 
     /// The observations of one relay, if any.
