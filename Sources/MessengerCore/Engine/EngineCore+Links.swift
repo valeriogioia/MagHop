@@ -391,6 +391,11 @@ extension EngineCore {
         if case .relay(let node) = purpose, !established, running, recordFailure {
             relayFailures.recordFailure(of: node, at: now())
         }
+        // A link to a contact that did not open: the next one goes through another server that
+        // heard the contact, if any.
+        if case .delivery(let destination) = purpose, !established, running {
+            router.markPathUnresponsive(destination)
+        }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
             switch (message.phase, purpose) {

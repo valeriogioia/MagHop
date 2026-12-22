@@ -286,3 +286,73 @@ struct MultiServerEngineTests {
         node.stop()
     }
 }
+
+/// The hop count of the path the Delivery path screen shows, or nil without a path.
+private func shownHops(_ harness: TwoServers) async -> Int? {
+    if case .known(let hops) = await harness.engine.deliveryPath(to: PeerFactory.destination) { return hops }
+    return nil
+}
+
+/// Waits until `condition`, an asynchronous one, holds.
+private func eventuallyAsync(timeout: TimeInterval = 5, _ condition: () async -> Bool) async -> Bool {
+    let end = Date().addingTimeInterval(timeout)
+    while Date() < end {
+        if await condition() { return true }
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+    return await condition()
+}
+
+/// `announce` as heard `hops` hops away through `transportID`.
+private func relayed(_ announce: Data, via transportID: Data, hops: UInt8) -> Data {
+    var raw = relayed(announce, via: transportID)
+    raw[raw.startIndex + 1] = hops
+    return raw
+}
+
+@Suite("Paths with several servers", .serialized)
+struct MultiServerPathTests {
+    @Test("A server that repeats the contact's last announce after a reconnection gives a path again")
+    func sameAnnounceAfterReconnect() async throws {
+        let harness = try await TwoServers.start()
+        await harness.waitConnected()
+        let announce = try PeerFactory.announce()
+        harness.first.send(relayed(announce, via: TestKeys.nodeTransportID))
+        #expect(await eventuallyAsync { await shownHops(harness) == 2 })
+        let connections = harness.first.connections
+        harness.first.dropClient()
+        #expect(await eventually { harness.first.connections > connections && harness.connected(harness.servers[0].id) })
+        #expect(await shownHops(harness) == nil)
+        harness.first.send(relayed(announce, via: TestKeys.nodeTransportID))
+        #expect(await eventuallyAsync { await shownHops(harness) == 2 })
+        await harness.finish()
+    }
+
+    @Test("When the path's server goes away, the path through the other server is used", arguments: [UInt8(1), 4])
+    func otherServerTakesOver(hopsOnFirst: UInt8) async throws {
+        let harness = try await TwoServers.start()
+        await harness.waitConnected()
+        let announce = try PeerFactory.announce()
+        harness.second.send(relayed(announce, via: secondTransportID, hops: 2))
+        #expect(await eventuallyAsync { await shownHops(harness) == 3 })
+        harness.first.send(relayed(announce, via: TestKeys.nodeTransportID, hops: hopsOnFirst))
+        #expect(await eventually { Set(harness.heard(PeerFactory.destination)).count == 2 })
+        await harness.engine.updateServers([harness.servers[0]])
+        #expect(await eventuallyAsync { await shownHops(harness) == Int(hopsOnFirst) + 1 })
+        await harness.finish()
+    }
+
+    @Test("While the path's server is offline, the same announce on the other server gives a path", arguments: [UInt8(1), 4])
+    func sameAnnounceWhileOffline(hopsOnFirst: UInt8) async throws {
+        let harness = try await TwoServers.start()
+        await harness.waitConnected()
+        let announce = try PeerFactory.announce()
+        harness.second.send(relayed(announce, via: secondTransportID, hops: 2))
+        #expect(await eventuallyAsync { await shownHops(harness) == 3 })
+        harness.second.stop()
+        #expect(await eventually { !harness.connected(harness.servers[1].id) })
+        harness.first.send(relayed(announce, via: TestKeys.nodeTransportID, hops: hopsOnFirst))
+        #expect(await eventuallyAsync { await shownHops(harness) == Int(hopsOnFirst) + 1 })
+        await harness.finish()
+    }
+}
