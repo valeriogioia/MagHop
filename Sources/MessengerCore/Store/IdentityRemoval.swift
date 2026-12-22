@@ -61,17 +61,19 @@ public struct IdentityRemoval: Sendable {
         self.extraFiles = extraFiles
     }
 
-    /// What deletion keeps from the settings: the servers and whether the local network
+    /// What deletion keeps from the settings: the servers with their display order, and whether the local network
     /// explanation was shown (iOS asks for that permission once per device). The public name is
     /// part of the identity's profile and is cleared; the connection is turned back on. The
     /// appearance lives in the user defaults and is not touched.
     public static func settingsKept(from settings: AppSettings) -> AppSettings {
-        AppSettings(
+        var kept = AppSettings(
             servers: settings.servers,
             displayName: "",
             connectionEnabled: true,
             localNetworkRationaleShown: settings.localNetworkRationaleShown
         )
+        kept.serverOrder = settings.serverOrder
+        return kept
     }
 
     /// Removes the identity. Stop every user of the data directory (the engine and the store's

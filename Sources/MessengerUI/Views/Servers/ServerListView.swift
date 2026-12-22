@@ -40,21 +40,14 @@ struct ServerListView: View {
                 }
 
                 RowGroup {
-                    ForEach(Array(servers.servers.enumerated()), id: \.element.id) { index, server in
-                        if index > 0 {
-                            Divider().padding(.leading, 56)
-                        }
-                        NavigationLink {
-                            ServerDetailView(servers: servers, serverID: server.id)
-                        } label: {
-                            ServerRow(
-                                server: server,
-                                status: servers.status(of: server.id),
-                                activePeerCount: servers.activePeerCount(on: server.id, now: now)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Shows the server's details")
+                    ServerReorderList(servers: servers) { server in
+                        ServerRow(
+                            server: server,
+                            status: servers.status(of: server.id),
+                            activePeerCount: servers.activePeerCount(on: server.id, now: now)
+                        )
+                    } destination: { id in
+                        ServerDetailView(servers: servers, serverID: id)
                     }
                 }
 

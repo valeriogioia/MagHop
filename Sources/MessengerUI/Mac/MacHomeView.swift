@@ -187,6 +187,16 @@ struct MacHomeView: View {
         if options.useMockEngine, let screen = options.screen, screen.hasPrefix("mac-sheet-") {
             sheet = MacSheet(rawValue: String(screen.dropFirst("mac-sheet-".count)))
         }
+        // `--screen server-order` and `server-order-connection`: a server row in the middle of a
+        // drag, in Settings → Connection and in the Connection sheet.
+        if ServerOrderScreenshot.isRequested {
+            if options.screen == "server-order" {
+                state.settingsPane = .connection
+                openSettings()
+            } else {
+                sheet = .connection
+            }
+        }
         // `--screen mac-review-contact`: Add contact with Review contact open on a heard peer.
         if options.useMockEngine, options.screen == "mac-review-contact" {
             sheet = .addContact

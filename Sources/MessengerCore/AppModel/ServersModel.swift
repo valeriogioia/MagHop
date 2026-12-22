@@ -204,6 +204,16 @@ public final class ServersModel {
         list.servers
     }
 
+    /// The servers in the order the lists show them (see `ServerDisplayOrder`).
+    public var displayedServers: [ServerEntry] {
+        model.settings.serverOrder.servers(of: list)
+    }
+
+    /// Whether the rows can be moved: the list has at least two servers.
+    public var canReorder: Bool {
+        servers.count > 1
+    }
+
     /// The server with this id, if it is still in the list.
     public func server(_ id: UUID) -> ServerEntry? {
         list.server(id)
@@ -275,13 +285,13 @@ public final class ServersModel {
         servers.count > 1
     }
 
-    /// The notices of the servers that have a connection problem, in the saved order. Each
+    /// The notices of the servers that have a connection problem, in the order of the rows. Each
     /// starts with the server's name when the list has several servers (see `namesServers`).
     ///
     /// - Parameter now: The time the retry countdowns are measured from.
     public func notices(now: Date) -> [ServerNotice] {
         let named = namesServers
-        return servers.compactMap { server in
+        return displayedServers.compactMap { server in
             guard case .connection(let phase) = status(of: server.id) else { return nil }
             return ServerNotice.notice(for: phase, server: server, namesServer: named, now: now)
         }
@@ -296,6 +306,33 @@ public final class ServersModel {
     /// Records that the local network explanation was shown.
     public func markLocalNetworkRationaleShown() {
         model.markLocalNetworkRationaleShown()
+    }
+
+    // MARK: - Display order
+
+    /// Whether a row can move by `offset` places: not beyond the ends of the list.
+    public func canMove(_ id: UUID, by offset: Int) -> Bool {
+        let servers = displayedServers
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return false }
+        return servers.indices.contains(index + offset)
+    }
+
+    /// Moves a row by `offset` places and saves the order.
+    ///
+    /// - Returns: The sentence to announce, or nil when nothing moved.
+    public func move(_ id: UUID, by offset: Int) -> String? {
+        guard let index = displayedServers.firstIndex(where: { $0.id == id }) else { return nil }
+        return move(id, to: index + offset)
+    }
+
+    /// Moves a row to a position and saves the order. Connections, the primary server, and
+    /// retries stay as they are.
+    ///
+    /// - Returns: The sentence to announce, for example "Home, position 2 of 3.", or nil when
+    ///   nothing moved.
+    public func move(_ id: UUID, to position: Int) -> String? {
+        guard let server = server(id), model.moveServer(id, to: position) else { return nil }
+        return "\(server.label), position \(position + 1) of \(servers.count)."
     }
 
     // MARK: - Changing

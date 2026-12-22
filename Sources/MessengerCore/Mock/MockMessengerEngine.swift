@@ -352,7 +352,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     }
 
     /// Plays one status per server (demo behavior): the first connects with the combined
-    /// status, the second a second later, the others stay unreachable.
+    /// status, the second a second later, the others stay unreachable. In the `servers`
+    /// scenario the second keeps closing the connection and the third connects.
     ///
     /// - Parameter failure: Why no server connects, when the scenario starts with a failure.
     private func playServerStatuses(_ servers: [ServerEndpoint], failure: String? = nil) {
@@ -365,6 +366,15 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
                         retryAt: Date().addingTimeInterval(600), reason: failure ?? ""
                     )))
                 }
+            case 1 where scenario == .servers:
+                later(0.4) { engine in
+                    engine.emit(.serverStatus(id: server.id, .connected))
+                    engine.emit(.serverStatus(id: server.id, .waitingToReconnect(
+                        retryAt: Date().addingTimeInterval(480), reason: ConnectionStatus.refusedReason
+                    )))
+                }
+            case 2 where scenario == .servers:
+                later(1.4) { engine in engine.emit(.serverStatus(id: server.id, .connected)) }
             case 0:
                 later(0.4) { engine in engine.emit(.serverStatus(id: server.id, .connected)) }
             case 1:
@@ -980,6 +990,9 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// opening a long conversation at its first unread message, and one more six seconds after
     /// launch (new on every launch) for the live count while reading.
     case unread
+    /// The usual demo network with the three servers of the server boards (`mvp-svList`,
+    /// `mvp-netMixed`): two connected and one that keeps closing the connection.
+    case servers
     /// Offline delivery in Automatic with five heard relays and the MagHop inbox in use
     /// (`mvp-offline-relay-*`).
     case offRelays = "off-relays"
@@ -1070,7 +1083,7 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Whether the scenario is shown on the connection screen.
     public var opensConnection: Bool {
         switch self {
-        case .offRoute, .offAutoRoute, .offNoRoute: return true
+        case .offRoute, .offAutoRoute, .offNoRoute, .servers: return true
         default: return false
         }
     }
@@ -1115,6 +1128,14 @@ public enum DemoNetwork {
     /// Where that server is: a documentation address (RFC 5737) that is never reached, since
     /// the mock engine does not connect.
     public static let serverEndpoint = NodeEndpoint(host: "192.0.2.10", port: AppSettings.defaultPort)
+    /// The servers of the `servers` scenario, in the order of the boards.
+    public static var boardServers: ServerList? {
+        ServerList(servers: [
+            ServerEntry(name: "North Ridge", host: "ridge.example"),
+            ServerEntry(name: "Field Hub", host: "hub.example"),
+            ServerEntry(name: "Lake Station", host: "lake.example"),
+        ])
+    }
     /// A placeholder host on the local network, for the screenshot of the same-network hint.
     public static let localServerHost = "node.local"
 

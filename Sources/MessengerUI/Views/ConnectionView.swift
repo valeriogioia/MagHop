@@ -165,7 +165,7 @@ struct ConnectionOverviewView: View {
         return "\(summary) · \(ServerStatus.peerCountText(count))"
     }
 
-    /// "Servers": every saved server in the saved order, with its status and the active peers
+    /// "Servers": every saved server in this device's display order, with its status and the active peers
     /// or retry schedule, each opening its detail; then Add server, as in Settings → Servers.
     /// With one server the heading is left out, as on the boards.
     private func serversSection(now: Date) -> some View {
@@ -174,22 +174,15 @@ struct ConnectionOverviewView: View {
                 SectionTitle(text: "Servers")
             }
             RowGroup {
-                ForEach(Array(servers.servers.enumerated()), id: \.element.id) { index, server in
-                    if index > 0 {
-                        Divider().padding(.leading, 56)
-                    }
-                    NavigationLink {
-                        ServerDetailView(servers: servers, serverID: server.id)
-                    } label: {
-                        ServerRow(
-                            server: server,
-                            status: servers.status(of: server.id),
-                            activePeerCount: servers.activePeerCount(on: server.id, now: now),
-                            now: now
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Shows the server's details")
+                ServerReorderList(servers: servers) { server in
+                    ServerRow(
+                        server: server,
+                        status: servers.status(of: server.id),
+                        activePeerCount: servers.activePeerCount(on: server.id, now: now),
+                        now: now
+                    )
+                } destination: { id in
+                    ServerDetailView(servers: servers, serverID: id)
                 }
             }
             RowGroup {
@@ -515,28 +508,24 @@ struct ConnectionOverviewView: View {
         .accessibilityHint("Your chats and contacts stay on this device")
     }
 
-    /// "Servers": every saved server with its status, each opening its details, then Add
-    /// server in the same group.
+    /// "Servers": every saved server in this device's display order with its status, each opening
+    /// its details, then Add server in the same group.
     private func paneServers(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Servers")
             RowGroup {
-                ForEach(servers.servers) { server in
-                    NavigationLink {
-                        ServerDetailView(servers: servers, serverID: server.id)
-                            .macPushedPane()
-                    } label: {
-                        ServerRow(
-                            server: server,
-                            status: servers.status(of: server.id),
-                            activePeerCount: servers.activePeerCount(on: server.id, now: now),
-                            now: now
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Shows the server's details")
-                    Divider().magHopGroupDividerInsets(leading: 56)
+                ServerReorderList(servers: servers) { server in
+                    ServerRow(
+                        server: server,
+                        status: servers.status(of: server.id),
+                        activePeerCount: servers.activePeerCount(on: server.id, now: now),
+                        now: now
+                    )
+                } destination: { id in
+                    ServerDetailView(servers: servers, serverID: id)
+                        .macPushedPane()
                 }
+                Divider().magHopGroupDividerInsets(leading: 56)
                 NavigationLink {
                     ServerFormView(servers: servers, mode: .add)
                         .macPushedPane()

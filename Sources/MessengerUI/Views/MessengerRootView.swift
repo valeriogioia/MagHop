@@ -890,7 +890,8 @@ struct HomeView: View {
         case let screen? where options.useMockEngine && SharedScreenshot(screen: screen) != nil:
             return SharedScreenshot(screen: screen)?.path(model: model) ?? []
         #endif
-        case "connection": return [.connection]
+        case "connection", "server-order-connection": return [.connection]
+        case "servers", "server-order": return [.settings, .servers]
         case "settings": return [.settings]
         case "licenses": return [.settings, .licenses]
         case "license-gpl": return [.settings, .licenses, .license(.gpl)]

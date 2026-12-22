@@ -332,6 +332,16 @@ back keeps your name, your choice and what you typed. On iPad the setup now ends
 as the server is connected. Servers you already saved are not changed, also when you set up a new
 identity after deleting the previous one.
 
+### Put your servers in your own order
+
+With two or more servers, hold a row in **Connection** or **Servers** and drag it where you want
+it. A short tap still opens the server. The first time, the first row lifts briefly to show that
+rows move. With a pointer, a secondary click offers **Move up** and **Move down**; VoiceOver has
+the same actions, and **⌥↑** and **⌥↓** move the focused row on a hardware keyboard. The order is
+kept on this device and is only for display: MagHop still uses every server that is on, and
+connections, routes and retry times do not change. On the Mac this works in **Connection**, in Settings
+and in its own window; Escape puts the row back.
+
 ### Contacts stay reachable with several servers
 
 With more than one server, MagHop remembered only the server that heard a contact first. When
