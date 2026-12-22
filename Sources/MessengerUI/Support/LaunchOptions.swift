@@ -34,7 +34,9 @@ import RNSKit
 ///   `attachments` (Alice's chat of the attachment boards: received photo, file and Codec2 voice
 ///   note, a refused incoming message, a relay with a 256 KB limit, and our own photo, files
 ///   and a message refused as too large, sent at launch); `unread` (the usual network plus twelve new
-///   messages from Alice that stay unread in Chats, and one more six seconds after launch); the
+///   messages from Alice that stay unread in Chats, and one more six seconds after launch);
+///   `servers` (with `--display-name`, the usual network with the three servers of the server
+///   boards, two connected and one waiting to retry; opens Connection); the
 ///   relay choice boards `off-relays` (four heard relays, Automatic), `off-relays-none` (no relay
 ///   heard), `off-relay-specific` (Home Relay chosen, North Ridge collected for 24 hours),
 ///   `off-relay-pending` (an address not heard yet), `off-relay-quiet` (Home Relay not
@@ -57,7 +59,9 @@ import RNSKit
 ///   boards.
 /// - `--screen NAME`: opens a screen at launch, for screenshots: `setup-server` (the setup at its
 ///   server step, fields empty), `setup-server-filled` (the same with the suggestion chosen),
-///   `setup-lan` (the local network explanation), `connection`, `settings`, `licenses`, `license-gpl`,
+///   `setup-lan` (the local network explanation), `connection`, `servers`, `server-order` and
+///   `server-order-connection` (with `--mock-engine`, Servers and Connection with the second server
+///   lifted over the first, as during a drag), `settings`, `licenses`, `license-gpl`,
 ///   `license-exception`, `license-notice`, `appearance`, the relay choice
 ///   `offline-delivery`, `choose-relay`, `relay-address`, `relay-detail` (a heard relay other than
 ///   the current one), `relay-confirm` (Use this relay? for it), `relay-automatic` (Use
@@ -192,6 +196,9 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
             }
             if screen == nil, mockScenario.opensConnection {
                 screen = "connection"
+            }
+            if screen?.hasPrefix("server-order") == true, mockScenario == .normal {
+                mockScenario = .servers
             }
         }
         #endif

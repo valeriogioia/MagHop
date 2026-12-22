@@ -35,6 +35,7 @@ struct ServerRow: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.serverRowShowsGrip) private var showsGrip
 
     /// The row, compact in a Mac Settings pane.
     var body: some View {
@@ -73,6 +74,9 @@ struct ServerRow: View {
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.tertiary)
+                .opacity(showsGrip ? 0 : 1)
+                // The grip is wider than the chevron: the status makes room for it.
+                .padding(.leading, showsGrip ? 8 : 0)
         }
         .padding(.horizontal, MagHopStyle.settingsRowInset)
         .padding(.vertical, 7)
@@ -108,6 +112,7 @@ struct ServerRow: View {
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.tertiary)
+                .opacity(showsGrip ? 0 : 1)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 16)

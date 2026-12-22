@@ -252,6 +252,16 @@ Continue disabled, because it read an old copy of the server you typed. It now s
 server and connects to it, with the Mac wording of the step: macOS asks for local network
 access when you continue.
 
+### Put your servers in your own order
+
+With two or more servers, hold a row in **Connection** or **Servers** and drag it where you want
+it. A short tap still opens the server. The first time, the first row lifts briefly to show that
+rows move. With a pointer, a secondary click offers **Move up** and **Move down**; VoiceOver has
+the same actions, and **⌥↑** and **⌥↓** move the focused row on a hardware keyboard. The order is
+kept on this device and is only for display: MagHop still uses every server that is on, and
+connections, routes and retry times do not change. On the Mac this works in **Connection**, in Settings
+and in its own window; Escape puts the row back.
+
 ### Contacts stay reachable with several servers
 
 With more than one server, MagHop remembered only the server that heard a contact first. When
