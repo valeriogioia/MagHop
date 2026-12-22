@@ -1,7 +1,7 @@
 /* iPad design fixtures only. No real identities, servers or system dialogs. */
 (() => {
   const N = {
-    page:'', sub:'', name:'', serverChoice:'prometheus', host:'', port:'4242', serverName:'', pending:null, chosen:'',
+    page:'', sub:'', name:'', serverChoice:'prometheus', host:'', port:'4242', serverName:'', chosen:'',
     servers:[
       {label:'North station',host:'relay.north.example',port:'4242',peers:14,status:'Connected'},
       {label:'Community hub',host:'hub.community.example',port:'4242',peers:7,status:'Waiting to retry'}
@@ -11,8 +11,6 @@
   };
   // First run only. The preset joins the saved list only on an explicit Connect.
   const prometheus={label:'Prometheus One',host:'1.maghop.app',port:'4242'};
-  // A direct link to the LAN board has its own example. Never copy it into a form.
-  const lanExample={label:'Home',host:'node.local',port:'4242'};
   const names=new Intl.Segmenter(undefined,{granularity:'grapheme'});
   const address='c172b5de78f3106f96660c0f330900af';
   const magHopInbox={name:'MagHop inbox',id:'68adfe8c7327a97e2db941af5e0a128c'};
@@ -81,11 +79,6 @@
       serverOption('custom','Custom server','Use your own address and port.')+'</div>'+
       pair('chooseServer',choiceAction(),'screen:onboarding'));
     if(page==='setup')return intro('server','Connect to a server','Enter the address of a Reticulum server you trust. Ask your community for one or use your own.',hostFields()+pair('setup','Connect','screen:server-choice'));
-    if(page==='lan'){
-      const server=N.pending||lanExample;
-      return intro('network','Allow local network access','MagHop needs permission to reach your Reticulum server on this network. Choose Allow when iPadOS asks.',
-        stack(row('','server',e(server.label||'Selected server'),endpoint(server)))+pair('join','Continue','screen:setup'));
-    }
     const restore=page==='restore', replace=M.state.replaceIdentity, cancel=replace?'cancelReplace':'screen:onboarding';
     if(N.sub==='pass')return intro('lock','Backup password','Use the password you set when you created this backup.',stack(row('','key','MagHop identity.reticulumbackup','Encrypted identity'))+note('The preview uses a sample password. No file or password is read.')+pair('review','Unlock sample'));
     if(N.sub==='replace')return intro('alert','Replace this identity?','Replace …83ecabeb with …330900af. Your current chats, contacts and pending sends will be removed from this device.',
@@ -268,12 +261,11 @@
       if(page!=='import')M.state.replaceIdentity=false;
       if(page==='diagnostics'){N.anon=true;N.copy=false}
       // Back keeps the choice and any typed custom address for this setup flow only.
-      const setupSteps=['onboarding','server-choice','setup','lan'];
+      const setupSteps=['onboarding','server-choice','setup'];
       if(setupSteps.includes(page)&&!setupSteps.includes(last)){
         N.serverChoice='prometheus';N.host='';N.port='4242';N.serverName='';
       }
       if(page==='setup')N.serverChoice='custom';
-      if(page!=='lan')N.pending=null;
     }
     switch(page){
       case 'server-order':
@@ -318,7 +310,6 @@
     M.state.replaceIdentity=false;
     N.sub='';
     N.page='';
-    N.pending=null;
   }
   function show(sub){
     N.sub=sub;
@@ -392,13 +383,9 @@
       case 'chooseServer':
         if(N.serverChoice==='custom')M.go('setup');else join(prometheus);
         return;
-      case 'setup':{
-        if(!hostOK())return;
-        const server={label:N.serverName,host:N.host,port:N.port};
-        if(privateIP(N.host)){N.pending=server;M.go('lan')}else join(server);
+      case 'setup':
+        if(hostOK())join({label:N.serverName,host:N.host,port:N.port});
         return;
-      }
-      case 'join':join(N.pending||lanExample);return;
       case 'back':show('');return;
       case 'accept':
         N.chosen=N.page==='import'?'Identity imported.':'Identity restored with 3 blocked contacts.';

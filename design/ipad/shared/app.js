@@ -95,7 +95,8 @@ const warningChat=person('West Ridge','888f31143ea4494ea61b332ddd325917','09:42'
  msg('Message from my second device.','09:34','','unchecked'),
  msg('Message with invalid signature','09:42','','invalid'));
 const extraPeers=[person('Alice Scott','9670d501c0c83ccdb25f2c02811382e3','',0,'Active'),person('Hill station','81ca32cbd74d08fbb1d45ef1762385a2','',0,'Heard recently')];
-const start=query.get('screen')||'chat';
+// Old bookmarks for the retired local network step open the custom form.
+const start=query.get('screen')==='lan'?'setup':query.get('screen')||'chat';
 const state={theme:query.get('theme')==='glass'?'glass':'pop',scheme:['dark','light'].includes(query.get('scheme'))?query.get('scheme'):'system',screen:'chat',name:'Alex Morgan',connected:true};
 const s=state;
 let current=maya,focusMsg=maya.messages.find(m=>m.type==='photo'),panel='',filter=false,find='',aside=false,hideSide=false,blank=false,narrow=false,peekSide=false,reading=null,selected=null,recording=0,sync=0,overlay='',jump=null;
@@ -436,7 +437,7 @@ function dismiss(){
  if($('.scrim')){
  if(s.screen==='server-order')return go('connection');
  if($('.scrim [data-act="net:relayBack"]'))return network.click('relayBack');
- if(['server-choice','setup','lan'].includes(s.screen))return $('.net-intro .net-footer .net-quiet').click();
+ if(['server-choice','setup'].includes(s.screen))return $('.net-intro .net-footer .net-quiet').click();
  if(s.screen==='import'&&s.replaceIdentity)return go('identity');
  if(isNet())network.discard?.();
  go(aside?'contact':blank?'empty':'chat');priorFocus?.focus?.({preventScroll:true});return

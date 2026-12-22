@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 62 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 61 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -57,9 +57,13 @@ The [SwiftUI example](MagHopPadKit.swift) demonstrates layout and selection. Wir
 
 ## Server setup
 
-After entering the public name, including after restore or import, open [Choose a server](../MagHop-iPadOS.html?screen=server-choice). Preselect **Prometheus One** at `1.maghop.app:4242`. Show **If you’re not sure, use Prometheus One.** Connect saves this public server without a LAN prompt. **Custom server** changes the action to **Continue** and opens the form. Keep the selection and entered values through rotation and resizing. Save only on Connect.
+After entering the public name, including after restore or import, open [Choose a server](../MagHop-iPadOS.html?screen=server-choice). Preselect **Prometheus One** at `1.maghop.app:4242`. Show **If you’re not sure, use Prometheus One.** Make the whole row selectable. **Custom server** changes the action to **Continue** and opens the form. Keep the selection and entered values through rotation and resizing. Save only on Connect.
 
-[Connect to a server](../MagHop-iPadOS.html?screen=setup) places the address beside Port and **Name (optional)** across the next row. Only the editable port starts filled, with 4242. The address placeholder `node.example` cannot be selected as a server. [Local network](../MagHop-iPadOS.html?screen=lan) shows the name or **Selected server** above the endpoint. Back keeps the draft. Follow the [shared validation and permission rules](../README.md#server-setup).
+[Connect to a server](../MagHop-iPadOS.html?screen=setup) places the address beside Port and **Name (optional)** across the next row. Only the editable port starts filled, with 4242. The address placeholder `node.example` cannot be selected as a server. Back keeps the draft.
+
+For a local address, show **For this local server, join the same network.** inline during setup, Add server and Edit server. Once validation passes, **Connect** starts the connection immediately. Let iPadOS handle any permission request. The prototype goes straight to the empty Chats screen.
+
+If iPadOS reports that access was denied, keep the address, port and name. Show **Local access off** with **Open Settings** and **Choose another server**. Recheck when the app returns to the foreground. A timeout alone does not establish a denial. Follow the [shared validation and permission rules](../README.md#server-setup).
 
 ### Server display order
 
@@ -105,6 +109,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 62 screens and 248 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 61 screens and 244 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

@@ -2865,7 +2865,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Message length</h4><p>Show the ring beside Send from 80%. Add an exclamation mark at 95% and a cross when the draft is too long. Give an exact removal count only on overflow.</p><a href="#library" data-ds-screen="mvp-near">Open composer states →</a></div>
         <div><h4>Reveal, copy, confirm</h4><p>Reveal the recovery words on request. After a successful copy, draw the checkmark over 320 ms and show “Copied to clipboard” for 2.6 seconds. Announce success once.</p><a href="#library" data-ds-screen="recovery">Open recovery screen →</a></div>
         <div><h4>Server order</h4><p>A brief lift on first use hints at the gesture. Hold any saved server for 350 ms. Lift the row, show a grip and move its neighbors aside as the insertion line changes. Release to save. Skip motion when requested. A tap opens details.</p><a href="#library" data-ds-screen="mvp-svOrder">Preview the gesture →</a></div>
-        <div><h4>Server setup</h4><p>After the public name, offer Prometheus One or a custom server. Connect uses the selected public endpoint. Continue opens the custom form with only port 4242 filled. Ask for local network access only for a local server.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a server →</a></div>
+        <div><h4>Server setup</h4><p>After the public name, offer Prometheus One or a custom server. Continue opens the custom form with port 4242 filled. Connect starts the connection immediately. For local addresses, keep the same-network hint in the form and let iOS handle permission.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a server →</a></div>
         <div><h4>PIN first, Face ID optional</h4><p>Choose and confirm a six-digit app PIN in Settings → Privacy → App Lock. Keep Use PIN available after a cancelled scan.</p><a href="#library" data-ds-screen="mvp-lkPrivacy">Open App Lock →</a></div>
         <div><h4>Import identity</h4><p>Distinguish a raw private key from an encrypted backup. Keep the key masked and show the full LXMF address before saving.</p><a href="#library" data-ds-screen="mvp-ikSource">Review import →</a></div>
       </div></section>
@@ -3618,8 +3618,7 @@ const mvpBoards = [
     ['launch','Launch','Three dots form a network. Compare the bubble with the MagHop name beneath it or centered on its own.','Cold launch|Start with three still dots at the center of the iOS launch screen. Animate once in the app for up to 980 ms. Open the destination as soon as it’s ready. Skip the motion on resume and with Reduce Motion.','name'],
     ['name','Public name','Choose the name peers will see with your LXMF destination.','Continue|Enable for a nonblank trimmed name. Keep the name when returning from server selection. Rename in Settings. Restore from backup opens an encrypted file. Import identity takes a raw key. Both are available before creating an identity.','serverChoice,rFile,ikSource'],
     ['serverChoice','Choose a server','Start with Prometheus One selected. Connect uses 1.maghop.app:4242 and opens Connection without a local network prompt. Select Custom server to continue to the address form.','Selection|Use one radio group. VoiceOver reads the name, description and selection. Back keeps the choice and draft. Save only after an explicit Connect. Upgrades and existing server lists stay unchanged.','online,server,unreachable'],
-    ['server','Custom server','Enter the server address and check the port. Name (optional) helps identify the server on this device.','Custom setup|Only the port starts filled, with 4242. Use node.example as a placeholder only. Connect requires a valid host, port 1–65535 and a name of at most 64 characters after trimming. Blank names are valid.','lan,online,unreachable,serverChoice'],
-    ['lan','Local network','Explain why this connection needs local network access immediately before the first local connection.','Handoff|Show the name or “Selected server” above host:port. Continue starts the connection and lets iOS prompt. Back preserves all three fields. Skip this step for a public route or previously handled permission.','online,denied,server']]],
+    ['server','Custom server','Enter the server address and check the port. Name (optional) helps identify the server on this device.','Custom setup|Only the port starts filled, with 4242. Use node.example as a placeholder only. Connect requires a valid host, port 1–65535 and a name of at most 64 characters after trimming. Blank names are valid. Keep the same-network hint inline. Connect starts the connection directly. iOS handles any permission alert.','online,denied,unreachable,serverChoice']]],
   ['mvp-appearance','Appearance',[
     ['apSettings','Settings','Open Appearance from Settings. The value shows the selected theme and color scheme.','Default|Start with Pop and System. If the device already has a color preference, retain it.','appearance,settings,chats'],
     ['appearance','Theme & color','Choose Pop or Glass, then System, Light or Dark. The conversation preview updates immediately.','Independence|Only System follows device appearance. Keep each preference on the device. Changing either preserves the current screen, drafts, identity and other choice.','ppChats,ppThread,idCard,largeAppearance,apSettings'],
@@ -3636,7 +3635,7 @@ const mvpBoards = [
     ['zero','No active peers','A working server can have zero recent peers. Keep the connection visibly healthy.','History|Show the actual last announce if one exists, even beyond 30 minutes. Use “None yet” only if no announce has been received.','new,empty'],
     ['retry','Reconnecting','A previously working connection dropped. Keep local chats available while the transport retries.','Feedback|Amber status and plain-language reason. Update seconds visually. Announce loss and restoration once each, never each tick. Preserve last-known announce.','online,chats'],
     ['unreachable','First attempt failed','There has never been a successful connection to this server. Keep host and port available for correction.','Recovery|Retry the same endpoint or edit it. A timeout alone does not establish that local network permission was denied.','server,online'],
-    ['denied','Local access off','Show only when local network access is known to be blocked.','Recovery|Open the app’s iOS Settings, or choose another server. Recheck on foreground. Do not repeatedly trigger the system prompt.','server,lan']]],
+    ['denied','Local access off','Show only when local network access is known to be blocked.','Recovery|Open the app’s iOS Settings, or choose another server. Recheck on foreground. Keep the server draft. A timeout alone is not evidence of denial.','server,serverChoice']]],
   ['mvp-inbox','Chats & discovery',[
     ['chats','Chats','Place the title, Settings gear and plus on one line. Use lime with black for Pop and blue with white for Glass. The compact connection label sits just below the title. Tap it for Connection or hold for Announce now.','Inbox|Pull down at the top of Chats to check for offline messages. Keep Search chats, All and Unread available. Show the latest safe preview, time and unread badge together. Search names, previews and visible message text. Try “north” to open a matching message.','csBoth,pullStart,chatMenu,blChats,blStranger,offCheck,online,thread,settings'],
     ['chatMenu','Plus menu','Tap the plus for New chat or Add contact. Anchor the two actions below the button, in that order.','Interaction|Use a native Menu. Give the plus the accessible name “New chat or add contact”. Dismiss with a tap outside or Escape. Returning from either destination restores focus to the plus.','new,add,chats'],
@@ -3853,8 +3852,8 @@ mvpBoards.push(
  ["mvp-server-management","Manage servers",[
   ["svOrder","Reorder servers","Hold a server for 350 ms. It lifts as a line marks the drop position. Drag, then release to save on this device. A quick tap opens details. Use Move up or Move down with VoiceOver.","Display order|Keep the list of stable server IDs separate from network routing. Preserve enabled states, open connections, retry times and selection. Read the name and position with VoiceOver. Under Reduce Motion, show the outline and insertion line without lift or slide.","svList,netMixed,svAdd"],
   ["svOffice","Another connected server","Each server is an independent Reticulum interface.","Details|Keep the selected server’s own endpoint, peers and last heard time throughout its management flow.","svList,svEdit"],
-  ["svAdd","Add server","Use the same fields as Custom server. Leave the address and optional name empty. Start the port at 4242.","Save|Validate endpoint and port before saving. Keep the other configured routes.","svList"],
-  ["svEdit","Edit server","Prefill the selected server and keep the same form hierarchy.","Save|Validate edits and return to the same server. Use the existing LAN-permission flow for local endpoints.","svHold,svList"],
+  ["svAdd","Add server","Use the same fields as Custom server. Leave the address and optional name empty. Start the port at 4242.","Save|Validate the endpoint and port. Add the server directly and keep the other routes. Leave permission alerts to iOS.","svList"],
+  ["svEdit","Edit server","Prefill the selected server and keep the same form hierarchy.","Save|Save edits directly and return to the same server. Only a network operation can trigger the system alert.","svHold,svList"],
   ["svRemove","Confirm removal","Confirm removal for the named server. Cancelling returns to its detail.","Scope|Remove only this entry. Chats and contacts stay on this device. Disable removal for the last saved server.","svList,svOK"]
  ]],
  ["mvp-notifications","Notification permission",[
@@ -4494,7 +4493,7 @@ const mvPeers=[
 const mvUnheard={name:'',addr:'b04aba23212897fea2af1011dc2418ce'};
 // The suggested endpoint is opt-in at first launch. Keep it out of saved lists and form drafts.
 const onboardingServer={label:'Prometheus One',endpoint:'1.maghop.app:4242'};
-const mvState={name:null,editName:null,serverChoice:'prometheus',host:'',port:'4242',serverName:'',server:null,localServer:null,lanSeen:false,
+const mvState={name:null,editName:null,serverChoice:'prometheus',host:'',port:'4242',serverName:'',server:null,
   connected:true,recipient:mvPeers[0],candidate:mvPeers[1],query:'',addr:'',alias:null,filter:'All',inboxQuery:'',
   contacts:new Map(),drafts:new Map(),sent:new Map(),revealed:false,returnTo:'mvp-thread',quietNetwork:false,statusView:'online'};
 const mvRecent=mvPeers.filter(p=>p.heard<=30);
@@ -12251,11 +12250,6 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   body=mvTitle('Connect to a server','Enter the address of your Reticulum server.')+mvServerFields(host,port,label);
   foot=mvButton('Connect',mvAct('connect'),false,!serverHost(host)||!mvValidPort(port)||!serverNameValid(label));break;
  }
- case 'lan':{
-  const local=snapshot||!s.localServer?serverExample:s.localServer;
-  body=mvHero('wifi')+mvTitle('Connect on your local network','MagHop needs local network access to reach this server over Wi-Fi.')+mvCard(mvRow(local.label||'Selected server',local.endpoint,'globe'))+mvHint('iOS will ask for permission when you continue.');
-  foot=mvButton('Continue',mvAct('allowLan'));break;
- }
  case 'offRoute':case 'offNoRoute':case 'online':case 'zero':case 'retry':case 'unreachable':case 'denied':{
   const off=frame==='anOffline'||(screen==='online'&&!snapshot&&(!s.connected||historyIds.at(-1)===mid('dpOffline')));
   const status=off?'Disconnected':({offRoute:'Connected',offNoRoute:'Connected',online:'Connected',zero:'Connected',retry:'Connection lost',unreachable:'Server unreachable',denied:'Local access off'})[screen];
@@ -12404,7 +12398,7 @@ function mvAddressError(value){
 // Match the native setup and Settings forms, including grapheme-aware name validation.
 function serverNameValid(value){return [...mvGraphemes.segment(value.trim())].length<=64}
 function mvServerFields(host,port,label,settings=false){
- const local=mvRationaleRequired(serverHost(host));
+ const local=mvShowLocalHint(serverHost(host));
  return mvField('Server address',settings?'svHost':'host',host,'node.example','autocomplete="off" autocapitalize="none" spellcheck="false"')+
   mvField('Port',settings?'svPort':'port',port,'4242','inputmode="numeric"')+
   mvField('Name (optional)',settings?'svName':'serverName',label,'For example, Home','autocomplete="off" dir="auto"')+
@@ -12419,7 +12413,7 @@ function mvCheckServerForm(settings){
  button.disabled=!address||!validPort||!validName;
  const issue=host.value.trim()&&!address?'Enter a hostname or IP address.':!validPort?'Enter a port from 1 to 65535.':!validName?'The name is too long.':'';
  $('#mock [data-sv-error]').innerHTML=issue?reviewError(issue):'';
- $('#mock [data-server-local]').hidden=!mvRationaleRequired(address);
+ $('#mock [data-server-local]').hidden=!mvShowLocalHint(address);
  host.setAttribute('aria-invalid',String(!!host.value.trim()&&!address));
  port.setAttribute('aria-invalid',String(!validPort));
  name.setAttribute('aria-invalid',String(!validName));
@@ -12432,7 +12426,8 @@ function finishServerSetup(server){
  adoptFirstServer(mvState.server);
  visit(mid('online'));
 }
-function mvRationaleRequired(host){
+/** This heuristic only controls the inline hint. iOS decides whether to prompt. */
+function mvShowLocalHint(host){
  const v=host.toLowerCase().replace(/^\[|\]$/g,'').replace(/\.$/,'');
  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/.test(v)||v.endsWith('.local');
 }
@@ -12510,7 +12505,6 @@ function mvAfterDraw(){
  if(stage==='rPicker')demo.insertAdjacentHTML('beforebegin','<div class="routes">'+[['rWrong','Preview wrong file'],['rDamaged','Preview damaged file'],['rNewer','Preview newer format']].map(([id,label])=>'<button class="utility" data-screen="'+mid(id)+'">'+label+'</button>').join('')+'</div>');
  if(stage==='chats'&&rlLive.mode!=='off')demo.insertAdjacentHTML('beforebegin','<button type="button" class="utility" data-screen="mvp-offCheck">Preview sync on opening Chats</button>');
  if(active===mid('scan'))demo.insertAdjacentHTML('beforebegin','<button class="utility" data-mv="sampleQR" data-payload="e3d185ed67fd403da17679540299474e" type="button">Preview sample QR detection</button>');
- if(active===mid('lan'))demo.insertAdjacentHTML('beforebegin','<p class="introtext">The browser previews a successful handoff. Select Local access off below to inspect the denied state.</p>');
  if(active===mid('retry')){
   let left=8;
   mvTimer=setInterval(()=>{
@@ -12521,7 +12515,7 @@ function mvAfterDraw(){
   },1000);
  }
 }
-const mvDefaultBack={csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',lan:'server',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
+const mvDefaultBack={csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
  const searchStage=id.slice(4);
  // Entering the custom form directly also gives Back a matching selection.
@@ -12816,11 +12810,8 @@ document.addEventListener('click',async e=>{
   }
   const host=serverHost(s.host);
   if(!host||!mvValidPort(s.port)||!serverNameValid(s.serverName))break;
-  const chosen={label:s.serverName.trim(),endpoint:host+':'+Number(s.port)};
-  if(!s.lanSeen&&mvRationaleRequired(host)){s.localServer=chosen;visit(mid('lan'));break}
-  finishServerSetup(chosen);break;
+  finishServerSetup({label:s.serverName.trim(),endpoint:host+':'+Number(s.port)});break;
  }
- case 'allowLan':s.lanSeen=true;finishServerSetup(s.localServer||serverExample);break;
  case 'retry':s.connected=true;s.statusView='online';visit(mid('online'));break;
  case 'toggleLink':s.connected=!s.connected;s.statusView='online';draw();mvSay(s.connected?'Connected':'Disconnected');break;
  case 'saveName':if(s.editName?.trim())s.name=s.editName.trim();visit(historyIds.pop()||mid('settings'),false);break;
@@ -13147,7 +13138,7 @@ const libraryTagGroups={
  animation:'launch',status:'ppProfile ppPhoto',settings:'psProfile psEdit psAudience settings apSettings ppSettings bkSettings ikSettings drSettings idManage lkPrivacy acPrivacy ppPrivacy',attachments:'urTray',accessibility:'urLarge psLarge npLarge',
  privacy:'lkPrivacy lkCover lkNotice npFull npName npHidden npLarge alOriginal alShare alCopy',
  identity:'name edit ikLarge ikLargeReplace',profile:'name edit rName ikName',
- server:'serverChoice server lan unreachable denied alPause',connection:'serverChoice server',permission:'lan denied cameraOff lkPermit lkDenied maMic maDenied maCamera maPhotosPermission acMic acDenied',
+ server:'serverChoice server unreachable denied alPause',connection:'serverChoice server',permission:'server denied cameraOff lkPermit lkDenied maMic maDenied maCamera maPhotosPermission acMic acDenied',
  error:'denied unreachable retry badQR cameraOff idDeleteError bkError bkMismatch lkWrong lkMismatch chFailed svHold alProblems alTimeout maVFailed maVLost maTallLost maLost maRejected maTooLarge maUnsupported maInterrupted maExpired drFailed failedDeleteError rlInvalid',
  chats:'ppChats ppOffline ppWaiting ppReceived ppRevoked rhList rhSelected rlInbox anHold',
  chat:'chats thread ppThread largeChat rhOpen rhClosed acChat rlSend offLate',
@@ -13179,7 +13170,7 @@ const libraryNames={
  peerActiveCap:'New chat active peer limit 50',peerEarlierCap:'New chat heard earlier peer limit 50',
  peerNameMatch:'New chat search all peers by name',peerAddressMatch:'New chat search all peers by address',
  maLargePhoto:'Large text photo title and caption',
- launch:'Splash screen launch animation Pop app icon wordmark symbol only',name:'Choose your name',serverChoice:['Choose a server','Prometheus One','1.maghop.app:4242','Default or custom server'],server:'Connect to a server',lan:'Connect on your local network',
+ launch:'Splash screen launch animation Pop app icon wordmark symbol only',name:'Choose your name',serverChoice:['Choose a server','Prometheus One','1.maghop.app:4242','Default or custom server'],server:['Connect to a server','Local network','Custom server'],
  settings:'Settings',edit:'Edit public name',appearance:'Appearance Pop Glass Light Dark System color scheme',
  new:'New chat',chats:'Chat list',dpRoute:'Delivery path details',dpRelayDetail:'Recorded relay details',dpLarge:'Delivery path at large text',rxQuick:'React to a message',rxPicker:'Emoji picker',rxPeople:'View reactions',replyCompose:'Reply to a specific message',replyOriginal:'Back to reply',pullStart:'Pull to refresh chats',pullCheck:'Refresh messages',chatMenu:'New chat Add contact',thread:'Chat',contact:'Contact details',
  cbOff:'Include chats in device backups',cbOn:'iCloud and computer backups',cbConfirm:'Keep chats out of backups',cbDetails:'How backups work',
@@ -13577,6 +13568,8 @@ $('#wordmark-art').innerHTML=inlineBubble(true);$('#ds-mark').innerHTML=inlineBu
 window.addEventListener('resize',()=>{scaleMock();scaleBoard()});new ResizeObserver(scaleMock).observe($('.stage'));
 motionPreference.addEventListener('change',e=>setMotion(e.matches));
 const initial=new URLSearchParams(location.search);
+// Redirect saved links to the server form without triggering a connection.
+if(initial.get('screen')==='mvp-lan')initial.set('screen','mvp-server');
 if(initial.get('sheet')&&(['mvp-theme-preview','mvp-launch-variants'].includes(initial.get('sheet'))||boards.some(b=>b[0]===initial.get('sheet')))){document.body.classList.add('export','paused');const output=document.createElement('div');output.className='exportnode';output.innerHTML=fullSheet(initial.get('sheet'));document.body.append(output);mvShowDraftEnd(output);ctxPlaceBoard(output);idPaintSheets(output)}
 else if(initial.get('art')==='icon'){
  applyAppearance('light');

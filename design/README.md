@@ -22,7 +22,7 @@ Use **this device** or **your device** in app-authored English UI and accessibil
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 62 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 61 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -154,7 +154,7 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | Notification permission | Before permission, system prompt, denial, system Settings, enabled | [Light](mockups/mvp-notifications-light.png) | [Dark](mockups/mvp-notifications-dark.png) | [Light](mockups/glass/mvp-notifications-light.png) | [Dark](mockups/glass/mvp-notifications-dark.png) |
 | Notification previews | Name and message, Name only, No preview, large text and sample alert | [Light](mockups/mvp-notification-previews-light.png) | [Dark](mockups/mvp-notification-previews-dark.png) | [Light](mockups/glass/mvp-notification-previews-light.png) | [Dark](mockups/glass/mvp-notification-previews-dark.png) |
 | Launch variants | With name and Symbol only, in that order | [Light](mockups/mvp-launch-variants-light.png) | [Dark](mockups/mvp-launch-variants-dark.png) | [Light](mockups/glass/mvp-launch-variants-light.png) | [Dark](mockups/glass/mvp-launch-variants-dark.png) |
-| First launch | Launch end frame, public name, server choice, custom server, local network rationale | [Light](mockups/mvp-start-light.png) | [Dark](mockups/mvp-start-dark.png) | [Light](mockups/glass/mvp-start-light.png) | [Dark](mockups/glass/mvp-start-dark.png) |
+| First launch | Launch end frame, public name, server choice and custom server | [Light](mockups/mvp-start-light.png) | [Dark](mockups/mvp-start-dark.png) | [Light](mockups/glass/mvp-start-light.png) | [Dark](mockups/glass/mvp-start-dark.png) |
 | Connection | Connected, zero peers, reconnecting, first attempt failed, local access off | [Light](mockups/mvp-link-light.png) | [Dark](mockups/mvp-link-dark.png) | [Light](mockups/glass/mvp-link-light.png) | [Dark](mockups/glass/mvp-link-dark.png) |
 | Manual announce | Chats long press, Connection menu, request feedback, offline | [Light](mockups/mvp-manual-announce-light.png) | [Dark](mockups/mvp-manual-announce-dark.png) | [Light](mockups/glass/mvp-manual-announce-light.png) | [Dark](mockups/glass/mvp-manual-announce-dark.png) |
 | First unread message | Opening count, day change and 200 unread, late arrivals, latest | [Light](mockups/mvp-unread-light.png) | [Dark](mockups/mvp-unread-dark.png) | [Light](mockups/glass/mvp-unread-light.png) | [Dark](mockups/glass/mvp-unread-dark.png) |
@@ -1247,10 +1247,10 @@ Use one single-selection group. Show **If you’re not sure, use Prometheus One.
 
 | Selection | Action |
 | --- | --- |
-| **Prometheus One** · preselected | **Connect** saves `1.maghop.app:4242` as Prometheus One. Show Connection on iPhone and the empty Chats window on iPad and Mac after success. Skip the local network rationale. |
+| **Prometheus One** · preselected | **Connect** saves `1.maghop.app:4242` as Prometheus One. Show Connection on iPhone and the empty Chats window on iPad and Mac after success. |
 | **Custom server** | **Continue** opens the [custom form](MagHop-iOS.html?screen=mvp-server#library). Keep the selected option and draft on Back. |
 
-Save the first server and start connecting only after an explicit **Connect**, completing the LAN rationale first when required. Viewing or changing the choice never starts a connection. [Add server](MagHop-iOS.html?screen=mvp-svAdd#library) and [Edit server](MagHop-iOS.html?screen=mvp-svEdit#library) open the form directly. Use these fields across all three platforms.
+On **Connect**, save the validated first server and start connecting immediately. Viewing or changing the choice never starts a connection. [Add server](MagHop-iOS.html?screen=mvp-svAdd#library) and [Edit server](MagHop-iOS.html?screen=mvp-svEdit#library) open the form directly. Use these fields across all three platforms.
 
 1. **Server address** starts empty. Use `node.example` as placeholder text only. Let the user enter a hostname or IP address.
 2. **Port** starts at `4242` and accepts 1–65535. Keep it editable.
@@ -1258,7 +1258,11 @@ Save the first server and start connecting only after an explicit **Connect**, c
 
 Enable **Connect** or **Add server** when all fields are valid, including a blank name. Editing loads the selected server’s saved values. Preserve all three fields on Back or connection failure. Save edits against that server’s stable ID and keep its enabled state. Reject a duplicate host and port even if the name differs.
 
-For a local host, show **For this local server, join the same network.** [The permission rationale](MagHop-iOS.html?screen=mvp-lan#library) uses the name or **Selected server** above the full `host:port`, including brackets around IPv6 literals. Read the label and endpoint together for VoiceOver. The direct preview uses **Home** and `node.local:4242` as a sample. Continue starts the actual connection and lets the system present its own permission alert. Skip the rationale for a known public route. Offer Settings on a known denial and ordinary troubleshooting on timeout. Exercise allow, deny and return-from-Settings on a physical iOS device. [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+**Local network on iPhone and iPad.** Keep **For this local server, join the same network.** inline on the custom, add and edit forms. Use the hostname or address only to decide whether to show the hint. **Connect** starts the network operation directly. **Add server** and **Save** follow the same rule whenever a connection is needed. Editing a disabled server keeps it disabled.
+
+Let iOS or iPadOS present the system alert if required. Keep `NSLocalNetworkUsageDescription`. Skip any intermediate permission screen or extra confirmation. The HTML demo simulates a successful connection. It never requests access. The [Mac setup](macos/README.md) is unchanged.
+
+Show [Local access off](MagHop-iOS.html?screen=mvp-denied#library) only on confirmed denial. Offer **Open Settings** and **Choose another server**, preserve the draft and recheck when the app returns to the foreground. An ordinary timeout leads to [Server unreachable](MagHop-iOS.html?screen=mvp-unreachable#library). On a physical device, exercise first access, allow, deny, return from Settings and repeat access. The simulator cannot verify this alert. [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 
 ## Evidence and accessibility
 

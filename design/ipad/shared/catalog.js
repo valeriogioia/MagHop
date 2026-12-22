@@ -23,9 +23,8 @@ window.PadScenes={
  },
  'First run':{
  onboarding:['Choose your name','Start, restore or import a local identity. Continue to choose the first server. A second installation does not synchronize message history.'],
- 'server-choice':['Choose a server','On first setup, Connect uses Prometheus One (1.maghop.app:4242) without a local network prompt. Custom server changes the action to Continue. Back keeps the selection. Existing installations and Add server keep their own settings.'],
- setup:['Connect to a server','Custom server starts with a blank address and port 4242. The optional name is a local label. Back keeps your entries until you leave setup.'],
- lan:['Local network','Show the server name or “Selected server” above the address and port before iPadOS asks for access.'],
+ 'server-choice':['Choose a server','On first setup, Connect uses Prometheus One (1.maghop.app:4242). Custom server changes the action to Continue. Back keeps the selection. Existing installations and Add server keep their own settings.'],
+ setup:['Connect to a server','Start with a blank address and port 4242. The optional name is a local label. Back keeps the draft. For local addresses, show a same-network hint inline. Connect starts the connection immediately.'],
  restore:['Restore from backup','Use an encrypted MagHop backup. All example files and passwords are simulated.'],
  import:['Import identity','Review the raw key warning and resulting address. Never accept real keys in this prototype.']
  },
