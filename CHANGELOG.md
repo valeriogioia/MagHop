@@ -48,7 +48,7 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
 ### Smaller fixes on iPhone and iPad
 
 - Text you type or items you add while a message with attachments is being sent stay in the
-  composer for the next message.
+  composer for the next message, and a file added while a photo quality is prepared stays too.
 - On devices with Touch ID, the lock screen says **Touch ID is unavailable** instead of naming
   Face ID.
 - **Save to Files** and **Share** on a file whose local copy is gone say **This file isn’t

@@ -1021,8 +1021,7 @@ struct ChatView: View {
         let current = attachments
         Task {
             let result = await DraftEncoding.withQuality(current, quality)
-            if let result, result.photo?.source == attachments.photo?.source {
-                attachments = result
+            if let result, attachments.takePhotoQuality(from: result) {
                 if let size = result.photo?.selected?.data.count {
                     AccessibilityNotification.Announcement("\(quality.title), \(AttachmentSizeText.item(size))").post()
                 }
@@ -1060,10 +1059,10 @@ struct ChatView: View {
             case .sent:
                 // A fresh recording with a long opening silence counts toward the suggestion.
                 VoiceNotePreferences.shared.noteAcceptedSend(pending.voice)
-                // Clear only the accepted snapshot: text typed or items added while the send
-                // was awaited stay for the next message (audit 05).
+                // Clear only what was sent: text typed or items added while the send was
+                // awaited stay for the next message (audit 05).
                 if draft == text { draft = "" }
-                if attachments == pending { attachments = AttachmentDraft() }
+                attachments.removeSent(pending)
             case .needsDirectConfirmation(let decision):
                 attach.directConfirmation = DirectConfirmation(decision: decision)
             case .refused, .storageFailed:
