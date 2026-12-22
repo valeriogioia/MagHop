@@ -295,25 +295,6 @@ message on a relay that asks for less takes longer than before.
 
 
 
-### Choose a server at first launch
-
-After your public name, MagHop now shows **Choose a server** with **Prometheus One**
-(`1.maghop.app:4242`) selected: press **Connect** if you're not sure. **Custom server** opens the
-form for your own address and port. Nothing is saved or connected before **Connect**, and going
-back keeps your name, your choice and what you typed. On iPad the setup now ends in Chats as soon
-as the server is connected. Servers you already saved are not changed, also when you set up a new
-identity after deleting the previous one.
-
-### No extra step for a server on your local network
-
-On iPhone and iPad, MagHop no longer explains local network access on a screen of its own: it
-connects at once, and the system asks for permission when it needs to. If access is off, the
-connection shows **Local access off**, also for a server set by IP address, and MagHop tries again
-as soon as you come back to the app.
-
-**Edit server** and **Choose another server** on a failed connection now keep the server's name,
-and refuse an address that is already in your list.
-
 ### Contacts stay reachable with several servers
 
 With more than one server, MagHop remembered only the server that heard a contact first. When
