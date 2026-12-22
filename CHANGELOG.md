@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Offline messages can reach stricter relays
+
+A message left on a relay carries a proof of work, and keeps it when relays copy messages to each
+other. MagHop did only the work its own relay asked for, so relays that ask for more often never
+got the message. It now always does at least the work most relays accept (cost 20). Leaving a
+message on a relay that asks for less takes longer than before.
+
 ### Contacts stay reachable with several servers
 
 With more than one server, MagHop remembered only the server that heard a contact first. When

@@ -257,6 +257,10 @@ public struct EngineConfiguration: Sendable, Equatable {
 
     /// How propagation nodes are chosen. The stamp cost cap (26) was approved for phones.
     public var relaySelection = PropagationNodeSelector.Configuration()
+    /// Lowest cost a message left on a propagation node is stamped for, even when the node asks
+    /// for less. The stamp stays with the message when nodes sync, and a node at LXMF's default
+    /// cost (22.5, flexibility 3) accepts only stamps worth at least 19.5.
+    public var minimumRelayStampCost: Double = 20
     /// Seconds the propagation stamp may take before `.preparing` is reported.
     public var preparingReportDelay: TimeInterval = 1
     /// Propagation nodes tried in one relay attempt before the message fails as unreachable.
