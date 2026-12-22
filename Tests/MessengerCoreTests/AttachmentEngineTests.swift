@@ -132,7 +132,7 @@ struct AttachmentEngineTests {
             id: id, to: PeerFactory.destination, content: "", attachments: LXMFAttachmentFields(files: [.init(name: "a.bin", data: noise(5_000, seed: 2))]),
             directOnly: true, sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
         )
-        #expect(await eventually(timeout: 15) { harness.events.outbound(id).last == .retrying(.unreachable) })
+        #expect(await eventually(timeout: 15) { harness.events.outbound(id).last == .retrying(.recipientUnreachable) })
         #expect(silentPeer.linkRequests == 2)
         try await Task.sleep(for: .milliseconds(500))
         // The relay may be asked for our inbox, but it never receives a deposit.

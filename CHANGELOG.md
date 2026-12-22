@@ -27,6 +27,10 @@ is doing: **Trying again now…**, **Next attempt at 10:14.** with the real time
 a connection to the server.** The text changes as soon as the state does. **Message info** shows
 the **Next attempt** while one is scheduled. VoiceOver reads the same text with the message.
 
+A message that goes directly only (**Send directly**, or too large for every relay) no longer says
+**No relay answered** when the contact can't be reached: it says that the contact couldn't be
+reached directly.
+
 ### Messages no longer stop after a link to the recipient fails
 
 When a file or a long message timed out on a connection that had gone dead, MagHop sent it
