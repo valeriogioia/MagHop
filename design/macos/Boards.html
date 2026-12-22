@@ -7,6 +7,7 @@
 <link rel="icon" href="AppIcon.appiconset/icon_128x128@2x.png">
 <link rel="stylesheet" href="desktop.css">
 <link rel="stylesheet" href="prefs.css">
+<link rel="stylesheet" href="network.css">
 <style>
 body{display:block;height:auto;overflow:auto;background:var(--bg);letter-spacing:-.16px}
 a{color:inherit;text-decoration:none}
@@ -88,6 +89,7 @@ h3{font-size:16px;margin-bottom:6px;letter-spacing:-.32px}
 footer{padding-top:36px;font-size:12px;color:var(--muted)}
 @media(max-width:780px){.head{flex-direction:column;align-items:start;margin:28px 0 11px}.tabs{gap:10px}.tabs button{height:39px;font-size:12px}.tabs input{width:100%;margin-bottom:7px}header{font-size:11px}header nav a:first-child{display:none}.launch{padding:7px 12px}.controls .ref-segment button{padding:0 12px}.grid{gap:24px}.ref-brand{font-size:17px}}
 </style>
+<link rel="stylesheet" href="settings-samples.css">
 </head>
 <body>
 <header><a class="ref-brand" href="Boards.html"><img src="AppIcon.appiconset/icon_128x128@2x.png" alt="">MagHop <small>macOS</small></a><nav><a href="#system">Design system</a><a class="launch" id="open" href="../MagHop-macOS.html">Open prototype ↗</a></nav></header>
@@ -144,12 +146,137 @@ footer{padding-top:36px;font-size:12px;color:var(--muted)}
 <article><h3><a data-link="reply">MacComposerField</a></h3><div class="specimen" inert aria-hidden="true"><div class="mac-send"><span class="mac-icon "><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m21 11-9.3 9.3a5.8 5.8 0 0 1-8.2-8.2l9.3-9.3a4 4 0 0 1 5.7 5.6l-9.4 9.4a2 2 0 0 1-2.8-2.9l8.4-8.4"/></svg></span><div class="mac-entry"><textarea rows="1" placeholder="Message"></textarea><span class="mac-icon emoji"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 14q4 5 8 0M9 9v.8M15 9v.8"/></svg></span><span class="mac-icon go idle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zm-4 6q0 7 7 7t7-7m-7 7v4m-3 0h6"/></svg></span></div></div></div><p>Use a 15 pt AppKit editor in a 44 pt field. The paperclip opens the system file picker directly (⇧⌘A). Keep Emoji inside and replace the mic with Send when there is a draft or attachment.</p></article>
 <article><h3><a data-link="profile">MacSettingsPaneRow</a></h3><div class="specimen" inert aria-hidden="true"><div class="pref-window"><div class="pref-side"><nav><button aria-current="page"><i style="background:#367be4"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3.5 21c0-9 17-9 17 0z"/></svg></i>Profile</button><button><i style="background:#8e5ae8"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 0 20q3 0 2-4t4-4c8 0 4-12-6-12M6 12v.2M9 7v.2M14 6v.2m4 3v.2"/></svg></i>Appearance</button></nav></div></div></div><p>Start with Profile. Use 36 pt minimum rows and 23 pt colored tiles with a 15 pt white symbol. Keep each tile’s color when the section is selected.</p></article>
 
+<article data-component="SettingsPaneScroll">
+<h3><a data-link="notifications">SettingsPaneScroll</a></h3>
+<div class="specimen settings-lab">
+  <div class="pref-window lab-pane lab-scroll" role="region" aria-label="Notifications example" tabindex="0">
+    <div><h4>Notifications</h4><p class="pref-note">Choose what appears in a notification.</p></div>
+    <div>
+      <strong id="lab-previews">Notification previews</strong>
+      <div class="pref-group" role="group" aria-labelledby="lab-previews">
+        <label class="pref-row"><input type="radio" name="lab-preview" value="full" checked><span>Name and message</span></label>
+        <label class="pref-row"><input type="radio" name="lab-preview" value="name"><span>Name only</span></label>
+        <label class="pref-row"><input type="radio" name="lab-preview" value="none"><span>No preview</span></label>
+      </div>
+      <p class="pref-note">Also applies when App Lock is on. macOS may hide more.</p>
+    </div>
+    <div class="pref-banner" aria-live="polite" aria-atomic="true">
+      <img alt="" width="34" height="34" src="AppIcon.appiconset/icon_32x32@2x.png">
+      <span><strong>Alice</strong><span>See you at six!</span></span><small>now</small>
+    </div>
+  </div>
 </div>
+<p>Scroll the 22 pt title with the content. Leave 8 pt before an optional note and 22 pt between sections. Inset the body 21 pt on the leading edge and 27 pt on the trailing edge.</p>
+</article>
+<article data-component="SettingsContactScreen">
+<h3><a data-link="relay">SettingsContactScreen</a></h3>
+<div class="specimen settings-lab">
+  <div class="pref-window lab-pane">
+    <div><h4>Use Automatic?</h4><p class="pref-note">MagHop will try the MagHop inbox first. If unavailable, it can use another compatible relay.</p></div>
+    <div>
+      <strong>Previous relay</strong>
+      <div class="pref-group">
+        <button class="pref-row" role="switch" aria-checked="true" aria-describedby="lab-previous">
+          <span>Check North Ridge<small>For 24 hours after switching</small></span><i class="pref-switch" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p class="pref-note" id="lab-previous">Old messages stay on this relay. Its operator can see these checks.</p>
+    </div>
+    <div class="pref-actions">
+      <button class="mac-btn" data-cancel>Cancel</button><button class="mac-btn main" data-confirm>Use Automatic</button>
+    </div>
+  </div>
+</div>
+<p>Fit a contact or network step into the Settings pane. Follow the title and note with grouped content, then align actions to the trailing edge. Omit the footer when there are no actions.</p>
+</article>
+<article data-component="ScreenActions">
+<h3><a data-link="connection">ScreenActions</a></h3>
+<div class="specimen settings-lab">
+  <form class="lab-fields net-window" autocomplete="off">
+    <label class="net-field">Name (optional)<input name="label" maxlength="64" value="Home" placeholder="For example, Home"></label>
+    <div class="pref-actions">
+      <button type="reset" class="mac-btn">Cancel</button><button type="submit" class="mac-btn main">Save</button>
+    </div>
+  </form>
+</div>
+<p>Place quiet actions first, then the primary action, with 8 pt gaps and 31 pt minimum height. Escape runs Cancel. Return submits only a form with an enabled default action.</p>
+</article>
+<article data-component="MacSettingsSwitches">
+<h3><a data-link="activity">MacSettingsSwitches</a></h3>
+<div class="specimen settings-lab">
+  <div class="pref-window lab-pane">
+    <div>
+      <strong>Activity log</strong>
+      <div class="pref-group">
+        <button class="pref-row" role="switch" aria-checked="true"><span>Contacts only</span><i class="pref-switch" aria-hidden="true"></i></button>
+        <button class="pref-row" role="switch" aria-checked="false"><span>Problems only</span><i class="pref-switch" aria-hidden="true"></i></button>
+      </div>
+    </div>
+  </div>
+</div>
+<p>Use a full row with one accessible switch. Leave 10 pt before the trailing control. The white thumb follows the switch fill. Use the accent for checkmarks and links.</p>
+</article>
+<article data-component="MacServerFields">
+<h3><a data-link="connection">MacServerFields</a></h3>
+<div class="specimen settings-lab">
+  <div class="lab-fields net-window">
+    <div class="net-fields">
+      <label class="net-field">Server address<input name="host" value="192.168.1.38" placeholder="node.example" spellcheck="false" autocomplete="off" aria-describedby="lab-server-host-error lab-local"></label>
+      <label class="net-field">Port<input name="port" inputmode="numeric" value="4242" placeholder="4242" aria-describedby="lab-server-port-error"></label>
+      <div class="net-feedback" id="lab-server-host-error" role="status"></div>
+      <div class="net-feedback" id="lab-server-port-error" role="status"></div>
+      <label class="net-field">Name (optional)<input name="label" maxlength="64" placeholder="For example, Home" autocomplete="off"></label>
+    </div>
+    <p class="pref-note" id="lab-local">For this local server, join the same network.</p>
+  </div>
+</div>
+<p>Let the address expand beside a 91 pt port field, with 10 pt gaps. Keep the optional name beneath both. Show the network hint for a local address. Try a public host to hide it.</p>
+</article>
+<article data-component="SettingsPaneError">
+<h3><a data-link="connection">SettingsPaneError</a></h3>
+<div class="specimen settings-lab">
+  <div class="lab-fields net-window">
+    <div class="net-fields">
+      <label class="net-field">Server address<input name="host" value="1.maghop.app" placeholder="node.example" spellcheck="false" autocomplete="off" aria-describedby="lab-host-error"></label>
+      <label class="net-field">Port<input name="port" inputmode="numeric" value="70000" placeholder="4242" aria-invalid="true" aria-describedby="lab-port-error"></label>
+      <div class="net-feedback" id="lab-host-error" role="status"></div>
+      <div class="net-feedback" id="lab-port-error" role="status">Enter a port from 1 to 65535.</div>
+    </div>
+  </div>
+</div>
+<p>Explain the problem in 12 pt text beneath the field or across the full group. Inset the reason 3 pt and associate it with the invalid field. Try 4242 to clear this error.</p>
+</article>
+<article data-component=".dangerLink">
+<h3><a data-link="connection">.dangerLink</a></h3>
+<div class="specimen settings-lab">
+  <div class="pref-window lab-pane">
+    <div><h4>Home</h4><p class="pref-note">192.168.1.38:4242</p></div>
+    <button class="mac-btn link red" data-remove-link>Remove server…</button>
+  </div>
+</div>
+<p>Use a red text action with 4 pt side insets and a 24 pt minimum height. The ellipsis signals a confirmation step. Open the sheet before making any change.</p>
+</article>
+<article data-component="MacRemoveServerSheet">
+<h3><a data-link="connection">MacRemoveServerSheet</a></h3>
+<div class="specimen settings-lab">
+  <div class="pref-panel lab-removal">
+    <h4>Remove server?</h4>
+    <p class="pref-note">Remove Home from this device? Chats and contacts will stay here.</p>
+    <div class="pref-actions">
+      <button class="mac-btn" data-cancel>Cancel</button>
+      <button class="mac-btn pref-danger" data-confirm>Remove server</button>
+    </div>
+  </div>
+</div>
+<p>Name the server and explain what stays. Use a 404 pt sheet with 21 pt insets. Focus Cancel. Escape cancels, Return never confirms, and Space activates the focused button.</p>
+</article>
+</div>
+<dialog id="lab-remove" aria-labelledby="lab-remove-title" aria-describedby="lab-remove-note"></dialog>
 <h2>Connection</h2>
 <div class="rules">
 <div><h3><a href="../MagHop-macOS.html?screen=server-choice">First server</a></h3><p>Start with Prometheus One selected. Selecting Custom server changes Connect to Continue. Keep the whole row selectable.</p></div>
-<div><h3><a href="../MagHop-macOS.html?screen=server-order">Server order</a></h3><p>Hint once with a brief lift. Hold a row for 350 ms, drag and release to save. Move the other rows aside. Use a static outline and insertion line with Reduce Motion. Offer Move up and Move down to VoiceOver and keyboard users.</p></div>
-<div><h3><a href="../MagHop-macOS.html?screen=relay">Relay selection</a></h3><p>Group Off, Automatic and Manual. Only Automatic shows Prefer MagHop inboxes. Start with both Automatic and its switch on. Show the selected relay and let Details reveal its full address.</p></div>
+<div><h3><a href="../MagHop-macOS.html?screen=server-order">Server order</a></h3><p>Count the one-time hint only after the lift finishes. Hold a row for 350 ms, drag and release to save. Move the other rows aside. With Reduce Motion, skip the hint and snap the outlined row and insertion line from slot to slot. Offer Move up and Move down to VoiceOver and keyboard users.</p></div>
+<div><h3><a href="../MagHop-macOS.html?screen=relay">Relay selection</a></h3><p>Group Off, Automatic and Manual. Only Automatic shows Prefer MagHop inboxes. Start with both Automatic and its switch on. In Details, show the selected relay’s full address, last successful check and last deposit.</p></div>
 </div>
 <h2>Conversation</h2><div class="parts"><div class="sample">Meet you at the boathouse?</div><div class="sample answer">See you there!</div><span class="byline"><i></i>Connected</span><a class="launch" data-link="new">New chat</a></div>
 <p>Keep the reading column within 820 pt. Bubble width stops at 540 pt. Align replies to the sender, keep the short corner on that side, and show one adjacent receipt. Show the complete photo. A path or announcement alone never earns a green dot.</p>
@@ -161,11 +288,12 @@ footer{padding-top:36px;font-size:12px;color:var(--muted)}
 <h2>Interaction targets</h2>
 <p>These are proposed engineering targets. Measure them in a release build on the oldest supported Mac.</p>
 <ul class="rule-list"><li>Keep the next frame available for selection, typing and scrolling. Target 60 Hz with a 16.7 ms frame budget and 120 Hz with 8.3 ms.</li><li>Show a cached thread or a useful placeholder within 100 ms of selection at the 95th percentile.</li><li>Keep search, decoding, compression and relay work off the UI thread. Discard stale results after switching chats.</li></ul>
-<div class="links"><a href="MagHopMacKit.swift">SwiftUI reference ↗</a><a href="README.md">Developer handoff ↗</a><a href="UI-review.html">Mac review ↗</a><a href="../MagHop-iOS.html#design-system">iOS design system ↗</a></div>
+<div class="links"><a href="MagHopMacKit.swift">SwiftUI reference ↗</a><a href="README.md">Developer handoff ↗</a><a href="../Implementation-review-2026-12-22.md">22 December decisions ↗</a><a href="UI-review.html">Mac review ↗</a><a href="../MagHop-iOS.html#design-system">iOS design system ↗</a></div>
 </section>
 <footer></footer>
 </main>
 <script src="catalog.js"></script>
+<script src="settings-samples.js"></script>
 <script>
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)];
 const main=document.documentElement;
@@ -193,12 +321,12 @@ function show(){
  }).join('')||'<p>No matching screens. Try another word.</p>';
  $('footer').textContent=system?'MagHop for macOS 26 · Desktop design reference':found.length+' of '+rows.length+' screens · Select a board to open the interactive example.';
  if(system){
- const roles={bg:'Canvas',surface:'Surface',bar:'Header',chosen:'Selection',ink:'Text',muted:'Secondary',accent:'Accent',primary:'Action',sent:'Outgoing',received:'Incoming',ok:'Connected',warn:'Warning',danger:'Error',line:'Divider'};
+ const roles={bg:'Canvas',surface:'Surface',bar:'Header',chosen:'Selection',ink:'Text',muted:'Secondary',accent:'Accent','switch-on':'Switch on',primary:'Action',sent:'Outgoing',received:'Incoming',ok:'Connected',warn:'Warning',danger:'Error',line:'Divider'};
  $('.colors').innerHTML=Object.entries(roles).map(([v,n])=>'<div class="swatch"><i style="background:var(--'+v+')"></i>'+n+'<code>'+getComputedStyle(main).getPropertyValue('--'+v).trim()+'</code></div>').join('');
  }
 }
 document.addEventListener('click',e=>{
- const b=e.target.closest('button');if(!b)return;
+ const b=e.target.closest('.controls button,.tabs button');if(!b)return;
  if(b.dataset.themeChoice)main.dataset.theme=b.dataset.themeChoice;
  if(b.dataset.modeChoice)main.dataset.mode=b.dataset.modeChoice;
  if(b.dataset.section){filter=Number(b.dataset.section);$('.tabs input').value='';scrollTo(0,0)}

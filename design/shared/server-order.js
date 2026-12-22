@@ -2,6 +2,7 @@
 (() => {
   let drag, menu, swallow, introduced=false, practiced=false;
   const selector='button[data-server-index]';
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const list=root=>[...root.querySelectorAll(selector)];
   const label=row=>row.querySelector('strong').textContent;
   const enabled=row=>row&&list(row.parentElement).length>1;
@@ -70,7 +71,8 @@
       if(k<from&&top<mid)to=Math.min(to,k);
       if(k>from&&bottom>mid)to=Math.max(to,k);
     });
-    row.style.setProperty('--shift',delta+'px');
+    const slot=rows[to].offsetTop+(to>from?rows[to].offsetHeight-row.offsetHeight:0);
+    row.style.setProperty('--shift',(reduced.matches?slot-row.offsetTop:delta)+'px');
     if(d.to!==to){
       d.to=to;
       rows.forEach((el,k)=>{
@@ -78,7 +80,6 @@
         const shift=k>=to&&k<from?row.offsetHeight:k>from&&k<=to?-row.offsetHeight:0;
         el.style.setProperty('--shift',shift+'px');
       });
-      const slot=rows[to].offsetTop+(to>from?rows[to].offsetHeight-row.offsetHeight:0);
       root.style.setProperty('--drop-y',slot+'px');
     }
     d.frame=requestAnimationFrame(move);
@@ -89,7 +90,6 @@
     const row=e.target.closest(selector);
     if(!enabled(row)||!e.isPrimary||e.button!==0||drag)return;
     const root=row.parentElement,rows=list(root);
-    practiced=true;
     root.classList.remove('sort-demo','sort-hint');
     row.classList.remove('sort-land');
     row.classList.add('sort-press');
@@ -137,7 +137,6 @@
   function choices(row){
     closeMenu();
     const root=row.parentElement,rows=list(root),index=rows.indexOf(row);
-    practiced=true;
     root.classList.remove('sort-demo','sort-hint');
     menu=document.createElement('div');
     menu.className='server-moves';
@@ -176,6 +175,17 @@
     const rows=list(row.parentElement),target=rows[rows.indexOf(row)+(e.key==='ArrowDown'?1:-1)];
     if(target)commit(row,target);
   },true);
+  // Only a completed lift counts. Navigating away or interrupting it allows a replay.
+  document.addEventListener('animationend',e=>{
+    if(e.animationName!=='sort-invite'||!e.target.matches(selector))return;
+    const root=e.target.parentElement;
+    if(!root.classList.contains('sort-hint'))return;
+    introduced=true;
+    root.classList.remove('sort-hint');
+  });
+  reduced.addEventListener('change',()=>{
+    if(reduced.matches)document.querySelectorAll('.sort-hint').forEach(root=>root.classList.remove('sort-hint'));
+  });
   /** Teach the gesture once. A dedicated board also rehearses the full move. */
   function hint(container){
     const row=container.querySelector(selector);
@@ -185,10 +195,8 @@
       if(practiced)root.classList.remove('sort-demo');
       return;
     }
-    if(introduced||practiced||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    introduced=true;
+    if(introduced||practiced||reduced.matches)return;
     root.classList.add('sort-hint');
-    setTimeout(()=>root.classList.remove('sort-hint'),2200);
   }
   window.ServerOrder={
     hint,

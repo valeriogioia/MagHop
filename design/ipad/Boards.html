@@ -199,8 +199,8 @@ dialog::backdrop{background:#050a1a91}
 <h2>Connection</h2>
 <div class="rules">
 <div><h3><a href="../MagHop-iPadOS.html?screen=server-choice">First server</a></h3><p>Preselect Prometheus One. Selecting Custom server changes Connect to Continue. In the <a href="../MagHop-iPadOS.html?screen=setup">custom form</a>, show local network guidance inline. Connect starts the connection immediately.</p></div>
-<div><h3><a href="../MagHop-iPadOS.html?screen=server-order">Server order</a></h3><p>Hint once with a brief lift. Hold a row for 350 ms, drag and release to save. Move the other rows aside. Use a static outline and insertion line with Reduce Motion. Offer Move up and Move down to VoiceOver and keyboard users.</p></div>
-<div><h3><a href="../MagHop-iPadOS.html?screen=relay">Relay selection</a></h3><p>Group Off, Automatic and Manual. Only Automatic shows Prefer MagHop inboxes. Start with both Automatic and its switch on. Show the selected relay and let Details reveal its full address.</p></div>
+<div><h3><a href="../MagHop-iPadOS.html?screen=server-order">Server order</a></h3><p>Count the one-time hint only after the lift finishes. Hold a row for 350 ms, drag and release to save. Move the other rows aside. With Reduce Motion, skip the hint and snap the outlined row and insertion line from slot to slot. Offer Move up and Move down to VoiceOver and keyboard users.</p></div>
+<div><h3><a href="../MagHop-iPadOS.html?screen=relay">Relay selection</a></h3><p>Group Off, Automatic and Manual. Only Automatic shows Prefer MagHop inboxes. Start with both Automatic and its switch on. Show the selected relay and show its address, last successful check and last deposit in Details.</p></div>
 </div>
     <div class="samples"><p>Which trail did you take?</p><p>The path by the lake.</p><span class="byline"><i></i>Connected</span></div>
     <h2>Navigation and selection</h2>
@@ -309,7 +309,7 @@ dialog::backdrop{background:#050a1a91}
     all('[data-width]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.width)===width));
   }
   function colors(){
-    const roles={bg:'Canvas',surface:'Surface',ink:'Text',muted:'Secondary',accent:'Accent',primary:'Action',chosen:'Selected row',sent:'Outgoing',received:'Incoming',ok:'Connected',danger:'Error'};
+    const roles={bg:'Canvas',surface:'Surface',ink:'Text',muted:'Secondary',accent:'Accent','switch-on':'Switch on',primary:'Action',chosen:'Selected row',sent:'Outgoing',received:'Incoming',ok:'Connected',danger:'Error'};
     const styles=getComputedStyle(root);
     $('.colors').innerHTML=Object.entries(roles).map(([id,title])=>{
       const value=styles.getPropertyValue('--'+id).trim();

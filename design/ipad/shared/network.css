@@ -78,7 +78,7 @@ html[data-theme=pop] .net-server-options{--n-selection:var(--primary);--n-tick:v
 .net-server-option input:checked~.net-server-tick svg{visibility:visible}
 @media (hover:hover){.net-server-option:hover:not(:has(:checked)){border-color:var(--accent)}}
 @media (forced-colors:active){.net-server-option:has(:focus-visible){outline-color:Highlight}}
-.net-window .net-fields{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) 91px;text-align:left}
+.net-window .net-fields{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) 132px;text-align:left}
 .net-window .net-fields .net-field:last-child{grid-column:1 / -1}
 .net-window .net-local{text-align:left;margin:8px 0 0}
 .net-window .net-field{display:flex;flex-direction:column;gap:6px;text-align:left;font-size:13px;font-weight:600}
@@ -121,12 +121,13 @@ html[data-theme=pop] .net-server-options{--n-selection:var(--primary);--n-tick:v
   background:color-mix(in srgb,var(--muted) 55%,transparent);
 }
 .net-inbox-switch:before{content:'';display:block;width:27px;height:27px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003}
-[aria-checked=true] .net-inbox-switch{background:#158454}
+[aria-checked=true] .net-inbox-switch{background:var(--switch-on)}
 [aria-checked=true] .net-inbox-switch:before{transform:translateX(20px)}
 .net-window .net-dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:currentColor;margin:0 6px 1px 0;vertical-align:middle}
 .net-window .net-check{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;text-align:left;line-height:1.4}
 .net-window .net-notice{display:flex;align-items:flex-start;gap:10px;padding:13px 15px;border-radius:var(--n-radius);text-align:left;background:var(--n-tone);margin:14px 0 0;font-size:13px;line-height:1.45}
 .net-window .net-notice svg{color:var(--accent)}
+.net-window .net-notice.net-relay-info{color:var(--accent)}
 .net-window .net-noteWarn{background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
 .net-window .net-noteWarn svg{color:var(--warn)}
 .net-window .net-raw{background:var(--n-fade);border-radius:10px;font:12px/1.6 ui-monospace,Menlo,monospace;text-align:left;overflow-wrap:anywhere;padding:12px 15px;direction:ltr;white-space:pre-wrap;margin:12px 0}

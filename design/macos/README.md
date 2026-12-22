@@ -4,7 +4,7 @@
 
 This is the proposed desktop experience for macOS 26. Keep the product’s one-to-one messaging model, network behavior and privacy choices. Keep one primary window, a collapsible conversation list, one selected thread and an optional trailing inspector. Settings has its own window. The Mac app uses a local identity. There is no paired-device sign-in or synchronized chat history in this proposal.
 
-[Mac interaction review](Mac-interaction-review-2026-12-21.md) · [Compare the installed build with the Mac design](UI-review.html) · [Read the findings and acceptance checks](UI-review-2026-12-21.md)
+[Implementation decisions · December 22](../Implementation-review-2026-12-22.md) · [Native Settings components](#native-settings-components) · [Mac interaction review](Mac-interaction-review-2026-12-21.md) · [Compare the installed build with the Mac design](UI-review.html) · [Read the findings and acceptance checks](UI-review-2026-12-21.md)
 
 ## Try it
 
@@ -48,9 +48,29 @@ The gallery has 56 named states and 224 PNGs. Select a thumbnail for the corresp
 
 ## Server setup and offline delivery
 
-- **First run.** After the name step, including after restore or import, show [Choose a server](../MagHop-macOS.html?screen=server-choice) in the centered setup panel. Preselect **Prometheus One** at `1.maghop.app:4242`. Show **If you’re not sure, use Prometheus One.** Connect saves this public server without a LAN prompt. **Custom server** changes the action to **Continue** and opens the [custom form](../MagHop-macOS.html?screen=setup). Only Port starts filled, with 4242. Preserve Back in the footer. Save only on Connect. Follow the [shared validation and LAN rules](../README.md#server-setup).
-- **Server order.** In [Connection](../MagHop-macOS.html?screen=connection) or a Servers list with at least two entries, press anywhere on a row for 350 ms. [The lifted row](../MagHop-macOS.html?screen=server-order) shows the gesture in place. Briefly compress, lift with a shadow, reveal the handle and insertion line, then animate neighboring rows. Release saves immediately. Escape cancels the drag before dismissing any window. A click still opens details. Keep the list free of separate edit controls. Offer **Move up** and **Move down** on secondary click and in VoiceOver. Under Reduce Motion, show the outline and insertion line with instant movement. Both the Settings pane and the Connection sheet use the same [local UUID display order](../README.md#server-display-order). Keep primary server, selection, connections and retry schedules unchanged.
-- **Relay selection.** [Automatic](../MagHop-macOS.html?screen=relay) defaults to **Prefer MagHop inboxes** on. Only Automatic shows the switch. Show **MagHop inbox** when eligible and its exact address `68adfe8c7327a97e2db941af5e0a128c` in details. Use ordinary ranking when the preference is off or the inbox is unavailable. [Manual](../MagHop-macOS.html?screen=relay-manual) requires confirmation and uses only the chosen relay. [Off](../MagHop-macOS.html?screen=relay-off) stops all checks, including the previous relay, and new deposits. Preserve direct delivery and previously stored messages. Apply the [shared relay rules](../README.md#choosing-an-offline-relay--rm-060) independently of the server list.
+### First run
+
+Keep the normal main window. Center setup on the window background without a card. The [server steps](../../Sources/MessengerUI/Views/ServerChoiceViews.swift#L36) use a 482 pt maximum content width and compact **Back** and primary buttons below the form. Allow scrolling in a short window. The [native setup layout](../Implementation-review-2026-12-22.md#setup-and-connection) takes precedence over the small window shown on earlier boards.
+
+1. After the name step, including after restore or import, show [Choose a server](../MagHop-macOS.html?screen=server-choice) if there are no saved servers. If the user kept servers when deleting an identity, skip this choice and connect to those servers.
+2. Preselect **Prometheus One** at `1.maghop.app:4242`. Show **If you’re not sure, use Prometheus One.** Connect saves this public server without a LAN prompt. **Custom server** changes the action to **Continue** and opens the [custom form](../MagHop-macOS.html?screen=setup). Only **Port** starts filled, with 4242. Back preserves the selection and draft. Save only on Connect. Follow the [shared validation and LAN rules](../README.md#server-setup).
+3. Show **Connection** while connecting. Open **Chats** automatically on success. On failure keep **Connection** visible with recovery actions. This matches the [native flow](../../Sources/MessengerUI/Views/OnboardingViews.swift#L158) on Mac and iPad. iPhone stays on **Connection**.
+
+### Server order
+
+Reorder directly in [Connection](../MagHop-macOS.html?screen=connection), in Settings or its sheet. Keep **Add server** there. Mac has no separate Servers pane or **Manage servers** step. With two or more entries, press anywhere on a row for 350 ms. Briefly compress, [lift with a shadow](../MagHop-macOS.html?screen=server-order), reveal the handle and insertion line, then animate neighboring rows. Release saves immediately. Escape cancels the drag before dismissing any window. A click opens details. Offer **Move up** and **Move down** on secondary click and in VoiceOver.
+
+Count the one-time hint as seen only after the animation finishes. With Reduce Motion, skip the hint and keep it eligible for later. The outlined row jumps between insertion positions as the pointer crosses them. Both entry points use the same [local UUID display order](../README.md#server-display-order). Keep the primary server, selection, connections and retry schedules unchanged.
+
+### Relay selection
+
+Keep the existing navigation in **Offline delivery**. Omit the extra footer shown in earlier boards. Keep the selected option’s label in the regular foreground and use the themed accent for its checkmark and the information note. Follow the [switch color rules](#native-settings-components) for the switch track. **Details** includes **Last successful check** and **Last deposit**.
+
+- [Automatic](../MagHop-macOS.html?screen=relay) starts with **Prefer MagHop inboxes** on. Only Automatic shows the switch. Show **MagHop inbox** when eligible and its exact address `68adfe8c7327a97e2db941af5e0a128c` in details. Use ordinary ranking when the preference is off or the inbox is unavailable.
+- [Manual](../MagHop-macOS.html?screen=relay-manual) requires confirmation and uses only the chosen relay.
+- [Off](../MagHop-macOS.html?screen=relay-off) forgets the manual choice. Returning to Manual requires a fresh selection. Stop checks, including checks of the previous relay, and new deposits. If a message has already transferred in full, wait for the relay’s response. Retry other pending messages directly without a relay error. Previously stored messages remain on the relay.
+
+Apply the [shared relay rules](../README.md#choosing-an-offline-relay--rm-060) independently of the server list.
 
 ## Chats sync on Mac
 
@@ -64,8 +84,10 @@ Use one status button directly under **Chats** in Pop and Glass, Light and Dark.
 
 - **Placement.** In `MacChatsSidebar`, remove the inline `syncLine` below the filters. Derive the button label from transport and inbox state. Reserve one line in all phases, with a 7 pt status dot, 6 pt gap and 12 pt semibold text. Keep the plus on the title row at narrow widths. At 260, 310 and 400 pt, search, filters, the first visible chat and the selected thread keep their positions. Never insert a spinner, progress, result or error row between the filters and chats.
 - **Timing.** Show manual checks immediately. For automatic checks, keep `Connected` for the first 400 ms and skip the hint if already finished. Use three literal periods while the total is unknown. Use actual counts when available. On completion, remove the suffix and restore the refresh icon. On transport loss, immediately show the actual transport status. Suppress stale completions and keep the cached list usable. An empty automatic check ends silently.
-- **Actions.** Clicking the status still opens [Connection](../MagHop-macOS.html?screen=connection). Preserve the secondary-click menu with **Announce now**. The separate refresh button and ⌘R still check for messages. Repeated requests join the active operation. With relay selection Off, suppress relay checks and leave the connection action available.
-- **Results and failures.** Update chats and unread counts together while preserving the reading anchor. Use transient, non-displacing feedback for manual results. Keep actual failures inspectable from the refresh control in a popover with the reason, next check when known and **Try again**. A relay failure alone leaves the transport connected. Reuse existing retry behavior.
+- **Actions.** The status opens [Connection](../MagHop-macOS.html?screen=connection). Preserve the secondary-click menu with **Announce now**. When connected with relays enabled, ⌘R requests a check even after a failure. Repeated requests join the active check. Disable checks while disconnected. With relay selection Off, hide refresh and leave the connection action available.
+- **Manual result.** Update chats and unread counts together while preserving the reading anchor. Show **Up to date** or **7 new messages in 2 chats** using actual counts for 2.6 seconds in a capsule over the bottom of the list. Keep the rows clickable underneath. See [MacSyncResultNotice](../../Sources/MessengerUI/Mac/MacChatsStatus.swift#L222).
+- **Failure.** Keep **Connected** for a relay failure alone. Turn the [refresh icon](../../Sources/MessengerUI/Mac/MacChatsStatus.swift#L89) amber. A click now opens a popover with the reason, next check and last successful check when known, and **Try again**. Never open it automatically or take focus from typing. Preserve its explanation during a new check and close on success or transport loss.
+- **Empty inbox.** With no chats, hide search, filters and refresh. There is no failure popover in that layout. Keep the status and the eligible ⌘R command. A search or Unread filter with zero results keeps its controls.
 - **VoiceOver.** Give the status button the complete current text and the hint **Opens Connection**. Keep the full label and tooltip even if very large text truncates visually. Keep **Check for messages** separately operable. Announce a result or failure once, without speaking every number or duplicating the ring. Keep focus in place. With Reduce Motion, replace the label and ring value immediately.
 
 ## Native layout
@@ -91,7 +113,7 @@ Use semantic colors from [the app palette](../../Sources/MessengerUI/DesignSyste
 
 ## Approved Mac components
 
-The [eight visual examples](Boards.html#system) and corresponding [Swift components](MagHopMacKit.swift) define the Mac layout in Pop and Glass, Light and Dark. Keep the existing native implementations and match these dimensions at default text size. The Swift examples live under `MagHopMacWindow` to avoid collisions. Increase targets and row heights when larger text needs more room.
+The [visual examples](Boards.html#system) and [Swift reference](MagHopMacKit.swift) show the Mac layout in Pop and Glass, Light and Dark. Use the native components below at default text size. The example kit lives under `MagHopMacWindow` to avoid collisions. Increase targets and row heights when larger text needs more room.
 
 | Component | Layout and behavior |
 | --- | --- |
@@ -108,11 +130,33 @@ The [eight visual examples](Boards.html#system) and corresponding [Swift compone
 
 **Settings tiles.** The values in [prefs.js](prefs.js) stay constant across schemes. Profile uses `#367BE4`, Appearance `#8E5AE8`, Voice notes `#EE6B27`, Notifications `#E64054`, Privacy `#24886D`, Identity `#4B5CD3`, Connection `#1986BD` and Activity log `#68788A`.
 
+### Native Settings components
+
+Use the linked Swift definitions as the implementation source for Settings, Connection and the associated sheets. The [December 22 review](../Implementation-review-2026-12-22.md) specifies the changes to color and behavior. Reuse these components directly. The design kit needs no second copy.
+
+| Component | Role and layout on Mac |
+| --- | --- |
+| [`ScreenActions`](../../Sources/MessengerUI/DesignSystem/SettingsPaneScreen.swift#L30) | End a form in a Settings pane or a sheet using panel actions. Arrange the optional quiet actions first, tertiary then secondary, and the primary action last, 8 pt apart. Use [31 pt minimum capsules](../../Sources/MessengerUI/Mac/MacPanelControls.swift#L12) with 13 pt semibold text and 15 pt side insets. Bind Escape to a declared Cancel and Return to an explicitly designated default. Preserve disabled state, spoken label and hint. |
+| [`SettingsContactScreen`](../../Sources/MessengerUI/DesignSystem/SettingsPaneScreen.swift#L119) | Present a contact or network step inside the pane. Use the pane title, optional note and content, followed by trailing actions when present. On a pushed screen place the [28 pt round Back button](../../Sources/MessengerUI/DesignSystem/MagHopThemeRoles.swift#L352) 8 pt before the title. Support ⌘[ and suppress the duplicate toolbar Back. |
+| [`SettingsPaneScroll`](../../Sources/MessengerUI/DesignSystem/SettingsPaneScreen.swift#L166) | Scroll the whole pane on the window background. Use the [grid insets](../../Sources/MessengerUI/DesignSystem/MagHopDesignSystem.swift#L24) of 12 pt top, 21 pt leading, 27 pt trailing and 24 pt bottom. Give the 22 pt title a heading trait. Place an optional wrapping 12 pt note 8 pt below it with 3 pt side insets. Leave 22 pt between content groups. |
+| [`SettingsPaneError`](../../Sources/MessengerUI/DesignSystem/SettingsPaneScreen.swift#L198) | Explain an invalid entry or failed action directly below the relevant field or group. Use 12 pt `badText` red with 3 pt side insets. Wrap the full reason. Include the field label in the accessible error. |
+| [`MacServerFields`](../../Sources/MessengerUI/Mac/MacServerPanes.swift#L12) | In [custom setup](../MagHop-macOS.html?screen=setup), Add server and Edit server, top-align **Server address** with a 91 pt **Port** field. Use 10 pt gaps across and down. Show address and port errors across the full width below the pair, then **Name (optional)**. Use [13 pt semibold labels](../../Sources/MessengerUI/DesignSystem/DesignComponents.swift#L295) 6 pt above [14 pt inputs](../../Sources/MessengerUI/Mac/MacPanelControls.swift#L149) with 9 pt corners, 10 pt horizontal and 8 pt vertical padding. For a local address add **For this local server, join the same network.** |
+| [`MacRemoveServerSheet`](../../Sources/MessengerUI/Mac/MacServerPanes.swift#L50) | Present **Remove server?** in a [404 pt sheet](../../Sources/MessengerUI/Mac/MacPanelControls.swift#L99) with 21 pt insets. Put the 13 pt note 10 pt below the 18 pt bold heading. Use **Remove {name} from this device? Chats and contacts will stay here.** Place **Cancel** and the destructive **Remove server** 8 pt apart at the trailing edge, 20 pt below the note. Escape cancels. Return never confirms. |
+| [`MacSettingsSwitches`](../../Sources/MessengerUI/Mac/MacSettingsWindow.swift#L240) | Apply the [full-row switch style](../../Sources/MessengerUI/Mac/MacSettingsWindow.swift#L185) to Connection, Activity log, export review and reports. The leading label expands, with a 10 pt gap before the trailing small system switch. Allow 27 pt minimum for the control row inside a 43 pt minimum Settings group row. Expose one labeled switch and its value to VoiceOver. |
+| [`.dangerLink`](../../Sources/MessengerUI/Mac/MacPanelControls.swift#L23) | Open a destructive confirmation from a text action such as **Remove server…**. Use 13 pt semibold `badText`, 4 pt side insets, a clear background and 24 pt minimum height. Reserve the filled red `.danger` button for the explicit confirmation in the sheet. |
+
+**Switch color.** Use `switchOn` for the track when a switch is on in [Privacy](../MagHop-macOS.html?screen=privacy), [Offline delivery](../MagHop-macOS.html?screen=relay) and other Settings screens. Use a white thumb in every appearance. Keep the [theme’s accent](../../Sources/MessengerUI/DesignSystem/MagHopDesignSystem.swift#L107) for checkmarks, links and the relay information note. A selected sidebar row keeps its own selection fill and white foreground.
+
+| Role | Pop Light | Pop Dark | Glass Light | Glass Dark |
+| --- | --- | --- | --- | --- |
+| `switchOn` | `#0A32E5` | `#2777E9` | `#075AE9` | `#2777E9` |
+| `accent` | `#0A32E5` | `#A8BAFF` | `#075AE9` | `#80AEFF` |
+
 ### Final board decisions
 
-Use these boards for implementation in all four appearances.
+Apply these decisions in all four appearances.
 
-- [Lock](../MagHop-macOS.html?screen=locked) and [first run](../MagHop-macOS.html?screen=onboarding) center the content. Use compact actions and a 482 pt maximum setup panel. Keep **Back** in the footer of subsequent steps, clear of the window controls.
+- [Lock](../MagHop-macOS.html?screen=locked) and [first run](../MagHop-macOS.html?screen=onboarding) center the content. Follow the [first-run window and navigation rules](#first-run) for setup.
 - [Empty composer](../MagHop-macOS.html?screen=chat) keeps the 39 pt paperclip 10 pt outside the field. Inside, keep Emoji and a 34 pt microphone. In a [draft](../MagHop-macOS.html?screen=reply), replace only the microphone with Send when there is nonblank text or an attachment. Invalid drafts retain disabled Send. Never show a separate permanent Send button.
 - [New chat](../MagHop-macOS.html?screen=new) has one centered title in the panel toolbar. Start the content with search. Keep **Show my code** and **Add contact** in the footer.
 
@@ -129,6 +173,14 @@ Use these boards for implementation in all four appearances.
 Use **Save…** on the [photo viewer](../MagHop-macOS.html?screen=photo), [file menu](../MagHop-macOS.html?screen=file-menu), [voice note menu](../MagHop-macOS.html?screen=voice-menu) and corresponding Shared in chat items. Support secondary click and Shift-F10. Offer **Share…** separately in the menu.
 
 Open an `NSSavePanel` attached to the active window. Suggest a safe original name and extension, or a neutral name with the actual format for unnamed photos and recordings. Let the user choose the folder. Preserve the original bytes and omit transcripts. Write only after confirmation, let macOS handle replacement, and leave the attachment in the conversation. On failure, show **Couldn’t save the file.** and **Try again**. Cancel returns focus to the item. There is no Photos action or Photos permission request. The browser simulates this panel and writes no attachment.
+
+## Voice note footer
+
+In the [Mac player](../MagHop-macOS.html?screen=transcript), leave 6 pt between the transcript and the footer. Use a **22 pt minimum footer height** and an **8 pt bottom inset** between the footer and the bubble edge. Apply that minimum height to the [footer and its actions](../../Sources/MessengerUI/Attachments/VoiceTranscriptViews.swift#L229) and the [time button](../../Sources/MessengerUI/Views/ChatView.swift#L2771). Keep the 44 pt minimum on iPhone and iPad.
+
+Before transcription, align **Transcribe** or its progress at the leading edge and the time and receipt at the trailing edge. Keep at least 8 pt between them. Once the transcript is visible, including when expanded, leave only the time and applicable receipt in the footer. The time opens **Message info**. Keep the transcript’s own expand and collapse control with the text. Remove any empty action space.
+
+Let the footer grow. For a delayed arrival or larger text, stack the timing phrases at the trailing edge and keep the info symbol with the arrival time. If needed, move the timing to the next line below the action. Preserve the full wording and keyboard focus.
 
 ## Mac backups
 
@@ -151,7 +203,7 @@ Open **Settings → Privacy → Mac backups**. The [switch](../MagHop-macOS.html
 | View → Show Sidebar | ⌃⌘S | Preserve the selected address across collapse. |
 | View → Contact Details | ⌘I | Toggle the inspector for this thread. |
 | Focused server row | ⌥↑ / ⌥↓ | Move one position and save. Retain focus and announce the new position. |
-| Conversation → Check for Messages | ⌘R | Disable when relay selection is Off. Coalesce with any active offline check. Show determinate progress only with a real count. |
+| Conversation → Check for Messages | ⌘R | Check directly even after a failed check. Disable while disconnected or when relay selection is Off. Join any active check. Show determinate progress only with a real count. |
 | Message | Secondary click / Shift-F10 | Present reactions and state-specific commands. Keep selection and standard copy available for text. |
 | Composer | Return / Shift-Return | Send or insert a line break. Let an input method confirm marked text first. |
 | Current layer | Esc | Dismiss one menu, viewer or sheet, then return focus to its source. Never bypass App Lock. |
@@ -159,13 +211,19 @@ Open **Settings → Privacy → Mac backups**. The [switch](../MagHop-macOS.html
 
 Only the native menu owns system commands. A browser may intercept shortcuts. Provide visible equivalents, contextual help and accessibility actions. Opening or dismissing a transient surface must never confirm a destructive action. Suppress chat shortcuts while a sheet is active.
 
+## Retry information
+
+For an interrupted transfer or a failed attempt through a relay, show the reason followed by [what the engine will do next](../../Sources/MessengerCore/AppModel/MessagePresentation.swift#L717). Use **Trying again now…**, **Next attempt at 10:14.** with the actual scheduled time and day when needed, or **Waiting for a connection to the server.** If the engine has no next step, use **Retrying while the app is open.**
+
+When only direct delivery is possible, use [the recipient’s name](../../Sources/MessengerCore/AppModel/MessagePresentation.swift#L216) in **Maya couldn’t be reached directly.** Use **The recipient couldn’t be reached directly.** if unnamed. Follow with the same next step. Reserve **No relay answered.** for an actual relay attempt. In [Message info](../MagHop-macOS.html?screen=info), show **Next attempt** below **Last attempt** only while scheduled. Keep relay preferences in **Offline delivery** and show only the delivery path in the path detail.
+
 ## Messaging and safety
 
 - Give the thread, scroll anchor and draft stable destination IDs. Mark the first unread using the stored message ID. Keep arrival order across batches. Within one batch only, sort by sent time, with arrival order as a stable tie break. Preserve the viewport if the reader scrolled away and offer a jump to new arrivals. Global search excludes transcripts and untrusted or hidden bodies.
 - The sidebar status describes the whole transport. One healthy server keeps it connected during another server’s backoff. The avatar dot requires an established direct link. Show **Connected** alongside it. Use a 12 pt badge with a 2 pt ring matching the surrounding surface. Header and details revert to the iOS last-heard tiers on closure. A path belongs in details. It makes no promise of presence.
 - A local draft stays intact until enqueue succeeds. Apply the 16,000 UTF-8 byte limit. Show the ring at 80%, an exclamation at 95%, and a cross with the exact grapheme removal count above the limit. Keep Send disabled while over. Never trim a pasted draft automatically.
 - Preserve the 24-hour retry deadline across launches. A closed window may keep working while the app runs. Sleep and quit preserve deadlines and pending items. Restart or wake reconciles them. Offer **Stop sending** for pending sends. Provide **Try again** and confirmed local **Delete message** after stop or expiry. **Stored for delivery** and **Delivered** are different. The latter confirms device receipt only. Never infer a read time.
-- Use the existing limits and compression rules from the [attachment specifications](../README.md). Check serialized size with protocol overhead in production. Warn over the direct recommendation and enforce the chosen relay’s announced limit on relay delivery. A direct route still permits a send within the client’s bounds. Fit the full oriented photo with a 4 pt inset. Keep the original file and captions together under one receipt. Suppress synthetic image titles.
+- Use the existing limits and compression rules from the [attachment specifications](../README.md). Check serialized size with protocol overhead in production. Warn over the direct recommendation and enforce the chosen relay’s announced limit on relay delivery. A direct route still permits a send within the client’s bounds. Fit the full oriented photo with a 4 pt inset. Tighten the bubble corners around the photo and omit the caption strip when empty. Keep the original file and captions together under one receipt. Suppress synthetic image titles.
 - Scrubbing and elapsed time follow media time. Keep a single active transport. Check audio contents before playback. Use the voice-only playback and on-device transcript policies. Preserve the original through Save and Share. Stop playback on lock. Never read a pasteboard just to draw the composer.
 - For a failed signature, conceal the body and disable copying until **Show message**. Warn before revealing and retain the warning. Keep blocking local. Review a report’s recipient, reason, both addresses, optional note and selected evidence. Moderators may reply. Include only approved public proof and evidence. **Also block** defaults on for an unblocked contact. Apply it only on successful submission. Follow the existing backend review, retry and privacy specifications.
 - Request local network or microphone permission in context. For contact exchange, prefer opening a QR image or pasting an address on Mac. Always review the decoded destination. Keep the public card export free of the photo and personal status. A raw key import requires an explicit warning. For replacement or deletion, offer **Back up first** and require separate confirmation.

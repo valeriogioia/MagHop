@@ -1141,7 +1141,11 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv .id-alert [data-mv=svRemove],.mv [data-go="mvp-svRemove"]{color:var(--danger)}
 .mv .review-switch{display:inline-block;width:48px;height:29px;flex-shrink:0;border-radius:20px;background:var(--sub);padding:3px}
 .mv .review-switch::after{content:'';display:block;width:23px;height:23px;border-radius:50%;background:white}
-.mv [aria-checked=true] .review-switch{background:#087e4d}.mv [aria-checked=true] .review-switch::after{margin-inline-start:auto}
+:root{--rt-switch-on:var(--rt-accent)}
+:root[data-theme=dark]{--rt-switch-on:#2777e9}
+.mv [aria-checked=true] .review-switch{background:var(--rt-switch-on)}
+.mv [aria-checked=true]:is([data-ma=vtSystemToggle],[data-mv=vpSystem],[data-mv=nToggle]) .review-switch{background:#087e4d}
+.mv [aria-checked=true] .review-switch::after{margin-inline-start:auto}
 .mv .review-error{margin:12px 0;color:var(--danger)}.mv .ctx-source .review-error{margin:4px 0}.mv .server-line{align-items:center}
 </style>
 <style>
@@ -2294,11 +2298,11 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .rl-phone .mv-row{padding:10px 14px;min-height:50px}
 .rl-phone .mv-row>.glyph,.rl-phone .mv-tail{flex:none}
 .rl-phone .rl-mode>span:last-child{color:var(--sub)}
-.rl-phone .rl-mode[aria-pressed=true]>span:last-child{color:var(--link)}
+.rl-phone .rl-mode[aria-pressed=true]>span:last-child{color:var(--rt-accent)}
 .rl-mode .glyph{width:17px;height:17px;stroke-width:2.5}
 .rl-mode[aria-pressed=true] .glyph{width:21px;height:21px}
 .rl-mode[aria-disabled=true]{cursor:default}
-.rl-phone .rl-mode[aria-pressed=true] strong{color:var(--link)}
+.rl-phone .toggle.on{background:var(--rt-switch-on)}
 .rl-phone .rl-prefer{margin-top:12px}
 .rl-phone .rl-prefer .mv-row{gap:10px;min-height:54px}
 .rl-phone .rl-prefer .toggle{margin-left:auto;flex:none}
@@ -3767,7 +3771,7 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-draft'),0,
   ['menuRevealed','Revealed message','After Show message, keep Invalid signature visible beside the revealed text. Offer Copy, Hide message and Message info.','Scope|Reveal one message in this conversation. Hide message restores the protected preview and removes Copy. Leaving the conversation resets the reveal.','menuHidden,menuPending']]],
  ['mvp-retry-window','24-hour retry window',[
   ['retryWait','Still waiting','Keep Waiting for path in its usual secondary color. After one elapsed hour, add Trying until with the local deadline.','Timing|Persist the deadline across launches. Attempts run while the app is open. An early route lookup failure does not exhaust the window.','retryInfo,menuActive'],
-  ['retryInfo','Attempt details','Show the original send time, current delivery state, last actual attempt and the current deadline.','Activity|Use No attempts yet when appropriate. Keep the foreground-only explanation here. Attempt counts and countdowns would add noise to the conversation.','retryWait,retryStopped'],
+  ['retryInfo','Attempt details','Show the original send time, current delivery state, last actual attempt and the current deadline.','Activity|Show Next attempt directly below Last attempt only while scheduled. Use No attempts yet before the first attempt. Keep the foreground-only explanation here.','retryWait,retryStopped'],
   ['retryStopped','Stopped by sender','Use a neutral stop icon and the receipt Not delivered: Sending stopped. Group Try again and the trash button directly below the receipt.','Scope|Stop future work on this message. A later confirmed acceptance or delivery proof still takes precedence.','retryRestarted,menuFailed'],
   ['retryExpired','Window expired','When 24 hours elapse, show a warning icon and the actual failure reason. A never-announced contact can read Not delivered: No path to the recipient after 24 hours.','Resume|On returning after the deadline, expire the window before scheduling another attempt. Try again starts a new window.','menuFailed,retryRestarted'],
   ['retryRestarted','Trying again','Retain the original bubble. A manual retry starts a new 24-hour window at the time of the tap.','History|Message info keeps the original send timestamp and shows the new deadline. Disable duplicate starts and resume only the current cycle.','retryInfo,menuActive']]]
@@ -3845,7 +3849,7 @@ mvpBoards.push(
   ["netFirst","Opening connection","Show the first attempt in progress.","Mapping|The first attempt is Connecting until the engine reports success or a failure.","chFirst,chFailed"],
   ["netWait","Connection in backoff","When the only working route repeatedly closes, explain the delay and name the affected server.","Timing|Show the engine’s next attempt in local time. At expiry show Connecting while attempting. Announce transitions once.","svHold,chPaused,svList"],
   ["netMixed","Partial availability","Keep the overall connection healthy and identify the one server waiting to retry.","Routing|Open the affected detail to retry just that server. Other routes, chats and transfers continue.","svOrder,svList,svHold,chMixed"],
-  ["svList","Servers","Open from Settings or Connection. Show the saved order, endpoint and status. Press and hold any row to reorder two or more saved servers.","Rows|Keep the full endpoint in detail and peer counts on working rows. Disconnected servers have a neutral status. Add server opens a separate form.","svOrder,svOK,svHold,svOffice,svAdd"],
+  ["svList","Servers","Open from Settings. Show the saved order, endpoint and status. Press and hold any row to reorder two or more saved servers.","Rows|Keep the full endpoint in detail and peer counts on working rows. Disconnected servers have a neutral status. Add server opens a separate form.","svOrder,svOK,svHold,svOffice,svAdd"],
   ["svHold","Server waiting","Show the repeated-close reason, engine deadline and one Retry now action beside the explanation.","Retry scope|Use the server ID and one in-flight request. Do not restart healthy connections or reset accumulated backoff on foreground.","svList,svOK,svEdit"],
   ["svOK","Connected server","Use the existing server detail structure for a healthy route.","Management|Keep address, Last announce heard, per-server active peers and management together. The final saved server may be disconnected but cannot be removed.","svList,svEdit,svRemove"]
  ]],
@@ -4068,7 +4072,7 @@ const maBoards=[
  ['mvp-attachment-send','Sending attachments',[
   ['maWaiting','Waiting','Show Waiting for path or Waiting for link until a transfer can start.','Attempts|Start the 24-hour window at Send. Resume pending attempts while the app is open. Keep the original deadline across restarts.','maSending,maInterrupted,maExpired'],
   ['maSending','Sending','Show total confirmed progress across all resource parts and segments. The example is a direct-only 1.2 MB photo.','Accuracy|Do not infer a rate or ETA. Use part counts if byte counts are unknown. Completion waits for the actual receipt.','maInterrupted,maDelivered,maInfo'],
-  ['maInterrupted','Interrupted','A transfer interrupted during the retry window stays pending. Provide Try again and Stop sending next to it.','Attempts|An immediate retry uses the current window. Stop ends the attempt. A later manual retry starts a new 24 hours.','maWaiting,maExpired'],
+  ['maInterrupted','Interrupted','Show the interruption reason and the server wait until an attempt can run. Keep Try again and Stop sending beside the pending transfer.','Attempts|An immediate retry uses the current window. Stop ends the attempt. A later manual retry starts a new 24 hours.','maWaiting,maExpired'],
   ['maStored','Stored','Use Stored for delivery only after a relay accepts the complete eligible message.','Receipt|Show the recorded offline route in Message info. A matching delivery receipt separately confirms arrival on the recipient’s device.','maInfo,maDelivered'],
   ['maDelivered','Delivered','Show Delivered when recipient delivery is confirmed. Keep the caption and attachments together.','Details|Preserve the recorded route and attachment sizes independently of current connectivity.','maInfo,maPhotos'],
   ['maExpired','Failed','After 24 hours without delivery, show a terminal reason. Keep Try again and local deletion adjacent.','Restart|Try again creates a fresh 24-hour window. A stopped message has a distinct reason.','maWaiting,maRejected']]],
@@ -5288,7 +5292,7 @@ function offlineThread(screen,snapshot){
  const chosen=snapshot?screen==='rlSend':rlLive.mode==='manual'&&['rlSend','offNoNode','offUploadFail','offRejected'].includes(screen);
  if(!chosen&&screen==='rlSend')item.note=offlineCopy.offNoNode.note;
  if(!snapshot&&rlLive.mode==='off'&&!['offStored','offProof'].includes(screen))
-  Object.assign(item,offlineCopy.offDirect,{note:'Offline delivery is off. Waiting for a direct connection.'});
+  Object.assign(item,offlineCopy.offDirect,{note:screen==='offDirect'?'Offline delivery is off. Waiting for a direct connection.':'Alice couldn’t be reached directly. Retrying while the app is open.'});
  if(chosen&&!snapshot){
   const name=rlName(rlLive.current);
   item.note=name+(screen==='offRejected'?' declined this deposit.':screen==='offUploadFail'?' didn’t confirm storage.':' isn’t responding.')+' Retrying while the app is open.';
@@ -6036,6 +6040,7 @@ function ctxSample(screen,snapshot=false){
  const sent=kind==='unverified'?new Date(ctxReference).setHours(16,20,0,0):ctxReference-6*ctxHour-(kind==='expired'?ctxDay:0);
  const restarted=screen==='retryRestarted';
  return ctxRecord('board-'+screen,kind,text,{snapshot,deleteFailed:screen==='failedDeleteError',removeId:'board-'+screen,removed:screen==='failedRemoved',...(failureBoard?{reason:'No path to the recipient.'}:{}),persist:!snapshot&&(ctxActive.has(kind)||['expired','stopped'].includes(kind)),sent,start:restarted?ctxReference:sent,last:kind==='queued'?null:Math.min(sent+ctxDay-4*60000,ctxReference-4*60000),sender:ctxPeer(screen).name,unheard:ctxPeer(screen)===mvUnheard,received:kind==='unverified'?null:incoming?sent+2*60000:null,
+  scheduled:['retryWait','retryInfo'].includes(screen)?ctxReference+8*60000:null,
   route:kind==='stored'?'Offline delivery':kind==='delivered'?'Direct link':null,
   delivery:kind==='stored'?{mode:'pending',requested:true,support:false,stored:sent+60000,relay:'North Ridge'}:
     kind==='delivered'?{mode:'proof',requested:true,confirmed:sent+5000}:null});
@@ -6347,6 +6352,7 @@ function ctxInfoHTML(m){
  let details=row(incoming?'Signature':'Status',ctxReceipt(m),ctxIcons[m.kind]);
  if(trying){
   details+=row('Trying until',ctxDate(m.start+ctxDay,now),'time')+row('Last attempt',m.last==null?(m.kind==='queued'?'No attempts yet':'Unavailable'):ctxDate(m.last,now),'retryCycle');
+  if(m.kind==='waiting'&&m.scheduled>now&&m.scheduled<m.start+ctxDay)details+=row('Next attempt',ctxDate(m.scheduled,now),'time');
  }else if(m.kind==='expired')details+=row('Retry window ended',ctxDate(m.start+ctxDay,now),'time');
  details+=row('Route',m.route||(trying?'Pending':'Not recorded'),m.route==='Offline delivery'?'relayTray':'nodes');
  const content=m.stamp?arInfo(m.sender,m.text,m.stamp,m.route,m.route==='Offline delivery'?'North Ridge':''):
@@ -7090,7 +7096,7 @@ function serverCard(rows,visible=rows,tail='',demo=false){
  return '<div class="mv-card'+(demo&&visible.length>1?' sort-demo':'')+'">'+content+tail+'</div>'+ServerOrder.live;
 }
 function connectionServers(rows,visible=rows){
- return mvSection('Servers',serverCard(rows,visible,mvRow('Manage servers','','globe',mvGo('svList'))));
+ return mvSection('Servers',serverCard(rows,visible,mvRow('Add server','','ppPlus',mvGo('svAdd'))));
 }
 /** Keep status, name and endpoint together throughout the drag. */
 function serverLine(row,attrs){
@@ -8767,6 +8773,7 @@ function maExample(frame,snapshot=false){
   v.rows[0].directOnly=maLimit({...v,...v.rows[0]});
   if(state==='waiting')Object.assign(v.rows[0],{longWait:true,time:'22:15',deadline:'22:15',lastAttempt:'09:37'});
   if(['sending','retry'].includes(state))v.rows[0].lastAttempt='09:40';
+  if(state==='retry')v.rows[0].waitingForServer=true;
  }
  }
  return v;
@@ -9042,7 +9049,7 @@ function maBubble(v,m,index,snapshot){
   }).join('');
  }
  if(m.state==='sending')progress=maTransfer(m);
- if(m.state==='retry')note='Transfer interrupted. Retrying while the app is open.';
+ if(m.state==='retry')note='Transfer interrupted. '+(m.waitingForServer?'Waiting for a connection to the server.':'Retrying while the app is open.');
  if(m.state==='refused')note='Lower the quality or send fewer files.';
  if(maPending(m.state)){
   if(m.state==='retry')actions=maCtrl('resume','Try again','Try again');
@@ -12258,7 +12265,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   trailing=anAnchor(mvNavButton('anMore','More connection actions',mvAct('anMenu')+' aria-haspopup="menu" aria-expanded="'+optionsOpen+'"'),'more',ready,optionsOpen);
   const showList=frame==='online'&&!snapshot&&(serverDemo.length>1||s.server);
   const routes=showList?serverDemo.map(row=>off?{...row,phase:'Disconnected'}:row):[];
-  body=mvTitle('Connection')+mvStateLabel(tone,status)+anFeedback(false)+(showList?connectionServers(routes):mvCard(mvRow(server.label||'Reticulum server',server.endpoint,'globe')+mvRow('Manage servers','','globe',mvGo('svList'))));
+  body=mvTitle('Connection')+mvStateLabel(tone,status)+anFeedback(false)+(showList?connectionServers(routes):mvCard(mvRow(server.label||'Reticulum server',server.endpoint,'globe')+mvRow('Add server','','ppPlus',mvGo('svAdd'))));
   if(screen==='retry')body+='<div class="mv-callout mv-retry">'+icon('time')+'<span>The server stopped responding. Retrying in <span data-mv-countdown aria-live="off">8</span> s.</span></div>';
   if(screen==='unreachable')body+=mvCallout('caution','The server did not respond. Check the address and port, and make sure the server is running.');
   if(screen==='denied')body+=mvCallout('wifi','Allow Local Network in iOS Settings to reach this server, or choose another server.');
@@ -13604,7 +13611,7 @@ else {
    selectTab(next);next.focus();
   });
  }
- const roles = [['canvas','Canvas'],['ink','Primary text'],['accent','Interactive'],['muted','Helper text'],
+ const roles = [['canvas','Canvas'],['ink','Primary text'],['accent','Interactive'],['switch-on','Switch on'],['muted','Helper text'],
                 ['sent','Outgoing'],['sent-ink','Outgoing text'],['received','Incoming'],['primary','Main action'],['primary-ink','Action text'],['edge','Divider'],['online','Connected'],['confirmed','Confirmation'],['error','Error']];
  for(const id of ['#ap-bar','#ds-appearance','#ds-os-options'])$(id).innerHTML=displayControls();
  applyAppearance(appearance);
