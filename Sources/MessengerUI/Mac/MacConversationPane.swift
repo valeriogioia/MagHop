@@ -260,13 +260,16 @@ struct MacSheetView: View {
     @ViewState private var path: [MainRoute] = []
     /// The height of a sheet as tall as its content, set when its screen reports it.
     @ViewState private var contentHeight = MacSheetHeight.minimum
+    /// Whether a screen pushed on the first one shows, also by a link that skips `path`.
+    @ViewState private var showsPushedScreen = false
     /// The sheet's window, for the room below it.
     @ViewState private var sheetWindow = MacSheetWindow()
 
-    /// The sheet, which a click outside closes when nothing typed can be lost.
+    /// The sheet, which a click outside closes when nothing typed can be lost: only from its
+    /// first screen, since the pushed ones include forms (Add server, Edit server).
     var body: some View {
         content
-            .macClosesOnOutsideClick(sheet.closesOnOutsideClick, action: close)
+            .macClosesOnOutsideClick(sheet.closesOnOutsideClick && path.isEmpty && !showsPushedScreen, action: close)
     }
 
     /// The contact panels, or the stack with the Done button.
@@ -329,8 +332,10 @@ struct MacSheetView: View {
         return MacSheetHeight.fitting(content: listHeight, current: nil, tallest: MacSheetHeight.tallest(for: nil))
     }
 
-    /// Follows the content of the current screen, up to what the display allows.
+    /// Follows the content of the current screen, up to what the display allows, and notes
+    /// whether it is a pushed one.
     private func resize(toContent content: CGFloat, isPushed: Bool) {
+        if isPushed != showsPushedScreen { showsPushedScreen = isPushed }
         guard sheet.listHeight == nil else { return }
         let height = MacSheetHeight.fitting(
             content: content, current: contentHeight, tallest: MacSheetHeight.tallest(for: sheetWindow.window), isPushed: isPushed

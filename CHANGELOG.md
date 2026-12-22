@@ -29,7 +29,7 @@
   the explanation (Unlock with Touch ID, Try again, then the red Erase local data…) instead of
   the full-width iPhone buttons.
 - New chat has a Close button. A click outside also closes it, as well as My contact card,
-  Help, Licenses, Connection and the Activity log.
+  Help, Licenses, Connection and the Activity log, unless a form or details are open in them.
 - New messages show a notification while MagHop is active but its main window is out of sight,
   for example with Settings in front, minimized or closed. Before, macOS dropped those alerts.
 - A notification click, or Message in Settings, opens the main window again when it was

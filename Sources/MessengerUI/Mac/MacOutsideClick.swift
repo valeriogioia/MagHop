@@ -9,17 +9,20 @@ import SwiftUI
 /// Watches for clicks in the window behind a sheet. A sheet keeps them from its parent, so
 /// nothing in the parent reacts to the click that closes the sheet.
 private struct MacOutsideClickReader: NSViewRepresentable {
+    let isEnabled: Bool
     let action: () -> Void
 
     /// The view that finds the sheet's window.
     func makeNSView(context: Context) -> MacOutsideClickView {
         let view = MacOutsideClickView()
+        view.isEnabled = isEnabled
         view.action = action
         return view
     }
 
     /// Keeps the action current.
     func updateNSView(_ view: MacOutsideClickView, context: Context) {
+        view.isEnabled = isEnabled
         view.action = action
     }
 
@@ -31,6 +34,8 @@ private struct MacOutsideClickReader: NSViewRepresentable {
 
 /// An invisible view in the sheet that owns the event monitor.
 final class MacOutsideClickView: NSView {
+    /// Whether a click outside closes the sheet now; otherwise the click is left alone.
+    var isEnabled = true
     var action: () -> Void = {}
     private var monitor: Any?
 
@@ -40,7 +45,7 @@ final class MacOutsideClickView: NSView {
         stop()
         guard window != nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            guard let self, let sheet = self.window, let clicked = event.window,
+            guard let self, self.isEnabled, let sheet = self.window, let clicked = event.window,
                   Self.closes(clickIn: clicked, at: event.locationInWindow, sheet: sheet) else { return event }
             self.action()
             return nil
@@ -63,13 +68,11 @@ final class MacOutsideClickView: NSView {
 extension View {
     /// Runs `action` when the user clicks the window behind this sheet. For sheets that hold
     /// nothing the user could lose.
-    @ViewBuilder
+    ///
+    /// `enabled` may change while the sheet is open: the view stays the same one, so the sheet
+    /// keeps its navigation and its state.
     func macClosesOnOutsideClick(_ enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        if enabled {
-            background(MacOutsideClickReader(action: action))
-        } else {
-            self
-        }
+        background(MacOutsideClickReader(isEnabled: enabled, action: action))
     }
 }
 #endif
