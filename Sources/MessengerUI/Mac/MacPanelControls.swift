@@ -10,7 +10,7 @@ import SwiftUI
 /// fill, `plain` the surface with a hairline, `link` accent text without a fill, `danger` the
 /// red fill of a destructive confirmation (`.pref-danger` in `design/macos/prefs.css`).
 struct MacPanelButtonStyle: ButtonStyle {
-    /// The three looks of the board.
+    /// The looks of the boards.
     enum Kind {
         /// The primary action (Review, Add contact, Open System Settings…).
         case main
@@ -18,6 +18,9 @@ struct MacPanelButtonStyle: ButtonStyle {
         case plain
         /// A text action (Show my code, Open QR image…).
         case link
+        /// A text action that leads to a destructive confirmation (`.net-link.net-danger` in
+        /// design/macos/network.css): `link` in the red of failures, such as Remove server….
+        case dangerLink
         /// A destructive confirmation (Delete identity).
         case danger
         /// A small suggestion inside a panel (`.pref-panel .pref-suggestions button`): the
@@ -45,7 +48,7 @@ struct MacPanelButtonStyle: ButtonStyle {
                 case .plain, .chip:
                     Capsule().fill(MagHopSurface.field)
                         .overlay(Capsule().strokeBorder(ConversationStyle.hairline, lineWidth: 1))
-                case .link:
+                case .link, .dangerLink:
                     Color.clear
                 case .danger:
                     Capsule().fill(Self.dangerFill).opacity(isEnabled ? 1 : 0.4)
@@ -61,7 +64,7 @@ struct MacPanelButtonStyle: ButtonStyle {
     /// The side inset of the label.
     private var horizontalInset: CGFloat {
         switch kind {
-        case .link: 4
+        case .link, .dangerLink: 4
         case .chip: 8
         case .main, .plain, .danger: 15
         }
@@ -70,7 +73,7 @@ struct MacPanelButtonStyle: ButtonStyle {
     /// The least height of the button.
     private var minimumHeight: CGFloat {
         switch kind {
-        case .link: 24
+        case .link, .dangerLink: 24
         case .chip: 23
         case .main, .plain, .danger: 31
         }
@@ -84,6 +87,7 @@ struct MacPanelButtonStyle: ButtonStyle {
         case .danger: return AnyShapeStyle(Color.white)
         case .plain, .chip: return AnyShapeStyle(.primary)
         case .link: return AnyShapeStyle(MagHopThemedStyle.accent)
+        case .dangerLink: return AnyShapeStyle(MagHopTone.badText)
         }
     }
 }
@@ -136,12 +140,24 @@ extension View {
     /// The one-line field of a Mac panel (`.pref-panel .pref-text`): 15 pt text on the window
     /// background in a 9 pt rounded rectangle with a hairline, red while the entry is invalid.
     func macSettingsPanelTextField(isInvalid: Bool) -> some View {
+        macSettingsTextField(size: 15, fill: MagHopSurface.background, isInvalid: isInvalid)
+    }
+
+    /// The one-line field of a Mac Settings pane (`.net-field input` in
+    /// design/macos/network.css): the panel field at 14 pt on the group surface, which stands
+    /// out from the pane.
+    func macSettingsPaneTextField(isInvalid: Bool) -> some View {
+        macSettingsTextField(size: 14, fill: MagHopSurface.field, isInvalid: isInvalid)
+    }
+
+    /// A plain field in a 9 pt rounded rectangle with a hairline.
+    private func macSettingsTextField(size: CGFloat, fill: MagHopThemedStyle, isInvalid: Bool) -> some View {
         textFieldStyle(.plain)
-            .font(.system(size: 15))
+            .font(.system(size: size))
             .labelsHidden()
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(MagHopSurface.background, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .strokeBorder(isInvalid ? AnyShapeStyle(MagHopStyle.error) : AnyShapeStyle(MagHopThemedStyle.groupStroke), lineWidth: 1)

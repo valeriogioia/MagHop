@@ -110,6 +110,8 @@ struct ActivityFilterChip: View {
     var showsCheckmark = true
     var trailingSymbol: String?
 
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
     /// The capsule with its label.
     var body: some View {
         HStack(spacing: 5) {
@@ -126,10 +128,10 @@ struct ActivityFilterChip: View {
                     .accessibilityHidden(true)
             }
         }
-        .font(.subheadline.weight(.medium))
+        .font(settingsPane ? .system(size: 12, weight: .medium) : .subheadline.weight(.medium))
         .foregroundStyle(isOn ? AnyShapeStyle(MagHopThemedStyle.accent) : AnyShapeStyle(Color.primary))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.horizontal, settingsPane ? 10 : 12)
+        .padding(.vertical, settingsPane ? 5 : 7)
         .background(isOn ? AnyShapeStyle(MagHopThemedStyle.infoFill) : AnyShapeStyle(MagHopSurface.group), in: Capsule())
         .overlay {
             Capsule().strokeBorder(
@@ -137,7 +139,7 @@ struct ActivityFilterChip: View {
                 lineWidth: 1
             )
         }
-        .frame(minHeight: MagHopStyle.minimumTarget)
+        .frame(minHeight: settingsPane ? 27 : MagHopStyle.minimumTarget)
         .contentShape(Rectangle())
     }
 }
@@ -157,16 +159,20 @@ struct ActivityEventRow: View {
     let focus: AccessibilityFocusState<UInt64?>.Binding
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The font of the category, the time and the hint.
+    private var smallFont: Font { settingsPane ? .system(size: 12) : .subheadline }
 
     /// The row and its hint.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: open) {
                 HStack(alignment: .top, spacing: 12) {
-                    ActivityMark(event: event)
+                    ActivityMark(event: event, size: settingsPane ? 28 : 34)
                     VStack(alignment: .leading, spacing: 3) {
                         metaLine
-                        Text(ActivityStyle.summary(ActivityPresentation.summary(of: event, context: context), font: .body))
+                        Text(ActivityStyle.summary(ActivityPresentation.summary(of: event, context: context), font: settingsPane ? .system(size: 13) : .body))
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
@@ -174,8 +180,8 @@ struct ActivityEventRow: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 14)
-                .padding(.top, 11)
-                .padding(.bottom, event.hint == nil ? 11 : 4)
+                .padding(.top, settingsPane ? 9 : 11)
+                .padding(.bottom, event.hint == nil ? (settingsPane ? 9 : 11) : 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -200,12 +206,12 @@ struct ActivityEventRow: View {
             if let hint = event.hint {
                 Button(action: learnMore) {
                     Text("\(ActivityPresentation.hintLine(hint)) \(Text("Learn more").foregroundStyle(MagHopThemedStyle.accent).fontWeight(.semibold))")
-                        .font(.subheadline)
+                        .font(smallFont)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
-                        .padding(.leading, 60)
+                        .frame(maxWidth: .infinity, minHeight: settingsPane ? 27 : MagHopStyle.minimumTarget, alignment: .leading)
+                        .padding(.leading, settingsPane ? 54 : 60)
                         .padding(.trailing, 14)
                         .contentShape(Rectangle())
                 }
@@ -219,17 +225,17 @@ struct ActivityEventRow: View {
     @ViewBuilder
     private var metaLine: some View {
         let time = Text(ActivityPresentation.time(of: event.date))
-            .font(.subheadline)
+            .font(smallFont)
             .monospacedDigit()
             .foregroundStyle(.secondary)
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 2) {
-                ActivityStyle.meta(of: event).font(.subheadline)
+                ActivityStyle.meta(of: event).font(smallFont)
                 time
             }
         } else {
             HStack(alignment: .firstTextBaseline) {
-                ActivityStyle.meta(of: event).font(.subheadline)
+                ActivityStyle.meta(of: event).font(smallFont)
                 Spacer(minLength: 8)
                 time
             }

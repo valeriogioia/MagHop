@@ -300,13 +300,15 @@ struct DisplayNameSettingsView: View {
 }
 
 /// Changes the server; Connect saves it, restarts the connection, and enables it. A first
-/// local server is preceded by the local network explanation.
+/// local server is preceded by the local network explanation. In a Mac Settings pane it is the
+/// Edit server form of design/macos/network.js, whose action stays Connect.
 struct ServerSettingsView: View {
     @Bindable var model: MessengerModel
 
     @ViewState private var form: SettingsForm
     @ViewState private var showsRationale = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Creates the screen with the saved server.
     init(model: MessengerModel) {
@@ -318,21 +320,60 @@ struct ServerSettingsView: View {
     var body: some View {
         Group {
             if showsRationale {
-                LocalNetworkStep(form: form) {
+                LocalNetworkStep(
+                    form: form,
+                    heading: "Edit server",
+                    cancel: settingsPane ? { showsRationale = false } : nil
+                ) {
                     model.markLocalNetworkRationaleShown()
                     save()
                 }
+                // In a Mac pane the round Back goes back to the form, not out of it.
+                .environment(\.magHopSettingsBack, { showsRationale = false })
             } else {
-                ServerSetupStep(form: $form) {
-                    if model.needsLocalNetworkRationale(for: form) {
-                        showsRationale = true
-                    } else {
-                        save()
-                    }
+                #if os(macOS)
+                if settingsPane {
+                    paneForm
+                } else {
+                    ServerSetupStep(form: $form, connect: submit)
                 }
+                #else
+                ServerSetupStep(form: $form, connect: submit)
+                #endif
             }
         }
         .magHopNavigationTitle()
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane: the fields, then Cancel and Connect.
+    private var paneForm: some View {
+        SettingsContactScreen(
+            title: "Edit server",
+            message: "Enter the address of your Reticulum server.",
+            actions: ScreenActions(
+                primary: ScreenAction(title: "Connect", isEnabled: form.isServerStepValid, isDefault: true, action: submit),
+                secondary: ScreenAction(title: "Cancel") { dismiss() },
+                secondaryIsCancel: true
+            )
+        ) {
+            MacServerFields(
+                host: $form.host, port: $form.port, name: $form.nodeName,
+                hostError: form.trimmedHost.isEmpty ? nil : form.hostError,
+                portError: form.portError, nameError: form.nodeNameError,
+                isLocal: form.isLocalNetworkHost
+            )
+        }
+    }
+    #endif
+
+    /// Connect: shows the local network explanation first when needed, otherwise saves.
+    private func submit() {
+        if model.needsLocalNetworkRationale(for: form) {
+            showsRationale = true
+        } else {
+            save()
+        }
     }
 
     /// Saves the server, which reconnects, and goes back.

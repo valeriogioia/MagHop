@@ -271,9 +271,47 @@ struct LabeledInputField: View {
     var prompt: String = ""
     var kind: FieldKind = .text
     var error: String?
+    /// Whether the Mac pane's field writes `error` under itself; false where the form writes it
+    /// below a narrow field, which only turns red.
+    var showsPaneError = true
+
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The field, compact in a Mac Settings pane.
+    var body: some View {
+        #if os(macOS)
+        if settingsPane {
+            paneBody
+        } else {
+            standardBody
+        }
+        #else
+        standardBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane's field (`.net-field` in design/macos/network.css): the 13 pt
+    /// semibold label, the one-line field, and the message.
+    private var paneBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.system(size: 13, weight: .semibold))
+                .accessibilityHidden(true)
+            TextField(label, text: $text, prompt: Text(prompt))
+                .autocorrectionDisabled(kind != .text)
+                .macSettingsPaneTextField(isInvalid: error != nil)
+                .accessibilityLabel(label)
+            if let error, showsPaneError {
+                SettingsPaneError(text: error)
+                    .accessibilityLabel("\(label): \(error)")
+            }
+        }
+    }
+    #endif
 
     /// The label, the rounded field with a clear button, and the message.
-    var body: some View {
+    private var standardBody: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(label)
                 .font(.subheadline)

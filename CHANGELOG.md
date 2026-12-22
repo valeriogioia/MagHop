@@ -4,6 +4,20 @@
 
 ### Mac: windows, messages and keyboard
 
+- Connection on the Mac, in Settings and in its own window, uses the compact Mac layout: the
+  state with Announce now beside it, a problem's notice with its recovery (Retry now, Edit
+  server, Open System Settings…) right below, each server's status on the trailing edge, the
+  activity log, and Disconnect with Open chats at the end.
+- Server details on the Mac count the active peers and put Remove server…, Edit server,
+  Disconnect and Retry now on one line; Remove server? asks in a Mac panel. Add server and
+  Edit server have the port beside the address, and Return saves.
+- Offline delivery on the Mac leads with the relay in use, keeps a relay's problem next to its
+  Try again or Choose another relay, and shows Automatic and Specific relay in one group. Its
+  steps end with compact buttons, and a relay address is typed or pasted: the Mac no longer
+  offers a QR scan that it can't do.
+- The activity log on the Mac has Clear log…, Copy all and Share log… at the end of the page,
+  smaller rows and filters, and a review that ends with Cancel and Save…. Block by address,
+  the report steps, Report a problem and Couldn't delete identity have compact buttons too.
 - Forgot PIN? in Settings → App Lock on the Mac shows Mac buttons on the trailing edge below
   the explanation (Unlock with Touch ID, Try again, then the red Erase local data…) instead of
   the full-width iPhone buttons.

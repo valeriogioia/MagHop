@@ -18,6 +18,9 @@ import SwiftUI
 ///
 /// Filtering runs in `ActivityLogResultsCache` when the events, filters or contacts change, and
 /// the list draws at most the newest `rowStep` shown events, with Show earlier for the rest.
+///
+/// In a Mac Settings pane, and in the Activity log sheet of the Mac, More actions become the
+/// buttons at the end of the pane (`activity` in design/macos/network.js).
 struct ActivityLogView: View {
     @Bindable var model: MessengerModel
     /// Pushes a screen on the main stack: event details, a server, a contact, or Connection.
@@ -48,9 +51,12 @@ struct ActivityLogView: View {
     @AccessibilityFocusState private var focusedEvent: UInt64?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The scroll position of the top of the list.
     private static let topID = "activity-top"
+    /// The gap between the parts of the list, also below the empty mark at its top.
+    private static let rowSpacing: CGFloat = 14
     /// How many more events Show earlier draws.
     private static let rowStep = 300
 
@@ -71,7 +77,7 @@ struct ActivityLogView: View {
 
         return ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Self.rowSpacing) {
                     Color.clear
                         .frame(height: 0)
                         .id(Self.topID)
@@ -83,15 +89,26 @@ struct ActivityLogView: View {
                                 )
                             }
                         }
+                    if settingsPane {
+                        Text("Activity log")
+                            .magHopLargeTitle()
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     if !isEmpty {
                         searchField
                         filters
                     }
                     results(page, context: context)
+                    #if os(macOS)
+                    if settingsPane && !isEmpty {
+                        paneActions(context: context)
+                    }
+                    #endif
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 80)
+                .padding(.leading, settingsPane ? MagHopStyle.settingsLeadingInset : 16)
+                .padding(.trailing, settingsPane ? MagHopStyle.settingsTrailingInset : 16)
+                .padding(.top, settingsPane ? MagHopStyle.settingsPaneTop - Self.rowSpacing : 4)
+                .padding(.bottom, settingsPane ? 24 : 80)
             }
             .coordinateSpace(.named(Self.topID))
             .onPreferenceChange(ActivityTopOffsetKey.self) { offset in
@@ -115,9 +132,9 @@ struct ActivityLogView: View {
             }
         }
         .background(MagHopSurface.background.ignoresSafeArea())
-        .magHopInlineTitle("Activity log")
+        .modifier(ActivityScreenTitle(title: "Activity log"))
         .toolbar {
-            if !isEmpty {
+            if !isEmpty && !settingsPane {
                 ToolbarItem(placement: .primaryAction) {
                     moreActions(context: context)
                 }
@@ -191,17 +208,19 @@ struct ActivityLogView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
-                        .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget)
+                        .frame(minWidth: settingsPane ? 31 : MagHopStyle.minimumTarget, minHeight: settingsPane ? 31 : MagHopStyle.minimumTarget)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
             }
         }
-        .padding(.leading, 14)
-        .frame(minHeight: MagHopStyle.fieldHeight)
-        .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .textFieldStyle(.plain)
+        .font(settingsPane ? .system(size: 13) : nil)
+        .padding(.leading, settingsPane ? 9 : 14)
+        .frame(minHeight: settingsPane ? 31 : MagHopStyle.fieldHeight)
+        .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: settingsPane ? 9 : 16, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: settingsPane ? 9 : 16, style: .continuous)
                 .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
         }
     }
@@ -277,6 +296,22 @@ struct ActivityLogView: View {
         }
     }
 
+    #if os(macOS)
+    /// Clear log… on the leading edge, Copy all and Share log… on the trailing one.
+    private func paneActions(context: ActivityContext) -> some View {
+        HStack(spacing: 8) {
+            Button("Clear log…", role: .destructive) { confirmsClear = true }
+                .buttonStyle(.macPanel(.dangerLink))
+            Spacer(minLength: 0)
+            ScreenActions(
+                primary: ScreenAction(title: "Share log…") { startReview(.share, context: context) },
+                secondary: ScreenAction(title: "Copy all") { startReview(.copy, context: context) }
+            )
+        }
+        .padding(.top, 8)
+    }
+    #endif
+
     /// The New events button over the list.
     private func newEventsButton(count: Int, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -314,9 +349,9 @@ struct ActivityLogView: View {
                     title: "No matching events",
                     message: "Try another search or clear the filters."
                 )
-                MagHopSecondaryButton(title: "Clear filters") {
+                ScreenActions(secondary: ScreenAction(title: "Clear filters") {
                     log.filter.reset()
-                }
+                })
             }
             .padding(.top, 24)
         } else {
@@ -327,7 +362,7 @@ struct ActivityLogView: View {
                     RowGroup {
                         ForEach(Array(day.events.enumerated()), id: \.element.id) { index, event in
                             if index > 0 {
-                                Divider().padding(.leading, 60)
+                                Divider().magHopGroupDividerInsets(leading: 60)
                             }
                             row(event, context: context)
                                 .transition(reduceMotion ? .identity : .opacity)
@@ -336,13 +371,13 @@ struct ActivityLogView: View {
                 }
             }
             if page.hasEarlier {
-                MagHopSecondaryButton(title: "Show earlier") {
+                ScreenActions(secondary: ScreenAction(title: "Show earlier") {
                     rowLimit += Self.rowStep
-                }
+                })
             }
         }
         Text(ActivityPresentation.retentionNote)
-            .font(.footnote)
+            .font(settingsPane ? .system(size: MagHopStyle.settingsNoteSize) : .footnote)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 4)
@@ -400,6 +435,23 @@ struct ActivityLogView: View {
         let snapshot = log.events
         let hidden = snapshot.contains { !log.filter.matches($0, context: context) }
         review = ActivityReviewRequest(mode: mode, events: snapshot, includesHiddenEvents: hidden)
+    }
+}
+
+/// The bar title of an activity screen; in a Mac Settings pane, whose screens draw their own
+/// title, an empty one.
+struct ActivityScreenTitle: ViewModifier {
+    let title: String
+
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The content with its bar title.
+    func body(content: Content) -> some View {
+        if settingsPane {
+            content.magHopNavigationTitle()
+        } else {
+            content.magHopInlineTitle(title)
+        }
     }
 }
 

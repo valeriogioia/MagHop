@@ -235,6 +235,22 @@ struct MacSettingsHero: View {
     }
 }
 
+/// Gives the switches of a Mac sheet (Connection, Activity log, the log's review, a report) the
+/// full-row style of the Settings panes.
+struct MacSettingsSwitches: ViewModifier {
+    /// Whether the style applies.
+    let isOn: Bool
+
+    /// The content with the style, or as it is.
+    func body(content: Content) -> some View {
+        if isOn {
+            content.toggleStyle(MacSettingsSwitchStyle())
+        } else {
+            content
+        }
+    }
+}
+
 /// A pane in the Settings sidebar: a colored tile with the symbol, and the title.
 private struct MacSettingsPaneRow: View {
     let pane: MacSettingsPane

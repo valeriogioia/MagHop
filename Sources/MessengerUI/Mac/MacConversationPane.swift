@@ -206,14 +206,8 @@ enum MacSheet: String, Identifiable {
         }
     }
 
-    /// Whether the first screen draws its own title (New chat, Add contact, My contact card,
-    /// Help, Licenses and Report a problem), so the bar shows no second one.
-    var drawsOwnTitle: Bool {
-        switch self {
-        case .newChat, .addContact, .myCode, .help, .licenses, .reportProblem: true
-        case .connection, .activityLog: false
-        }
-    }
+    /// Whether the sheet shows its screens on the Mac Settings grid, as their panes do.
+    var usesSettingsGrid: Bool { self == .connection || self == .activityLog }
 
     /// The sheet's size: the contact flows are compact, Connection and Activity log wider.
     var size: CGSize {
@@ -284,7 +278,7 @@ struct MacSheetView: View {
             )
                 .macRouteDestinations(model: model, path: $path, identityStore: identityStore, openConversation: openConversation)
                 // One title: the screen's own heading, not a second one in the bar (audit 03).
-                .toolbar(removing: sheet.drawsOwnTitle ? .title : nil)
+                .toolbar(removing: .title)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Done", action: close)
@@ -292,6 +286,8 @@ struct MacSheetView: View {
                     }
                 }
         }
+        .environment(\.magHopSettingsPane, sheet.usesSettingsGrid)
+        .modifier(MacSettingsSwitches(isOn: sheet.usesSettingsGrid))
         .frame(minWidth: Self.fittingWidth(sheet.size.width), idealWidth: sheet.size.width, minHeight: min(420, sheet.size.height), idealHeight: sheet.size.height)
         .magHopAppearance()
     }

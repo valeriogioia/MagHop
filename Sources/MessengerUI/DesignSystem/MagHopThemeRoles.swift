@@ -279,7 +279,8 @@ private struct MagHopGroupRowInsetsModifier: ViewModifier {
 
 extension EnvironmentValues {
     /// True inside a pane of the Mac Settings window, whose screens share one desktop grid:
-    /// 22 pt pane titles and 21/27 pt content insets. Always false on iOS.
+    /// 22 pt pane titles and 21/27 pt content insets. Also in the Mac's Connection and
+    /// Activity log sheets, which show the same screens. Always false on iOS.
     @Entry var magHopSettingsPane = false
     /// Whether rows of a Mac Settings pane show their leading symbols. Off in the preference
     /// panes (Profile, Appearance, Voice notes, Notifications and Privacy, with the screens

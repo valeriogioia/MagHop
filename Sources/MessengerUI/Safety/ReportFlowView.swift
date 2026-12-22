@@ -87,8 +87,9 @@ struct ReportFlowView: View {
                 back: backAction,
                 cancel: showsCancel ? { cancel() } : nil
             ))
+            .modifier(MacSettingsSwitches(isOn: true))
             .background(MagHopSurface.background.ignoresSafeArea())
-            .frame(width: 460)
+            .frame(width: 500)
             .frame(minHeight: 420, idealHeight: 600)
             .onExitCommand {
                 if showsCancel { cancel() }
@@ -143,7 +144,12 @@ struct ReportFlowView: View {
         if isSubmitting { return nil }
         if showsResult {
             if case .submitted = state { return nil }
+            #if os(macOS)
+            // Review report is on the same line.
+            return nil
+            #else
             return { showsResult = false; step = .review }
+            #endif
         }
         switch step {
         case .message: return nil
@@ -202,16 +208,18 @@ struct ReportFlowView: View {
             }
             ReportHint("You can change your selection before sending.")
         } footer: {
-            MagHopPrimaryButton(title: "Include this message") {
-                draft.includeHighlightedMessage()
-                go(.reason)
-            }
-            MagHopSecondaryButton(title: "Continue without message") {
-                if let id = draft.highlightedMessageID {
-                    draft.selectedMessageIDs.remove(id)
+            ScreenActions(
+                primary: ScreenAction(title: "Include this message") {
+                    draft.includeHighlightedMessage()
+                    go(.reason)
+                },
+                secondary: ScreenAction(title: "Continue without message") {
+                    if let id = draft.highlightedMessageID {
+                        draft.selectedMessageIDs.remove(id)
+                    }
+                    go(.reason)
                 }
-                go(.reason)
-            }
+            )
         }
     }
 
@@ -231,6 +239,9 @@ struct ReportFlowView: View {
             ContactSection(title: "Note (optional)") {
                 TextField("Note", text: $draft.note, prompt: Text("Add context for support"), axis: .vertical)
                     .lineLimit(3...8)
+                    #if os(macOS)
+                    .textFieldStyle(.plain)
+                    #endif
                     .padding(14)
                     .reportCard(fill: MagHopSurface.field)
                     .accessibilityLabel("Note, optional")
@@ -239,10 +250,9 @@ struct ReportFlowView: View {
                 }
             }
         } footer: {
-            MagHopPrimaryButton(title: "Continue") {
+            ScreenActions(primary: ScreenAction(title: "Continue", isEnabled: draft.canReview) {
                 go(hasReportableMessages ? .select : .review)
-            }
-            .disabled(!draft.canReview)
+            })
         }
     }
 
@@ -273,9 +283,9 @@ struct ReportFlowView: View {
             }
             ReportHint(Self.countText(count))
         } footer: {
-            MagHopPrimaryButton(title: "Review report") {
+            ScreenActions(primary: ScreenAction(title: "Review report") {
                 go(.review)
-            }
+            })
         }
     }
 
@@ -327,11 +337,13 @@ struct ReportFlowView: View {
                 }
             }
         } footer: {
-            MagHopPrimaryButton(title: isSubmitting ? "Submitting…" : "Submit report") {
+            ScreenActions(primary: ScreenAction(
+                title: isSubmitting ? "Submitting…" : "Submit report",
+                isEnabled: !isSubmitting && canSubmit(built),
+                hint: isSubmitting ? "Submitting report" : "Sends the reviewed details to MagHop moderators"
+            ) {
                 submit()
-            }
-            .disabled(isSubmitting || !canSubmit(built))
-            .accessibilityHint(isSubmitting ? "Submitting report" : "Sends the reviewed details to MagHop moderators")
+            })
         }
         .disabled(isSubmitting)
     }
@@ -438,20 +450,18 @@ struct ReportFlowView: View {
                 }
             }
         } footer: {
-            MagHopPrimaryButton(title: isSubmitting ? "Submitting…" : "Try again") {
-                submit()
-            }
-            .disabled(isSubmitting)
-            MagHopSecondaryButton(title: "Review report") {
-                showsResult = false
-                go(.review)
-            }
-            if !blocked {
-                MagHopSecondaryButton(title: "Block now") {
+            ScreenActions(
+                primary: ScreenAction(title: isSubmitting ? "Submitting…" : "Try again", isEnabled: !isSubmitting) {
+                    submit()
+                },
+                secondary: ScreenAction(title: "Review report") {
+                    showsResult = false
+                    go(.review)
+                },
+                tertiary: blocked ? nil : ScreenAction(title: "Block now", spokenTitle: "Block \(name) now") {
                     blockRequest = .block(destination)
                 }
-                .accessibilityLabel("Block \(name) now")
-            }
+            )
         }
     }
 
@@ -480,7 +490,7 @@ struct ReportFlowView: View {
             }
         } footer: {
             if blockFailed {
-                MagHopSecondaryButton(title: "Try blocking again") {
+                ScreenActions(secondary: ScreenAction(title: "Try blocking again", isEnabled: !isRetryingBlock) {
                     guard !isRetryingBlock else { return }
                     isRetryingBlock = true
                     Task {
@@ -490,13 +500,12 @@ struct ReportFlowView: View {
                             AccessibilityNotification.Announcement("\(name) blocked.").post()
                         }
                     }
-                }
-                .disabled(isRetryingBlock)
+                })
             }
-            MagHopPrimaryButton(title: "Done") {
+            ScreenActions(primary: ScreenAction(title: "Done") {
                 model.finishReport(about: destination)
                 dismiss()
-            }
+            })
         }
     }
 
@@ -575,20 +584,21 @@ private struct ReportScreen<Content: View, Footer: View>: View {
             Divider()
             HStack(spacing: 10) {
                 if let back = chrome.back {
-                    MagHopSecondaryButton(title: "Back", action: back)
-                        .frame(width: 96)
+                    Button("Back", action: back)
+                        .buttonStyle(.macPanel(.plain))
                 }
                 Spacer(minLength: 0)
                 // Compact actions in a trailing group (design/macos/README.md, setup and lock).
                 HStack(spacing: 8) {
                     if let cancel = chrome.cancel {
-                        MagHopSecondaryButton(title: "Cancel", action: cancel)
+                        Button("Cancel", action: cancel)
+                            .buttonStyle(.macPanel(.plain))
                             .keyboardShortcut(.cancelAction)
                     }
                     footer()
                 }
-                .frame(maxWidth: 360)
-                .fixedSize(horizontal: false, vertical: true)
+                .environment(\.magHopPanelActions, true)
+                .fixedSize()
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)

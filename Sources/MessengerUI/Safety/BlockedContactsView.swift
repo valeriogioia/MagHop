@@ -248,6 +248,7 @@ struct BlockByAddressView: View {
     @ViewState private var text: String
     @ViewState private var request: SafetyRequest?
     @FocusState private var focused: Bool
+    @Environment(\.magHopSettingsPane) private var settingsPane
     /// Whether the confirmation opens at once for the starting text (screenshots).
     private let confirmsAtOnce: Bool
 
@@ -262,54 +263,35 @@ struct BlockByAddressView: View {
     var body: some View {
         let result = model.validateBlockAddress(text)
         let error = errorMessage(result)
-        ContactScreen(title: "Block by address", message: "Enter the LXMF address you want to block on this device.") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("LXMF address")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 4)
-                TextField("LXMF address", text: $text, prompt: Text("32 hexadecimal digits"), axis: .vertical)
-                    .font(.system(.body, design: .monospaced))
-                    .lineLimit(2...4)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .focused($focused)
-                    .padding(14)
-                    .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(error == nil ? AnyShapeStyle(MagHopThemedStyle.groupStroke) : AnyShapeStyle(MagHopTone.badText), lineWidth: 1)
+        SettingsContactScreen(
+            title: "Block by address",
+            message: "Enter the LXMF address you want to block on this device.",
+            actions: ScreenActions(
+                primary: ScreenAction(title: "Continue", isEnabled: isValid(result), isDefault: true) {
+                    if case .success(let destination) = result {
+                        focused = false
+                        request = .blockAddress(destination)
                     }
-                    .accessibilityLabel("LXMF address")
-                    .accessibilityValue(error.map { "\(text). \($0)" } ?? text)
-                if let error {
-                    ReportError(error)
-                }
-                Button {
-                    if let pasted = Clipboard.pastedText() {
-                        text = pasted
-                    }
-                } label: {
-                    Text("Paste address")
-                        .font(.headline)
-                        .foregroundStyle(MagHopThemedStyle.accent)
-                        .frame(minHeight: MagHopStyle.minimumTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.leading, 4)
+                },
+                secondary: settingsPane ? ScreenAction(title: "Cancel") { dismiss() } : nil,
+                secondaryIsCancel: true
+            )
+        ) {
+            #if os(macOS)
+            if settingsPane {
+                paneField(error: error)
+            } else {
+                field(error: error)
             }
-            ReportHint("You can block an address even if you’ve never exchanged messages.")
-        } footer: {
-            MagHopPrimaryButton(title: "Continue") {
-                if case .success(let destination) = result {
-                    focused = false
-                    request = .blockAddress(destination)
-                }
+            #else
+            field(error: error)
+            #endif
+            if settingsPane {
+                Text(Self.hint)
+                    .magHopSettingsNote()
+            } else {
+                ReportHint(Self.hint)
             }
-            .disabled(!isValid(result))
         }
         .task {
             if confirmsAtOnce, case .success(let destination) = model.validateBlockAddress(text) {
@@ -326,6 +308,76 @@ struct BlockByAddressView: View {
             }
         }
     }
+
+    /// Under the field: an unknown address can be blocked too.
+    private static let hint = "You can block an address even if you’ve never exchanged messages."
+
+    /// Fills the field with the address on the clipboard.
+    private func paste() {
+        if let pasted = Clipboard.pastedText() {
+            text = pasted
+        }
+    }
+
+    /// The label, the monospaced field, its validation and Paste address.
+    private func field(error: String?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("LXMF address")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+            TextField("LXMF address", text: $text, prompt: Text("32 hexadecimal digits"), axis: .vertical)
+                .font(.system(.body, design: .monospaced))
+                .lineLimit(2...4)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .focused($focused)
+                .padding(14)
+                .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(error == nil ? AnyShapeStyle(MagHopThemedStyle.groupStroke) : AnyShapeStyle(MagHopTone.badText), lineWidth: 1)
+                }
+                .accessibilityLabel("LXMF address")
+                .accessibilityValue(error.map { "\(text). \($0)" } ?? text)
+            if let error {
+                ReportError(error)
+            }
+            Button(action: paste) {
+                Text("Paste address")
+                    .font(.headline)
+                    .foregroundStyle(MagHopThemedStyle.accent)
+                    .frame(minHeight: MagHopStyle.minimumTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, 4)
+        }
+    }
+
+    #if os(macOS)
+    /// The Mac pane's one-line field, its validation and Paste address.
+    private func paneField(error: String?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("LXMF address", text: $text, prompt: Text("32 hexadecimal digits"))
+                .autocorrectionDisabled()
+                .focused($focused)
+                .environment(\.layoutDirection, .leftToRight)
+                .macSettingsPaneTextField(isInvalid: error != nil)
+                .fontDesign(.monospaced)
+                .accessibilityLabel("LXMF address")
+                .accessibilityValue(error.map { "\(text). \($0)" } ?? text)
+            if let error {
+                SettingsPaneError(text: error)
+            }
+            Button("Paste address", action: paste)
+                .buttonStyle(.macPanel(.link))
+        }
+        .onAppear { focused = true }
+    }
+    #endif
 
     /// Whether the entry can be blocked.
     private func isValid(_ result: Result<Data, BlockAddressError>) -> Bool {
@@ -424,7 +476,13 @@ struct ReportProblemView: View {
 
     /// The checklist and the footer action.
     var body: some View {
-        ContactScreen(title: "Report a problem", message: "Tell us what went wrong so we can help.") {
+        SettingsContactScreen(
+            title: "Report a problem",
+            message: "Tell us what went wrong so we can help.",
+            actions: ScreenActions(primary: ScreenAction(title: "Open contact form", hint: HelpText.contactFormHint) {
+                openURL(HelpAction.reportProblem.url)
+            })
+        ) {
             ContactSection(title: "What to include") {
                 RowGroup {
                     ContactRow(
@@ -453,12 +511,8 @@ struct ReportProblemView: View {
             ContactSection(title: "Reporting abuse?") {
                 ReportHint("Open the person’s chat and choose More → Report.")
             }
-        } footer: {
-            MagHopPrimaryButton(title: "Open contact form") {
-                openURL(HelpAction.reportProblem.url)
-            }
-            .accessibilityHint(HelpText.contactFormHint)
         }
+        .environment(\.magHopPanelActions, true)
     }
 }
 

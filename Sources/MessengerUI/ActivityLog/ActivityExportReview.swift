@@ -12,7 +12,8 @@ import UIKit
 /// The review before Share log… or Copy all (`mvp-activity-export` boards): the event count,
 /// the time range, what the log contains, Anonymize (on at every review) and a preview of a
 /// line as it will leave the device. Continue to share hands one `MagHop-activity.txt` file
-/// to the share sheet; Copy all puts the same text on the clipboard.
+/// to the share sheet; Copy all puts the same text on the clipboard. The Mac ends with Cancel
+/// and Save… or Copy all side by side (`share` in design/macos/network.js).
 struct ActivityExportReview: View {
     let request: ActivityReviewRequest
 
@@ -37,6 +38,7 @@ struct ActivityExportReview: View {
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
+                    #if os(iOS)
                     Button {
                         dismiss()
                     } label: {
@@ -48,6 +50,7 @@ struct ActivityExportReview: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Cancel")
+                    #endif
                 }
 
                 fileCard
@@ -101,14 +104,27 @@ struct ActivityExportReview: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MagHopStyle.connected)
                 }
+                #if os(macOS)
+                ScreenActions(
+                    primary: ScreenAction(title: request.mode == .share ? Self.shareTitle : "Copy all", isDefault: true, action: finish),
+                    secondary: ScreenAction(title: "Cancel") { dismiss() },
+                    secondaryIsCancel: true
+                )
+                .environment(\.magHopPanelActions, true)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                #else
                 MagHopPrimaryButton(title: request.mode == .share ? Self.shareTitle : "Copy all") {
                     finish()
                 }
+                #endif
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
             .background(MagHopSurface.background.opacity(0.94))
         }
+        #if os(macOS)
+        .modifier(MacSettingsSwitches(isOn: true))
+        #endif
         .presentationDragIndicator(.visible)
         .onDisappear(perform: removeTemporaryFile)
         #if os(iOS)

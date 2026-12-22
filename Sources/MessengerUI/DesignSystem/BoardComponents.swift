@@ -278,7 +278,10 @@ struct CalloutBox: View {
     /// A bold first line, as on the import warnings; nil for a single paragraph.
     var title: String?
 
-    /// The symbol and the text on the tinted background.
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// The symbol and the text on the tinted background, in the Mac Settings grid's 13 pt and
+    /// 14 pt corners inside a pane (`.net-notice` in design/macos/network.css).
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: systemImage)
@@ -286,7 +289,7 @@ struct CalloutBox: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let title {
                     Text(title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(settingsPane ? .system(size: 13, weight: .semibold) : .subheadline.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(text)
@@ -294,13 +297,13 @@ struct CalloutBox: View {
             }
             Spacer(minLength: 0)
         }
-        .font(.subheadline)
+        .font(settingsPane ? .system(size: 13) : .subheadline)
         .foregroundStyle(tone == .warning ? AnyShapeStyle(MagHopTone.warningText) : AnyShapeStyle(MagHopThemedStyle.accent))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, settingsPane ? 15 : 16)
+        .padding(.vertical, settingsPane ? 13 : 14)
         .background(
             tone == .warning ? AnyShapeStyle(MagHopTone.warningFill) : AnyShapeStyle(MagHopThemedStyle.infoFill),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            in: RoundedRectangle(cornerRadius: settingsPane ? MagHopStyle.settingsGroupRadius : 16, style: .continuous)
         )
         .accessibilityElement(children: .combine)
     }

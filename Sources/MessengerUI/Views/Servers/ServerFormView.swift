@@ -8,7 +8,8 @@ import SwiftUI
 /// Add server and Edit server: address, port (4242 by default), and an optional name. A first
 /// server on the local network is preceded by the onboarding's local network explanation.
 ///
-/// No mockup yet: built from the onboarding server step. Needs a design review.
+/// No mockup yet: built from the onboarding server step. Needs a design review. In a Mac
+/// Settings pane it follows the `add` and `edit` forms of design/macos/network.js.
 struct ServerFormView: View {
     /// Whether the form adds a server or edits one.
     enum Mode: Equatable {
@@ -26,6 +27,7 @@ struct ServerFormView: View {
     @ViewState private var errorMessage: String?
     @ViewState private var isSaving = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// Creates the form, empty for a new server or filled with the saved one.
     init(servers: ServersModel, mode: Mode) {
@@ -42,12 +44,26 @@ struct ServerFormView: View {
     var body: some View {
         Group {
             if showsRationale {
-                LocalNetworkStep(form: rationaleForm) {
+                LocalNetworkStep(
+                    form: rationaleForm,
+                    heading: paneTitle,
+                    cancel: settingsPane ? { showsRationale = false } : nil
+                ) {
                     servers.markLocalNetworkRationaleShown()
                     save()
                 }
+                // In a Mac pane the round Back goes back to the form, not out of it.
+                .environment(\.magHopSettingsBack, { showsRationale = false })
             } else {
+                #if os(macOS)
+                if settingsPane {
+                    paneForm
+                } else {
+                    form
+                }
+                #else
                 form
+                #endif
             }
         }
         .magHopNavigationTitle()
@@ -63,6 +79,37 @@ struct ServerFormView: View {
     private var canSave: Bool {
         !isSaving && draft.isValid(in: servers.list, editing: editedID)
     }
+
+    /// The title in a Mac Settings pane.
+    private var paneTitle: String {
+        mode == .add ? "Add server" : "Edit server"
+    }
+
+    #if os(macOS)
+    /// The Mac Settings pane: the fields, then Cancel and the primary action.
+    private var paneForm: some View {
+        SettingsContactScreen(
+            title: paneTitle,
+            message: "Enter the address of a Reticulum server. The port is usually 4242.",
+            actions: ScreenActions(
+                primary: ScreenAction(title: mode == .add ? "Add server" : "Save", isEnabled: canSave, isDefault: true, action: submit),
+                secondary: ScreenAction(title: "Cancel") { dismiss() },
+                secondaryIsCancel: true
+            )
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                MacServerFields(
+                    host: $draft.host, port: $draft.port, name: $draft.name,
+                    hostError: hostMessage, portError: draft.portError, nameError: draft.nameError,
+                    isLocal: draft.isLocalNetworkHost
+                )
+                if let errorMessage {
+                    SettingsPaneError(text: errorMessage)
+                }
+            }
+        }
+    }
+    #endif
 
     /// The fields, the suggestions, and the primary action.
     private var form: some View {

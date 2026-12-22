@@ -274,8 +274,15 @@ struct ServerSetupStep: View {
 
 /// "Connect on your local network": shown right before the first connection to a server on
 /// the local network. Continue starts the real connection, so iOS presents its own prompt.
+///
+/// In a Mac Settings pane it is a step of the server form (the `lan` board as a pane step):
+/// `heading` is the pane title, and Cancel goes back to the form.
 struct LocalNetworkStep: View {
     let form: SettingsForm
+    /// The pane title in a Mac Settings pane, such as Add server.
+    var heading = "Connection"
+    /// Goes back to the server form; nil where the navigation's Back does.
+    var cancel: (() -> Void)?
     let proceed: () -> Void
 
     #if os(macOS)
@@ -289,13 +296,13 @@ struct LocalNetworkStep: View {
 
     /// The hero symbol, the explanation, the selected server, and Continue.
     var body: some View {
-        StepScreen(
+        SettingsStepScreen(
+            heading: heading,
             title: Self.title,
             message: Self.message,
-            actionTitle: "Continue",
-            actionEnabled: form.isEndpointValid,
             leading: .symbol("wifi"),
-            action: proceed
+            primary: (title: "Continue", isEnabled: form.isEndpointValid, action: proceed),
+            cancel: cancel
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 RowGroup {

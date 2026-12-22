@@ -280,12 +280,15 @@ struct IdentityDeletionFailedView: View {
     /// The result and its one action.
     var body: some View {
         NavigationStack {
-            ContactScreen(title: "Couldn’t delete identity", message: "The identity could not be removed from this device.") {
+            SettingsContactScreen(
+                title: "Couldn’t delete identity",
+                message: "The identity could not be removed from this device.",
+                actions: ScreenActions(primary: ScreenAction(title: "Back to Settings", action: backToSettings))
+            ) {
                 EmptyView()
-            } footer: {
-                MagHopPrimaryButton(title: "Back to Settings", action: backToSettings)
             }
         }
+        .environment(\.magHopPanelActions, true)
     }
 }
 
