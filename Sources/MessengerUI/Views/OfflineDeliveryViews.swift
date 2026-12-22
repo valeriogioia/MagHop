@@ -23,14 +23,15 @@ struct RelayNavigation {
     let finish: () -> Void
 }
 
-/// Offline delivery: the current relay with its last check and deposit, the problem of a
-/// chosen relay, Automatic or Specific relay, the previous relay still collected, and the
-/// privacy note.
+/// Offline delivery: Off, Automatic (with Prefer MagHop inboxes) or Manual, the current relay
+/// with its last check and deposit, the previous relay still collected, and the privacy note. The
+/// problem of a chosen relay comes first, with that relay. In Off only the choice is shown.
 struct OfflineDeliveryView: View {
     @Bindable var model: MessengerModel
     let navigation: RelayNavigation
 
     @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.isPadSettingsPane) private var isPadPane
 
     /// The screen, refreshed every 30 seconds for the relative times.
     var body: some View {
@@ -48,140 +49,46 @@ struct OfflineDeliveryView: View {
     }
 
     #if os(macOS)
-    /// The Mac Settings pane at a given time: the relay in use, the problem of a chosen relay
-    /// with its action, the last check and deposit, Automatic or Specific relay, the previous
-    /// relay, and the privacy note.
+    /// The Mac Settings pane at a given time (`relay` and `relay-off` boards of
+    /// design/macos/network.js): the arrangement of the iPad pane in the Mac grid, with the
+    /// action of a chosen relay's problem right below it.
     private func paneContent(now: Date) -> some View {
-        let notice = model.relayNotice(now: now)
-        let previous = model.previousRelay(now: now)
-        return SettingsPaneScroll(title: "Offline delivery") {
-            VStack(alignment: .leading, spacing: 14) {
-                paneHero
-                if let notice {
-                    RelayNoticeCallout(notice: notice, now: now)
-                } else {
-                    Text(RelayPresentation.lede)
-                        .magHopSettingsNote()
-                }
-                if let action = noticeAction(notice: notice) {
-                    HStack(spacing: 8) {
-                        Spacer(minLength: 0)
-                        ScreenActions(primary: action)
-                    }
-                }
-            }
-            if let current = model.currentRelayDestination {
-                paneCurrentRelay(current, notice: notice, now: now)
-            }
-            paneSelection(notice: notice)
-            if let previous {
-                previousSection(previous, now: now)
-            }
-            RelayPrivacyNote()
-        }
-    }
-
-    /// The relay in use (`.net-face`): its name over the address fragment and the path, or that
-    /// none is available.
-    @ViewBuilder
-    private var paneHero: some View {
-        if let current = model.currentRelayDestination {
-            let summary = model.relaySummary(current)
-            let route = model.connection == .connected
-                ? (summary.isHeard ? RelayPresentation.path(summary.hops) : "Not heard yet")
-                : "Disconnected"
-            MacSettingsHero(
-                systemImage: "tray", title: summary.displayName,
-                subtitle: "\(RelayPresentation.shortAddress(current)) · \(route)"
+        SettingsPaneScroll(title: "Offline delivery") {
+            paneSections(
+                mode: model.relaySelectionMode, notice: model.relayNotice(now: now), previous: previousRelay(now: now), now: now
             )
-        } else {
-            MacSettingsHero(systemImage: "tray", title: "No relay available", subtitle: "You can still chat directly.")
-        }
-    }
-
-    /// What the relay in use did last, or its full address while it was never heard, and the
-    /// way to its details.
-    private func paneCurrentRelay(_ current: Data, notice: RelayNotice?, now: Date) -> some View {
-        let summary = model.relaySummary(current)
-        return VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Current relay")
-            RowGroup {
-                if case .notHeardYet = notice {
-                    RelayAddressBlock(destination: current)
-                } else {
-                    RelayFactRow(label: "Last successful check", value: RelayPresentation.lastCheck(summary.lastSuccessfulCheck, now: now))
-                    Divider().magHopGroupDividerInsets(leading: 16)
-                    RelayFactRow(label: "Last deposit", value: RelayPresentation.lastDeposit(summary.lastDeposit, now: now))
-                }
-                Divider().magHopGroupDividerInsets(leading: 16)
-                NavigationLink(value: MainRoute.relayDetail(current)) {
-                    CardRow(systemImage: nil, title: "Relay details", showsChevron: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Shows the relay’s full address and limits")
-            }
-        }
-    }
-
-    /// "Relay selection": Automatic and Specific relay with what each does, the current one
-    /// checked.
-    private func paneSelection(notice: RelayNotice?) -> some View {
-        let chosen = model.relayPreference.specificDestination
-        let automatic = CardRow(
-            systemImage: chosen == nil ? "checkmark" : "network", title: "Automatic",
-            subtitle: RelayPresentation.automaticHint, showsChevron: chosen != nil, value: chosen == nil ? "Selected" : nil
-        )
-        return VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Relay selection")
-            RowGroup {
-                if chosen != nil {
-                    NavigationLink(value: MainRoute.useAutomaticRelay) { automatic }
-                        .buttonStyle(.plain)
-                } else {
-                    automatic
-                        .accessibilityAddTraits(.isSelected)
-                }
-                Divider().magHopGroupDividerInsets(leading: 16)
-                NavigationLink(value: MainRoute.chooseRelay) {
-                    CardRow(
-                        systemImage: chosen == nil ? "server.rack" : "checkmark", title: "Specific relay",
-                        subtitle: RelayPresentation.specificHint, showsChevron: true,
-                        value: chosen == nil ? nil : "Selected"
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(chosen == nil ? [] : .isSelected)
-            }
         }
     }
     #endif
 
+    /// The previous relay still checked, unless it is the relay in use again.
+    private func previousRelay(now: Date) -> PreviousRelayCollection? {
+        model.previousRelay(now: now).flatMap { $0.destination == model.currentRelayDestination ? nil : $0 }
+    }
+
     /// The screen at a given time.
     private func content(now: Date) -> some View {
         let notice = model.relayNotice(now: now)
-        let previous = model.previousRelay(now: now)
+        let previous = previousRelay(now: now)
+        let mode = model.relaySelectionMode
         return ScrollView {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Offline delivery")
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
-                    if notice == nil, previous == nil {
+                    if notice == nil, previous == nil, mode != .off, !isPadPane {
                         Text(RelayPresentation.lede)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                currentRelaySection(notice: notice, now: now)
-                if let notice {
-                    RelayNoticeCallout(notice: notice, now: now)
+                if isPadPane {
+                    paneSections(mode: mode, notice: notice, previous: previous, now: now)
+                } else {
+                    phoneSections(mode: mode, notice: notice, previous: previous, now: now)
                 }
-                selectionSection(notice: notice)
-                if let previous {
-                    previousSection(previous, now: now)
-                }
-                RelayPrivacyNote()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MagHopStyle.screenInset)
@@ -193,6 +100,81 @@ struct OfflineDeliveryView: View {
         .safeAreaInset(edge: .bottom) {
             footer(notice: notice)
         }
+    }
+
+    /// The iPhone screen under its title: the relay with a problem first, else the choice first.
+    /// In Off, only the choice.
+    @ViewBuilder
+    private func phoneSections(mode: RelaySelectionMode, notice: RelayNotice?, previous: PreviousRelayCollection?, now: Date) -> some View {
+        if let notice {
+            currentRelaySection(notice: notice, now: now)
+            RelayNoticeCallout(notice: notice, now: now)
+        }
+        selectionSection(notice: notice)
+        if mode == .automatic {
+            preferenceSection
+        }
+        if mode != .off {
+            if notice == nil {
+                currentRelaySection(notice: nil, now: now)
+            }
+            if let previous {
+                previousSection(previous, now: now)
+            }
+            RelayPrivacyNote()
+        }
+    }
+
+    /// The iPad or Mac Settings pane under its title: the relay in use, the choice with what each mode
+    /// does, the previous relay, and what the operator sees.
+    @ViewBuilder
+    private func paneSections(mode: RelaySelectionMode, notice: RelayNotice?, previous: PreviousRelayCollection?, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            RelayPaneHeader(model: model, now: now)
+            if let notice {
+                RelayNoticeCallout(notice: notice, now: now)
+            } else if mode != .off {
+                RelayHint(text: RelayPresentation.paneLede)
+            }
+            // The iPad pane keeps the action at the bottom, like the iPhone screen.
+            if settingsPane, let action = noticeAction(notice: notice) {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    ScreenActions(primary: action)
+                }
+            }
+        }
+        VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: "Relay selection")
+            RowGroup {
+                Button(action: selectOff) {
+                    RelayPaneModeRow(mode: .off, isSelected: mode == .off)
+                }
+                .buttonStyle(.plain)
+                Divider().magHopGroupDividerInsets(leading: 16)
+                Button(action: selectAutomatic) {
+                    RelayPaneModeRow(mode: .automatic, isSelected: mode == .automatic)
+                }
+                .buttonStyle(.plain)
+                Divider().magHopGroupDividerInsets(leading: 16)
+                NavigationLink(value: MainRoute.chooseRelay) {
+                    RelayPaneModeRow(mode: .manual, isSelected: mode == .manual)
+                }
+                .buttonStyle(.plain)
+            }
+            if mode == .automatic {
+                RowGroup {
+                    preferenceToggle(
+                        detail: model.prefersMagHopInboxes ? preferenceHint : RelayPresentation.paneAnyRelayHint
+                    )
+                }
+                .padding(.top, 4)
+            }
+        }
+        if let previous {
+            previousSection(previous, now: now)
+        }
+        ContactCallout(systemImage: "info.circle", text: mode == .off ? RelayPresentation.paneOffNote : RelayPresentation.paneNote)
     }
 
     /// "Current relay": the relay with its address fragment, then its last check and deposit,
@@ -229,33 +211,100 @@ struct OfflineDeliveryView: View {
         }
     }
 
-    /// "Relay selection": Automatic and Specific relay, with the hint of the current mode.
+    /// "Relay selection": Off, Automatic and Manual, with the hint of the current mode. Off and
+    /// Automatic from Off apply at once; leaving Manual for Automatic asks first, and Manual goes
+    /// through the relay list.
     private func selectionSection(notice: RelayNotice?) -> some View {
-        let specific = model.relayPreference.specificDestination != nil
+        let mode = model.relaySelectionMode
         let offersAnother: Bool
         switch notice {
         case .stampCostTooHigh?, .depositRefused?: offersAnother = false
-        default: offersAnother = specific
+        default: offersAnother = mode == .manual
         }
         return VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Relay selection")
             RowGroup {
-                if specific {
-                    NavigationLink(value: MainRoute.useAutomaticRelay) {
-                        RelayModeRow(title: "Automatic", subtitle: nil, isSelected: false)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    RelayModeRow(title: "Automatic", subtitle: nil, isSelected: true)
+                Button(action: selectOff) {
+                    RelayModeRow(title: "Off", subtitle: nil, isSelected: mode == .off, opensStep: false)
                 }
+                .buttonStyle(.plain)
+                Divider().padding(.leading, 16)
+                Button(action: selectAutomatic) {
+                    RelayModeRow(title: "Automatic", subtitle: nil, isSelected: mode == .automatic, opensStep: false)
+                }
+                .buttonStyle(.plain)
                 Divider().padding(.leading, 16)
                 NavigationLink(value: MainRoute.chooseRelay) {
-                    RelayModeRow(title: "Specific relay", subtitle: offersAnother ? "Choose another relay" : nil, isSelected: specific)
+                    RelayModeRow(
+                        title: "Manual", subtitle: offersAnother ? "Choose another relay" : nil, isSelected: mode == .manual,
+                        opensStep: true
+                    )
                 }
                 .buttonStyle(.plain)
             }
-            RelayHint(text: specific ? RelayPresentation.specificHint : RelayPresentation.automaticHint)
+            switch mode {
+            case .off: RelayHint(text: RelayPresentation.offHint)
+            case .manual: RelayHint(text: RelayPresentation.manualHint)
+            case .automatic: EmptyView()
+            }
         }
+    }
+
+    /// Off, at once.
+    private func selectOff() {
+        guard model.usesRelays else { return }
+        Task { await model.turnOffOfflineDelivery() }
+    }
+
+    /// Automatic: at once from Off, after Use Automatic? from Manual.
+    private func selectAutomatic() {
+        switch model.relaySelectionMode {
+        case .automatic:
+            return
+        case .off:
+            Task { await model.useAutomaticRelay(collectPrevious: false) }
+        case .manual:
+            navigation.open(.useAutomaticRelay)
+        }
+    }
+
+    /// Prefer MagHop inboxes, in Automatic only, with what the relay in use makes of it.
+    private var preferenceSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            RowGroup {
+                preferenceToggle(detail: nil)
+            }
+            RelayHint(text: preferenceHint)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The hint of the switch for its value and the relay in use.
+    private var preferenceHint: String {
+        RelayPresentation.preferenceHint(prefersMagHopInboxes: model.prefersMagHopInboxes, current: model.currentRelayDestination)
+    }
+
+    /// The switch itself, with `detail` under its title in a pane.
+    private func preferenceToggle(detail: String?) -> some View {
+        Toggle(isOn: Binding(
+            get: { model.prefersMagHopInboxes },
+            set: { prefers in Task { await model.setPrefersMagHopInboxes(prefers) } }
+        )) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Prefer MagHop inboxes")
+                    .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail {
+                    Text(detail)
+                        .font(settingsPane ? .system(size: 12) : .subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .tint(MagHopStyle.accent)
+        .magHopGroupRowInsets(vertical: 10, minHeight: 52)
+        .accessibilityHint(detail == nil ? preferenceHint : "")
     }
 
     /// "Previous relay": the relay still checked for old messages, and until when.
@@ -451,13 +500,14 @@ struct RelayDetailView: View {
     private func content(now: Date) -> some View {
         let summary = model.relaySummary(destination)
         let isChosen = model.relayPreference.specificDestination == destination
+        let isCurrent = model.currentRelayDestination == destination
         // The recorded relay keeps an empty footer: it offers no change.
         let action: ScreenAction? = if isReadOnly {
             nil
         } else if isChosen {
             ScreenAction(title: "Choose another relay") { navigation.open(.chooseRelay) }
         } else {
-            ScreenAction(title: "Choose this relay") { navigation.open(.confirmRelay(destination)) }
+            ScreenAction(title: isCurrent ? "Use in Manual mode" : "Choose this relay") { navigation.open(.confirmRelay(destination)) }
         }
         return SettingsContactScreen(title: summary.trimmedName ?? "Relay details", actions: ScreenActions(primary: action)) {
             RowGroup {
@@ -509,7 +559,9 @@ struct ConfirmRelayView: View {
     var body: some View {
         let now = Date()
         let current = model.currentRelayDestination
-        let changes = current != nil && (destination == nil || current != destination)
+        // Automatic may select the same relay again; it surely keeps the MagHop inbox it prefers.
+        let keepsMagHopInbox = destination == nil && model.prefersMagHopInboxes && current == MagHopInbox.destination
+        let changes = current != nil && current != destination && !keepsMagHopInbox
         let summary = destination.map { model.relaySummary($0) }
         let earlier = model.previousRelay(now: now)
         SettingsContactScreen(
@@ -576,14 +628,14 @@ struct ConfirmRelayView: View {
     /// What the change means.
     private func explanation(_ summary: RelaySummary?) -> String {
         guard let summary else {
-            return "MagHop will choose from the relays it hears. It may choose the same one again."
+            return RelayPresentation.automaticExplanation(prefersMagHopInboxes: model.prefersMagHopInboxes)
         }
         return summary.isHeard
             ? "Only this relay will hold new offline messages. If it stops responding, messages will wait."
             : "MagHop hasn’t heard this relay yet. It will look for a path after you confirm."
     }
 
-    /// Saves the choice, announces it once, and returns to Offline delivery.
+    /// Saves the choice, which the model announces once, and returns to Offline delivery.
     private func confirm(changes: Bool) {
         guard !isSaving else { return }
         isSaving = true
@@ -591,10 +643,8 @@ struct ConfirmRelayView: View {
         Task {
             if let destination {
                 await model.chooseRelay(destination, collectPrevious: collect)
-                AccessibilityNotification.Announcement("Relay changed to \(model.relaySummary(destination).displayName).").post()
             } else {
                 await model.useAutomaticRelay(collectPrevious: collect)
-                AccessibilityNotification.Announcement("Relay selection is Automatic.").post()
             }
             navigation.finish()
         }
@@ -1025,12 +1075,13 @@ struct RelayFactRow: View {
     }
 }
 
-/// Automatic or Specific relay: the title, an optional subtitle, and a check mark when selected
-/// or a chevron when it opens a step.
+/// Off, Automatic or Manual: the title, an optional subtitle, and a check mark when selected, or
+/// a chevron when it opens the relay list.
 struct RelayModeRow: View {
     let title: String
     let subtitle: String?
     let isSelected: Bool
+    let opensStep: Bool
 
     /// The text and the trailing mark.
     var body: some View {
@@ -1038,7 +1089,7 @@ struct RelayModeRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(isSelected ? AnyShapeStyle(MagHopStyle.accent) : AnyShapeStyle(.primary))
                 if let subtitle {
                     Text(subtitle)
                         .font(.subheadline)
@@ -1046,10 +1097,12 @@ struct RelayModeRow: View {
                 }
             }
             Spacer(minLength: 8)
-            Image(systemName: isSelected ? "checkmark" : "chevron.right")
-                .font(isSelected ? .body.weight(.semibold) : .footnote.weight(.semibold))
-                .foregroundStyle(isSelected ? AnyShapeStyle(MagHopStyle.accent) : AnyShapeStyle(HierarchicalShapeStyle.tertiary))
-                .accessibilityHidden(true)
+            if isSelected || opensStep {
+                Image(systemName: isSelected ? "checkmark" : "chevron.right")
+                    .font(isSelected ? .body.weight(.semibold) : .footnote.weight(.semibold))
+                    .foregroundStyle(isSelected ? AnyShapeStyle(MagHopStyle.accent) : AnyShapeStyle(HierarchicalShapeStyle.tertiary))
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

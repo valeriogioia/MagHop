@@ -265,19 +265,22 @@ struct MacChatsSidebar: View {
             }
             .accessibilityLabel("Unread chats, \(model.unreadChatCount)")
             Spacer(minLength: 0)
-            Button {
-                perform(.checkForMessages)
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+            // With relay selection Off there is nothing to check.
+            if model.usesRelays {
+                Button {
+                    perform(.checkForMessages)
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(themePalette.muted)
+                .disabled(!model.canRefreshInbox)
+                .help("Check for messages (⌘R)")
+                .accessibilityLabel("Check for messages")
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(themePalette.muted)
-            .disabled(!model.canRefreshInbox)
-            .help("Check for messages (⌘R)")
-            .accessibilityLabel("Check for messages")
         }
         .frame(height: 30)
     }

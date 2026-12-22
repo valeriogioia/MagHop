@@ -110,6 +110,9 @@ final class ScriptedHost: BackgroundWorkHost {
         return .connecting
     }
 
+    /// Whether relays are checked; false plays relay selection Off.
+    var usesRelays = true
+
     /// The inbox state, per `inboxTimeline`.
     var inboxSync: InboxSyncProgress {
         guard startedAt != nil else { return initialInbox }

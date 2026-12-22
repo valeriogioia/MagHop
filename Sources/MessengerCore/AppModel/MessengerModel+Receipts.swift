@@ -425,7 +425,9 @@ extension MessengerModel {
     /// recipient's receipt support.
     public func outboundMessageInfo(_ message: StoredMessage, now: Date) -> OutboundMessageInfo {
         let relayName = message.storedOnRelay.flatMap { node in
-            store.relays.first { $0.destination == node }?.name ?? (relay?.destination == node ? relay?.name : nil)
+            node == MagHopInbox.destination
+                ? MagHopInbox.name
+                : store.relays.first { $0.destination == node }?.name ?? (relay?.destination == node ? relay?.name : nil)
         }
         return OutboundMessageInfo(
             message: message, now: now, relayName: relayName, receiptSupport: receiptSupport(of: message.peer),

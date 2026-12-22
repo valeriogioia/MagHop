@@ -689,8 +689,23 @@ public enum ActivityClassifier {
     /// The lines of the owner's relay choice (RM-060): the choice itself, the previous relay
     /// collected for 24 hours, and a chosen relay that is missing or resting. Nil for others.
     private static func relayChoice(_ line: String) -> ActivityClassification? {
+        if line.hasPrefix("RELAY choice: off") {
+            return ActivityClassification(.inbox, .info, "Relay selection set to Off")
+        }
         if line.hasPrefix("RELAY choice: automatic") {
-            return ActivityClassification(.inbox, .info, "Relay selection set to Automatic")
+            return ActivityClassification(
+                .inbox, .info,
+                line.hasSuffix("MagHop inboxes first")
+                    ? "Relay selection set to Automatic, MagHop inboxes first" : "Relay selection set to Automatic"
+            )
+        }
+        if line.hasPrefix("RELAY MagHop inbox ") {
+            var result = ActivityClassification(.inbox, .info, "MagHop inbox {relay} not heard yet")
+            result.relay = destination(after: "RELAY MagHop inbox ", in: line)
+            return result
+        }
+        if line.hasPrefix("INBOX "), line.hasSuffix("relay selection is Off") {
+            return ActivityClassification(.inbox, .info, "Checks for messages stopped")
         }
         if line.hasPrefix("RELAY choice: specific ") {
             var result = ActivityClassification(.inbox, .info, "Relay {relay} chosen")

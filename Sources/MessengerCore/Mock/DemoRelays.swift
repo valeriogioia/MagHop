@@ -9,7 +9,8 @@ import Foundation
 import RNSKit
 
 /// The relays of the relay-choice scenarios (`mvp-offline-relay-*` and related boards): North
-/// Ridge, Home Relay, West Hill and an unnamed relay, with this device's observations of them.
+/// Ridge, Home Relay, West Hill, an unnamed relay and the MagHop inbox, with this device's
+/// observations of them.
 extension DemoNetwork {
     /// A relay of the demo network as its announce describes it.
     public struct DemoRelay: Sendable {
@@ -40,14 +41,19 @@ extension DemoNetwork {
         }
     }
 
+    /// The MagHop inbox, which Automatic prefers.
+    public static let magHopInbox = DemoRelay(
+        destination: MagHopInbox.destination, name: MagHopInbox.name, hops: 2, stampCost: 16, transferLimit: 256, heardSecondsAgo: 20
+    )
+
     /// Home Relay, the relay the owner chooses in the scenarios with a specific relay.
     public static let homeRelay = DemoRelay(
         destination: Data(hex: "9a0c3651568d14ea3b6fd26b973eee71")!, name: "Home Relay", hops: 1, stampCost: 8,
         transferLimit: 256, heardSecondsAgo: 60
     )
 
-    /// The heard relays: North Ridge (the automatic choice), Home Relay, West Hill, and an
-    /// unnamed relay heard yesterday.
+    /// The heard relays: North Ridge (the automatic choice without the MagHop inbox), Home
+    /// Relay, West Hill, an unnamed relay heard yesterday, and the MagHop inbox.
     public static let relayDirectory: [DemoRelay] = [
         DemoRelay(
             destination: northRidge.destination, name: northRidge.name, hops: 2, stampCost: 16, transferLimit: 256,
@@ -62,6 +68,7 @@ extension DemoNetwork {
             destination: Data(hex: "74ef32ab12dd4ecda985ed2af1926206")!, name: nil, hops: 6, stampCost: 12,
             transferLimit: 256, heardSecondsAgo: 26 * 3600
         ),
+        magHopInbox,
     ]
 
     /// An address that no relay announced, for the Not heard yet board.
@@ -76,7 +83,7 @@ extension DemoNetwork {
     ///   - now: The launch time.
     public static func seedRelays(_ store: MessengerStore, for scenario: DemoScenario, identity: Data, now: Date) {
         guard scenario.isRelayChoiceScenario, scenario != .offRelaysNone else { return }
-        for relay in relayDirectory {
+        for relay in relayDirectory where scenario != .offRelaysFallback || relay.destination != magHopInbox.destination {
             store.recordRelay(relay.announcement(now: now))
         }
         let north = northRidge.destination
@@ -87,12 +94,17 @@ extension DemoNetwork {
             RelayActivity(node: west, kind: .depositRefused, at: now.addingTimeInterval(-29 * 60)),
             RelayActivity(node: north, kind: .depositAccepted, at: now.addingTimeInterval(-9 * 60)),
             RelayActivity(node: north, kind: .checkSucceeded, at: now.addingTimeInterval(-3 * 60)),
+            RelayActivity(node: magHopInbox.destination, kind: .checkSucceeded, at: now.addingTimeInterval(-2 * 60)),
             RelayActivity(node: homeRelay.destination, kind: .depositAccepted, at: now.addingTimeInterval(-5 * 60)),
             RelayActivity(node: homeRelay.destination, kind: .checkSucceeded, at: now.addingTimeInterval(quiet ? -44 * 60 : -60)),
         ] {
             record.record(activity)
         }
         switch scenario {
+        case .offRelaysOff:
+            record.isOff = true
+        case .offRelaysAny:
+            record.prefersMagHopInboxes = false
         case .offRelaySpecific:
             record.specific = homeRelay.destination
             record.previous = PreviousRelayCollection(destination: north, until: now.addingTimeInterval(PreviousRelayCollection.duration))
@@ -111,9 +123,18 @@ extension DemoScenario {
     /// Whether the scenario shows the relay choice (`off-relays…`, `off-relay-…`).
     public var isRelayChoiceScenario: Bool {
         switch self {
-        case .offRelays, .offRelaysNone, .offRelaySpecific, .offRelayPending, .offRelayQuiet: return true
+        case .offRelays, .offRelaysAny, .offRelaysFallback, .offRelaysOff, .offRelaysNone, .offRelaySpecific, .offRelayPending,
+             .offRelayQuiet:
+            return true
         default: return false
         }
+    }
+
+    /// The relay the demo network selects in Automatic: the MagHop inbox when the owner prefers
+    /// it and the scenario's network has it, else the scenario's relay.
+    func automaticRelay(prefersMagHopInboxes: Bool) -> RelaySelection? {
+        guard isRelayChoiceScenario, prefersMagHopInboxes, self != .offRelaysFallback, self != .offRelaysNone else { return relay }
+        return DemoNetwork.magHopInbox.selection
     }
 }
 #endif

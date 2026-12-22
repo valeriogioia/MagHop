@@ -28,16 +28,31 @@ struct ChosenRelayLookup: Equatable {
 
 /// The owner's choice of relay (RM-060, see `RelayChoosing`).
 ///
-/// - Automatic keeps the ranking, back-off and alternatives of `PropagationNodeSelector`.
+/// - Off uses no relay: no deposit, no check, and no collection from the previous relay. The
+///   deposits that did not leave yet are taken back (`takeBackDeposits`) and every pending
+///   message goes on directly, within its deadline. Announces of relays are still learned, for
+///   the list of heard relays.
+/// - Automatic keeps the ranking, back-off and alternatives of `PropagationNodeSelector`. With
+///   the MagHop inbox preferred, that relay comes first whenever it is eligible.
 /// - A specific relay is strict: deposits and inbox checks go to that destination only. On a
 ///   failure the engine keeps trying it, at the usual pace, and never deposits on another
 ///   operator. Direct delivery still runs first, and pending messages keep their deadlines.
 /// - After a switch, the previous relay may be checked for incoming messages only, after the
 ///   automatic checks of the current one, until an absolute deadline that never moves.
 extension EngineCore {
-    /// The relay the owner chose, or nil in Automatic.
+    /// The relay the owner chose, or nil in Off and Automatic.
     var chosenRelay: Data? {
         relayPreference.specificDestination
+    }
+
+    /// Whether relay selection is Off: no relay is used at all.
+    var relaysAreOff: Bool {
+        relayPreference == .off
+    }
+
+    /// The relay that comes first in Automatic whenever it is eligible; nil without a preference.
+    var preferredRelay: Data? {
+        relayPreference == .automatic(prefersMagHopInboxes: true) ? configuration.magHopInbox : nil
     }
 
     /// Takes the owner's choice of relay and of previous relay.
@@ -46,20 +61,23 @@ extension EngineCore {
         var accepted = preference
         if case .specific(let destination) = preference, destination.count != RNSHash.truncatedLength {
             log("RELAY choice ignored: not a destination hash")
-            accepted = .automatic
+            accepted = .standard
         }
-        let changed = accepted != relayPreference
+        let earlier = relayPreference
+        let changed = accepted != earlier
         relayPreference = accepted
         if changed {
             switch accepted {
-            case .automatic:
-                log("RELAY choice: automatic")
+            case .off:
+                log("RELAY choice: off")
+            case .automatic(let prefersMagHopInboxes):
+                log("RELAY choice: automatic, \(prefersMagHopInboxes ? "MagHop inboxes first" : "any relay")")
             case .specific(let destination):
                 log("RELAY choice: specific \(destination.hex)")
             }
         }
         let kept = previous.flatMap { candidate -> PreviousRelayCollection? in
-            guard candidate.destination.count == RNSHash.truncatedLength, candidate.isActive(at: time),
+            guard !relaysAreOff, candidate.destination.count == RNSHash.truncatedLength, candidate.isActive(at: time),
                   candidate.destination != chosenRelay else { return nil }
             return candidate
         }
@@ -73,6 +91,13 @@ extension EngineCore {
             previousRelay = kept
         }
         guard changed else { return }
+        if relaysAreOff {
+            stopUsingRelays()
+            return
+        }
+        if earlier == .off {
+            startUsingRelays(at: time)
+        }
         if chosenRelayLookup.userDeadline != nil {
             // The lookup the user asked for was about the old choice: the new one is checked,
             // or looked for, at once in its place, so the app never stays on a stale state.
@@ -81,7 +106,12 @@ extension EngineCore {
             syncWantedByUser = true
         }
         requestChosenRelayPathIfUnknown(restart: true)
-        updateRelaySelection()
+        requestPreferredRelayPathIfUnknown()
+        // Turning the preference off ranks every relay afresh: the MagHop inbox gets no
+        // advantage from being the relay in use.
+        updateRelaySelection(
+            afresh: earlier == .automatic(prefersMagHopInboxes: true) && accepted == .automatic(prefersMagHopInboxes: false)
+        )
         if let chosen = chosenRelay, relays[chosen] != nil {
             // Messages waiting for a relay can go to the chosen one now.
             relayBecameAvailable()
@@ -92,6 +122,130 @@ extension EngineCore {
             relayBecameAvailable()
         }
         startInboxSyncIfWanted()
+    }
+
+    /// Stops everything that uses a relay, when relay selection turns Off: the check in progress
+    /// (the previous relay's included), the checks to come, the deposits that did not leave yet,
+    /// and the links to relays. The app shows no check in Off, so nothing is reported for it.
+    func stopUsingRelays() {
+        if let run = inboxSync {
+            inboxSync = nil
+            log("INBOX check of \(run.node.hex) stopped: relay selection is Off")
+        }
+        chosenRelayLookup = ChosenRelayLookup()
+        syncWanted = false
+        syncWantedByUser = false
+        syncRetryAt = nil
+        syncRetryNodes.removeAll()
+        relayDiscoveryDeadline = nil
+        lastSyncFailure = nil
+        inboxResumeWanted = false
+        inboxResumeOnConnect = false
+        inboxCarriedCompleted = 0
+        inboxResumeFailures = []
+        updateRelaySelection()
+        takeBackDeposits()
+        closeRelayLinks()
+    }
+
+    /// Uses relays again after Off: a check starts at once, waiting a moment for a relay to be
+    /// heard as after a connect, and the messages waiting for another direct attempt start it
+    /// now, so they reach a relay when it fails.
+    func startUsingRelays(at time: Date) {
+        lastAutomaticSync = nil
+        if isConnected {
+            syncWanted = true
+            relayDiscoveryDeadline = time.addingTimeInterval(configuration.relayDiscoveryWait)
+        }
+        for id in outboundOrder {
+            retryNow(id, direct: true)
+        }
+    }
+
+    /// Turns Off for the messages that were on their way to a relay: they go directly again, with
+    /// a full budget of attempts and their own deadline. A deposit that left completely waits for
+    /// the relay's answer first, since the relay may hold it already.
+    func takeBackDeposits() {
+        for id in outboundOrder {
+            guard let message = outbound[id], !isDepositHandedOver(message) else { continue }
+            if message.stage == .relay {
+                takeBackDeposit(id)
+            } else {
+                // Already going directly: only the reason of an earlier relay failure is dropped.
+                outbound[id]?.lastRelayFailure = nil
+                outbound[id]?.depositUnconfirmed = false
+            }
+        }
+    }
+
+    /// Moves one message from the relay stage back to the direct one while relay selection is
+    /// Off, and tells the app it is still being tried, without a relay failure.
+    func takeBackDeposit(_ id: UUID) {
+        guard var message = outbound[id] else { return }
+        log("MESSAGE \(id) goes on directly: relay selection is Off")
+        takePreparation(of: message)?.cancel()
+        noteTransferInterrupted(&message)
+        let (transfer, linkID) = (message.depositTransfer, message.depositLink)
+        message.returnToDirect()
+        outbound[id] = message
+        if let transfer, let linkID, var link = links[linkID], link.initiator.isActive {
+            // The rest of a partial upload does not go out, even on a link another deposit uses.
+            let output = link.initiator.cancelResource(transfer, at: now())
+            links[linkID] = link
+            process(output, linkID: linkID)
+        }
+        emit(.outbound(id: id, status: .retrying(.recipientUnreachable)))
+        advance(id)
+    }
+
+    /// The task preparing the deposit of a message, taken off the running ones with its
+    /// pending report; nil when it prepares none.
+    private func takePreparation(of message: OutboundMessage) -> Task<Void, Never>? {
+        guard case .depositPreparing = message.phase else { return nil }
+        preparingReports.removeValue(forKey: message.id)?.cancel()
+        return preparationTasks.removeValue(forKey: message.id)
+    }
+
+    /// Whether every byte of a message's deposit left and only the relay's answer is missing.
+    func isDepositHandedOver(_ message: OutboundMessage) -> Bool {
+        guard case .depositing(let node) = message.phase, message.depositTransfer != nil else { return false }
+        guard message.deposits[node]?.representation == .resource else { return true }
+        guard let progress = transferProgress(of: message) else { return false }
+        return progress.total > 0 && progress.completed >= progress.total
+    }
+
+    /// Closes the links to relays that no deposit waits on, and gives up those being opened. A
+    /// link that never opened says nothing about its relay here, so no failure is counted.
+    func closeRelayLinks() {
+        for purpose in Array(openingLinks.keys) {
+            guard case .relay = purpose else { continue }
+            openingLinks.removeValue(forKey: purpose)?.task.cancel()
+        }
+        for purpose in Array(linkPathWaits.keys) {
+            guard case .relay = purpose else { continue }
+            linkPathWaits[purpose] = nil
+        }
+        for linkID in Array(links.keys) {
+            guard let link = links[linkID], case .relay = link.purpose, !isInUse(linkID) else { continue }
+            if link.initiator.isActive {
+                closeLink(linkID, reason: "relay selection is Off")
+            } else {
+                links[linkID] = nil
+            }
+        }
+    }
+
+    /// Asks the connected servers for a path to the preferred relay while it is unknown or too
+    /// old to be used: the answer carries its announce, which makes it eligible. Asked once on a
+    /// connect and once on a choice, within the path request gate; meanwhile, and without an
+    /// answer, the ordinary ranking applies.
+    func requestPreferredRelayPathIfUnknown() {
+        guard isConnected, let preferred = preferredRelay else { return }
+        if let relay = relays[preferred], now().timeIntervalSince(relay.heardAt) <= configuration.relaySelection.maximumAge {
+            return
+        }
+        log("RELAY MagHop inbox \(preferred.hex) not heard yet; asking for a path")
+        requestPath(for: preferred)
     }
 
     /// Asks the connected servers for a path to the chosen relay while it was never heard: its

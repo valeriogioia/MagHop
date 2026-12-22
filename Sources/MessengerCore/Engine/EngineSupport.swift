@@ -307,6 +307,28 @@ struct OutboundMessage: Sendable {
     var hasRetryWindow: Bool {
         deadline > windowStart
     }
+
+    /// Takes the message back from the relay stage: it starts its direct attempts again, with a
+    /// full budget. Its deadline, its hash and the deposits already prepared stay. A message stamp
+    /// being generated goes on: the direct way needs it too.
+    mutating func returnToDirect() {
+        stage = .direct
+        if phase != .preparing {
+            phase = .queued
+        }
+        transmissions = 0
+        directLinkAttempts = 0
+        waitedForFreshRoute = false
+        directTransfer = nil
+        unreachableNodes = []
+        depositTransfer = nil
+        depositLink = nil
+        userRetry = false
+        relayReported = false
+        retryDelay = nil
+        lastRelayFailure = nil
+        depositUnconfirmed = false
+    }
 }
 
 /// What an outbound link is for.

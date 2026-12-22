@@ -197,7 +197,7 @@ struct ContactDetailView: View {
         ContactSection(title: "Delivery path") {
             RowGroup {
                 let presentation = DeliveryPathPresentation(
-                    lookup: path, relayAvailable: model.relay != nil, isLinkOpen: model.isDirectLinkOpen(destination)
+                    lookup: path, relayAvailable: model.relay != nil, usesRelays: model.usesRelays, isLinkOpen: model.isDirectLinkOpen(destination)
                 )
                 // Opens the passive Delivery path screen (RM-082); nothing is sent.
                 NavigationLink(value: MainRoute.deliveryPath(destination)) {
@@ -254,7 +254,7 @@ struct ContactDetailView: View {
                 .accessibilityValue(ContactNetworkText.lastAnnounce(detail.lastHeard, hops: detail.hops))
                 ContactRowDivider()
                 let presentation = DeliveryPathPresentation(
-                    lookup: path, relayAvailable: model.relay != nil, isLinkOpen: model.isDirectLinkOpen(destination)
+                    lookup: path, relayAvailable: model.relay != nil, usesRelays: model.usesRelays, isLinkOpen: model.isDirectLinkOpen(destination)
                 )
                 // Opens the passive Delivery path screen (RM-082); nothing is sent.
                 NavigationLink(value: MainRoute.deliveryPath(destination)) {

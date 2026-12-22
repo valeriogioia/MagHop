@@ -203,4 +203,23 @@ struct PropagationNodeSelectorTests {
         #expect(candidate.hops == fixture.announce.hops + 1)
         #expect(selector.select([candidate], now: Self.now) == candidate)
     }
+
+    @Test("The preferred node comes first whenever it is eligible, and only then")
+    func preferredNode() throws {
+        let preferred = Data(repeating: 9, count: 16)
+        let far = try Self.node(9, hops: 6)
+        let near = try Self.node(1, hops: 1)
+        #expect(Self.ids(selector.ranked([near, far], now: Self.now, preferred: preferred)) == [9, 1])
+        // It takes over at once from the node in use, without hysteresis.
+        #expect(selector.select([near, far], current: near.destinationHash, now: Self.now, preferred: preferred) == far)
+        // Backing off, disabled, too expensive, or unknown: the ordinary ranking.
+        var failures = PropagationNodeSelector.FailureLog()
+        failures.recordFailure(of: preferred, at: Self.now)
+        #expect(selector.select([near, far], now: Self.now, failures: failures, preferred: preferred) == near)
+        #expect(selector.select([near, try Self.node(9, hops: 1, enabled: false)], now: Self.now, preferred: preferred) == near)
+        #expect(selector.select([near, try Self.node(9, hops: 1, cost: 40)], now: Self.now, preferred: preferred) == near)
+        #expect(selector.select([near], now: Self.now, preferred: preferred) == near)
+        failures.recordSuccess(of: preferred)
+        #expect(selector.select([near, far], current: near.destinationHash, now: Self.now, failures: failures, preferred: preferred) == far)
+    }
 }
