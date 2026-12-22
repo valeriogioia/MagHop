@@ -700,6 +700,7 @@ public final class MessengerStore {
         case .retrying(.noRelay): return "No relay was available within 24 hours"
         case .retrying(.declined): return "No relay accepted the message within 24 hours"
         case .retrying(.unreachable): return "No relay responded within 24 hours"
+        case .retrying(.recipientUnreachable): return "Transfer timed out after 24 hours"
         default: return "Delivery was not confirmed within 24 hours"
         }
     }

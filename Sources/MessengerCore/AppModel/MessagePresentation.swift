@@ -179,8 +179,12 @@ public struct DeliveryReceipt: Equatable, Sendable {
         case .retrying(let failure):
             kind = .retrying
             text = "Retrying delivery"
-            note = chosenRelayName.map { Self.retryingNote(failure, chosenRelay: $0, next: retryText) }
-                ?? Self.retryingNote(failure, next: retryText)
+            if failure == .recipientUnreachable {
+                note = Self.recipientUnreachableNote(recipientName, next: retryText)
+            } else {
+                note = chosenRelayName.map { Self.retryingNote(failure, chosenRelay: $0, next: retryText) }
+                    ?? Self.retryingNote(failure, next: retryText)
+            }
         case .stopped:
             kind = .stopped
             text = "Not delivered: Sending stopped."
@@ -202,6 +206,18 @@ public struct DeliveryReceipt: Equatable, Sendable {
         [reason, next].compactMap { $0 }.joined(separator: " ")
     }
 
+    /// The explanation of a failed attempt of a message that goes to the recipient directly
+    /// only: "Maya couldn’t be reached directly. Next attempt at 09:49." It names no relay, since
+    /// none is involved.
+    ///
+    /// - Parameters:
+    ///   - name: The recipient's name; nil or blank reads "The recipient".
+    ///   - next: What happens next (see `OutboundRetryText`); nil leaves it out.
+    static func recipientUnreachableNote(_ name: String?, next: String?) -> String {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return joined("\(trimmed.isEmpty ? "The recipient" : trimmed) couldn’t be reached directly.", next: next)
+    }
+
     /// The explanation of a failed attempt that will be retried (`mvp-offline-recovery-*`):
     /// "No relay answered. Next attempt at 09:49."
     ///
@@ -216,6 +232,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
             return joined("No relay answered.", next: next)
         case .declined:
             return joined("The relay declined this attempt.", next: next)
+        case .recipientUnreachable:
+            return recipientUnreachableNote(nil, next: next)
         }
     }
 
@@ -234,6 +252,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
             return joined("\(name) isn’t responding.", next: next)
         case .declined:
             return joined("\(name) declined this deposit.", next: next)
+        case .recipientUnreachable:
+            return recipientUnreachableNote(nil, next: next)
         }
     }
 
@@ -246,6 +266,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
             return "The relay did not respond. Your message is saved on this device."
         case .declined:
             return "The relay declined this message. Your message is saved on this device."
+        case .recipientUnreachable:
+            return "The recipient couldn’t be reached directly. Your message is saved on this device."
         }
     }
 

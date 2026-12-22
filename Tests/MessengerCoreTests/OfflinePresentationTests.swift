@@ -430,6 +430,17 @@ struct OfflinePresentationTests {
         #expect(MessageInfo.timeLabel(for: Self.received(sent: Self.time(8, 46), received: Self.time(9, 41)), time: "08:46") == "08:46")
     }
 
+    @Test("A message that goes directly only names the contact, never a relay")
+    func recipientUnreachable() {
+        let state = DeliveryState.retrying(.recipientUnreachable)
+        #expect(DeliveryReceipt(state, recipientName: "Maya").note == "Maya couldn’t be reached directly. Retrying while the app is open.")
+        #expect(DeliveryReceipt(state, recipientName: " ", retryText: nil).note == "The recipient couldn’t be reached directly.")
+        // The owner's relay is not involved either.
+        #expect(DeliveryReceipt(state, recipientName: "Maya", chosenRelayName: "Home Relay", retryText: "Trying again now…").note
+            == "Maya couldn’t be reached directly. Trying again now…")
+        #expect(MessengerStore.expiryReason(for: state) == "Transfer timed out after 24 hours")
+    }
+
     @Test("Route and signature texts, including unknown values")
     func routeAndSignature() {
         #expect(MessageInfo.routeText(.direct) == "Direct link")

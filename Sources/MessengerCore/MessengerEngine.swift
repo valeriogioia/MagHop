@@ -242,6 +242,9 @@ public enum RelayFailure: String, Codable, Equatable, Sendable {
     case unreachable
     /// The node explicitly refused the message (for example its stamp).
     case declined
+    /// No link to the recipient could be opened, for a message that may not go to a relay: the
+    /// user chose Send directly, or no relay takes its size.
+    case recipientUnreachable
 }
 
 /// What the engine does next for a message it is still trying to deliver.

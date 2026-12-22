@@ -521,7 +521,7 @@ extension EngineCore {
         case .noRelay?: return "No relay was available \(span.within)"
         case .declined?: return "No relay accepted the message \(span.within)"
         case .unreachable?: return "No relay responded \(span.within)"
-        case nil: return "Delivery was not confirmed \(span.within)"
+        case .recipientUnreachable?, nil: return "Delivery was not confirmed \(span.within)"
         }
     }
 

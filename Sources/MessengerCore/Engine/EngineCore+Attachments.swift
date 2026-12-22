@@ -73,7 +73,7 @@ extension EngineCore {
         guard let message = outbound[id] else { return }
         log("MESSAGE \(id): \(message.directLinkAttempts) links to the recipient failed; not using a relay: \(reason)")
         scheduleRetry(
-            id, status: .retrying(.unreachable), finalStatus: .failed(reason: "The recipient could not be reached directly")
+            id, status: .retrying(.recipientUnreachable), finalStatus: .failed(reason: "The recipient could not be reached directly")
         )
     }
 
