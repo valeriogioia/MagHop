@@ -743,6 +743,17 @@ struct AppLockForgotView: View {
     @ViewState private var isErasing = false
     @ViewState private var erasureFailed = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// Whether the actions are Mac panel buttons on the trailing edge below the content (a Mac
+    /// Settings pane) instead of the full-width buttons at the bottom.
+    private var usesPaneActions: Bool {
+        #if os(macOS)
+        settingsPane
+        #else
+        false
+        #endif
+    }
 
     /// The explanation and the three actions.
     var body: some View {
@@ -783,6 +794,11 @@ struct AppLockForgotView: View {
                             .padding(.horizontal, 4)
                     }
                 }
+                #if os(macOS)
+                if usesPaneActions {
+                    paneActions(faceID: faceID)
+                }
+                #endif
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MagHopStyle.screenInset)
@@ -791,27 +807,9 @@ struct AppLockForgotView: View {
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) {
-                MagHopPrimaryButton(title: "Try again", action: tryAgain)
-                if faceID {
-                    MagHopSecondaryButton(title: LocalizedStringKey("Unlock with \(lock.biometry.name)"), action: recover)
-                }
-                Button {
-                    confirmsErasure = true
-                } label: {
-                    Text("Erase local data…")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(MagHopStyle.error)
-                .disabled(isErasing)
+            if !usesPaneActions {
+                touchActions(faceID: faceID)
             }
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.vertical, 8)
-            // Opaque with Reduce Transparency.
-            .background(MagHopSurface.background.opacity(reduceTransparency ? 1 : 0.94))
         }
         .alert("Erase local data?", isPresented: $confirmsErasure) {
             Button("Cancel", role: .cancel) {}
@@ -819,6 +817,53 @@ struct AppLockForgotView: View {
         } message: {
             Text("This permanently removes the identity, chats, contacts and pending messages from this device. Without a backup or private key, the identity is lost. This can’t be undone.")
         }
+    }
+
+    #if os(macOS)
+    /// The actions in a Mac Settings pane, as on the other pane steps: Mac panel buttons on the
+    /// trailing edge below the content, Unlock with Touch ID and Try again, then the red Erase
+    /// local data… last.
+    private func paneActions(faceID: Bool) -> some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            if faceID {
+                Button(LocalizedStringKey("Unlock with \(lock.biometry.name)"), action: recover)
+                    .buttonStyle(.macPanel(.plain))
+            }
+            Button("Try again", action: tryAgain)
+                .buttonStyle(.macPanel(.plain))
+            Button("Erase local data…", role: .destructive) {
+                confirmsErasure = true
+            }
+            .buttonStyle(.macPanel(.danger))
+            .disabled(isErasing)
+        }
+    }
+    #endif
+
+    /// The full-width actions at the bottom: Try again, Unlock with Face ID, Erase local data….
+    private func touchActions(faceID: Bool) -> some View {
+        VStack(spacing: 4) {
+            MagHopPrimaryButton(title: "Try again", action: tryAgain)
+            if faceID {
+                MagHopSecondaryButton(title: LocalizedStringKey("Unlock with \(lock.biometry.name)"), action: recover)
+            }
+            Button {
+                confirmsErasure = true
+            } label: {
+                Text("Erase local data…")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(MagHopStyle.error)
+            .disabled(isErasing)
+        }
+        .padding(.horizontal, MagHopStyle.screenInset)
+        .padding(.vertical, 8)
+        // Opaque with Reduce Transparency.
+        .background(MagHopSurface.background.opacity(reduceTransparency ? 1 : 0.94))
     }
 
     /// Erases the local data after the confirmation; on failure nothing changes.

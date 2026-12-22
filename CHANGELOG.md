@@ -4,6 +4,9 @@
 
 ### Mac: windows, messages and keyboard
 
+- Forgot PIN? in Settings → App Lock on the Mac shows Mac buttons on the trailing edge below
+  the explanation (Unlock with Touch ID, Try again, then the red Erase local data…) instead of
+  the full-width iPhone buttons.
 - A notification click, or Message in Settings, opens the main window again when it was
   closed, restores it from the Dock when it was minimized and shows the chat. Activating
   MagHop through Settings, or with the main window minimized or closed, no longer marks new
