@@ -55,6 +55,8 @@ Messages** (⌘R) is unavailable and the refresh button of the sidebar is hidden
   available.** instead of doing nothing.
 - On iPad, an open chat stays read after **Show in chat**: its new messages no longer count as
   unread while you look at it.
+- The corners of a photo no longer stick out of its message bubble. On iPhone the bubble of a
+  photo has tighter corners around the whole picture; on iPad the picture itself is rounded.
 
 ### MagHop for Mac
 
@@ -182,9 +184,9 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
 
 - The Mac thread uses the designed type: 17 pt contact name and 12 pt activity in the header,
   15 pt message text and 11.5 pt times and receipts.
-- Bubbles have 17 pt corners with the 5 pt corner toward the sender in both themes; a photo
-  alone sits in a 12/5 pt picture frame with a 4 pt inset, 3 pt image corners and no empty
-  strip below.
+- Bubbles have 17 pt corners with the 5 pt corner toward the sender in both themes; a photo,
+  with or without a caption, sits in a 12/5 pt picture frame with a 4 pt inset and 3 pt image
+  corners, and a photo alone has no empty strip below.
 - The composer matches the boards: 39 pt paperclip, 44 pt field, 34 pt Send, an inline emoji
   button (Emoji & Symbols) and 21 pt below the field.
 

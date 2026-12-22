@@ -182,6 +182,7 @@ struct ChatPhoto: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.windowLayout) private var windowLayout
     @State private var decoded: CGImage?
 
     var body: some View {
@@ -202,10 +203,8 @@ struct ChatPhoto: View {
                     }
                 }
                 .frame(width: fit.targetSize.width, height: fit.targetSize.height)
-                #if os(macOS)
-                // The picture frame's 3 pt inner radius (desktop.css .picture .mac-image).
-                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-                #endif
+                // The photo and its loading frame follow the bubble's corners.
+                .clipShape(RoundedRectangle(cornerRadius: ConversationLayout.photoRadius(for: windowLayout), style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

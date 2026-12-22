@@ -70,6 +70,23 @@ enum ConversationLayout {
     static func bubbleWidth(for layout: WindowLayout?) -> CGFloat {
         layout?.isSplit == true ? splitBubbleWidth : compactBubbleWidth
     }
+
+    /// Whether a bubble with a photo takes the tighter 12/5 pt corners: on iPhone (RM-084) and
+    /// the Mac (desktop.css .bubble.picture), where `layout` is nil. The iPad keeps its 20 pt
+    /// corners and rounds the photo instead (tablet.css .picture .mh-image).
+    static func framesPhotos(in layout: WindowLayout?) -> Bool {
+        layout == nil
+    }
+
+    /// The corner radius of a photo inside its bubble: 15 pt on iPad, 3 pt on the Mac, and none
+    /// on iPhone, where the whole rectangular photo fits inside the bubble's corners.
+    static func photoRadius(for layout: WindowLayout?) -> CGFloat {
+        #if os(macOS)
+        return 3
+        #else
+        return layout == nil ? 0 : 15
+        #endif
+    }
 }
 
 /// The main path cut into what each part of a split window shows. One path stays the single
