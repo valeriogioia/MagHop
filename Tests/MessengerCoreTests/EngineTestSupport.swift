@@ -414,6 +414,8 @@ func testConfiguration() -> EngineConfiguration {
     // Without a retry window a message fails at its first failure, as the tests of single
     // attempts expect; the retry window has its own tests.
     configuration.deliveryWindow = 0
+    // Deposits are stamped at the low cost of the fake nodes; the minimum has its own test.
+    configuration.minimumRelayStampCost = 0
     return configuration
 }
 

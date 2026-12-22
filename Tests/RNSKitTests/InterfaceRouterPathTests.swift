@@ -111,8 +111,10 @@ struct InterfaceRouterPathTests {
     func unresponsivePath() {
         var router = F.router()
         learn(&router, emitted: 100, hops: 1, from: nodeA, on: F.alpha)
-        #expect(learn(&router, emitted: 100, hops: 2, from: nodeB, on: F.beta) == .kept(.moreHopsNotNewer))
+        // Not heard on another server yet, so the path stays until the announce arrives there
+        // (`failedPathMoves` covers a server that heard it before).
         router.markPathUnresponsive(peer)
+        #expect(router.path(to: peer, at: F.start)?.state == .unresponsive)
         #expect(learn(&router, emitted: 100, hops: 2, from: nodeB, on: F.beta) ==
             .replaced(previousInterface: F.alpha, previousHops: 2, reason: .unresponsivePath))
         #expect(router.path(to: peer, at: F.start)?.state == .unknown)
@@ -188,6 +190,55 @@ struct InterfaceRouterPathTests {
         #expect(!router.hasFreshPath(to: peer, at: F.start))
         learn(&router, emitted: 101, salt: 0x22, hops: 1, from: nodeA, on: F.alpha, at: 5)
         #expect(router.hasFreshPath(to: peer, at: F.start.addingTimeInterval(5)))
+    }
+
+    @Test("After a reconnection the same announce makes the path fresh again, an older one does not")
+    func sameAnnounceAfterReconnection() {
+        var router = F.router()
+        learn(&router, emitted: 100, hops: 1, from: nodeA, on: F.alpha)
+        router.interfaceDisconnected(F.alpha)
+        router.interfaceConnected(F.alpha)
+        #expect(!learn(&router, emitted: 99, salt: 0x22, hops: 1, from: nodeA, on: F.alpha, at: 5).changedPath)
+        #expect(!router.hasFreshPath(to: peer, at: F.start.addingTimeInterval(5)))
+        #expect(learn(&router, emitted: 100, hops: 1, from: nodeA, on: F.alpha, at: 6) ==
+            .replaced(previousInterface: F.alpha, previousHops: 2, reason: .serverUnavailable))
+        #expect(router.hasFreshPath(to: peer, at: F.start.addingTimeInterval(6)))
+    }
+
+    @Test("A disconnected or removed server hands its paths to the best other server", arguments: [true, false])
+    func pathsMoveToOtherServer(removed: Bool) {
+        var router = F.router()
+        learn(&router, emitted: 100, hops: 1, from: nodeA, on: F.alpha)
+        learn(&router, emitted: 100, hops: 4, from: nodeB, on: F.beta)
+        learn(&router, emitted: 100, hops: 2, from: nodeB, on: F.gamma)
+        #expect(router.path(to: peer, at: F.start)?.interface == F.alpha)
+        if removed {
+            router.removeInterface(F.alpha)
+        } else {
+            router.interfaceDisconnected(F.alpha)
+        }
+        #expect(router.path(to: peer, at: F.start)?.interface == F.gamma)
+        #expect(router.path(to: peer, at: F.start)?.hops == 3)
+        #expect(router.path(to: peer, at: F.start)?.nextHop == nodeB)
+        #expect(router.hasFreshPath(to: peer, at: F.start))
+        router.interfaceDisconnected(F.gamma)
+        #expect(router.path(to: peer, at: F.start)?.interface == F.beta)
+    }
+
+    @Test("A path that failed moves to another server that heard the destination")
+    func failedPathMoves() {
+        var router = F.router()
+        learn(&router, emitted: 100, hops: 1, from: nodeA, on: F.alpha)
+        router.markPathUnresponsive(peer)
+        #expect(router.path(to: peer, at: F.start)?.interface == F.alpha, "no other server knows it")
+        learn(&router, emitted: 100, hops: 1, from: nodeB, on: F.beta)
+        router.markPathUnresponsive(peer)
+        #expect(router.path(to: peer, at: F.start)?.interface == F.beta)
+        // A route from an earlier connection is not used.
+        router.interfaceDisconnected(F.alpha)
+        router.interfaceConnected(F.alpha)
+        router.markPathUnresponsive(peer)
+        #expect(router.path(to: peer, at: F.start)?.interface == F.beta)
     }
 
     @Test("Paths expire, and a proven delivery renews them")

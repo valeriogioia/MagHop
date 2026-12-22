@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 58 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 61 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -57,7 +57,23 @@ The [SwiftUI example](MagHopPadKit.swift) demonstrates layout and selection. Wir
 
 ## Server setup
 
-[Connect to a server](../MagHop-iPadOS.html?screen=setup) places the address beside Port and **Name (optional)** across the next row. Only the editable port starts filled, with 4242. The address placeholder `node.example` cannot be selected as a server. [Local network](../MagHop-iPadOS.html?screen=lan) shows the name or **Selected server** above the endpoint. Back keeps the draft. Follow the [shared validation and permission rules](../README.md#server-setup).
+After entering the public name, including after restore or import, open [Choose a server](../MagHop-iPadOS.html?screen=server-choice). Preselect **Prometheus One** at `1.maghop.app:4242`. Show **If you’re not sure, use Prometheus One.** Make the whole row selectable. **Custom server** changes the action to **Continue** and opens the form. Keep the selection and entered values through rotation and resizing. Save only on Connect.
+
+[Connect to a server](../MagHop-iPadOS.html?screen=setup) places the address beside Port and **Name (optional)** across the next row. Only the editable port starts filled, with 4242. The address placeholder `node.example` cannot be selected as a server. Back keeps the draft.
+
+For a local address, show **For this local server, join the same network.** inline during setup, Add server and Edit server. Once validation passes, **Connect** starts the connection immediately. Let iPadOS handle any permission request. The prototype goes straight to the empty Chats screen.
+
+If iPadOS reports that access was denied, keep the address, port and name. Show **Local access off** with **Open Settings** and **Choose another server**. Recheck when the app returns to the foreground. A timeout alone does not establish a denial. Follow the [shared validation and permission rules](../README.md#server-setup).
+
+### Server display order
+
+In [Connection](../MagHop-iPadOS.html?screen=connection) and Servers, hold any server row for 350 ms when two or more are saved. A tap opens details. Allow scrolling before the hold completes. Briefly compress the row, then [lift it](../MagHop-iPadOS.html?screen=server-order) with a shadow and handle. Show an insertion line and animate neighboring rows. Release saves immediately. Escape or cancellation restores the previous order. Keep the gesture in the list without a separate edit screen. With Reduce Motion, use an outline and line with instant row placement.
+
+Offer **Move up** and **Move down** by secondary click and as VoiceOver actions. Keep focus on the row and announce its new position. Share the [local UUID display order](../README.md#server-display-order) between panes and windows. Keep the selected and primary servers, active connections and retry deadlines unchanged.
+
+### Offline delivery
+
+[Automatic](../MagHop-iPadOS.html?screen=relay) starts with **Prefer MagHop inboxes** on. Show the switch only here. Select **MagHop inbox** when eligible and show its full propagation address `68adfe8c7327a97e2db941af5e0a128c` in details. Use ordinary ranking if it is unavailable or the switch is off. [Manual](../MagHop-iPadOS.html?screen=relay-manual) uses only the confirmed relay. [Off](../MagHop-iPadOS.html?screen=relay-off) stops new deposits and all relay checks, including previous-relay collection. Keep direct delivery and already stored messages. Follow the [shared relay rules](../README.md#choosing-an-offline-relay--rm-060) in every window.
 
 ## Touch, pointer and keyboard
 
@@ -66,7 +82,8 @@ The [SwiftUI example](MagHopPadKit.swift) demonstrates layout and selection. Wir
 | New chat | Tap + and choose New chat | ⌘N |
 | Search | Search chats or use the magnifier in a thread | ⇧⌘F for Chats, ⌘F for this thread |
 | Contact | Tap the contact name or Info | ⌘I |
-| Refresh | Pull from the top of Chats or use the refresh button | ⌘R |
+| Refresh | In Automatic or Manual, pull from the top of Chats or use the refresh button | ⌘R |
+| Focused server | Hold and drag, or secondary-click to move one position | ⌥↑ / ⌥↓ |
 | Message actions | Hold or secondary-click a bubble. Swipe right to reply. | Shift-F10 on a focused message |
 | Attach | Tap the paperclip, drop or paste into review | ⇧⌘A |
 | Write | Tap Send after reviewing the draft | Return adds a line, ⌘Return sends |
@@ -92,6 +109,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 232 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 61 screens and 244 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

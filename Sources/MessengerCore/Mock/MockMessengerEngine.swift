@@ -680,6 +680,10 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
             }
             return
         }
+        if let story = scenario.retryStory {
+            playRetry(story, id: id)
+            return
+        }
         later(0.5) { $0.emit(.outbound(id: id, status: .waitingForPath)) }
         switch scenario {
         case .offDirect:
@@ -705,6 +709,29 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
             later(3.2) { $0.emit(.outbound(id: id, status: .relayFailed(.declined))) }
         default:
             break
+        }
+    }
+
+    /// Stops a delivery where `story` says, and reports what the engine does next.
+    private func playRetry(_ story: DemoRetryStory, id: UUID) {
+        later(0.4) { $0.emit(.outboundAttempt(id: id, at: Date())) }
+        if story != .relay {
+            later(0.5) { $0.emit(.outboundTransfer(id: id, .progress(TransferProgress(completed: 12_000, total: 36_215)))) }
+            later(1.5) { $0.emit(.outboundTransfer(id: id, .interrupted)) }
+        }
+        later(1.5) { engine in
+            switch story {
+            case .now:
+                engine.emit(.outboundSchedule(id: id, .trying))
+            case .scheduled, .relay:
+                engine.emit(.outbound(id: id, status: .retrying(.unreachable)))
+                engine.emit(.outboundSchedule(id: id, .scheduled(at: Date().addingTimeInterval(4 * 60))))
+            case .offline:
+                engine.emit(.connection(.waitingToReconnect(
+                    retryAt: Date().addingTimeInterval(45), reason: "No data from the node for 30 s"
+                )))
+                engine.emit(.outboundSchedule(id: id, .waitingForConnection))
+            }
         }
     }
 
@@ -827,6 +854,18 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     }
 }
 
+/// How the mock's outgoing message goes on after its first attempt failed.
+enum DemoRetryStory {
+    /// Its transfer was interrupted and starts again now.
+    case now
+    /// Its transfer was interrupted; the next attempt has a time.
+    case scheduled
+    /// Its transfer was interrupted; the server connection is gone.
+    case offline
+    /// No relay answered; the next attempt has a time.
+    case relay
+}
+
 /// The story the mock's demo network plays, for screenshots of every state.
 ///
 /// The first five are connection stories with the usual demo peers. The `off-…` scenarios play
@@ -868,6 +907,17 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case offUnconfirmed = "off-unconfirmed"
     /// Sending fails: the relay declined the message.
     case offDeclined = "off-declined"
+
+    /// Sending: the transfer was interrupted and is being tried again now.
+    case offInterruptedNow = "off-interrupted-now"
+    /// Sending: the transfer was interrupted; the next attempt is four minutes away.
+    case offInterruptedWait = "off-interrupted-wait"
+    /// Sending: the transfer was interrupted because the server connection dropped.
+    case offInterruptedOffline = "off-interrupted-offline"
+    /// Message info of the message of `offInterruptedWait`, with its next attempt.
+    case offInterruptedInfo = "off-interrupted-info"
+    /// Sending: no relay answered; the next attempt is four minutes away.
+    case offRetryWait = "off-retry-wait"
 
     /// Chats: the check for messages keeps running (Checking for messages…).
     case offCheck = "off-check"
@@ -941,7 +991,8 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     public var sendsOfflineMessage: Bool {
         switch self {
         case .offDirect, .offPrepare, .offUpload, .offStored, .offProof, .offNoRelay, .offUnconfirmed, .offDeclined,
-             .offReceipt, .offReceiptPending, .offReceiptUnknown, .offReceiptOff:
+             .offReceipt, .offReceiptPending, .offReceiptUnknown, .offReceiptOff,
+             .offInterruptedNow, .offInterruptedWait, .offInterruptedOffline, .offInterruptedInfo, .offRetryWait:
             return true
         default:
             return false
@@ -959,10 +1010,22 @@ public enum DemoScenario: String, Sendable, CaseIterable {
         }
     }
 
-    /// Whether the scenario is shown on the Message info screen of the first late message.
+    /// How the scenario's offline message is tried again, if its delivery stops.
+    var retryStory: DemoRetryStory? {
+        switch self {
+        case .offInterruptedNow: return .now
+        case .offInterruptedWait, .offInterruptedInfo: return .scheduled
+        case .offInterruptedOffline: return .offline
+        case .offRetryWait: return .relay
+        default: return nil
+        }
+    }
+
+    /// Whether the scenario is shown on the Message info screen of the first late message, or
+    /// of the message it sends.
     public var opensMessageInfo: Bool {
         switch self {
-        case .offInfo, .offReceived, .offOvernight, .offUnverifiedInfo: return true
+        case .offInfo, .offReceived, .offOvernight, .offUnverifiedInfo, .offInterruptedInfo: return true
         default: return false
         }
     }

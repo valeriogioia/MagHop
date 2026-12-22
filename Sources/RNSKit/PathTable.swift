@@ -82,6 +82,24 @@ public enum PathReplacement: Sendable, Equatable {
     case newerEmissionMoreHops
     /// The same announce, while the known path was marked unresponsive.
     case unresponsivePath
+    /// The same announce or a newer one, while the server of the known path was disconnected or
+    /// had reconnected since. Not a rule of the reference (see `PathTable.routes`).
+    case serverUnavailable
+}
+
+/// How one interface last heard a destination's announce: a path to fall back on when the
+/// interface of the current one goes away.
+public struct HeardRoute: Sendable, Equatable {
+    /// Hops to the destination, counted as in `PathEntry.hops`.
+    public var hops: Int
+    /// The transport node the announce came through, or the destination itself.
+    public var receivedFrom: Data
+    /// When the announce was emitted (`PathTable.emissionTimebase(of:)`).
+    public var emitted: UInt64
+    /// When the announce was heard.
+    public var heardAt: Date
+    /// The interface's connection number when it was heard.
+    public var connection: Int
 }
 
 /// Why an announce left the known path in place.
@@ -114,6 +132,12 @@ public enum PathKeptReason: Sendable, Equatable {
 /// Interface gravity (a 1.6 option that favors some interfaces) is not modelled: every TCP
 /// server counts the same, so an equal announce on a second server never moves the path.
 ///
+/// One addition to the reference: the table also remembers how every interface last heard each
+/// destination (`routes`). The reference keeps one path, and drops the copies of an announce
+/// that arrive on other interfaces; when the interface of that path goes away, a destination
+/// that another server can reach would have no path until it announces again. The owner of the
+/// table decides when to switch (`switchPath(to:through:)`).
+///
 /// Paths are dropped when they expire, when their interface is removed, when they were never
 /// used for `unusedPathLinger` (if set), and when the table is over capacity (never-used paths
 /// first, the ones expiring soonest first), as the reference does in `Transport.jobs`.
@@ -143,6 +167,9 @@ public struct PathTable: Sendable, Equatable {
     public let capacity: Int
     /// The paths, by destination hash.
     public private(set) var entries: [Data: PathEntry] = [:]
+    /// How each interface last heard a destination, by destination hash. Announces older than
+    /// the known path are not kept, so a replayed announce never becomes a route.
+    public private(set) var routes: [Data: [InterfaceID: HeardRoute]] = [:]
 
     /// Creates an empty table.
     ///
@@ -210,6 +237,11 @@ public struct PathTable: Sendable, Equatable {
         let hops = max(0, announceHops) + 1
         guard hops <= Self.maximumHops else { return .kept(.tooManyHops) }
         let emitted = Self.emissionTimebase(of: randomHash)
+        if emitted >= entries[destination]?.timebase ?? 0 {
+            routes[destination, default: [:]][interface] = HeardRoute(
+                hops: hops, receivedFrom: receivedFrom ?? destination, emitted: emitted, heardAt: now, connection: connection
+            )
+        }
 
         var blobs: [Data] = []
         var replacement: PathReplacement?
@@ -267,6 +299,21 @@ public struct PathTable: Sendable, Equatable {
         return .added
     }
 
+    /// Moves the path to `destination` to the route heard on `interface`, untested. The random
+    /// hashes stay, so the announces already heard are still recognised. Does nothing without
+    /// a path or a route.
+    public mutating func switchPath(to destination: Data, through interface: InterfaceID) {
+        guard var entry = entries[destination], let route = routes[destination]?[interface] else { return }
+        entry.interface = interface
+        entry.hops = route.hops
+        entry.receivedFrom = route.receivedFrom
+        entry.timestamp = route.heardAt
+        entry.expires = route.heardAt.addingTimeInterval(pathTimeout)
+        entry.state = .unknown
+        entry.connection = route.connection
+        entries[destination] = entry
+    }
+
     /// Notes that a packet used the path to `destination`.
     public mutating func markUsed(_ destination: Data, at now: Date) {
         entries[destination]?.lastUsed = now
@@ -306,6 +353,10 @@ public struct PathTable: Sendable, Equatable {
     /// Drops every path through `interface`, when its server is removed.
     public mutating func removePaths(through interface: InterfaceID) {
         entries = entries.filter { $0.value.interface != interface }
+        routes = routes.compactMapValues { heard in
+            let kept = heard.filter { $0.key != interface }
+            return kept.isEmpty ? nil : kept
+        }
     }
 
     /// Drops the paths that expired, those over the hop limit, and those never used within
@@ -323,6 +374,7 @@ public struct PathTable: Sendable, Equatable {
             }
             return true
         }
+        routes = routes.filter { entries[$0.key] != nil }
     }
 
     /// Whether `lhs` is dropped before `rhs` when the table is over capacity: never-used paths
@@ -353,6 +405,7 @@ public struct PathTable: Sendable, Equatable {
             }
             if let victim {
                 entries.removeValue(forKey: victim.key)
+                routes.removeValue(forKey: victim.key)
             }
             return
         }
@@ -362,6 +415,7 @@ public struct PathTable: Sendable, Equatable {
             .prefix(excess)
         for victim in victims {
             entries.removeValue(forKey: victim.key)
+            routes.removeValue(forKey: victim.key)
         }
     }
 }

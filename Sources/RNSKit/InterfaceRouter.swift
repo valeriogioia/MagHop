@@ -227,6 +227,7 @@ public struct InterfaceRouter: Sendable {
     /// server is removed. (The reference drops the paths of a detached interface.)
     public mutating func removeInterface(_ interface: InterfaceID) {
         interfaceStates.removeValue(forKey: interface)
+        movePaths(awayFrom: interface)
         paths.removePaths(through: interface)
         announceRates.removeInterface(interface)
         heard.removeValue(forKey: interface)
@@ -251,9 +252,33 @@ public struct InterfaceRouter: Sendable {
         return interfaceStates[interface]?.connection ?? 0
     }
 
-    /// Marks an interface disconnected. Its paths stay, for when it reconnects.
+    /// Marks an interface disconnected. Its paths move to the other online interfaces that heard
+    /// the same destinations; the rest stay, for when it reconnects.
     public mutating func interfaceDisconnected(_ interface: InterfaceID) {
         interfaceStates[interface]?.online = false
+        movePaths(awayFrom: interface)
+    }
+
+    /// Moves every path through `interface` to the best other interface that can carry it.
+    private mutating func movePaths(awayFrom interface: InterfaceID) {
+        for (destination, entry) in paths.entries where entry.interface == interface {
+            if let other = bestRoute(to: destination, except: interface) {
+                paths.switchPath(to: destination, through: other)
+            }
+        }
+    }
+
+    /// The online interface, other than `excluded`, that heard `destination` on its current
+    /// connection: the latest announce first, then the fewest hops, then registration order.
+    private func bestRoute(to destination: Data, except excluded: InterfaceID) -> InterfaceID? {
+        guard let routes = paths.routes[destination] else { return nil }
+        return routes
+            .filter { $0.key != excluded && isOnline($0.key) && $0.value.connection == connectionNumber(of: $0.key) }
+            .min { lhs, rhs in
+                if lhs.value.emitted != rhs.value.emitted { return lhs.value.emitted > rhs.value.emitted }
+                if lhs.value.hops != rhs.value.hops { return lhs.value.hops < rhs.value.hops }
+                return (interfaceStates[lhs.key]?.order ?? 0) < (interfaceStates[rhs.key]?.order ?? 0)
+            }?.key
     }
 
     /// The registered interfaces, in registration order.
@@ -351,6 +376,10 @@ public struct InterfaceRouter: Sendable {
     }
 
     /// Takes a valid announce of `destination` heard on `interface` (see `PathTable.learn`).
+    ///
+    /// When the known path cannot be used (its interface is offline, or reconnected since), an
+    /// announce no older than it replaces it even if already heard: a node answers a path
+    /// request with the destination's last announce, which is often the one we know.
     @discardableResult
     public mutating func learnPath(
         destination: Data,
@@ -362,15 +391,23 @@ public struct InterfaceRouter: Sendable {
     ) -> PathUpdate {
         guard interfaceStates[interface] != nil else { return .kept(.unknownInterface) }
         noteHeard(destination, on: interface, at: now)
-        return paths.learn(
+        let connection = connectionNumber(of: interface)
+        let previous = paths.entries[destination]
+        let update = paths.learn(
             destination: destination,
             randomHash: randomHash,
             announceHops: announceHops,
             receivedFrom: receivedFrom,
             on: interface,
-            connection: connectionNumber(of: interface),
+            connection: connection,
             at: now
         )
+        guard !update.changedPath, let previous, isOnline(interface),
+              !isOnline(previous.interface) || previous.connection != connectionNumber(of: previous.interface),
+              randomHash.count == Announce.randomHashLength, max(0, announceHops) < PathTable.maximumHops,
+              PathTable.emissionTimebase(of: randomHash) >= previous.timebase else { return update }
+        paths.switchPath(to: destination, through: interface)
+        return .replaced(previousInterface: previous.interface, previousHops: previous.hops, reason: .serverUnavailable)
     }
 
     /// Notes that an announce of `destination` was heard on `interface`, whatever it did to
@@ -429,9 +466,14 @@ public struct InterfaceRouter: Sendable {
         return entry.connection == connectionNumber(of: entry.interface)
     }
 
-    /// Marks the path to `destination` as failed (`Transport.mark_path_unresponsive`).
+    /// Marks the path to `destination` as failed (`Transport.mark_path_unresponsive`), and moves
+    /// it to another online interface that heard the destination, if any: the next attempt goes
+    /// through a different server.
     public mutating func markPathUnresponsive(_ destination: Data) {
         paths.markUnresponsive(destination)
+        if let entry = paths.entries[destination], let other = bestRoute(to: destination, except: entry.interface) {
+            paths.switchPath(to: destination, through: other)
+        }
     }
 
     /// Confirms the path to `destination` after proven delivery (`Transport.mark_path_responsive`).

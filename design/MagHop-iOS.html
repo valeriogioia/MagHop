@@ -659,6 +659,18 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv-dot {width:9px;height:9px;border-radius:50%;background:currentColor;display:inline-block;flex:none}
 .mv-hero {width:72px;height:72px;display:grid;place-items:center;background:var(--tint);border-radius:22px;margin-bottom:20px;color:var(--link)}
 .mv-hero .glyph {width:34px;height:34px;stroke-width:1.45}
+/* The radio covers the whole row. Its visible check stays separate from keyboard focus. */
+.mv .setup-servers{display:grid;gap:14px;margin-top:26px}
+.mv .setup-server{position:relative;display:flex;align-items:center;gap:12px;padding:17px 16px;min-height:78px;border:1px solid var(--line);border-radius:19px;background:var(--panel);cursor:pointer}
+.mv .setup-server input{position:absolute;inset:0;margin:0;height:100%;width:100%;opacity:0;cursor:pointer}
+.mv .setup-server small{font-size:.875em;margin-top:4px}
+.mv .setup-server i{flex:none;display:grid;place-items:center;width:23px;height:23px;border:1.5px solid var(--sub);border-radius:50%}
+.mv .setup-server .glyph{width:15px;height:15px;stroke-width:3;visibility:hidden}
+.mv .setup-server:has(:checked){border-color:var(--link);box-shadow:0 0 0 1.5px var(--link)}
+.mv .setup-server:has(:checked) i{border-color:transparent;background:var(--link);color:var(--panel)}
+.mv .setup-server:has(:checked) .glyph{visibility:visible}
+.mv .setup-server:has(:focus-visible){outline:3px solid var(--link);outline-offset:4px}
+@media(forced-colors:active){.mv .setup-server:has(:checked){border:2px solid Highlight}.mv .setup-server:has(:checked) i{color:ButtonText}}
 .mv-empty {padding:30px 20px 34px;text-align:center}
 .mv-empty .mv-hero {margin:0 auto 15px}
 .mv .mv-empty h3 {font-size:1.28em;letter-spacing:-.035em;margin:0 0 7px}
@@ -2285,6 +2297,13 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .rl-phone .rl-mode[aria-pressed=true]>span:last-child{color:var(--link)}
 .rl-mode .glyph{width:17px;height:17px;stroke-width:2.5}
 .rl-mode[aria-pressed=true] .glyph{width:21px;height:21px}
+.rl-mode[aria-disabled=true]{cursor:default}
+.rl-phone .rl-mode[aria-pressed=true] strong{color:var(--link)}
+.rl-phone .rl-prefer{margin-top:12px}
+.rl-phone .rl-prefer .mv-row{gap:10px;min-height:54px}
+.rl-phone .rl-prefer .toggle{margin-left:auto;flex:none}
+.rl-phone .rl-prefer .mv-txt{overflow-wrap:break-word}
+.rl-phone .rl-prefer .mv-hint{margin-bottom:0}
 .rl-phone .rl-address{display:block;width:100%;padding:13px 15px;text-align:left;background:none;border:0}
 .rl-address:not(:first-child),.rl-fact+.rl-fact,.mv-row+.rl-fact{border-top:1px solid var(--line)}
 .rl-address .rl-field{display:flex;align-items:center;justify-content:space-between;color:var(--sub);font-weight:550;font-size:.85em;margin-bottom:6px}
@@ -2741,6 +2760,8 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv [data-sh-name]{margin-top:12px}
 </style>
 <link rel="stylesheet" href="shared/chat/library.css">
+<link rel="stylesheet" href="shared/server-order.css">
+<script src="shared/server-order.js"></script>
 <script src="shared/chat/library.js"></script>
 <script src="shared/chat/signatures.js"></script>
 </head>
@@ -2830,7 +2851,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
       <section><h3>Interaction patterns</h3><div class="ds-pattern-list">
         <div><h4>Change appearance</h4><p>Choose Pop or Glass, then System, Light or Dark. Switch in place and preserve focus, navigation and drafts. Use the same small conversation in both previews. At larger sizes, stack the controls and hide the extra example.</p><a href="#library" data-ds-screen="mvp-appearance">Open Appearance →</a></div>
         <div><h4>Share your identity</h4><p>Open Settings with the gear, then choose Show my code. Keep the QR on white in both appearances. Share the public card and a copyable address.</p><a href="#library" data-ds-screen="mvp-idCard">Open contact card →</a></div>
-        <div><h4>Choose an offline relay</h4><p>Automatic can try another relay. A specific choice stays fixed. Review the destination, previous relay checks and operator visibility before switching.</p><a href="#library" data-ds-screen="mvp-rlAuto">Open Offline delivery →</a></div>
+        <div><h4>Offline delivery</h4><p>Automatic starts with Prefer MagHop inboxes on. It selects MagHop inbox (68ad…128c) when available, then falls back to another compatible relay. Manual keeps the confirmed choice. Off lets direct messages continue.</p><a href="#library" data-ds-screen="mvp-rlAuto">Open Offline delivery →</a></div>
         <div><h4>Attachments</h4><p>Preview a photo, files and a voice note with a caption. Compare the encoded size with the current relay limit before sending.</p><a href="#library" data-ds-screen="mvp-maPick">Open attachment menu →</a></div>
         <div><h4>Voice transcripts</h4><p>Keep recognition on this device. Omit automatic labels and empty caption rows. Place Transcribe beside the time. Show up to eight lines in the bubble before expansion. Keep previews audio-only.</p><a href="#library" data-ds-screen="mvp-maTxIdle">Try transcription →</a></div>
         <div><h4>Voice note playback</h4><p>Keep play, seek and speed independent. After consent, skip opening silence during playback and trim new recordings before encoding.</p><a href="#library" data-ds-screen="mvp-maRateIdle">Compare player states →</a></div>
@@ -2843,7 +2864,8 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Read and reply</h4><p>Show the last message and unread count in each chat row. Keep incoming and outgoing bubbles distinct by alignment as well as color, and anchor the composer to the bottom safe area.</p><a href="#library" data-ds-screen="mvp-chats">Open chats →</a></div>
         <div><h4>Message length</h4><p>Show the ring beside Send from 80%. Add an exclamation mark at 95% and a cross when the draft is too long. Give an exact removal count only on overflow.</p><a href="#library" data-ds-screen="mvp-near">Open composer states →</a></div>
         <div><h4>Reveal, copy, confirm</h4><p>Reveal the recovery words on request. After a successful copy, draw the checkmark over 320 ms and show “Copied to clipboard” for 2.6 seconds. Announce success once.</p><a href="#library" data-ds-screen="recovery">Open recovery screen →</a></div>
-        <div><h4>Server setup</h4><p>Ask for an address, port and optional name, in that order. Only the port starts filled, with 4242. For a local server, show the name above the endpoint before requesting permission.</p><a href="#library" data-ds-screen="mvp-server">Open server screen →</a></div>
+        <div><h4>Server order</h4><p>A brief lift on first use hints at the gesture. Hold any saved server for 350 ms. Lift the row, show a grip and move its neighbors aside as the insertion line changes. Release to save. Skip motion when requested. A tap opens details.</p><a href="#library" data-ds-screen="mvp-svOrder">Preview the gesture →</a></div>
+        <div><h4>Server setup</h4><p>After the public name, offer Prometheus One or a custom server. Continue opens the custom form with port 4242 filled. Connect starts the connection immediately. For local addresses, keep the same-network hint in the form and let iOS handle permission.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a server →</a></div>
         <div><h4>PIN first, Face ID optional</h4><p>Choose and confirm a six-digit app PIN in Settings → Privacy → App Lock. Keep Use PIN available after a cancelled scan.</p><a href="#library" data-ds-screen="mvp-lkPrivacy">Open App Lock →</a></div>
         <div><h4>Import identity</h4><p>Distinguish a raw private key from an encrypted backup. Keep the key masked and show the full LXMF address before saving.</p><a href="#library" data-ds-screen="mvp-ikSource">Review import →</a></div>
       </div></section>
@@ -2938,8 +2960,8 @@ describe("keyreview","Review the identity","A preview helps the owner confirm th
  ["Name","Allow a public display name before confirming the import."],
  ["Confirmation","Activate the imported identity on first launch, then choose the network connection."]],["mode"]);
 const modeSpecs=[["Choices","Internet uses Wi-Fi or mobile data to reach a Reticulum server. Radio uses an external RNode."],["Default","Suggest Internet for a first-time user. Keep Radio visible and update the helper under the selected option."]];
-describe("mode","Choose a connection","Both identity paths join here. The selected transport determines the next setup screen.",modeSpecs,["server","radio"]);
-describe("internet","Internet selected","Internet connects through a server over Wi-Fi or mobile data.",modeSpecs,["server","radio"]);
+describe("mode","Choose a connection","Both identity paths join here. The selected transport determines the next setup screen.",modeSpecs,["mvp-serverChoice","radio"]);
+describe("internet","Internet selected","Internet connects through a server over Wi-Fi or mobile data.",modeSpecs,["mvp-serverChoice","radio"]);
 describe("server","Set up the server","Use the address supplied by the server operator.",[
  ["Fields","Start with an empty address, editable TCP port 4242 and a blank optional name. The host placeholder is an example only."],
  ["Name","Keep the label on this device. A blank name is valid. Trim surrounding spaces and accept up to 64 characters."],
@@ -3594,9 +3616,9 @@ window.addEventListener('storage',e=>{
 const mvpBoards = [
   ['mvp-start','First launch',[
     ['launch','Launch','Three dots form a network. Compare the bubble with the MagHop name beneath it or centered on its own.','Cold launch|Start with three still dots at the center of the iOS launch screen. Animate once in the app for up to 980 ms. Open the destination as soon as it’s ready. Skip the motion on resume and with Reduce Motion.','name'],
-    ['name','Public name','Choose the name peers will see with your LXMF destination.','Continue|Enable for a nonblank trimmed name. Keep the name when returning from server setup. Rename in Settings. Restore from backup opens an encrypted file. Import identity takes a raw key. Both are available before creating an identity.','server,rFile,ikSource'],
-    ['server','Server','Enter the server address and check the port. Name (optional) helps identify the server on this device.','Default|Only the port starts filled, with 4242. Use node.example as a placeholder only. Connect requires a valid host, port 1–65535 and a name of at most 64 characters after trimming. Blank names are valid.','lan,online,unreachable'],
-    ['lan','Local network','Explain why this connection needs local network access immediately before the first local connection.','Handoff|Show the name or “Selected server” above host:port. Continue starts the connection and lets iOS prompt. Back preserves all three fields. Skip this step for a public route or previously handled permission.','online,denied,server']]],
+    ['name','Public name','Choose the name peers will see with your LXMF destination.','Continue|Enable for a nonblank trimmed name. Keep the name when returning from server selection. Rename in Settings. Restore from backup opens an encrypted file. Import identity takes a raw key. Both are available before creating an identity.','serverChoice,rFile,ikSource'],
+    ['serverChoice','Choose a server','Start with Prometheus One selected. Connect uses 1.maghop.app:4242 and opens Connection without a local network prompt. Select Custom server to continue to the address form.','Selection|Use one radio group. VoiceOver reads the name, description and selection. Back keeps the choice and draft. Save only after an explicit Connect. Upgrades and existing server lists stay unchanged.','online,server,unreachable'],
+    ['server','Custom server','Enter the server address and check the port. Name (optional) helps identify the server on this device.','Custom setup|Only the port starts filled, with 4242. Use node.example as a placeholder only. Connect requires a valid host, port 1–65535 and a name of at most 64 characters after trimming. Blank names are valid. Keep the same-network hint inline. Connect starts the connection directly. iOS handles any permission alert.','online,denied,unreachable,serverChoice']]],
   ['mvp-appearance','Appearance',[
     ['apSettings','Settings','Open Appearance from Settings. The value shows the selected theme and color scheme.','Default|Start with Pop and System. If the device already has a color preference, retain it.','appearance,settings,chats'],
     ['appearance','Theme & color','Choose Pop or Glass, then System, Light or Dark. The conversation preview updates immediately.','Independence|Only System follows device appearance. Keep each preference on the device. Changing either preserves the current screen, drafts, identity and other choice.','ppChats,ppThread,idCard,largeAppearance,apSettings'],
@@ -3613,7 +3635,7 @@ const mvpBoards = [
     ['zero','No active peers','A working server can have zero recent peers. Keep the connection visibly healthy.','History|Show the actual last announce if one exists, even beyond 30 minutes. Use “None yet” only if no announce has been received.','new,empty'],
     ['retry','Reconnecting','A previously working connection dropped. Keep local chats available while the transport retries.','Feedback|Amber status and plain-language reason. Update seconds visually. Announce loss and restoration once each, never each tick. Preserve last-known announce.','online,chats'],
     ['unreachable','First attempt failed','There has never been a successful connection to this server. Keep host and port available for correction.','Recovery|Retry the same endpoint or edit it. A timeout alone does not establish that local network permission was denied.','server,online'],
-    ['denied','Local access off','Show only when local network access is known to be blocked.','Recovery|Open the app’s iOS Settings, or choose another server. Recheck on foreground. Do not repeatedly trigger the system prompt.','server,lan']]],
+    ['denied','Local access off','Show only when local network access is known to be blocked.','Recovery|Open the app’s iOS Settings, or choose another server. Recheck on foreground. Keep the server draft. A timeout alone is not evidence of denial.','server,serverChoice']]],
   ['mvp-inbox','Chats & discovery',[
     ['chats','Chats','Place the title, Settings gear and plus on one line. Use lime with black for Pop and blue with white for Glass. The compact connection label sits just below the title. Tap it for Connection or hold for Announce now.','Inbox|Pull down at the top of Chats to check for offline messages. Keep Search chats, All and Unread available. Show the latest safe preview, time and unread badge together. Search names, previews and visible message text. Try “north” to open a matching message.','csBoth,pullStart,chatMenu,blChats,blStranger,offCheck,online,thread,settings'],
     ['chatMenu','Plus menu','Tap the plus for New chat or Add contact. Anchor the two actions below the button, in that order.','Interaction|Use a native Menu. Give the plus the accessible name “New chat or add contact”. Dismiss with a tap outside or Escape. Returning from either destination restores focus to the plus.','new,add,chats'],
@@ -3712,11 +3734,11 @@ mvpBoards.push(
     ['offDone','Batch received','Coalesce the new rows, unread counts and previews after local persistence. A single completion line confirms what arrived.','VoiceOver|Announce “12 new messages in 3 chats” once. Count newly persisted, deduplicated messages only. Do not steal focus or scroll a reader away from their current item.','offUpdated,offLate'],
     ['offUpdated','Settled','Return to the compact header. Search follows the connection label as soon as the transient result clears.','Zero results|An empty automatic check clears silently. A manual refresh or retry briefly shows and announces “Up to date”.','pullStart,offCheck,offLate']]],
   ['mvp-offline-recovery','Offline recovery',[
-    ['offNoNode','No relay for send','Direct delivery has already failed and the app has no eligible relay for this message.','Action|Keep the message pending during the 24-hour window. Retry selection only in Automatic. For a specific relay, name it and keep waiting for it. Stop sending remains available.','rlSend,menuActive,retryInfo,offStore,offNoRoute'],
+    ['offNoNode','No relay for send','Direct delivery has already failed and the app has no eligible relay for this message.','Action|Keep the message pending during the 24-hour window. Retry selection only in Automatic. In Manual, name the selected relay and wait for it. Stop sending remains available.','rlSend,menuActive,retryInfo,offStore,offNoRoute'],
     ['offUploadFail','Upload interrupted','The app could not confirm that the selected relay accepted the message. Keep the local copy.','Action|Describe the missing confirmation without claiming the relay discarded the message. Retry the same message inside the active window. Stop sending prevents future attempts. A late acceptance still updates its receipt.','offStore,offStored'],
     ['offRejected','Deposit refused','An explicit node rejection belongs to the individual outgoing message. Leave the thread and composer usable.','Action|Show the reason in plain English. Only Automatic can select another eligible relay and prepare a fresh stamp. Stop sending ends the window. Try again becomes available after stop or expiry.','offStore,offRoute'],
-    ['offSyncNone','No relay for sync','Chats can remain connected for direct messaging even when no eligible relay is available for downloads.','Recovery|Keep cached chats available. In Automatic, Try again reruns discovery. For a specific choice, name it and retry only that address.','rlInbox,offCheck,offNoRoute'],
-    ['offRelayWait','Relay not responding','A known relay did not answer the inbox check. Keep direct chats available when connected.','Feedback|Show the next automatic check from the relay scheduler. Try again requests one inbox check. With a specific choice, name the relay and offer Offline delivery. Preserve cached items.','rlInbox,offCheck,offSyncNone,offSyncFail'],
+    ['offSyncNone','No relay for sync','Chats can remain connected for direct messaging even when no eligible relay is available for downloads.','Recovery|Keep cached chats available. In Automatic, Try again reruns discovery. In Manual, name the selected relay and retry only that address.','rlInbox,offCheck,offNoRoute'],
+    ['offRelayWait','Relay not responding','A known relay did not answer the inbox check. Keep direct chats available when connected.','Feedback|Show the next automatic check from the relay scheduler. Try again requests one inbox check. In Manual, name the relay and offer Offline delivery. Preserve cached items.','rlInbox,offCheck,offSyncNone,offSyncFail'],
     ['offSyncFail','Download interrupted','Show a recoverable sync error in Chats. A failed download does not change outgoing delivery receipts.','Partial batch|Persist completed items before acknowledging them. Retry requests the missing items, preserves unread counts and keeps cached chats usable.','offCheck,offRoute']]],
   ['mvp-offline-arrival','Arrival order',[
     ['arDates','Across days','Today includes everything received today. Keep a late message below the conversation already on this device. Tap its time to compare the dates.','Local calendar|Show Sent yesterday or the original month and day. Arrived uses the time on this device. Never move a row when a date label changes.','offInfo,arBurst,largeArrival,urLate'],
@@ -3727,7 +3749,7 @@ mvpBoards.push(
   ['mvp-offline-details','Late arrivals & relay',[
     ['offLate','Late arrival','The 09:28 message stays in place. The two messages that arrived at 09:41 follow it, ordered by when Alice sent them. Tap either timing line.','Timing|Beyond two minutes, show Sent and Arrived in the same secondary style. Route belongs in Message info. Keep the current reading position when the reader is away from the bottom.','offInfo,arDates,arBurst,offDone'],
     ['offInfo','Message info','Place Sent and Received in Timing above Delivery. Both timestamps use the local calendar. Keep the recorded route, relay and signature together.','Missing times|Use Not recorded for a missing timestamp. Never infer a local arrival from a relay receipt or a sender timestamp.','offLate,arDates,rhInfoRelay'],
-    ['offRoute','Relay available','Tap Offline delivery below the server information to view the relay and select a policy.','Status|Show Automatic or Specific relay with the name, address suffix or current issue. Keep server connectivity independent.','rlAuto,rlPinned,offNoRoute,settings'],
+    ['offRoute','Relay available','Tap Offline delivery below the server information to view the relay and select a mode.','Status|Show Off on its own. For Automatic or Manual, include the name, address suffix or current issue. Keep server connectivity independent.','rlAuto,rlPinned,rlOff,offNoRoute,settings'],
     ['offNoRoute','Relay unavailable','A healthy connection to the Reticulum server can coexist with unavailable offline delivery.','Status|Show No relay available in Automatic and allow address entry. Keep direct messaging and the active peers list available.','rlNone,rlAddress,offRoute,offSyncNone']]]
 );
 
@@ -3805,7 +3827,7 @@ mvpBoards.push(
   ["rPicker","Files","Use the system document picker. This preview contains a sample backup.","Selection|Filter for .reticulumbackup and validate the contents. A cancelled picker returns to Choose a backup.","rPass,rFile"],
   ["rPass","Backup password","Show the selected filename and one secure field. Allow paste and password managers.","Prototype|Enter the sample password “trail lantern” to unlock the example. Values stay in the field and clear on exit.","rConfirm,rAuth,rFile"],
   ["rConfirm","Confirm identity","After unlocking, show the derived address suffix and the authenticated backup creation date in local time.","Install|Only Restore identity installs the key and blocked destinations together. Read older backups with an empty list. If another identity exists, stop. A save failure keeps the confirmation and permits retry. Returning to the password step requires entering the password again.","rName,rPass"],
-  ["rName","Choose a name after restore","Choose a public name for the restored address, then continue to server setup.","Navigation|The identity and any blocks are installed. Announce the count only when positive. Omit Restore here. The name belongs to the device profile.","server"]
+  ["rName","Choose a name after restore","Choose a public name for the restored address, then choose a server.","Navigation|The identity and any blocks are installed. Announce the count only when positive. Omit Restore here. The name belongs to the device profile.","serverChoice"]
  ]],
  ["mvp-restore-errors","Restore errors",[
   ["rWrong","Wrong file","Explain which file to choose and keep the picker available.","Recovery|Validate the file contents even if the extension matches. Choosing the wrong file never changes the identity.","rPicker,rFile"],
@@ -3822,15 +3844,16 @@ mvpBoards.push(
  ["mvp-server-status","Server backoff & details",[
   ["netFirst","Opening connection","Show the first attempt in progress.","Mapping|The first attempt is Connecting until the engine reports success or a failure.","chFirst,chFailed"],
   ["netWait","Connection in backoff","When the only working route repeatedly closes, explain the delay and name the affected server.","Timing|Show the engine’s next attempt in local time. At expiry show Connecting while attempting. Announce transitions once.","svHold,chPaused,svList"],
-  ["netMixed","Partial availability","Keep the overall connection healthy and identify the one server waiting to retry.","Routing|Open the affected detail to retry just that server. Other routes, chats and transfers continue.","svList,svHold,chMixed"],
-  ["svList","Servers","Review approved with a per-server retry label. Show name, endpoint and textual status. The list opens from Settings or Connection.","Rows|Keep the full endpoint in detail and peer counts on working rows. Disconnected servers have a neutral status. Add server opens a separate form.","svOK,svHold,svOffice,svAdd"],
+  ["netMixed","Partial availability","Keep the overall connection healthy and identify the one server waiting to retry.","Routing|Open the affected detail to retry just that server. Other routes, chats and transfers continue.","svOrder,svList,svHold,chMixed"],
+  ["svList","Servers","Open from Settings or Connection. Show the saved order, endpoint and status. Press and hold any row to reorder two or more saved servers.","Rows|Keep the full endpoint in detail and peer counts on working rows. Disconnected servers have a neutral status. Add server opens a separate form.","svOrder,svOK,svHold,svOffice,svAdd"],
   ["svHold","Server waiting","Show the repeated-close reason, engine deadline and one Retry now action beside the explanation.","Retry scope|Use the server ID and one in-flight request. Do not restart healthy connections or reset accumulated backoff on foreground.","svList,svOK,svEdit"],
   ["svOK","Connected server","Use the existing server detail structure for a healthy route.","Management|Keep address, Last announce heard, per-server active peers and management together. The final saved server may be disconnected but cannot be removed.","svList,svEdit,svRemove"]
  ]],
  ["mvp-server-management","Manage servers",[
+  ["svOrder","Reorder servers","Hold a server for 350 ms. It lifts as a line marks the drop position. Drag, then release to save on this device. A quick tap opens details. Use Move up or Move down with VoiceOver.","Display order|Keep the list of stable server IDs separate from network routing. Preserve enabled states, open connections, retry times and selection. Read the name and position with VoiceOver. Under Reduce Motion, show the outline and insertion line without lift or slide.","svList,netMixed,svAdd"],
   ["svOffice","Another connected server","Each server is an independent Reticulum interface.","Details|Keep the selected server’s own endpoint, peers and last heard time throughout its management flow.","svList,svEdit"],
-  ["svAdd","Add server","Use the same fields as first launch. Leave the address and optional name empty. Start the port at 4242.","Save|Validate endpoint and port before saving. Keep the other configured routes.","svList"],
-  ["svEdit","Edit server","Prefill the selected server and keep the same form hierarchy.","Save|Validate edits and return to the same server. Use the existing LAN-permission flow for local endpoints.","svHold,svList"],
+  ["svAdd","Add server","Use the same fields as Custom server. Leave the address and optional name empty. Start the port at 4242.","Save|Validate the endpoint and port. Add the server directly and keep the other routes. Leave permission alerts to iOS.","svList"],
+  ["svEdit","Edit server","Prefill the selected server and keep the same form hierarchy.","Save|Save edits directly and return to the same server. Only a network operation can trigger the system alert.","svHold,svList"],
   ["svRemove","Confirm removal","Confirm removal for the named server. Cancelling returns to its detail.","Scope|Remove only this entry. Chats and contacts stay on this device. Disable removal for the last saved server.","svList,svOK"]
  ]],
  ["mvp-notifications","Notification permission",[
@@ -3883,12 +3906,12 @@ const dpBoards=[
   ['dpNone','No path yet','A confirmed cache miss says nothing about whether the contact is online. Offer an explicit search.','Manual request|Ask once for this destination. Keep the draft and last-heard state. Opening a link or testing the contact is unnecessary.','dpLooking,dpRelay,dpExpired'],
   ['dpLooking','Looking','Show one pending request. Keep the last usable route visible during a refresh and allow Back.','Rate limit|Coalesce requests for the same destination. Use the preview controls to resolve this example. Respect the engine’s next allowed time.','dpFound,dpMiss,dpRetained'],
   ['dpFound','Path found','Show the new evidence and update the row in Contact details. A found path does not open a direct link.','Result|Require a fresh response for this destination. Announce the result once. Keep the action disabled until the engine allows another search.','dpRoute,dpTwo,dpContact'],
-  ['dpMiss','No answer','No path was returned. Explain when another lookup is possible. Keep any available relay separate.','Recovery|Allow another request only when eligible. Do not retry on a timer or infer that the contact is offline.','dpNone,dpRetained,dpRelay'],
+  ['dpMiss','No answer','No path was returned. Explain when another lookup is possible. Keep any recorded deliveries visible.','Recovery|Allow another request only when eligible. Do not retry on a timer or infer that the contact is offline.','dpNone,dpRetained,dpRelay'],
   ['dpRetained','Previous path still valid','A refresh timed out while the existing route was still valid. Keep its original dates and count.','Expiry|Recheck validity when the result arrives. If the previous path also expired, clear it and explain the expiry.','dpExpired,dpFound,dpRoute']
  ]],
  ['mvp-path-states','Path availability',[
   ['dpExpired','Expired','Show when the stored route expired if that evidence survives. Omit the old route from the diagram.','History|Message history retains its recorded methods. If expiry is unknown, show No known path instead.','dpLooking,dpNone,dpRelay'],
-  ['dpRelay','Relay available','There is no current direct path. An eligible relay may store messages for later collection. Tap the relay to inspect it.','Separate routes|Never draw the storage relay as an intermediate transport node or promise that the contact will collect a message.','dpRelayDetail,dpLooking,rhRelay'],
+  ['dpRelay','No path with delivery history','Keep No known path and its storage explanation. Open a recorded relay from Recent deliveries.','Scope|The current inbox belongs to this device. Omit Offline delivery here. Name only the relay that accepted a recorded delivery and keep its details read-only.','dpRelayDetail,dpLooking,rhRelay'],
   ['dpOffline','Disconnected','With no usable interface, offer Connection. This state describes your device.','Recovery|Recheck the interface on return. Do not start a search until the user asks.','online,dpNone,dpLooking'],
   ['dpBlocked','Blocked contact','If a block takes effect while this screen is open, remove the route, history and search action. Keep Back available.','Privacy|Blocked contact details omit the entry entirely. Ignore pending results and never send a path request for a blocked contact.','blDetail,bcList,dpContact']
  ]]
@@ -4244,7 +4267,7 @@ const lkBoards=[
   ["ikPaste","Paste key","Read the clipboard only through an explicit Paste action. Use a protected, masked control.","Input|Accept 128 hexadecimal digits or standard Base64 decoding to 64 bytes. A public address cannot import an identity. The browser supplies a simulated key.","ikPasted,ikBroken"],
   ["ikPasted","Key entered","Use a fixed mask. Keep private bytes out of labels, logs, state restoration, previews and analytics.","Review|Clear the temporary entry on cancellation or completion. Never alter the original file or clipboard without permission.","ikReview,ikBroken"],
   ["ikReview","Verify address","Derive the full LXMF delivery destination locally. Ask the owner to compare it with the address in the source app.","Trust|A structurally valid but different key can yield another address. Do not save, connect or announce before explicit confirmation.","ikName,ikFailed"],
-  ["ikName","Imported","The identity is installed. Choose a public name before connecting.","Scope|A bare key imports no block list. Never carry the previous identity’s list over. Do not show the import or restore options again at this step.","server,ikSource"]]],
+  ["ikName","Imported","The identity is installed. Choose a public name before connecting.","Scope|A bare key imports no block list. Never carry the previous identity’s list over. Do not show the import or restore options again at this step.","serverChoice,ikSource"]]],
  ["mvp-import-replace","Replace identity",[
   ["ikSettings","Identity settings","Offer Import identity after Back up identity and before Delete identity. Keep encrypted restore in initial setup.","Protection|If App Lock is on, require the current PIN before opening replacement. The standalone example has a PIN.","ikVerify,ikSource,bkStart"],
   ["ikVerify","Verify PIN","Verify the current app PIN before handling the replacement.","Authorization|Use 246810 in the preview. Unlocking with Face ID alone does not authorize replacement.","ikSource,lkWait"],
@@ -4267,12 +4290,13 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==="mvp-restore-errors")+1,0,...l
 const lkFrames=new Set(lkBoards.flatMap(b=>b[2].map(r=>r[0])));
 // RM-060. The offline inbox policy is independent of the Reticulum server.
 const rlBoards=[
- ['mvp-offline-relay','Choose a relay',[
-  ['rlAuto','Automatic','Open Offline delivery from the Connection section in Settings or from Connection itself. Start in Automatic.','Default|Let the engine rank heard relays and retry others on failure. Show actual check and deposit results independently. A relay is separate from the server.','rlList,rlNone,rlPinned,offRoute,settings'],
+ ['mvp-offline-relay','Relay selection',[
+  ['rlAuto','Automatic','Automatic starts with Prefer MagHop inboxes on. Select MagHop inbox at 68adfe8c7327a97e2db941af5e0a128c when available. Tap the current relay to inspect and copy the full address.','Default|Match the full relay address. Show 68ad…128c in the summary. Offer Off, Automatic and Manual. Only Automatic shows the switch. Remember its value across mode changes. Server choice stays independent.','rlAny,rlFallback,rlOff,rlList,rlPinned,offRoute,settings'],
+  ['rlOff','Off','Direct messaging stays available. Stop new relay deposits and all relay checks, including checks on a previous relay. Keep messages and delivery evidence intact.','Off|Hide current relay, retry controls and inbox preferences. Suppress relay refresh in Chats. Selecting Automatic resumes checks. Manual starts with a review and takes effect only after confirmation.','rlAuto,rlList,rlPinned,settings'],
   ['rlList','Heard relays','Show the current endpoint and the other relays in engine order. Select a row to inspect it before changing anything.','List|Use a stable short address even when a name is known. Show last heard, path when known and last deposit result. Keep manual entry available with an empty list.','rlDetail,rlAddress,rlNone'],
   ['rlDetail','Relay details','Check the full propagation destination and announced limits. A short name or a known path cannot establish trust.','Stamp cost|Show the announced stamp cost. Avoid estimating a duration. Use Unknown for missing limits. Last heard, last successful check and deposit are separate observations.','rlSwitch,rlAddress,largeRlDetail'],
   ['rlSwitch','Confirm choice','Show the new destination before committing. Explain strict selection and the temporary exception for collecting old mail.','Decision|Only the chosen relay gets new deposits. Let the owner disable collection from the previous relay before saving. Cancel keeps the existing choice intact.','rlMoved,rlPinned,rlPending'],
-  ['rlPinned','Chosen relay','Show the selected relay, the last successful inbox check and the last deposit result. Tap the relay for its full address and limits.','Strict|Keep this selection across launches. Never fall back to another relay on failure. Direct messaging still works. Choose Automatic to remove the selection.','rlQuiet,rlCost,rlAutomatic,rlMoved']]],
+  ['rlPinned','Manual','Show the selected relay, the last successful inbox check and the last deposit result. Tap Manual to choose another relay.','Manual|Keep the confirmed destination across launches. Never fall back to another relay on failure. Hide Prefer MagHop inboxes. Direct messaging still works. Back from review preserves the existing mode.','rlList,rlQuiet,rlAutomatic,rlOff,rlMoved']]],
  ['mvp-offline-address','Enter a relay address',[
   ['rlAddress','Enter address','Paste or type the 32 hexadecimal digits of an LXMF propagation destination. Scan a relay QR code as an alternative.','Validation|Trim outer whitespace and accept either hex case. No clipboard access on entry. Reject malformed or known contact addresses. Shape alone cannot confirm a relay.','rlScan,rlInvalid,rlReview'],
   ['rlScan','Scan code','Ask for camera access only on Scan QR code. This browser example simulates detection without accessing the camera.','Recovery|Use the same validation for pasted and scanned data. On denial, offer Open Settings and Enter address instead. Never select a relay from a scan alone.','rlReview,rlInvalid,rlAddress'],
@@ -4287,7 +4311,9 @@ const rlBoards=[
  ['mvp-offline-switch','Switch or remove a relay',[
   ['rlMoved','Collect old mail','After a change, check the old destination for incoming messages only, for up to 24 elapsed hours if enabled.','Previous relay|Show its name and local end time. The previous relay never receives a new deposit through this exception. Deduplicate by LXMF message identity.','rlEnd,rlInfo,rlAutomatic'],
   ['rlEnd','End early','Let the owner stop checking the previous relay at any time. State that waiting messages remain there.','Confirm|Stop only future checks from this transition. Do not remove any message or change the current selection.','rlPinned,rlMoved'],
-  ['rlAutomatic','Return to Automatic','Clear the specific choice only after confirmation. The engine may select the same address again.','Transition|If Automatic selects the same address, avoid duplicate checks. Changing the mode never relocates stored messages.','rlAuto,rlNone,rlMoved'],
+  ['rlAutomatic','Return to Automatic','Leave Manual only after confirmation. Automatic uses the saved inbox preference and may select the same address again.','Transition|If Automatic selects the same address, avoid duplicate checks. Changing the mode never relocates stored messages.','rlAuto,rlAny,rlNone,rlMoved'],
+  ['rlAny','Automatic without preference','Switch off Prefer MagHop inboxes to rank all compatible relays normally. This example selects North Ridge. MagHop inboxes remain eligible.','Selection|Reevaluate on each change. Turning the switch back on selects 68adfe8c7327a97e2db941af5e0a128c when available. Keep focus on the switch. Announce the resulting relay only when it changes. Preserve historical receipts.','rlAuto,rlFallback,rlList,rlOff'],
+  ['rlFallback','Automatic fallback','The preferred MagHop inbox is unavailable. Leave the switch on and show the compatible relay in use.','Fallback|Select another eligible relay using ordinary ranking. If none qualify, show No relay available. Only Automatic may fall back. Keep the original destination on past deposits.','rlAuto,rlAny,rlNone,rlQuiet'],
   ['rlNone','No relays heard','Keep manual entry available even before the first relay appears. Leave Automatic selected until another choice is confirmed.','Recovery|Refresh when an announce arrives. Direct conversations and the server connection are independent of this list.','rlAddress,rlList,offSyncNone']]],
  ['mvp-offline-context','Relay in context',[
   ['rlSend','Waiting to send','Show the chosen relay on the affected message. Network trouble alone never ends its 24-hour retry window.','Actions|Keep Stop sending in the long-press menu. Review the chosen relay from the message without creating a duplicate.','rlQuiet,retryInfo,rlInfo,offNoNode'],
@@ -4465,7 +4491,9 @@ const mvPeers=[
   {name:'🧑🏽‍🚀 東京 • Northern Relay Observatory',addr:'4101176bd3347ec61a00555ff661740b',heard:2880,hops:2,tone:'blue'}
 ];
 const mvUnheard={name:'',addr:'b04aba23212897fea2af1011dc2418ce'};
-const mvState={name:null,editName:null,host:'',port:'4242',serverName:'',server:null,lanSeen:false,
+// The suggested endpoint is opt-in at first launch. Keep it out of saved lists and form drafts.
+const onboardingServer={label:'Prometheus One',endpoint:'1.maghop.app:4242'};
+const mvState={name:null,editName:null,serverChoice:'prometheus',host:'',port:'4242',serverName:'',server:null,
   connected:true,recipient:mvPeers[0],candidate:mvPeers[1],query:'',addr:'',alias:null,filter:'All',inboxQuery:'',
   contacts:new Map(),drafts:new Map(),sent:new Map(),revealed:false,returnTo:'mvp-thread',quietNetwork:false,statusView:'online'};
 const mvRecent=mvPeers.filter(p=>p.heard<=30);
@@ -5037,8 +5065,7 @@ function dpEmpty(v){
   v.relay?['relayTray','No known path','A relay can store messages until the recipient collects them.']:
   v.unknown?['info','Path unavailable','There’s no current path information on this device.']:
   ['nodes','No known path','Look for a path now or let MagHop try when you send a message.'];
- const relay=v.relay&&!v.blocked&&!v.offline?mvSection('Offline delivery',mvCard(dpRow('relayTray',rlNorth.name,'Available for storage','dpRelay'))):'';
- return '<div class="mv-card dp-empty">'+mvHero(glyph)+'<strong>'+h(mvLabel(v.peer))+'</strong><h3>'+h(title)+'</h3><p>'+h(hint)+'</p></div>'+relay;
+ return '<div class="mv-card dp-empty">'+mvHero(glyph)+'<strong>'+h(mvLabel(v.peer))+'</strong><h3>'+h(title)+'</h3><p>'+h(hint)+'</p></div>';
 }
 /** Reuse the native-style frame and footer, leaving the evidence scrollable. */
 function dpScreen(frame,snapshot){
@@ -5129,7 +5156,7 @@ function dpAction(action,b,frame){
    hops===0?'dpLocal':hops===1?'dpOne':hops===2?'dpTwo':'dpRoute';
   const known=d.known==='true',live=rhLive.get(peer.addr);
   dpLive={...dpModel(target),peer,open:live?.open??(d.link==='true'),old:frame==='rhKnown',unknown:!known,
-   noHistory:!known||d.count===''||peer.addr!==rhMaya.addr,relay:d.relay==='true'};
+   noHistory:!known||peer.addr!==rhMaya.addr||Boolean(dpFixtures[target]?.noHistory),relay:d.relay==='true'};
   if(!dpLive.blocked&&!dpLive.offline)dpLive.hops=hops;
   const pending=dpRequests.get(peer.addr);
   if(pending&&!dpLive.blocked&&!dpLive.offline&&(pending.busy||pending.until>Date.now()))dpLive=pending;
@@ -5258,8 +5285,10 @@ function publishOfflineBatch(){
 let offlinePerson=0;
 function offlineThread(screen,snapshot){
  const item={...offlineCopy[screen]};
- const chosen=snapshot?screen==='rlSend':rlLive.specific&&['rlSend','offNoNode','offUploadFail','offRejected'].includes(screen);
+ const chosen=snapshot?screen==='rlSend':rlLive.mode==='manual'&&['rlSend','offNoNode','offUploadFail','offRejected'].includes(screen);
  if(!chosen&&screen==='rlSend')item.note=offlineCopy.offNoNode.note;
+ if(!snapshot&&rlLive.mode==='off'&&!['offStored','offProof'].includes(screen))
+  Object.assign(item,offlineCopy.offDirect,{note:'Offline delivery is off. Waiting for a direct connection.'});
  if(chosen&&!snapshot){
   const name=rlName(rlLive.current);
   item.note=name+(screen==='offRejected'?' declined this deposit.':screen==='offUploadFail'?' didn’t confirm storage.':' isn’t responding.')+' Retrying while the app is open.';
@@ -5275,7 +5304,7 @@ function offlineThread(screen,snapshot){
 function offlineSyncStrip(screen,snapshot=false){
  if(screen==='offUpdated')return '';
  const item=screen==='pullCurrent'?{label:'Up to date',icon:'proved',complete:true}:{...syncCopy[screen]};
- const chosen=snapshot?screen==='rlInbox':rlLive.specific&&['rlInbox','offSyncNone','offRelayWait','offSyncFail'].includes(screen);
+ const chosen=snapshot?screen==='rlInbox':rlLive.mode==='manual'&&['rlInbox','offSyncNone','offRelayWait','offSyncFail'].includes(screen);
  if(!chosen&&screen==='rlInbox')item.note=syncCopy.offRelayWait.note;
  if(chosen&&!snapshot){
   item.label=screen==='offSyncFail'?item.label:'Relay not responding';
@@ -5429,7 +5458,8 @@ function offlineTransition(next,announcement='',previous=document.activeElement)
  if(announcement)document.getElementById('offline-announcement').textContent=announcement;
 }
 function offlineStep(screen){
- if(rlLive.specific&&['offNoNode','offRejected'].includes(screen))return ['Preview retry on the chosen relay','offStore'];
+ if(rlLive.mode==='off'&&screen!=='offStored')return;
+ if(rlLive.mode==='manual'&&['offNoNode','offRejected'].includes(screen))return ['Preview retry on the chosen relay','offStore'];
  if(screen==='offCheck'&&offlineImported.size===offlineMessages.flat().length)
   return ['Finish empty check','offDone'];
  return offlineNext[screen];
@@ -5483,7 +5513,7 @@ function showRefreshPhase(phase){
  if(slot&&!slot.closest('.pulling'))slot.innerHTML=refreshMarkup(phase);
 }
 function beginHomeSync(manual=false){
- if(!manual&&homeChecked)return;
+ if(rlLive.mode==='off'||(!manual&&homeChecked))return;
  if(manual)refreshManual=true;
  else homeChecked=true;
  if(refreshPhase==='offCheck'||refreshPhase==='waiting'){
@@ -7043,11 +7073,32 @@ function reviewedServers(snapshot,solo){
 }
 /** Use one semantic dot alongside the text label across Connection and Servers. */
 function serverTone(phase){return phase==='Connected'?'good':phase==='Disconnected'?'neutral':'warn'}
-/** Group endpoint, phase and current peer count under one server name. */
-function serverLine(row){
+/** Replace demo rows only after onboarding successfully connects. */
+function adoptFirstServer({label,endpoint}){
+ const split=endpoint.lastIndexOf(':'),host=endpoint.slice(0,split);
+ serverSelection='added-'+crypto.randomUUID();
+ serverDemo=[{id:serverSelection,name:label||host,host,port:endpoint.slice(split+1),phase:'Connected',peers:mvRecent.map(mvLabel),heard:'4 min ago'}];
+ serverView='mixed';
+}
+document.addEventListener('server-move',({detail:{from,to}})=>{
+ serverDemo.splice(to,0,...serverDemo.splice(from,1));
+ draw();mvSay('Server order saved.');
+});
+/** Use saved indices even when Connection shows only enabled servers. */
+function serverCard(rows,visible=rows,tail='',demo=false){
+ const content=visible.map(row=>serverLine(row,visible.length>1?ServerOrder.attrs(rows.indexOf(row)):'')).join('');
+ return '<div class="mv-card'+(demo&&visible.length>1?' sort-demo':'')+'">'+content+tail+'</div>'+ServerOrder.live;
+}
+function connectionServers(rows,visible=rows){
+ return mvSection('Servers',serverCard(rows,visible,mvRow('Manage servers','','globe',mvGo('svList'))));
+}
+/** Keep status, name and endpoint together throughout the drag. */
+function serverLine(row,attrs){
  const tail=row.phase==='Connected'?' · '+row.peers.length+(row.peers.length===1?' active peer':' active peers'):'';
- return '<button type="button" class="mv-row server-line" data-mv="serverSelect" data-id="'+h(row.id)+'">'+icon('globe')+
- '<span class="mv-txt"><strong>'+h(row.name)+'</strong><small class="mv-code">'+h(row.host+':'+row.port)+'</small><small>'+mvStateLabel(serverTone(row.phase),row.phase)+tail+'</small></span>'+icon('next')+'</button>';
+ const first='<button type="button" class="mv-row server-line" data-mv="serverSelect" data-id="'+h(row.id)+'" '+attrs+'>';
+ const last=icon('next')+'</button>';
+ return first+icon('globe')+
+ '<span class="mv-txt"><strong>'+h(row.name)+'</strong><small class="mv-code">'+h(row.host+':'+row.port)+'</small><small>'+mvStateLabel(serverTone(row.phase),row.phase)+tail+'</small></span>'+last;
 }
 /** Pair the reason with the sample engine deadline and one server-scoped retry. */
 function serverBackoff(row){
@@ -7090,14 +7141,16 @@ const alIcons={'Connection':'wifi','Announces':'radio','Paths':'nodes','Messages
 const alRelayHash='4b1f86e45311bf903f7557a8c220d4e2';
 const alOtherHash='9a0c3651568d14ea3b6fd26b973eee71';
 // RM-060. The demo has no network access. Evidence belongs to one propagation address.
+const rlMagHop={name:'MagHop inbox',addr:'68adfe8c7327a97e2db941af5e0a128c',heard:'Just now',path:'2 hops',check:'Today at 09:39'};
 const rlNorth={name:'North Ridge',addr:alRelayHash,heard:'3 min ago',path:'2 hops',check:'Today at 09:38',deposit:'Accepted at 09:32',cost:16,limit:'256 KB'};
 const rlHome={name:'Home Relay',addr:alOtherHash,heard:'1 min ago',path:'1 hop',check:'Today at 09:40',deposit:'Accepted at 09:36',cost:8,limit:'256 KB'};
 const rlWest={name:'West Hill',addr:'45d89c6563f6496180db421cc900ebb2',heard:'28 min ago',path:'4 hops',deposit:'Refused at 09:12',cost:24,limit:'128 KB'};
 const rlUnnamed={addr:'74ef32ab12dd4ecda985ed2af1926206',heard:'Yesterday',path:'No known path',limit:'256 KB',cost:12};
-const rlHeard=[rlNorth,rlHome,rlWest,rlUnnamed];
+const rlHeard=[rlMagHop,rlNorth,rlHome,rlWest,rlUnnamed];
+const rlAutomaticRelay=v=>v.empty?null:v.preferMagHop&&!v.magHopUnavailable?rlMagHop:rlNorth;
 const rlSample='d78e4f2dc5f2d594772d232749af21a5';
 const rlName=r=>r.name||('Relay · '+r.addr.slice(-6));
-const rlShort=r=>r.addr.slice(0,6)+'…'+r.addr.slice(-4);
+const rlShort=r=>r.addr.slice(0,r.addr===rlMagHop.addr?4:6)+'…'+r.addr.slice(-4);
 const rlAct=(act,extra='')=>'data-rl="'+act+'" '+extra;
 const rlButton=(text,action,quiet=false,disabled=false)=>mvButton(text,rlAct(action),quiet,disabled);
 const rlSmall=f=>f.replace(/^largeRl/,'rl');
@@ -7111,25 +7164,30 @@ const rlIssues={
 /** Each library example starts from its own evidence. Live navigation retains the actual draft. */
 function rlFixture(frame){
  const f=rlSmall(frame),empty=f==='rlNone',unknown=['rlReview','rlPending'].includes(f);
- const specific=['rlPinned','rlMoved','rlEnd','rlAutomatic','rlSend','rlInbox','rlLog','rlInfo',...Object.keys(rlIssues)].includes(f);
+ const mode=f==='rlOff'?'off':['rlPinned','rlMoved','rlEnd','rlAutomatic','rlSend','rlInbox','rlLog','rlInfo',...Object.keys(rlIssues)].includes(f)?'manual':'auto';
+ const preferences={empty,preferMagHop:f!=='rlAny',magHopUnavailable:f==='rlFallback'};
  const issue=['rlSend','rlInbox','rlLog'].includes(f)?'rlQuiet':rlIssues[f]?f:'';
  const candidate=unknown?{addr:rlSample}:rlHome;
- const current=empty?null:specific?{...candidate}:rlNorth;
+ const current=mode==='off'?null:mode==='manual'?{...candidate}:rlAutomaticRelay(preferences);
  if(f==='rlDeclined')current.deposit='Refused at 09:40';
  if(f==='rlCost')current.cost=28;
  if(issue==='rlQuiet'){current.check='Today at 08:57';current.heard='44 min ago'}
- return {current,specific,issue,candidate,previous:['rlMoved','rlEnd'].includes(f)?rlNorth:null,
-  keep:true,empty,input:f==='rlInvalid'?'d78e4f2dc5f2d594772d232749af21':unknown?rlSample:'',
+ return {current,mode,...preferences,issue,candidate,previous:['rlMoved','rlEnd'].includes(f)?rlNorth:null,
+  keep:true,input:f==='rlInvalid'?'d78e4f2dc5f2d594772d232749af21':unknown?rlSample:'',
   error:f==='rlInvalid'?'Enter all 32 hexadecimal digits.':'',busy:false};
 }
 let rlLive=rlFixture('rlAuto'),rlFollowing=false,rlTimer;
 /** Pick the right overview without losing a selection after a failed attempt. */
 function rlOverview(v=rlLive){
- return v.issue||(v.previous?'rlMoved':v.specific?'rlPinned':'rlAuto');
+ if(v.mode==='off')return 'rlOff';
+ if(v.issue)return v.issue;
+ if(v.previous)return 'rlMoved';
+ if(v.mode==='manual')return 'rlPinned';
+ return !v.preferMagHop?'rlAny':v.magHopUnavailable?'rlFallback':'rlAuto';
 }
 /** Fixture navigation is separate from controls inside the phone. */
-function rlGo(page,remember=true){
- rlFollowing=true;
+function rlGo(page,remember=true,focus=''){
+ rlFollowing=focus||true;
  try{visit(mid(page),remember)}finally{rlFollowing=false}
 }
 /** Cancel an outstanding preview when leaving its screen. */
@@ -7156,12 +7214,22 @@ function rlAddress(r){
 function rlFact(label,value){
  return '<div class="rl-fact"><span>'+h(label)+'</span><strong>'+h(value)+'</strong></div>';
 }
-/** Automatic and specific selection are mutually exclusive. Open the list before committing. */
+/** Manual opens a review flow before it replaces the saved mode. */
 function rlMode(v){
- const item=(text,selected,action)=>'<button class="mv-row rl-mode" type="button" '+rlAct(action)+(action==='auto'&&selected?'aria-disabled="true" ':'')+'aria-pressed="'+selected+'">'+
-  mvText(text,selected&&action==='list'&&!['rlCost','rlDeclined'].includes(v.issue)?'Choose another relay':'')+'<span aria-hidden="true">'+icon(selected?'tick':'next')+'</span></button>';
- return mvSection('Relay selection',mvCard(item('Automatic',!v.specific,'auto')+item('Specific relay',v.specific,'list')))+
-  mvHint(v.specific?'New offline messages use only this relay.':'MagHop tries another relay if one doesn’t respond.');
+ const item=(text,mode,action=mode)=>{
+  const selected=v.mode===mode,review=mode==='manual';
+  return '<button class="mv-row rl-mode" type="button" '+rlAct(action)+(!review&&selected?'aria-disabled="true" ':'')+'aria-pressed="'+selected+'">'+
+   mvText(text,selected&&review&&!['rlCost','rlDeclined'].includes(v.issue)?'Choose another relay':'')+
+   '<span aria-hidden="true">'+(selected?icon('tick'):review?icon('next'):'')+'</span></button>';
+ };
+ const modes=mvSection('Relay selection',mvCard(item('Off','off')+item('Automatic','auto')+item('Manual','manual','list')));
+ if(v.mode==='off')return modes+mvHint('Direct messages still work. MagHop won’t check relays or store new messages on them. Messages already on a relay stay there.');
+ if(v.mode==='manual')return modes+mvHint('New offline messages use only this relay.');
+ const hint=!v.preferMagHop?'MagHop chooses from all compatible relays, including MagHop inboxes.':
+  v.magHopUnavailable?'The MagHop inbox is unavailable. MagHop is using another compatible relay.':
+  'Try MagHop inboxes first. If none are available, use another compatible relay.';
+ return modes+'<div class="rl-prefer">'+mvCard('<button type="button" class="mv-row" role="switch" aria-checked="'+v.preferMagHop+'" '+rlAct('prefer')+'aria-description="'+h(hint)+'">'+
+  mvText('Prefer MagHop inboxes')+'<i class="toggle '+(v.preferMagHop?'on':'')+'" aria-hidden="true"></i></button>')+mvHint(hint)+'</div>';
 }
 /** The previous relay is a time-limited, receive-only exception. */
 function rlPrevious(r){
@@ -7171,7 +7239,8 @@ function rlPrevious(r){
 function rlOverviewBody(v){
  const r=v.current,problem=rlIssues[v.issue],pending=v.issue==='rlPending';
  let intro=mvTitle('Offline delivery');
- if(!problem&&!v.previous)intro+=mvHint('A relay holds messages for you while you’re offline. Your contacts can use a different relay.');
+ if(v.mode==='off')return intro+rlMode(v);
+ if(!problem&&!v.previous)intro+=mvHint('A relay holds encrypted messages while you’re offline.');
  let card=mvSection('Current relay',mvCard(r?mvRow(rlName(r),rlShort(r),'relayTray',rlAct('current'))+
    (pending?rlAddress(r):rlFact('Last successful check',r.check||'None yet')+rlFact('Last deposit',r.deposit||'None yet')):
    mvRow('No relay available','You can still chat directly.','relayTray',rlAct('list'))));
@@ -7179,19 +7248,19 @@ function rlOverviewBody(v){
   const text=!mvState.connected&&pending?'Connect to a server to look for a path.':problem[1];
   card+='<div class="rl-notice">'+icon(pending?'time':'caution')+'<div><strong>'+h(problem[0])+'</strong><p>'+h(text)+'</p></div></div>';
  }
- return intro+card+rlMode(v)+(v.previous?rlPrevious(v.previous):'')+
-  '<div class="rl-privacy">'+icon('lock')+mvHint('The relay operator sees when you check for messages and the size and timing of deposits. Messages stay end-to-end encrypted.')+'</div>';
+ return intro+(problem?card+rlMode(v):rlMode(v)+card)+(v.previous?rlPrevious(v.previous):'')+
+  '<div class="rl-privacy">'+icon('lock')+mvHint('The relay sees check times, deposit times and message sizes. Messages stay end-to-end encrypted.')+'</div>';
 }
 /** The list never substitutes a contact name for a relay that has not announced one. */
 function rlDirectory(v){
- const list=v.empty?[]:rlHeard.map(r=>v.current?.addr===r.addr?v.current:r);
+ const list=v.empty?[]:rlHeard.filter(r=>!v.magHopUnavailable||r.addr!==rlMagHop.addr).map(r=>v.current?.addr===r.addr?v.current:r);
  return mvTitle('Choose a relay')+mvCard(mvRow('Enter relay address','Paste an address or scan a QR code','qr',rlAct('address')))+
   mvSection('Heard relays',list.length?mvCard(list.map(r=>{
    const selected=v.current?.addr===r.addr;
    return '<button class="mv-row rl-list" type="button" '+rlAct('pick')+'data-address="'+r.addr+'">'+
     '<span class="mv-txt"><strong>'+h(r.name||'Unnamed relay')+(selected?'<em>Current</em>':'')+'</strong>'+
     '<small><bdi dir="ltr" class="mv-code">'+rlShort(r)+'</bdi> · '+h(r.heard)+' · '+h(r.path)+'</small>'+
-    '<small>'+h(r.deposit||'No deposits')+' · '+h(r.limit)+' · Stamp '+r.cost+'</small></span><span class="mv-tail">'+icon('next')+'</span></button>';
+    '<small>'+h([r.deposit||'No deposits',r.limit,r.cost!=null?'Stamp '+r.cost:''].filter(Boolean).join(' · '))+'</small></span><span class="mv-tail">'+icon('next')+'</span></button>';
   }).join('')):mvCard(mvEmpty('relayTray','No relays heard yet','Enter a relay address or wait for an announcement.')))+
   (list.length?mvHint('A higher stamp cost can slow down sending.'):'');
 }
@@ -7205,10 +7274,10 @@ function rlDetails(r){
 }
 /** The switch only allows collecting previously stored items. It does not authorize fallback. */
 function rlTransition(v,auto){
- const next=v.candidate,old=v.current,changed=old&&(auto||old.addr!==next.addr);
+ const next=auto?rlAutomaticRelay(v):v.candidate,old=v.current,changed=old&&old.addr!==next?.addr;
  let body=mvTitle(auto?'Use Automatic?':'Use this relay?');
  if(!auto)body+=mvCard((next.name?mvRow(next.name,'','relayTray'):'')+rlAddress(next));
- body+=mvHint(auto?'MagHop will choose from the relays it hears. It may choose the same one again.':
+ body+=mvHint(auto?(v.preferMagHop?'MagHop will try the MagHop inbox first. If unavailable, it can use another compatible relay.':'MagHop will choose from all compatible relays. It may choose the same one again.'):
   !next.heard?'MagHop hasn’t heard this relay yet. It will look for a path after you confirm.':'Only this relay will hold new offline messages. If it stops responding, messages will wait.');
  if(!auto&&!next.heard)body+=mvHint('Messages will wait if this relay is unavailable. MagHop won’t switch automatically.');
  if(changed)body+=mvSection('Previous relay',mvCard('<button type="button" class="mv-row rl-keep" role="switch" aria-checked="'+v.keep+'" '+rlAct('keep')+'>'+
@@ -7240,7 +7309,8 @@ function rlScreen(frame,snapshot){
  case 'rlList':case 'rlNone':body=rlDirectory(v);break;
  case 'rlDetail':
   body=rlDetails(r);
-  foot=v.specific&&v.current?.addr===r.addr?rlButton('Choose another relay','list'):rlButton('Choose this relay','confirm');break;
+  foot=v.current?.addr!==r.addr?rlButton('Choose this relay','confirm'):
+   v.mode==='manual'?rlButton('Choose another relay','list'):rlButton('Use in Manual mode','confirm');break;
  case 'rlSwitch':case 'rlReview':case 'rlAutomatic':
   body=rlTransition(v,f==='rlAutomatic');
   foot=rlButton(f==='rlAutomatic'?'Use Automatic':'Use this relay',f==='rlAutomatic'?'clear':'apply')+rlButton('Cancel','cancel',true);break;
@@ -7294,19 +7364,20 @@ function rlLogRow(event,snapshot){
 }
 /** Route the same preference from Settings, Connection and the inbox. */
 function rlEntryRow(snapshot,unavailable=false,disconnected=false){
- const v=snapshot?rlFixture('rlAuto'):rlLive,r=unavailable&&!v.specific?null:v.current;
- const mode=v.specific?'Specific relay':'Automatic';
+ const v=snapshot?rlFixture('rlAuto'):rlLive,r=unavailable&&v.mode==='auto'?null:v.current;
+ if(v.mode==='off')return mvRow('Offline delivery','Off','relayTray',rlAct('open'));
+ const mode=v.mode==='manual'?'Manual':'Automatic';
  const status=disconnected?'Disconnected':v.issue?rlIssues[v.issue][0]:r?rlName(r):'No relay available';
  return mvRow('Offline delivery',mode+' · '+status,'relayTray',rlAct('open',!r?'data-empty="true"':''));
 }
 /** At most one transition can continue receiving. Never send new deposits through it. */
 function rlCommit(automatic){
  const v=rlLive,prior=v.current;
- const next=automatic?(v.empty?null:rlNorth):v.candidate;
+ const next=automatic?rlAutomaticRelay(v):v.candidate;
  const changed=prior?.addr!==next?.addr;
  if(changed)v.previous=v.keep?prior:null;
  if(v.previous?.addr===next?.addr)v.previous=null;
- v.current=next;v.specific=!automatic;
+ v.current=next;v.mode=automatic?'auto':'manual';
  v.issue=automatic?'':!next.heard?'rlPending':changed?'':v.issue;
  v.keep=true;
  if(next)rlLogChoice(automatic?'Automatic selection':'Selected relay',next);
@@ -7331,7 +7402,7 @@ function rlReview(text){
 /** A retry is scoped to the chosen relay. No real network request is made in this preview. */
 function rlRetry(b){
  const v=rlLive;
- if(v.busy)return;
+ if(v.busy||!v.current||v.mode==='off')return;
  v.busy=true;b.disabled=true;b.textContent='Checking…';
  rlTimer=setTimeout(()=>{
   if(!b.isConnected||v!==rlLive){v.busy=false;return}
@@ -7349,17 +7420,39 @@ function rlBack(){
  const frame=rlSmall(active.slice(4));
  const fallback={rlList:'rlAuto',rlDetail:'rlList',rlSwitch:'rlDetail',rlAddress:'rlList',rlScan:'rlAddress',rlInvalid:'rlAddress',rlReview:'rlAddress',rlEnd:'rlMoved',rlAutomatic:'rlPinned',rlInfo:'offStored',rlNone:'rlAuto'};
  const page=historyIds.pop()||mid(fallback[frame]||'online');
- if(page.startsWith('mvp-'))rlGo(page.slice(4),false);else visit(page,false);
+ const focus=['rlList','rlNone'].includes(frame)?'.rl-mode[data-rl=list]':
+  frame==='rlDetail'?'[data-rl=current], [data-rl=pick][data-address="'+rlLive.candidate.addr+'"]':'';
+ if(page.startsWith('mvp-'))rlGo(page.slice(4),false,focus);else visit(page,false);
 }
 /** Preview controls do not store relay addresses outside this tab. */
 async function rlAction(b){
  const v=rlLive;
  switch(b.dataset.rl){
  case 'open':
-  if(b.dataset.empty&&!v.specific)Object.assign(v,{current:null,empty:true});
+  if(b.dataset.empty&&v.mode==='auto')Object.assign(v,{current:null,empty:true});
   rlGo(rlOverview());break;
  case 'list':rlGo(v.empty?'rlNone':'rlList');break;
- case 'auto':if(v.specific){v.keep=true;rlGo('rlAutomatic')}break;
+ case 'off':
+  if(v.mode==='off')break;
+  if(v.previous)rlLogChoice('Previous relay checks ended',v.previous);
+  Object.assign(v,{mode:'off',current:null,previous:null,issue:'',keep:true});
+  resetRefreshPreview();homeChecked=false;clearTimeout(offlineRetryTimer);
+  rlExitToStatus();mvSay('Offline delivery off. Direct messages still work.');break;
+ case 'auto':
+  if(v.mode==='manual'){v.keep=true;rlGo('rlAutomatic')}
+  else if(v.mode==='off')rlCommit(true);
+  break;
+ case 'prefer':{
+  if(v.mode!=='auto')break;
+  const prior=v.current;
+  v.preferMagHop=!v.preferMagHop;
+  v.current=rlAutomaticRelay(v);
+  if(v.previous?.addr===v.current?.addr)v.previous=null;
+  if(v.current&&prior?.addr!==v.current.addr)rlLogChoice('Automatic selection',v.current);
+  rlGo(rlOverview(),false,'[data-rl=prefer]');
+  if(v.current&&prior?.addr!==v.current.addr)mvSay('Current relay, '+rlName(v.current)+'.');
+  break;
+ }
  case 'pick':case 'current':
   v.candidate=b.dataset.address?rlHeard.find(r=>r.addr===b.dataset.address):v.current;
   if(v.current?.addr===v.candidate.addr)v.candidate=v.current;
@@ -7395,6 +7488,7 @@ async function rlAction(b){
   if(b.isConnected)ctxToast(copied?(b.dataset.address?'Address copied.':'Message copied.'):'Couldn’t copy.');break;
  }
  case 'respond':
+  if(v.mode==='off'||!v.current)break;
   v.current={...v.current,check:'Today at 09:41',heard:v.current.heard||'Just now',path:v.current.path||'1 hop'};
   v.issue='';rlExitToStatus();mvSay('Inbox checked.');break;
  }
@@ -7411,9 +7505,11 @@ document.addEventListener('input',e=>{
 function rlAfter(stage,demo){
  if(!rlFrames.has(stage))return;
  const controls=stage==='rlScan'?[['sample','Preview a relay QR'],['badScan','Preview a contact QR']]:
-  ['rlPending','rlQuiet','rlInbox'].includes(stage)?[['respond','Preview a successful check']]:[];
+  rlLive.mode==='manual'&&['rlPending','rlQuiet','rlInbox'].includes(stage)?[['respond','Preview a successful check']]:[];
  if(rlLive.previous&&$('#mock [data-rl=end]'))controls.push(['expire','Preview after 24 hours']);
  for(const [act,label] of controls)demo.insertAdjacentHTML('beforebegin','<button class="utility" type="button" '+rlAct(act)+'>'+label+'</button>');
+ const target=typeof rlFollowing==='string'&&$('#mock')?.querySelector(rlFollowing);
+ if(target){target.focus();return}
  const title=$('#mock .rl-phone .mv-title');
  if(title){title.tabIndex=-1;title.focus({preventScroll:true})}
 }
@@ -7677,8 +7773,9 @@ function alLive(error=false){
  if(!results||v.overlay||document.hidden||$('#boardDialog').open)return;
  alNow+=15000;
  const event=error?{...alByKey('oldError')}:{...alByKey(['announce','check','path','contact'][Math.floor((alNow-alStart)/15000)%4])};
- if(event.key==='check'&&rlLive.specific){
-  event.destination={...rlLive.current};event.summary='Checking the chosen relay';event.line='INBOX checking '+event.destination.addr;
+ if(event.key==='check'){
+  if(!rlLive.current)return;
+  event.destination={...rlLive.current};event.summary='Checking '+rlName(rlLive.current);event.line='INBOX checking '+event.destination.addr;
  }
  event.at=alNow;event.key='live'+alNow;
  v.events.unshift(event);
@@ -10685,7 +10782,7 @@ function lkScreen(f,snapshot){
   nav='';body='<div class="mv-brand">'+inlineBubble(true)+'</div>'+mvStateLabel('good','Identity imported')+
    mvTitle('Choose your name','People on the network see this name with your address. You can change it later in Settings.')+
    mvField('Display name','name',name,'Your name','autocomplete="off" dir="auto"');
-  foot=mvButton('Continue',mvGo('server'),false,!name.trim());break;
+  foot=mvButton('Continue',mvGo('serverChoice'),false,!name.trim());break;
  }
  }
  return '<div class="phone mv lk-phone'+(ax?' ax':'')+'"><div class="mv-status" aria-hidden="true"><span>9:41</span>'+mvSvgStatus+'</div>'+
@@ -12094,13 +12191,13 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   const label=up.length?'Connected':waiting||pending?'Reconnecting':'Disconnected';
   body=mvTitle('Connection')+mvStateLabel(serverTone(label),label)+
    (waiting&&!up.length?mvSection(waiting.name,serverBackoff(waiting)):'')+
-   mvSection('Servers',mvCard(list.filter(row=>row.phase!=='Disconnected').map(serverLine).join('')+mvRow('Manage servers','','globe',mvGo('svList'))))+
+   connectionServers(list,list.filter(row=>row.phase!=='Disconnected'))+
    (up.length?mvSection('Active peers',mvCard([...new Set(up.flatMap(row=>row.peers))].map(name=>mvRow(name,'','nodes')).join('')||mvRow('No active peers','Listening for announces.','nodes'))):mvHint('Your saved chats are available.'));
   foot=mvButton('Open chats',mvGo(screen==='netWait'?'chPaused':'chMixed'));break;
  }
- case 'svList':{
+ case 'svOrder':case 'svList':{
   const list=reviewedServers(snapshot,!snapshot&&serverView==='solo');
-  body=mvTitle('Servers','MagHop uses every server that is on.')+mvCard(list.map(serverLine).join(''))+
+  body=mvTitle('Servers','MagHop uses every server that is on.')+serverCard(list,list,'',screen==='svOrder')+
    mvButton('Add server',mvGo('svAdd'),true)+mvHint('A message received through multiple servers appears once.');break;
  }
  case 'svHold':case 'svOK':case 'svOffice':case 'svRemove':case 'svAdd':case 'svEdit':{
@@ -12134,21 +12231,34 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  case 'rName':case 'name':{
   back=false;const name=snapshot?'':s.name??'';
   body=brand()+(screen==='rName'&&(snapshot||brRestoreCount)?mvCallout('proved','Identity restored with 1 blocked contact.'):'')+mvTitle('Choose your name','People on the network see this name with your address. You can change it later in Settings.')+mvField('Display name','name',name,'Your name','autocomplete="off" dir="auto"');
-  foot=mvButton('Continue',mvGo('server'),false,!name.trim())+(screen==='name'?lkSetupChoices():'');break;
+  foot=mvButton('Continue',mvGo('serverChoice'),false,!name.trim())+(screen==='name'?lkSetupChoices():'');break;
+ }
+ case 'serverChoice':{
+  const choice=snapshot?'prometheus':s.serverChoice;
+  // Separate radio names keep an open board from changing the live selection.
+  const option=(value,title,description)=>'<label class="setup-server">'+
+    '<input type="radio" name="setup-server'+(snapshot?'-board':'')+'" value="'+value+'"'+(choice===value?' checked':'')+'>'+
+    mvText(title,description)+'<i aria-hidden="true">'+icon('tick')+'</i></label>';
+  body=mvHero('globe')+mvTitle('Choose a server','If you’re not sure, use Prometheus One.')+
+    '<div class="setup-servers" role="radiogroup" aria-label="Server">'+
+      option('prometheus',onboardingServer.label,onboardingServer.endpoint)+
+      option('custom','Custom server','Use your own address and port.')+'</div>';
+  foot=mvButton(choice==='custom'?'Continue':'Connect',mvAct('connect'));break;
  }
  case 'server':{
   const host=snapshot?'':s.host,port=snapshot?'4242':s.port,label=snapshot?'':s.serverName;
   body=mvTitle('Connect to a server','Enter the address of your Reticulum server.')+mvServerFields(host,port,label);
   foot=mvButton('Connect',mvAct('connect'),false,!serverHost(host)||!mvValidPort(port)||!serverNameValid(label));break;
  }
- case 'lan':body=mvHero('wifi')+mvTitle('Connect on your local network','MagHop needs local network access to reach this server over Wi-Fi.')+mvCard(mvRow(server.label||'Selected server',server.endpoint,'globe'))+mvHint('iOS will ask for permission when you continue.');foot=mvButton('Continue',mvAct('allowLan'));break;
  case 'offRoute':case 'offNoRoute':case 'online':case 'zero':case 'retry':case 'unreachable':case 'denied':{
   const off=frame==='anOffline'||(screen==='online'&&!snapshot&&(!s.connected||historyIds.at(-1)===mid('dpOffline')));
   const status=off?'Disconnected':({offRoute:'Connected',offNoRoute:'Connected',online:'Connected',zero:'Connected',retry:'Connection lost',unreachable:'Server unreachable',denied:'Local access off'})[screen];
   const tone=off?'':screen==='retry'?'warn':['unreachable','denied'].includes(screen)?'bad':'good';
   const ready=status==='Connected',optionsOpen=frame==='anMore'||frame==='anOffline';
   trailing=anAnchor(mvNavButton('anMore','More connection actions',mvAct('anMenu')+' aria-haspopup="menu" aria-expanded="'+optionsOpen+'"'),'more',ready,optionsOpen);
-  body=mvTitle('Connection')+mvStateLabel(tone,status)+anFeedback(false)+mvCard(mvRow(server.label||'Reticulum server',server.endpoint,'globe')+mvRow('Manage servers','','globe',mvGo('svList')));
+  const showList=frame==='online'&&!snapshot&&(serverDemo.length>1||s.server);
+  const routes=showList?serverDemo.map(row=>off?{...row,phase:'Disconnected'}:row):[];
+  body=mvTitle('Connection')+mvStateLabel(tone,status)+anFeedback(false)+(showList?connectionServers(routes):mvCard(mvRow(server.label||'Reticulum server',server.endpoint,'globe')+mvRow('Manage servers','','globe',mvGo('svList'))));
   if(screen==='retry')body+='<div class="mv-callout mv-retry">'+icon('time')+'<span>The server stopped responding. Retrying in <span data-mv-countdown aria-live="off">8</span> s.</span></div>';
   if(screen==='unreachable')body+=mvCallout('caution','The server did not respond. Check the address and port, and make sure the server is running.');
   if(screen==='denied')body+=mvCallout('wifi','Allow Local Network in iOS Settings to reach this server, or choose another server.');
@@ -12181,8 +12291,9 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   const destination=phase?phase[2]:connected?(screen==='offSyncNone'?'offNoRoute':empty?'zero':'online'):(s.statusView==='retry'?'retry':'online');
   const statusButton='<button type="button" class="mv-statusrow" aria-label="'+state+', Connection" aria-keyshortcuts="Shift+F10" '+mvGo(destination)+'><i aria-hidden="true" class="mv-dot '+(phase?phase[1]:connected?'good':state==='Disconnected'?'neutral':'warn')+'"></i>'+state+'</button>';
   nav='<div class="inbox-heading">'+mvTitle('Chats')+anAnchor(statusButton,'row',connected,frame==='anHold')+'</div>';
-  const refreshable=connected&&!open&&(screen==='chats'||empty||screen==='offUpdated'||screen==='offDone'||syncCopy[screen]?.retry);
-  const strip=inboxOffline&&(snapshot||refreshPhase===null)?offlineSyncStrip(screen,snapshot):connected?homeSyncStrip(frame,snapshot):'';
+  const inboxEnabled=snapshot||rlLive.mode!=='off';
+  const refreshable=inboxEnabled&&connected&&!open&&(screen==='chats'||empty||screen==='offUpdated'||screen==='offDone'||syncCopy[screen]?.retry);
+  const strip=!inboxEnabled?'':inboxOffline&&(snapshot||refreshPhase===null)?offlineSyncStrip(screen,snapshot):connected?homeSyncStrip(frame,snapshot):'';
   body=anFeedback(frame==='anRequested')+'<div data-home-sync'+(refreshable?' data-refreshable':'')+'>'+strip+'</div>';
   if(!empty)body+='<div class="inbox-search">'+icon('lookup')+'<input data-mv-field="inbox" type="search" aria-label="Search chats" placeholder="Search chats" value="'+h(snapshot?csFrames[frame]||'':s.inboxQuery)+'"><button class="cs-clear" type="button" aria-label="Clear search" data-mv="csClear"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0a10 10 0 1 1 0 20 10 10 0 1 1 0-20M6 4.9 4.9 6l4 4-4 4L6 15.1l4-4 4 4 1.1-1.1-4-4 4-4L14 4.9l-4 4z"/></svg></button></div><div class="mv-filter">'+['All','Unread'].map(v=>'<button type="button" data-mv="filter" data-value="'+v+'" aria-pressed="'+(v===f)+'"><span>'+v+'</span></button>').join('')+'</div>';
   body+='<div class="mv-section" data-mv-inbox>'+(inboxOffline?offlineChats(screen,snapshot):mvInboxRows(snapshot,empty,safety||frame,missed))+'</div>';break;
@@ -12287,7 +12398,7 @@ function mvAddressError(value){
 // Match the native setup and Settings forms, including grapheme-aware name validation.
 function serverNameValid(value){return [...mvGraphemes.segment(value.trim())].length<=64}
 function mvServerFields(host,port,label,settings=false){
- const local=mvRationaleRequired(serverHost(host));
+ const local=mvShowLocalHint(serverHost(host));
  return mvField('Server address',settings?'svHost':'host',host,'node.example','autocomplete="off" autocapitalize="none" spellcheck="false"')+
   mvField('Port',settings?'svPort':'port',port,'4242','inputmode="numeric"')+
   mvField('Name (optional)',settings?'svName':'serverName',label,'For example, Home','autocomplete="off" dir="auto"')+
@@ -12302,12 +12413,21 @@ function mvCheckServerForm(settings){
  button.disabled=!address||!validPort||!validName;
  const issue=host.value.trim()&&!address?'Enter a hostname or IP address.':!validPort?'Enter a port from 1 to 65535.':!validName?'The name is too long.':'';
  $('#mock [data-sv-error]').innerHTML=issue?reviewError(issue):'';
- $('#mock [data-server-local]').hidden=!mvRationaleRequired(address);
+ $('#mock [data-server-local]').hidden=!mvShowLocalHint(address);
  host.setAttribute('aria-invalid',String(!!host.value.trim()&&!address));
  port.setAttribute('aria-invalid',String(!validPort));
  name.setAttribute('aria-invalid',String(!validName));
 }
-function mvRationaleRequired(host){
+/** Only an explicit first connection can add a server. Selecting an option never mutates the list. */
+function finishServerSetup(server){
+ mvState.server={...server};
+ mvState.connected=true;
+ mvState.statusView='online';
+ adoptFirstServer(mvState.server);
+ visit(mid('online'));
+}
+/** This heuristic only controls the inline hint. iOS decides whether to prompt. */
+function mvShowLocalHint(host){
  const v=host.toLowerCase().replace(/^\[|\]$/g,'').replace(/\.$/,'');
  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/.test(v)||v.endsWith('.local');
 }
@@ -12325,6 +12445,17 @@ function mvAfterDraw(){
  mvShowDraftEnd($('#mock'));
  const demo=$('#details .routes');
  const stage=active.slice(4);
+ if(stage==='serverChoice'){
+  const group=$('#mock .setup-servers'),button=$('#mock [data-mv="connect"]');
+  group.addEventListener('change',e=>{
+   if(!e.target.matches('input:checked'))return;
+   mvState.serverChoice=e.target.value;
+   button.textContent=e.target.value==='custom'?'Continue':'Connect';
+  });
+  group.addEventListener('keydown',e=>{
+   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();button.click()}
+  });
+ }
  if(Object.hasOwn(shViews,stage))return shMount(stage);
  csAfter(stage);
  if(cbExamples.has(stage)){cbPosition($('#mock'));cbFocusSheet()}
@@ -12372,9 +12503,8 @@ function mvAfterDraw(){
  const next=offlineStep(stage);
  if(next)demo.insertAdjacentHTML('beforebegin','<button type="button" class="utility" data-mv="offlineNext">'+h(next[0])+'</button>');
  if(stage==='rPicker')demo.insertAdjacentHTML('beforebegin','<div class="routes">'+[['rWrong','Preview wrong file'],['rDamaged','Preview damaged file'],['rNewer','Preview newer format']].map(([id,label])=>'<button class="utility" data-screen="'+mid(id)+'">'+label+'</button>').join('')+'</div>');
- if(stage==='chats')demo.insertAdjacentHTML('beforebegin','<button type="button" class="utility" data-screen="mvp-offCheck">Preview sync on opening Chats</button>');
+ if(stage==='chats'&&rlLive.mode!=='off')demo.insertAdjacentHTML('beforebegin','<button type="button" class="utility" data-screen="mvp-offCheck">Preview sync on opening Chats</button>');
  if(active===mid('scan'))demo.insertAdjacentHTML('beforebegin','<button class="utility" data-mv="sampleQR" data-payload="e3d185ed67fd403da17679540299474e" type="button">Preview sample QR detection</button>');
- if(active===mid('lan'))demo.insertAdjacentHTML('beforebegin','<p class="introtext">The browser previews a successful handoff. Select Local access off below to inspect the denied state.</p>');
  if(active===mid('retry')){
   let left=8;
   mvTimer=setInterval(()=>{
@@ -12385,9 +12515,12 @@ function mvAfterDraw(){
   },1000);
  }
 }
-const mvDefaultBack={csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',server:'name',lan:'server',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
+const mvDefaultBack={csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
  const searchStage=id.slice(4);
+ // Entering the custom form directly also gives Back a matching selection.
+ if(searchStage==='server')mvState.serverChoice='custom';
+ if(['name','ikName','rName'].includes(searchStage)&&from!==mid('serverChoice'))mvState.serverChoice='prometheus';
  if(remember||!Object.hasOwn(shViews,searchStage))shOrigin=null;
  if(Object.hasOwn(csFrames,searchStage)&&(remember||!csReturn)){
   mvState.inboxQuery=csFrames[searchStage];mvState.filter='All';
@@ -12458,7 +12591,7 @@ function mvPrep(id,from,remember=true){
  if(['netWait','chPaused'].includes(offScreen))serverView='solo';
  if(['netMixed','chMixed','settings'].includes(offScreen))serverView='mixed';
  if(['nOn','nDenied','nAsk'].includes(offScreen))permissionDemo=offScreen;
- if(offScreen==='svList'&&!['mvp-netWait','mvp-svAdd','mvp-svEdit','mvp-svHold','mvp-svOK','mvp-svOffice','mvp-svRemove'].includes(from))serverView='mixed';
+ if(offScreen==='svList'&&!['mvp-svOrder','mvp-netWait','mvp-svAdd','mvp-svEdit','mvp-svHold','mvp-svOK','mvp-svOffice','mvp-svRemove'].includes(from))serverView='mixed';
  if(offScreen==='svHold')serverSelection='bay';
  if(offScreen==='svOffice')serverSelection='lake';
  if(offScreen==='svOK'&&!serverSelection.startsWith('added-'))serverSelection='ridge';
@@ -12642,7 +12775,9 @@ document.addEventListener('click',async e=>{
   if(screen==='ikSettings'){lkGo('settings');break}
   if(screen==='bkStart'){bkReturn();break}
   if(['bkPassword','bkMismatch','largeBkPassword'].includes(screen)){visit(mid('bkStart'),false);break}
-  visit(historyIds.pop()||mid(screen==='offInfo'?'offLate':mvDefaultBack[screen]||'chats'),false);break;
+  visit(historyIds.pop()||mid(screen==='offInfo'?'offLate':mvDefaultBack[screen]||'chats'),false);
+  if(active===mid('serverChoice'))$('#mock .setup-server input:checked')?.focus({preventScroll:true});
+  break;
  case 'offlineNext':{
   const next=offlineStep(screen);if(next)offlineTransition(next[1],next[2],b);break;
  }
@@ -12651,6 +12786,7 @@ document.addEventListener('click',async e=>{
  case 'showOriginal':showOriginal(b);break;
  case 'refreshMessages':requestRefresh();break;
  case 'retrySync':{
+  if(rlLive.mode==='off')break;
   b.disabled=true;
   offlineTransition('offCheck','Checking for messages.',b);
   offlineRetryTimer=setTimeout(()=>{
@@ -12666,10 +12802,16 @@ document.addEventListener('click',async e=>{
   for(const [id] of offlineVisibleMessages)offlineSeen.add(id);
   visit(mid('offLate'));break;
  }
- case 'connect':if(!serverHost(s.host)||!mvValidPort(s.port)||!serverNameValid(s.serverName))break;
-  s.server={label:s.serverName.trim(),endpoint:serverHost(s.host)+':'+Number(s.port)};
-  if(!s.lanSeen&&mvRationaleRequired(serverHost(s.host)))visit(mid('lan'));else{s.connected=true;s.statusView='online';visit(mid('online'))}break;
- case 'allowLan':s.lanSeen=true;s.connected=true;s.statusView='online';visit(mid('online'));break;
+ case 'connect':{
+  if(screen==='serverChoice'){
+   if(s.serverChoice==='custom')visit(mid('server'));
+   else finishServerSetup(onboardingServer);
+   break;
+  }
+  const host=serverHost(s.host);
+  if(!host||!mvValidPort(s.port)||!serverNameValid(s.serverName))break;
+  finishServerSetup({label:s.serverName.trim(),endpoint:host+':'+Number(s.port)});break;
+ }
  case 'retry':s.connected=true;s.statusView='online';visit(mid('online'));break;
  case 'toggleLink':s.connected=!s.connected;s.statusView='online';draw();mvSay(s.connected?'Connected':'Disconnected');break;
  case 'saveName':if(s.editName?.trim())s.name=s.editName.trim();visit(historyIds.pop()||mid('settings'),false);break;
@@ -12826,7 +12968,7 @@ function mk(id,boardMode=false){
  if(['mode','internet','radio'].includes(id)){
    const isRadio=id==='radio';back=false;
    content=art('bubble',id==='internet'?'large':'')+title('How would you like to connect?')+para('If you’re unsure, start with Internet.')+segMode(isRadio?1:0)+fine(isRadio?'Use an RNode to send messages over LoRa.':'Use Wi-Fi or mobile data.');
-   footer=button('Continue',isRadio?'bt':'server');
+   footer=button('Continue',isRadio?'bt':mid('serverChoice'));
  }else if(id==='server'){
    content=title('Connect to a server')+para('Enter the address of your Reticulum server.')+serverFields(boardMode?{host:'',port,name:''}:serverDraft)+errorBox;
    footer='<button type="button" class="pbtn disabled" data-server-connect="online" disabled>Connect</button>';
@@ -12996,7 +13138,7 @@ const libraryTagGroups={
  animation:'launch',status:'ppProfile ppPhoto',settings:'psProfile psEdit psAudience settings apSettings ppSettings bkSettings ikSettings drSettings idManage lkPrivacy acPrivacy ppPrivacy',attachments:'urTray',accessibility:'urLarge psLarge npLarge',
  privacy:'lkPrivacy lkCover lkNotice npFull npName npHidden npLarge alOriginal alShare alCopy',
  identity:'name edit ikLarge ikLargeReplace',profile:'name edit rName ikName',
- server:'server lan unreachable denied alPause',permission:'lan denied cameraOff lkPermit lkDenied maMic maDenied maCamera maPhotosPermission acMic acDenied',
+ server:'serverChoice server unreachable denied alPause',connection:'serverChoice server',permission:'server denied cameraOff lkPermit lkDenied maMic maDenied maCamera maPhotosPermission acMic acDenied',
  error:'denied unreachable retry badQR cameraOff idDeleteError bkError bkMismatch lkWrong lkMismatch chFailed svHold alProblems alTimeout maVFailed maVLost maTallLost maLost maRejected maTooLarge maUnsupported maInterrupted maExpired drFailed failedDeleteError rlInvalid',
  chats:'ppChats ppOffline ppWaiting ppReceived ppRevoked rhList rhSelected rlInbox anHold',
  chat:'chats thread ppThread largeChat rhOpen rhClosed acChat rlSend offLate',
@@ -13017,7 +13159,7 @@ const libraryTagGroups={
  'activity-log':'rlLog',relay:'alRelay alExplain alTimeout rhRelay rhNoRelay rhInfoRelay maStored drStored drReceipt drPending',
  arrival:'urLate offDone rhInfoRelay',offline:'urDay urLate idOffline idOfflineFirst anOffline alRelay alTimeout maStored drStored',
  reactions:'maVIn maVOut maVUnsupported maLargeVoice maQuote maLargePhoto thread menuValid menuDelivered menuStored blMessage',reply:'arReply maQuote thread menuValid menuDelivered menuStored blMessage',refresh:'chats empty offUpdated offCheck offBatch',sync:'rlInbox rlQuiet offSyncFail offSyncNone offRelayWait alRelay alTimeout',
- inbox:'chats rlInbox rlAuto rlPinned rlQuiet rlList rlNone',retry:'retry rlQuiet rlInbox rlSend offRelayWait offSyncFail',
+ inbox:'chats rlInbox rlAuto rlAny rlFallback rlOff rlPinned rlQuiet rlList rlNone',retry:'retry rlQuiet rlInbox rlSend offRelayWait offSyncFail',
  delivery:'delivery maStored maDelivered rlInfo rlSend',signature:'signature signatureInfo menuValid menuPending menuHidden menuRevealed'
 };
 // Include familiar headings when the compact tab uses a shorter name.
@@ -13028,19 +13170,19 @@ const libraryNames={
  peerActiveCap:'New chat active peer limit 50',peerEarlierCap:'New chat heard earlier peer limit 50',
  peerNameMatch:'New chat search all peers by name',peerAddressMatch:'New chat search all peers by address',
  maLargePhoto:'Large text photo title and caption',
- launch:'Splash screen launch animation Pop app icon wordmark symbol only',name:'Choose your name',server:'Connect to a server',lan:'Connect on your local network',
+ launch:'Splash screen launch animation Pop app icon wordmark symbol only',name:'Choose your name',serverChoice:['Choose a server','Prometheus One','1.maghop.app:4242','Default or custom server'],server:['Connect to a server','Local network','Custom server'],
  settings:'Settings',edit:'Edit public name',appearance:'Appearance Pop Glass Light Dark System color scheme',
  new:'New chat',chats:'Chat list',dpRoute:'Delivery path details',dpRelayDetail:'Recorded relay details',dpLarge:'Delivery path at large text',rxQuick:'React to a message',rxPicker:'Emoji picker',rxPeople:'View reactions',replyCompose:'Reply to a specific message',replyOriginal:'Back to reply',pullStart:'Pull to refresh chats',pullCheck:'Refresh messages',chatMenu:'New chat Add contact',thread:'Chat',contact:'Contact details',
  cbOff:'Include chats in device backups',cbOn:'iCloud and computer backups',cbConfirm:'Keep chats out of backups',cbDetails:'How backups work',
  idCard:['My contact card','Contact card'],idManage:'Delete identity',bkStart:['Back up identity','Backup'],
- alLatest:'Activity log',rlAuto:'Offline delivery',rlList:'Choose a relay',rlPinned:'Specific relay',
+ alLatest:'Activity log',rlAuto:['Offline delivery','Relay selection Automatic','Prefer MagHop inboxes','68adfe8c7327a97e2db941af5e0a128c'],rlAny:['Automatic without preference','Prefer MagHop inboxes off'],rlFallback:'MagHop inbox unavailable automatic fallback',rlOff:'Offline delivery off direct messages only',rlList:'Choose a relay',rlPinned:'Manual relay selection',
  rlQuiet:'Relay not responding',rlInbox:'Relay not responding',rlAddress:'Relay address',rlInfo:'Message info',
  npFull:'Notification previews',lkCover:'When you switch apps · App switcher',lkPrivacy:'Privacy App Lock',lkCreate:'Create PIN',lkFace:'Unlock with Face ID',ikSource:'Import identity',
  rFile:'Restore from backup',scan:'Scan QR code',address:'Enter LXMF address',addAddress:'Enter LXMF address',
  maShapes:'Full images in chat bubbles panorama and square',maTall:'Tall screenshot and tiny icon',maQuote:'Photo title and caption, reply with reactions',maTallView:'Full screen photo viewer',
  maTxIdle:'Transcribe voice note',maTxInfo:'Transcript language in Message info',maTxMenu:'Copy transcript Hide transcript',maTxAlert:'Voice note notification preview',maPhotos:'Received photo without a filename',maTrimReview:'Trim pause before sending',maPauseSkip:'Skip leading silence on playback',maSuggest:'Skip the pause at the start',maRateIdle:'Voice note playback speed',maVIn:'Save received voice note',maVOut:'Share sent voice note',maVUnsupported:'Share unsupported voice note',maVDownload:'Downloading voice note',
  maVCompact:'Voice message without a caption',maVDelayed:'Delayed voice message',maVDelayedFiles:'Save yesterday’s voice note to Files',maVRemoved:'Voice note removed',maVInfo:'Voice note message info',maVFiles:'Save voice note to Files',maVShare:'Share original audio',
- maAudioFiles:'Audio file attachments',maAudioPlay:'Playing an audio file',maAudioPause:'Paused audio file',maAudioCheck:'Audio check failed or can’t play',maAudioMenu:'Save and share an audio file',maPick:'Attachment menu',maRecord:'Record voice note',maReview:'Recorder review',maTrimReview:'Keep original in recorder review',maTrimAdded:'Add voice note to message',maSuggestPlay:'Skip pause on first received playback',over:'Message too long',svList:'Servers'
+ maAudioFiles:'Audio file attachments',maAudioPlay:'Playing an audio file',maAudioPause:'Paused audio file',maAudioCheck:'Audio check failed or can’t play',maAudioMenu:'Save and share an audio file',maPick:'Attachment menu',maRecord:'Record voice note',maReview:'Recorder review',maTrimReview:'Keep original in recorder review',maTrimAdded:'Add voice note to message',maSuggestPlay:'Skip pause on first received playback',over:'Message too long',svOrder:['Reorder servers','Press and hold','Drag','Move up','Move down','Server order'],svList:'Servers'
 };
 const libraryAliases={
  shared:'shared in chat shared media condivisi condivise',links:'url link collegamenti',files:'file document documents documenti',
@@ -13275,6 +13417,7 @@ function draw(){
  ctxBeforeDraw();
  drawScreenNotes();
  $('#mock').innerHTML=mk(active);
+ ServerOrder.hint($('#mock'));
  for(const b of $('#mock').querySelectorAll('button:not(.sh-host button):not([data-shared-open]):not(.ur-jump):not([data-lk]):not([data-call]):not([data-ma]):not([data-vn-rate]):not([data-log]):not([data-ctx]):not([data-rx]):not([data-go]):not([data-mv]):not([data-rl]):not([data-cl-action]):not([data-cv-send]):not([data-appearance]):not([data-design-theme]):not([data-back]):not([data-reveal]):not([data-auth]):not([data-auth-form]):not([data-copy-phrase]):not([data-server-connect])')){b.disabled=true;b.title='End of this design preview'}
  syncServerControls();
  scaleMock();setMotion(paused);mvAfterDraw();ctxAfterDraw();prepareLaunch();
@@ -13425,6 +13568,8 @@ $('#wordmark-art').innerHTML=inlineBubble(true);$('#ds-mark').innerHTML=inlineBu
 window.addEventListener('resize',()=>{scaleMock();scaleBoard()});new ResizeObserver(scaleMock).observe($('.stage'));
 motionPreference.addEventListener('change',e=>setMotion(e.matches));
 const initial=new URLSearchParams(location.search);
+// Redirect saved links to the server form without triggering a connection.
+if(initial.get('screen')==='mvp-lan')initial.set('screen','mvp-server');
 if(initial.get('sheet')&&(['mvp-theme-preview','mvp-launch-variants'].includes(initial.get('sheet'))||boards.some(b=>b[0]===initial.get('sheet')))){document.body.classList.add('export','paused');const output=document.createElement('div');output.className='exportnode';output.innerHTML=fullSheet(initial.get('sheet'));document.body.append(output);mvShowDraftEnd(output);ctxPlaceBoard(output);idPaintSheets(output)}
 else if(initial.get('art')==='icon'){
  applyAppearance('light');

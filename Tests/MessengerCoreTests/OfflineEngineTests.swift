@@ -232,6 +232,23 @@ struct OfflineEngineTests {
         await harness.finish()
     }
 
+    @Test("A deposit is stamped for the minimum cost when the relay asks for less")
+    func depositMinimumStamp() async throws {
+        // The app stamps for 20, which relays at LXMF's default cost (22.5, flexibility 3) accept.
+        #expect(EngineConfiguration().minimumRelayStampCost == 20)
+        let harness = try await OfflineHarness.start { $0.minimumRelayStampCost = 13 }
+        let relay = LinkAgent(node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
+        try await harness.announcePeer()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge")
+        let id = UUID()
+        await harness.engine.send(id: id, to: PeerFactory.destination, content: "Leaving the key in the lockbox")
+        #expect(await eventually { harness.events.outbound(id).contains(where: isStored) })
+        let container = try #require(relay.data.first)
+        let stamped = try #require(LXMFPropagationDeposit.parseContainer(container).messages.first)
+        #expect(LXMFPropagationStamp.validate(stampedData: stamped, minimumCost: 13) != nil)
+        await harness.finish()
+    }
+
     @Test("A short message without a delivery proof is deposited as one packet; a late proof still delivers it")
     func depositPacket() async throws {
         let harness = try await OfflineHarness.start()

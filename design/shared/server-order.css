@@ -1,0 +1,62 @@
+/* Normal server rows use the ordinary detail button. Only held rows lift. */
+:is(.mv-card,.net-stack):has(>[data-server-index]){
+  position:relative;isolation:isolate;--move-accent:var(--accent);--move-bg:var(--surface);
+}
+.mv .mv-card:has(>[data-server-index]){--move-accent:var(--link);--move-bg:var(--panel)}
+button[data-server-index]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:relative}
+button[data-server-index].sort-press{transition:transform 150ms 100ms ease-out;transform:scale(.958)}
+.sort-active [data-server-index]{transform:translateY(var(--shift,0px));transition:transform .19s cubic-bezier(.2,.8,.25,1);will-change:transform}
+:is(.sort-active,.sort-demo) button[data-server-index].sort-lift,
+.sort-demo button[data-server-index="1"]{
+  z-index:2;cursor:grabbing;border-radius:15px;
+  background:color-mix(in srgb,var(--move-accent) 7%,var(--move-bg))!important;
+  box-shadow:inset 0 0 0 2px var(--move-accent),0 6px 15px #10162f38;
+  transform:translateY(var(--shift,0px)) scale(.983);
+  transition:box-shadow .16s,background-color .16s;
+}
+.sort-active button.sort-lift{animation:sort-pickup .22s ease-out}
+.sort-active::after,.sort-demo::after{
+  content:'';position:absolute;inset:var(--drop-y,0px) 12px auto;height:3px;
+  border-radius:3px;background:var(--move-accent);z-index:3;pointer-events:none;
+  transition:top .15s ease;
+}
+:is(.sort-lift,.sort-demo [data-server-index="1"])>:is(.glyph:last-child,.net-tip){visibility:hidden}
+:is(.sort-lift,.sort-demo [data-server-index="1"])::after{
+  content:'';position:absolute;right:13px;width:18px;height:2px;border-radius:2px;
+  color:var(--move-accent);background:currentColor;box-shadow:0 5px,0 -5px;
+}
+.sort-land{animation:sort-settle .35s ease-out}
+.server-moves{display:flex;justify-content:end;gap:14px;padding:0 14px}
+.server-moves button,.mv .server-moves button{font:inherit;font-weight:600;background:none;border:none;color:var(--move-accent);min-height:44px}
+.server-moves button:disabled{opacity:.42}
+.sort-hint button[data-server-index]:first-child{animation:sort-invite 1.15s .75s ease-in-out;z-index:1}
+.sort-hint button[data-server-index]:first-child::after{content:'';position:absolute;right:13px;width:18px;height:2px;color:var(--move-accent);background:currentColor;box-shadow:0 5px,0 -5px;opacity:0;animation:sort-grip 1.15s .75s ease-in-out}
+.sort-hint button[data-server-index]:first-child>:is(.glyph:last-child,.net-tip){animation:hide-tip 1.15s .75s ease-in-out}
+@keyframes sort-invite{
+  0%,100%{transform:none}
+  18%{transform:scale(.97)}
+  42%,66%{transform:translateY(7px) scale(.98);border-radius:14px;box-shadow:inset 0 0 0 2px var(--move-accent),0 5px 12px #10162f24;background-color:var(--move-bg)}
+}
+@keyframes sort-grip{0%,100%{opacity:0}32%,76%{opacity:1}}
+@keyframes hide-tip{0%,100%{opacity:1}32%,76%{opacity:0}}
+.sort-live{position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(50%)}
+@keyframes sort-pickup{0%{scale:1;box-shadow:none}45%{scale:1.027}100%{scale:1}}
+@keyframes sort-settle{from{background:color-mix(in srgb,var(--move-accent) 19%,transparent);scale:.965}to{scale:1}}
+
+/* The board deep link alone rehearses one swap. The normal list stays quiet. */
+.sort-demo button[data-server-index="1"]{--shift:-87%;animation:show-lift 3.2s ease-in-out infinite}
+.sort-demo button[data-server-index="0"]{transform:translateY(100%);animation:show-space 3.2s ease-in-out infinite}
+.sort-demo::after{animation:show-drop 3.2s ease-in-out infinite}
+@keyframes show-lift{
+  0%,8%,94%,100%{transform:none;box-shadow:none;background-color:transparent}
+  17%{transform:scale(.955)}
+  24%,78%{transform:scale(.98)}
+  43%,60%{transform:translateY(-87%) scale(.983)}
+}
+@keyframes show-space{0%,32%,72%,100%{transform:none}40%,64%{transform:translateY(100%)}}
+@keyframes show-drop{0%,32%,72%,100%{opacity:0}40%,64%{opacity:1}}
+.exportnode .sort-demo *, .exportnode .sort-demo::after,#sheetSlot .sort-demo *,#sheetSlot .sort-demo::after{animation:none}
+@media (prefers-reduced-motion:reduce){
+  [data-server-index],[data-server-index]::after,[data-server-index] > *,.sort-demo::after,.sort-active::after{animation:none!important;transition:none!important}
+  button[data-server-index].sort-press{transform:none}
+}

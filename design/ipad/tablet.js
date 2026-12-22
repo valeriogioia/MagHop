@@ -143,7 +143,7 @@
    release(true);
    if(!e.isPrimary||e.button!==0||e.target.closest('input,textarea,#pop,.scrim,.voice-foot,.audio-main,.stamp,.context-btns'))return;
    const node=e.target.closest('.msg[data-index],.mh-list');if(!node)return;
-   const pull=node.classList.contains('mh-list');if(pull&&node.scrollTop>0)return;
+   const pull=node.classList.contains('mh-list');if(pull&&(node.scrollTop>0||!network.relayEnabled()))return;
    const g=gesture={node,pull,x:e.clientX,y:e.clientY,id:e.pointerId};
    if(!pull)g.timer=setTimeout(()=>{
      if(g!==gesture)return;

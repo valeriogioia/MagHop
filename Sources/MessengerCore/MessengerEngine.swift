@@ -242,6 +242,19 @@ public enum RelayFailure: String, Codable, Equatable, Sendable {
     case unreachable
     /// The node explicitly refused the message (for example its stamp).
     case declined
+    /// No link to the recipient could be opened, for a message that may not go to a relay: the
+    /// user chose Send directly, or no relay takes its size.
+    case recipientUnreachable
+}
+
+/// What the engine does next for a message it is still trying to deliver.
+public enum OutboundAttemptState: Equatable, Sendable {
+    /// An attempt is under way: a link is opening, or the message is being prepared or sent.
+    case trying
+    /// The next attempt starts at this time, or earlier when the recipient or a relay is heard.
+    case scheduled(at: Date)
+    /// No server is connected: nothing is tried until one is.
+    case waitingForConnection
 }
 
 /// Delivery state of a message the app asked the engine to send.
@@ -409,6 +422,10 @@ public enum MessengerEvent: Equatable, Sendable {
     /// The engine made an attempt to deliver a message sent with `send`: a path request, a
     /// transmission, a link to the recipient, or a deposit on a propagation node.
     case outboundAttempt(id: UUID, at: Date)
+    /// What the engine does next for a message sent with `send` changed; nil when no attempt is
+    /// under way or scheduled before the end of its retry window. Not reported when the message
+    /// ends: its final `.outbound` status says so.
+    case outboundSchedule(id: UUID, OutboundAttemptState?)
     /// What the engine remembers to pace itself across launches changed (an announce went out,
     /// a propagation node failed or answered, an automatic inbox check started). The app keeps
     /// the latest one and hands it back with `PacingPersisting.restorePacing(_:)`.

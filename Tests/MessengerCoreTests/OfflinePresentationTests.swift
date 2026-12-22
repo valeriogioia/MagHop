@@ -39,6 +39,81 @@ struct OfflinePresentationTests {
 
     // MARK: - Receipts
 
+    @Test("What happens next: trying now, the scheduled time, waiting for the connection, or no promise")
+    func retryTexts() {
+        let locale = Locale(identifier: "en_GB")
+        let now = Self.time(10, 10)
+        let sent = Self.time(10, 8)
+        /// The receipt of a message in `state`, with its transfer and next step.
+        func receipt(_ state: DeliveryState, transfer: OutboundTransferState? = nil, attempt: OutboundAttemptState?) -> DeliveryReceipt {
+            DeliveryReceipt(message: Self.outgoing(sent: sent, state: state), now: now, calendar: Self.utc, locale: locale,
+                            transfer: transfer, attempt: attempt)
+        }
+        #expect(receipt(.queued, transfer: .interrupted, attempt: .trying).interruptionText == "Transfer interrupted. Trying again now…")
+        let waiting = receipt(.retrying(.unreachable), transfer: .interrupted, attempt: .scheduled(at: Self.time(10, 14)))
+        #expect(waiting.interruptionText == "Transfer interrupted. Next attempt at 10:14.")
+        // The time shows once, in the line of the transfer.
+        #expect(waiting.note == "No relay answered.")
+        #expect(waiting.spokenText == "Retrying delivery. No relay answered. Transfer interrupted. Next attempt at 10:14.")
+        #expect(receipt(.queued, transfer: .interrupted, attempt: .waitingForConnection).interruptionText
+            == "Transfer interrupted. Waiting for a connection to the server.")
+        #expect(receipt(.queued, transfer: .interrupted, attempt: nil).interruptionText
+            == "Transfer interrupted. Retrying while the app is open.")
+        #expect(receipt(.retrying(.noRelay), attempt: .scheduled(at: Self.time(10, 14))).note
+            == "No relay is available. Next attempt at 10:14.")
+        #expect(receipt(.storageUnconfirmed, attempt: .trying).note
+            == "The relay stopped responding before confirming storage. Trying again now…")
+        #expect(receipt(.retrying(.declined), attempt: .scheduled(at: Self.time(10, 3).addingTimeInterval(24 * 3600))).note
+            == "The relay declined this attempt. Next attempt tomorrow at 10:03.")
+        // A bar takes the place of the text, and a message that went out has neither.
+        let progress = OutboundTransferState.progress(TransferProgress(completed: 1, total: 4))
+        #expect(receipt(.queued, transfer: progress, attempt: .trying).interruptionText == nil)
+        #expect(receipt(.sent(at: sent), transfer: .interrupted, attempt: .trying).interruptionText == nil)
+    }
+
+    @Test("Message info shows the next attempt only while one is scheduled")
+    func nextAttemptRow() {
+        let locale = Locale(identifier: "en_GB")
+        let now = Self.time(10, 10)
+        /// The Next attempt row of a message in `state`.
+        func row(_ state: DeliveryState, _ attempt: OutboundAttemptState?) -> String? {
+            OutboundMessageInfo(message: Self.outgoing(sent: Self.time(10, 8), state: state), now: now, calendar: Self.utc,
+                                locale: locale, attempt: attempt).nextAttempt
+        }
+        let scheduled = OutboundAttemptState.scheduled(at: Self.time(10, 14))
+        #expect(row(.retrying(.noRelay), scheduled) == "Today at 10:14")
+        #expect(row(.waitingForPath, scheduled) == "Today at 10:14")
+        #expect(row(.retrying(.noRelay), .trying) == nil)
+        #expect(row(.queued, .waitingForConnection) == nil)
+        #expect(row(.retrying(.noRelay), nil) == nil)
+        #expect(row(.stopped, scheduled) == nil)
+    }
+
+    @MainActor
+    @Test("The model keeps what the engine does next until the message ends")
+    func attemptStateInModel() throws {
+        let directory = try TemporaryDirectory()
+        let store = try MessengerStore(directory: directory.url)
+        let model = MessengerModel(engine: MockMessengerEngine(ownDestination: Fixture.destination(0x99)), store: store)
+        let id = UUID()
+        let peer = Fixture.destination(0xB4)
+        store.addOutbound(id: id, to: peer, text: "I'll leave the cabin key.", at: Date())
+        /// What the model says about the stored message now.
+        func state() -> OutboundAttemptState? { store.outboundMessage(id: id).flatMap(model.attemptState(for:)) }
+        let scheduled = OutboundAttemptState.scheduled(at: Date(timeIntervalSince1970: 2_000))
+        model.handle(.outboundSchedule(id: id, scheduled))
+        #expect(state() == scheduled)
+        model.handle(.outboundSchedule(id: id, .trying))
+        #expect(state() == .trying)
+        // Changes of the state are never spoken by themselves.
+        #expect(model.announcement == nil)
+        model.handle(.outboundSchedule(id: UUID(), .trying))
+        #expect(model.outboundAttempts.count == 1)
+        model.handle(.outbound(id: id, status: .delivered(at: Date())))
+        #expect(state() == nil)
+        #expect(model.outboundAttempts.isEmpty)
+    }
+
     @Test("Offline receipts: texts, notes, Try again, and the two transition announcements")
     func offlineReceipts() {
         let date = Date(timeIntervalSince1970: 0)
@@ -352,6 +427,17 @@ struct OfflinePresentationTests {
         #expect(info.received?.hasPrefix("Today at ") == true && info.received?.hasSuffix("9:41") == true)
         #expect(MessageInfo.timeLabel(for: message, time: "09:41") == "Received 09:41")
         #expect(MessageInfo.timeLabel(for: Self.received(sent: Self.time(8, 46), received: Self.time(9, 41)), time: "08:46") == "08:46")
+    }
+
+    @Test("A message that goes directly only names the contact, never a relay")
+    func recipientUnreachable() {
+        let state = DeliveryState.retrying(.recipientUnreachable)
+        #expect(DeliveryReceipt(state, recipientName: "Maya").note == "Maya couldn’t be reached directly. Retrying while the app is open.")
+        #expect(DeliveryReceipt(state, recipientName: " ", retryText: nil).note == "The recipient couldn’t be reached directly.")
+        // The owner's relay is not involved either.
+        #expect(DeliveryReceipt(state, recipientName: "Maya", chosenRelayName: "Home Relay", retryText: "Trying again now…").note
+            == "Maya couldn’t be reached directly. Trying again now…")
+        #expect(MessengerStore.expiryReason(for: state) == "Transfer timed out after 24 hours")
     }
 
     @Test("Route and signature texts, including unknown values")

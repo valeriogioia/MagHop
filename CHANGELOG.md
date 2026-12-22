@@ -15,6 +15,42 @@ stays, since other apps and earlier versions of MagHop refuse such messages by d
 protect memory, messages over 1 MB arriving directly at the same time are limited to 50 MB in
 all, and further ones wait for room; smaller messages are not affected.
 
+### Offline messages can reach stricter relays
+
+A message left on a relay carries a proof of work, and keeps it when relays copy messages to each
+other. MagHop did only the work its own relay asked for, so relays that ask for more often never
+got the message. It now always does at least the work most relays accept (cost 20). Leaving a
+message on a relay that asks for less takes longer than before.
+
+### Contacts stay reachable with several servers
+
+With more than one server, MagHop remembered only the server that heard a contact first. When
+that server went away, the contact showed **No known path** although another server could reach
+it. MagHop now remembers how each server hears a contact, and moves to another one when the
+server in use disconnects, is removed, or does not get an answer.
+
+After a reconnection, also with one server, a node often answers with the contact's last
+announce. MagHop ignored it as already heard, so **No known path** stayed until the contact
+announced again; it now restores the path.
+
+### Delivery path shows only what belongs to the contact
+
+With no known path, **Delivery path** no longer lists the relay in use on this device under
+**Offline delivery**: it is one setting for every contact, in **Settings › Connection**, and it
+looked like a relay of that contact. **Recent deliveries** still shows the relay that stored each
+message.
+
+### See when a message is tried again
+
+Under a message whose transfer was interrupted, or that no relay took, MagHop now says what it
+is doing: **Trying again now…**, **Next attempt at 10:14.** with the real time, or **Waiting for
+a connection to the server.** The text changes as soon as the state does. **Message info** shows
+the **Next attempt** while one is scheduled. VoiceOver reads the same text with the message.
+
+A message that goes directly only (**Send directly**, or too large for every relay) no longer says
+**No relay answered** when the contact can't be reached: it says that the contact couldn't be
+reached directly.
+
 ### Messages no longer stop after a link to the recipient fails
 
 When a file or a long message timed out on a connection that had gone dead, MagHop sent it

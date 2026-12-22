@@ -54,6 +54,10 @@ public struct DeliveryReceipt: Equatable, Sendable {
     /// or more into its window; nil otherwise.
     public private(set) var deadlineText: String?
 
+    /// "Transfer interrupted. Next attempt at 10:14.", under a message whose transfer stopped
+    /// before it completed and that is still being tried; nil otherwise.
+    public private(set) var interruptionText: String?
+
     /// How long a message tries before its receipt shows until when it keeps trying.
     public static let longWaitThreshold: TimeInterval = 3600
 
@@ -71,6 +75,9 @@ public struct DeliveryReceipt: Equatable, Sendable {
     ///   - transfer: The transfer line shown under the message
     ///     (`MessengerModel.visibleOutboundTransfer(for:)`): while it shows progress of a direct
     ///     transfer, the receipt reads "Sending", never Queued or Sent.
+    ///   - attempt: What the engine does next for the message
+    ///     (`MessengerModel.attemptState(for:)`), told under an interrupted transfer or a failed
+    ///     attempt.
     public init(
         message: StoredMessage,
         recipientName: String? = nil,
@@ -78,14 +85,24 @@ public struct DeliveryReceipt: Equatable, Sendable {
         calendar: Calendar = .current,
         locale: Locale = .current,
         chosenRelayName: String? = nil,
-        transfer: OutboundTransferState? = nil
+        transfer: OutboundTransferState? = nil,
+        attempt: OutboundAttemptState? = nil
     ) {
         let state = message.delivery ?? .queued
-        if case .progress? = OutboundTransferState.visible(transfer, delivery: state), Self.showsSending(state) {
+        let visibleTransfer = OutboundTransferState.visible(transfer, delivery: state)
+        if case .progress? = visibleTransfer, Self.showsSending(state) {
             self.init(kind: .sending, text: "Sending", note: nil, canRetry: false)
             return
         }
-        self.init(state, recipientName: recipientName, chosenRelayName: chosenRelayName)
+        let next = OutboundRetryText.next(attempt, now: now, calendar: calendar, locale: locale)
+        // The line of an interrupted transfer tells what happens next: the note leaves it out.
+        let isInterrupted = visibleTransfer == .interrupted
+        self.init(
+            state, recipientName: recipientName, chosenRelayName: chosenRelayName, retryText: isInterrupted ? nil : next
+        )
+        if isInterrupted {
+            interruptionText = "Transfer interrupted. \(next)"
+        }
         if (message.delivery ?? .queued).isInProgress, kind != .sent,
            now.timeIntervalSince(message.retryWindowStart) >= Self.longWaitThreshold, now < message.retryDeadline {
             deadlineText = "Trying until " + MessageInfo.describeRelative(message.retryDeadline, now: now, calendar: calendar, locale: locale)
@@ -117,7 +134,12 @@ public struct DeliveryReceipt: Equatable, Sendable {
     ///   - recipientName: The recipient's name, for the note of a stored message.
     ///   - chosenRelayName: The name of the relay the owner chose, which a retrying note names;
     ///     nil in Automatic.
-    public init(_ state: DeliveryState, recipientName: String? = nil, chosenRelayName: String? = nil) {
+    ///   - retryText: What happens next, for the notes of a failed attempt (see
+    ///     `OutboundRetryText`); nil leaves it out.
+    public init(
+        _ state: DeliveryState, recipientName: String? = nil, chosenRelayName: String? = nil,
+        retryText: String? = OutboundRetryText.whileOpen
+    ) {
         var note: String?
         switch state {
         case .queued:
@@ -149,7 +171,7 @@ public struct DeliveryReceipt: Equatable, Sendable {
         case .storageUnconfirmed:
             kind = .unconfirmed
             text = "Storage unconfirmed"
-            note = "The relay stopped responding before confirming storage. Retrying while the app is open."
+            note = Self.joined("The relay stopped responding before confirming storage.", next: retryText)
         case .relayFailed(let failure):
             kind = .failed
             text = "Not delivered"
@@ -157,7 +179,12 @@ public struct DeliveryReceipt: Equatable, Sendable {
         case .retrying(let failure):
             kind = .retrying
             text = "Retrying delivery"
-            note = chosenRelayName.map { Self.retryingNote(failure, chosenRelay: $0) } ?? Self.retryingNote(failure)
+            if failure == .recipientUnreachable {
+                note = Self.recipientUnreachableNote(recipientName, next: retryText)
+            } else {
+                note = chosenRelayName.map { Self.retryingNote(failure, chosenRelay: $0, next: retryText) }
+                    ?? Self.retryingNote(failure, next: retryText)
+            }
         case .stopped:
             kind = .stopped
             text = "Not delivered: Sending stopped."
@@ -166,31 +193,67 @@ public struct DeliveryReceipt: Equatable, Sendable {
         canRetry = state.isRetryable
     }
 
-    /// The receipt, its note, the deadline, and the retry hint as one sentence for VoiceOver.
+    /// The receipt, its note, the interruption, and the deadline as one text for VoiceOver.
     public var spokenText: String {
-        [text, note, deadlineText].compactMap { $0 }.joined(separator: ". ")
+        [text, note, interruptionText, deadlineText].compactMap { $0 }.reduce("") { spoken, part in
+            guard !spoken.isEmpty else { return part }
+            return spoken + (spoken.hasSuffix(".") ? " " : ". ") + part
+        }
     }
 
-    /// The explanation of a failed attempt that will be retried (`mvp-offline-recovery-*`).
-    public static func retryingNote(_ failure: RelayFailure) -> String {
+    /// A reason followed by what happens next, when given.
+    private static func joined(_ reason: String, next: String?) -> String {
+        [reason, next].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// The explanation of a failed attempt of a message that goes to the recipient directly
+    /// only: "Maya couldn’t be reached directly. Next attempt at 09:49." It names no relay, since
+    /// none is involved.
+    ///
+    /// - Parameters:
+    ///   - name: The recipient's name; nil or blank reads "The recipient".
+    ///   - next: What happens next (see `OutboundRetryText`); nil leaves it out.
+    static func recipientUnreachableNote(_ name: String?, next: String?) -> String {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return joined("\(trimmed.isEmpty ? "The recipient" : trimmed) couldn’t be reached directly.", next: next)
+    }
+
+    /// The explanation of a failed attempt that will be retried (`mvp-offline-recovery-*`):
+    /// "No relay answered. Next attempt at 09:49."
+    ///
+    /// - Parameters:
+    ///   - failure: Why the attempt failed.
+    ///   - next: What happens next (see `OutboundRetryText`); nil leaves it out.
+    public static func retryingNote(_ failure: RelayFailure, next: String? = OutboundRetryText.whileOpen) -> String {
         switch failure {
         case .noRelay:
-            return "No relay is available. Retrying while the app is open."
+            return joined("No relay is available.", next: next)
         case .unreachable:
-            return "No relay answered. Retrying while the app is open."
+            return joined("No relay answered.", next: next)
         case .declined:
-            return "The relay declined this attempt. Retrying while the app is open."
+            return joined("The relay declined this attempt.", next: next)
+        case .recipientUnreachable:
+            return recipientUnreachableNote(nil, next: next)
         }
     }
 
     /// The explanation of a failed attempt that will be retried on the relay the owner chose
-    /// (`mvp-offline-context-*`): "Home Relay isn’t responding. Retrying while the app is open."
-    public static func retryingNote(_ failure: RelayFailure, chosenRelay name: String) -> String {
+    /// (`mvp-offline-context-*`): "Home Relay isn’t responding. Next attempt at 09:49."
+    ///
+    /// - Parameters:
+    ///   - failure: Why the attempt failed.
+    ///   - name: The name of the chosen relay.
+    ///   - next: What happens next (see `OutboundRetryText`); nil leaves it out.
+    public static func retryingNote(
+        _ failure: RelayFailure, chosenRelay name: String, next: String? = OutboundRetryText.whileOpen
+    ) -> String {
         switch failure {
         case .noRelay, .unreachable:
-            return "\(name) isn’t responding. Retrying while the app is open."
+            return joined("\(name) isn’t responding.", next: next)
         case .declined:
-            return "\(name) declined this deposit. Retrying while the app is open."
+            return joined("\(name) declined this deposit.", next: next)
+        case .recipientUnreachable:
+            return recipientUnreachableNote(nil, next: next)
         }
     }
 
@@ -203,6 +266,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
             return "The relay did not respond. Your message is saved on this device."
         case .declined:
             return "The relay declined this message. Your message is saved on this device."
+        case .recipientUnreachable:
+            return "The recipient couldn’t be reached directly. Your message is saved on this device."
         }
     }
 
@@ -559,6 +624,8 @@ public struct OutboundMessageInfo: Equatable, Sendable {
     /// The Last attempt row, while the message is still trying: a time, "No attempts yet", or
     /// "Unavailable" for messages stored by earlier versions.
     public let lastAttempt: String?
+    /// The Next attempt row, while the engine has one scheduled; nil otherwise.
+    public let nextAttempt: String?
     /// The Retry window ended row, after the window ended without delivery; nil otherwise.
     public let windowEnded: String?
     /// The explanation under the rows while the message is still trying.
@@ -581,6 +648,7 @@ public struct OutboundMessageInfo: Equatable, Sendable {
     ///   - relayName: The name of the relay that stored the message, when known.
     ///   - receiptSupport: Whether the recipient was seen to support delivery receipts.
     ///   - receiptsAvailableSince: When this device first had delivery receipts.
+    ///   - attempt: What the engine does next for the message, when it said so.
     public init(
         message: StoredMessage,
         now: Date,
@@ -588,9 +656,15 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         locale: Locale = .current,
         relayName: String? = nil,
         receiptSupport: ReceiptSupport = .notSeenYet,
-        receiptsAvailableSince: Date? = nil
+        receiptsAvailableSince: Date? = nil,
+        attempt: OutboundAttemptState? = nil
     ) {
         let state = message.delivery ?? .queued
+        if case .scheduled(let date)? = attempt, state.isInProgress, now < message.retryDeadline {
+            nextAttempt = MessageInfo.describeRelative(date, now: now, calendar: calendar, locale: locale)
+        } else {
+            nextAttempt = nil
+        }
         sent = MessageInfo.describeRelative(message.date, now: now, calendar: calendar, locale: locale)
         status = DeliveryReceipt(state).text
         route = OutboundRouteText.text(for: message)
@@ -616,6 +690,36 @@ public struct OutboundMessageInfo: Equatable, Sendable {
             } else {
                 windowEnded = nil
             }
+        }
+    }
+}
+
+/// What happens next to a message whose latest attempt failed, from what the engine reported.
+public enum OutboundRetryText {
+    /// Said when the engine reported no attempt and no time: never a guess.
+    public static let whileOpen = "Retrying while the app is open."
+
+    /// "Trying again now…", "Next attempt at 09:49." (with the day when it is not today), or
+    /// "Waiting for a connection to the server."
+    ///
+    /// - Parameters:
+    ///   - attempt: What the engine does next, or nil when it did not say.
+    ///   - now: The current time, to tell whether the attempt is today.
+    ///   - calendar: The calendar and time zone of the time.
+    ///   - locale: The locale of the time.
+    public static func next(_ attempt: OutboundAttemptState?, now: Date, calendar: Calendar, locale: Locale) -> String {
+        switch attempt {
+        case .trying?:
+            return "Trying again now…"
+        case .scheduled(let date)? where calendar.isDate(date, inSameDayAs: now):
+            return "Next attempt at \(ConversationLateness.time(date, calendar: calendar, locale: locale))."
+        case .scheduled(let date)?:
+            let day = MessageInfo.describeRelative(date, now: now, calendar: calendar, locale: locale)
+            return "Next attempt \(day.lowercasedFirstLetter)."
+        case .waitingForConnection?:
+            return "Waiting for a connection to the server."
+        case nil:
+            return whileOpen
         }
     }
 }

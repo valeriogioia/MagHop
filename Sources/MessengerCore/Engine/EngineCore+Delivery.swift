@@ -270,12 +270,17 @@ extension EngineCore {
         let lxmf = message.message
         let stamp = recipient.stampCost == nil ? nil : message.stamp
         let info = relay.announce.node
-        log(String(format: "MESSAGE %@: preparing a deposit for %@ (stamp cost %.1f)", id.uuidString, node.hex, info.requiredStampCost))
+        let minimumCost = configuration.minimumRelayStampCost
+        log(String(
+            format: "MESSAGE %@: preparing a deposit for %@ (stamp cost %.1f)",
+            id.uuidString, node.hex, max(info.requiredStampCost, minimumCost)
+        ))
         preparationTasks[id] = Task { [weak self] in
             let result: Result<LXMFPropagationDeposit, any Error>
             do {
                 result = .success(try await LXMFPropagationDeposit.prepare(
-                    message: lxmf, signer: signer, recipient: recipient, messageStamp: stamp, node: info
+                    message: lxmf, signer: signer, recipient: recipient, messageStamp: stamp, node: info,
+                    minimumStampCost: minimumCost
                 ))
             } catch {
                 result = .failure(error)
@@ -428,6 +433,7 @@ extension EngineCore {
         outbound[id] = message
         log(String(format: "MESSAGE %@: %@; trying again in %.0f s", id.uuidString, "\(status)", delay))
         emit(.outbound(id: id, status: status))
+        reportAttemptState(id)
     }
 
     /// Starts the next attempt of a message waiting after a failure: the direct way first when
@@ -520,7 +526,7 @@ extension EngineCore {
         case .noRelay?: return "No relay was available \(span.within)"
         case .declined?: return "No relay accepted the message \(span.within)"
         case .unreachable?: return "No relay responded \(span.within)"
-        case nil: return "Delivery was not confirmed \(span.within)"
+        case .recipientUnreachable?, nil: return "Delivery was not confirmed \(span.within)"
         }
     }
 

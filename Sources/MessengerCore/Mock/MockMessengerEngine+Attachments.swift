@@ -41,6 +41,7 @@ extension MockMessengerEngine: AttachmentSending {
             later(0.6 + 0.5 * Double(steps)) {
                 $0.emit(.outboundTransfer(id: id, .interrupted))
                 $0.emit(.outbound(id: id, status: .retrying(.unreachable)))
+                $0.emit(.outboundSchedule(id: id, .scheduled(at: Date().addingTimeInterval(60))))
             }
             return
         }
