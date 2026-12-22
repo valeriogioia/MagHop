@@ -304,9 +304,9 @@ struct ContactDetailView: View {
         .accessibilityLabel(title)
     }
 
-    /// Blocked contact details (`blDetail`): the name with the Blocked label, the address, View
-    /// chat history (read only) and Unblock and Report. The profile photo, the personal status
-    /// and the reachability cues are left out.
+    /// Blocked contact details (`blDetail`): the name with the Blocked label (plain text in the
+    /// iPad contact pane), the address, View chat history (read only) and Unblock and Report. The
+    /// profile photo, the personal status and the reachability cues are left out.
     ///
     /// In the iPad contact pane, where the read-only conversation is already beside or behind
     /// it, the address is followed only by Manage blocked contacts, as on the iPad boards.
@@ -319,7 +319,16 @@ struct ContactDetailView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                BlockedLabel(outlined: true)
+                if isPane {
+                    // The pane's plain status line under the name (`.ins-top p` on the iPad
+                    // boards), in the place of the reachability.
+                    Text("Blocked")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, -6)
+                } else {
+                    BlockedLabel(outlined: true)
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 8)

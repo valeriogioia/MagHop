@@ -251,6 +251,16 @@ On the Mac, the local network step of the first-launch setup showed only the por
 Continue disabled, because it read an old copy of the server you typed. It now shows the
 server and connects to it, with the Mac wording of the step: macOS asks for local network
 access when you continue.
+
+### Messages no longer stop after a link to the recipient fails
+
+When a file or a long message timed out on a connection that had gone dead, MagHop sent it
+again over the same dead connection, and could then lose track of it: the message stayed on
+**Queued** with **Transfer interrupted** and was never tried again until the app restarted. A
+failed connection is now closed before anything is sent again, and every message that was on it
+goes out over a new one. The same applies to short messages sent on such a connection, and to
+messages left with a relay that stops confirming.
+
 ### iPad contact details and header buttons
 
 On iPad, the contact details beside the conversation and in the contact sheet now carry the
@@ -263,7 +273,9 @@ The contact's photo in the details pane is larger and the name a size smaller, a
 design, and the address card there shows only the address with the copy symbol, which turns into
 a checkmark once copied. The pane's groups use the iPad design's muted grey fill with no outline
 and smaller corners. For a blocked contact the pane shows **Manage blocked contacts** under the
-address, which opens Blocked contacts in Settings, instead of the Safety section. While the
+address, which opens Blocked contacts in Settings, instead of the Safety section, and
+**Blocked** under the name as plain text rather than an outlined label. The pane and the contact sheet
+now sit on the theme's surface colour (white in Pop Light) instead of the screen background. While the
 details are open, Info in the conversation header shows as selected. **Block contact** and
 **Report contact** now sit together at the end of the pane, and **Mute notifications** moves to
 the conversation's More menu and the Chats row there (both already offered it).

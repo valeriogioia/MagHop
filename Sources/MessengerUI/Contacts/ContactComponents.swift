@@ -58,7 +58,9 @@ struct ContactScreen<Content: View, Footer: View>: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(MagHopSurface.background.ignoresSafeArea())
+        // The iPad contact pane sits on the boards' raised surface (`.mh-inspect`, `--surface`),
+        // under its muted groups; full screens keep the canvas.
+        .background((isPane ? MagHopSurface.group : MagHopSurface.background).ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             if Footer.self != EmptyView.self {
                 VStack(spacing: 4) {

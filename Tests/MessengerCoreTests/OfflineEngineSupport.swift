@@ -88,6 +88,7 @@ final class LinkAgent: @unchecked Sendable {
         var cursor = 0
         var seen = Seen()
         var mode: Mode
+        var deadLinks: Set<Data> = []
         var onData: (@Sendable (Data, Data, inout LinkResponder) -> [Data])?
     }
 
@@ -165,6 +166,19 @@ final class LinkAgent: @unchecked Sendable {
         seen.events.compactMap { if case .data(_, let plaintext, _, _) = $0 { return plaintext } else { return nil } }
     }
 
+    /// Stops answering on the links established so far, without a LINKCLOSE, as a destination
+    /// that lost them does. New links are answered.
+    func abandonLinks() {
+        state.withLock { state in
+            state.deadLinks.formUnion(Self.openLinks(state.seen.events))
+        }
+    }
+
+    /// The links `events` report as established.
+    private static func openLinks(_ events: [LinkResponder.Event]) -> Set<Data> {
+        Set(events.compactMap { if case .established(let linkID, _) = $0 { return linkID } else { return nil } })
+    }
+
     /// Closes every link with LINKCLOSE.
     func closeAll() {
         let packets = state.withLock { state in
@@ -190,7 +204,7 @@ final class LinkAgent: @unchecked Sendable {
             state.cursor = packets.count
             for received in packets[start...] {
                 guard let packet = try? Packet(raw: LinkAgent.lastHop(received.raw)), state.responder.isAddressed(packet) else { continue }
-                guard state.mode == .answer else { continue }
+                guard state.mode == .answer, !state.deadLinks.contains(packet.destinationHash) else { continue }
                 let output = state.responder.receive(packet)
                 state.seen.events += output.events
                 state.seen.transfers += output.transfers
