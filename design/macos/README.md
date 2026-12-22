@@ -74,7 +74,7 @@ Apply the [shared relay rules](../README.md#choosing-an-offline-relay--rm-060) i
 
 ## Chats sync on Mac
 
-Use one status button directly under **Chats** in Pop and Glass, Light and Dark. This placement supersedes item 16 of the [Mac interaction review](Mac-interaction-review-2026-12-21.md). The phone and tablet keep their existing layouts.
+Use one status button directly under **Chats** in Pop and Glass, Light and Dark. This placement supersedes item 16 of the [Mac interaction review](Mac-interaction-review-2026-12-21.md). [iPhone and iPad](../README.md#chats-sync-on-iphone-and-ipad) share the single status line. Their narrower layouts can shorten the visible text and retain the full VoiceOver label.
 
 | Phase | Visible status | Refresh control |
 | --- | --- | --- |

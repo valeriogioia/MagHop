@@ -83,7 +83,7 @@
    open(id,fixture,current){
      if(fixture){
        format=fixed||PadFormats[id]||'landscape';size();
-       large=id==='type';showList=['list','addMenu','refresh','search','offline'].includes(id);
+       large=id==='type';showList=['list','addMenu','refresh','search','checking','offline'].includes(id);
        keyboard=id==='keyboard';
        if(keyboard){current.draft='Meet you at the lake';current.preview=true}
      }
@@ -97,13 +97,11 @@
      if(fixed)locationQuery.set('layout',fixed);else locationQuery.delete('layout');
    },
    decorate({s,current,aside,peekSide,icon}){
-     const gear=$('.mh-person [data-act="screen:profile"].mh-icon'),add=$('.mh-plus');
-     if(gear&&add){gear.innerHTML=icon('settings',23);add.before(gear);add.innerHTML=icon('plus',27)}
      if(aside)$('.mh-inspect').insertAdjacentHTML('beforebegin','<button class="sheet-shade" tabindex="-1" aria-label="Close details" data-act="inspector"></button>');
      if(peekSide)showList=true;
      if(s.screen==='list')showList=true;
      if(s.screen==='swipe')$('[data-index="5"]')?.classList.add('armed');
-     if(s.screen==='refresh')$('.mh-list')?.insertAdjacentHTML('beforebegin','<div class="pad-refresh">'+icon('refresh',21)+' Release to check for messages</div>');
+     if(s.screen==='refresh'&&bridge.canPull())$('.mh-list')?.insertAdjacentHTML('beforebegin','<div class="pad-refresh">'+icon('refresh',21)+' Release to check for messages</div>');
      if($('#draft')&&keyboard){
        const input=$('#draft');input.inputMode='none';
        input.setSelectionRange(input.value.length,input.value.length);
@@ -136,14 +134,14 @@
    g.hint?.remove();
    if(g.fired||g.ready)suppress=performance.now()+430;
    if(cancel||!g.ready||g.fired)return;
-   if(g.pull){if(M.state.screen==='refresh')M.state.screen='chat';bridge.announceSync()}
+   if(g.pull)bridge.announceSync();
    else g.node.querySelector('[data-act=reply]')?.click();
  }
  app.addEventListener('pointerdown',e=>{
    release(true);
    if(!e.isPrimary||e.button!==0||e.target.closest('input,textarea,#pop,.scrim,.voice-foot,.audio-main,.stamp,.context-btns'))return;
    const node=e.target.closest('.msg[data-index],.mh-list');if(!node)return;
-   const pull=node.classList.contains('mh-list');if(pull&&(node.scrollTop>0||!network.relayEnabled()))return;
+   const pull=node.classList.contains('mh-list');if(pull&&(node.scrollTop>0||!bridge.canPull()))return;
    const g=gesture={node,pull,x:e.clientX,y:e.clientY,id:e.pointerId};
    if(!pull)g.timer=setTimeout(()=>{
      if(g!==gesture)return;
@@ -163,6 +161,7 @@
    // Keep pull-to-refresh independent of the shared touch reply threshold.
    g.ready=amount>=(g.pull?56:54);
    if(g.pull){
+     if($('.pad-refresh'))return;
      if(!g.hint){g.hint=document.createElement('div');g.hint.className='pull-hint';g.node.before(g.hint)}
      g.hint.textContent=g.ready?'Release to check for messages':'Pull to refresh';
      g.hint.style.height=amount+'px';

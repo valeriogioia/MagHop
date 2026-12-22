@@ -23,11 +23,11 @@
 #app .mh-top:not(.inline-tools),#app .inline-tools .traffic,#app .splitter{display:none}
 #app .mh-side{width:min(322px,100cqw - 461px);box-shadow:none;position:relative;display:flex}
 #app .no-side .mh-side{display:none}
-#app .mh-current{margin:42px 18px 14px 21px;gap:8px}
-#app .mh-current>div{margin-right:auto}
+/* Two 44 pt targets above the original search baseline. Status owns the whole second line. */
+#app .mh-current{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;grid-template-rows:44px 44px;column-gap:8px;margin:31.52px 18px 0 21px;flex:none}
 #app .mh-current h1{font-size:38px;letter-spacing:-1.55px}
-#app .byline{font-size:14px;min-height:21px;margin-top:3px;position:relative}
-#app .byline::before{content:'';position:absolute;inset:-11px -10px}
+#app .mh-current .byline{grid-column:1/-1;min-width:0;height:44px;margin:0;font-size:14px;line-height:1.25}
+#app .pad-status-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #app .mh-icon{width:44px;height:44px;border-radius:50%}
 #app .mh-current .mh-icon:not(.mh-plus){background:var(--muted-fill);color:var(--accent)}
 #app .mh-side>.mh-field{margin:0 17px}
@@ -38,6 +38,10 @@
 #app .mh-filter button.on:before{background:var(--chosen)}
 #app .mh-filter .sync{width:44px;padding:0}
 #app .sync svg{width:19px;height:19px}
+#app .sync-ring{color:var(--accent)}
+.pad-list-area{position:relative;display:flex;flex-direction:column;flex:1;min-height:0}
+.pad-sync-result{position:absolute;bottom:10px;align-self:center;z-index:2;max-width:calc(100% - 24px);text-align:center;pointer-events:none;color:var(--bg);background:var(--ink);font-size:14px;font-weight:550;border-radius:22px}
+.pad-sync-result:not(:empty){padding:9px 16px}
 #app .mh-list{padding-inline:10px;overscroll-behavior:contain;touch-action:pan-up}
 #app .mh-list[data-below]{touch-action:pan-y}
 #app .mh-list .mh-row{min-height:74px;padding:12px;border-radius:17px}
@@ -160,4 +164,5 @@
  #app .net-window .net-header{grid-template-columns:auto 1fr auto}
  #app .net-window .net-tools button{max-width:100px}
  #app .mh-current h1{font-size:35px}
+ #app .mh-current{margin-top:28.4px}
 }
