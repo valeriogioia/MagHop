@@ -65,7 +65,7 @@ struct InboxSyncLineView: View {
                     NavigationLink(value: MainRoute.offlineDelivery) {
                         Text("Offline delivery")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(MagHopStyle.accent)
+                            .foregroundStyle(MagHopThemedStyle.accent)
                             .frame(minHeight: MagHopStyle.minimumTarget)
                             .padding(.horizontal, 4)
                             .contentShape(Rectangle())
