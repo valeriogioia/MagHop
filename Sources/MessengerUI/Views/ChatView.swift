@@ -258,6 +258,7 @@ struct ChatView: View {
                             accessibilityFocus: $accessibilityFocus,
                             model: model,
                             transfer: model.visibleOutboundTransfer(for: message),
+                            attempt: model.attemptState(for: message),
                             openAttachment: { request in
                                 guard !menuJustOpened else { return }
                                 attachmentRequest = (message.id, request)
@@ -1973,6 +1974,8 @@ struct MessageRow: View {
     var model: MessengerModel?
     /// The transfer of our message with attachments, while it is sending.
     var transfer: OutboundTransferState?
+    /// What the engine does next for our message, while it is in progress.
+    var attempt: OutboundAttemptState?
     /// Opens a photo, previews a file or saves a copy.
     var openAttachment: ((AttachmentRequest) -> Void)?
     /// Edit message, after a size refusal.
@@ -2469,7 +2472,8 @@ struct MessageRow: View {
     private var receipt: DeliveryReceipt? {
         guard message.direction == .outbound else { return nil }
         return DeliveryReceipt(
-            message: message, recipientName: recipientName, now: now, chosenRelayName: model?.chosenRelayName, transfer: transfer
+            message: message, recipientName: recipientName, now: now, chosenRelayName: model?.chosenRelayName, transfer: transfer,
+            attempt: attempt
         )
     }
 
@@ -2559,7 +2563,7 @@ struct MessageRow: View {
                         .padding(.top, 2)
                 }
                 if let transfer, receipt?.kind != .failed {
-                    OutgoingTransferLine(state: transfer)
+                    OutgoingTransferLine(state: transfer, interruptionText: receipt?.interruptionText)
                 }
                 if isTooLarge {
                     Text("Lower the quality or send fewer files.")
@@ -3113,6 +3117,7 @@ extension MessageRow: Equatable {
                 && lhs.isRevealed == rhs.isRevealed
                 && lhs.model === rhs.model
                 && lhs.transfer == rhs.transfer
+                && lhs.attempt == rhs.attempt
                 && lhs.unreadAtOpen == rhs.unreadAtOpen
                 && (lhs.reportMessage == nil) == (rhs.reportMessage == nil)
                 && lhs.deliveredLater == rhs.deliveredLater

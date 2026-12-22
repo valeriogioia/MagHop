@@ -374,6 +374,10 @@ struct MessageInfoView: View {
                     Divider().padding(.leading, 56)
                     CardRow(systemImage: "arrow.counterclockwise", title: "Last attempt", subtitle: last)
                 }
+                if let next = info.nextAttempt {
+                    Divider().padding(.leading, 56)
+                    CardRow(systemImage: "arrow.clockwise", title: "Next attempt", subtitle: next)
+                }
                 if let ended = info.windowEnded {
                     Divider().padding(.leading, 56)
                     CardRow(systemImage: "clock", title: "Retry window ended", subtitle: ended)

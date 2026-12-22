@@ -270,6 +270,13 @@ With no known path, **Delivery path** no longer lists the relay in use on this d
 looked like a relay of that contact. **Recent deliveries** still shows the relay that stored each
 message.
 
+### See when a message is tried again
+
+Under a message whose transfer was interrupted, or that no relay took, MagHop now says what it
+is doing: **Trying again now…**, **Next attempt at 10:14.** with the real time, or **Waiting for
+a connection to the server.** The text changes as soon as the state does. **Message info** shows
+the **Next attempt** while one is scheduled. VoiceOver reads the same text with the message.
+
 ### Messages no longer stop after a link to the recipient fails
 
 When a file or a long message timed out on a connection that had gone dead, MagHop sent it

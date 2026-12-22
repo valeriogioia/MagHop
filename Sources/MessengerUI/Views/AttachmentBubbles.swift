@@ -228,9 +228,11 @@ struct FileAttachmentRow: View {
 }
 
 /// The progress or interruption line under one of our messages with attachments: a bar with
-/// "Sending 340 KB of 1.2 MB", or "Transfer interrupted. Retrying while the app is open."
+/// "Sending 340 KB of 1.2 MB", or "Transfer interrupted." with what happens next.
 struct OutgoingTransferLine: View {
     let state: OutboundTransferState
+    /// The text of an interrupted transfer (`DeliveryReceipt.interruptionText`).
+    let interruptionText: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -248,7 +250,7 @@ struct OutgoingTransferLine: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Sending \(AttachmentSizeText.item(progress.completed)) of \(AttachmentSizeText.item(progress.total))")
         case .interrupted:
-            Text("Transfer interrupted. Retrying while the app is open.")
+            Text(interruptionText ?? "Transfer interrupted.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.trailing)

@@ -595,6 +595,7 @@ actor EngineCore {
             if isWithinWindow(message) {
                 log("MESSAGE \(id) set aside until the next start")
                 outbound[id]?.paused = standing[id] ?? (message.phase, message.transmissions)
+                reportAttemptState(id)
                 finish(id, keep: true)
                 emit(.outbound(id: id, status: .queued))
             } else {
@@ -734,6 +735,7 @@ actor EngineCore {
             earlier.lastRelayFailure = nil
             earlier.depositUnconfirmed = false
             earlier.waitingReported = false
+            earlier.reportedAttempt = nil
             outbound[id] = earlier
             outboundOrder.append(id)
             log("MESSAGE \(id) retried (\(earlier.stage == .relay ? "through a relay" : "directly"))")
@@ -1224,6 +1226,7 @@ actor EngineCore {
                 advance(id)
             }
         }
+        reportAttemptStates()
     }
 
     /// Closes every connection and cancels the tasks of the run.
@@ -1397,6 +1400,7 @@ actor EngineCore {
                 break
             }
         }
+        reportAttemptStates()
         return true
     }
 
@@ -1925,6 +1929,7 @@ actor EngineCore {
     /// Moves a message forward as far as the current state allows. Nothing starts while the
     /// engine stops: closing its links then leaves their messages queued.
     func advance(_ id: UUID) {
+        defer { reportAttemptState(id) }
         guard let message = outbound[id], isConnected, running else { return }
         switch message.phase {
         case .preparing, .sending, .awaitingProof, .waitingForPath, .linking, .directSending, .depositPreparing, .depositing,
