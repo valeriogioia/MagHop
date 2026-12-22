@@ -24,8 +24,7 @@
  Object.assign(messages,{
   menu:['Message actions','Hold a bubble, secondary-click it or use Shift-F10. Offer reactions and message-specific actions.'],
   add:['Add contact','Scan a code, paste an LXMF address or search known peers by name. Review the destination before saving.'],
-  audio:['Audio and files','Keep original names and sizes. Play only verified audio. The file menu offers Save to Files and Share… with no transcription.'],
-  offline:['Checking for messages','Pull down on Chats or press ⌘R. Leave the reader anchored when a batch arrives. The sidebar status opens Connection.']
+  audio:['Audio and files','Keep original names and sizes. Play only verified audio. The file menu offers Save to Files and Share… with no transcription.']
  });
  source.Settings.appLock[1]='Set the local PIN before offering Face ID or Touch ID on eligible hardware. Only sample actions are available.';
  source.Settings.profile[1]='Open Settings from the gear or press ⌘,. Review the public name and photo before sharing.';

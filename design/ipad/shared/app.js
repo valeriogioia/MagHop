@@ -101,6 +101,7 @@ const state={theme:query.get('theme')==='glass'?'glass':'pop',scheme:['dark','li
 const s=state;
 let current=maya,focusMsg=maya.messages.find(m=>m.type==='photo'),panel='',filter=false,find='',aside=false,hideSide=false,blank=false,narrow=false,peekSide=false,reading=null,selected=null,recording=0,sync=0,overlay='',jump=null;
 let audio=new Audio('ipad/shared/directions.m4a'),speed=1,hot=null,timer,toastTimer,priorFocus;
+let syncTimer,summaryTimer,syncSnapshot=false,firstBatch=true;
 const isPrefs=()=>s.screen in catalog.Settings;
 const isNet=()=>s.screen in catalog.Network||s.screen in catalog['First run'];
 const showApp=()=>!(s.screen in catalog['First run'])&&s.screen!=='locked';
@@ -144,14 +145,41 @@ function list(){
  const hits=find?all.flatMap(p=>p.messages.filter(m=>m.type==='text'&&(!m.early||$('#app').clientHeight>=1030)&&match(m.text,find)).reverse().map(m=>row(p,m))).join(''):'';
  return (matches.length&&find?'<div class="mini-heading">Chats</div>':'')+matches.map(p=>row(p)).join('')+(hits?'<div class="mini-heading">Messages</div>'+hits:'')||`<div class="no-items">${find?'No results':filter?'No unread chats':'No chats yet'}</div>`;
 }
+/** Keep the same transport button across every inbox phase, including catalog previews. */
+const syncExample=()=>syncSnapshot&&['checking','offline'].includes(s.screen);
+const canRefresh=()=>syncExample()||(s.connected&&network.relayEnabled());
+function connectionText(){
+ if(!s.connected&&!syncExample())return 'Disconnected';
+ if(sync===1)return 'Connected, checking for messages…';
+ if(sync===2)return 'Connected, receiving 4 of 7';
+ return 'Connected';
+}
+/** The ring is decorative. VoiceOver gets the exact count once, on the connection button. */
+function refreshIcon(){
+ if(sync!==2)return icon('refresh',19);
+ return '<svg class="sync-ring" aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="8" opacity=".18"/><circle cx="10" cy="10" r="8" pathLength="7" stroke-dasharray="4 3" stroke-linecap="round" transform="rotate(-90 10 10)"/></svg>';
+}
+/** Measure the rendered text, independent of the preview scale or window size. */
+function fitStatus(label){
+ const full=label.parentElement.getAttribute('aria-label');
+ if(label.textContent!==full)label.textContent=full;
+ if(label.clientWidth&&label.scrollWidth>label.clientWidth&&full.startsWith('Connected, ')){
+   const short=full.slice('Connected, '.length);
+   label.textContent=short[0].toUpperCase()+short.slice(1);
+ }
+}
+const statusObserver=new ResizeObserver(entries=>{
+ for(const {target} of entries)if(target.isConnected)fitStatus(target);
+});
 function sidebar(){
+ const status=connectionText();
  return `<aside class="mh-side" aria-label="Chats"><div class="mh-top">${traffic(true)}${ib('toggle','sidebar','Hide sidebar · ⌃⌘S',17)}</div>
- <div class="mh-current"><div><h1>Chats${mark}</h1><button data-act="screen:connection" class="byline ${s.connected?'':'off'}"><i></i>${s.connected?'Connected':'Disconnected'}</button></div>${ib('plus','plus','New chat or add contact',23,'mh-icon mh-plus')}</div>
+ <div class="mh-current"><h1>Chats${mark}</h1>${ib('screen:profile','settings','Settings · ⌘,',23)}${ib('plus','plus','New chat or add contact',27,'mh-icon mh-plus')}
+ <button data-act="screen:connection" class="byline ${s.connected||syncExample()?'':'off'}" title="${status}" aria-label="${status}" aria-description="Opens Connection"><i aria-hidden="true"></i><span class="pad-status-text">${status}</span></button></div>
  ${searchField('find','Search chats',find)}
- <div class="mh-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${network.relayEnabled()?ib('sync','refresh','Check for messages · ⌘R',15,'sync'):''}</div>
- ${sync&&network.relayEnabled()?'<div class="syncing" role="status">'+(sync===1?'Checking for messages…':'Receiving 4 of 7…<progress max="7" value="4"></progress>')+'</div>':''}
- <div class="mh-list">${list()}</div>
- <div class="mh-person"><button class="person-tap" data-act="screen:profile">${avatar(s.name,32)}<span class="clip">${esc(s.name)}<small>My profile</small></span></button>${ib('screen:card','qr','Show my code',17)}${ib('screen:profile','settings','Settings · ⌘,',19)}</div>
+ <div class="mh-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${network.relayEnabled()||syncExample()?`<button data-act="sync" class="sync" aria-label="Check for messages" title="Check for messages · ⌘R" ${canRefresh()?'':'disabled'}>${refreshIcon()}</button>`:''}</div>
+ <div class="pad-list-area"><div class="mh-list">${list()}</div><div class="pad-sync-result" role="status" aria-atomic="true"></div></div>
+ <div class="mh-person"><button class="person-tap" data-act="screen:profile">${avatar(s.name,32)}<span class="clip">${esc(s.name)}<small>My profile</small></span></button>${ib('screen:card','qr','Show my code',17)}</div>
  <div class="splitter" role="separator" aria-label="Resize chats" aria-orientation="vertical" aria-valuemin="260" aria-valuemax="400" aria-valuenow="310" tabindex="0"></div></aside>`;
 }
 
@@ -357,6 +385,7 @@ function fields(){
 function render(){
  // Keep the live player, selection and scroll position across theme and size changes.
  if(ChatLibrarySheet.active){setTheme();reference();return}
+ if(!canRefresh()||(!syncTimer&&!['checking','offline'].includes(s.screen)))resetSync();
  const existingInspector=$('.mh-inspect'),old=$('.mh-log'),same=old&&activeChat===current;
  const top=same?old.scrollTop:0,stay=same&&old.scrollHeight-old.scrollTop-old.clientHeight>5;
  const left=$('.mh-list')?.scrollTop||0;
@@ -366,6 +395,9 @@ function render(){
  $('#app').innerHTML=(showApp()?`<div class="mh-window ${hideSide?'no-side':''} ${peekSide?'peek':''} ${aside?'detail':''}" ${layer?'inert':''}>${sidebar()}${thread()}</div>`:'')+
  (layer?`<div class="scrim ${showApp()?'dim':''} ${s.screen==='locked'?'opaque':''}">${layer}</div>`:'')+popup();
  presentation?.decorate({s,current,aside,blank,hideSide,peekSide,panel,overlay,icon,ib});
+ statusObserver.disconnect();
+ const label=$('.pad-status-text');
+ if(label){fitStatus(label);statusObserver.observe(label)}
  activeChat=current;fields();position();updatePlayback();
  if(isNet())ServerOrder.hint($('#app'));
  if(aside&&!existingInspector&&old) $('.mh-inspect')?.classList.add('opening');
@@ -389,14 +421,14 @@ function selectChat(p,m=null){
 function go(id,fixture=false){
  ChatLibrarySheet.close();
  if(!ids.includes(id))id='chat';
- if(s.screen==='offline'&&id!=='offline')sync=0;
+ syncSnapshot=fixture&&['checking','offline'].includes(id)&&(!s.connected||!network.relayEnabled());
  if(id!=='record'&&id!=='appearance'&&!isPrefs())recording=0;
  if(id==='contact'&&isNet())current=maya;
  if(s.screen==='import'&&id!=='import')s.replaceIdentity=false;
  if(isNet()&&!(id in catalog.Network)&&!(id in catalog['First run']))network.discard?.();
  if(id==='locked'||fixture||id==='photo')audio.pause();
  if(fixture){
- sync=0;
+ resetSync();
  if(people.includes(filesChat))people.splice(people.indexOf(filesChat),1);
  if(people.includes(warningChat))people.splice(people.indexOf(warningChat),1);
  if(people.includes(pending))people.splice(people.indexOf(pending),1);
@@ -413,7 +445,7 @@ function go(id,fixture=false){
  if(id==='empty'){blank=true;hideSide=false;peekSide=small()}
  if(id==='unread'){current=people.find(p=>p.name==='Luca Rossi')||people[1];reading={person:current,index:1};current.unread=0}
  if(id==='delivery'||(id==='info'&&fixture)){current=pending;if(!people.includes(pending))people.unshift(pending);focusMsg=pending.messages.find(m=>m.delivery==='Stored for delivery')||pending.messages.at(-1)}
- if(id==='offline'){sync=2}
+ if(!syncTimer&&['checking','offline'].includes(id))sync=id==='checking'?1:2;
  if(id==='invalid'||id==='audio'){current=id==='invalid'?warningChat:filesChat;people.unshift(current);focusMsg=current.messages.at(-1)}
  if(id==='search'){find='lake';peekSide=small()}
  if(id==='menu')panel='actions';
@@ -511,12 +543,48 @@ function copy(text){
  if(!navigator.clipboard?.writeText)return toast('Copy unavailable in this browser.');
  navigator.clipboard.writeText(text).then(()=>toast('Copied')).catch(()=>toast('Copy unavailable in this browser.'));
 }
+/** A transport loss, Off or a new catalog example invalidates the pending sample. */
+function resetSync(){
+ clearTimeout(syncTimer);syncTimer=null;sync=0;
+}
+/** Leave search, filter, selection, scroll anchors, player and draft mounted. */
+function showSync(step){
+ sync=step;
+ const label=$('.pad-status-text'),refresh=$('.mh-filter .sync');
+ if(label){
+   const button=label.parentElement,full=connectionText(),changed=button.title!==full;
+   button.title=full;button.setAttribute('aria-label',full);fitStatus(label);
+   if(changed&&!root.hasAttribute('data-board')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+     label.animate([{opacity:.55},{opacity:1}],{duration:150,easing:'ease-out'});
+ }
+ if(refresh)refresh.innerHTML=refreshIcon();
+}
+/** Show one noninteractive summary over the list, without announcing each count. */
+function finishSync(){
+ syncTimer=null;showSync(0);
+ const result=$('.pad-sync-result');
+ if(result&&!$('.scrim')){
+   result.textContent=firstBatch?'7 new messages in 2 chats':'Up to date';
+   summaryTimer=setTimeout(()=>{result.textContent=''},2600);
+ }
+ firstBatch=false;
+}
+/** Pull, Refresh and Command-R all join the same in-flight manual request. */
 function announceSync(){
- if(!network.relayEnabled()){toast('Offline delivery is off.');return}
- if(!s.connected)return go('connection');if(sync&&s.screen!=='offline')return;
- sync=1;render();
- setTimeout(()=>{if(network.relayEnabled()&&['chat','contact','offline'].includes(s.screen)){sync=2;render()}},900);
- setTimeout(()=>{sync=0;if(network.relayEnabled()&&!$('.scrim')){render();toast('7 messages checked')}},2400);
+ if(syncTimer||!canRefresh())return;
+ clearTimeout(summaryTimer);
+ const prior=$('.pad-sync-result');
+ if(prior)prior.textContent='';
+ if(s.screen==='refresh'){
+   $('.pad-refresh')?.remove();
+   s.screen='chat';reference();
+ }
+ showSync(1);
+ syncTimer=setTimeout(()=>{
+   if(!firstBatch)return finishSync();
+   showSync(2);
+   syncTimer=setTimeout(finishSync,1500);
+ },900);
 }
 function pickContact(p){
  selected=p;overlay='verify';render();
@@ -676,7 +744,7 @@ document.addEventListener('drop',e=>{e.preventDefault();$('.mh-window')?.classLi
 document.addEventListener('paste',e=>{if(e.target.id==='draft'&&e.clipboardData?.files.length){e.preventDefault();fileDemo(e.clipboardData.files)}});
 window.addEventListener('resize',position);
 document.addEventListener('scroll',e=>{if(e.target?.matches?.('.mh-log,.mh-list')&&$('#pop'))position()},true);
-presentation?.connect({maya,msg,context,showMenu,announceSync,dismiss,position,pickContact,sampleContact:extraPeers[0]});
+presentation?.connect({maya,msg,context,showMenu,announceSync,canPull:()=>canRefresh()&&!syncTimer,dismiss,position,pickContact,sampleContact:extraPeers[0]});
 if(query.has('full'))full();
 setTheme();go(start,true);
 const shared=query.get('shared');

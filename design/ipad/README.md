@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 61 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 62 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -43,6 +43,22 @@ Measure the available window in points after system insets. Use the same state a
 - Use 52 pt list avatars in Pop and 44 pt in Glass. Use 44 pt in the conversation header. Only an open direct link earns the green dot and “Connected” under the name. The separate status under Chats opens Connection. Path information belongs in details and Message info.
 - Keep the **+** menu for **New chat**, **Add contact** and **Show my code**. Review the decoded LXMF address before saving. Open Settings from the gear beside **+**.
 
+## Chats sync on iPad
+
+Follow the [shared mobile status](../README.md#chats-sync-on-iphone-and-ipad) in every window. Align Settings and **+** with **Chats**. Give the connection button the full width below them, with a 44 pt target, 7 pt dot, 6 pt gap and 14 pt semibold text at default size. Tapping the status always opens **Connection**.
+
+| State | Full label | When space is tight |
+| --- | --- | --- |
+| [Idle](../MagHop-iPadOS.html?screen=chat) and finished | Connected | Connected |
+| [Checking](../MagHop-iPadOS.html?screen=checking) or unknown total | Connected, checking for messages… | Checking for messages… |
+| [Receiving](../MagHop-iPadOS.html?screen=offline) | Connected, receiving 4 of 7 | Receiving 4 of 7 |
+
+Use the full label where it fits, including the 322 pt list at default size. On a narrow sidebar or with larger text, keep the green dot and choose the short label by measured width. Keep one line and expose the full label to VoiceOver. Preserve the search field, filters, visible row, active conversation and draft through every phase.
+
+- Use the same [ChatsView](../../Sources/MessengerUI/Views/ChatsView.swift#L148) in the [split sidebar](../../Sources/MessengerUI/Views/MessengerRootView.swift#L541) and [single column](../../Sources/MessengerUI/Views/MessengerRootView.swift#L525). Delay the automatic checking hint by 400 ms. [Pull to refresh](../MagHop-iPadOS.html?screen=refresh), the [refresh button](../../Sources/MessengerUI/Views/ChatsView.swift#L706) and ⌘R give immediate feedback and join an active check. Hide relay controls when Off and disable checks while disconnected.
+- With a known total, show actual counts and replace the split view’s refresh glyph with a 19 pt progress ring in the same 44 pt target. Keep the ring silent. Crossfade phase text over 150 ms, or switch immediately with Reduce Motion.
+- Restore **Connected** and the refresh glyph on completion. Overlay the manual result above the list footer for 2.6 seconds without intercepting taps. The prototype shows **7 new messages in 2 chats** and then **Up to date** on a second check. An empty automatic check ends silently. Keep relay errors and **Try again** separate from the connection label. A transport change takes precedence.
+
 ## Navigation and selection
 
 | Example | Implementation |
@@ -53,27 +69,37 @@ Measure the available window in points after system insets. Use the same state a
 | [New chat](../MagHop-iPadOS.html?screen=new) | Use a single title and a leading × labeled **Close**. Keep **Show my code** leading and **Add contact** trailing in the bottom bar, above the keyboard. Dismissal restores focus to the opener. |
 | [Selected conversation](boards/glass-dark/chat.png) | Use solid blue in both appearances. Glass uses `#145BBC` in Light and `#22559C` in Dark. Pop uses `#0A32E5` in both. Use white text and the selected accessibility trait. Reserve translucent fills for controls and hover. |
 
-The [SwiftUI example](MagHopPadKit.swift) demonstrates layout and selection. Wire the full header actions, footer, Settings and New chat using the linked boards.
+The [SwiftUI example](MagHopPadKit.swift) demonstrates layout, selection, adaptive sync labels and refresh progress. Supply the actual phase, counts, result overlay and recovery actions from the host. Wire the full header actions, footer, Settings and New chat using the linked boards.
 
 ## Server setup
 
-After entering the public name, including after restore or import, open [Choose a server](../MagHop-iPadOS.html?screen=server-choice). Preselect **Prometheus One** at `1.maghop.app:4242`. Show **If you’re not sure, use Prometheus One.** Make the whole row selectable. **Custom server** changes the action to **Continue** and opens the form. Keep the selection and entered values through rotation and resizing. Save only on Connect.
+Follow the [native setup layout](../Implementation-review-2026-12-22.md#setup-and-connection) where earlier boards differ. On regular-width iPad, center the panel only for **Choose a server** and **Connect to a server**. Keep the existing name, restore and import layouts. Stack the fields at compact widths or accessibility text sizes.
 
-[Connect to a server](../MagHop-iPadOS.html?screen=setup) places the address beside Port and **Name (optional)** across the next row. Only the editable port starts filled, with 4242. The address placeholder `node.example` cannot be selected as a server. Back keeps the draft.
+After the public name step, including after restore or import, open [Choose a server](../MagHop-iPadOS.html?screen=server-choice) if there are no saved servers. Skip this step when servers were kept after deleting an identity. Preselect **Prometheus One** at `1.maghop.app:4242` for a new setup. Show **If you’re not sure, use Prometheus One.** Make the whole row selectable. **Custom server** changes the action to **Continue** and opens the form. Keep the selection and entered values through rotation and resizing. Save only on Connect.
 
-For a local address, show **For this local server, join the same network.** inline during setup, Add server and Edit server. Once validation passes, **Connect** starts the connection immediately. Let iPadOS handle any permission request. The prototype goes straight to the empty Chats screen.
+[Connect to a server](../MagHop-iPadOS.html?screen=setup) places the address beside a **132 pt Port field** with room for Clear. **Name (optional)** spans the next row. Only the editable port starts filled, with 4242. The address placeholder `node.example` cannot be selected as a server. Back keeps the draft.
+
+For a local address, show **For this local server, join the same network.** inline during setup, Add server and Edit server. Once validation passes, **Connect** starts the connection immediately. Let iPadOS handle any permission request. Show **Connection** while connecting, then open **Chats** automatically on success. On failure keep **Connection** visible with recovery actions. The prototype’s shortcut to empty Chats illustrates a successful result.
 
 If iPadOS reports that access was denied, keep the address, port and name. Show **Local access off** with **Open Settings** and **Choose another server**. Recheck when the app returns to the foreground. A timeout alone does not establish a denial. Follow the [shared validation and permission rules](../README.md#server-setup).
 
 ### Server display order
 
-In [Connection](../MagHop-iPadOS.html?screen=connection) and Servers, hold any server row for 350 ms when two or more are saved. A tap opens details. Allow scrolling before the hold completes. Briefly compress the row, then [lift it](../MagHop-iPadOS.html?screen=server-order) with a shadow and handle. Show an insertion line and animate neighboring rows. Release saves immediately. Escape or cancellation restores the previous order. Keep the gesture in the list without a separate edit screen. With Reduce Motion, use an outline and line with instant row placement.
+Keep **Add server** at the end of [Connection](../MagHop-iPadOS.html?screen=connection) and omit **Manage servers** there. In Connection and Servers, hold any server row for 350 ms when two or more are saved. A tap opens details. Allow scrolling before the hold completes. Briefly compress the row, then [lift it](../MagHop-iPadOS.html?screen=server-order) with a shadow and handle. Show an insertion line and animate neighboring rows. Release saves immediately. Escape or cancellation restores the previous order. Keep the gesture in the list without a separate edit screen.
+
+Count the one-time hint as seen only after it finishes playing. With Reduce Motion, skip the hint and keep it eligible for later. The outlined row jumps between insertion positions as the finger or pointer crosses them.
 
 Offer **Move up** and **Move down** by secondary click and as VoiceOver actions. Keep focus on the row and announce its new position. Share the [local UUID display order](../README.md#server-display-order) between panes and windows. Keep the selected and primary servers, active connections and retry deadlines unchanged.
 
 ### Offline delivery
 
-[Automatic](../MagHop-iPadOS.html?screen=relay) starts with **Prefer MagHop inboxes** on. Show the switch only here. Select **MagHop inbox** when eligible and show its full propagation address `68adfe8c7327a97e2db941af5e0a128c` in details. Use ordinary ranking if it is unavailable or the switch is off. [Manual](../MagHop-iPadOS.html?screen=relay-manual) uses only the confirmed relay. [Off](../MagHop-iPadOS.html?screen=relay-off) stops new deposits and all relay checks, including previous-relay collection. Keep direct delivery and already stored messages. Follow the [shared relay rules](../README.md#choosing-an-offline-relay--rm-060) in every window.
+Keep the existing navigation. The footer on earlier boards illustrates destinations only. In **Details**, show **Last successful check** and **Last deposit** for the selected relay. Keep the option label in the regular foreground. Use the [themed accent](../Implementation-review-2026-12-22.md#switches-and-selections) for the selected checkmark and the information note, and `switchOn` for the enabled track with a white thumb.
+
+- [Automatic](../MagHop-iPadOS.html?screen=relay) starts with **Prefer MagHop inboxes** on. Show the switch only here. Select **MagHop inbox** when eligible and show its full propagation address `68adfe8c7327a97e2db941af5e0a128c` in details. Use ordinary ranking if it is unavailable or the switch is off.
+- [Manual](../MagHop-iPadOS.html?screen=relay-manual) uses only the confirmed relay.
+- [Off](../MagHop-iPadOS.html?screen=relay-off) forgets the manual relay. The next Manual selection opens the picker. Stop new deposits and all relay checks, including previous-relay collection. If a handoff completed, wait for that relay’s answer. Resume other pending sends directly and clear stale relay warnings. Already stored messages stay on the relay.
+
+Follow the [shared relay rules](../README.md#choosing-an-offline-relay--rm-060) in every window.
 
 ## Touch, pointer and keyboard
 
@@ -82,7 +108,7 @@ Offer **Move up** and **Move down** by secondary click and as VoiceOver actions.
 | New chat | Tap + and choose New chat | ⌘N |
 | Search | Search chats or use the magnifier in a thread | ⇧⌘F for Chats, ⌘F for this thread |
 | Contact | Tap the contact name or Info | ⌘I |
-| Refresh | In Automatic or Manual, pull from the top of Chats or use the refresh button | ⌘R |
+| Refresh | While connected in Automatic or Manual, pull from the top of Chats or use the split view’s refresh button | ⌘R |
 | Focused server | Hold and drag, or secondary-click to move one position | ⌥↑ / ⌥↓ |
 | Message actions | Hold or secondary-click a bubble. Swipe right to reply. | Shift-F10 on a focused message |
 | Attach | Tap the paperclip, drop or paste into review | ⇧⌘A |
@@ -109,6 +135,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 61 screens and 244 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 62 screens and 248 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

@@ -853,7 +853,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .ds-pop-icon img{width:82px;height:82px;border-radius:22%;flex:none}
 .ds-pop-icon a{color:var(--rt-accent);font-weight:600}
 </style><style>
-/* Offline delivery uses a receipt for one message and a separate, quiet inbox sync line. */
+/* Delivery receipts belong to messages. Only recoverable inbox failures need a card. */
 .off-state {display:inline-flex;align-items:center;gap:3px}
 .off-state .glyph {margin:0;width:15px;height:15px}
 .off-state.stored {color:var(--link);font-weight:620}
@@ -864,16 +864,6 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .off-sync-line {display:flex;align-items:center;gap:7px;min-height:22px}
 .off-sync-line>span:first-child {display:inline-flex;align-items:center}
 .off-sync-line .glyph {width:17px;height:17px}
-.off-sync .off-count {margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
-.off-sync progress {display:block;width:100%;height:4px;border:0;border-radius:4px;overflow:hidden;background:var(--line);margin:7px 0 2px}
-.off-sync progress::-webkit-progress-bar {background:var(--line)}
-.off-sync progress::-webkit-progress-value {background:var(--link);border-radius:4px}
-.off-sync progress::-moz-progress-bar {background:var(--link);border-radius:4px}
-.off-spin {animation:off-turn 1.1s linear infinite}
-@keyframes off-turn {to{transform:rotate(360deg)}}
-.paused .off-spin {animation-play-state:paused}
-@media (prefers-reduced-motion:reduce){.off-spin{animation:none}}
-.off-complete .off-sync-line {color:var(--good);font-weight:600}
 .off-sync.off-problem {background:var(--warn-bg);border-radius:15px;margin-top:8px;padding:11px 13px 6px}
 .off-problem .off-sync-line {color:var(--warn);font-weight:620}
 .mv .off-problem p {font:inherit;margin:5px 0 3px;color:var(--rt-body)}
@@ -1141,15 +1131,19 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv .id-alert [data-mv=svRemove],.mv [data-go="mvp-svRemove"]{color:var(--danger)}
 .mv .review-switch{display:inline-block;width:48px;height:29px;flex-shrink:0;border-radius:20px;background:var(--sub);padding:3px}
 .mv .review-switch::after{content:'';display:block;width:23px;height:23px;border-radius:50%;background:white}
-.mv [aria-checked=true] .review-switch{background:#087e4d}.mv [aria-checked=true] .review-switch::after{margin-inline-start:auto}
+:root{--rt-switch-on:var(--rt-accent)}
+:root[data-theme=dark]{--rt-switch-on:#2777e9}
+.mv [aria-checked=true] .review-switch{background:var(--rt-switch-on)}
+.mv [aria-checked=true]:is([data-ma=vtSystemToggle],[data-mv=vpSystem],[data-mv=nToggle]) .review-switch{background:#087e4d}
+.mv [aria-checked=true] .review-switch::after{margin-inline-start:auto}
 .mv .review-error{margin:12px 0;color:var(--danger)}.mv .ctx-source .review-error{margin:4px 0}.mv .server-line{align-items:center}
 </style>
 <style>
 /* The inbox has one header and a single scrollable list in both appearances. */
 .mv.phone.inbox{--inbox-fill:#ffffffac;--inbox-chip:#e6e9f1;--inbox-selected:#dce7ff;--inbox-selected-ink:#124fba;--inbox-blue:#075bed;--inbox-menu:#f9faffef;--inbox-edge:#d6dae5;background:linear-gradient(145deg,#f3f4fa,#f8f9fc);color:#14161b}
 [data-theme=dark] .mv.phone.inbox{--inbox-fill:#252833;--inbox-chip:#282b35;--inbox-selected:#264d86;--inbox-selected-ink:#edf4ff;--inbox-blue:#0961ef;--inbox-menu:#282b32ef;--inbox-edge:#424651;background:linear-gradient(145deg,#111319,#0d1016);color:#f5f6fa}
-.inbox .mv-nav{position:relative;z-index:2;align-items:flex-start;padding:12px 18px 0;gap:12px}
-.inbox .inbox-heading{flex:1;min-width:0}
+.inbox .mv-nav{position:relative;z-index:2;align-items:flex-start;padding:12px 18px 0;gap:6px}
+.inbox .inbox-heading{flex:1;min-width:0;container:chat-heading / inline-size}
 .inbox .mv-title{font-size:1.8em;line-height:1.1;letter-spacing:-.032em;margin:0;font-weight:700}
 .inbox-heading .an-row{margin-top:-.46em}
 .inbox .mv-trailing{align-items:center;gap:10px;padding-top:1px}
@@ -1158,8 +1152,36 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .inbox .mv-circle .glyph{width:24px;height:24px}
 .inbox .mv-circle.inbox-plus{background:var(--inbox-blue);color:white;width:48px;height:48px;border:0}
 .inbox-plus .glyph{stroke-width:2.5}
-.inbox .mv-statusrow{width:max-content;max-width:100%;min-height:44px;padding:0 2px;border:0;gap:6px;color:inherit;font-size:.85em!important}
+.inbox .mv-statusrow,.ds-sync-sample .ds-status{display:flex;align-items:center;width:max-content;max-width:100%;min-height:44px;padding:0 2px;border:0;gap:6px;color:inherit;font-size:13px!important;font-weight:500;letter-spacing:-.025em;text-decoration:none}
 .inbox .mv-statusrow .good{color:#009768}
+/* Fit the status in the leading column, keeping a single 44 pt connection target. */
+.inbox-status{white-space:nowrap;font-variant-numeric:tabular-nums}
+.inbox-status .sync-short{display:none}
+.ds-sync-sample{container:chat-heading / inline-size}
+.ds-sync-sample .seg button{font-size:13px}
+@container chat-heading (width < 216px){
+ .ds-sync-sample .seg{flex-direction:column;border-radius:20px}
+}
+@container chat-heading (width < 244px){
+ .inbox-status .sync-full{display:none}
+ .inbox-status .sync-short{display:inline}
+ .inbox .mv-statusrow,.ds-sync-sample .ds-status{font-size:clamp(12px,7.2cqi,13px)!important}
+}
+/* At accessibility sizes the compact phrase can use the space beneath both actions. */
+.inbox.ax .mv-nav{display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:0;container:wide-title / inline-size}
+.inbox.ax .inbox-heading{display:contents}
+.inbox.ax .mv-trailing{grid-column:2;grid-row:1}
+.inbox.ax .an-row{grid-column:1/-1;container:wide-status / inline-size;margin-top:0}
+.inbox.ax .sync-full{display:none}
+.inbox.ax .sync-short{display:inline}
+.inbox.ax .mv-statusrow{font-size:min(.85em,7.5cqi)!important;letter-spacing:-.02em}
+.inbox [data-inbox-result]{position:absolute;inset:auto 16px 34px;display:grid;justify-items:center;pointer-events:none;z-index:1}
+.inbox [data-inbox-result] span{display:flex;align-items:center;gap:7px;border-radius:28px;background:var(--rt-ink);color:var(--panel);padding:11px 17px;font-size:.88em;font-weight:600;box-shadow:0 3px 14px #0002}
+.inbox [data-inbox-result] .glyph{width:18px;height:18px;flex:none}
+@keyframes inbox-label{from{opacity:.42}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ .inbox-status.changed{animation:inbox-label 150ms ease-out}
+}
 [data-theme=dark] .inbox .mv-statusrow .good{color:#33cd90}
 .inbox .an-pop{width:min(252px,calc(100vw - 46px))}
 .inbox-create{position:relative}
@@ -2168,7 +2190,8 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
  content:"";position:absolute;top:-.19em;right:-.51em;width:.68em;height:.6em;pointer-events:none;background:var(--rays);
  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 28'%3E%3Cpath d='M4 15L7 3M11 18L22 5M17 24L29 17' stroke='black' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat
 }
-:root[data-design=pop] .inbox .mv-statusrow{font-weight:620;font-size:.94em!important}
+:root[data-design=pop] .inbox .mv-statusrow,:root[data-design=pop] .ds-sync-sample .ds-status{font-weight:600}
+:root[data-design=pop] .inbox.ax .mv-title{font-size:min(2.55em,21cqi)}
 :root[data-design=pop] .inbox .mv-circle.inbox-plus,:root[data-design=pop] .inbox .off-trailing b{background:var(--lime);color:#101114;font-weight:750}
 :root[data-design=pop] .inbox .inbox-search input{border-radius:24px;min-height:44px}
 :root[data-design=pop] .inbox .mv-filter{margin-top:7px}
@@ -2294,11 +2317,11 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .rl-phone .mv-row{padding:10px 14px;min-height:50px}
 .rl-phone .mv-row>.glyph,.rl-phone .mv-tail{flex:none}
 .rl-phone .rl-mode>span:last-child{color:var(--sub)}
-.rl-phone .rl-mode[aria-pressed=true]>span:last-child{color:var(--link)}
+.rl-phone .rl-mode[aria-pressed=true]>span:last-child{color:var(--rt-accent)}
 .rl-mode .glyph{width:17px;height:17px;stroke-width:2.5}
 .rl-mode[aria-pressed=true] .glyph{width:21px;height:21px}
 .rl-mode[aria-disabled=true]{cursor:default}
-.rl-phone .rl-mode[aria-pressed=true] strong{color:var(--link)}
+.rl-phone .toggle.on{background:var(--rt-switch-on)}
 .rl-phone .rl-prefer{margin-top:12px}
 .rl-phone .rl-prefer .mv-row{gap:10px;min-height:54px}
 .rl-phone .rl-prefer .toggle{margin-left:auto;flex:none}
@@ -2838,7 +2861,13 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
       <article><h3>Transport selector</h3><div class="ds-sample"><div class="seg" id="ds-transport" role="group" aria-label="Connection type"></div><p id="ds-transport-hint" aria-live="polite">Use Wi-Fi or mobile data.</p></div><p>Keep both choices visible. Selecting a transport updates the hint before the user continues.</p></article>
       <article><h3>Field &amp; validation</h3><div class="ds-sample"><label class="labeled"><span>Port</span><span class="glassfield edit"><input id="ds-port" value="4242" inputmode="numeric" aria-describedby="ds-port-hint"></span></label><p id="ds-port-hint" aria-live="polite">Enter a port from 1 to 65535.</p></div><p>Keep the label above the value. Place the correction beside the field and preserve the entry.</p></article>
       <article><h3>Settings rows</h3><div class="ds-sample"><div class="group" id="ds-settings"></div></div><p>Profile comes first in Settings. A chevron opens another screen. A switch changes a preference immediately.</p></article>
-      <article><h3>Connection status</h3><div class="ds-sample"><div class="ds-status"><i class="dot"></i><strong>Connected</strong></div><div class="group" id="ds-peer-list"></div></div><p>Report local connection and discovered peers separately. A connected radio can have zero peers.</p></article>
+      <article><h3>Connection status</h3><div class="ds-sample ds-sync-sample">
+        <a href="#library" data-ds-screen="mvp-online" class="ds-status" aria-label="Connected" aria-description="Opens Connection"><i class="dot" aria-hidden="true"></i><span class="inbox-status" aria-hidden="true">Connected</span></a>
+        <div class="seg" id="ds-sync-phases" role="group" aria-label="Preview inbox activity">
+          <button type="button" class="selected" aria-pressed="true" data-phase="">Idle</button>
+          <button type="button" aria-pressed="false" data-phase="offCheck">Checking</button>
+          <button type="button" aria-pressed="false" data-phase="offBatch">Receiving</button>
+        </div></div><p>One 44 pt button under Chats. Keep 13 pt semibold in Pop and medium in Glass. Fade only the text over 150 ms, instantly with Reduce Motion. Use the compact phrase at large sizes and retain the full VoiceOver label. Return to Connected on completion. Keep peer counts in Connection.</p></article>
       <article><h3>Symbols</h3><div class="ds-sample ds-icons" id="ds-icons"></div><p>Use consistent outline weight. Pair symbols with names in rows and give icon-only controls an accessibility label.</p></article>
     </div>
   </div>
@@ -3637,7 +3666,7 @@ const mvpBoards = [
     ['unreachable','First attempt failed','There has never been a successful connection to this server. Keep host and port available for correction.','Recovery|Retry the same endpoint or edit it. A timeout alone does not establish that local network permission was denied.','server,online'],
     ['denied','Local access off','Show only when local network access is known to be blocked.','Recovery|Open the app’s iOS Settings, or choose another server. Recheck on foreground. Keep the server draft. A timeout alone is not evidence of denial.','server,serverChoice']]],
   ['mvp-inbox','Chats & discovery',[
-    ['chats','Chats','Place the title, Settings gear and plus on one line. Use lime with black for Pop and blue with white for Glass. The compact connection label sits just below the title. Tap it for Connection or hold for Announce now.','Inbox|Pull down at the top of Chats to check for offline messages. Keep Search chats, All and Unread available. Show the latest safe preview, time and unread badge together. Search names, previews and visible message text. Try “north” to open a matching message.','csBoth,pullStart,chatMenu,blChats,blStranger,offCheck,online,thread,settings'],
+    ['chats','Chats','Place the title, Settings gear and plus on one line. Use lime with black for Pop and blue with white for Glass. One button below Chats shows the connection and any inbox activity. Tap for Connection or hold for Announce now.','Inbox|Pull down to check for offline messages. Keep Search chats, All, Unread and the first visible row in place throughout a check. Try “north” to find a matching message. Keep peer counts in Connection.','csBoth,pullStart,chatMenu,blChats,blStranger,offCheck,largeSync,online,thread,settings'],
     ['chatMenu','Plus menu','Tap the plus for New chat or Add contact. Anchor the two actions below the button, in that order.','Interaction|Use a native Menu. Give the plus the accessible name “New chat or add contact”. Dismiss with a tap outside or Escape. Returning from either destination restores focus to the plus.','new,add,chats'],
     ['empty','No chats','Offer a single obvious way to start the first conversation.','Empty vs filtered|Pull down even with no chats. An empty inbox offers New chat. An empty search or Unread filter retains its controls and offers a reset.','new,idCard,zero'],
     ['new','New chat','Search all peers by name or address. Try Nina or ccbf17d to find peers outside the first 50 in each group.','Rows|Saved contacts stay uncapped. Sort each heard group by recency and show its first 50 matches. Select a destination to reopen its existing thread.','peerActiveCap,peerEarlierCap,peerNameMatch,peerAddressMatch,bcNew,address,thread'],
@@ -3726,13 +3755,14 @@ mvpBoards.push(
   ['mvp-offline-refresh','Pull to refresh',[
     ['pullStart','Pull down','Drag the list down from the top of Chats, including an empty or filtered list. The header stays in place. The cue appears only as space opens above search.','Cancel|Release early or slide back up to cancel. A tap still opens the chat. The gesture leaves the search query and filter in place.','pullReady,chats,empty'],
     ['pullReady','Release to refresh','The arrow turns up and the text changes at the release threshold. Let go to check the inbox once. Try the gesture with a finger or mouse in this preview.','Accessibility|Offer Refresh messages as a VoiceOver action on Chats. Allow the label to wrap. With Reduce Motion, switch direction without rotating through the turn.','pullCheck,pullStart,chats'],
-    ['pullCheck','Checking messages','Replace the pull cue with one activity line. Show Checking for messages… after 400 ms. A second pull joins the current check. Chats stay usable.','Download|Show the message count and bar only for a known total. Use the same error and Try again controls as an automatic check. A disconnected device keeps its cached list.','pullCurrent,offBatch,offDone,offSyncFail,offRelayWait'],
-    ['pullCurrent','Up to date','After a manual check finds nothing new, show a checkmark and Up to date for two seconds. Collapse the line without leaving a timestamp. An empty automatic check stays silent.','VoiceOver|Announce the outcome once. Preserve focus and the reading position. If messages arrived, use the batch summary instead.','chats,offDone,pullStart']]],
+    ['pullCheck','Checking messages','On release, restore the resting list and immediately show “Connected, checking for messages…” in the connection button. Pulling again joins the same request.','Download|Use the same counts, recovery and Try again action as an automatic check. Skip checks while disconnected or when Offline delivery is off. Keep cached chats available.','pullCurrent,offBatch,largeSync,offDone,offSyncFail,offRelayWait'],
+    ['pullCurrent','Up to date','Restore Connected and overlay a checkmark and Up to date near the bottom of Chats for 2.6 seconds. Leave the rows underneath tappable. An empty automatic check stays silent.','VoiceOver|Announce the outcome once. Preserve focus, filters, search text and the reading position. If messages arrived, use the batch summary instead.','chats,offDone,pullStart']]],
   ['mvp-offline-inbox','Inbox sync',[
-    ['offCheck','Checking','On opening Chats, retain the cached list and check the selected inbox. During a transition, also collect from the previous relay if enabled. Keep search, the plus menu and chat rows usable.','Feedback|Reveal the activity line if the check lasts 400 ms. Clear the activity line when the check finishes.','offBatch,offUpdated,offSyncNone,offRelayWait,offSyncFail'],
-    ['offBatch','Downloading','The same line shows progress for a batch. This example has twelve unique messages for three chats.','Progress|Show completed / expected only for a known total. Otherwise say “Downloading messages…”. Keep rows anchored and omit per-message VoiceOver announcements.','offDone,offSyncFail'],
-    ['offDone','Batch received','Coalesce the new rows, unread counts and previews after local persistence. A single completion line confirms what arrived.','VoiceOver|Announce “12 new messages in 3 chats” once. Count newly persisted, deduplicated messages only. Do not steal focus or scroll a reader away from their current item.','offUpdated,offLate'],
-    ['offUpdated','Settled','Return to the compact header. Search follows the connection label as soon as the transient result clears.','Zero results|An empty automatic check clears silently. A manual refresh or retry briefly shows and announces “Up to date”.','pullStart,offCheck,offLate']]],
+    ['offCheck','Checking','On opening Chats, check the selected inbox and any enabled previous relay. Keep Connected for 400 ms. If still checking, show “Connected, checking for messages…” in the same button.','Feedback|Keep the green dot and the 44 pt target fixed. Fade the text over 150 ms. Switch immediately with Reduce Motion. If the connection drops, show the actual transport status and ignore stale results.','offBatch,offUpdated,largeSync,offSyncNone,offRelayWait,offSyncFail'],
+    ['offBatch','Receiving messages','Show “Connected, receiving 8 of 12” in the same button. Use the actual number received and the known total. With no reliable total, keep “Connected, checking for messages…”.','Progress|Use tabular digits. Keep search and the list in place. VoiceOver reads the current progress on focus. Announce the final result once.','offDone,largeSync,offSyncFail'],
+    ['offDone','Batch received','Return to Connected. Update rows, unread counts and previews together after saving. Overlay the batch total near the bottom for 2.6 seconds without moving the list or blocking taps.','VoiceOver|Announce “12 new messages in 3 chats” once. Count newly saved, deduplicated messages only. Preserve focus and the reading position.','offUpdated,offLate'],
+    ['offUpdated','Settled','Keep Connected in the same position throughout the result and after it clears. A relay failure alone leaves the connection status intact and offers a separate recovery action.','Zero results|An empty automatic check clears silently. A manual refresh or retry briefly shows and announces “Up to date”.','pullStart,offCheck,offLate'],
+    ['largeSync','Large text','Use “Checking for messages…” or “Receiving 8 of 12” when space is limited. Keep the green connection dot and a single line. At accessibility sizes use the full width below the title and actions.','VoiceOver|Keep the full label, including Connected, and the hint “Opens Connection”. Offer Refresh messages as a custom action. Keep the same status target and focus throughout.','offCheck,offBatch,pullStart,chats']]],
   ['mvp-offline-recovery','Offline recovery',[
     ['offNoNode','No relay for send','Direct delivery has already failed and the app has no eligible relay for this message.','Action|Keep the message pending during the 24-hour window. Retry selection only in Automatic. In Manual, name the selected relay and wait for it. Stop sending remains available.','rlSend,menuActive,retryInfo,offStore,offNoRoute'],
     ['offUploadFail','Upload interrupted','The app could not confirm that the selected relay accepted the message. Keep the local copy.','Action|Describe the missing confirmation without claiming the relay discarded the message. Retry the same message inside the active window. Stop sending prevents future attempts. A late acceptance still updates its receipt.','offStore,offStored'],
@@ -3767,7 +3797,7 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-draft'),0,
   ['menuRevealed','Revealed message','After Show message, keep Invalid signature visible beside the revealed text. Offer Copy, Hide message and Message info.','Scope|Reveal one message in this conversation. Hide message restores the protected preview and removes Copy. Leaving the conversation resets the reveal.','menuHidden,menuPending']]],
  ['mvp-retry-window','24-hour retry window',[
   ['retryWait','Still waiting','Keep Waiting for path in its usual secondary color. After one elapsed hour, add Trying until with the local deadline.','Timing|Persist the deadline across launches. Attempts run while the app is open. An early route lookup failure does not exhaust the window.','retryInfo,menuActive'],
-  ['retryInfo','Attempt details','Show the original send time, current delivery state, last actual attempt and the current deadline.','Activity|Use No attempts yet when appropriate. Keep the foreground-only explanation here. Attempt counts and countdowns would add noise to the conversation.','retryWait,retryStopped'],
+  ['retryInfo','Attempt details','Show the original send time, current delivery state, last actual attempt and the current deadline.','Activity|Show Next attempt directly below Last attempt only while scheduled. Use No attempts yet before the first attempt. Keep the foreground-only explanation here.','retryWait,retryStopped'],
   ['retryStopped','Stopped by sender','Use a neutral stop icon and the receipt Not delivered: Sending stopped. Group Try again and the trash button directly below the receipt.','Scope|Stop future work on this message. A later confirmed acceptance or delivery proof still takes precedence.','retryRestarted,menuFailed'],
   ['retryExpired','Window expired','When 24 hours elapse, show a warning icon and the actual failure reason. A never-announced contact can read Not delivered: No path to the recipient after 24 hours.','Resume|On returning after the deadline, expire the window before scheduling another attempt. Try again starts a new window.','menuFailed,retryRestarted'],
   ['retryRestarted','Trying again','Retain the original bubble. A manual retry starts a new 24-hour window at the time of the tap.','History|Message info keeps the original send timestamp and shows the new deadline. Disable duplicate starts and resume only the current cycle.','retryInfo,menuActive']]]
@@ -3845,7 +3875,7 @@ mvpBoards.push(
   ["netFirst","Opening connection","Show the first attempt in progress.","Mapping|The first attempt is Connecting until the engine reports success or a failure.","chFirst,chFailed"],
   ["netWait","Connection in backoff","When the only working route repeatedly closes, explain the delay and name the affected server.","Timing|Show the engine’s next attempt in local time. At expiry show Connecting while attempting. Announce transitions once.","svHold,chPaused,svList"],
   ["netMixed","Partial availability","Keep the overall connection healthy and identify the one server waiting to retry.","Routing|Open the affected detail to retry just that server. Other routes, chats and transfers continue.","svOrder,svList,svHold,chMixed"],
-  ["svList","Servers","Open from Settings or Connection. Show the saved order, endpoint and status. Press and hold any row to reorder two or more saved servers.","Rows|Keep the full endpoint in detail and peer counts on working rows. Disconnected servers have a neutral status. Add server opens a separate form.","svOrder,svOK,svHold,svOffice,svAdd"],
+  ["svList","Servers","Open from Settings. Show the saved order, endpoint and status. Press and hold any row to reorder two or more saved servers.","Rows|Keep the full endpoint in detail and peer counts on working rows. Disconnected servers have a neutral status. Add server opens a separate form.","svOrder,svOK,svHold,svOffice,svAdd"],
   ["svHold","Server waiting","Show the repeated-close reason, engine deadline and one Retry now action beside the explanation.","Retry scope|Use the server ID and one in-flight request. Do not restart healthy connections or reset accumulated backoff on foreground.","svList,svOK,svEdit"],
   ["svOK","Connected server","Use the existing server detail structure for a healthy route.","Management|Keep address, Last announce heard, per-server active peers and management together. The final saved server may be disconnected but cannot be removed.","svList,svEdit,svRemove"]
  ]],
@@ -4068,7 +4098,7 @@ const maBoards=[
  ['mvp-attachment-send','Sending attachments',[
   ['maWaiting','Waiting','Show Waiting for path or Waiting for link until a transfer can start.','Attempts|Start the 24-hour window at Send. Resume pending attempts while the app is open. Keep the original deadline across restarts.','maSending,maInterrupted,maExpired'],
   ['maSending','Sending','Show total confirmed progress across all resource parts and segments. The example is a direct-only 1.2 MB photo.','Accuracy|Do not infer a rate or ETA. Use part counts if byte counts are unknown. Completion waits for the actual receipt.','maInterrupted,maDelivered,maInfo'],
-  ['maInterrupted','Interrupted','A transfer interrupted during the retry window stays pending. Provide Try again and Stop sending next to it.','Attempts|An immediate retry uses the current window. Stop ends the attempt. A later manual retry starts a new 24 hours.','maWaiting,maExpired'],
+  ['maInterrupted','Interrupted','Show the interruption reason and the server wait until an attempt can run. Keep Try again and Stop sending beside the pending transfer.','Attempts|An immediate retry uses the current window. Stop ends the attempt. A later manual retry starts a new 24 hours.','maWaiting,maExpired'],
   ['maStored','Stored','Use Stored for delivery only after a relay accepts the complete eligible message.','Receipt|Show the recorded offline route in Message info. A matching delivery receipt separately confirms arrival on the recipient’s device.','maInfo,maDelivered'],
   ['maDelivered','Delivered','Show Delivered when recipient delivery is confirmed. Keep the caption and attachments together.','Details|Preserve the recorded route and attachment sizes independently of current connectivity.','maInfo,maPhotos'],
   ['maExpired','Failed','After 24 hours without delivery, show a terminal reason. Keep Try again and local deletion adjacent.','Restart|Try again creates a fresh 24-hour window. A stopped message has a distinct reason.','maWaiting,maRejected']]],
@@ -5224,8 +5254,7 @@ const mvSeedDraft={
 Object.assign(symbols,{
  relayTray:'<path d="M4 13l3-7h10l3 7v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 13h5l1 3h4l1-3h5"/>',
  relayUp:'<path d="M4 15v4h16v-4M12 15V4m-4 4 4-4 4 4"/>',
- relayDown:'<path d="M4 15v4h16v-4M12 4v11m-4-4 4 4 4-4"/>',
- syncSpin:'<path d="M20 11a8 8 0 1 1-7-7"/>'
+ relayDown:'<path d="M4 15v4h16v-4M12 4v11m-4-4 4 4 4-4"/>'
 });
 const offlineCopy={
  rlSend:{state:'Retrying delivery',icon:'time',note:'Home Relay isn’t responding. Retrying while the app is open.'},
@@ -5240,8 +5269,9 @@ const offlineCopy={
 };
 const syncCopy={
  rlInbox:{label:'Relay not responding',note:'Home Relay didn’t answer. Next check at 09:49. You can still chat directly.',icon:'time',retry:true},
- offCheck:{label:'Checking for messages…',icon:'syncSpin',busy:true},
- offBatch:{label:'Downloading messages…',icon:'relayDown',progress:8,total:12},
+ offCheck:{busy:true},
+ largeSync:{busy:true},
+ offBatch:{busy:true,progress:8,total:12},
  offDone:{label:'12 new messages in 3 chats',icon:'relayDown',complete:true},
  offUpdated:{}, // Settled inbox has no sync line.
  offSyncNone:{label:'Offline messages unavailable',note:'No relay is available. You can still chat directly.',icon:'caution',retry:true},
@@ -5288,7 +5318,7 @@ function offlineThread(screen,snapshot){
  const chosen=snapshot?screen==='rlSend':rlLive.mode==='manual'&&['rlSend','offNoNode','offUploadFail','offRejected'].includes(screen);
  if(!chosen&&screen==='rlSend')item.note=offlineCopy.offNoNode.note;
  if(!snapshot&&rlLive.mode==='off'&&!['offStored','offProof'].includes(screen))
-  Object.assign(item,offlineCopy.offDirect,{note:'Offline delivery is off. Waiting for a direct connection.'});
+  Object.assign(item,offlineCopy.offDirect,{note:screen==='offDirect'?'Offline delivery is off. Waiting for a direct connection.':'Alice couldn’t be reached directly. Retrying while the app is open.'});
  if(chosen&&!snapshot){
   const name=rlName(rlLive.current);
   item.note=name+(screen==='offRejected'?' declined this deposit.':screen==='offUploadFail'?' didn’t confirm storage.':' isn’t responding.')+' Retrying while the app is open.';
@@ -5301,21 +5331,19 @@ function offlineThread(screen,snapshot){
  (item.note?'<div class="off-message-note" aria-hidden="true">'+h(item.note)+'</div>':'')+'</div>'+
  (chosen?'<button type="button" class="mv-textbtn rl-review" data-rl="open">Offline delivery</button>':'');
 }
-function offlineSyncStrip(screen,snapshot=false){
- if(screen==='offUpdated')return '';
- const item=screen==='pullCurrent'?{label:'Up to date',icon:'proved',complete:true}:{...syncCopy[screen]};
+/** A failed inbox check has a recovery action separate from the connection button. */
+function inboxProblem(screen,snapshot=false){
+ const item={...syncCopy[screen]};
+ if(!item.retry)return '';
  const chosen=snapshot?screen==='rlInbox':rlLive.mode==='manual'&&['rlInbox','offSyncNone','offRelayWait','offSyncFail'].includes(screen);
  if(!chosen&&screen==='rlInbox')item.note=syncCopy.offRelayWait.note;
  if(chosen&&!snapshot){
   item.label=screen==='offSyncFail'?item.label:'Relay not responding';
   item.note=rlName(rlLive.current)+(screen==='offSyncFail'?' stopped responding. Saved messages are safe on this device.':' didn’t answer. Next check at 09:49. You can still chat directly.');
  }
- if(screen==='offDone'&&!snapshot&&offlineSummary)item.label=offlineSummary;
- const progress=item.total?'<span class="off-count">'+item.progress+' of '+item.total+'</span>':'';
- return '<div class="off-sync '+(item.retry?'off-problem':item.complete?'off-complete':'')+'"><div class="off-sync-line" role="group" tabindex="-1" aria-label="'+h(item.label)+'">'+
- '<span aria-hidden="true" class="'+(item.busy?'off-spin':'')+'">'+icon(item.icon)+'</span><span>'+h(item.label)+'</span>'+progress+'</div>'+
- (item.total?'<progress aria-label="Downloaded messages" value="'+item.progress+'" max="'+item.total+'"></progress>':'')+
- (item.retry?'<p>'+h(item.note)+'</p><div class="off-recovery">'+(chosen?'<button type="button" data-rl="retry">Try again</button><button type="button" data-rl="open">Offline delivery</button>':'<button type="button" data-mv="retrySync" aria-label="Try checking for messages again">Try again</button>')+'</div>':'')+'</div>';
+ return '<div class="off-sync off-problem"><div class="off-sync-line" role="group" tabindex="-1" aria-label="'+h(item.label)+'">'+
+ '<span aria-hidden="true">'+icon(item.icon)+'</span><span>'+h(item.label)+'</span></div>'+
+ '<p>'+h(item.note)+'</p><div class="off-recovery">'+(chosen?'<button type="button" data-rl="retry">Try again</button><button type="button" data-rl="open">Offline delivery</button>':'<button type="button" data-mv="retrySync" aria-label="Try checking for messages again">Try again</button>')+'</div></div>';
 }
 /** Connection and Settings both open the same relay overview. */
 function offlineRelaySection(unavailable,disconnected,snapshot){
@@ -5441,12 +5469,13 @@ function offlineTransition(next,announcement='',previous=document.activeElement)
  const wasPreview=action==='offlineNext';
  if(next==='offDone')publishOfflineBatch();
  visit(mid(next),false);
+ $('#mock .inbox-status')?.classList.add('changed');
  if(phone||wasPreview){
   let target=null;
   if(field)target=$('#mock [data-mv-field="'+field+'"]');
   else if(action==='offlineChat')target=$('#mock [data-person="'+person+'"]');
   else if(wasPreview)target=$('#details [data-mv="offlineNext"]')||$('#tabs [aria-current=true]');
-  else if(receipt||action==='retrySync')target=$('#mock .off-sync-line')||$('#mock .off-outgoing');
+  else if(receipt||action==='retrySync')target=$('#mock .off-sync-line')||$('#mock .mv-statusrow')||$('#mock .off-outgoing');
   else if(choice&&action==='filter')target=$('#mock [data-value="'+choice+'"]');
   else if(destination)target=$('#mock [data-go="'+destination+'"]');
   else if(action)target=$('#mock [data-mv="'+action+'"]');
@@ -5489,51 +5518,75 @@ function pullSample(distance){
  return box.innerHTML;
 }
 
-// One local timeline for the foreground check and explicit empty-result demo.
-// The existing offline board supplies the batch and interrupted transfer fixtures.
+/** Derive both visual variants and one accessible name from the transport and inbox. */
+function inboxStatus(state,phase){
+ const item=syncCopy[phase];
+ if(state!=='Connected'||!item?.busy)return {label:state,content:h(state)};
+ const counted=item.total>0&&Number.isInteger(item.progress);
+ const verb=counted?'receiving '+item.progress+' of '+item.total:'checking for messages…';
+ const label=state+', '+verb,short=verb[0].toUpperCase()+verb.slice(1);
+ return {label,content:'<span class="sync-full">'+h(label)+'</span><span class="sync-short">'+h(short)+'</span>'};
+}
+/** Overlay a brief, noninteractive result. The external live region announces it once. */
+function inboxResult(phase,snapshot=false){
+ const label=phase==='pullCurrent'?'Up to date':phase==='offDone'?(snapshot||!offlineSummary?syncCopy.offDone.label:offlineSummary):'';
+ return label?'<span>'+icon('proved')+h(label)+'</span>':'';
+}
+/** One local timeline for the foreground check and any manual requests that join it. */
 let homeChecked=false,refreshPhase=null,refreshManual=false,refreshTimer;
-function homeSyncStrip(frame,snapshot){
- if(!snapshot&&refreshPhase!==null)return refreshPhase==='waiting'&&!refreshManual?'':refreshMarkup(refreshPhase);
+function inboxStrip(frame,snapshot){
+ if(!snapshot&&refreshPhase!==null)return '';
  if(frame==='pullStart'||frame==='pullReady')return pullSample(frame==='pullReady'?82:48);
- if(frame==='pullCheck')return offlineSyncStrip('offCheck');
- return frame==='pullCurrent'?offlineSyncStrip(frame):'';
+ return inboxProblem(frame,snapshot);
 }
 function resetRefreshPreview(){
  clearTimeout(refreshTimer);
  refreshPhase=null;
  refreshManual=false;
 }
-function refreshMarkup(phase){
- if(phase==='waiting')return '<div class="off-sync"><div class="off-sync-line" aria-hidden="true"><span class="off-spin">'+icon('syncSpin')+'</span></div></div>';
- return phase?offlineSyncStrip(phase):'';
+/** Update only the label. The target, green dot, focus and open announce menu stay in place. */
+function updateInboxStatus(row,phase){
+ const {label,content}=inboxStatus('Connected',phase);
+ if(row.getAttribute('aria-label')!==label){
+  row.setAttribute('aria-label',label);
+  row.title=label;
+  row.toggleAttribute('data-sync',!!syncCopy[phase]?.busy);
+  row.querySelector('.inbox-status').outerHTML='<span class="inbox-status changed" aria-hidden="true">'+content+'</span>';
+ }
 }
+/** The result capsule is independent of the scrolling list and the pull gesture. */
 function showRefreshPhase(phase){
  refreshPhase=phase;
- const slot=$('#mock [data-refreshable]');
- if(slot&&!slot.closest('.pulling'))slot.innerHTML=refreshMarkup(phase);
+ const phone=$('#mock .inbox'),row=phone?.querySelector('.mv-statusrow');
+ if(!row||!row.querySelector('.good')||rlLive.mode==='off')return;
+ updateInboxStatus(row,phase);
+ phone.querySelector('[data-inbox-result]').innerHTML=inboxResult(phase);
+ const slot=phone.querySelector('[data-refreshable]');
+ if(slot&&!slot.closest('.pulling'))slot.replaceChildren();
 }
+/** Manual checks start immediately. A quiet automatic check gets a 400 ms grace period. */
 function beginHomeSync(manual=false){
  if(rlLive.mode==='off'||(!manual&&homeChecked))return;
  if(manual)refreshManual=true;
  else homeChecked=true;
- if(refreshPhase==='offCheck'||refreshPhase==='waiting'){
-  if(manual)showRefreshPhase(refreshPhase);
-  return;
- }
+ if(refreshPhase==='offCheck')return;
  clearTimeout(refreshTimer);
  const live=$('#offline-announcement');
  live.textContent='';
- if(manual)showRefreshPhase('waiting');else refreshPhase='waiting';
- refreshTimer=setTimeout(()=>{
+ function checking(){
   showRefreshPhase('offCheck');
   refreshTimer=setTimeout(()=>{
-   if(!refreshManual){showRefreshPhase('');return}
+   if(!refreshManual||!$('#mock [data-refreshable]')||rlLive.mode==='off'){
+    showRefreshPhase('');refreshManual=false;return;
+   }
    refreshManual=false;
    showRefreshPhase('pullCurrent');
    live.textContent='Up to date.';
-   refreshTimer=setTimeout(()=>showRefreshPhase(''),2000);
+   refreshTimer=setTimeout(()=>showRefreshPhase(''),2600);
   },1100);
- },400);
+ }
+ if(manual)checking();
+ else {refreshPhase='waiting';refreshTimer=setTimeout(checking,400)}
 }
 /** The keyboard preview, pull and visible retry use the same manual check. */
 function requestRefresh(){
@@ -5576,7 +5629,7 @@ function bindInboxRefresh(stage,demo){
   drag=null;
   if(!gesture?.cue)return;
   list.classList.remove('pulling');
-  slot.innerHTML=refreshPhase===null?gesture.saved:homeSyncStrip(stage,false);
+  slot.innerHTML=refreshPhase===null?gesture.saved:'';
   if(!cancelled&&gesture.ready)requestRefresh();
   else if(isPullFrame(stage))showRefreshPhase('');
  }
@@ -6036,6 +6089,7 @@ function ctxSample(screen,snapshot=false){
  const sent=kind==='unverified'?new Date(ctxReference).setHours(16,20,0,0):ctxReference-6*ctxHour-(kind==='expired'?ctxDay:0);
  const restarted=screen==='retryRestarted';
  return ctxRecord('board-'+screen,kind,text,{snapshot,deleteFailed:screen==='failedDeleteError',removeId:'board-'+screen,removed:screen==='failedRemoved',...(failureBoard?{reason:'No path to the recipient.'}:{}),persist:!snapshot&&(ctxActive.has(kind)||['expired','stopped'].includes(kind)),sent,start:restarted?ctxReference:sent,last:kind==='queued'?null:Math.min(sent+ctxDay-4*60000,ctxReference-4*60000),sender:ctxPeer(screen).name,unheard:ctxPeer(screen)===mvUnheard,received:kind==='unverified'?null:incoming?sent+2*60000:null,
+  scheduled:['retryWait','retryInfo'].includes(screen)?ctxReference+8*60000:null,
   route:kind==='stored'?'Offline delivery':kind==='delivered'?'Direct link':null,
   delivery:kind==='stored'?{mode:'pending',requested:true,support:false,stored:sent+60000,relay:'North Ridge'}:
     kind==='delivered'?{mode:'proof',requested:true,confirmed:sent+5000}:null});
@@ -6347,6 +6401,7 @@ function ctxInfoHTML(m){
  let details=row(incoming?'Signature':'Status',ctxReceipt(m),ctxIcons[m.kind]);
  if(trying){
   details+=row('Trying until',ctxDate(m.start+ctxDay,now),'time')+row('Last attempt',m.last==null?(m.kind==='queued'?'No attempts yet':'Unavailable'):ctxDate(m.last,now),'retryCycle');
+  if(m.kind==='waiting'&&m.scheduled>now&&m.scheduled<m.start+ctxDay)details+=row('Next attempt',ctxDate(m.scheduled,now),'time');
  }else if(m.kind==='expired')details+=row('Retry window ended',ctxDate(m.start+ctxDay,now),'time');
  details+=row('Route',m.route||(trying?'Pending':'Not recorded'),m.route==='Offline delivery'?'relayTray':'nodes');
  const content=m.stamp?arInfo(m.sender,m.text,m.stamp,m.route,m.route==='Offline delivery'?'North Ridge':''):
@@ -7090,7 +7145,7 @@ function serverCard(rows,visible=rows,tail='',demo=false){
  return '<div class="mv-card'+(demo&&visible.length>1?' sort-demo':'')+'">'+content+tail+'</div>'+ServerOrder.live;
 }
 function connectionServers(rows,visible=rows){
- return mvSection('Servers',serverCard(rows,visible,mvRow('Manage servers','','globe',mvGo('svList'))));
+ return mvSection('Servers',serverCard(rows,visible,mvRow('Add server','','ppPlus',mvGo('svAdd'))));
 }
 /** Keep status, name and endpoint together throughout the drag. */
 function serverLine(row,attrs){
@@ -7403,12 +7458,16 @@ function rlReview(text){
 function rlRetry(b){
  const v=rlLive;
  if(v.busy||!v.current||v.mode==='off')return;
- v.busy=true;b.disabled=true;b.textContent='Checking…';
+ v.busy=true;b.disabled=true;
+ const row=b.closest('.inbox')?.querySelector('.mv-statusrow');
+ if(row)updateInboxStatus(row,'offCheck');
+ else b.textContent='Checking…';
  rlTimer=setTimeout(()=>{
   if(!b.isConnected||v!==rlLive){v.busy=false;return}
   v.busy=false;
   const waiting=v.issue==='rlPending';
   b.disabled=false;b.textContent='Try again';
+  if(row)updateInboxStatus(row,'');
   const result=waiting?'Still waiting for a path.':'No response. Next check at 09:49.';
   let note=$('#mock .rl-notice p')||$('#mock .off-sync p');
   if(note)note.textContent=waiting?result+' Offline messages will wait.':rlName(v.current)+': '+result+' Direct chats still work.';
@@ -8767,6 +8826,7 @@ function maExample(frame,snapshot=false){
   v.rows[0].directOnly=maLimit({...v,...v.rows[0]});
   if(state==='waiting')Object.assign(v.rows[0],{longWait:true,time:'22:15',deadline:'22:15',lastAttempt:'09:37'});
   if(['sending','retry'].includes(state))v.rows[0].lastAttempt='09:40';
+  if(state==='retry')v.rows[0].waitingForServer=true;
  }
  }
  return v;
@@ -9042,7 +9102,7 @@ function maBubble(v,m,index,snapshot){
   }).join('');
  }
  if(m.state==='sending')progress=maTransfer(m);
- if(m.state==='retry')note='Transfer interrupted. Retrying while the app is open.';
+ if(m.state==='retry')note='Transfer interrupted. '+(m.waitingForServer?'Waiting for a connection to the server.':'Retrying while the app is open.');
  if(m.state==='refused')note='Lower the quality or send fewer files.';
  if(maPending(m.state)){
   if(m.state==='retry')actions=maCtrl('resume','Try again','Try again');
@@ -12097,7 +12157,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  if(maFrames.has(id.slice(4)))return maScreen(id.slice(4),snapshot);
  if(alIsFrame(id))return alScreen(id.slice(4),snapshot);
  const frame=id.slice(4),screen=inboxFrameAliases[frame]??frame,s=mvState;
- let back=true,nav='',trailing='',body='',foot='',composer='',kind='';
+ let back=true,nav='',trailing='',body='',foot='',composer='',kind='',result='';
  const outgoingOffline=Object.hasOwn(offlineCopy,screen),inboxOffline=Object.hasOwn(syncCopy,screen);
  const contextSample=Object.hasOwn(ctxSamples,screen);
  const isThread=arrivalFrames.has(screen)||replyFrames.has(screen)||contextSample||outgoingOffline||screen==='offLate'||Object.hasOwn(mvSeedDraft,screen)||['thread','delivery','signature','largeChat'].includes(screen);
@@ -12258,7 +12318,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   trailing=anAnchor(mvNavButton('anMore','More connection actions',mvAct('anMenu')+' aria-haspopup="menu" aria-expanded="'+optionsOpen+'"'),'more',ready,optionsOpen);
   const showList=frame==='online'&&!snapshot&&(serverDemo.length>1||s.server);
   const routes=showList?serverDemo.map(row=>off?{...row,phase:'Disconnected'}:row):[];
-  body=mvTitle('Connection')+mvStateLabel(tone,status)+anFeedback(false)+(showList?connectionServers(routes):mvCard(mvRow(server.label||'Reticulum server',server.endpoint,'globe')+mvRow('Manage servers','','globe',mvGo('svList'))));
+  body=mvTitle('Connection')+mvStateLabel(tone,status)+anFeedback(false)+(showList?connectionServers(routes):mvCard(mvRow(server.label||'Reticulum server',server.endpoint,'globe')+mvRow('Add server','','ppPlus',mvGo('svAdd'))));
   if(screen==='retry')body+='<div class="mv-callout mv-retry">'+icon('time')+'<span>The server stopped responding. Retrying in <span data-mv-countdown aria-live="off">8</span> s.</span></div>';
   if(screen==='unreachable')body+=mvCallout('caution','The server did not respond. Check the address and port, and make sure the server is running.');
   if(screen==='denied')body+=mvCallout('wifi','Allow Local Network in iOS Settings to reach this server, or choose another server.');
@@ -12274,7 +12334,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   else foot=mvButton(off?'Connect':'Open chats',off?mvAct('retry'):mvGo(screen==='offNoRoute'?'offSyncNone':screen==='offRoute'?'offCheck':screen==='zero'?'empty':'chats'));
   break;
  }
- case 'rlInbox':case 'offCheck':case 'offBatch':case 'offDone':case 'offUpdated':case 'offSyncNone':case 'offSyncFail':case 'offRelayWait':case 'chats':case 'empty':{
+ case 'rlInbox':case 'offCheck':case 'largeSync':case 'offBatch':case 'offDone':case 'offUpdated':case 'offSyncNone':case 'offSyncFail':case 'offRelayWait':case 'chats':case 'empty':{
   back=false;const mapped=chatPhases[frame];
   let phase=mapped;
   if(!snapshot&&['chPaused','chMixed'].includes(frame)){
@@ -12289,11 +12349,14 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
    '<div class="inbox-create"><button type="button" class="mv-circle inbox-plus" data-mv="chatMenu" aria-label="New chat or add contact" aria-haspopup="menu" aria-expanded="'+open+'">'+icon('inboxPlus')+'</button>'+(open?inboxMenu():'')+'</div>';
   const state=phase?phase[0]:connected?'Connected':s.statusView==='retry'?'Reconnecting':'Disconnected';
   const destination=phase?phase[2]:connected?(screen==='offSyncNone'?'offNoRoute':empty?'zero':'online'):(s.statusView==='retry'?'retry':'online');
-  const statusButton='<button type="button" class="mv-statusrow" aria-label="'+state+', Connection" aria-keyshortcuts="Shift+F10" '+mvGo(destination)+'><i aria-hidden="true" class="mv-dot '+(phase?phase[1]:connected?'good':state==='Disconnected'?'neutral':'warn')+'"></i>'+state+'</button>';
-  nav='<div class="inbox-heading">'+mvTitle('Chats')+anAnchor(statusButton,'row',connected,frame==='anHold')+'</div>';
   const inboxEnabled=snapshot||rlLive.mode!=='off';
+  const check=!inboxEnabled||!connected?'':!snapshot&&refreshPhase!==null?refreshPhase:frame==='pullCheck'?'offCheck':frame;
+  const {label,content}=inboxStatus(state,check);
+  const statusButton='<button type="button" class="mv-statusrow" '+(syncCopy[check]?.busy?'data-sync ':'')+'aria-label="'+h(label)+'" title="'+h(label)+'" aria-description="Opens Connection. Touch and hold for Announce now." aria-keyshortcuts="Shift+F10" '+mvGo(destination)+'><i aria-hidden="true" class="mv-dot '+(phase?phase[1]:connected?'good':state==='Disconnected'?'neutral':'warn')+'"></i><span class="inbox-status" aria-hidden="true">'+content+'</span></button>';
+  nav='<div class="inbox-heading">'+mvTitle('Chats')+anAnchor(statusButton,'row',connected,frame==='anHold')+'</div>';
+  result='<div data-inbox-result aria-hidden="true">'+inboxResult(check,snapshot)+'</div>';
   const refreshable=inboxEnabled&&connected&&!open&&(screen==='chats'||empty||screen==='offUpdated'||screen==='offDone'||syncCopy[screen]?.retry);
-  const strip=!inboxEnabled?'':inboxOffline&&(snapshot||refreshPhase===null)?offlineSyncStrip(screen,snapshot):connected?homeSyncStrip(frame,snapshot):'';
+  const strip=inboxEnabled&&connected?inboxStrip(frame,snapshot):'';
   body=anFeedback(frame==='anRequested')+'<div data-home-sync'+(refreshable?' data-refreshable':'')+'>'+strip+'</div>';
   if(!empty)body+='<div class="inbox-search">'+icon('lookup')+'<input data-mv-field="inbox" type="search" aria-label="Search chats" placeholder="Search chats" value="'+h(snapshot?csFrames[frame]||'':s.inboxQuery)+'"><button class="cs-clear" type="button" aria-label="Clear search" data-mv="csClear"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0a10 10 0 1 1 0 20 10 10 0 1 1 0-20M6 4.9 4.9 6l4 4-4 4L6 15.1l4-4 4 4 1.1-1.1-4-4 4-4L14 4.9l-4 4z"/></svg></button></div><div class="mv-filter">'+['All','Unread'].map(v=>'<button type="button" data-mv="filter" data-value="'+v+'" aria-pressed="'+(v===f)+'"><span>'+v+'</span></button>').join('')+'</div>';
   body+='<div class="mv-section" data-mv-inbox>'+(inboxOffline?offlineChats(screen,snapshot):mvInboxRows(snapshot,empty,safety||frame,missed))+'</div>';break;
@@ -12371,7 +12434,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  }
  const large=screen.startsWith('large')||frame==='csLarge'||frame==='rhLarge'||frame==='vpLarge';
  const sample=contextSample?ctxSample(screen,snapshot):null;
- let contextOverlay=screen==='idConfirmDelete'?idDeleteDialog():screen==='idShare'?idSheet(idProfile(screen,snapshot)):'';
+ let contextOverlay=screen==='idConfirmDelete'?idDeleteDialog():screen==='idShare'?idSheet(idProfile(screen,snapshot)):result;
  if(screen==='cbConfirm')contextOverlay=cbSheet();
  if(!snapshot&&vpPages.has(screen)&&vpStage==='prompt')
   contextOverlay=maDialog(vpSpeech.title,vpSpeech.purpose,[['vpDeny','Don’t Allow'],['vpAllow','Allow']],'mv');
@@ -12605,6 +12668,8 @@ function mvPrep(id,from,remember=true){
  if(offScreen==='offCheck'&&!Object.hasOwn(syncCopy,from?.slice(4)))resetOfflineBatch();
  if(offScreen==='offSyncFail')publishPartialBatch();
  if((offScreen==='offDone'||offScreen==='offUpdated')&&!offlineSummary)publishOfflineBatch();
+ if(id!==from&&['offDone','pullCurrent'].includes(offScreen))
+  refreshTimer=setTimeout(()=>showRefreshPhase(''),2600);
  if(id!==from)document.getElementById('offline-announcement').textContent='';
  if(id!==from)mvState.revealed=false;
  if(id===mid('zero')||id===mid('empty'))mvState.quietNetwork=true;
@@ -13159,7 +13224,7 @@ const libraryTagGroups={
  'activity-log':'rlLog',relay:'alRelay alExplain alTimeout rhRelay rhNoRelay rhInfoRelay maStored drStored drReceipt drPending',
  arrival:'urLate offDone rhInfoRelay',offline:'urDay urLate idOffline idOfflineFirst anOffline alRelay alTimeout maStored drStored',
  reactions:'maVIn maVOut maVUnsupported maLargeVoice maQuote maLargePhoto thread menuValid menuDelivered menuStored blMessage',reply:'arReply maQuote thread menuValid menuDelivered menuStored blMessage',refresh:'chats empty offUpdated offCheck offBatch',sync:'rlInbox rlQuiet offSyncFail offSyncNone offRelayWait alRelay alTimeout',
- inbox:'chats rlInbox rlAuto rlAny rlFallback rlOff rlPinned rlQuiet rlList rlNone',retry:'retry rlQuiet rlInbox rlSend offRelayWait offSyncFail',
+ inbox:'chats largeSync rlInbox rlAuto rlAny rlFallback rlOff rlPinned rlQuiet rlList rlNone',retry:'retry rlQuiet rlInbox rlSend offRelayWait offSyncFail',
  delivery:'delivery maStored maDelivered rlInfo rlSend',signature:'signature signatureInfo menuValid menuPending menuHidden menuRevealed'
 };
 // Include familiar headings when the compact tab uses a shorter name.
@@ -13604,7 +13669,7 @@ else {
    selectTab(next);next.focus();
   });
  }
- const roles = [['canvas','Canvas'],['ink','Primary text'],['accent','Interactive'],['muted','Helper text'],
+ const roles = [['canvas','Canvas'],['ink','Primary text'],['accent','Interactive'],['switch-on','Switch on'],['muted','Helper text'],
                 ['sent','Outgoing'],['sent-ink','Outgoing text'],['received','Incoming'],['primary','Main action'],['primary-ink','Action text'],['edge','Divider'],['online','Connected'],['confirmed','Confirmation'],['error','Error']];
  for(const id of ['#ap-bar','#ds-appearance','#ds-os-options'])$(id).innerHTML=displayControls();
  applyAppearance(appearance);
@@ -13649,7 +13714,16 @@ else {
   const on = toggle.getAttribute('aria-checked') === 'false';
   toggle.setAttribute('aria-checked',String(on));toggle.querySelector('.toggle').classList.toggle('on',on);
  });
- $('#ds-peer-list').innerHTML = row('Active peers','0')+'<div class="hintrow">Waiting for the first announce.</div>';
+ // Switch the sample without starting an inbox request in the screen library.
+ $('#ds-sync-phases').addEventListener('click',event=>{
+  const choice=event.target.closest('button');
+  if(!choice)return;
+  for(const button of event.currentTarget.children){
+   button.classList.toggle('selected',button===choice);
+   button.setAttribute('aria-pressed',String(button===choice));
+  }
+  updateInboxStatus($('.ds-sync-sample .ds-status'),choice.dataset.phase);
+ });
  $('#ds-icons').innerHTML = [['globe','Internet'],['radio','Radio'],['nodes','Peers'],['lock','PIN'],['copy','Copy'],['face','Face ID']].map(([key,label])=>'<div>'+icon(key)+'<span>'+label+'</span></div>').join('');
  $('#ds-bubble').innerHTML = inlineBubble();
  $('#ds-motion').addEventListener('click',()=>setMotion(!paused));setMotion(paused);

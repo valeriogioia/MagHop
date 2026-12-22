@@ -39,6 +39,17 @@ struct MagHopPadWindow: View {
         }
     }
 
+    /// The owner suppresses automatic checks shorter than 400 ms and supplies real counts.
+    enum InboxActivity: Equatable {
+        case idle, checking, receiving(completed: Int, total: Int)
+
+        var counts: (completed: Int, total: Int)? {
+            guard case let .receiving(completed, total) = self,
+                  total > 0, (0...total).contains(completed) else { return nil }
+            return (completed, total)
+        }
+    }
+
     let chats: [Chat]
     let transport: Transport
     @Binding var selection: Chat.ID?
@@ -50,6 +61,10 @@ struct MagHopPadWindow: View {
     let attach, record: (Chat.ID) -> Void
     let reply, messageInfo: (Chat.ID, Message.ID) -> Void
     let enqueue: (Chat.ID, String) -> Bool
+    var inboxActivity: InboxActivity = .idle
+    var relayEnabled = true
+    /// The owner announces a manual result once and clears this overlay after 2.6 seconds.
+    var manualResult: String? = nil
 
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -57,6 +72,9 @@ struct MagHopPadWindow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var inspecting = false
     @State private var query = ""
+    @State private var unreadOnly = false
+    @State private var requestingCheck = false
+    @ScaledMetric(relativeTo: .subheadline) private var statusSize: CGFloat = 14
     @ScaledMetric(relativeTo: .body) private var editorHeight: CGFloat = 55
     private var selected: Chat? { chats.first { $0.id == selection } }
     private var colors: MagHopPalette { theme.palette(for: scheme) }
@@ -117,6 +135,9 @@ struct MagHopPadWindow: View {
                 Text("Chats").font(.largeTitle.weight(pop ? .black : .bold))
                     .foregroundStyle(pop && scheme == .light ? colors.action : colors.ink)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityActions {
+                        if canCheck { Button("Refresh messages", action: startCheck) }
+                    }
                 Spacer()
                 Button(action: openSettings) { symbol("gearshape", label: "Settings") }
                     .keyboardShortcut(",")
@@ -132,22 +153,20 @@ struct MagHopPadWindow: View {
                         .background(pop ? (scheme == .dark ? colors.action : colors.outgoing) : colors.action, in: Circle())
                 }
             }
-            Button(action: openConnection) {
-                HStack {
-                    Circle().fill(transport.tint).frame(width: 9, height: 9)
-                    Text(transport.rawValue).font(.subheadline.weight(.semibold))
-                }
-                .frame(maxWidth: .infinity, minHeight: target, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Network, \(transport.rawValue)")
+            connectionButton
             TextField("Search chats", text: $query).textFieldStyle(.roundedBorder)
                 .frame(minHeight: target).accessibilityLabel("Search chats")
+            HStack(spacing: 4) {
+                filterButton("All", unread: false)
+                filterButton("Unread", unread: true)
+                Spacer(minLength: 0)
+                if relayEnabled { refreshButton }
+            }
             List {
                 ForEach(chats) { chat in
-                    if query.isEmpty || chat.name.localizedCaseInsensitiveContains(query)
-                        || chat.id.localizedCaseInsensitiveContains(query) {
+                    if (!unreadOnly || chat.firstUnread != nil) &&
+                        (query.isEmpty || chat.name.localizedCaseInsensitiveContains(query)
+                        || chat.id.localizedCaseInsensitiveContains(query)) {
                         let active = selection == chat.id
                         Button { selection = chat.id } label: {
                             HStack {
@@ -167,10 +186,113 @@ struct MagHopPadWindow: View {
                     }
                 }
             }
-            .listStyle(.plain).refreshable { await refresh() }
-            .accessibilityAction(named: "Refresh messages") { Task { await refresh() } }
+            .listStyle(.plain)
+            .modifier(InboxPull(enabled: relayEnabled, request: startCheck))
+            .overlay(alignment: .bottom) {
+                if canCheck, activity == .idle, let manualResult {
+                    Text(manualResult).font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 16).padding(.vertical, 9)
+                        .foregroundStyle(colors.canvas).background(colors.ink, in: Capsule())
+                        .padding(.bottom, 10).allowsHitTesting(false)
+                }
+            }
         }
         .padding(.horizontal, 14)
+    }
+
+    private var canCheck: Bool { transport == .connected && relayEnabled }
+    private var activity: InboxActivity { canCheck ? inboxActivity : .idle }
+
+    /// Choose the shorter activity only if the full label cannot fit the rendered line.
+    private var connectionButton: some View {
+        let full: String
+        let short: String
+        if let counts = activity.counts {
+            full = "Connected, receiving \(counts.completed) of \(counts.total)"
+            short = "Receiving \(counts.completed) of \(counts.total)"
+        } else if activity != .idle {
+            full = "Connected, checking for messages…"
+            short = "Checking for messages…"
+        } else {
+            full = transport.rawValue
+            short = full
+        }
+        return Button(action: openConnection) {
+            HStack(spacing: 6) {
+                Circle().fill(transport.tint).frame(width: 7, height: 7)
+                ViewThatFits(in: .horizontal) {
+                    Text(full).fixedSize(horizontal: true, vertical: false)
+                    Text(short)
+                }
+                .font(.system(size: statusSize, weight: .semibold)).lineLimit(1)
+                .contentTransition(.opacity)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: full)
+            }
+            .frame(maxWidth: .infinity, minHeight: target, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(full)).accessibilityHint("Opens Connection")
+    }
+
+    /// A compact filter capsule keeps its full touch target beside Refresh.
+    private func filterButton(_ title: LocalizedStringKey, unread: Bool) -> some View {
+        let active = unreadOnly == unread
+        return Button { unreadOnly = unread } label: {
+            Text(title).font(.subheadline.weight(.semibold)).padding(.horizontal, 16)
+                .frame(minHeight: 32)
+                .foregroundStyle(active ? Color.white : colors.ink)
+                .background(active ? selectedRow : colors.ink.opacity(0.06), in: Capsule())
+                .frame(minHeight: target).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    /// Release the pull indicator immediately. Only the connection line reports the check.
+    @MainActor private func startCheck() {
+        guard canCheck, activity == .idle, !requestingCheck else { return }
+        requestingCheck = true
+        Task {
+            defer { requestingCheck = false }
+            await refresh()
+        }
+    }
+
+    /// Keep the system pull gesture out of the list when offline delivery is off.
+    private struct InboxPull: ViewModifier {
+        let enabled: Bool
+        let request: @MainActor @Sendable () -> Void
+
+        /// Hand off immediately to the existing status button after a pull.
+        func body(content: Content) -> some View {
+            if enabled {
+                content.refreshable { request() }
+            } else {
+                content
+            }
+        }
+    }
+
+    /// Keep a single accessible action as the refresh symbol becomes determinate.
+    private var refreshButton: some View {
+        Button(action: startCheck) {
+            ZStack {
+                if let counts = activity.counts {
+                    Circle().stroke(colors.accent.opacity(0.18), lineWidth: 2)
+                    Circle().trim(from: 0, to: CGFloat(counts.completed) / CGFloat(counts.total))
+                        .stroke(colors.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                }
+            }
+            .frame(width: 17, height: 17)
+            .frame(width: target, height: target).contentShape(Rectangle())
+            .accessibilityHidden(true)
+        }
+        .accessibilityLabel("Check for messages")
+        .keyboardShortcut("r", modifiers: .command).disabled(!canCheck)
     }
 
     /// Keep a generous touch target even when the visible symbol is small.

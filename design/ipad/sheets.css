@@ -83,7 +83,6 @@
 }
 #app .pref-switch::before { width: 27px; height: 27px }
 #app button.pref-switch::after { content: ''; position: absolute; inset: -7px 0 }
-#app .pref-switch[aria-checked=true] { background: #158454 }
 #app .pref-switch[aria-checked=true]::before { transform: translateX(20px) }
 #app .pref-panel { width: min(448px,100%); padding: 24px; border-radius: 26px }
 #app .pref-panel :is(.pref-text,.pref-note) { font-size: 16px }
@@ -210,7 +209,7 @@
 @container tablet (max-width:435px) {
   #app .net-window .net-face button { width: 100% }
   #app .net-window .net-row .net-leading { display: none }
-  #app .net-window .net-fields { grid-template-columns: minmax(0,1fr) 72px }
+  #app .net-window .net-fields { grid-template-columns: minmax(0,1fr) min(132px,40%) }
   #app .net-window .net-footer:has(> :nth-child(3)) { flex-direction: column-reverse; align-items: stretch }
   #app .net-window .net-footer .net-link:first-child { margin: 0 }
 }

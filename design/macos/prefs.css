@@ -59,7 +59,7 @@ html[data-theme=glass] .pref-side{background:color-mix(in srgb,var(--surface) 58
 .pref-window .pref-row select{max-width:62%;background:var(--p-fade);border:0;border-radius:8px;min-height:27px;color:var(--ink);padding:3px 8px;font-weight:500}
 .pref-window .pref-switch{height:20px;width:33px;padding:2px;border-radius:15px;flex:none;background:color-mix(in srgb,var(--muted) 55%,transparent)}
 .pref-switch:before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003}
-.pref-switch[aria-checked=true]{background:var(--p-fill)}
+.pref-switch[aria-checked=true]{background:var(--switch-on)}
 .pref-switch[aria-checked=true]:before{transform:translateX(13px)}
 .pref-radio{width:16px;height:16px;border:1px solid var(--p-edge);border-radius:50%;background:var(--surface)}
 .pref-row[aria-pressed=true] .pref-radio{border:5px solid var(--p-fill);background:white}

@@ -59,4 +59,8 @@ button[data-server-index].sort-press{transition:transform 150ms 100ms ease-out;t
 @media (prefers-reduced-motion:reduce){
   [data-server-index],[data-server-index]::after,[data-server-index] > *,.sort-demo::after,.sort-active::after{animation:none!important;transition:none!important}
   button[data-server-index].sort-press{transform:none}
+  .sort-active button[data-server-index].sort-lift{
+    transform:translateY(var(--shift,0px));
+    box-shadow:inset 0 0 0 2px var(--move-accent);
+  }
 }

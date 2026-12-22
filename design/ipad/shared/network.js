@@ -13,9 +13,9 @@
   const prometheus={label:'Prometheus One',host:'1.maghop.app',port:'4242'};
   const names=new Intl.Segmenter(undefined,{granularity:'grapheme'});
   const address='c172b5de78f3106f96660c0f330900af';
-  const magHopInbox={name:'MagHop inbox',id:'68adfe8c7327a97e2db941af5e0a128c'};
+  const magHopInbox={name:'MagHop inbox',checked:'09:36',deposit:'09:31',id:'68adfe8c7327a97e2db941af5e0a128c'};
   const relays=[
-    {name:'North relay',id:'4b1f251f830e83f712cf1c2a0454c5e2',heard:'2 min ago',route:'2 hops',limit:'256 KB',cost:'23',deposit:'09:32'},
+    {name:'North relay',id:'4b1f251f830e83f712cf1c2a0454c5e2',checked:'09:40',heard:'2 min ago',route:'2 hops',limit:'256 KB',cost:'23',deposit:'09:32'},
     {name:'Hilltop',id:'9a0c224208fa8b1a911e94a391f3d171',heard:'13 min ago',route:'1 hop',limit:'512 KB',cost:'18',deposit:'None yet'}
   ];
   const maya='ee1475a82264881531d6b3ecfe264670';
@@ -38,7 +38,7 @@
   const hint=s=>'<p class="net-muted net-retention">'+s+'</p>';
   const foot=s=>'<div class="net-footer">'+s+'</div>';
   const face=(symbol,title,sub,extra='')=>'<div class="net-face"><div class="net-badge">'+i(symbol,24)+'</div><div class="net-meta"><strong>'+title+'</strong><small>'+sub+'</small></div>'+extra+'</div>';
-  const note=(s,w=false)=>'<div class="net-notice'+(w?' net-noteWarn':'')+'">'+i(w?'alert':'info')+'<span>'+s+'</span></div>';
+  const note=(s,w=false,cls='')=>'<div class="net-notice'+(w?' net-noteWarn':'')+(cls?' '+cls:'')+'">'+i(w?'alert':'info')+'<span>'+s+'</span></div>';
   const check=(id,title,checked)=>'<label class="net-check"><input type="checkbox" data-net="'+id+'" '+(checked?'checked':'')+'>'+title+'</label>';
   const input=(key,title,value,placeholder='',attrs='')=>'<label class="net-field">'+title+'<input autocomplete="off" spellcheck="false" data-net="'+key+'" value="'+e(value)+'" placeholder="'+e(placeholder)+'" '+attrs+'></label>';
   const feedback='<div class="net-feedback" role="alert"></div>';
@@ -143,7 +143,8 @@
     return '<details class="net-current-relay"><summary class="net-face">'+
       '<span class="net-badge">'+i('message',24)+'</span><span class="net-meta"><strong>'+e(r.name)+'</strong><small>'+summary+'</small></span>'+
       '<span class="net-disclosure">Details '+i('chevron',13)+'</span></summary>'+
-      head('Propagation address')+'<code class="net-raw net-addr" dir="ltr">'+e(r.id)+'</code>'+b('copyRelay','Copy address')+'</details>';
+      head('Propagation address')+'<code class="net-raw net-addr" dir="ltr">'+e(r.id)+'</code>'+b('copyRelay','Copy address')+
+      stack(row('','clock','Last successful check','',r.checked||'None yet')+row('','message','Last deposit','',r.deposit||'None yet'))+'</details>';
   }
   /** Mark the saved delivery mode separately from any unconfirmed relay. */
   function relayOption(a,title,detail){
@@ -183,7 +184,7 @@
         relayOption('screen:relay-manual','Manual','Use only the relay you choose.'))+'</div>'+
       (relayMode()==='Automatic'?'<div class="net-inbox-preference">'+inboxPreference()+'</div>':'')+
       (N.previous&&N.previous.id!==r?.id?head('Previous relay')+stack(row('stopPrevious','clock',e(N.previous.name),'Checking until tomorrow at 09:42','Stop checking')):'')+
-      note(r?'The operator can see when you check and the timing and size of stored messages. Your choice applies to this device.':'Messages already stored on relays stay there. This setting applies to this device.')+
+      note(r?'The operator can see when you check and the timing and size of stored messages. Your choice applies to this device.':'Messages already stored on relays stay there. This setting applies to this device.',false,'net-relay-info')+
       foot(b('screen:connection','Back to Connection','quiet')+b('close','Done','btn')));
   }
   function matches(){

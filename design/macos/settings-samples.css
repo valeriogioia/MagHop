@@ -1,0 +1,85 @@
+/* Live Settings examples in the board gallery. Share the window, field and button styles. */
+.settings-lab {
+  position:relative;
+  grid-template-columns:minmax(0,1fr);
+  align-content:center;
+  --p-edge:color-mix(in srgb,var(--ink) 13%,transparent);
+}
+.settings-lab :is(.lab-pane,.lab-fields) {
+  grid-template-columns:minmax(0,1fr);
+  width:min(452px,100%);
+  border-radius:15px;
+  min-width:0;
+  height:auto;
+  padding:12px 27px 24px 21px;
+  background:var(--bg);
+  box-shadow:0 0 0 1px var(--p-edge);
+  gap:22px;
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+.settings-lab .lab-pane {display:grid}
+.settings-lab .lab-scroll {max-height:322px;overflow:auto;scrollbar-width:thin}
+.lab-pane h4 {font-size:22px;letter-spacing:-.7px;font-weight:var(--p-weight);line-height:1.25}
+.lab-pane h4+.pref-note {margin-top:8px}
+.lab-pane strong+.pref-group {margin-top:7px}
+.lab-pane .pref-banner {margin:0 auto;width:100%}
+.lab-pane .pref-row small {display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:2px}
+.lab-pane .pref-row>span:first-child {display:block}
+.lab-pane button.pref-row,.lab-pane label.pref-row {cursor:pointer;flex-wrap:nowrap}
+.lab-pane label.pref-row:hover {background:var(--p-fade)}
+.lab-pane input[type=radio] {position:absolute;width:1px;height:1px;opacity:0}
+.lab-pane label.pref-row:has(:focus-visible) {outline:2px solid var(--accent);border-radius:5px}
+.lab-pane label.pref-row:has(:checked) {color:var(--accent);font-weight:600}
+.lab-pane label.pref-row:has(:checked)::after {
+  content:"";
+  display:block;
+  width:6px;
+  height:12px;
+  margin-right:6px;
+  border:solid currentColor;
+  border-width:0 2px 2px 0;
+  transform:translateY(-1px) rotate(45deg);
+}
+.lab-pane button[role=switch][aria-checked=true] .pref-switch {background:var(--switch-on)}
+.lab-pane button[role=switch][aria-checked=true] .pref-switch::before {transform:translateX(13px)}
+.settings-lab .lab-fields {padding:20px 21px;gap:14px}
+.lab-fields .net-field,.lab-fields .net-fields {min-width:0}
+.lab-fields .net-field input[aria-invalid=true] {border-color:var(--danger)}
+.lab-fields .net-fields .net-feedback {
+  padding:0 3px;
+  margin:0;
+  font-size:12px;
+  grid-column:1 / -1;
+}
+.lab-fields p.pref-note {font-size:12px;color:var(--muted);margin:-4px 3px 0}
+.settings-lab .pref-actions {margin:0}
+.settings-lab .mac-btn,.lab-removal .mac-btn {font-size:13px;font-weight:600;text-align:center}
+.settings-lab .mac-btn.main {color:var(--on-primary)}
+.settings-lab .mac-btn.link.red {color:var(--danger);justify-self:start}
+.settings-lab :is(.pref-actions,.lab-fields) {min-width:0}
+.settings-lab .lab-removal,#lab-remove .lab-removal {
+  width:min(404px,100%);
+  padding:21px;
+  border-radius:18px;
+  box-shadow:0 0 0 1px var(--p-edge),0 6px 20px #0001;
+}
+.lab-removal h4 {font-size:18px;letter-spacing:-.3px;line-height:1.25}
+.lab-removal .pref-actions {margin-top:20px}
+.lab-removal .mac-btn.pref-danger {background:#c52625;color:white;border-color:transparent}
+#lab-remove {padding:0;width:min(404px,92vw);border:0;border-radius:18px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+#lab-remove::backdrop {background:#060d215c}
+.settings-lab .lab-toast:not(:empty) {
+  position:absolute;z-index:1;pointer-events:none;
+  bottom:6px;padding:5px 12px;border-radius:14px;
+  color:var(--surface);background:var(--ink);font-size:12px;font-weight:550;
+}
+@media (max-width:385px) {
+  .ref-brand small {display:none}
+  .settings-lab :is(.lab-pane,.lab-fields) {padding-inline:13px}
+}
+@media (forced-colors:active) {
+  .lab-pane .pref-switch {outline:1px solid ButtonText}
+  .lab-pane .pref-switch::before {background:ButtonText}
+  .lab-pane button[aria-checked=true] .pref-switch::before {background:Highlight}
+}

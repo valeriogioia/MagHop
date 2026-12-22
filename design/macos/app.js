@@ -164,13 +164,25 @@ const waveData=[3,8,2,13,19,15,7,5,11,3,7,20,24,17,5,9,5,7,4,11,8,14,24,16,20,15
 const waveSvg='<svg xmlns="http://www.w3.org/2000/svg" width="188" height="27" preserveAspectRatio="none" viewBox="0 0 188 27">'+waveData.map((h,i)=>`<rect x="${i*4}" y="${(27-h)/2}" rx="1.45" width="2.9" height="${h}"/>`).join('')+'</svg>';
 root.style.setProperty('--wave','url("data:image/svg+xml,'+encodeURIComponent(waveSvg)+'")');
 const clock=x=>'0:'+String(Math.floor(x||0)).padStart(2,'0');
+/** Keep one receipt below the transcript. Mixed messages use the shared outer receipt. */
+function voiceFooter(m){
+ const caption=m.caption&&!m.part?'<p class="caption">'+esc(m.caption)+'</p>':'';
+ const words=m.show?'<div class="audio-text" tabindex="-1">“'+esc(transcript)+'”</div>':'';
+ const action=m.show?'':'<button data-act="transcribe">'+icon('sound',15)+'Transcribe</button>';
+ const timing=m.part?'':stamp(m);
+ return caption+words+(action||timing?'<div class="voice-foot">'+action+timing+'</div>':'');
+}
+/** Locate the visible transcript for message actions, including a bundled recording. */
+function shownVoice(m){
+ return m.parts?.find(part=>part.type==='voice'&&part.show)||(m.type==='voice'&&m.show?m:null);
+}
 function audioRow(m){
  const voice=m.type==='voice',time=m===hot?audio.currentTime:0,run=hot===m&&!audio.paused;
  return `<div class="audio-main"><button class="play" data-act="play" aria-label="${run?'Pause':'Play'} ${voice?'voice note':esc(m.text)}">${icon(run?'pause':'play',19)}</button>
  <div class="wave-wrap"><div class="wave-hit"><div class="wave" style="--progress:${time/23*100}%"></div><input aria-label="Playback position" type="range" min="0" max="23" step=".1" value="${time}"></div>
  <div class="sound-time"><span class="playhead">${clock(time)} / 0:23</span>${voice?'<span>41 KB</span>':''}</div></div>
  <button class="rate ${speed>1?'on':''}" data-act="rate" title="Playback speed">${speed}×</button></div>
- ${voice?`<div class="voice-foot"><button data-act="transcribe">${icon('sound',15)}${m.show?'Hide transcript':'Transcribe'}</button>${m.part?'':stamp(m)}</div>${m.show?'<div class="audio-text">'+transcript+'</div>':''}`:`<div class="voice-foot"><span>${esc(m.text)}</span>87 KB</div>`}`;
+ ${voice?voiceFooter(m):`<div class="voice-foot"><span>${esc(m.text)}</span>87 KB</div>`}`;
 }
 const statusIcon=d=>({'Delivered':'done','Sent':'check','Stored for delivery':'server','Not delivered':'alert'}[d]||'clock');
 function stamp(m){return `<button data-act="info" class="stamp ${m.reason?'error':''}" title="Message info"${MessageSignatures[m.type]?' aria-label="Message info, '+m.time+', '+MessageSignatures[m.type].value+'"':''}>${m.time}${MessageSignatures[m.type]?icon('info',13):''}${m.delivery?' · '+icon(statusIcon(m.delivery),13)+esc(m.delivery):''}${m.reason?': '+esc(m.reason):''}</button>`}
@@ -202,7 +214,7 @@ function message(m,index){
  const notice=MessageSignatures[m.type];
  const contents=m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mac-image"><img src="macos/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
  return `<article class="msg${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+m.delivery:''))}" aria-haspopup="menu">
- <div class="bubble${m.parts?' bundle':photo?' picture':voice||music?' audio':''}">${m.quote?quoted(m.quote):''}${contents}${m.caption&&!m.parts?'<p class="caption">'+esc(m.caption)+'</p>':''}${m.emoji?`<button class="react-badge" data-act="react:${m.emoji}" title="Remove reaction">${m.emoji}</button>`:''}</div>
+ <div class="bubble${m.parts?' bundle':photo?' picture':voice||music?' audio':''}">${m.quote?quoted(m.quote):''}${contents}${m.caption&&!m.parts&&!voice?'<p class="caption">'+esc(m.caption)+'</p>':''}${m.emoji?`<button class="react-badge" data-act="react:${m.emoji}" title="Remove reaction">${m.emoji}</button>`:''}</div>
  ${voice?'':stamp(m)}${m.reason?`<div class="ref-buttons">${btn('again','Try again','link')}${btn('delete','Delete','link red')}</div>`:''}
  <div class="context-btns">${notice||m.type==='invalid'?'':ib('reply','reply','Reply',15)}${ib('actions','more','Message actions',16)}</div></article>`;
 }
@@ -335,7 +347,11 @@ function popup(){
  const m=focusMsg,d=m.delivery;
  if(MessageSignatures[m.type])return '<div id="pop" role="group" aria-label="Actions">'+opt('copy','copy','Copy')+opt('info','info','Message info')+'</div>';
  if(m.type==='invalid')return '<div id="pop" role="group" aria-label="Actions">'+opt('reveal','eye',m.exposed?'Hide message':'Show message')+(m.exposed?opt('copy','copy','Copy'):'')+opt('info','info','Message info')+'</div>';
- body+='<hr>'+opt('reply','reply','Reply')+(m.type==='text'||m.type==='bundle'?opt('copy','copy','Copy'):opt('sampleSave','download','Save…')+opt('share','share','Share…'))+(m.show?opt('copyText','copy','Copy transcript'):'')+opt('info','info','Message info');
+ const hasText=m.type==='text'||m.type==='bundle'||(m.type==='voice'&&m.caption);
+ body+='<hr>'+opt('reply','reply','Reply')+(hasText?opt('copy','copy','Copy'):'');
+ if(shownVoice(m))body+=opt('copyText','copy','Copy transcript')+opt('hideTranscript','eye','Hide transcript');
+ if(m.type!=='text'&&m.type!=='bundle')body+=opt('sampleSave','download','Save…')+opt('share','share','Share…');
+ body+=opt('info','info','Message info');
  if(['Waiting for path','Queued','Preparing'].includes(d))body+='<hr>'+opt('stop','ban','Stop sending','','red');
  if(!d)body+=opt('reportMessage','shield','Report message…');
  if(m.reason)body+=opt('again','refresh','Try again')+'<hr>'+opt('delete','trash','Delete message…','','red');
@@ -612,7 +628,8 @@ function handle(button){
  case 'react':focusMsg.emoji=focusMsg.emoji===k?'':k;s.screen='chat';render();$('[data-index="'+current.messages.indexOf(focusMsg)+'"] .react-badge')?.classList.add('reacting');return;
  case 'insert':{const d=$('#draft');d.setRangeText(k,d.selectionStart,d.selectionEnd,'end');current.draft=d.value;fields();d.focus();return}
  case 'reveal':focusMsg.exposed=!focusMsg.exposed;break;
- case 'copy':case 'copyText':return copy(a==='copy'?(focusMsg.type==='invalid'?'Meet me at the west gate.':focusMsg.text):transcript);
+ case 'copyText':return copy(transcript);
+ case 'copy':return copy(focusMsg.type==='invalid'?'Meet me at the west gate.':(focusMsg.type==='voice'&&focusMsg.caption)||focusMsg.text);
  case 'share':return toast('Preview · Open the system share menu');
  case 'attach':return chooseLocalFiles();
  case 'sampleSave':{
@@ -624,7 +641,14 @@ function handle(button){
  case 'send':return send();
  case 'play':activate(mediaAt(button));if(audio.paused)audio.play().catch(()=>toast('This sample can’t play here.'));else audio.pause();return;
  case 'rate':speed=speed===2?1:speed+.5;audio.playbackRate=speed;break;
- case 'transcribe':{const m=mediaAt(button);m.show=!m.show;s.screen=m.show?'transcript':'chat';break}
+ case 'transcribe':case 'hideTranscript':{
+ const show=a==='transcribe',m=show?mediaAt(button):shownVoice(focusMsg);
+ if(!m)return;
+ m.show=show;s.screen=show?'transcript':'chat';render();
+ const row=$('.msg[data-index="'+current.messages.indexOf(focusMsg)+'"]');
+ row?.querySelector(show?'.audio-text':'[data-act=transcribe]')?.focus({preventScroll:true});
+ return;
+ }
  case 'record':audio.pause();return go('record');
  case 'cancelRecord':recording=0;return go('chat');
  case 'stopRecord':recording=2;break;
