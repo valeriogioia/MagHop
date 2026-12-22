@@ -90,8 +90,11 @@ final class ServerListHost {
     /// Whether the user scrolls the screen now; the Mac does not tell.
     var isScrolling: Bool { false }
 
-    /// Whether the press that lifted a row is still down; not followed on the Mac.
-    var isHolding: Bool { false }
+    /// The press of the mouse on the rows, from its start until SwiftUI ends or cancels it.
+    var press: ServerRowPress?
+
+    /// Whether the press that lifted a row is still down, also after Escape put the row back.
+    var isHolding: Bool { press != nil }
 
     /// Gives Escape to `cancel`, before it can close a sheet or a window.
     func beginDrag(cancel: @escaping () -> Void) {

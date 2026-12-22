@@ -337,8 +337,9 @@ With two or more servers, hold a row in **Connection** or **Servers** and drag i
 it. A short tap still opens the server. The first time, the first row lifts briefly to show that
 rows move. With a pointer, a secondary click offers **Move up** and **Move down**; VoiceOver has
 the same actions, and **⌥↑** and **⌥↓** move the focused row on a hardware keyboard. **Escape**
-puts a lifted row back where it was. The order is kept on this device and is only for display:
-MagHop still uses every server that is on, and connections, routes and retry times do not change.
+puts a lifted row back where it was. On the Mac too, letting go afterwards does not open the
+server, however long you hold. The order is kept on this device and is only for display: MagHop
+still uses every server that is on, and connections, routes and retry times do not change.
 
 ### Contacts stay reachable with several servers
 

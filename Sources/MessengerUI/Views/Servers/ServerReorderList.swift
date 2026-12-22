@@ -34,7 +34,6 @@ struct ServerReorderList<Row: View, Destination: View>: View {
     @ViewState private var opened: UUID?
     @FocusState private var focused: UUID?
     #if os(macOS)
-    @ViewState private var press: ServerRowPress?
     @GestureState private var isPressing = false
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -158,8 +157,8 @@ struct ServerReorderList<Row: View, Destination: View>: View {
         #if os(macOS)
         ServerHoldModifier(host: host, gesture: mouseHold, isPressing: isPressing, isEnabled: servers.canReorder) {
             // The system took the press away: nothing is saved.
-            press?.isOver = true
-            press = nil
+            host.press?.isOver = true
+            host.press = nil
             endDrag(saves: false)
         }
         #else
@@ -180,7 +179,7 @@ struct ServerReorderList<Row: View, Destination: View>: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(ServerListHost.space))
             .updating($isPressing) { _, isPressing, _ in isPressing = true }
             .onChanged { value in
-                guard let press else {
+                guard let press = host.press else {
                     startPress(at: value.startLocation.y)
                     return
                 }
@@ -196,15 +195,15 @@ struct ServerReorderList<Row: View, Destination: View>: View {
                     moveDrag(to: value.location.y)
                     endDrag(saves: true)
                 }
-                press?.isOver = true
-                press = nil
+                host.press?.isOver = true
+                host.press = nil
             }
     }
 
     /// Lifts the row under a new press once it was held long enough.
     private func startPress(at y: CGFloat) {
         let press = ServerRowPress(y: y)
-        self.press = press
+        host.press = press
         Task {
             try? await Task.sleep(for: .seconds(Self.holdDuration))
             guard !press.isOver else { return }
