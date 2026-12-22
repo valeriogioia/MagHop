@@ -3907,12 +3907,12 @@ const dpBoards=[
   ['dpNone','No path yet','A confirmed cache miss says nothing about whether the contact is online. Offer an explicit search.','Manual request|Ask once for this destination. Keep the draft and last-heard state. Opening a link or testing the contact is unnecessary.','dpLooking,dpRelay,dpExpired'],
   ['dpLooking','Looking','Show one pending request. Keep the last usable route visible during a refresh and allow Back.','Rate limit|Coalesce requests for the same destination. Use the preview controls to resolve this example. Respect the engine’s next allowed time.','dpFound,dpMiss,dpRetained'],
   ['dpFound','Path found','Show the new evidence and update the row in Contact details. A found path does not open a direct link.','Result|Require a fresh response for this destination. Announce the result once. Keep the action disabled until the engine allows another search.','dpRoute,dpTwo,dpContact'],
-  ['dpMiss','No answer','No path was returned. Explain when another lookup is possible. Keep any available relay separate.','Recovery|Allow another request only when eligible. Do not retry on a timer or infer that the contact is offline.','dpNone,dpRetained,dpRelay'],
+  ['dpMiss','No answer','No path was returned. Explain when another lookup is possible. Keep any recorded deliveries visible.','Recovery|Allow another request only when eligible. Do not retry on a timer or infer that the contact is offline.','dpNone,dpRetained,dpRelay'],
   ['dpRetained','Previous path still valid','A refresh timed out while the existing route was still valid. Keep its original dates and count.','Expiry|Recheck validity when the result arrives. If the previous path also expired, clear it and explain the expiry.','dpExpired,dpFound,dpRoute']
  ]],
  ['mvp-path-states','Path availability',[
   ['dpExpired','Expired','Show when the stored route expired if that evidence survives. Omit the old route from the diagram.','History|Message history retains its recorded methods. If expiry is unknown, show No known path instead.','dpLooking,dpNone,dpRelay'],
-  ['dpRelay','Relay available','There is no current direct path. An eligible relay may store messages for later collection. Tap the relay to inspect it.','Separate routes|Never draw the storage relay as an intermediate transport node or promise that the contact will collect a message.','dpRelayDetail,dpLooking,rhRelay'],
+  ['dpRelay','No path with delivery history','Keep No known path and its storage explanation. Open a recorded relay from Recent deliveries.','Scope|The current inbox belongs to this device. Omit Offline delivery here. Name only the relay that accepted a recorded delivery and keep its details read-only.','dpRelayDetail,dpLooking,rhRelay'],
   ['dpOffline','Disconnected','With no usable interface, offer Connection. This state describes your device.','Recovery|Recheck the interface on return. Do not start a search until the user asks.','online,dpNone,dpLooking'],
   ['dpBlocked','Blocked contact','If a block takes effect while this screen is open, remove the route, history and search action. Keep Back available.','Privacy|Blocked contact details omit the entry entirely. Ignore pending results and never send a path request for a blocked contact.','blDetail,bcList,dpContact']
  ]]
@@ -5066,8 +5066,7 @@ function dpEmpty(v){
   v.relay?['relayTray','No known path','A relay can store messages until the recipient collects them.']:
   v.unknown?['info','Path unavailable','There’s no current path information on this device.']:
   ['nodes','No known path','Look for a path now or let MagHop try when you send a message.'];
- const relay=v.relay&&!v.blocked&&!v.offline?mvSection('Offline delivery',mvCard(dpRow('relayTray',rlNorth.name,'Available for storage','dpRelay'))):'';
- return '<div class="mv-card dp-empty">'+mvHero(glyph)+'<strong>'+h(mvLabel(v.peer))+'</strong><h3>'+h(title)+'</h3><p>'+h(hint)+'</p></div>'+relay;
+ return '<div class="mv-card dp-empty">'+mvHero(glyph)+'<strong>'+h(mvLabel(v.peer))+'</strong><h3>'+h(title)+'</h3><p>'+h(hint)+'</p></div>';
 }
 /** Reuse the native-style frame and footer, leaving the evidence scrollable. */
 function dpScreen(frame,snapshot){
@@ -5158,7 +5157,7 @@ function dpAction(action,b,frame){
    hops===0?'dpLocal':hops===1?'dpOne':hops===2?'dpTwo':'dpRoute';
   const known=d.known==='true',live=rhLive.get(peer.addr);
   dpLive={...dpModel(target),peer,open:live?.open??(d.link==='true'),old:frame==='rhKnown',unknown:!known,
-   noHistory:!known||d.count===''||peer.addr!==rhMaya.addr,relay:d.relay==='true'};
+   noHistory:!known||peer.addr!==rhMaya.addr||Boolean(dpFixtures[target]?.noHistory),relay:d.relay==='true'};
   if(!dpLive.blocked&&!dpLive.offline)dpLive.hops=hops;
   const pending=dpRequests.get(peer.addr);
   if(pending&&!dpLive.blocked&&!dpLive.offline&&(pending.busy||pending.until>Date.now()))dpLive=pending;
