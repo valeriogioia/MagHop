@@ -176,6 +176,17 @@ struct PeerTable: Sendable {
     }
 }
 
+/// What a valid announce of a contact, heard on a live connection, says about its route.
+struct RouteNews: Sendable, Equatable {
+    /// The contact made it after the latest one known, by the emission time it signed: it is there
+    /// now. A repeated or replayed announce never is.
+    let isNewer: Bool
+    /// It was not known yet, or it changed the path.
+    let changesRoute: Bool
+    /// The contact was not heard on the present connections before.
+    let isFirstHere: Bool
+}
+
 /// One message the app asked the engine to send, and where it stands.
 ///
 /// A message first goes the direct way: one opportunistic packet when it fits and the
@@ -248,6 +259,15 @@ struct OutboundMessage: Sendable {
     /// Whether a path request went out because a transmission got no proof: a new answer then
     /// triggers an early retransmission, although the route looked fresh.
     var awaitsNewRoute = false
+    /// Whether the end of the present wait for a proof comes from a new announce: the message then
+    /// goes out again although its transmissions are used up (`EngineCore.routeRefreshed`).
+    var retriesOnAnnounce = false
+    /// Whether the message was resumed and waits for its retry delay, which a known route to the
+    /// recipient ends (`EngineCore.lookForRouteToResume`).
+    var resumesOnRoute = false
+    /// When the first copy of the message left, or when it was sent for a message handed back after
+    /// a relaunch: its repeats end by this time (`EngineCore+Repeats`). Nil before the first copy.
+    var firstCopyAt: Date?
     /// Whether `.sent` was reported.
     var sentReported = false
     /// The message stamp, once generated for `stampCost`.
@@ -363,6 +383,7 @@ struct OutboundMessage: Sendable {
         directLinkAttempts = 0
         waitedForFreshRoute = false
         awaitsNewRoute = false
+        retriesOnAnnounce = false
         directTransfer = nil
         unreachableNodes = []
         depositTransfer = nil

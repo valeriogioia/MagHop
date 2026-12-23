@@ -123,7 +123,7 @@ struct OwnServerTests {
         #expect(await core.ownServerCount(core.shortSessions["own/1.maghop.app"], at: clock.now()) == 0)
     }
 
-    @Test("A phone in a loop makes at most 11 short sessions in 10 minutes and 36 in an hour")
+    @Test("A phone in a loop makes at most 11 short sessions in 10 minutes and 19 in an hour")
     func worstCase() async {
         let clock = ManualClock()
         let core = makeCore(clock)
@@ -144,8 +144,11 @@ struct OwnServerTests {
             times.map { start in times.filter { $0 >= start && $0 < start + length }.count }.max() ?? 0
         }
         #expect(most(in: 600) == 11)
-        #expect(most(in: 3600) == 36)
-        #expect(times[30] == 49 * 60, "the 31st, at which the server blocks, when nothing stops the loop")
+        #expect(most(in: 3600) == 19)
+        #expect(times.filter { $0 >= 3600 && $0 < 7200 }.count == 6)
+        // The server forgets the address after 10 minutes without a short session, so a phone alone
+        // on its address never gets near the 30.
+        #expect(zip(times.dropFirst(15), times.dropFirst(14)).allSatisfy { $0 - $1 >= 600 })
     }
 
     @Test("Connections lost on our side follow the reconnect backoff alone: 15 in 10 minutes, 65 in an hour")
@@ -287,6 +290,60 @@ struct OwnServerTests {
             clock.advance(by: 1.1)
             #expect(await eventually { node.connections == 1 })
         }
+        await engine.stop()
+        node.stop()
+    }
+
+    @Test("A connection that ended while the app was away is replaced at once; a later one waits for the backoff",
+          arguments: [true, false])
+    func endedWhileAway(own: Bool) async throws {
+        let node = try FakeNode()
+        let port = try await node.start()
+        let clock = ManualClock(start: Date())
+        var configuration = loopback(own: own)
+        configuration.reconnectInitialDelay = 5
+        configuration.reconnectJitter = 0
+        let engine = LXMFMessengerEngine(
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: clock.now
+        )
+        let events = EventLog(engine.events())
+        await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Own", knownPeers: [])
+        #expect(await eventually { events.connection.last == .connected })
+        clock.advance(by: 60)
+        await engine.setPublicHubAccess(.closed)
+        clock.advance(by: 15)
+        await engine.setPublicHubAccess(.afterDelay)
+        clock.advance(by: 1)
+        node.dropClient()
+        if own {
+            #expect(await eventually(timeout: 3) { node.connections == 2 }, "no backoff of 5 s")
+            #expect(await eventually { events.connection.last == .connected })
+            node.dropClient()
+        }
+        // Another public hub, and the next connection of ours: the backoff holds.
+        let before = node.connections
+        try await Task.sleep(for: .seconds(2))
+        #expect(node.connections == before)
+        await engine.stop()
+        node.stop()
+    }
+
+    @Test("A Mac that slept with the app in front reconnects at once too")
+    func endedDuringSleep() async throws {
+        let node = try FakeNode()
+        let port = try await node.start()
+        let clock = ManualClock(start: Date())
+        var configuration = loopback(own: true)
+        configuration.reconnectInitialDelay = 30
+        let engine = LXMFMessengerEngine(
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: clock.now
+        )
+        let events = EventLog(engine.events())
+        await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Own", knownPeers: [])
+        #expect(await eventually { events.connection.last == .connected })
+        clock.advance(by: 600)
+        node.dropClient()
+        #expect(await eventually(timeout: 5) { node.connections == 2 }, "no backoff of 30 s")
         await engine.stop()
         node.stop()
     }

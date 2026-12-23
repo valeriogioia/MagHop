@@ -90,6 +90,26 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// the current connection, when the transmission used a route from an
     /// earlier connection. Then the message is sent again on the fresh route.
     public var freshRouteGrace: TimeInterval = 5
+    /// Announces of one contact, within `announceRetryWindow`, that make the messages waiting for it
+    /// try again at once. Later ones change nothing, so that a contact that announces without end
+    /// cannot make the app send without end.
+    public var maximumAnnounceRetries = 5
+    /// Seconds over which `maximumAnnounceRetries` counts.
+    public var announceRetryWindow: TimeInterval = 600
+    /// Seconds between two copies of a text without an answer in the first `repeatDuration` after it
+    /// was sent (see `EngineCore+Repeats`), so that a contact that comes back has it within about 2 s.
+    /// Zero turns all repeats off.
+    public var repeatInterval: TimeInterval = 2
+    /// How long a text is repeated that often, also when a relay has it.
+    public var repeatDuration: TimeInterval = 60
+    /// Seconds between two copies after that, while no relay has the text.
+    public var slowRepeatInterval: TimeInterval = 5
+    /// When the repeats end, in seconds after the text was sent.
+    public var slowRepeatDuration: TimeInterval = 300
+    /// Contacts whose texts are repeated at the same time.
+    public var maximumRepeatedContacts = 5
+    /// The slowest answer, in seconds, on a route on which texts are repeated.
+    public var repeatMaximumAnswerTime: TimeInterval = 1
     /// Seconds to wait for a new announce of the recipient when every
     /// transmission of a message used a route from an earlier connection and
     /// none was proved: the node probably restarted and forgot the path, so
@@ -245,6 +265,10 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// The longest wait of one of our servers after short sessions. Short on purpose: who gets
     /// there is most likely a user who quits and opens the app again because something fails.
     public var ownServerPauseMaximum: TimeInterval = 120
+    /// Short sessions on one of our servers from which the next socket waits
+    /// `ownServerForgetInterval`: nobody opens the app that often by hand, so this is a loop, and
+    /// without a longer wait it would reach the 30 of the server.
+    public var ownServerLoopLimit = 15
     /// The time without a new short session after which one is forgotten: the server forgets an
     /// address 10 minutes after its latest one.
     public var ownServerForgetInterval: TimeInterval = 600
@@ -396,6 +420,13 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Shortest time between two automatic inbox checks, in seconds. Checks the user asks for
     /// are not limited.
     public var automaticSyncInterval: TimeInterval = 60
+    /// The same for the first automatic check after a return: the first connect of a launch, or one
+    /// after at least `returnAbsence` without a connection or suspended. A message may have reached
+    /// the relay meanwhile.
+    public var returnSyncInterval: TimeInterval = 15
+    /// Seconds away from which coming back is a return: sooner, no message can have waited for the
+    /// recipient and gone to a relay.
+    public var returnAbsence: TimeInterval = 8
     /// Seconds between periodic inbox checks while the app stays in the foreground and
     /// connected, counted from the latest check of any kind, so a manual or automatic check
     /// postpones the next periodic one and the node is never asked twice in a row. Zero or less

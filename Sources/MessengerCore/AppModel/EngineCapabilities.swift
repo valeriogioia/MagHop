@@ -22,8 +22,8 @@ extension LXMFMessengerEngine: DisplayNameUpdating {}
 /// and the backoff of relays that did not answer), instead of a check the user asked for.
 /// Opening the app many times then cannot send a link request to the relays every time.
 public protocol PacedInboxChecking: MessengerEngine {
-    /// Checks the relay for messages unless an automatic check ran recently or every known
-    /// relay is backing off after failures.
+    /// Checks the relay for messages unless every known relay is backing off after failures. When
+    /// an automatic check started recently, this one waits until the time between two is over.
     func checkForMessagesIfDue() async
 }
 

@@ -45,6 +45,27 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         }
     }
 
+    /// How fast a contact answered on one route: it decides whether a text without an answer is
+    /// repeated there (`EngineCore+Repeats`).
+    public struct AnswerTime: Codable, Equatable, Sendable {
+        /// The contact's `lxmf.delivery` destination hash.
+        public var destination: Data
+        /// The server the route goes through, by `key(for:)`.
+        public var server: String
+        /// Hops to the contact.
+        public var hops: Int
+        /// Seconds from a packet to its proof, the fastest lately, rounded up to a fifth.
+        public var seconds: Double
+
+        /// Creates a record.
+        public init(destination: Data, server: String, hops: Int, seconds: Double) {
+            self.destination = destination
+            self.server = server
+            self.hops = hops
+            self.seconds = seconds
+        }
+    }
+
     /// The identity's `lxmf.delivery` destination hash: state of another identity is ignored.
     public var identity: Data
     /// When the engine last sent the identity's announce on each server, by `key(for:)` of the
@@ -81,6 +102,8 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     /// most `maximumDownloadedTransientIDs`: after a relaunch they are not asked for again,
     /// and they are reported as `haves` so that a node still holding them deletes them.
     public var downloadedTransientIDs: [Data]
+    /// The contacts that answered fast lately, at most `maximumAnswerTimes`.
+    public var answerTimes: [AnswerTime]
 
     /// Creates the state.
     public init(
@@ -95,7 +118,8 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         hostAddresses: [String: String] = [:],
         announceRates: AnnounceRateTable? = nil,
         inboxResumeWanted: Bool = false,
-        downloadedTransientIDs: [Data] = []
+        downloadedTransientIDs: [Data] = [],
+        answerTimes: [AnswerTime] = []
     ) {
         self.identity = identity
         self.announces = announces
@@ -109,16 +133,17 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         self.announceRates = announceRates
         self.inboxResumeWanted = inboxResumeWanted
         self.downloadedTransientIDs = downloadedTransientIDs
+        self.answerTimes = answerTimes
     }
 
     private enum CodingKeys: String, CodingKey {
         case identity, announces, relayBackoffs, lastAutomaticInboxCheck, shortSessions, hostAddresses, announceRates
-        case inboxResumeWanted, downloadedTransientIDs, pathResponses, announceEmission, pathEmission
+        case inboxResumeWanted, downloadedTransientIDs, pathResponses, announceEmission, pathEmission, answerTimes
     }
 
     /// Decodes the state; files written before `shortSessions`, `hostAddresses`,
     /// `announceRates`, `inboxResumeWanted`, `downloadedTransientIDs`, `pathResponses`,
-    /// `announceEmission`, or `pathEmission` existed have none.
+    /// `announceEmission`, `pathEmission`, or `answerTimes` existed have none.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         identity = try container.decode(Data.self, forKey: .identity)
@@ -133,6 +158,7 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         pathResponses = try container.decodeIfPresent([String: Date].self, forKey: .pathResponses) ?? [:]
         announceEmission = try container.decodeIfPresent(Date.self, forKey: .announceEmission)
         pathEmission = try container.decodeIfPresent(Date.self, forKey: .pathEmission)
+        answerTimes = try container.decodeIfPresent([AnswerTime].self, forKey: .answerTimes) ?? []
     }
 
     /// The key of a server's host in `shortSessions`: a backbone blocks an address on every
@@ -159,6 +185,9 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     static let maximumShortSessionRecords = 32
     /// Most hosts kept in `hostAddresses`.
     static let maximumHostAddresses = 32
+    /// Most records kept in `answerTimes`; those of the contacts that answered longest ago are
+    /// dropped first.
+    static let maximumAnswerTimes = 64
     /// Most transient IDs kept in `downloadedTransientIDs`. 2048 IDs are 64 KB of hashes
     /// (about 90 KB in the JSON file), small enough to save after every batch, and cover a
     /// backlog far larger than a node keeps for one recipient between checks; the engine

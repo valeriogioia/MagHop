@@ -17,6 +17,9 @@ extension EngineCore {
             responders[id]?.refusedSources = filter
         }
         log("BLOCK LIST \(filter.blockedSources.count) blocked destination\(filter.blockedSources.count == 1 ? "" : "s") applied")
+        // Nothing more goes straight to it, also when it is unblocked soon.
+        directAttempts.copies = directAttempts.copies.filter { !filter.refuses(source: $0.value.destination) }
+        directAttempts.repeats = directAttempts.repeats.filter { !filter.refuses(source: $0.value.destination) }
         // Messages of a blocked sender no longer wait for its key, in memory or on disk.
         receiver.removePending { filter.refuses(source: $0.sourceHash) }
         for source in senderKeyLookups.keys where filter.refuses(source: source) {

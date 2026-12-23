@@ -210,6 +210,21 @@ extension EngineCore {
         return true
     }
 
+    /// Replaces a link request to a contact that is still without an answer when the contact made a
+    /// new announce, by one on the route of that announce. A request that left less than
+    /// `proofGrace` ago stays: its answer may be on its way.
+    func replaceUnansweredLink(to destination: Data, at time: Date) {
+        let purpose = OutboundLinkPurpose.delivery(destination)
+        guard let (linkID, link) = links.first(where: { $0.value.purpose == purpose && $0.value.initiator.state == .pending }),
+              time.timeIntervalSince(link.initiator.requestedAt) >= proofGrace(for: destination),
+              // Not a link beside a relay: a message there may have no attempt left for another one.
+              outbound.values.contains(where: { $0.destination == destination && $0.phase == .linking }) else { return }
+        // As the reference does with a link whose proof never came, nothing is sent.
+        links[linkID] = nil
+        log("LINK \(linkID.hex) to \(destination.hex) had no answer; opening a new one on the new announce")
+        resumePathWaiters(for: destination)
+    }
+
     /// Uses only a path learned on a live connection for a relay. Direct links can fall
     /// back to the stored route after giving multiple servers time to answer.
     func linkRoute(for purpose: OutboundLinkPurpose, nextHop: Data?, hops: Int) -> (InterfaceID, Data?, Int)? {

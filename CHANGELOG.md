@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+### Back online faster after a pause
+
+When your device had closed the connection while MagHop was in the background or asleep, MagHop
+waited about a second before connecting to the MagHop server again. It now connects as soon as it
+notices. In a test with a local server, the new connection was ready 0.005 seconds after coming back
+to the app; before, 1.0 to 1.2 seconds. The same applies to a server on your local network.
+
+### Messages arrive as soon as your contact is back
+
+A text sent while a contact is away for a moment, for example because their iPhone put MagHop in the
+background, now arrives about a second after they open MagHop again. MagHop repeats a short text every
+2 seconds for the first minute, and every 5 seconds until 5 minutes while no relay has it. It used to
+wait for its next attempt, up to 30 seconds later. The contact sees the message once.
+
+- MagHop only does this with a contact whose answers were fast the last times, so a route with a slow
+  radio link keeps its usual attempts. Photos, files and long texts are not repeated.
+- When several texts wait for a contact, only the oldest is repeated. The others follow as soon as
+  the contact answers. MagHop repeats texts to five contacts at a time at most.
+- MagHop also sends a waiting message again as soon as it hears a new announce of the contact, even
+  when the usual three attempts are used up.
+- When a contact left one of your servers and you share another one, the second attempt goes through
+  that one after 5 seconds instead of 30.
+- A photo, file or long text that closing MagHop interrupted goes on as soon as the server finds the
+  contact, instead of a minute after its last attempt.
+- When you come back to MagHop, it checks your relay for messages sooner: 15 seconds after the last
+  check are enough, instead of a minute. A check that comes too soon is no longer left out, but runs
+  when that time is over.
+
+In a test with a local server, a text to a contact who was away for 5 seconds arrived 0.9 to 2.2
+seconds after they were back, instead of 24 to 25. After 20 seconds away it took 0.1 to 1.2 seconds
+instead of 8 to 11, and after 45 seconds less than 0.1 instead of 5 to 14 (4 texts each). With a
+relay, after 20 seconds away, it took 0.8 to 2.0 seconds instead of 4 to 11. The price is more small
+packets while the contact is away: 11 (2.5 KB) in 20 seconds instead of 2, and 23 (5 KB) in 45
+seconds instead of 3. A text to a contact who changed servers arrived after 6 seconds instead of 31.
+
 ### A relay that stops answering no longer holds up the check for messages
 
 When a relay accepted the connection but never sent the list of your messages, MagHop asked the

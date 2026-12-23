@@ -516,6 +516,7 @@ extension EngineCore {
     func retryNow(_ id: UUID, direct: Bool) {
         guard var message = outbound[id], case .retryWait = message.phase else { return }
         message.phase = .queued
+        message.resumesOnRoute = false
         message.unreachableNodes = []
         message.userRetry = message.depositUnconfirmed
         if !message.depositUnconfirmed {
@@ -531,6 +532,7 @@ extension EngineCore {
             message.directLinkAttempts = 0
             message.waitedForFreshRoute = false
             message.awaitsNewRoute = false
+            message.retriesOnAnnounce = false
         }
         outbound[id] = message
         log("MESSAGE \(id): trying again\(direct ? " directly" : "")")
