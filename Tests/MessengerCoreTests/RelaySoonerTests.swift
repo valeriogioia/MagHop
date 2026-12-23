@@ -8,11 +8,11 @@ import RNSKit
 import Testing
 
 /// A text too long for one packet: it goes over a link.
-private let longText = String(repeating: "Field notes from the ridge. ", count: 60)
+let textOverALink = String(repeating: "Field notes from the ridge. ", count: 60)
 
 /// An engine with the app's timings on a manual clock, connected to a fake node that plays the
 /// recipient and a relay. The clock moves in steps of 1 s, so times have that precision.
-private struct WaitHarness {
+struct WaitHarness {
     let engine: LXMFMessengerEngine
     let node: FakeNode
     let port: UInt16
@@ -379,7 +379,7 @@ struct RelaySoonerTests {
     @Test("A long message goes to the relay when the link is not answered, and is not sent again after that")
     func longMessage() async throws {
         let harness = try await WaitHarness.start()
-        let taken = try #require(await harness.secondsToStorage(longText))
+        let taken = try #require(await harness.secondsToStorage(textOverALink))
         #expect(taken >= 10 && taken <= 14, "\(taken)")
         await harness.clock.pass(60)
         #expect(harness.linksToPeer == 1)
@@ -390,7 +390,7 @@ struct RelaySoonerTests {
     @Test("A link that opens before the deposit left takes the long message, and nothing goes to the relay")
     func linkBeforeDeposit() async throws {
         let harness = try await WaitHarness.start(relayMode: .silent)
-        let id = await harness.send(longText)
+        let id = await harness.send(textOverALink)
         #expect(await harness.seconds { harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north)) } != nil)
         #expect(harness.linksToPeer == 1)
         // The recipient wakes up and answers the second link, tried beside the relay.
@@ -408,7 +408,7 @@ struct RelaySoonerTests {
     @Test("A link that opens but cannot deliver takes the message back from the relay only twice")
     func linkWithoutDelivery() async throws {
         let harness = try await WaitHarness.start(relayMode: .silent)
-        let id = await harness.send(longText)
+        let id = await harness.send(textOverALink)
         #expect(await harness.seconds { harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north)) } != nil)
         await harness.engine.core.exhaustLinkTakeBacks(id)
         let peer = LinkAgent(node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue)

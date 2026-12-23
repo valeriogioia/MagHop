@@ -90,6 +90,12 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// the current connection, when the transmission used a route from an
     /// earlier connection. Then the message is sent again on the fresh route.
     public var freshRouteGrace: TimeInterval = 5
+    /// Announces of one contact, within `announceRetryWindow`, that make the messages waiting for it
+    /// try again at once. Later ones change nothing, so that a contact that announces without end
+    /// cannot make the app send without end.
+    public var maximumAnnounceRetries = 5
+    /// Seconds over which `maximumAnnounceRetries` counts.
+    public var announceRetryWindow: TimeInterval = 600
     /// Seconds to wait for a new announce of the recipient when every
     /// transmission of a message used a route from an earlier connection and
     /// none was proved: the node probably restarted and forgot the path, so

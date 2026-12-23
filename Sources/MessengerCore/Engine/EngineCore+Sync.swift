@@ -167,7 +167,25 @@ extension EngineCore {
         startInboxSyncIfWanted()
     }
 
+    /// Whether the latest automatic check started less than `automaticSyncInterval` ago. One in the
+    /// future (the clock was set back) does not count, or it would hold back every check.
+    func isWithinAutomaticSyncInterval(at time: Date) -> Bool {
+        guard let last = lastAutomaticSync else { return false }
+        let elapsed = time.timeIntervalSince(last)
+        return elapsed >= 0 && elapsed < configuration.automaticSyncInterval
+    }
+
+    /// Forgets an automatic check asked for while the one that just ended ran: that one did its
+    /// work. Without this, it would follow as soon as `automaticSyncInterval` is over.
+    func dropInboxCheckAskedMeanwhile() {
+        guard !syncWantedByUser, isWithinAutomaticSyncInterval(at: now()) else { return }
+        syncWanted = false
+    }
+
     /// Starts the inbox check that was asked for, when connected and a node is known.
+    ///
+    /// An automatic check waits until `automaticSyncInterval` after the previous one, also across
+    /// a relaunch.
     ///
     /// The check tries the selected node first, then the next ones of the ranking, up to
     /// `maximumRelayNodesPerAttempt`. Nodes backing off after recent failures are left out of
@@ -188,8 +206,8 @@ extension EngineCore {
         guard syncWanted || preferredDue else { return }
         let byUser = syncWantedByUser
         let resuming = !byUser && inboxResumeOnConnect && inboxResumeWanted
-        if !byUser, !resuming, !preferredDue, let last = lastAutomaticSync, time.timeIntervalSince(last) < configuration.automaticSyncInterval {
-            syncWanted = false
+        if !byUser, !resuming, !preferredDue, isWithinAutomaticSyncInterval(at: time) {
+            // Postponed, not dropped: the tick comes back here until the interval is over.
             inboxResumeOnConnect = false
             return
         }
@@ -723,6 +741,7 @@ extension EngineCore {
             return
         }
         inboxSync = nil
+        dropInboxCheckAskedMeanwhile()
         lastInboxActivity = now()
         lastSyncFailure = nil
         syncRetryAt = nil
@@ -757,6 +776,7 @@ extension EngineCore {
             return
         }
         inboxSync = nil
+        dropInboxCheckAskedMeanwhile()
         lastInboxActivity = now()
         lastSyncFailure = failure
         lastInboxNode = run.node

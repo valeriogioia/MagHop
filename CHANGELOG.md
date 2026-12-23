@@ -20,6 +20,23 @@ In a test with a local server and relay, a text to a sleeping recipient was stor
 before, it took 91. With a recipient that answered after 0.2, 2 or 6 seconds, none of 30 messages
 went to the relay, as before.
 
+### Messages arrive as soon as your contact is back
+
+A message sent while a contact was just away, for example while they reopened MagHop, could wait
+for its next attempt although the contact was there again. MagHop now sends it again as soon as it
+hears the contact's new announce.
+
+@@NUMBERS@@
+
+- This also works when the usual three attempts are used up, and for a message a relay just took.
+  The contact sees the message once.
+- When a contact left one of your servers and you share another one, the second attempt goes through
+  that one after 5 seconds instead of 30.
+- A photo, file or long text that closing MagHop interrupted goes on as soon as the server finds the
+  contact, instead of a minute after its last attempt.
+- If you open MagHop within a minute of the last check for messages, the next check runs when that
+  minute is over. It used to be left out, and came up to 5 minutes later.
+
 ### See what happens to a message while it is being sent
 
 A message no longer says **Queued** while MagHop is already looking for the recipient. It now says

@@ -825,6 +825,7 @@ actor EngineCore {
         if let wait = resumeWait(lastAttemptAt: pacedFrom, since: Date(timeIntervalSince1970: timestamp)) {
             entry.lastAttemptAt = pacedFrom
             entry.phase = .retryWait(until: min(wait, deadline))
+            entry.resumesOnRoute = true
         }
         outbound[id] = entry
         outboundOrder.append(id)
@@ -844,7 +845,8 @@ actor EngineCore {
     ///   `resumeWait`), or starts at once when it was never attempted.
     ///
     /// The recipient's announce or a propagation node that appears ends the wait early, as for
-    /// any message waiting to retry.
+    /// any message waiting to retry. For a message too long for one packet the engine asks for the
+    /// recipient's path, so that the answer ends it (`lookForRouteToResume`).
     func resume(
         id: UUID, to destination: Data, content: String, sentAt: Date, retryUntil: Date?, lastAttemptAt: Date?,
         attachments: LXMFAttachmentFields = LXMFAttachmentFields(), directOnly: Bool = false, reply: OutgoingReply? = nil
@@ -904,6 +906,8 @@ actor EngineCore {
         default:
             earlier.phase = resumeWait(lastAttemptAt: earlier.lastAttemptAt, since: earlier.windowStart)
                 .map { .retryWait(until: min($0, earlier.deadline)) } ?? .queued
+            // A deposit that may be stored already is not sent directly as well.
+            earlier.resumesOnRoute = !earlier.depositUnconfirmed
         }
         if relaysAreOff, earlier.stage == .relay {
             // Relay selection turned Off while the message was set aside.
@@ -1561,6 +1565,8 @@ actor EngineCore {
                     // Without the recipient's key the message cannot be sealed for a relay either.
                     fail(id, reason: String(format: "The recipient was not found: no announce within %.0f s", configuration.pathTimeout))
                 }
+            case .awaitingProof(let deadline) where time >= deadline && message.retriesOnAnnounce:
+                sendAgainOnAnnounce(id)
             case .awaitingProof(let deadline) where time >= deadline:
                 router.markPathUnresponsive(message.destination)
                 if message.transmissions >= configuration.maximumTransmissions, hasRelayCandidates {
@@ -1581,7 +1587,7 @@ actor EngineCore {
                     goToRelay(id, reason: "no delivery confirmation after \(message.transmissions) attempts")
                 } else {
                     outbound[id]?.phase = .queued
-                    log("MESSAGE \(id): no proof within \(configuration.proofTimeout) s, sending again")
+                    log("MESSAGE \(id): no proof in time, sending again")
                     if message.transmissions == 1 {
                         // The route may be gone although it looks fresh: the recipient's own
                         // connection may have changed. The node looks for it, or asks it.
@@ -1843,6 +1849,7 @@ actor EngineCore {
             heardOnConnection: seeded ? 0 : (interface.flatMap { connections[$0]?.number } ?? 0),
             linkCost: announce.destinationStamp?.linkCost
         )
+        let known = peers.entry(for: announce.destinationHash)
         let (remembered, updates) = receiver.remember(announce, at: time)
         if remembered {
             senderKeyArrived(announce.destinationHash)
@@ -1859,7 +1866,11 @@ actor EngineCore {
         // anything it sends back on the verdict (a photo request, a receipt) finds the route.
         report(updates)
         if !seeded {
-            routeRefreshed(announce.destinationHash, isNew: isNew || pathChanged)
+            let isLater = known?.emittedAt.map { earlier in emittedAt.map { $0 > earlier } ?? false } ?? true
+            routeRefreshed(announce.destinationHash, news: RouteNews(
+                isNewer: isNew && isLater, changesRoute: isNew || pathChanged,
+                isFirstHere: !(known.map { isLiveConnection($0.heardOnConnection) } ?? false)
+            ))
         }
         return true
     }
@@ -1904,30 +1915,52 @@ actor EngineCore {
         }
     }
 
-    /// Resumes the messages to a destination whose announce was just heard on
-    /// the current connection: those waiting for a path, and those whose
-    /// latest transmission used a route from before this connection (it was
-    /// probably dropped by a node that had forgotten the path), or got no
-    /// proof before it, when the announce is new (`isNew`): the same announce
-    /// from the node's cache says nothing about the recipient.
-    func routeRefreshed(_ destination: Data, isNew: Bool) {
-        refreshDirectCopies(to: destination, isNew: isNew)
+    /// Resumes the messages to a destination whose announce was just heard on a live connection:
+    ///
+    /// - those waiting for a path;
+    /// - those waiting for their next attempt, unless the announce only repeats a known one;
+    /// - those waiting for an answer, when the recipient made the announce after the last one known
+    ///   (`RouteNews.isNewer`): it is there now, and what was sent before may be lost. They go again
+    ///   at once, but not before the latest copy had `proofGrace` for its proof, also when their
+    ///   transmissions are used up. A link request without an answer is replaced in the same way;
+    /// - those whose latest transmission used a route from before this connection (it was probably
+    ///   dropped by a node that had forgotten the path), or that asked for a new route and got one:
+    ///   once, after `freshRouteGrace`.
+    ///
+    /// One announce sends at most one copy of a message. `takeAnnounceRetry` limits how many
+    /// announces do.
+    func routeRefreshed(_ destination: Data, news: RouteNews) {
+        let retries = mayRetry(on: news, to: destination) && takeAnnounceRetry(for: destination)
+        refreshDirectCopies(to: destination, news: news, retries: retries && news.isNewer)
+        let time = now()
+        if retries, news.isNewer {
+            replaceUnansweredLink(to: destination, at: time)
+        }
         for id in outboundOrder {
             guard let message = outbound[id], message.destination == destination else { continue }
             switch message.phase {
             case .waitingForPath:
                 outbound[id]?.phase = .queued
                 advance(id)
-            case .retryWait:
+            case .retryWait where retries:
                 // The recipient is back: try the direct way again at once.
                 retryNow(id, direct: true)
-            case .awaitingProof(let deadline) where (!message.transmittedOnFreshRoute || (message.awaitsNewRoute && isNew))
+            case .awaitingProof(let deadline) where retries && news.isNewer:
+                let retry = max(time, (message.directSentAt ?? time).addingTimeInterval(proofGrace(for: destination)))
+                log("MESSAGE \(id): the recipient announced again; without a proof, sending again"
+                    + (retry > time ? " at \(clock.string(from: retry))" : " now"))
+                outbound[id]?.retriesOnAnnounce = true
+                outbound[id]?.phase = .awaitingProof(deadline: min(deadline, retry))
+                if retry <= time {
+                    sendAgainOnAnnounce(id)
+                }
+            case .awaitingProof(let deadline) where (!message.transmittedOnFreshRoute || (message.awaitsNewRoute && news.changesRoute))
                 && message.transmissions < configuration.maximumTransmissions:
                 // The node may well have known the path: give the proof a few
                 // seconds, then send again on the fresh route instead of
                 // waiting for the whole proof timeout.
-                let retry = min(deadline, now().addingTimeInterval(configuration.freshRouteGrace))
-                log("MESSAGE \(id): the recipient announced again; without a proof by then, sending again on the fresh route")
+                let retry = min(deadline, time.addingTimeInterval(configuration.freshRouteGrace))
+                log("MESSAGE \(id): the recipient was heard again; without a proof by then, sending again on the fresh route")
                 outbound[id]?.transmittedOnFreshRoute = true
                 outbound[id]?.awaitsNewRoute = false
                 outbound[id]?.phase = .awaitingProof(deadline: retry)
@@ -1935,6 +1968,32 @@ actor EngineCore {
                 break
             }
         }
+    }
+
+    /// Sends a message again because its recipient made a new announce. The route is the new one,
+    /// so it is neither marked as failed nor asked for.
+    func sendAgainOnAnnounce(_ id: UUID) {
+        guard outbound[id] != nil else { return }
+        outbound[id]?.retriesOnAnnounce = false
+        outbound[id]?.awaitsNewRoute = false
+        outbound[id]?.phase = .queued
+        advance(id)
+    }
+
+    /// Asks once per connection for the path to the recipient of a long message (a photo, a file)
+    /// that was resumed and waits for its retry delay. The answer, or an announce, ends the wait
+    /// (`routeRefreshed`); without a route the delay stays, so that opening the app again and again
+    /// opens no links to contacts that are away.
+    func lookForRouteToResume(_ id: UUID) {
+        guard let message = outbound[id], message.resumesOnRoute, case .retryWait = message.phase, !fitsOnePacket(message),
+              let peer = peers.entry(for: message.destination) else { return }
+        if isLiveConnection(peer.heardOnConnection) {
+            retryNow(id, direct: true)
+            return
+        }
+        guard message.pathRequestConnection != transportEpoch else { return }
+        outbound[id]?.pathRequestConnection = transportEpoch
+        requestPath(for: message.destination)
     }
 
     // MARK: - Receiving
@@ -2207,6 +2266,7 @@ actor EngineCore {
         switch message.phase {
         case .preparing, .sending, .awaitingProof, .waitingForPath, .linking, .directSending, .depositPreparing, .depositing,
              .retryWait:
+            lookForRouteToResume(id)
             return
         case .queued:
             break
@@ -2503,7 +2563,8 @@ actor EngineCore {
                 log("\(outboundLogPrefix(id))\(id) write failed (\(error)); counted as sent")
             }
         }
-        outbound[id]?.phase = .awaitingProof(deadline: time.addingTimeInterval(configuration.proofTimeout))
+        let wait = proofWait(after: transmission, to: message.destination)
+        outbound[id]?.phase = .awaitingProof(deadline: time.addingTimeInterval(wait))
         outbound[id]?.directSince = message.directSince ?? time
         outbound[id]?.directSentAt = time
         if let packetHash = message.packetHashes.last {
