@@ -39,6 +39,40 @@ public enum MessageSizing {
         return (try? built.packedLength()) ?? Int.max
     }
 
+    /// A named file counted in a size without reading its bytes, for a file as large as a video.
+    public struct UnloadedFile: Equatable, Sendable {
+        /// The file name, as sent.
+        public var name: String
+        /// The size of the file in bytes.
+        public var size: Int
+
+        /// Creates a file to count.
+        public init(name: String, size: Int) {
+            self.name = name
+            self.size = size
+        }
+    }
+
+    /// The packed length of a message that also carries `unloadedFiles` among its files: the same
+    /// exact number as `packedLength(content:title:attachments:reply:carriesReceiptMarker:)` with
+    /// their bytes, without reading or copying them.
+    public static func packedLength(
+        content: String, title: String = "", attachments: LXMFAttachmentFields, unloadedFiles: [UnloadedFile], reply: OutgoingReply? = nil,
+        carriesReceiptMarker: Bool = false
+    ) -> Int {
+        var fields = attachments
+        fields.files += unloadedFiles.map { .init(name: $0.name, data: Data()) }
+        let base = packedLength(
+            content: content, title: title, attachments: fields, reply: reply, carriesReceiptMarker: carriesReceiptMarker
+        )
+        return unloadedFiles.reduce(base) { total, file in
+            // An empty binary value is packed in 2 bytes; a longer one needs a longer header.
+            let header = file.size <= 0xFF ? 2 : file.size <= 0xFFFF ? 3 : 5
+            let (sum, overflow) = total.addingReportingOverflow(max(0, file.size) + header - 2)
+            return overflow ? Int.max : sum
+        }
+    }
+
     /// The length of the stamped deposit a relay checks against its limits for a message of
     /// `packedLength` bytes (see `LXMFPropagatedMessage.stampedLength(packedLength:)`). A
     /// recipient that asks for a message stamp adds 34 bytes to the packed length.
@@ -114,6 +148,8 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
     /// The selected relay announced limits the message fits: it can wait there when the
     /// recipient is offline.
     public let fitsRelay: Bool
+    /// The quality of the video the message carries, which the texts name; nil without a video.
+    public let videoQuality: PhotoQuality?
 
     /// Decides for a message.
     ///
@@ -122,9 +158,14 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
     ///   - smallTotal: The packed length with the photo at Small, when there is a photo that is
     ///     not at Small now; nil otherwise.
     ///   - relay: The relay the engine selected, if any.
+    ///   - videoQuality: The quality of the message's video; nil without a video.
     ///   - sendLimit: The largest packed length the app sends.
-    public init(total: Int, smallTotal: Int?, relay: RelaySelection?, sendLimit: Int = AttachmentLimitDecision.maximumMessageSize) {
+    public init(
+        total: Int, smallTotal: Int?, relay: RelaySelection?, videoQuality: PhotoQuality? = nil,
+        sendLimit: Int = AttachmentLimitDecision.maximumMessageSize
+    ) {
         self.total = total
+        self.videoQuality = videoQuality
         exceedsTypicalDirectLimit = total > MessageSizing.typicalDirectLimit
         exceedsSendLimit = total > sendLimit
         if let relay, !relay.accepts(depositLength: MessageSizing.depositLength(packedLength: total)) {
