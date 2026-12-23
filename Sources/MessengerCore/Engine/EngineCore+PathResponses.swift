@@ -35,17 +35,41 @@ extension EngineCore {
             log("PATH REQUEST <  for our destination; no announce stamp yet, not answered")
             return
         }
+        if sendPathResponse(stamp: stamp, on: interface, at: time) {
+            lastPathResponse = time
+            log("PATH REQUEST <  for our destination; answered with a path response")
+        }
+    }
+
+    /// Tells the server of the connection `id` where we are, once per connection: as soon as it
+    /// connects, or when the announce stamp is ready.
+    ///
+    /// A transport node forgets the path to a client when the client's connection ends, and it
+    /// restores the path only for a tunnel that carried an announce. An ordinary announce may be
+    /// minutes away (`firstAnnounceDelay`), or blocked by the node's rate limit, and a blocked
+    /// announce creates no path. A path response that nobody asked for enters the node's path
+    /// table, is not rebroadcast to other nodes, and does not count for the rate limit
+    /// (`Transport.inbound` of RNS 1.6.2). It leaves `lastPathResponse` alone: a path request that
+    /// follows, maybe on another server, still gets its answer.
+    func presentOwnPath(on id: InterfaceID) {
+        guard configuration.presentsPathOnConnect, connections[id]?.ownPathPresented == false,
+              let stamp = announceStampValue else { return }
+        if sendPathResponse(stamp: stamp, on: id, at: now()) {
+            connections[id]?.ownPathPresented = true
+        }
+    }
+
+    /// Queues our announce, marked as a path response, on one server. Returns whether it was queued.
+    private func sendPathResponse(stamp: Data, on interface: InterfaceID, at time: Date) -> Bool {
         do {
-            let answer = try LXMFDeliveryAnnounce.prepare(
+            let response = try LXMFDeliveryAnnounce.prepare(
                 identity: identity, displayName: displayName.isEmpty ? nil : displayName, stamp: stamp,
                 linkCost: configuration.linkCost, emitted: nextAnnounceEmission(at: time), pathResponse: true
             )
-            if enqueue(answer.packet, purpose: .announce, on: [interface]) {
-                lastPathResponse = time
-                log("PATH REQUEST <  for our destination; answered with a path response")
-            }
+            return enqueue(response.packet, purpose: .pathResponse, on: [interface])
         } catch {
             log("PATH RESPONSE cannot be built: \(error)")
+            return false
         }
     }
 

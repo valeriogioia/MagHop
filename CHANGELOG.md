@@ -21,6 +21,20 @@ Mac it is in the refresh button, as before. It starts again with each message, a
 the progress is not known. It used to follow the number of messages too, so it could stand still.
 VoiceOver reads the percent when you select the status, and stays silent while it changes.
 
+### Messages reach you right after you open MagHop
+
+After you closed and opened MagHop, or your device slept, the server could forget how to reach
+you for up to 15 minutes, or longer when it limits how often you announce: you could send, but
+messages to you got no answer and arrived only through a relay. MagHop now tells its server where
+you are each time it connects, without an announce to the whole network. In a test with a local
+server, a text to someone who had just reopened MagHop arrived in 0.4 seconds; before, three
+attempts in 92 seconds failed.
+
+- When the first attempt of a text gets no answer, MagHop also asks the network for a new route.
+- After you change server, MagHop announces on the new one at once, within the usual limit, so that
+  contacts on other servers find you there too.
+- An announce that could not be sent because the connection was gone no longer counts as sent.
+
 ### No false relay problem after your device sleeps
 
 When your iPhone, iPad or Mac slept while MagHop was connecting to a relay, the relay could show as

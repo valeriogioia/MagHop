@@ -443,6 +443,9 @@ func testConfiguration() -> EngineConfiguration {
     // Every connect announces at once, as the tests of single connections expect; the gap
     // after a recent announce has its own tests.
     configuration.reconnectAnnounceGap = 0
+    // The path response at each connect is an announce packet too: the tests that count the
+    // announces go without it, and it has its own tests (`LostRouteTests`).
+    configuration.presentsPathOnConnect = false
     configuration.proofTimeout = 0.6
     configuration.pathTimeout = 1.5
     configuration.pathRequestRetryTimes = [1.5, 3 * 1.5]

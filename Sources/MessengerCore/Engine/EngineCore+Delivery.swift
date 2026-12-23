@@ -492,6 +492,7 @@ extension EngineCore {
             message.transmissions = 0
             message.directLinkAttempts = 0
             message.waitedForFreshRoute = false
+            message.awaitsNewRoute = false
         }
         outbound[id] = message
         log("MESSAGE \(id): trying again\(direct ? " directly" : "")")
