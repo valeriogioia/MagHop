@@ -411,6 +411,14 @@ struct ChatView: View {
                 promptDeletionForScreenshot(in: messages)
             }
             .task {
+                #if os(iOS)
+                // The task runs again each time the conversation shows again, as after contact
+                // details; only the first time opens it.
+                if isPositioned {
+                    keepPosition(proxy)
+                    return
+                }
+                #endif
                 await positionAtOpen(proxy, messages: messages)
             }
             .onChange(of: messages.last) { previous, last in
@@ -1415,6 +1423,16 @@ struct ChatView: View {
             accessibilityFocus = .message(last.id)
         }
     }
+
+    #if os(iOS)
+    /// Shows the conversation again after a screen that covered it, where it was being read. A
+    /// reader at the end stays at the end, below the messages that arrived meanwhile.
+    private func keepPosition(_ proxy: ScrollViewProxy) {
+        if isNearBottom {
+            scrollToBottom(proxy, animated: false)
+        }
+    }
+    #endif
 
     /// Handles a change of the messages: a batch of new incoming messages is followed by a
     /// reader within 44 pt of the end who is not dragging; otherwise it joins the live count

@@ -99,6 +99,9 @@ Search, filters, chats and scroll position keep their place.
   of the dark ones, and **Restore from backup** has the theme's blue.
 - The Back arrow in the PIN steps, **Lock after**, **Report** and **Import identity** is black (white
   in Dark), like every other Back arrow, instead of blue.
+- Coming back to a chat from contact details keeps the place where you were reading, instead of
+  going to the latest message; **1 new message** shows what arrived meanwhile. At the end of the
+  chat you still see the newest message.
 
 ### MagHop for Mac
 
