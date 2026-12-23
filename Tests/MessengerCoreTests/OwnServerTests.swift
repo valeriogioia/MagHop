@@ -123,7 +123,7 @@ struct OwnServerTests {
         #expect(await core.ownServerCount(core.shortSessions["own/1.maghop.app"], at: clock.now()) == 0)
     }
 
-    @Test("A phone in a loop makes at most 11 short sessions in 10 minutes and 36 in an hour")
+    @Test("A phone in a loop makes at most 11 short sessions in 10 minutes and 19 in an hour")
     func worstCase() async {
         let clock = ManualClock()
         let core = makeCore(clock)
@@ -144,8 +144,11 @@ struct OwnServerTests {
             times.map { start in times.filter { $0 >= start && $0 < start + length }.count }.max() ?? 0
         }
         #expect(most(in: 600) == 11)
-        #expect(most(in: 3600) == 36)
-        #expect(times[30] == 49 * 60, "the 31st, at which the server blocks, when nothing stops the loop")
+        #expect(most(in: 3600) == 19)
+        #expect(times.filter { $0 >= 3600 && $0 < 7200 }.count == 6)
+        // The server forgets the address after 10 minutes without a short session, so a phone alone
+        // on its address never gets near the 30.
+        #expect(zip(times.dropFirst(15), times.dropFirst(14)).allSatisfy { $0 - $1 >= 600 })
     }
 
     @Test("Connections lost on our side follow the reconnect backoff alone: 15 in 10 minutes, 65 in an hour")

@@ -227,6 +227,10 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// The longest wait of one of our servers after short sessions. Short on purpose: who gets
     /// there is most likely a user who quits and opens the app again because something fails.
     public var ownServerPauseMaximum: TimeInterval = 120
+    /// Short sessions on one of our servers from which the next socket waits
+    /// `ownServerForgetInterval`: nobody opens the app that often by hand, so this is a loop, and
+    /// without a longer wait it would reach the 30 of the server.
+    public var ownServerLoopLimit = 15
     /// The time without a new short session after which one is forgotten: the server forgets an
     /// address 10 minutes after its latest one.
     public var ownServerForgetInterval: TimeInterval = 600

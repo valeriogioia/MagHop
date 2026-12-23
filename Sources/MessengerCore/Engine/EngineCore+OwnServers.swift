@@ -16,13 +16,15 @@ import RNSKit
 ///   process ended with it, as on every server. One lost on our side does not: the reconnect
 ///   backoff alone paces those.
 /// - Below `ownServerShortSessionLimit` there is no wait. From there on the next socket waits 1
-///   minute, then `ownServerPauseMaximum` (2 minutes), from the end of the latest one.
+///   minute, then `ownServerPauseMaximum` (2 minutes), from the end of the latest one; from
+///   `ownServerLoopLimit` on, `ownServerForgetInterval` (10 minutes).
 /// - One short session is forgotten for each `ownServerForgetInterval` without a new one.
 /// - A return to the foreground and a change of the network do not cut that wait short; only
 ///   a request of the user does ("Retry now", or adding the server again).
 ///
-/// So a phone in a loop makes at most 11 short sessions in 10 minutes and 36 in the first hour. A
-/// loop that never stops reaches the 30 of the server after about 50 minutes. The signs of a block by the hub (`noteBlockSignature`) apply here as everywhere.
+/// So a phone in a loop makes at most 11 short sessions in 10 minutes and 19 in the first hour, then
+/// 6 an hour. The 10 minutes also let the server forget a phone that is alone on its address. The
+/// signs of a block by the hub (`noteBlockSignature`) apply here as everywhere.
 ///
 /// The count is kept with the other short sessions, under a key of its own (`ownServerKey`), so
 /// the records of earlier versions, kept for 12 hours, do not hold these servers back.
@@ -49,8 +51,12 @@ extension EngineCore {
         let limit = configuration.ownServerShortSessionLimit
         let count = ownServerCount(shortSessions[key], at: time)
         guard limit > 0, count >= limit, let record = shortSessions[key] else { return nil }
-        let wait = max(0, configuration.shortSessionPauseInitial) * Double(1 << min(16, count - limit))
-        let until = record.last.addingTimeInterval(min(max(0, configuration.ownServerPauseMaximum), wait))
+        var wait = max(0, configuration.shortSessionPauseInitial) * Double(1 << min(16, count - limit))
+        wait = min(max(0, configuration.ownServerPauseMaximum), wait)
+        if count >= max(limit, configuration.ownServerLoopLimit) {
+            wait = max(wait, configuration.ownServerForgetInterval)
+        }
+        let until = record.last.addingTimeInterval(wait)
         return time < until ? until : nil
     }
 
