@@ -68,6 +68,24 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var proofTimeout: TimeInterval = 30
     /// Transmissions of one message before it fails: the first plus the retransmissions.
     public var maximumTransmissions = 3
+    /// Seconds a message waits for an answer from its recipient before it goes to a relay, on
+    /// ordinary routes. Its other direct attempts go on beside the relay; without a relay that may
+    /// take it they all come first. See `EngineCore.relayDelay(for:)`.
+    public var relayDelay: TimeInterval = 10
+    /// Hops up to which `relayDelay` is enough on a route whose answers were not measured yet: two
+    /// contacts on one server are 2 hops apart, on servers connected over the internet 3 or 4.
+    public var relayDelayHops = 4
+    /// Seconds added for each further hop: what Reticulum allows per hop
+    /// (`RNS.Reticulum.DEFAULT_PER_HOP_TIMEOUT`).
+    public var relayDelayPerHop: TimeInterval = 6
+    /// The wait, instead of `relayDelay`, for a contact that just left a message unanswered.
+    public var silentContactRelayDelay: TimeInterval = 4
+    /// Seconds that shorter wait applies after an unanswered message. A proof ends it. Zero turns
+    /// it off.
+    public var silentContactDuration: TimeInterval = 120
+    /// Seconds before the end of the wait at which the deposit is prepared: its proof of work can
+    /// take a few seconds, and is wasted on a message that is confirmed directly.
+    public var relayPreparationLead: TimeInterval = 3
     /// Seconds a proof is still awaited after the recipient announced again on
     /// the current connection, when the transmission used a route from an
     /// earlier connection. Then the message is sent again on the fresh route.

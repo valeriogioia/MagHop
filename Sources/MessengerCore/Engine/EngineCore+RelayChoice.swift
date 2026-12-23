@@ -173,7 +173,9 @@ extension EngineCore {
             if message.stage == .relay {
                 takeBackDeposit(id)
             } else {
-                // Already going directly: only the reason of an earlier relay failure is dropped.
+                // Already going directly: only the reason of an earlier relay failure is dropped,
+                // and the work for a deposit.
+                cancelPreparationAhead(id)
                 outbound[id]?.lastRelayFailure = nil
                 outbound[id]?.depositUnconfirmed = false
             }
@@ -190,19 +192,16 @@ extension EngineCore {
         let (transfer, linkID) = (message.depositTransfer, message.depositLink)
         message.returnToDirect()
         outbound[id] = message
-        if let transfer, let linkID, var link = links[linkID], link.initiator.isActive {
-            // The rest of a partial upload does not go out, even on a link another deposit uses.
-            let output = link.initiator.cancelResource(transfer, at: now())
-            links[linkID] = link
-            process(output, linkID: linkID)
-        }
+        directAttempts.copies[id] = nil
+        // The rest of a partial upload does not go out.
+        cancelDeposit(transfer, on: linkID)
         emit(.outbound(id: id, status: .retrying(.recipientUnreachable)))
         advance(id)
     }
 
     /// The task preparing the deposit of a message, taken off the running ones with its
     /// pending report; nil when it prepares none.
-    private func takePreparation(of message: OutboundMessage) -> Task<Void, Never>? {
+    func takePreparation(of message: OutboundMessage) -> Task<Void, Never>? {
         guard case .depositPreparing = message.phase else { return nil }
         preparingReports.removeValue(forKey: message.id)?.cancel()
         return preparationTasks.removeValue(forKey: message.id)

@@ -458,6 +458,10 @@ func testConfiguration() -> EngineConfiguration {
     // announces go without it, and it has its own tests (`LostRouteTests`).
     configuration.presentsPathOnConnect = false
     configuration.proofTimeout = 0.6
+    // Every direct attempt comes before a relay, as the tests of the relay stage expect; the wait
+    // for the recipient has its own tests.
+    configuration.relayDelay = 3600
+    configuration.silentContactDuration = 0
     configuration.pathTimeout = 1.5
     configuration.pathRequestRetryTimes = [1.5, 3 * 1.5]
     configuration.pathRequestBackoff = 4 * 1.5
