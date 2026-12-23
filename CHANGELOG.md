@@ -9,8 +9,9 @@ connecting to **Prometheus One**, to protect your network address. That wait is 
 servers, which block an address for hours after a few short connections. MagHop now connects at once
 to every server under `maghop.app`, also when you close and open it several times within a few
 minutes. In a test with a local server and one earlier short connection, the time from opening
-MagHop to the connection went from 20.0 to 0.02 seconds. Only after 6 connections cut within 20
-seconds does MagHop wait, from 1 minute up to 10. Other public servers work as before.
+MagHop to the connection went from 20.0 to 0.02 seconds. Only when 6 connections in a short
+time were cut within seconds does MagHop wait for a minute or two. Other public servers work as
+before.
 
 ### Messages reach you right after you open MagHop
 

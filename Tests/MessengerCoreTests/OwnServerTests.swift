@@ -16,9 +16,11 @@ private func appConfiguration() -> EngineConfiguration {
 }
 
 /// An engine core that is never started, so it opens no socket: the tests ask it when it would.
-private func makeCore(_ clock: ManualClock, hubGuard: (any HubGuardPersisting)? = nil) -> EngineCore {
+private func makeCore(
+    _ clock: ManualClock, configuration: EngineConfiguration = appConfiguration(), hubGuard: (any HubGuardPersisting)? = nil
+) -> EngineCore {
     EngineCore(
-        identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: appConfiguration(),
+        identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration,
         maximumContentLength: MessageLimits.maximumContentLength, opportunisticLimit: 200,
         now: clock.now, log: nil, hubGuard: hubGuard,
         events: AsyncStream<MessengerEvent>.makeStream().continuation
@@ -35,8 +37,8 @@ private func wait(_ core: EngineCore, _ endpoint: NodeEndpoint, _ clock: ManualC
 }
 
 /// Ends a session of `lasted` seconds on `endpoint` now.
-private func endSession(_ core: EngineCore, _ endpoint: NodeEndpoint, lasted: TimeInterval, closedByServer: Bool = true) async {
-    await core.noteSessionEnded(on: endpoint, address: "203.0.113.7", lasted: lasted, closedByServer: closedByServer)
+private func endSession(_ core: EngineCore, _ endpoint: NodeEndpoint, lasted: TimeInterval) async {
+    await core.noteSessionEnded(on: endpoint, address: "203.0.113.7", lasted: lasted)
 }
 
 /// The servers under maghop.app connect without a deliberate wait (`EngineCore+OwnServers`). No
@@ -85,7 +87,7 @@ struct OwnServerTests {
         }
     }
 
-    @Test("Only a session shorter than 20 s counts, whatever ended it")
+    @Test("Only a session shorter than 20 s counts")
     func whatCounts() async {
         let clock = ManualClock()
         let core = makeCore(clock)
@@ -94,13 +96,11 @@ struct OwnServerTests {
         }
         #expect(await core.shortSessions["own/1.maghop.app"] == nil)
         #expect(await wait(core, own, clock) == 0)
-        await endSession(core, own, lasted: 19.9, closedByServer: false)
+        await endSession(core, own, lasted: 19.9)
         #expect(await core.shortSessions["own/1.maghop.app"]?.count == 1)
-        await endSession(core, other, lasted: 3, closedByServer: false)
-        #expect(await core.shortSessions["hub.example.net"] == nil, "unchanged: another hub counts only its own closes")
     }
 
-    @Test("From the sixth short session the wait grows from 1 to 10 minutes, and time forgets")
+    @Test("From the sixth short session the wait is 1 minute, then 2, and time forgets")
     func growingWait() async {
         let clock = ManualClock()
         let core = makeCore(clock)
@@ -112,17 +112,18 @@ struct OwnServerTests {
             await endSession(core, own, lasted: 1)
             waits.append(await wait(core, own, clock))
         }
-        #expect(waits == [60, 120, 240, 480, 600, 600])
-        clock.advance(by: 599)
+        #expect(waits == [60, 120, 120, 120, 120, 120])
+        clock.advance(by: 119)
         #expect(await wait(core, own, clock) == 1)
         clock.advance(by: 1)
         #expect(await wait(core, own, clock) == 0)
         // Eleven recorded: after 110 minutes without a short session nothing is left of them.
-        clock.advance(by: 100 * 60)
+        #expect(await core.ownServerCount(core.shortSessions["own/1.maghop.app"], at: clock.now()) == 11)
+        clock.advance(by: 108 * 60)
         #expect(await core.ownServerCount(core.shortSessions["own/1.maghop.app"], at: clock.now()) == 0)
     }
 
-    @Test("A phone in a loop makes at most 9 short sessions in 10 minutes and 14 in an hour")
+    @Test("A phone in a loop makes at most 11 short sessions in 10 minutes and 36 in an hour")
     func worstCase() async {
         let clock = ManualClock()
         let core = makeCore(clock)
@@ -142,9 +143,31 @@ struct OwnServerTests {
         func most(in length: TimeInterval) -> Int {
             times.map { start in times.filter { $0 >= start && $0 < start + length }.count }.max() ?? 0
         }
-        #expect(most(in: 600) == 9)
-        #expect(most(in: 3600) == 14)
-        #expect(times.filter { $0 >= 3600 && $0 < 7200 }.count == 6)
+        #expect(most(in: 600) == 11)
+        #expect(most(in: 3600) == 36)
+        #expect(times[30] == 49 * 60, "the 31st, at which the server blocks, when nothing stops the loop")
+    }
+
+    @Test("Connections lost on our side follow the reconnect backoff alone: 15 in 10 minutes, 65 in an hour")
+    func lostOnOurSide() async {
+        let clock = ManualClock()
+        var configuration = appConfiguration()
+        configuration.reconnectJitter = 0
+        let core = makeCore(clock, configuration: configuration)
+        var backoff = await core.makeBackoff()
+        var times: [TimeInterval] = []
+        var time: TimeInterval = 0
+        while time < 3600 {
+            times.append(time)
+            // Lost at once; the engine counts nothing (`isServerClose`), so only the backoff waits.
+            let delay = max(backoff.nextDelay(ceiling: nil), await wait(core, own, clock))
+            clock.advance(by: delay)
+            time += delay
+        }
+        #expect(times.filter { $0 < 600 }.count == 15)
+        #expect(times.count == 65)
+        #expect(!EngineCore.isServerClose("Network is down"))
+        #expect(!EngineCore.isServerClose("Software caused connection abort"))
     }
 
     @Test("Two of our servers do not share an allowance; the ports and spellings of one do")

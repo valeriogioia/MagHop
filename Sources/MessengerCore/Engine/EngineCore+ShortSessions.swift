@@ -145,16 +145,11 @@ extension EngineCore {
 
     /// Counts a session that ended without the engine closing it, when it was short: under
     /// the host, and under the server address the connection used, which is what a backbone
-    /// counts (several host names may lead to one address). Only one of our servers also counts
-    /// the sessions that ended without a close by the server (`closedByServer` false).
-    func noteSessionEnded(on endpoint: NodeEndpoint, address: String?, lasted: TimeInterval, closedByServer: Bool) {
-        guard closedByServer || configuration.isOwnServer(host: endpoint.host) else { return }
+    /// counts (several host names may lead to one address).
+    func noteSessionEnded(on endpoint: NodeEndpoint, address: String?, lasted: TimeInterval) {
         let threshold = configuration.minimumSessionDuration
         guard threshold > 0, lasted < threshold else { return }
-        addShortSession(
-            host: EnginePacing.hostKey(for: endpoint), address: closedByServer ? address : nil,
-            endedAt: now(), lasted: lasted, note: nil
-        )
+        addShortSession(host: EnginePacing.hostKey(for: endpoint), address: address, endedAt: now(), lasted: lasted, note: nil)
     }
 
     /// Adds one short session to the records of `host` and `address`, ended at `endedAt`, and

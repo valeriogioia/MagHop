@@ -220,13 +220,15 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// (`fast_flapping_grace` of 30 or more) and block for 10 minutes at most
     /// (`fast_flapping_block_time` of 10 or less).
     public var ownServerDomain = "maghop.app"
-    /// Short sessions on one of our servers after which the next socket waits. High enough for
-    /// several restarts within minutes, and low enough that three phones in a loop behind one
-    /// address (9 short sessions each in 10 minutes) stay below the 30 the server allows. Zero
-    /// turns the wait off.
+    /// Short sessions on one of our servers after which the next socket waits
+    /// (`shortSessionPauseInitial`, doubled up to `ownServerPauseMaximum`). High enough for several
+    /// restarts within minutes. Zero turns the wait off.
     public var ownServerShortSessionLimit = 6
-    /// The longest wait of one of our servers after short sessions, and the time after which one
-    /// short session is forgotten: the server forgets an address 10 minutes after its latest one.
+    /// The longest wait of one of our servers after short sessions. Short on purpose: who gets
+    /// there is most likely a user who quits and opens the app again because something fails.
+    public var ownServerPauseMaximum: TimeInterval = 120
+    /// The time without a new short session after which one is forgotten: the server forgets an
+    /// address 10 minutes after its latest one.
     public var ownServerForgetInterval: TimeInterval = 600
     /// Whether the engine watches the network path (`NWPathMonitor`) and gives paused servers
     /// one careful attempt when it changes (see `EngineCore+PauseWaivers`).
