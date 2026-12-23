@@ -222,6 +222,9 @@ struct MacHomeView: View {
         if options.useMockEngine, ReferenceScreenshot(screen: options.screen) != nil {
             return DemoReferences.maya
         }
+        if options.useMockEngine, let files = FileScreenshot(screen: options.screen) {
+            return files.peer
+        }
         #endif
         if !options.resetData, let destination = Data(hex: savedConversation), destination.count == 16 {
             return destination

@@ -174,6 +174,11 @@ public enum FileDetailsText {
     /// The hint for the keyboard on the Mac.
     public static let quickLookHint = "Press Space for Quick Look."
 
+    /// "Word document · 84 KB"; the size alone while the type is not known.
+    public static func typeAndSize(_ type: FileType?, size: Int) -> String {
+        [type?.rawValue, AttachmentSizeText.item(size)].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// "Opening Lake weekend.docx.", announced once.
     public static func spokenOpening(_ name: String) -> String {
         "Opening \(FileNameText.isolated(name))."

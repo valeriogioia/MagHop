@@ -1,0 +1,197 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import MessengerCore
+@testable import MessengerUI
+import RNSKit
+import Testing
+
+/// The copies that leave the app and the way to the first open. Every test opens with
+/// `.quickLook`, which without a window only sets the file of the viewer: nothing is launched.
+@Suite("Opening files")
+@MainActor
+struct FileOpenerTests {
+    /// A store with one message holding one file.
+    @MainActor
+    private final class Harness {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-open-\(UUID().uuidString)")
+        let store: MessengerStore
+        let model: MessengerModel
+        let message: StoredMessage
+
+        /// Stores `data` as `name` from Maya, saved as a contact when `isContact`.
+        init(name: String, data: Data, isContact: Bool, signature: MessageSignature = .valid) throws {
+            store = try MessengerStore(directory: directory)
+            model = MessengerModel(engine: MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16)), store: store)
+            var fields = LXMFAttachmentFields()
+            fields.files = [.init(name: name, data: data)]
+            let id = UUID()
+            let records = ReceivedAttachments.records(for: fields)
+            for pair in records {
+                try store.attachmentFiles.write(pair.data, messageID: id, attachmentID: pair.record.id)
+            }
+            _ = store.addInbound(InboundMessage(
+                messageHash: Data(repeating: 7, count: 32), source: DemoReferences.maya, sentAt: .now, receivedAt: .now,
+                title: "", content: "", signature: signature, route: .direct
+            ), read: true, id: id, attachments: records.map(\.record))
+            message = try #require(store.messages(with: DemoReferences.maya).first)
+            if isContact { ContactsModel.shared(for: model).save(DemoReferences.maya) }
+        }
+
+        deinit { try? FileManager.default.removeItem(at: directory) }
+
+        /// The private copy.
+        var file: URL { store.attachmentFiles.url(messageID: message.id, attachmentID: message.attachments![0].id) }
+
+        /// An opener that read the file.
+        func opener() async -> FileOpener {
+            let opener = FileOpener(model: model, message: message, attachment: message.attachments![0])
+            await opener.load()
+            return opener
+        }
+    }
+
+    /// Waits until `condition` holds, for at most five seconds.
+    private func wait(_ condition: () -> Bool) async {
+        for _ in 0 ..< 500 where !condition() {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
+    }
+
+    // MARK: - The copies
+
+    @Test("The copy that opens is read-only, not executable, and quarantined on the Mac")
+    func openingCopy() throws {
+        let script = Data("#!/bin/sh\necho hello\n".utf8)
+        let url = try AttachmentExport.openingCopy(script, name: "run.command")
+        defer { AttachmentExport.release(url) }
+        #expect(url.lastPathComponent == "run.command")
+        #expect(try Data(contentsOf: url) == script)
+        let mode = try #require(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)
+        #expect(mode.intValue == 0o400)
+        #expect(!FileManager.default.isExecutableFile(atPath: url.path))
+        #if os(macOS)
+        #expect(FileQuarantine.isMarked(url))
+        #endif
+    }
+
+    @Test("A shared copy is quarantined, and a copy never leaves its folder or hides its name")
+    func names() throws {
+        for (name, expected) in [
+            ("../../etc/hosts", "_.._etc_hosts"), ("photo\u{202E}gpj.app", "photo_gpj.app"),
+            ("invoice.pdf\u{2003}\u{2003}\u{2003}.app", "invoice.pdf .app"),
+        ] {
+            let url = try #require(AttachmentExport.temporaryCopy(Data([1]), name: name))
+            defer { AttachmentExport.release(url) }
+            #expect(url.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL == AttachmentExport.folder.standardizedFileURL)
+            #expect(url.lastPathComponent == expected)
+            #if os(macOS)
+            #expect(FileQuarantine.isMarked(url))
+            #expect(!FileManager.default.isExecutableFile(atPath: url.path))
+            #endif
+        }
+    }
+
+    // MARK: - The first open
+
+    @Test("A document from a contact opens at once, and the copy goes when the viewer closes")
+    func contact() async throws {
+        let harness = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: true)
+        let opener = await harness.opener()
+        #expect(opener.state == .ready)
+        #expect(opener.preview == .text("Bring water."))
+        opener.open(.quickLook)
+        // A second request while one runs changes nothing.
+        opener.open(.quickLook)
+        await wait { opener.quickLookFile != nil }
+        #expect(opener.question == nil)
+        #expect(opener.state == .ready)
+        let copy = try #require(opener.quickLookFile)
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+        opener.quickLookFile = nil
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    @Test("An unknown sender: no preview and one question; Cancel asks again, Open remembers these bytes")
+    func unknownSender() async throws {
+        let harness = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: false)
+        let opener = await harness.opener()
+        #expect(opener.preview == .details)
+        opener.open(.quickLook)
+        await wait { opener.question != nil }
+        #expect(opener.quickLookFile == nil)
+        opener.declineQuestion()
+        #expect(opener.state == .ready && opener.quickLookFile == nil)
+        opener.open(.quickLook)
+        await wait { opener.question != nil }
+        opener.confirm()
+        await wait { opener.quickLookFile != nil }
+        await wait { opener.preview == .text("Bring water.") }
+        opener.quickLookFile = nil
+
+        // Seen again later: no question for the same bytes.
+        let again = await harness.opener()
+        #expect(again.preview == .text("Bring water."))
+        again.open(.quickLook)
+        await wait { again.quickLookFile != nil }
+        again.quickLookFile = nil
+
+        // Other bytes of the same length ask again, and stay hidden.
+        try Data("Bring money.".utf8).write(to: harness.file)
+        let changed = await harness.opener()
+        #expect(changed.preview == .details)
+        changed.open(.quickLook)
+        await wait { changed.question != nil }
+        #expect(changed.quickLookFile == nil)
+    }
+
+    @Test("A script from a contact asks, and the bytes that open are the ones the question was about")
+    func script() async throws {
+        let bytes = Data("#!/bin/sh\necho hello\n".utf8)
+        let harness = try Harness(name: "holiday.txt", data: bytes, isContact: true)
+        let opener = await harness.opener()
+        #expect(opener.inspection == FileInspection(name: "holiday.txt", data: bytes))
+        #expect(opener.preview == .details)
+        opener.open(.quickLook)
+        await wait { opener.question != nil }
+        #expect(opener.question?.explanation.hasPrefix("Scripts can run commands on your device.") == true)
+        // The stored file changes while the question is open.
+        try Data("#!/bin/sh\nrm -r home\n".utf8).write(to: harness.file)
+        opener.confirm()
+        await wait { opener.quickLookFile != nil }
+        #expect(try Data(contentsOf: #require(opener.quickLookFile)) == bytes)
+        opener.quickLookFile = nil
+    }
+
+    @Test("A missing copy and an unverified message offer nothing")
+    func withheld() async throws {
+        let harness = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: true)
+        let opener = await harness.opener()
+        try FileManager.default.removeItem(at: harness.file)
+        opener.open(.quickLook)
+        await wait { opener.state == .missing }
+        #expect(await harness.opener().state == .missing)
+
+        let pending = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: true, signature: .unknownSender)
+        let hidden = await pending.opener()
+        #expect(hidden.state == .unverified(.pending))
+        #expect(hidden.inspection == nil && hidden.preview == .details)
+        hidden.open(.quickLook)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(hidden.quickLookFile == nil && hidden.question == nil)
+    }
+
+    @Test("Back ends a pending presentation and leaves no copy")
+    func cancel() async throws {
+        let harness = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: true)
+        let opener = await harness.opener()
+        opener.open(.quickLook)
+        opener.cancel()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(opener.quickLookFile == nil)
+        #expect(opener.state == .ready)
+    }
+}
