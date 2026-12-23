@@ -511,6 +511,10 @@ public struct LinkTransfers: Sendable {
         var output = Output()
         if let index = outgoing.firstIndex(where: { ($0.originalHash == hash || $0.hash == hash) && !$0.state.isFinished }) {
             let original = outgoing[index].originalHash
+            if outgoing[index].state != .queued {
+                // No sign of its large packets can come any more; the next resource waits anew.
+                largeOutgoingSince = nil
+            }
             output.packets += outgoing[index].cancel()
             outgoingSegments[original] = nil
             output.events.append(.resourceFailed(hash: original, outgoing: true, .cancelled))

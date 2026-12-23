@@ -107,7 +107,8 @@ final class SendQueue: Sendable {
         }
     }
 
-    /// Drops the parts that still wait for a link that closed: its peer would ignore them.
+    /// Drops the parts that still wait for a link that closed, or whose resource was cancelled: its
+    /// peer would ignore them.
     func dropParts(of linkID: Data) {
         state.withLock { state in
             state.bulk.removeFirst(state.bulkTaken)

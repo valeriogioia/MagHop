@@ -312,12 +312,18 @@ extension EngineCore {
         )
     }
 
-    /// Stops the rest of a deposit that is still being uploaded, also on a link another deposit
-    /// uses. The message must have left it already, so that the end of the transfer changes nothing.
+    /// Stops the rest of a deposit, or of a message to its recipient, that is still being uploaded,
+    /// and tells the other end. The link stays open: other messages use it. The message must have
+    /// left it already, so that the end of the transfer changes nothing.
     func cancelDeposit(_ transfer: Data?, on linkID: Data?) {
         guard let transfer, let linkID, var link = links[linkID], link.initiator.isActive else { return }
+        let isSending = link.initiator.transfers?.outgoingResources.first == transfer
         let output = link.initiator.cancelResource(transfer, at: now())
         links[linkID] = link
+        if isSending {
+            // A link sends one resource at a time: the parts that still wait are all of this one.
+            connections[link.interface]?.queue.dropParts(of: linkID)
+        }
         process(output, linkID: linkID)
     }
 }

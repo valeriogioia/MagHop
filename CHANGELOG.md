@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Stop sending also stops a file on its way
+
+**Stop sending** now ends the upload of a file, a photo or a voice note at once, both to a contact
+and to a relay. Before, the rest of it still went out, held up the next messages, and the contact
+could receive it after all. Your other messages go on over the same connection. If the contact is
+receiving the file with MagHop, it disappears from their conversation; a file cut off by a lost
+connection still shows **Download interrupted**, with **Ask to resend**.
+
 ### Messages to a sleeping device reach the relay sooner
 
 When a contact does not answer, for example because their iPhone is locked, MagHop now gives the

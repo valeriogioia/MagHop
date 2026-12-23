@@ -212,9 +212,10 @@ extension EngineCore {
                     incomingTransfers[hash] = nil
                     emit(.inboundTransfer(InboundTransfer(id: hash, sender: tracking.sender, state: .completed)))
                 }
-            case .resourceFailed(let hash, false, _):
+            case .resourceFailed(let hash, false, let reason):
                 guard let tracking = incomingTransfers.removeValue(forKey: hash) else { continue }
-                emit(.inboundTransfer(InboundTransfer(id: hash, sender: tracking.sender, state: .interrupted)))
+                let state: InboundTransfer.State = reason == .cancelledBySender ? .cancelled : .interrupted
+                emit(.inboundTransfer(InboundTransfer(id: hash, sender: tracking.sender, state: state)))
             default:
                 continue
             }

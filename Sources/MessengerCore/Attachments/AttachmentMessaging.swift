@@ -70,6 +70,8 @@ public struct InboundTransfer: Equatable, Sendable {
         case refused(size: Int, limit: Int)
         /// It stopped before it completed; the partial data was discarded.
         case interrupted
+        /// The sender ended it, for example with Stop sending; the partial data was discarded.
+        case cancelled
         /// It completed; the message follows as `.received` when it is valid.
         case completed
     }

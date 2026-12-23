@@ -280,6 +280,8 @@ func describe(_ event: MessengerEvent) -> String {
             return "INBOUND TRANSFER \(transfer.id.prefix(8).hex) from \(sender) REFUSED: \(size) B over the \(limit) B limit"
         case .interrupted:
             return "INBOUND TRANSFER \(transfer.id.prefix(8).hex) from \(sender) interrupted"
+        case .cancelled:
+            return "INBOUND TRANSFER \(transfer.id.prefix(8).hex) from \(sender) cancelled by the sender"
         case .completed:
             return "INBOUND TRANSFER \(transfer.id.prefix(8).hex) from \(sender) completed"
         }

@@ -35,8 +35,8 @@ enum RelayFactory {
         identity.destinationHash(fullName: KnownAspect.lxmfPropagation.rawValue)
     }
 
-    /// The application data of an enabled LXMF 1.3.2 node.
-    static func appData(name: String, stampCost: Double = RelayKeys.stampCost) throws -> Data {
+    /// The application data of an enabled LXMF 1.3.2 node that takes messages up to `transferLimit` kB.
+    static func appData(name: String, stampCost: Double = RelayKeys.stampCost, transferLimit: Int64 = 256) throws -> Data {
         let costs: MsgPackValue = .array([.double(stampCost), .int(0), .int(16)])
         let metadata: MsgPackValue = .map([
             MsgPackPair(key: .int(0x00), value: .string("1.3.2")),
@@ -44,17 +44,17 @@ enum RelayFactory {
             MsgPackPair(key: .int(0xFE), value: .string("lxmd")),
         ])
         return try MsgPack.encode(.array([
-            .bool(false), .int(Int64(Date().timeIntervalSince1970)), .bool(true), .int(256), .int(10240),
+            .bool(false), .int(Int64(Date().timeIntervalSince1970)), .bool(true), .int(transferLimit), .int(10240),
             .array([.int(Int64(stampCost.rounded(.up))), .int(0), .int(16)]), metadata, costs,
         ]))
     }
 
     /// A relay's announce as the node delivers it: HEADER_2 through the node, with `hops` hops.
-    static func announce(_ identity: Identity, stamp: Data, name: String, hops: UInt8 = 1) throws -> Data {
+    static func announce(_ identity: Identity, stamp: Data, name: String, hops: UInt8 = 1, transferLimit: Int64 = 256) throws -> Data {
         let raw = try AnnounceBuilder.build(
             identity: identity,
             fullName: KnownAspect.lxmfPropagation.rawValue,
-            appData: try appData(name: name),
+            appData: try appData(name: name, transferLimit: transferLimit),
             stamp: stamp,
             linkCost: EngineConfiguration.lxmfDeliveryLinkCost
         )
@@ -76,6 +76,14 @@ final class LinkAgent: @unchecked Sendable {
         case silent
     }
 
+    /// Whether the agent stops reading in the middle of a resource.
+    private enum Pause {
+        case off
+        /// It stops at the next resource part.
+        case atNextPart
+        case paused
+    }
+
     /// What the agent saw.
     struct Seen: Sendable {
         var events: [LinkResponder.Event] = []
@@ -90,6 +98,7 @@ final class LinkAgent: @unchecked Sendable {
         var mode: Mode
         var deadLinks: Set<Data> = []
         var largestPacket: Int
+        var pause = Pause.off
         var onData: (@Sendable (Data, Data, inout LinkResponder) -> [Data])?
     }
 
@@ -152,6 +161,22 @@ final class LinkAgent: @unchecked Sendable {
         state.withLock { $0.seen }
     }
 
+    /// Stops reading at the next resource part, so that the resource stays half sent until
+    /// `resume()`.
+    func pauseAtNextPart() {
+        state.withLock { $0.pause = .atNextPart }
+    }
+
+    /// Whether the agent reached the part at which it stops reading.
+    var isPaused: Bool {
+        state.withLock { $0.pause == .paused }
+    }
+
+    /// Reads on, from the part at which it stopped.
+    func resume() {
+        state.withLock { $0.pause = .off }
+    }
+
     /// The link requests the engine sent to this destination.
     var linkRequests: Int {
         node.parsed(.linkRequest).filter { $0.packet.destinationHash == destinationHash }.count
@@ -206,10 +231,16 @@ final class LinkAgent: @unchecked Sendable {
         let packets = node.packets
         let outgoing: [Data] = state.withLock { state in
             var outgoing: [Data] = []
+            guard state.pause != .paused else { return outgoing }
             let start = min(state.cursor, packets.count)
             state.cursor = packets.count
-            for received in packets[start...] {
+            for (index, received) in packets[start...].enumerated() {
                 guard let packet = try? Packet(raw: LinkAgent.lastHop(received.raw)), state.responder.isAddressed(packet) else { continue }
+                if state.pause == .atNextPart, packet.context == LinkPacket.Context.resource {
+                    state.pause = .paused
+                    state.cursor = start + index
+                    break
+                }
                 guard received.raw.count <= state.largestPacket else { continue }
                 guard state.mode == .answer, !state.deadLinks.contains(packet.destinationHash) else { continue }
                 let output = state.responder.receive(packet)
@@ -286,12 +317,24 @@ final class InitiatorAgent: @unchecked Sendable {
         state.withLock { $0.events }
     }
 
-    /// Sends `data` as a resource on the link.
-    func sendResource(_ data: Data) throws {
-        let packets = try state.withLock { state in
-            try state.initiator.sendResource(data).output.packets
+    /// Sends `data` as a resource on the link and returns its hash.
+    @discardableResult
+    func sendResource(_ data: Data) throws -> Data {
+        let sent = try state.withLock { state in
+            try state.initiator.sendResource(data)
         }
-        packets.forEach(node.send)
+        sent.output.packets.forEach(node.send)
+        return sent.hash
+    }
+
+    /// Cancels a resource and tells the engine, as a sender that stops it does.
+    func cancelResource(_ hash: Data) {
+        state.withLock { $0.initiator.cancelResource(hash).packets }.forEach(node.send)
+    }
+
+    /// Closes the link with LINKCLOSE.
+    func close() {
+        state.withLock { $0.initiator.close().packets }.forEach(node.send)
     }
 
     /// Identifies on the link as the peer.

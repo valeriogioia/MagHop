@@ -70,7 +70,7 @@ struct SendQueueTests {
         #expect(await queue.nextBatch()?.count == 1)
         let short = packet(LinkPacket.Context.none, on: other, tag: 7)
         Task {
-            try await Task.sleep(for: .milliseconds(5))
+            try? await Task.sleep(for: .milliseconds(5))
             queue.add(short)
         }
         #expect(await queue.nextBatch()?.first?.raw == short.raw)

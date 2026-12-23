@@ -362,7 +362,7 @@ struct InboundTransferCard: View {
         switch transfer.state {
         case .receiving(let progress): return progress.total
         case .refused(let size, _): return size
-        case .interrupted, .completed: return 0
+        case .interrupted, .cancelled, .completed: return 0
         }
     }
 
@@ -381,7 +381,7 @@ struct InboundTransferCard: View {
             failure(title: "Attachment too large", text: "This device accepts messages up to \(AttachmentSizeText.item(limit)).")
         case .interrupted:
             failure(title: "Download interrupted", text: "The transfer ended before the file arrived.")
-        case .completed:
+        case .cancelled, .completed:
             EmptyView()
         }
     }

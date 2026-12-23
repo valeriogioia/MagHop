@@ -226,6 +226,62 @@ struct AttachmentEngineTests {
         await harness.finish()
     }
 
+    @Test("Stop sending ends the upload of a file, and the next message goes on over the same link", arguments: [false, true])
+    func stopSendingEndsTheUpload(throughRelay: Bool) async throws {
+        let harness = try await AttachmentHarness.start { $0.linkEstablishmentTimeout = 3 }
+        // A recipient that does not answer sends both messages to the relay.
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            mode: throughRelay ? .silent : .answer, maximumMTU: LinkRequest.maximumMTU
+        )
+        let relay = LinkAgent(
+            node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue,
+            maximumMTU: LinkRequest.maximumMTU
+        )
+        try await harness.presentServer("RNS", "1.6.2")
+        try await harness.announcePeer()
+        if throughRelay {
+            harness.node.send(try RelayFactory.announce(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", transferLimit: 1000))
+            #expect(await eventually { !harness.events.relaysHeard.isEmpty })
+        }
+        /// Sends a file of `size` bytes to the peer.
+        func sendFile(_ id: UUID, size: Int) async {
+            await harness.engine.send(
+                id: id, to: PeerFactory.destination, content: "",
+                attachments: LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(size, seed: 10))]),
+                directOnly: !throughRelay, sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+            )
+        }
+        let (stopped, next) = (UUID(), UUID())
+        let receiver = throughRelay ? relay : peer
+        receiver.pauseAtNextPart()
+        await sendFile(stopped, size: 900_000)
+        #expect(await eventually(timeout: 30) { receiver.isPaused })
+        // The next file waits behind the first one, on the same link.
+        await sendFile(next, size: 20_000)
+        #expect(await harness.engine.core.waitsOnLink(next))
+        #expect(receiver.resources.isEmpty)
+        let links = receiver.linkRequests
+        await harness.engine.stopSending(id: stopped)
+        receiver.resume()
+
+        // A link sends one file at a time: the next one leaves only once the first is gone.
+        #expect(await eventually(timeout: 10) {
+            harness.events.outbound(next).contains { throughRelay ? isStored($0) : isDelivered($0) }
+        })
+        #expect(receiver.resources.count == 1)
+        #expect(receiver.resources.first.map { $0.data.count < 30_000 } == true)
+        // The receiver was told, so it keeps nothing of the first file.
+        #expect(receiver.seen.transfers.contains {
+            if case .resourceFailed(_, false, .cancelledBySender) = $0.event { true } else { false }
+        })
+        #expect(receiver.linkRequests == links, "the link stays open")
+        // Nothing of the stopped message is reported as an outcome.
+        #expect(!harness.events.outbound(stopped).contains { isStored($0) || isDelivered($0) || $0 == .storageUnconfirmed(node: relay.destinationHash) })
+        #expect(!harness.events.transfers(next).contains(.interrupted))
+        await harness.finish()
+    }
+
     @Test("A message sent directly only never goes to a relay, and waits for a link inside its window")
     func directOnlySkipsRelay() async throws {
         let harness = try await AttachmentHarness.start { $0.retryInterval = 30 }
@@ -277,6 +333,27 @@ struct AttachmentEngineTests {
         await harness.finish()
     }
 
+    @Test("A file whose sender stops it leaves nothing to show, while one cut off stays as interrupted", arguments: [false, true])
+    func inboundCancelled(bySender: Bool) async throws {
+        let harness = try await AttachmentHarness.start()
+        try await harness.announcePeer()
+        let agent = try await InitiatorAgent(node: harness.node)
+        #expect(await eventually { agent.isActive })
+        try agent.identify()
+        try await Task.sleep(for: .milliseconds(200))
+        // Of several segments, and far from complete when it stops.
+        let hash = try agent.sendResource(Data(repeating: 5, count: 9_000_000))
+        #expect(await eventually(timeout: 10) { !harness.events.inboundTransfers.isEmpty })
+        #expect(harness.events.inboundTransfers.first?.sender == PeerFactory.destination)
+        if bySender { agent.cancelResource(hash) } else { agent.close() }
+        #expect(await eventually(timeout: 10) {
+            harness.events.inboundTransfers.last?.state == (bySender ? .cancelled : .interrupted)
+        })
+        #expect(harness.events.inboundTransfers.last?.id == harness.events.inboundTransfers.first?.id)
+        #expect(harness.events.received.isEmpty)
+        await harness.finish()
+    }
+
     @Test("A resource above the local limit is refused, and the refusal names the sender and the limit")
     func inboundTooLarge() async throws {
         let harness = try await AttachmentHarness.start { $0.maximumIncomingResourceSize = 20_000 }
@@ -298,6 +375,24 @@ struct AttachmentEngineTests {
 }
 
 extension EngineCore {
+    /// Waits until a message was handed to a link that is still sending an earlier one.
+    fileprivate func waitsOnLink(_ id: UUID) async -> Bool {
+        for _ in 0 ..< 1_500 {
+            if let message = outbound[id] {
+                let transfer: (Data?, Data?) = if case .directSending(let linkID) = message.phase {
+                    (message.directTransfer?.transferID, linkID)
+                } else {
+                    (message.depositTransfer, message.depositLink)
+                }
+                if let hash = transfer.0, let resources = transfer.1.flatMap({ links[$0]?.initiator.transfers?.outgoingResources }) {
+                    return resources.count == 2 && resources.last == hash
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
     /// Makes the send queue of the only connection measure a slow round of large parts.
     fileprivate func slowDownLargeParts() async throws {
         let queue = try #require(connections.values.first?.queue)

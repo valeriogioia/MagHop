@@ -960,13 +960,19 @@ actor EngineCore {
     }
 
     /// Stops every further attempt for a message. It is kept aside, so that proofs of its
-    /// earlier transmissions still count and a retry reuses its stamps and deposits.
+    /// earlier transmissions still count and a retry reuses its stamps and deposits. What is
+    /// being uploaded of it stops.
     func stopSending(id: UUID) {
         // Also those of a message a relay stored: a receipt confirmed it, or it was deleted.
         directAttempts.copies[id] = nil
-        guard outbound[id] != nil else { return }
+        guard let message = outbound[id] else { return }
         log("MESSAGE \(id) stopped by the user")
         finish(id, keep: true)
+        if case .directSending(let linkID) = message.phase {
+            cancelDeposit(message.directTransfer?.transferID, on: linkID)
+        } else {
+            cancelDeposit(message.depositTransfer, on: message.depositLink)
+        }
     }
 
     // MARK: - Connection
