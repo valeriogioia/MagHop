@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### See what happens to a message while it is being sent
+
+A message no longer says **Queued** while MagHop is already looking for the recipient. It now says
+**Trying to reach Maya…**, with an antenna, for as long as MagHop looks for a path or opens a direct
+connection, and **Trying to reach the recipient…** when the contact has no name. **Queued** is kept
+for a message with which nothing happens yet, for example without a connection, and **Waiting for
+path** for the time between two attempts. When MagHop already has as many connections open as it
+may, the message says **Waiting for link**. Message info shows the same status. **Sending to
+relay…** now has a paper plane. The 24 hours a message is tried for and **Stop sending** are as
+before.
+
+### See how much of a large message has arrived
+
+While a large message arrives from a relay, a ring now shows how much of it is here, although the
+count still says **receiving 0 of 1**. On iPhone it follows the count under **Chats**; on iPad and
+Mac it is in the refresh button, as before. It starts again with each message, and goes away when
+the progress is not known. It used to follow the number of messages too, so it could stand still.
+VoiceOver reads the percent when you select the status, and stays silent while it changes.
+
 ### Large files transfer much faster
 
 Files, photos and long voice notes now travel several times faster through servers that can carry

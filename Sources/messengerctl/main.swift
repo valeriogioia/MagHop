@@ -244,6 +244,8 @@ func describe(_ event: MessengerEvent) -> String {
     case .outboundSchedule(let id, let state):
         let next: String
         switch state {
+        case .reachingRecipient?: next = "now, reaching the recipient"
+        case .waitingForLink?: next = "when a link is free"
         case .trying?: next = "now"
         case .scheduled(let at)?: next = String(format: "in %.0f s", at.timeIntervalSinceNow)
         case .waitingForConnection?: next = "when connected"
