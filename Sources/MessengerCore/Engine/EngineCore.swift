@@ -28,7 +28,7 @@ actor EngineCore {
         /// The TCP interface.
         let interface: TCPClientInterface
         /// The input of the ordered send queue.
-        let queue: AsyncStream<OutgoingPacket>.Continuation
+        let queue: SendQueue
         /// The task that writes the queue to the interface.
         let sender: Task<Void, Never>
         /// When the connection became ready, by the engine clock.
@@ -238,6 +238,12 @@ actor EngineCore {
     var openingLinks: [OutboundLinkPurpose: OpeningLink] = [:]
     /// Pending path discovery for links. All users of a relay share one deadline.
     var linkPathWaits: [OutboundLinkPurpose: Date] = [:]
+    /// Destinations whose links use the default MTU until a time, because large packets to them
+    /// were lost (`largePacketsLost`).
+    var defaultMTUDestinations: [Data: Date] = [:]
+    /// Until when the links peers open through a server get the default MTU, kept between
+    /// connections (`LinkResponder.defaultMTUUntil`).
+    var responderDefaultMTU: [InterfaceID: Date] = [:]
     /// The path request (by the time it was asked for, as in `pathRequests`) whose relay path
     /// wait last expired and was counted as a relay failure, by relay
     /// (`isFirstExpiryOfPathRequest(to:)`).
@@ -376,10 +382,18 @@ actor EngineCore {
         LinkResponder(
             identity: identity,
             linkCost: configuration.linkCost,
+            maximumMTU: LinkRequest.defaultMTU,
             rejectResources: false,
             maximumResourceSize: configuration.maximumIncomingResourceSize,
             largeResourceBudget: configuration.maximumLargeIncomingBytes
         )
+    }
+
+    /// The largest MTU of a link through a server that presented itself as `info`: the default
+    /// one until it has, and for an implementation not known to handle more.
+    static func linkMTU(through info: TunnelSynthesis.Info?, configuration: EngineConfiguration) -> Int {
+        guard let info, info.handlesLargeLinkMTU else { return LinkRequest.defaultMTU }
+        return max(LinkRequest.defaultMTU, min(configuration.maximumLinkMTU, LinkRequest.maximumMTU))
     }
 
     /// Whether `stamp` is a destination stamp of the `lxmf.delivery`
@@ -560,8 +574,11 @@ actor EngineCore {
         if let current = connections.removeValue(forKey: interface) {
             current.queue.finish()
             current.interface.stop()
-            dropLinks(onConnection: current.number)
+            dropLinks(onConnection: current.number, lost: false)
             requeueAfterConnectionLoss(current.number)
+        }
+        if let responder = responders[interface] {
+            responderDefaultMTU[interface] = responder.defaultMTUUntil
         }
         responders[interface] = nil
         announceSchedules[interface] = nil
@@ -571,6 +588,7 @@ actor EngineCore {
         refusedConnections[interface] = nil
         if forget {
             router.removeInterface(interface)
+            responderDefaultMTU[interface] = nil
             announceNotBefore[interface] = nil
             statuses[interface] = nil
             if let id = Self.serverID(interface) {
@@ -1022,16 +1040,11 @@ actor EngineCore {
     /// announce schedule, then resumes the messages that wait for a connection.
     func didConnect(interface: TCPClientInterface, number: Int, server: ServerEndpoint) {
         let id = Self.interfaceID(server)
-        let (queue, input) = AsyncStream<OutgoingPacket>.makeStream()
+        let queue = SendQueue()
         let sender = Task { [weak self] in
-            for await packet in queue {
-                var failure: (any Error)?
-                do {
-                    try await interface.send(packet: packet.raw)
-                } catch {
-                    failure = error
-                }
-                await self?.didWrite(packet, connection: number, error: failure)
+            while let batch = await queue.nextBatch() {
+                let failures = await interface.send(packets: batch.map(\.raw))
+                await self?.didWrite(batch, connection: number, errors: failures)
             }
         }
         let connectedAt = now()
@@ -1040,7 +1053,7 @@ actor EngineCore {
             connectedSince = connectedAt
         }
         connections[id] = Connection(
-            number: number, server: id, interface: interface, queue: input, sender: sender,
+            number: number, server: id, interface: interface, queue: queue, sender: sender,
             connectedAt: connectedAt, wallConnectedAt: Date(),
             tunnelInterfaceHash: TunnelSynthesis.interfaceHash(host: server.endpoint.host, port: server.endpoint.port)
         )
@@ -1055,6 +1068,7 @@ actor EngineCore {
         pathRequests = [:]
         var responder = Self.makeResponder(identity: identity, configuration: configuration)
         responder.refusedSources = refusedSources
+        responder.defaultMTUUntil = responderDefaultMTU[id]
         responders[id] = responder
         announceSchedules[id] = AnnounceSchedule(
             interval: configuration.announceInterval > 0 ? configuration.announceInterval : nil,
@@ -1220,10 +1234,15 @@ actor EngineCore {
         current.queue.finish()
         connections[id] = nil
         router.interfaceDisconnected(id)
+        // What the links peers open through this server learned about large packets outlives the
+        // connection, and so does a connection that ended on the first of them.
+        responderDefaultMTU[id] = responders[id].flatMap {
+            $0.awaitsLargePackets ? now().addingTimeInterval(LinkResponder.defaultMTUPeriod) : $0.defaultMTUUntil
+        }
         responders[id] = nil
         announceSchedules[id] = nil
         announceWanted.remove(id)
-        dropLinks(onConnection: number)
+        dropLinks(onConnection: number, lost: true)
         requeueAfterConnectionLoss(number)
     }
 
@@ -1275,7 +1294,7 @@ actor EngineCore {
             router.interfaceDisconnected(id)
         }
         if !closing.isEmpty {
-            dropLinks(onConnection: nil)
+            dropLinks(onConnection: nil, lost: false)
             for current in closing.values {
                 requeueAfterConnectionLoss(current.number)
             }
@@ -1294,11 +1313,18 @@ actor EngineCore {
         var queued = false
         for id in interfaces {
             guard let connection = connections[id] else { continue }
-            if case .enqueued = connection.queue.yield(OutgoingPacket(raw: raw, purpose: purpose)) {
+            if connection.queue.add(OutgoingPacket(raw: raw, purpose: purpose)) {
                 queued = true
             }
         }
         return queued
+    }
+
+    /// Reacts to the packets of one write having been written, or not.
+    func didWrite(_ packets: [OutgoingPacket], connection number: Int, errors: [TCPClientInterface.SendError?]) {
+        for (packet, error) in zip(packets, errors) {
+            didWrite(packet, connection: number, error: error)
+        }
     }
 
     /// Reacts to a packet having been written, or not.
@@ -1932,6 +1958,9 @@ actor EngineCore {
                 }
             case .resourceFailed(let hash, _, let reason):
                 log("LINK \(transfer.linkID.hex): resource \(hash.hex) failed: \(reason)")
+            case .largePacketsLost:
+                log("LINK \(transfer.linkID.hex): no large packet got through; links from peers use packets of"
+                    + " \(LinkRequest.defaultMTU) B for \(Int(LinkResponder.defaultMTUPeriod)) s")
             case .dropped(let reason) where reason == "resource from a refused source":
                 logBlockedDrop("link resource", source: nil)
             default:

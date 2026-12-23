@@ -3,7 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
-import MessengerCore
+@testable import MessengerCore
 import RNSKit
 import Testing
 
@@ -37,6 +37,17 @@ private struct AttachmentHarness {
         await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Attachment test", knownPeers: [])
         #expect(await eventually { events.connectedCount >= 1 && node.connections >= 1 })
         return AttachmentHarness(node: node, engine: engine, events: events)
+    }
+
+    /// Lets the node present itself to the engine as a server of `implementation`.
+    func presentServer(_ implementation: String, _ version: String) async throws {
+        node.send(try PeerFactory.serverPresentation(implementation: implementation, version: version))
+        let core = engine.core
+        for _ in 0 ..< 500 {
+            if await !core.tunnelServerInfo.isEmpty { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("the engine did not take the server's presentation")
     }
 
     /// Delivers the peer's announce to the engine.
@@ -116,6 +127,73 @@ struct AttachmentEngineTests {
             // A bar reported before Sent ends full.
             #expect(last.completed == last.total)
         }
+        await harness.finish()
+    }
+
+    @Test("Large packets are asked for and confirmed only through a server known to carry them", arguments: [
+        ("RNS", "1.6.2", LinkRequest.maximumMTU), ("microReticulum", "1.6.2", LinkRequest.defaultMTU),
+        ("RNS", "1.5.0", LinkRequest.defaultMTU), ("", "", LinkRequest.defaultMTU),
+    ])
+    func largePacketsNeedAKnownServer(implementation: String, version: String, expected: Int) async throws {
+        let harness = try await AttachmentHarness.start { $0.linkEstablishmentTimeout = 30 }
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            maximumMTU: LinkRequest.maximumMTU
+        )
+        // The last case is a server that never presents itself.
+        if !implementation.isEmpty { try await harness.presentServer(implementation, version) }
+        try await harness.announcePeer()
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "",
+            attachments: LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(60_000, seed: 8))]),
+            directOnly: true, sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 60) { harness.events.outbound(id).contains(where: isDelivered) })
+        #expect(peer.linkRequests == 1)
+        // What our link request asked for.
+        let request = try #require(harness.node.parsed(.linkRequest).first?.packet)
+        #expect(try LinkRequest(packet: request).requestedMTU == expected)
+        let longest = harness.node.packets.map(\.raw.count).max() ?? 0
+        #expect(expected == LinkRequest.defaultMTU ? longest <= expected : longest > LinkRequest.defaultMTU)
+        // What a peer that asks for the largest one gets.
+        let initiator = try await InitiatorAgent(node: harness.node, mtu: LinkRequest.maximumMTU)
+        #expect(await eventually(timeout: 30) { initiator.isActive })
+        #expect(initiator.mtu == expected)
+        initiator.stop()
+        await harness.finish()
+    }
+
+    @Test("When large packets never arrive, the message goes again in small ones at once, with no failed attempt",
+          arguments: [LinkRequest.maximumMTU, LinkRequest.defaultMTU])
+    func largePacketsLost(largestPacket: Int) async throws {
+        let harness = try await AttachmentHarness.start {
+            $0.linkEstablishmentTimeout = 30
+            $0.largePacketTimeout = 1
+        }
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            maximumMTU: LinkRequest.maximumMTU, largestPacket: largestPacket
+        )
+        try await harness.presentServer("RNS", "1.6.2")
+        try await harness.announcePeer()
+        let fields = LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(200_000, seed: 7))])
+        let sentAt = Date()
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "", attachments: fields, directOnly: true,
+            sentAt: sentAt, retryUntil: sentAt.addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 60) { harness.events.outbound(id).contains(where: isDelivered) })
+        let message = try LXMFMessage.unpack(try #require(peer.resources.first).data)
+        #expect(LXMFMessage.attachments(of: message).fields == fields)
+        #expect(peer.resources.count == 1)
+        // One link when large packets arrive, a second one with small packets when they do not.
+        let lost = largestPacket == LinkRequest.defaultMTU
+        #expect(peer.linkRequests == (lost ? 2 : 1))
+        #expect(!harness.events.outbound(id).contains { if case .retrying = $0 { true } else { false } })
+        let remembered = await harness.engine.core.defaultMTUDestinations[PeerFactory.destination] != nil
+        #expect(remembered == lost)
         await harness.finish()
     }
 

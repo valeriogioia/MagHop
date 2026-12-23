@@ -515,4 +515,19 @@ struct OutgoingPacket: Sendable {
     let raw: Data
     /// What it is.
     let purpose: OutgoingPurpose
+    /// The link whose resource the packet is a part or a hashmap update of, or nil. Such
+    /// packets let the others pass (see `SendQueue`).
+    let bulkLink: Data?
+
+    /// Creates a packet and finds out whether it belongs to the parts of a resource.
+    init(raw: Data, purpose: OutgoingPurpose) {
+        self.raw = raw
+        self.purpose = purpose
+        if case .link = purpose, let packet = try? Packet(raw: raw), packet.packetType == .data, packet.destinationType == .link,
+           packet.context == LinkPacket.Context.resource || packet.context == LinkPacket.Context.resourceHashmapUpdate {
+            bulkLink = packet.destinationHash
+        } else {
+            bulkLink = nil
+        }
+    }
 }

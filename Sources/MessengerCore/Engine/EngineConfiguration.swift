@@ -240,6 +240,17 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var linkIdleTimeout: TimeInterval = 600
     /// Seconds to wait for the proof of a link we open; nil for the reference's 6 s plus 6 s per hop.
     public var linkEstablishmentTimeout: TimeInterval?
+    /// Largest MTU to ask for on the links the engine opens, and to confirm on the links peers
+    /// open, from `LinkRequest.defaultMTU` (which turns larger packets off) to
+    /// `LinkRequest.maximumMTU`. Only links through a server known to handle it go above the
+    /// default (`TunnelSynthesis.Info.handlesLargeLinkMTU`), and every node on the way can lower it.
+    public var maximumLinkMTU = LinkRequest.maximumMTU
+    /// Seconds a destination gets links with the default MTU after large packets to it were
+    /// lost (`LinkTransfers.Event.largePacketsLost`).
+    public var defaultMTUPeriod: TimeInterval = 3600
+    /// Seconds the first large packets of a link may take to show that they arrive
+    /// (`LinkTransfers.Configuration.largePacketTimeout`).
+    public var largePacketTimeout: TimeInterval = 8
     /// Largest message received, attachments included, in bytes: on a link, or from a
     /// propagation node. The app shows it when it refuses a larger one. LXMF's default delivery
     /// limit is 1000 KB, so other clients may refuse what this one accepts.

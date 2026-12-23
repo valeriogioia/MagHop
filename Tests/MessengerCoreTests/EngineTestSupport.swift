@@ -130,6 +130,17 @@ enum PeerFactory {
     /// The peer's `lxmf.delivery` destination hash.
     static var destination: Data { TestKeys.peer.destinationHash(for: .lxmfDelivery) }
 
+    /// What a server answers to the engine's tunnel synthesis: its own, signed by its transport
+    /// identity. By default the one of a reference node.
+    static func serverPresentation(implementation: String = "RNS", version: String = "1.6.2") throws -> Data {
+        let ext = try TunnelSynthesis.extensionPayload(
+            implementation: implementation, version: version, transport: true, destinationCost: 23.5, pathRequestCost: 15.8
+        )
+        return try TunnelSynthesis(
+            identity: Identity(), interfaceHash: TunnelSynthesis.interfaceHash(host: "server", port: 4242), extensionPayload: ext
+        ).packet()
+    }
+
     /// A fresh announce of the peer as it leaves the peer: HEADER_1, zero hops.
     static func announce(name: String = "Peer", emitted: Date = Date(), stampCost: Double? = nil) throws -> Data {
         try LXMFDeliveryAnnounce.prepare(

@@ -89,6 +89,7 @@ final class LinkAgent: @unchecked Sendable {
         var seen = Seen()
         var mode: Mode
         var deadLinks: Set<Data> = []
+        var largestPacket: Int
         var onData: (@Sendable (Data, Data, inout LinkResponder) -> [Data])?
     }
 
@@ -107,6 +108,8 @@ final class LinkAgent: @unchecked Sendable {
     ///   - fullName: The destination's full name.
     ///   - mode: How it answers.
     ///   - proveData: Whether data packets on its links are proved.
+    ///   - maximumMTU: The largest link MTU it confirms.
+    ///   - largestPacket: Longer packets never reach it, as behind a node that cannot carry them.
     ///   - onData: Called for each data packet on a link with the link id and the plaintext;
     ///     returns raw packets to send back.
     init(
@@ -115,15 +118,18 @@ final class LinkAgent: @unchecked Sendable {
         fullName: String,
         mode: Mode = .answer,
         proveData: Bool = true,
+        maximumMTU: Int = LinkRequest.defaultMTU,
+        largestPacket: Int = .max,
         onData: (@Sendable (Data, Data, inout LinkResponder) -> [Data])? = nil
     ) {
         self.node = node
         let responder = LinkResponder(
-            identity: identity, fullName: fullName, linkCost: 0, proveDataPackets: proveData, rejectResources: false
+            identity: identity, fullName: fullName, linkCost: 0, maximumMTU: maximumMTU, proveDataPackets: proveData,
+            rejectResources: false
         )
         destinationHash = responder.destinationHash
         // Only what the engine sends from now on concerns this agent.
-        state = OSAllocatedUnfairLock(initialState: State(responder: responder, cursor: node.packets.count, mode: mode, onData: onData))
+        state = OSAllocatedUnfairLock(initialState: State(responder: responder, cursor: node.packets.count, mode: mode, largestPacket: largestPacket, onData: onData))
         task = Task { [weak self] in
             while !Task.isCancelled {
                 self?.pump()
@@ -204,6 +210,7 @@ final class LinkAgent: @unchecked Sendable {
             state.cursor = packets.count
             for received in packets[start...] {
                 guard let packet = try? Packet(raw: LinkAgent.lastHop(received.raw)), state.responder.isAddressed(packet) else { continue }
+                guard received.raw.count <= state.largestPacket else { continue }
                 guard state.mode == .answer, !state.deadLinks.contains(packet.destinationHash) else { continue }
                 let output = state.responder.receive(packet)
                 state.seen.events += output.events
@@ -231,13 +238,14 @@ final class InitiatorAgent: @unchecked Sendable {
     private let state: OSAllocatedUnfairLock<(initiator: LinkInitiator, cursor: Int, events: [LinkInitiator.Event])>
     private var task: Task<Void, Never>?
 
-    /// Starts a link to the engine and keeps reading the engine's answers.
-    init(node: FakeNode) async throws {
+    /// Starts a link to the engine that asks for `mtu`, and keeps reading the engine's answers.
+    init(node: FakeNode, mtu: Int = LinkRequest.defaultMTU) async throws {
         self.node = node
         let initiator = try await LinkInitiator.open(
             destinationHash: TestKeys.engine.destinationHash(for: .lxmfDelivery),
             destinationPublicKey: TestKeys.engine.publicKey,
-            linkCost: EngineConfiguration.lxmfDeliveryLinkCost
+            linkCost: EngineConfiguration.lxmfDeliveryLinkCost,
+            mtu: mtu
         )
         state = OSAllocatedUnfairLock(initialState: (initiator, node.packets.count, []))
         node.send(initiator.requestPacket)
@@ -261,6 +269,11 @@ final class InitiatorAgent: @unchecked Sendable {
     /// The id of the link.
     var linkID: Data {
         state.withLock { $0.initiator.linkID }
+    }
+
+    /// The MTU of the link, nil until it is established.
+    var mtu: Int? {
+        state.withLock { $0.initiator.mtu }
     }
 
     /// Whether the link is established.
