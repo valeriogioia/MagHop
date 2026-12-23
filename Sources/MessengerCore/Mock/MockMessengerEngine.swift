@@ -366,14 +366,14 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
                         retryAt: Date().addingTimeInterval(600), reason: failure ?? ""
                     )))
                 }
-            case 1 where scenario == .servers:
+            case 1 where scenario == .servers || scenario == .activePeers:
                 later(0.4) { engine in
                     engine.emit(.serverStatus(id: server.id, .connected))
                     engine.emit(.serverStatus(id: server.id, .waitingToReconnect(
                         retryAt: Date().addingTimeInterval(480), reason: ConnectionStatus.refusedReason
                     )))
                 }
-            case 2 where scenario == .servers:
+            case 2 where scenario == .servers || scenario == .activePeers:
                 later(1.4) { engine in engine.emit(.serverStatus(id: server.id, .connected)) }
             case 0:
                 later(0.4) { engine in engine.emit(.serverStatus(id: server.id, .connected)) }
@@ -804,7 +804,7 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     /// recent peers (the latest announce is 47 minutes old) and no messages.
     private func playDemoNetwork(quiet: Bool) {
         let now = Date()
-        for peer in DemoNetwork.peers {
+        for peer in scenario == .activePeers ? DemoNetwork.boardPeers : DemoNetwork.peers {
             let age = quiet ? peer.heardSecondsAgo + 47 * 60 - 30 : peer.heardSecondsAgo
             emit(.peer(PeerAnnouncement(
                 destination: peer.destination,
@@ -1019,6 +1019,8 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case offNoRoute = "off-no-route"
     /// Alice's conversation of the composer boards, for drafts of every size.
     case composer
+    /// The three servers of the boards with the four people of the active peer boards.
+    case activePeers = "active-peers"
     /// The usual demo network with a direct link open to Alice (`mvp-contact-links-*`).
     case contactLink = "contact-link"
     /// Alice's conversation of the attachment boards: received photo, file and Codec2 voice
@@ -1224,6 +1226,14 @@ public enum DemoNetwork {
         "I can send the coordinates.": .queued,
         "The key is in the lockbox.": .storedForDelivery(at: Date(timeIntervalSince1970: 0), node: northRidge.destination),
         "Trying the ridge again.": .failed(reason: "The recipient was not found: no announce within 60 s"),
+    ]
+
+    /// The people of the active peer boards: new, saved, blocked, and without a name.
+    public static let boardPeers: [Peer] = [
+        Peer(destination: Data(hex: "f781cb3e604792d88043e5cb3bbaea30")!, name: "Nina Vale", hops: 1, heardSecondsAgo: 5 * 60 + 5),
+        Peer(destination: Data(hex: "ee1475a82264881531d6b3ecfe264670")!, name: "Maya Chen", hops: 2, heardSecondsAgo: 11 * 60 + 5),
+        Peer(destination: Data(hex: "78225647b68e2a04bca731ac7f2eb096")!, name: "Kai Brooks", hops: 2, heardSecondsAgo: 18 * 60 + 5),
+        Peer(destination: Data(hex: "2ea9c0a0112233445566778899004cc3")!, name: nil, hops: 3, heardSecondsAgo: 26 * 60 + 5),
     ]
 
     /// The scripted peers; the first one is the usual chat partner.

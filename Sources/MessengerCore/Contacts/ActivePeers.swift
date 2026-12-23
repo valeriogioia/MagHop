@@ -277,7 +277,7 @@ public final class ActivePeerActionsModel {
     /// The contacts and, through them, the app model.
     @ObservationIgnored public let contacts: ContactsModel
     /// The server of the list; nil for Connection, which lists every server's peers.
-    @ObservationIgnored private let server: UUID?
+    @ObservationIgnored public let server: UUID?
     /// The identity in use now, replaceable in tests.
     @ObservationIgnored var currentIdentity: () -> Data
 
