@@ -228,7 +228,12 @@ struct AttachmentEngineTests {
 
     @Test("Stop sending ends the upload of a file, and the next message goes on over the same link", arguments: [false, true])
     func stopSendingEndsTheUpload(throughRelay: Bool) async throws {
-        let harness = try await AttachmentHarness.start { $0.linkEstablishmentTimeout = 3 }
+        let harness = try await AttachmentHarness.start {
+            $0.linkEstablishmentTimeout = 2
+            $0.directLinkAttempts = 1
+            // The receiver pauses below, which must not look like lost large packets.
+            $0.largePacketTimeout = 60
+        }
         // A recipient that does not answer sends both messages to the relay.
         let peer = LinkAgent(
             node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,

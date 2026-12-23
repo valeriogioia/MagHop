@@ -165,6 +165,9 @@ extension EngineCore {
         }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
+            // A deposit still being prepared for another relay goes there: once ready, it would
+            // choose between both again and could wait for a second handshake here.
+            if case .depositPreparing = message.phase { continue }
             guard case .retryWait = message.phase else {
                 if asked { outbound[id]?.unreachableNodes.removeAll { $0 == node } }
                 continue
