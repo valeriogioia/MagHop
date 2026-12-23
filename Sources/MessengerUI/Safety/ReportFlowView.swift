@@ -111,6 +111,7 @@ struct ReportFlowView: View {
                             Button(action: back) {
                                 Image(systemName: "chevron.left")
                             }
+                            .backArrowTint()
                             .accessibilityLabel("Back")
                         }
                     }

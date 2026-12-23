@@ -503,6 +503,7 @@ struct AppLockFlowView: View {
                             Image(systemName: "chevron.left")
                                 .foregroundStyle(.primary)
                         }
+                        .backArrowTint()
                         .accessibilityLabel("Back")
                     }
                 }
