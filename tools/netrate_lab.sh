@@ -14,7 +14,14 @@
 #   good  = base+1  (proxy to rnsd A)
 #   good2 = base+11 (proxy to rnsd B)
 #   close = base+2  (accepts, closes after 0.04 s)
-# Logs: <dir>/good.jsonl, <dir>/good2.jsonl, <dir>/close.jsonl, <dir>/rnsd-*.log.
+#   far   = base+3  (proxy to rnsd A with FAR_DELAY seconds more each way, 0.04 by default,
+#                    at most FAR_RATE bytes per second, unlimited by default, and without the
+#                    frames longer than FAR_MAX_FRAME bytes, all let through by default; a frame
+#                    longer than FAR_BREAK_FRAME bytes closes the connection)
+# NODE_BITRATE sets the bitrate rnsd A assumes for its interface, from which the reference takes the
+# largest link MTU it lets through: 16384 bytes at the default 10 Mbit/s, 1024 at 100000. Its TCP
+# interface fails below 62500.
+# Logs: <dir>/good.jsonl, <dir>/good2.jsonl, <dir>/close.jsonl, <dir>/far.jsonl, <dir>/rnsd-*.log.
 # Nothing listens on another address, and nothing connects outside 127.0.0.1.
 set -euo pipefail
 
@@ -57,6 +64,7 @@ start)
     enabled = yes
     listen_ip = 127.0.0.1
     listen_port = $port
+$([[ $node == a && -n "${NODE_BITRATE:-}" ]] && echo "    bitrate = $NODE_BITRATE")
 EOF
         "$RNSD" --config "$dir/rnsd-$node" > "$dir/rnsd-$node.log" 2>&1 &
         echo $! >> "$dir/pids"
@@ -68,8 +76,12 @@ EOF
     echo $! >> "$dir/pids"
     python3 "$here/netrate_proxy.py" --label close --listen $((base + 2)) --close-after 0.04 --log "$dir/close.jsonl" &
     echo $! >> "$dir/pids"
+    python3 "$here/netrate_proxy.py" --label far --listen $((base + 3)) --upstream "$base" --delay "${FAR_DELAY:-0.04}" \
+        ${FAR_RATE:+--rate "$FAR_RATE"} ${FAR_MAX_FRAME:+--max-frame "$FAR_MAX_FRAME"} \
+        ${FAR_BREAK_FRAME:+--break-frame "$FAR_BREAK_FRAME"} --log "$dir/far.jsonl" &
+    echo $! >> "$dir/pids"
     sleep 1
-    echo "lab up in $dir: good=$((base + 1)) good2=$((base + 11)) close=$((base + 2))"
+    echo "lab up in $dir: good=$((base + 1)) good2=$((base + 11)) close=$((base + 2)) far=$((base + 3))"
     ;;
 stop)
     stop_lab
