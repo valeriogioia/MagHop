@@ -517,6 +517,8 @@ struct HomeView: View {
                 stackScreens
             }
         }
+        // Behind the fold, and while a pose change rebuilds the screens.
+        .background(MagHopSurface.background.ignoresSafeArea())
         .environment(\.windowLayout, layout)
         .environment(\.conversationAnchors, anchors)
         .onChange(of: layout, initial: true) { previous, current in

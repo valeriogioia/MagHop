@@ -180,8 +180,7 @@ struct ChatPhoto: View {
     let open: () -> Void
     @Environment(\.photoFitBounds) private var bounds
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @Environment(\.windowLayout) private var windowLayout
     @Environment(\.attachmentBubbleKind) private var kind
     @State private var decoded: CGImage?
@@ -236,7 +235,6 @@ struct ChatPhoto: View {
 
     /// The tint of the frame before the pixels are ready.
     private var placeholder: Color {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return outgoing ? colors.outgoingTile(glassOpacity: 0.18) : colors.accentTile
     }
 

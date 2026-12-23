@@ -34,8 +34,7 @@ struct VoiceRecorderView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// Creates the recorder.
     ///
@@ -153,7 +152,6 @@ struct VoiceRecorderView: View {
         let playing = player.isPlaying(reviewKey)
         let position = player.position(of: reviewKey)
         let duration = player.range(of: reviewKey, received: false)?.playableDuration ?? note.duration ?? 0
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return VStack(spacing: 0) {
             HStack(spacing: 10) {
                 MacHeaderButton(title: "Discard recording", systemImage: "xmark", tint: .secondary) {

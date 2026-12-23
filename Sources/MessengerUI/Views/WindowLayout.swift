@@ -199,9 +199,10 @@ final class ConversationAnchors {
     }
 }
 
-/// The opaque selection of the iPad (design/ipad/README.md, Selected conversation), for the
-/// selected chat and the selected Settings pane: Pop's cobalt in both schemes, Glass's blue
-/// (#145BBC in Light, #22559C in Dark), with white text. Translucent fills stay for controls.
+/// The opaque selection of the iPad (design/ipad/README.md, Selected conversation) and of iPhone
+/// Duo (design/duo/README.md, Selection and identity), for the selected chat and the selected
+/// Settings pane: Pop's cobalt in both schemes, Glass's blue (#145BBC in Light, #22559C in Dark),
+/// with white text. Translucent fills stay for controls.
 enum PadSelection {
     /// The fill for a theme and color scheme.
     static func fill(theme: MagHopTheme, scheme: ColorScheme) -> Color {

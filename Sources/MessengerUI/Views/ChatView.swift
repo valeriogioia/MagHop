@@ -129,12 +129,14 @@ struct ChatView: View {
     @AccessibilityFocusState private var accessibilityFocus: ChatFocus?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// Where conversations were being read, kept across iPad layout changes; nil on iPhone.
     @Environment(\.conversationAnchors) private var anchors
     /// The iPad window layout: the leading header and 20 pt margins beside Chats; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
+    /// Whether the app runs on iPhone Duo, which has a toolbar of its own.
+    @Environment(\.isDuo) private var isDuo
     /// Shows or hides Chats beside the conversation on iPad; nil in the stack and on iPhone.
     @Environment(\.toggleSidebar) private var toggleSidebar
     /// Where VoiceOver focus goes back after the contact details closed beside the conversation.
@@ -143,11 +145,6 @@ struct ChatView: View {
     @Environment(\.isContactPaneOpen) private var isContactPaneOpen
     /// Asks the open Search in chat field to take the keyboard again (Command-F while open).
     @ViewState private var searchFieldRequest = 0
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
 
     /// The composer's text, for actions. Reading it in `body` would make every keystroke
     /// re-render the conversation, so views that show it read `composerDraft` themselves.
@@ -565,7 +562,9 @@ struct ChatView: View {
         #endif
         #if os(iOS)
         .toolbar {
-            if windowLayout != nil {
+            if isDuo {
+                duoToolbar(peer: peer, title: title, isBlocked: safety == .blocked)
+            } else if windowLayout != nil {
                 padToolbar(peer: peer, title: title, isBlocked: safety == .blocked)
             } else {
                 phoneToolbar(peer: peer, title: title, messages: messages, isBlocked: safety == .blocked)
@@ -573,8 +572,8 @@ struct ChatView: View {
         }
         #endif
         #if os(iOS)
-        // White back button and symbols on Pop's header; the system's in Glass.
-        .toolbarColorScheme(colors.isPop ? .dark : nil, for: .navigationBar)
+        // White back button and symbols on Pop's header; the system's in Glass and on iPhone Duo.
+        .toolbarColorScheme(colors.hasDarkHeader ? .dark : nil, for: .navigationBar)
         #endif
         .task {
             // Outside the body, so the conversation does not observe the whole peer list.
@@ -719,11 +718,44 @@ struct ChatView: View {
                         }
                         .contentShape(Circle())
                 }
-                .tint(headerGlyphTint)
+                .tint(colors.headerGlyph)
                 .accessibilityLabel("Contact details")
                 .accessibilityAddTraits(isContactPaneOpen ? .isSelected : [])
             }
             conversationMenu(isBlocked: isBlocked, name: title)
+        }
+        .sharedBackgroundVisibility(colors.isPop ? .hidden : .automatic)
+    }
+
+    /// The iPhone Duo header (design/duo/README.md, Closed and Open): the avatar, name and
+    /// activity on the leading side, then Search, Info and More. Back is the system's.
+    ///
+    /// The items are a plain title with a symbol, so that the system can put them in the bar at
+    /// the side of the display, or with their titles in its overflow menu; it keeps the name, a
+    /// view of our own, above the conversation. Pop draws them as plain glyphs.
+    @ToolbarContentBuilder
+    private func duoToolbar(peer: StoredPeer, title: String, isBlocked: Bool) -> some ToolbarContent {
+        ToolbarItem(placement: Self.leadingPlacement) {
+            ChatHeader(
+                model: model,
+                destination: destination,
+                peer: peer,
+                title: title,
+                openContact: openContact,
+                accessibilityFocus: $accessibilityFocus,
+                avatarScheme: colorScheme
+            )
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItemGroup(placement: .primaryAction) {
+            searchButton
+            if let openContact {
+                Button("Contact details", systemImage: "info.circle", action: openContact)
+                    .tint(colors.headerGlyph)
+                    .accessibilityAddTraits(isContactPaneOpen ? .isSelected : [])
+            }
+            conversationMenu(isBlocked: isBlocked, name: title)
+                .tint(colors.headerGlyph)
         }
         .sharedBackgroundVisibility(colors.isPop ? .hidden : .automatic)
     }
@@ -733,13 +765,6 @@ struct ChatView: View {
     /// header, the ink at 6% in Glass.
     private var padSelectedFill: Color {
         colors.isPop ? Color.white.opacity(0.19) : Color.primary.opacity(0.06)
-    }
-
-    /// The color of Search and Info in the header, like More: the header text on Pop's solid
-    /// header (white), the accent in Glass. Without it they take the app's accent, which is
-    /// blue on Pop's blue header.
-    private var headerGlyphTint: Color {
-        colors.isPop ? colors.headerText : colors.accent
     }
 
     /// The leading side of the bar: after Back in the stack, at the start beside Chats.
@@ -761,9 +786,13 @@ struct ChatView: View {
                 isSearching = true
             }
         } label: {
-            Image(systemName: "magnifyingglass")
+            if isDuo {
+                Label("Search in chat", systemImage: "magnifyingglass")
+            } else {
+                Image(systemName: "magnifyingglass")
+            }
         }
-        .tint(headerGlyphTint)
+        .tint(colors.headerGlyph)
         .accessibilityLabel("Search in chat")
         .padKeyboardShortcut("f")
     }
@@ -806,22 +835,31 @@ struct ChatView: View {
             }
             .accessibilityLabel("Delete chat with \(name)")
         } label: {
-            Image(systemName: "ellipsis")
-                #if os(macOS)
-                // As Search and Contact details beside it (MacHeaderButton).
-                .font(.system(size: 17))
-                #else
-                .font(.body.weight(.semibold))
-                #endif
-                .foregroundStyle(colors.isPop ? AnyShapeStyle(colors.headerText) : AnyShapeStyle(MagHopThemedStyle.accent))
-                #if os(macOS)
-                .frame(width: 34, height: 34)
-                #else
-                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
-                #endif
-                .contentShape(Rectangle())
+            if isDuo {
+                Label("Conversation actions", systemImage: "ellipsis")
+            } else {
+                conversationMenuSymbol
+            }
         }
         .accessibilityLabel("Conversation actions")
+    }
+
+    /// The symbol of More, with its target, on every device but iPhone Duo.
+    private var conversationMenuSymbol: some View {
+        Image(systemName: "ellipsis")
+            #if os(macOS)
+            // As Search and Contact details beside it (MacHeaderButton).
+            .font(.system(size: 17))
+            #else
+            .font(.body.weight(.semibold))
+            #endif
+            .foregroundStyle(colors.isPop ? AnyShapeStyle(colors.headerText) : AnyShapeStyle(MagHopThemedStyle.accent))
+            #if os(macOS)
+            .frame(width: 34, height: 34)
+            #else
+            .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+            #endif
+            .contentShape(Rectangle())
     }
 
     /// Add contact from the first-contact banner: saves the sender, which ends the banner.
@@ -1508,8 +1546,7 @@ struct ComposerBar: View {
     var maximumLargeLines = 3
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, for the reading area and its margins; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
 
@@ -1651,7 +1688,6 @@ struct ComposerBar: View {
 
     /// The round Send button, at least 44 × 44 pt.
     private func sendButton(enabled: Bool) -> some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return Button(action: send) {
             Image(systemName: "arrow.up")
                 .font(.system(size: ComposerGeometry.action > 40 ? 18 : 15, weight: .semibold))
@@ -1943,12 +1979,10 @@ extension View {
 /// The outlined capsule that starts each day of a conversation.
 private struct DayChip: View {
     let text: String
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule with the day: outlined in Glass, filled with the surface in Pop.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Text(text)
             .font(.footnote.weight(.medium))
             .magHopSupportingText()
@@ -1969,12 +2003,10 @@ private struct DayChip: View {
 private struct UnreadDivider: View {
     /// How many messages were unread at open; kept for the visit.
     let count: Int
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The label between the rules.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let title = ConversationUnread.dividerTitle(count)
         HStack(spacing: 12) {
             rule(colors)
@@ -2008,12 +2040,10 @@ private struct NewMessagesButton: View {
     /// How many new messages wait below.
     let count: Int
     let action: () -> Void
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule button.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(ConversationUnread.newMessagesTitle(count))
@@ -2131,13 +2161,9 @@ struct MessageRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, which caps the bubbles at 490 pt beside Chats.
     @Environment(\.windowLayout) private var windowLayout
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
 
     /// The room kept free beside the widest bubble: on the Mac, Reply and More fit in it.
     private static var oppositeRoom: CGFloat {
@@ -3339,14 +3365,15 @@ private struct ChatHeader: View {
     var avatarScheme: ColorScheme? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, for the 44 pt avatar; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
+    /// Whether the app runs on iPhone Duo, with a larger name.
+    @Environment(\.isDuo) private var isDuo
 
     /// The header button.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let isLinkOpen = model.isDirectLinkOpen(destination)
         let lines = dynamicTypeSize.isAccessibilitySize ? 2 : 1
         Button {
@@ -3362,7 +3389,7 @@ private struct ChatHeader: View {
                 )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(ConversationType.headerName(pop: colors.isPop))
+                        .font(nameFont)
                         .foregroundStyle(colors.headerText)
                         .lineLimit(lines)
                     if model.isBlocked(destination) {
@@ -3372,9 +3399,10 @@ private struct ChatHeader: View {
                     } else {
                         ContactStatusText(model: model, destination: destination, font: ConversationType.headerStatus, lineLimit: lines)
                             // Light text on Pop's header in both schemes.
-                            .environment(\.colorScheme, colors.isPop ? .dark : colorScheme)
+                            .environment(\.colorScheme, colors.hasDarkHeader ? .dark : colorScheme)
                     }
                 }
+                .duoTextColors()
             }
             .contentShape(Rectangle())
         }
@@ -3386,6 +3414,14 @@ private struct ChatHeader: View {
         .accessibilityHint("Opens contact details")
         .accessibilityAddTraits(.isButton)
         .accessibilityFocused(accessibilityFocus, equals: .header)
+    }
+
+    /// The font of the name.
+    private var nameFont: Font {
+        #if os(iOS)
+        if isDuo { return ConversationType.duoHeaderName(pop: colors.isPop) }
+        #endif
+        return ConversationType.headerName(pop: colors.isPop)
     }
 
     /// "Maya Chen, direct link open", or the name and the last-heard tier.

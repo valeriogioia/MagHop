@@ -60,8 +60,14 @@ struct ChatsView: View {
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.conversationColors) private var conversationColors
     /// The iPad window layout; nil on iPhone, where Chats stays exactly as it was.
     @Environment(\.windowLayout) private var windowLayout
+    /// Whether the app runs on iPhone Duo.
+    @Environment(\.isDuo) private var isDuo
+    /// Whether the system puts bars at the side of the display (the closed iPhone Duo).
+    @Environment(\.hasVerticalBar) private var hasVerticalBar
+    @Environment(\.usesSideSurface) private var usesSideSurface
     /// Pop's 43 pt Chats heading, scaled with the text size.
     @ScaledMetric(relativeTo: .largeTitle) private var popTitleSize: CGFloat = 43
 
@@ -71,8 +77,10 @@ struct ChatsView: View {
             screen(now: max(context.date, Date()))
         }
         .background(MagHopSurface.background.ignoresSafeArea())
+        // Beside the conversation on iPhone Duo, Pop's list is white (design/duo/list.css).
+        .environment(\.usesSideSurface, isDuo && theme == .pop && windowLayout?.isSplit == true ? true : usesSideSurface)
         .navigationTitle("Chats")
-        .navigationBarHiddenOnIOS()
+        .modifier(ChatsBar(showsItems: hasBarItems, plus: { creationMenu }, settings: { settingsButton }))
         // The revision is read only while searching, so the chats do not re-render for every
         // conversation change otherwise.
         .task(id: MessageSearchKey(term: searchTerm, revision: searchTerm.isEmpty ? 0 : model.messagesRevision)) {
@@ -129,7 +137,11 @@ struct ChatsView: View {
                 ChatsSyncResultNotice(model: model)
             }
             if windowLayout?.isSplit == true {
-                profileFooter
+                if isDuo {
+                    duoFooter
+                } else {
+                    profileFooter
+                }
             }
         }
     }
@@ -151,8 +163,13 @@ struct ChatsView: View {
                         // Its descent lies over the 44 pt target of the status.
                         .allowsHitTesting(false)
                     Spacer(minLength: 8)
-                    settingsButton
-                    creationMenu
+                    if !hasBarItems {
+                        // Beside the conversation on iPhone Duo, Settings is in the footer.
+                        if !showsDuoFooter {
+                            settingsButton
+                        }
+                        creationMenu
+                    }
                 }
                 .background {
                     if windowLayout != nil {
@@ -179,16 +196,17 @@ struct ChatsView: View {
     private var chatsTitle: some View {
         let pop = theme == .pop
         let palette = theme.palette(for: scheme)
-        let size = popTitleSize
+        // iPhone Duo: 54 pt beside the conversation and 64 pt on its own, in both themes.
+        let size = isDuo ? popTitleSize * (windowLayout?.isSplit == true ? 54 : 64) / 43 : popTitleSize
         return Text("Chats")
-            .font(pop ? .system(size: size, weight: theme.chatsTitleWeight) : .largeTitle.weight(theme.chatsTitleWeight))
-            .tracking(pop ? -0.05 * size : 0)
+            .font(pop || isDuo ? .system(size: size, weight: theme.chatsTitleWeight) : .largeTitle.weight(theme.chatsTitleWeight))
+            .tracking(pop || isDuo ? -0.05 * size : 0)
             .foregroundStyle(pop ? AnyShapeStyle(palette.chatsTitle) : AnyShapeStyle(.primary))
             .overlay(alignment: .topTrailing) {
                 // The strokes: 0.68 × 0.6 em, 0.51 em past the trailing edge, 0.19 em above
                 // the line box of the reference, which sets them on a 1.0 line height.
                 ChatsTitleRays()
-                    .stroke(theme.chatsRays(dark: scheme == .dark), style: StrokeStyle(lineWidth: size * 0.068, lineCap: .round))
+                    .stroke(isDuo ? palette.ink : theme.chatsRays(dark: scheme == .dark), style: StrokeStyle(lineWidth: size * 0.068, lineCap: .round))
                     .frame(width: size * 0.68, height: size * 0.6)
                     .offset(x: size * 0.51, y: -size * 0.09)
                     .opacity(pop ? 1 : 0)
@@ -199,6 +217,24 @@ struct ChatsView: View {
             .accessibilityActions {
                 refreshAction
             }
+    }
+
+    /// Whether the plus and Settings are in the system's bar at the side of the closed iPhone Duo.
+    /// Beside the conversation they stay with the list they act on.
+    private var hasBarItems: Bool {
+        isDuo && hasVerticalBar && windowLayout?.isSplit != true
+    }
+
+    /// Whether Settings and Show my code are under the chats: beside the conversation on
+    /// iPhone Duo.
+    private var showsDuoFooter: Bool {
+        isDuo && windowLayout?.isSplit == true
+    }
+
+    /// Whether the refresh button is beside the filters: in the split window of the iPad and
+    /// always on iPhone Duo.
+    private var showsRefreshButton: Bool {
+        (isDuo || windowLayout?.isSplit == true) && model.usesRelays
     }
 
     /// The Refresh messages VoiceOver action, offered while connected.
@@ -243,7 +279,7 @@ struct ChatsView: View {
     private func chatList(_ chats: [ChatSummary], now: Date) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(chats.enumerated()), id: \.element.id) { index, chat in
-                if index > 0 {
+                if index > 0, rowSizes.hasSeparators {
                     // Aligned with the names: the avatar plus the 14 pt gap.
                     rowSeparator
                 }
@@ -310,7 +346,8 @@ struct ChatsView: View {
             MessageSearchRow(
                 hit: hit, peer: model.peerWithAlias(hit.peer), name: model.titleName(hit.peer), query: term, now: now
             )
-            .padding(.vertical, theme == .pop ? 11 : 9)
+            .duoTextColors()
+            .padding(.vertical, rowSizes.margin)
             .background(MagHopSurface.background)
         }
         .buttonStyle(.plain)
@@ -358,7 +395,8 @@ struct ChatsView: View {
             // Not a Button: a Button would fire on touch-up after a horizontal swipe and open the
             // chat under the revealed actions. The row's tap is handled by SwipeActionsRow.
             ChatRow(chat: chat, now: now, isLinkOpen: model.isDirectLinkOpen(destination), isMuted: muted)
-                .padding(.vertical, theme == .pop ? 11 : 9)
+                .duoTextColors(isSelected: selection == destination)
+                .padding(.vertical, rowSizes.margin)
                 // The chat beside Chats on iPad: light text on the selected filter's fill.
                 .environment(\.colorScheme, selection == destination ? .dark : scheme)
                 .background {
@@ -398,7 +436,12 @@ struct ChatsView: View {
     private var rowSeparator: some View {
         Divider()
             .overlay(theme == .pop ? theme.palette(for: scheme).hairline : .clear)
-            .padding(.leading, theme.listAvatarSize + 14)
+            .padding(.leading, rowSizes.avatar + 14)
+    }
+
+    /// The sizes of the rows on this device.
+    private var rowSizes: ChatRowSizes {
+        ChatRowSizes(theme: theme, isDuo: isDuo, isSplit: windowLayout?.isSplit == true)
     }
 
     /// Every chat: the threads started from New chat or Add contact that have no message yet
@@ -435,17 +478,23 @@ struct ChatsView: View {
         return Button {
             navigate(.settings)
         } label: {
-            Image(systemName: "gearshape")
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(pop ? AnyShapeStyle(palette.ink) : AnyShapeStyle(MagHopThemedStyle.accent))
-                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
-                .background(MagHopSurface.group, in: Circle())
-                .overlay {
-                    Circle().strokeBorder(pop ? palette.hairline : Color.secondary.opacity(0.2), lineWidth: 1)
-                }
-                .contentShape(Circle())
+            if hasBarItems {
+                Label("Settings", systemImage: "gearshape")
+            } else if showsDuoFooter {
+                footerSymbol("gearshape")
+            } else {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(pop ? AnyShapeStyle(palette.ink) : AnyShapeStyle(MagHopThemedStyle.accent))
+                    .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                    .background(MagHopSurface.group, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(pop ? palette.hairline : Color.secondary.opacity(0.2), lineWidth: 1)
+                    }
+                    .contentShape(Circle())
+            }
         }
-        .buttonStyle(.plain)
+        .modifier(HeaderButtonStyle(barTint: hasBarItems ? conversationColors.headerGlyph : nil))
         .accessibilityLabel("Open Settings")
         .accessibilityFocused($isSettingsFocused)
         .padKeyboardShortcut(",")
@@ -477,18 +526,30 @@ struct ChatsView: View {
                 }
             }
         } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 22, weight: pop ? .bold : .semibold))
-                .foregroundStyle(pop ? palette.inkOnLime : .white)
-                .frame(width: Self.plusSize, height: Self.plusSize)
-                .background(pop ? palette.lime : MagHopStyle.accent, in: Circle())
-                .contentShape(Circle())
+            if hasBarItems {
+                Label("New chat or add contact", systemImage: "plus")
+                    .foregroundStyle(pop ? palette.inkOnLime : .white)
+            } else {
+                Image(systemName: "plus")
+                    .font(.system(size: 22, weight: pop ? .bold : .semibold))
+                    .foregroundStyle(pop ? palette.inkOnLime : .white)
+                    .frame(width: Self.plusSize, height: Self.plusSize)
+                    .background(plusFill, in: Circle())
+                    .contentShape(Circle())
+            }
         }
         .menuOrder(.fixed)
         .menuIndicator(.hidden)
-        .buttonStyle(.plain)
+        .modifier(HeaderButtonStyle(barTint: hasBarItems ? plusFill : nil, isProminent: true))
         .accessibilityLabel("New chat or add contact")
         .accessibilityFocused($isPlusFocused)
+    }
+
+    /// The fill of the plus: Pop's lime, Glass's blue.
+    private var plusFill: Color {
+        let palette = theme.palette(for: scheme)
+        if theme == .pop { return palette.lime }
+        return isDuo ? palette.action : MagHopStyle.accent
     }
 
     /// The iPad hardware keyboard shortcuts of the header: Command-N for New chat (the plus
@@ -501,7 +562,7 @@ struct ChatsView: View {
                 .keyboardShortcut("n", modifiers: .command)
             Button("Search chats") { isSearchFocused = true }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
-            if windowLayout?.isSplit != true, model.usesRelays {
+            if !showsRefreshButton, model.usesRelays {
                 Button("Refresh messages") { Task { await refreshMessages() } }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(!model.canRefreshInbox)
@@ -557,6 +618,37 @@ struct ChatsView: View {
             .padding(.vertical, 8)
         }
         .background(MagHopSurface.background)
+    }
+
+    /// The footer beside the conversation on iPhone Duo (design/duo/list.css, `footer`): Settings,
+    /// which has My profile, and Show my code.
+    private var duoFooter: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 9) {
+                settingsButton
+                Button {
+                    navigate(.myCard)
+                } label: {
+                    footerSymbol("qrcode")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show my code")
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+        }
+        .background(MagHopSurface.background)
+    }
+
+    /// A symbol of the iPhone Duo footer in its 44 pt target: ink in Pop, the accent in Glass.
+    private func footerSymbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 21, weight: .medium))
+            .foregroundStyle(conversationColors.headerGlyph)
+            .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+            .contentShape(Rectangle())
     }
 
     /// The diameter of the plus.
@@ -648,7 +740,7 @@ struct ChatsView: View {
                 unreadOnly = true
             }
             .accessibilityLabel("Unread chats, \(model.unreadChatCount)")
-            if windowLayout?.isSplit == true, model.usesRelays {
+            if showsRefreshButton {
                 Spacer(minLength: 8)
                 ChatsRefreshButton(model: model, refresh: refreshMessages)
             }
@@ -690,6 +782,87 @@ struct ChatsView: View {
     }
 }
 
+/// The sizes of a row in Chats: Pop's and Glass's, and those of iPhone Duo in both themes
+/// (design/duo/list.css: 56 pt avatars in 70 pt rows with separators when closed, 50 pt avatars in
+/// 65 pt rows without them beside the conversation).
+struct ChatRowSizes: Equatable {
+    /// The diameter of the avatar.
+    let avatar: CGFloat
+    /// The space above and below the row.
+    let margin: CGFloat
+    /// Whether a line divides two rows.
+    let hasSeparators: Bool
+
+    /// The sizes on a device, beside the conversation when `isSplit` is set.
+    init(theme: MagHopTheme, isDuo: Bool, isSplit: Bool) {
+        avatar = isDuo ? (isSplit ? 50 : 56) : theme.listAvatarSize
+        margin = isDuo ? (isSplit ? 7.5 : 7) : (theme == .pop ? 11 : 9)
+        hasSeparators = !(isDuo && isSplit)
+    }
+}
+
+/// The navigation bar of Chats: hidden, since Chats has a header of its own, except on the closed
+/// iPhone Duo. There the plus and Settings are toolbar items, a title with a symbol each, for the
+/// bar that the system puts at the side of the display.
+private struct ChatsBar<Plus: View, Settings: View>: ViewModifier {
+    let showsItems: Bool
+    @ViewBuilder let plus: () -> Plus
+    @ViewBuilder let settings: () -> Settings
+
+    /// The content with the bar's items, or without a bar. Only values change when iPhone Duo is
+    /// found, folded or opened, so the list keeps its place and the search its text.
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .toolbar(showsItems ? .visible : .hidden, for: .navigationBar)
+            .toolbar(removing: showsItems ? .title : nil)
+            .navigationBarTitleDisplayMode(showsItems ? .inline : .automatic)
+            .toolbar {
+                if showsItems {
+                    ToolbarItem(placement: .primaryAction, content: plus)
+                    ToolbarSpacer(.fixed, placement: .primaryAction)
+                    ToolbarItem(placement: .primaryAction, content: settings)
+                }
+            }
+        #else
+        content
+        #endif
+    }
+}
+
+/// The style of the plus and Settings: plain in the header, where they draw their own circle, and
+/// the system's in its bar, with the plus as the prominent action.
+private struct HeaderButtonStyle: ViewModifier {
+    /// The tint in the system's bar; nil in the header.
+    let barTint: Color?
+    var isProminent = false
+
+    /// The button in its style.
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let barTint {
+            if isProminent {
+                content.buttonStyle(.glassProminent).tint(barTint)
+            } else {
+                content.tint(barTint)
+            }
+        } else {
+            content.buttonStyle(.plain)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether the system puts the bars of this view at the side of the display, as on iPhone
+    /// Duo from iOS 27.1; other iPhones and earlier systems never do.
+    var hasVerticalBar: Bool {
+        if #available(iOS 27.1, macOS 27.1, *) {
+            return toolbarVerticalEdge != nil
+        }
+        return false
+    }
+}
+
 /// What starts Chats search in message text again: new words, or a change of any conversation.
 private struct MessageSearchKey: Equatable {
     let term: String
@@ -710,6 +883,8 @@ struct MessageSearchRow: View {
     let query: String
     let now: Date
 
+    @Environment(\.isDuo) private var isDuo
+    @Environment(\.windowLayout) private var windowLayout
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -719,7 +894,7 @@ struct MessageSearchRow: View {
         let excerpt = hit.excerpt(for: query)
         let time = Formatting.listTime(hit.date, now: now)
         HStack(alignment: .center, spacing: 14) {
-            LinkedPeerAvatar(peer: peer, size: theme.listAvatarSize, isLinkOpen: false, tones: .chats)
+            LinkedPeerAvatar(peer: peer, size: avatarSize, isLinkOpen: false, tones: .chats)
             VStack(alignment: .leading, spacing: 4) {
                 let large = dynamicTypeSize.isAccessibilitySize
                 HStack(alignment: .firstTextBaseline) {
@@ -754,6 +929,11 @@ struct MessageSearchRow: View {
         .accessibilityAddTraits(.isButton)
     }
 
+    /// The diameter of the avatar, that of the chats.
+    private var avatarSize: CGFloat {
+        ChatRowSizes(theme: theme, isDuo: isDuo, isSplit: windowLayout?.isSplit == true).avatar
+    }
+
     /// The excerpt with the matched words highlighted, after "You: " for our own messages.
     private func attributedExcerpt(_ excerpt: (text: String, highlight: Range<String.Index>?)) -> AttributedString {
         let text = SearchHighlight.attributed(excerpt.text, highlight: excerpt.highlight, emphasises: true)
@@ -778,6 +958,8 @@ struct ChatRow: View {
     /// Whether notifications of the chat are muted: a bell with a slash beside the time.
     var isMuted = false
 
+    @Environment(\.isDuo) private var isDuo
+    @Environment(\.windowLayout) private var windowLayout
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -785,34 +967,32 @@ struct ChatRow: View {
     /// The avatar and the two lines of text.
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            LinkedPeerAvatar(peer: chat.peer, size: theme.listAvatarSize, isLinkOpen: isLinkOpen, tones: .chats)
-            VStack(alignment: .leading, spacing: 4) {
+            LinkedPeerAvatar(peer: chat.peer, size: avatarSize, isLinkOpen: isLinkOpen, tones: .chats)
+            VStack(alignment: .leading, spacing: isDuo ? 3 : 4) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(Formatting.peerName(chat.peer))
-                        .font(.headline.weight(theme.listTitleWeight))
+                        .font((isDuo ? Font.title3 : .headline).weight(theme.listTitleWeight))
                         .foregroundStyle(.primary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                    Spacer(minLength: 8)
-                    if isMuted {
-                        Image(systemName: "bell.slash.fill")
-                            .font(.caption)
-                            .magHopSupportingText()
-                            .accessibilityHidden(true)
-                    }
-                    if let date = chat.time {
-                        Text(Formatting.listTime(date, now: now))
-                            .font(.subheadline)
-                            .magHopSupportingText()
+                    if !stacksDetails {
+                        Spacer(minLength: 8)
+                        mutedAndTime
                     }
                 }
                 HStack(alignment: .center) {
                     previewText
-                        .font(.subheadline)
+                        .font(isDuo ? .callout : .subheadline)
                         .magHopSupportingText(otherwise: previewStyle)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                    Spacer(minLength: 8)
-                    if chat.peer.unreadCount > 0 {
-                        MagHopUnreadBadge(count: chat.peer.unreadCount)
+                    if !stacksDetails {
+                        Spacer(minLength: 8)
+                        unreadBadge
+                    }
+                }
+                if stacksDetails {
+                    HStack {
+                        mutedAndTime
+                        unreadBadge
                     }
                 }
             }
@@ -823,9 +1003,45 @@ struct ChatRow: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// The preview color outside Light on iPhone: Pop's body text, Glass's secondary.
+    /// The diameter of the avatar.
+    private var avatarSize: CGFloat {
+        ChatRowSizes(theme: theme, isDuo: isDuo, isSplit: windowLayout?.isSplit == true).avatar
+    }
+
+    /// Whether the time and the unread count go under the preview, which leaves the name and the
+    /// preview the whole width: at accessibility text sizes on iPhone Duo.
+    private var stacksDetails: Bool {
+        isDuo && dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// The bell of a muted chat and the time of its latest message.
+    @ViewBuilder
+    private var mutedAndTime: some View {
+        if isMuted {
+            Image(systemName: "bell.slash.fill")
+                .font(.caption)
+                .magHopSupportingText()
+                .accessibilityHidden(true)
+        }
+        if let date = chat.time {
+            Text(Formatting.listTime(date, now: now))
+                .font(.subheadline)
+                .magHopSupportingText()
+        }
+    }
+
+    /// The number of unread messages, if any.
+    @ViewBuilder
+    private var unreadBadge: some View {
+        if chat.peer.unreadCount > 0 {
+            MagHopUnreadBadge(count: chat.peer.unreadCount)
+        }
+    }
+
+    /// The preview color outside Light on iPhone: Pop's body text, Glass's secondary, and the
+    /// muted text of iPhone Duo.
     private var previewStyle: AnyShapeStyle {
-        theme == .pop ? AnyShapeStyle(theme.palette(for: scheme).body) : AnyShapeStyle(.secondary)
+        theme == .pop && !isDuo ? AnyShapeStyle(theme.palette(for: scheme).body) : AnyShapeStyle(.secondary)
     }
 
     /// The safe preview, prefixed with a semibold "Connected · " while a direct link is open.

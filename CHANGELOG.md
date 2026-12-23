@@ -8,6 +8,12 @@ On iPhone Duo, opening the device shows **Chats** beside the conversation you we
 closing it keeps that conversation on the cover display. Partly folded like a book, the two
 columns meet at the fold. Other iPhones, iPad and Mac are unchanged.
 
+On iPhone Duo, Pop draws your messages in cobalt with white text in Light too, and the conversation
+header has the color of the page. The selected chat is solid blue with white text, and the actions
+of Chats and of a conversation are standard toolbar items that the system can place beside the
+camera. At the largest text sizes the time and the unread count move under the message, so names
+and previews have the whole width.
+
 ### Back online faster after a pause
 
 When your device had closed the connection while MagHop was in the background or asleep, MagHop
