@@ -5,16 +5,21 @@
 #if DEBUG
 import Foundation
 import MessengerCore
+import SwiftUI
 
 /// The states of the active peer boards that `--screen` opens with the mock engine: Nina Vale is
 /// new, Maya Chen a contact, Kai Brooks blocked, and the fourth person has no name.
 enum ActivePeerScreenshot: String, CaseIterable {
     /// A server's details with the four people (`mvp-apServer`, `peer-server`).
     case server = "peers-server"
+    /// The same details scrolled to the people, for the largest text (`mvp-apLargeList`).
+    case list = "peers-list"
     /// Connection with the same people (`mvp-apConnection`).
     case connection = "peers-connection"
     /// The choice for a new person (`mvp-apNew`, `peer-new`).
     case new = "peers-new"
+    /// The choice for a new person scrolled to the actions (`mvp-apLargeActions`).
+    case actions = "peers-actions"
     /// The choice for a contact (`mvp-apSaved`, `peer-saved`).
     case saved = "peers-saved"
     /// The choice for a blocked person (`mvp-apBlocked`, `peer-blocked`).
@@ -34,6 +39,18 @@ enum ActivePeerScreenshot: String, CaseIterable {
 
     /// The state asked at launch, until a list plays it.
     @MainActor static var requested: ActivePeerScreenshot?
+    /// Where the server details start, for `list`.
+    @MainActor static var listAnchor: UnitPoint?
+    /// Where the choice starts, for `actions`.
+    @MainActor static var choiceAnchor: UnitPoint?
+
+    /// Remembers the state asked at launch; nil for none.
+    @MainActor
+    static func request(_ screenshot: ActivePeerScreenshot?) {
+        requested = screenshot
+        listAnchor = screenshot == .list ? UnitPoint(x: 0.5, y: 0.45) : nil
+        choiceAnchor = screenshot == .actions ? .bottom : nil
+    }
 
     /// The state named by a `--screen` value, if any.
     init?(screen: String?) {
@@ -48,8 +65,8 @@ enum ActivePeerScreenshot: String, CaseIterable {
     private var destination: Data? {
         let people = DemoNetwork.boardPeers.map(\.destination)
         switch self {
-        case .server, .connection: return nil
-        case .new, .review, .added, .offline: return people[0]
+        case .server, .list, .connection: return nil
+        case .new, .actions, .review, .added, .offline: return people[0]
         case .saved: return people[1]
         case .blocked, .unblock: return people[2]
         case .unnamed, .name: return people[3]
@@ -101,7 +118,7 @@ enum ActivePeerScreenshot: String, CaseIterable {
             peers.perform(.unblock)
         case .offline:
             await model.disconnect()
-        case .server, .connection, .new, .saved, .blocked, .unnamed:
+        case .server, .list, .connection, .new, .actions, .saved, .blocked, .unnamed:
             break
         }
     }

@@ -66,8 +66,8 @@ import RNSKit
 ///   address), `setup-lan` (with a `.local` server and its hint), `setup-connect` (presses Connect
 ///   on the documentation address), `connection`, `servers`, `server-order` and
 ///   `server-order-connection` (with `--mock-engine`, Servers and Connection with the second server
-///   lifted over the first, as during a drag), the active peer boards `peers-server` and
-///   `peers-connection` (the lists), `peers-new`, `peers-saved`, `peers-blocked`,
+///   lifted over the first, as during a drag), the active peer boards `peers-server`, `peers-list`
+///   and `peers-connection` (the lists), `peers-actions`, `peers-new`, `peers-saved`, `peers-blocked`,
 ///   `peers-unnamed`, `peers-review`, `peers-name`, `peers-added`, `peers-unblock` and
 ///   `peers-offline` (see `ActivePeerScreenshot`), `settings`, `licenses`, `license-gpl`,
 ///   `license-exception`, `license-notice`, `appearance`, the relay choice

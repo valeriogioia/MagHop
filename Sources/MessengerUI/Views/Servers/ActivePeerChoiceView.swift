@@ -49,6 +49,9 @@ struct ActivePeerChoiceView: View {
                     }
             }
             .scrollBounceBehavior(.basedOnSize)
+            #if DEBUG
+            .defaultScrollAnchor(ActivePeerScreenshot.choiceAnchor)
+            #endif
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if isPhone { phoneBar }

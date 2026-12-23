@@ -153,7 +153,7 @@ enum MessengerBootstrap {
         // A server row held in the middle of a drag (`--screen server-order`).
         ServerOrderScreenshot.isRequested = options.useMockEngine && options.screen?.hasPrefix("server-order") == true
         // The active peer boards (`--screen peers-…`), played by the list on screen.
-        ActivePeerScreenshot.requested = options.useMockEngine ? ActivePeerScreenshot(screen: options.screen) : nil
+        ActivePeerScreenshot.request(options.useMockEngine ? ActivePeerScreenshot(screen: options.screen) : nil)
         let safetyScreenshot = options.useMockEngine ? SafetyScreenshot(screen: options.screen) : nil
         if safetyScreenshot != nil {
             // Luca, the unsaved sender of the block and report boards.

@@ -114,6 +114,9 @@ struct ServerDetailView: View {
             .padding(.top, MagHopDevice.isPhone ? 4 : 12)
             .padding(.bottom, 16)
         }
+        #if DEBUG
+        .defaultScrollAnchor(ActivePeerScreenshot.listAnchor)
+        #endif
         .background(MagHopSurface.background.ignoresSafeArea())
         // The actions take their measured height, so the last row always scrolls clear of them.
         .safeAreaInset(edge: .bottom, spacing: 0) {
