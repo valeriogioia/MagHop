@@ -609,6 +609,30 @@ How the app uses them (`DeliveryReceiptHandling`, `MessengerModel+Receipts`):
 - **Confirming.** A receipt with a valid signature is matched against our own outgoing messages to its sender that asked for a receipt: each match becomes **Delivered**, confirmed by a delivery receipt at the time the receipt arrived, and its remaining attempts stop. A late confirmation wins over a failure, a stop, or the end of the retry window. Receipts for unknown or deleted messages, from another sender, or for messages that did not ask for one change nothing. Receipts never appear as messages, notifications, or unread counts.
 - **Contact support.** Contact details show **Supported** once a verified message from that contact carried the marker, otherwise **Not seen yet**.
 
+## Videos
+
+A video is one ordinary named file in `FIELD_FILE_ATTACHMENTS` (field 5): no field, poster or event of its own is sent. The code is in `Sources/MessengerCore/Video`.
+
+**Checking** (`VideoInspector`). A chosen or received file is untrusted, and a stored one has no extension, so the bytes decide:
+
+1. **Structure in pure Swift** (`MovieFile`). Only box headers and the movie box (at most 64 MiB) are read, never the media. Every length is checked, and so are the sample tables against their boxes and the media offsets against the size of the file. At most 20,000 boxes in one level and 32 tracks. Without a movie box and a picture track the file is not a video, whatever its name says. Matroska, WebM and AVI are recognized by their first bytes and reported as not playable.
+2. **Not opened at all**: a file that is cut off or contradicts itself, and one whose data references name another file or address.
+3. **AVFoundation**, with `AVAssetReferenceRestrictions.forbidAll` and the type given explicitly: playable, not protected, a decodable picture track, at most 6 hours, 8192 pixels on a side and 8192 × 4320 in total. One frame is decoded as proof. The whole check ends after 10 seconds, a poster after 8; both answer without waiting for a framework that does not stop. A poster is a JPEG of at most 2048 pixels on a side, upright, uncropped and without metadata.
+
+**Preparing** (`VideoPreparer`). The chosen file is cloned into `VideoPreparation/<id>/` in the temporary directory, protected until the first unlock like stored attachments. Results are written next to it, a cancelled or failed one is removed, `discard` removes the folder, and the whole directory is emptied at launch.
+
+| Quality | Picture | Video | Sound | 10 s | 30 s | 60 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| Small | up to 720p, 30 frames a second | H.264, 1.6 Mbit/s | AAC, 96 kbit/s | 2.2 MB | 6.4 MB | 12.8 MB |
+| Medium | up to 1080p, 30 frames a second | H.264, 4.2 Mbit/s | AAC, 128 kbit/s | 5.7 MB | 16.3 MB | 32.7 MB |
+| Original | as recorded | copied | copied | | | |
+
+The sizes are measured with generated clips full of detail. On an M1, 60 seconds took 12 to 14 seconds from 1080p and 4K HEVC, with 25 to 67 MB of memory. H.264 is used because more players and systems open it; HEVC was 2.4 dB better (luma PSNR) at the same 720p size. A smaller picture gets a proportionally lower rate, and never a higher one than its source has. A source whose picture already fits the quality is sent unchanged when compressing would not make it smaller. HDR becomes standard color. Only the first enabled picture and sound track that the device decodes are compressed; further ones, such as depth or a spatial sound track, are left out of Small and Medium.
+
+Original without a range is the source byte for byte. With a range the compressed media is copied, not encoded again. Such a copy must start with a key frame, so the pictures from the last key frame before the selected start stay in the file. Players do not show them, but the recipient could extract them.
+
+**Metadata** (`MovieMetadata`). `AVAssetWriter` writes the time of the export into the movie, track and media headers, and for MP4 it drops most items. So the boxes with metadata (`udta`, `meta` and `uuid`, of the movie, of each kept track and next to the movie box; at most 8 MiB) are copied from the source byte for byte, and the dates in the headers are the source's. Orientation, languages, enabled flags and alternate groups are kept. Captions, chapters and timed metadata are copied for the selected part, and samples that a cut crosses are shortened. Then the written file is read again: every metadata box and date must be identical, and every caption and timed value must be there within 10 ms. Otherwise the result is `.metadataNotKept` and nothing is sent. The same answer is given for closed captions inside the picture data, for a time code track when the start moves, and for metadata that points to offsets in the file.
+
 ## Private profile photos (protocol notes)
 
 A profile photo is optional, never part of an announce, and travels only between two copies of this app that recognized each other. `LXMFProfilePhoto` in RNSKit reads and writes the fields. Recognition uses a **marker** in `LXMF.FIELD_CUSTOM_META` (0xFD), so that an ordinary message can carry it next to the delivery receipt marker, which takes 0xFB and 0xFC:
