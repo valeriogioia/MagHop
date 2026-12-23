@@ -38,6 +38,14 @@ struct DirectAttemptState: Sendable {
             latest = max(latest, time)
         }
 
+        /// Whether no answer was measured on any route.
+        var isEmpty: Bool { times.isEmpty }
+
+        /// The lengths of the routes with an answer within `longest` seconds.
+        func fastHops(within longest: TimeInterval) -> [Int] {
+            times.filter { $0.value.contains { $0 <= longest } }.map(\.key.hops)
+        }
+
         /// The fastest answer on a route, or nil with fewer than `count`.
         func fastest(on route: Route, of count: Int) -> TimeInterval? {
             guard let known = times[route], known.count >= count else { return nil }
@@ -77,6 +85,9 @@ struct DirectAttemptState: Sendable {
     static let maximumContacts = 256
     /// Most answer times kept for a contact.
     static let maximumTimes = 4
+    /// The longest answer, in seconds, that measures a new route although later copies had left:
+    /// after a longer time the contact was away rather than slow.
+    static let longestUnclearAnswer: TimeInterval = 10
     /// Most routes whose answer times are kept for a contact.
     static let maximumRoutes = 4
 
@@ -157,7 +168,9 @@ extension EngineCore {
 
     /// Takes a valid proof of a copy: the contact is there, and the time since that copy measures
     /// the route. Unless a later copy left before the proof came: the contact may have proved the
-    /// earlier one only now, long after it reached the device. Returns that time when it is known.
+    /// earlier one only now, long after it reached the device. On a route without an answer yet it
+    /// counts even so, or the repeats would hide that the route is slow. Returns that time when it
+    /// is known.
     @discardableResult
     func noteAnswer(_ packetHash: Data, from destination: Data?, at time: Date) -> TimeInterval? {
         if let destination {
@@ -165,8 +178,11 @@ extension EngineCore {
         }
         guard let copy = directAttempts.copyTimes.removeValue(forKey: Data(packetHash.prefix(RNSHash.truncatedLength))) else { return nil }
         let taken = max(0, time.timeIntervalSince(copy.sentAt))
-        guard let route = answerRoute(to: copy.destination, at: time),
-              !directAttempts.copyTimes.values.contains(where: { $0.destination == copy.destination && $0.sentAt > copy.sentAt }) else { return taken }
+        guard let route = answerRoute(to: copy.destination, at: time) else { return taken }
+        if directAttempts.copyTimes.values.contains(where: { $0.destination == copy.destination && $0.sentAt > copy.sentAt }) {
+            let isMeasured = directAttempts.answers[copy.destination]?.fastest(on: route, of: 1) != nil
+            guard !isMeasured, taken <= DirectAttemptState.longestUnclearAnswer else { return taken }
+        }
         var answers = directAttempts.answers[copy.destination]
             ?? DirectAttemptState.AnswerTimes(at: time)
         answers.add(taken, on: route, at: time)
@@ -179,15 +195,16 @@ extension EngineCore {
         return taken
     }
 
-    /// The answers fast enough for repeats, for the next launch. Rounded, so that not every proof
-    /// writes the file again.
+    /// The fastest answers by route, for the next launch. Times and dates are rounded, so that not
+    /// every proof writes the file again.
     func savedAnswerTimes() -> [EnginePacing.AnswerTime] {
         let recent = directAttempts.answers.sorted { ($0.value.latest, $0.key.hex) > ($1.value.latest, $1.key.hex) }
         let records = recent.flatMap { destination, answers in
             answers.times.compactMap { route, times -> EnginePacing.AnswerTime? in
-                guard let fastest = times.min(), fastest <= configuration.repeatMaximumAnswerTime else { return nil }
+                guard let fastest = times.min() else { return nil }
                 return EnginePacing.AnswerTime(
-                    destination: destination, server: route.server, hops: route.hops, seconds: max(0.2, (fastest * 5).rounded(.up) / 5)
+                    destination: destination, server: route.server, hops: route.hops, seconds: max(0.2, (fastest * 5).rounded(.up) / 5),
+                    day: Int((answers.latest.timeIntervalSince1970 / 86_400).rounded(.down))
                 )
             }
         }
@@ -201,8 +218,11 @@ extension EngineCore {
         for record in records.prefix(EnginePacing.maximumAnswerTimes)
             where record.destination.count == RNSHash.truncatedLength && !known.contains(record.destination)
             && record.seconds.isFinite && record.seconds >= 0 && record.server.utf8.count <= 300 {
-            directAttempts.answers[record.destination, default: DirectAttemptState.AnswerTimes(at: time)]
-                .add(record.seconds, on: DirectAttemptState.Route(server: record.server, hops: record.hops), at: time)
+            // The end of that day, or now for a record without one or from a clock set ahead.
+            let end = record.day.flatMap { (0 ... 1_000_000).contains($0) ? Date(timeIntervalSince1970: TimeInterval($0 + 1) * 86_400) : nil }
+            let answered = min(end ?? time, time)
+            directAttempts.answers[record.destination, default: DirectAttemptState.AnswerTimes(at: answered)]
+                .add(record.seconds, on: DirectAttemptState.Route(server: record.server, hops: record.hops), at: answered)
         }
     }
 

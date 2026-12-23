@@ -56,13 +56,16 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         public var hops: Int
         /// Seconds from a packet to its proof, the fastest lately, rounded up to a fifth.
         public var seconds: Double
+        /// The day of the contact's latest answer, in days since 1970; nil in older files.
+        public var day: Int?
 
         /// Creates a record.
-        public init(destination: Data, server: String, hops: Int, seconds: Double) {
+        public init(destination: Data, server: String, hops: Int, seconds: Double, day: Int? = nil) {
             self.destination = destination
             self.server = server
             self.hops = hops
             self.seconds = seconds
+            self.day = day
         }
     }
 
@@ -102,7 +105,7 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     /// most `maximumDownloadedTransientIDs`: after a relaunch they are not asked for again,
     /// and they are reported as `haves` so that a node still holding them deletes them.
     public var downloadedTransientIDs: [Data]
-    /// The contacts that answered fast lately, at most `maximumAnswerTimes`.
+    /// How fast the contacts answered lately, at most `maximumAnswerTimes`.
     public var answerTimes: [AnswerTime]
 
     /// Creates the state.

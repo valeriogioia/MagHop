@@ -451,6 +451,9 @@ final class EventLog: Sendable {
 func testConfiguration() -> EngineConfiguration {
     var configuration = EngineConfiguration()
     configuration.announceDelay = 0.1
+    // No repeats before an answer of the contact was measured, as the tests that count the copies
+    // expect; they have their own tests (`RepeatedTextsTests`).
+    configuration.carefulRepeatInterval = 0
     // Every connect announces at once, as the tests of single connections expect; the gap
     // after a recent announce has its own tests.
     configuration.reconnectAnnounceGap = 0

@@ -104,6 +104,14 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var repeatDuration: TimeInterval = 60
     /// Seconds between two copies after that, while no relay has the text.
     public var slowRepeatInterval: TimeInterval = 3
+    /// Seconds between two copies in the first `repeatDuration` on a route without a measured answer,
+    /// to a contact that answered fast on one of about the same length, until a relay has the text.
+    public var newRouteRepeatInterval: TimeInterval = 3
+    /// Seconds until the first repeat on any other route without a measured answer; every further one
+    /// waits as long as all before it together. Zero turns off the repeats on such routes.
+    public var carefulRepeatInterval: TimeInterval = 2
+    /// How long a fast answer on another route counts for a new one, in seconds.
+    public var answerHintDuration: TimeInterval = 7 * 86_400
     /// When the repeats end, in seconds after the text was sent.
     public var slowRepeatDuration: TimeInterval = 300
     /// Contacts whose texts are repeated at the same time.
