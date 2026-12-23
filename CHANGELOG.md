@@ -95,6 +95,10 @@ Search, filters, chats and scroll position keep their place.
 - **1 new message** also appears when you had scrolled up only a little: before, a message that
   arrived just below the screen counted as seen. A chat of about one screen, scrolled up, no
   longer jumps to the end when a message arrives.
+- In the Pop theme, the initials in the header of a chat have the same colours as in Chats instead
+  of the dark ones, and **Restore from backup** has the theme's blue.
+- The Back arrow in the PIN steps, **Lock after**, **Report** and **Import identity** is black (white
+  in Dark), like every other Back arrow, instead of blue.
 
 ### MagHop for Mac
 

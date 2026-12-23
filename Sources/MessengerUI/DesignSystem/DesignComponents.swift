@@ -140,8 +140,9 @@ struct StepScreen<Content: View>: View {
     var secondary: (title: LocalizedStringKey, action: () -> Void)?
     /// A second quiet action under `secondary`, if any.
     var tertiary: (title: LocalizedStringKey, action: () -> Void)?
-    /// The tint of `secondary`: the accent, or the destructive red of "Replace identity…".
-    var secondaryTint: Color
+    /// The tint of `secondary`: nil for the theme's accent, or the destructive red of
+    /// "Replace identity…".
+    var secondaryTint: Color?
     /// Rows under the primary action instead of quiet buttons, as on Choose your name.
     var footer: AnyView?
     /// A status line right above the title, such as "Identity imported".
@@ -158,7 +159,7 @@ struct StepScreen<Content: View>: View {
         leading: StepLeading = .none,
         secondary: (title: LocalizedStringKey, action: () -> Void)? = nil,
         tertiary: (title: LocalizedStringKey, action: () -> Void)? = nil,
-        secondaryTint: Color = MagHopStyle.accent,
+        secondaryTint: Color? = nil,
         footer: AnyView? = nil,
         badge: AnyView? = nil,
         action: @escaping () -> Void,
@@ -231,7 +232,11 @@ struct StepScreen<Content: View>: View {
                         .padding(.top, 14)
                 }
                 if let secondary {
+                    #if os(macOS)
+                    MagHopSecondaryButton(title: secondary.title, tint: secondaryTint ?? MagHopStyle.accent, action: secondary.action)
+                    #else
                     MagHopSecondaryButton(title: secondary.title, tint: secondaryTint, action: secondary.action)
+                    #endif
                 }
                 if let tertiary {
                     MagHopSecondaryButton(title: tertiary.title, action: tertiary.action)

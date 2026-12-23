@@ -194,6 +194,17 @@ extension View {
         modifier(MagHopLargeTitleModifier())
     }
 
+    /// The Back arrow of a toolbar in the label color, as the system draws its own; without it
+    /// the button takes the app's accent. The Mac keeps its own look.
+    @ViewBuilder
+    func backArrowTint() -> some View {
+        #if os(iOS)
+        tint(.primary)
+        #else
+        self
+        #endif
+    }
+
     /// The theme's canvas behind the whole screen, under the safe areas.
     func magHopCanvas() -> some View {
         background(MagHopSurface.background.ignoresSafeArea())
