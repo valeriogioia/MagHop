@@ -54,7 +54,6 @@ struct DuoPoseCycle<Content: View>: View {
     var body: some View {
         let pose = poses[index % poses.count]
         let size = pose.measurements.bounds.size
-        let covered = pose.measurements.bounds.maxY - pose.measurements.available.maxY
         let arrangement = pose.arrangement(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
         GeometryReader { proxy in
             content(arrangement)
@@ -62,8 +61,9 @@ struct DuoPoseCycle<Content: View>: View {
                 .environment(\.duoSeating, arrangement.seating(in: pose.measurements))
                 .environment(\.isDuoCover, pose.measurements.fold == nil)
                 .environment(\.isDuo, true)
-                .safeAreaPadding(.bottom, covered)
-                .frame(width: size.width, height: size.height)
+                // The space left by a keyboard ends the content, as the real one ends the safe area.
+                .frame(width: size.width, height: pose.measurements.available.height)
+                .frame(width: size.width, height: size.height, alignment: .top)
                 .scaleEffect(min(proxy.size.width / size.width, proxy.size.height / size.height, 1))
                 .frame(width: proxy.size.width, height: proxy.size.height)
         }
