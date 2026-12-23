@@ -82,12 +82,8 @@ public enum PastedImage {
             kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let frame = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else {
-            return nil
-        }
-        CGImageDestinationAddImage(destination, frame, nil)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return output as Data
+        // The photo encoding removes the metadata later when the user asked for it.
+        let metadata = PhotoMetadata.carried(from: source, width: frame.width, height: frame.height)
+        return PhotoEncoder.write(frame, as: .png, metadata: metadata) ?? PhotoEncoder.write(frame, as: .png, metadata: nil)
     }
 }

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Photos keep their metadata, unless you remove it
+
+Photos you send in chats now keep their date, place and camera details in every quality. **This
+means that recipients can see where a photo was taken**, when the photo holds its place. Versions
+0.1.0 and 0.2.0 removed these details from **Small** and **Medium**, and kept them in **Original**.
+
+**Settings › Privacy** has a new switch, **Remove photo metadata**, off by default. When it is on,
+no quality carries these details, **Original** included. The switch as it is when you press Send
+decides, also for a photo already in a draft; messages already sent do not change.
+
+- Small and Medium photos are a few KB larger with their details; the size shown counts them.
+- With the switch on, an Original JPEG or PNG keeps exactly the same picture, and other formats are
+  saved again at high quality. The extra HDR brightness of a photo is not kept.
+- Photos taken with the camera in MagHop hold the date and the camera, never the place.
+- Files are sent unchanged, also when they are photos, and profile photos never carry these details.
+
 ### Choose a server at first launch
 
 After your public name, MagHop now shows **Choose a server** with **Prometheus One**

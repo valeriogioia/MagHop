@@ -4,6 +4,7 @@
 
 #if os(macOS)
 import AppKit
+import MessengerCore
 import SwiftUI
 
 /// The Mac message editor (design/macos/README.md, Composer): an AppKit text view, so input
@@ -157,10 +158,12 @@ final class ComposerNSTextView: NSTextView {
         pasteAsPlainText(sender)
     }
 
-    /// The bytes of the first image on the pasteboard, as PNG or as the original file data.
+    /// The bytes of the image on the pasteboard in its preferred representation, as it is, so
+    /// that a photo keeps its metadata; else a PNG of it.
     static func imageData(in pasteboard: NSPasteboard) -> Data? {
-        if let png = pasteboard.data(forType: .png) {
-            return png
+        if let type = PastedImage.preferredType(among: pasteboard.types?.map(\.rawValue) ?? []),
+           let data = pasteboard.data(forType: NSPasteboard.PasteboardType(type)), !data.isEmpty {
+            return data
         }
         guard let image = NSImage(pasteboard: pasteboard), let tiff = image.tiffRepresentation,
               let bitmap = NSBitmapImageRep(data: tiff) else { return nil }

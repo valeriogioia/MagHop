@@ -222,6 +222,9 @@ public final class MessengerModel {
     /// The attachments of each conversation's unsent message, kept while the app runs (see
     /// `MessengerModel+Attachments.swift`).
     public internal(set) var attachmentDrafts: [Data: AttachmentDraft] = [:]
+    /// The conversations whose photo is being encoded again as part of a send, so that a second
+    /// press of Send does not send it twice.
+    @ObservationIgnored var photoSendsInPreparation: Set<Data> = []
     /// The reply target of each conversation's draft, by message id, kept while the app runs
     /// (see `MessengerModel+Replies`).
     public internal(set) var replyTargets: [Data: UUID] = [:]
