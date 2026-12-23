@@ -107,6 +107,12 @@ struct SplitRoutes: Equatable {
     /// The range of the sheet's routes, if a sheet is open.
     let sheet: Range<Int>?
 
+    /// The routes of the stack that holds the conversation beside Chats on iPhone Duo: the
+    /// conversation first, with the screens pushed over it. Without a chat it is empty.
+    var stacked: Range<Int> {
+        conversation == nil ? 0..<0 : 0..<detail.upperBound
+    }
+
     /// Cuts `path` into the parts of a split window.
     init(path: [MainRoute]) {
         guard let first = path.first else {
@@ -161,16 +167,14 @@ extension MainRoute {
 }
 
 /// Where each open conversation was being read, so that a change of window layout, which
-/// rebuilds the conversation in its new place, reopens it at the same message instead of the
-/// first unread or the end. Only an armed restore is used: opening a chat from Chats keeps
-/// today's first unread or latest message.
+/// rebuilds the conversation in its new place, reopens it at the same message and offset instead
+/// of the first unread or the end. Only an armed restore is used: opening a chat from Chats keeps
+/// today's first unread or latest message. iPhone Duo keeps the conversation itself instead, with
+/// everything in it (see `HomeView.keptConversation`).
 @MainActor
 final class ConversationAnchors {
-    /// The top visible item of a conversation and whether the reader was at the end.
-    struct Anchor: Equatable {
-        let id: AnyHashable
-        let isNearBottom: Bool
-    }
+    /// The first message in view with its place, and whether the reader was at the end.
+    typealias Anchor = ReadingPosition
 
     /// The latest anchor of each conversation on screen.
     private var anchors: [Data: Anchor] = [:]
