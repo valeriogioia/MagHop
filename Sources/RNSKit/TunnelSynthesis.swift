@@ -91,6 +91,16 @@ public struct TunnelSynthesis: Sendable, Equatable {
             self.destinationCost = destinationCost
             self.pathRequestCost = pathRequestCost
         }
+
+        /// Whether the sender is known to handle links with an MTU above
+        /// `LinkRequest.defaultMTU`: to lower the MTU a link request asks for to what its
+        /// interfaces carry, and to carry packets of that size. True for the reference
+        /// implementation from 1.6.1, the first version that presents itself (checked in the
+        /// sources of 1.6.1 and 1.6.2). Any other implementation counts as not able to: a small
+        /// radio node may have no memory for such a packet, and must not find out by receiving one.
+        public var handlesLargeLinkMTU: Bool {
+            implementation == "RNS" && !versionNumbers.lexicographicallyPrecedes([1, 6, 1])
+        }
     }
 
     /// The tunnel id: SHA-256(publicKey | interfaceHash).

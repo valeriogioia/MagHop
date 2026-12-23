@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+### Large files transfer much faster
+
+Files, photos and long voice notes now travel several times faster through servers that can carry
+larger packets, both to a contact and to and from your relay. When a server, a node on the way or
+the other app cannot, MagHop uses the small packets of before. Short messages still get through in
+a moment while a file is on its way.
+
+Measured on a remote Mac against the reference implementation (RNS 1.6.2, LXMF 1.3.2) with a
+16 MB file, 80 ms of round trip (`netrate transfer`):
+
+| | before | now (3 runs) |
+|---|---|---|
+| to the relay | 53.2 s, 301 KB/s | 9.9 to 10.2 s, 1,570 to 1,612 KB/s |
+| to a contact | 54.2 s, 295 KB/s | 10.3 to 10.7 s, 1,499 to 1,548 KB/s |
+| from the relay | 54.0 s, 296 KB/s | 7.2 to 7.5 s, 2,120 to 2,223 KB/s |
+| from a contact | 53.2 s, 301 KB/s | 7.0 to 7.3 s, 2,201 to 2,290 KB/s |
+
+On a connection limited to 1 Mbit/s, with a short message every 2 s in each direction meanwhile:
+
+| | before | now |
+|---|---|---|
+| to a contact | 184.3 s, first minute 80 KB/s, then 90 KB/s | 136.5 s, first minute 115 KB/s, then 119 KB/s |
+| proof of a short message, median / longest | 0.19 s / 0.39 s | 0.30 s / 0.41 s |
+| from a contact | 182.0 s, first minute 83 KB/s, then 90 KB/s | 154.1 s, first minute 99 KB/s, then 107 KB/s |
+| proof of a short message, median / longest | 0.19 s / 0.38 s | 0.29 s / 0.61 s |
+
+At 256 kbit/s (3 MB file) the file is about 6 to 14 % faster; the slowest proof of a short message
+took 1.7 s, against 1.2 s before.
+
 ## 0.2.0 - 2026-12-23
 
 ### Connects at once to the MagHop server

@@ -58,6 +58,7 @@ extension EngineCore {
             let info = try synthesis.verifiedInfo()
             connection.serverInfo = info
             connection.serverTransportID = synthesis.transportIdentityHash
+            responders[id]?.maximumMTU = Self.linkMTU(through: info, configuration: configuration)
             log(String(
                 format: "TUNNEL SYNTHESIS <  server %@ %@, transport %@, announce cost %.2f, path request cost %.2f, transport id %@",
                 info.implementation, info.version, info.transport ? "on" : "off",

@@ -67,11 +67,16 @@ extension EngineCore {
         }
         let run = runNumber
         let number = connection.number
-        let mtu = LinkRequest.defaultMTU
+        if let until = defaultMTUDestinations[purpose.destination], now() >= until {
+            defaultMTUDestinations[purpose.destination] = nil
+        }
+        let mtu = defaultMTUDestinations[purpose.destination] == nil
+            ? Self.linkMTU(through: connection.serverInfo, configuration: configuration) : LinkRequest.defaultMTU
         // An inbox response carries a whole message and what the node adds around it.
         let transfers = LinkTransfers.Configuration(
             maximumResourceSize: configuration.maximumInboxResponseSize,
-            largeResourceBudget: configuration.maximumLargeIncomingBytes
+            largeResourceBudget: configuration.maximumLargeIncomingBytes,
+            largePacketTimeout: configuration.largePacketTimeout
         )
         let establishmentTimeout = configuration.linkEstablishmentTimeout
         let clock = now
@@ -239,6 +244,9 @@ extension EngineCore {
             let others = largeIncomingBytes() - link.initiator.largeIncomingBytes
             link.initiator.setLargeResourceBudget(configuration.maximumLargeIncomingBytes - others)
         }
+        if packet.context == LinkPacket.Context.resourceRequest || packet.context == LinkPacket.Context.resourceProof {
+            connections[interface]?.queue.noteAnswer(on: linkID, rtt: link.initiator.rtt ?? 0)
+        }
         // Keepalives and proofs do not count as use: only transfers keep a link from going idle.
         let output = link.initiator.receive(packet, at: time)
         links[linkID] = link
@@ -249,6 +257,9 @@ extension EngineCore {
     func tickLinks(at time: Date) {
         for linkID in Array(links.keys) {
             guard var link = links[linkID] else { continue }
+            if connections[link.interface]?.queue.holdsParts(of: linkID) == true {
+                link.initiator.noteSendBacklog(at: time)
+            }
             let output = link.initiator.tick(at: time)
             links[linkID] = link
             process(output, linkID: linkID)
@@ -324,7 +335,11 @@ extension EngineCore {
 
     /// Forgets the outbound links of the connection `number` (nil: of every connection), when
     /// it is gone. Their work fails or requeues; links on other servers go on.
-    func dropLinks(onConnection number: Int?) {
+    ///
+    /// - Parameter lost: Whether the connection ended without us closing it. When that happens
+    ///   on the first large packets of a link, they may be the cause, and the next links to its
+    ///   destination get the default MTU.
+    func dropLinks(onConnection number: Int?, lost: Bool) {
         let opening = openingLinks.keys.filter { purpose in
             number == nil || openingLinks[purpose]?.route.connection == number
         }
@@ -332,8 +347,11 @@ extension EngineCore {
             openingLinks.removeValue(forKey: purpose)?.task.cancel()
         }
         let dropped = links.filter { number == nil || $0.value.connection == number }
-        for linkID in dropped.keys {
+        for (linkID, link) in dropped {
             links[linkID] = nil
+            if lost, link.initiator.transfers?.awaitsLargePackets == true {
+                useDefaultMTU(for: link.purpose.destination, reason: "the connection ended on the first large packets")
+            }
         }
         for purpose in opening {
             if case .relay = purpose { continue }
@@ -360,6 +378,7 @@ extension EngineCore {
         }
         if case .closed = link.initiator.state {
             links[linkID] = nil
+            connections[link.interface]?.queue.dropParts(of: linkID)
         }
         for event in output.events {
             switch event {
@@ -381,6 +400,38 @@ extension EngineCore {
             case .dropped(let reason):
                 log("LINK \(linkID.hex): packet dropped: \(reason)")
             }
+        }
+    }
+
+    /// Opens the links to a destination with the default MTU for `defaultMTUPeriod`.
+    func useDefaultMTU(for destination: Data, reason: String) {
+        log("LINK to \(destination.hex): \(reason); packets of \(LinkRequest.defaultMTU) B"
+            + " for \(Int(configuration.defaultMTUPeriod)) s")
+        defaultMTUDestinations[destination] = now().addingTimeInterval(configuration.defaultMTUPeriod)
+    }
+
+    /// Handles a link on which no large packet got through, while the link closes: the next
+    /// links to the destination use the default MTU for `defaultMTUPeriod`, and the messages on
+    /// this one go again at once. That is no failure of the recipient or of the relay, so it
+    /// counts as none. An inbox check resumes when the link closes, as after any cut.
+    func largePacketsLost(linkID: Data, purpose: OutboundLinkPurpose) {
+        useDefaultMTU(for: purpose.destination, reason: "no large packet got through")
+        for id in outboundOrder {
+            guard var message = outbound[id] else { continue }
+            switch message.phase {
+            case .directSending(let used) where used == linkID:
+                message.directTransfer = nil
+            case .depositing where message.depositLink == linkID:
+                message.depositTransfer = nil
+                message.depositLink = nil
+            default:
+                continue
+            }
+            noteTransferInterrupted(&message)
+            message.phase = .queued
+            outbound[id] = message
+            log("MESSAGE \(id): sending again in small packets")
+            advance(id)
         }
     }
 
@@ -427,6 +478,8 @@ extension EngineCore {
     func linkFailed(
         _ purpose: OutboundLinkPurpose, linkID: Data?, established: Bool, reason: String, recordFailure: Bool = true
     ) {
+        // A link that does not open even with small packets: their size was not the problem.
+        if !established { defaultMTUDestinations[purpose.destination] = nil }
         // Count one failure even when an inbox check and several deposits share the link.
         if case .relay(let node) = purpose, !established, running, recordFailure {
             relayFailures.recordFailure(of: node, at: now())
@@ -501,6 +554,8 @@ extension EngineCore {
             if case .relay(let node) = purpose {
                 inboxTransfer(event, node: node)
             }
+        case .largePacketsLost:
+            largePacketsLost(linkID: linkID, purpose: purpose)
         case .resourceAdvertised, .duplicate:
             break
         case .dropped(let reason):

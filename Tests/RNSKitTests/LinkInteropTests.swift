@@ -145,10 +145,14 @@ actor InteropNode {
     var announces: [Packet] = []
     var connected = false
 
-    init(port: UInt16, identity: Identity) {
+    /// The MTU our links ask for, and the largest one our responder confirms.
+    let mtu: Int
+
+    init(port: UInt16, identity: Identity, mtu: Int = LinkRequest.defaultMTU) {
         interface = TCPClientInterface(host: "127.0.0.1", port: port)
         self.identity = identity
-        responder = LinkResponder(identity: identity, rejectResources: false)
+        self.mtu = mtu
+        responder = LinkResponder(identity: identity, maximumMTU: mtu, rejectResources: false)
     }
 
     /// Connects and starts reading frames and running timers.
@@ -231,7 +235,7 @@ actor InteropNode {
     ) async throws -> Data {
         let link = try await LinkInitiator.open(
             destinationHash: destinationHash, destinationPublicKey: publicKey, linkCost: nil,
-            nextHop: nextHop, hops: nextHop == nil ? 1 : 2, configuration: configuration
+            nextHop: nextHop, hops: nextHop == nil ? 1 : 2, mtu: mtu, configuration: configuration
         )
         initiators[link.linkID] = link
         await transmit([link.requestPacket])
@@ -278,13 +282,13 @@ actor InteropNode {
 @Suite("Interoperability with Python RNS and LXMF", .serialized, .enabled(if: interopPython != nil))
 struct LinkInteropTests {
     /// Starts the peer and our node, connected to each other, or both to a private rnsd.
-    func start(throughRnsd: Bool = false) async throws -> (PythonPeer, InteropNode, [String: Any]) {
+    func start(throughRnsd: Bool = false, mtu: Int = LinkRequest.defaultMTU) async throws -> (PythonPeer, InteropNode, [String: Any]) {
         var port = UInt16.random(in: 42_000 ..< 52_000)
         // Leave 47300-47320 to other jobs that share the test Mac.
         while (47_300 ... 47_320).contains(port) { port = UInt16.random(in: 42_000 ..< 52_000) }
         let peer = try PythonPeer(python: try #require(interopPython), port: port, arguments: throughRnsd ? ["--rnsd"] : [])
         let ready = try await peer.next("ready", timeout: 30)
-        let node = InteropNode(port: port, identity: Identity())
+        let node = InteropNode(port: port, identity: Identity(), mtu: mtu)
         // The server may need a moment to listen.
         try await Task.sleep(nanoseconds: 500_000_000)
         await node.start()
@@ -387,9 +391,10 @@ struct LinkInteropTests {
         await node.stop()
     }
 
-    @Test("Long LXMF messages delivered directly in both directions", .timeLimit(.minutes(3)))
-    func lxmfDirect() async throws {
-        let (peer, node, ready) = try await start()
+    @Test("Long LXMF messages delivered directly in both directions", .timeLimit(.minutes(3)),
+          arguments: [LinkRequest.defaultMTU, LinkRequest.maximumMTU])
+    func lxmfDirect(mtu: Int) async throws {
+        let (peer, node, ready) = try await start(mtu: mtu)
         defer { peer.stop() }
         let identity = node.identity
         let ourHash = identity.destinationHash(for: .lxmfDelivery)
@@ -427,6 +432,7 @@ struct LinkInteropTests {
         try await node.wait("Python's LXMF resource", timeout: 120) { node in
             node.responderTransfers.contains { if case .resourceReceived = $0.event { true } else { false } }
         }
+        #expect(await node.responder.sessions.values.map(\.mtu) == [mtu])
         let resourceEvent = try #require(await node.responderTransfers.first { if case .resourceReceived = $0.event { true } else { false } })
         guard case .resourceReceived(let resource) = resourceEvent.event else { return }
         var receiver = LinkLXMFReceiver(destinationHash: ourHash)
@@ -442,9 +448,10 @@ struct LinkInteropTests {
         await node.stop()
     }
 
-    @Test("Resources of 3 MB split into segments in both directions", .timeLimit(.minutes(10)), arguments: [false, true])
-    func segmentedResources(throughRnsd: Bool) async throws {
-        let (peer, node, ready) = try await start(throughRnsd: throughRnsd)
+    @Test("Resources of 3 MB split into segments in both directions", .timeLimit(.minutes(10)),
+          arguments: [false, true], [LinkRequest.defaultMTU, LinkRequest.maximumMTU])
+    func segmentedResources(throughRnsd: Bool, mtu: Int) async throws {
+        let (peer, node, ready) = try await start(throughRnsd: throughRnsd, mtu: mtu)
         defer { peer.stop() }
         let destinationHash = try hexField(ready, "destination_hash")
         var nextHop: Data?
@@ -472,9 +479,11 @@ struct LinkInteropTests {
             destinationHash: destinationHash, publicKey: hexField(ready, "public_key"), nextHop: nextHop, configuration: configuration
         )
         _ = try await peer.next("link_established")
+        // The reference, and the rnsd between us, take the MTU we ask for.
+        #expect(await node.initiators[linkID]?.mtu == mtu)
         let size = 3_000_000
         let data = interopData(size: size, kind: "random")
-        let route = throughRnsd ? "through rnsd" : "direct"
+        let route = (throughRnsd ? "through rnsd" : "direct") + ", MTU \(mtu)"
 
         // From us to Python: three segments, joined by the reference.
         let sendStart = Date()
