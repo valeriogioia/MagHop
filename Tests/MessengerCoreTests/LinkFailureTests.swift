@@ -64,20 +64,10 @@ private struct LinkFailureHarness: Sendable {
         await engine.send(id: id, to: PeerFactory.destination, content: content, sentAt: clock.now(), retryUntil: clock.now().addingTimeInterval(3600))
     }
 
-    /// Moves the clock in steps, leaving the engine time to act on each, until `condition`.
-    /// Returns false when it does not hold after `seconds` of the manual clock. Stop it as soon
+    /// Moves the clock until `condition` (see `ManualClock.advance(upTo:until:)`). Stop it as soon
     /// as the engine made its next move, so that no answer of the peer times out meanwhile.
     func advance(upTo seconds: TimeInterval, until condition: @Sendable () -> Bool) async -> Bool {
-        var passed: TimeInterval = 0
-        while passed < seconds {
-            for _ in 0 ..< 12 {
-                if condition() { return true }
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            clock.advance(by: 1)
-            passed += 1
-        }
-        return await eventually(timeout: 5, condition)
+        await clock.advance(upTo: seconds, until: condition)
     }
 
     /// The links the log says the message went out over, in order.
@@ -253,7 +243,7 @@ struct AttemptStateTests {
             id: id, to: PeerFactory.destination, content: noiseText(2_000, seed: 41), sentAt: start, retryUntil: start.addingTimeInterval(200)
         )
         #expect(await harness.advance(upTo: 150) { harness.events.outbound(id).last == .retrying(.noRelay) })
-        #expect(await eventually(timeout: 5) { schedule(harness, id).count == 2 })
+        #expect(await eventually { schedule(harness, id).count == 2 })
         #expect(schedule(harness, id) == [.trying, nil])
         await harness.finish()
     }
