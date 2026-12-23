@@ -32,6 +32,7 @@ When code is added, update this table and the manifest together. If settings mov
 
 - `NSPrivacyTracking` is false, and `NSPrivacyTrackingDomains` is empty. The app has no analytics, advertising or third-party SDKs.
 - Messages travel end-to-end encrypted over Reticulum. Relays may hold encrypted messages until delivery, but the developer cannot read them, so they are not "collected".
+- Photos sent in chats keep their metadata, the place included, unless **Settings → Privacy → Remove photo metadata** is on. It travels inside the encrypted message to the recipient only, so it is not collected and needs no Location entry. The app itself never asks for the location.
 
 **Abuse reports.** Apple counts data as collected when it is sent off the device and kept longer than needed to serve the request in real time. An in-app report goes to `https://maghop.app/api/report`. The report relay emails it to the moderator inbox, where it is kept, so a report counts as collected. It contains:
 

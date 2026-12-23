@@ -184,6 +184,76 @@ struct FileOpenerTests {
         #expect(hidden.quickLookFile == nil && hidden.question == nil)
     }
 
+    @Test("A copy lost or cut short after it was read takes its type, its preview and its actions with it", arguments: [true, false])
+    func lostLate(isRemoved: Bool) async throws {
+        let harness = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: true)
+        let opener = await harness.opener()
+        let list = FilesListModel(model: harness.model, message: harness.message)
+        await list.load()
+        #expect(opener.inspection?.type == .plainText && opener.preview == .text("Bring water."))
+        #expect(list.type(of: opener.attachment) == .plainText)
+        if isRemoved {
+            try FileManager.default.removeItem(at: harness.file)
+        } else {
+            try Data("Bring".utf8).write(to: harness.file)
+        }
+        // Open finds it by itself.
+        opener.open(.quickLook)
+        await wait { opener.state == .missing }
+        #expect(opener.inspection == nil && opener.preview == .details && opener.quickLookFile == nil)
+        #expect(!opener.state.offersOpen && !opener.state.offersExport)
+        // The row stays, without the type that was read before.
+        #expect(list.files.map(\.name) == ["notes.txt"])
+        #expect(list.type(of: opener.attachment) == nil)
+        #expect(list.spokenRow(opener.attachment).hasSuffix("File no longer on this device"))
+        #expect(!list.spokenRow(opener.attachment).contains("Plain text"))
+    }
+
+    @Test("Save, Share… and coming back to the screen find a lost copy; a question goes on with the bytes it is about")
+    func checkCopy() async throws {
+        let harness = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: true)
+        let opener = await harness.opener()
+        #expect(opener.checkCopy())
+        try FileManager.default.removeItem(at: harness.file)
+        #expect(!opener.checkCopy())
+        #expect(opener.state == .missing && opener.inspection == nil && opener.preview == .details)
+        // Not again, and never back to ready.
+        #expect(!opener.checkCopy())
+        await opener.load()
+        #expect(opener.state == .missing)
+
+        let unknown = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: false)
+        let asking = await unknown.opener()
+        asking.open(.quickLook)
+        await wait { asking.question != nil }
+        try FileManager.default.removeItem(at: unknown.file)
+        #expect(asking.checkCopy())
+        asking.confirm()
+        await wait { asking.quickLookFile != nil }
+        asking.quickLookFile = nil
+        await wait { asking.state == .ready }
+        #expect(!asking.checkCopy() && asking.state == .missing)
+    }
+
+    @Test("Other bytes found by Open replace the preview, and hide it while the question is open")
+    func replacedLate() async throws {
+        let known = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: true)
+        let opener = await known.opener()
+        try Data("Bring money.".utf8).write(to: known.file)
+        opener.open(.quickLook)
+        await wait { opener.quickLookFile != nil }
+        await wait { opener.preview == .text("Bring money.") }
+        opener.quickLookFile = nil
+
+        // A script with the size of the text that was shown.
+        try Data("#!/bin/sh -e".utf8).write(to: known.file)
+        opener.open(.quickLook)
+        await wait { opener.question != nil }
+        #expect(opener.preview == .details && opener.inspection?.type == .shellScript)
+        opener.declineQuestion()
+        #expect(opener.preview == .details)
+    }
+
     @Test("Back ends a pending presentation and leaves no copy")
     func cancel() async throws {
         let harness = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: true)

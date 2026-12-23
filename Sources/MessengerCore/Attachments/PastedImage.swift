@@ -57,6 +57,21 @@ public enum PastedImage {
     /// become a PNG of their first frame, at most `maximumStillPixelSize` on the longest side.
     /// Large images are scaled later by the photo encoding, like a picked photo.
     public static func photoSource(from data: Data) -> Data? {
+        guard let (source, width, height) = readable(data) else { return nil }
+        if let identifier = CGImageSourceGetType(source) as String?, let type = UTType(identifier),
+           keptTypes.contains(where: { type.conforms(to: $0) }) {
+            return data
+        }
+        return still(of: source, longestSide: min(max(width, height), maximumStillPixelSize))
+    }
+
+    /// Whether ImageIO reads an image in `data`, judged by its header only.
+    public static func isReadable(_ data: Data) -> Bool {
+        readable(data) != nil
+    }
+
+    /// The image source of `data` with its stored pixel size, or nil when it is not an image.
+    private static func readable(_ data: Data) -> (source: CGImageSource, width: Int, height: Int)? {
         guard !data.isEmpty,
               let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(source) > 0,
@@ -66,28 +81,14 @@ public enum PastedImage {
               width > 0, height > 0 else {
             return nil
         }
-        if let identifier = CGImageSourceGetType(source) as String?, let type = UTType(identifier),
-           keptTypes.contains(where: { type.conforms(to: $0) }) {
-            return data
-        }
-        return still(of: source, longestSide: min(max(width, height), maximumStillPixelSize))
+        return (source, width, height)
     }
 
     /// The first frame of `source` as an upright PNG, scaled to `longestSide` at most.
     private static func still(of source: CGImageSource, longestSide: Int) -> Data? {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: longestSide,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        guard let frame = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else {
-            return nil
-        }
-        CGImageDestinationAddImage(destination, frame, nil)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return output as Data
+        guard let frame = UprightImage.make(from: source, maximumPixelSize: longestSide) else { return nil }
+        // The photo encoding removes the metadata later when the user asked for it.
+        let metadata = PhotoMetadata.carried(from: source, width: frame.width, height: frame.height)
+        return PhotoEncoder.write(frame, as: .png, metadata: metadata) ?? PhotoEncoder.write(frame, as: .png, metadata: nil)
     }
 }

@@ -12,6 +12,27 @@ private func pathRequestsForPeer(_ node: FakeNode) -> Int {
     node.parsed(.data).filter { PathRequest(data: $0.packet.data)?.destinationHash == PeerFactory.destination }.count
 }
 
+extension ManualClock {
+    /// Waits until `engine` ticked at the present time and every link request it started has reached
+    /// one of `nodes`, so that a count of link requests does not depend on the machine.
+    ///
+    /// A request leaves in a task of its own, after the search for its key: a clock that moves on
+    /// meanwhile makes the request, and all later ones, late.
+    func settle(_ engine: LXMFMessengerEngine, nodes: [FakeNode]) async {
+        let time = now()
+        let core = engine.core
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline {
+            let ticked = await (core.suspension.lastTick ?? .distantPast) >= time
+            let opened = await core.openingLinks.isEmpty
+            let pending = await Set(core.links.filter { $0.value.initiator.state == .pending }.keys)
+            let seen = Set(nodes.flatMap { $0.parsed(.linkRequest) }.map { LinkRequest.linkID(of: $0.packet) })
+            if ticked, opened, pending.isSubset(of: seen) { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+}
+
 extension WaitHarness {
     /// Sends an announce of the recipient, made `age` seconds ago, and waits until the engine took it.
     func announcePeer(age: TimeInterval = 0) async throws {
@@ -21,9 +42,13 @@ extension WaitHarness {
         #expect(await eventually { events.all.dropFirst(heard).contains { if case .heard = $0 { true } else { false } } })
     }
 
-    /// Moves the clock by `seconds` in steps of 1 s without waiting for more than the engine's tick.
+    /// Moves the clock by `seconds` in steps of 1 s, and lets the engine finish what each step
+    /// started (see `ManualClock.settle`).
     func pass(_ seconds: Int) async {
-        for _ in 0 ..< seconds { await clock.step() }
+        for _ in 0 ..< seconds {
+            await clock.step()
+            await clock.settle(engine, nodes: [node])
+        }
     }
 
     /// Counts the copies once those of the last step of the clock have arrived.

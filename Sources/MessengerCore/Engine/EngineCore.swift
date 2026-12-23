@@ -817,6 +817,7 @@ actor EngineCore {
             earlier.directSince = nil
             earlier.directSentAt = nil
             earlier.firstCopyAt = nil
+            earlier.linkRequests = 0
             earlier.preparingAhead = nil
             earlier.unreachableNodes = []
             earlier.userRetry = true
@@ -2681,7 +2682,7 @@ actor EngineCore {
         outbound[id]?.directSince = message.directSince ?? time
         outbound[id]?.directSentAt = time
         if let packetHash = message.packetHashes.last {
-            noteCopy(packetHash, to: message.destination, at: time)
+            noteCopy(packetHash, to: message.destination, on: answerRoute(to: message.destination, at: time), at: time)
         }
         noteTextSent(id, at: time)
         noteOutboundRoute(id, .opportunistic)

@@ -68,7 +68,8 @@ struct FileHeader: View {
         HStack(alignment: .center, spacing: 12) {
             FileTypeBadge(name: attachment.name)
             VStack(alignment: .leading, spacing: 2) {
-                Text(FileNameText.isolated(attachment.name))
+                Text(FileNameText.wrapping(attachment.name))
+                    .accessibilityLabel(FileNameText.isolated(attachment.name))
                     .font(.headline)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(FileDetailsText.typeAndSize(type, size: attachment.size))

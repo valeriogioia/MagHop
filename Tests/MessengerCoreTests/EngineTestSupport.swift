@@ -246,6 +246,11 @@ final class FakeNode: @unchecked Sendable {
         recorded.withLock { $0.packets }
     }
 
+    /// Forgets the packets received so far.
+    func forgetPackets() {
+        recorded.withLock { $0.packets = [] }
+    }
+
     /// Number of client connections accepted so far.
     var connections: Int {
         recorded.withLock { $0.connections }
@@ -451,6 +456,9 @@ final class EventLog: Sendable {
 func testConfiguration() -> EngineConfiguration {
     var configuration = EngineConfiguration()
     configuration.announceDelay = 0.1
+    // No extra copies on a route without an answer, as the tests that count the copies expect; they
+    // have their own tests (`RepeatedTextsTests`).
+    configuration.extraCopyTimes = []
     // Every connect announces at once, as the tests of single connections expect; the gap
     // after a recent announce has its own tests.
     configuration.reconnectAnnounceGap = 0

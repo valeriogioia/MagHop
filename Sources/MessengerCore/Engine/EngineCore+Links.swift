@@ -484,8 +484,8 @@ extension EngineCore {
             case .established(let rtt, let mtu):
                 log(String(format: "LINK %@ to %@ established, rtt %.3f s, mtu %d", linkID.hex, purpose.destination.hex, rtt, mtu))
                 if case .delivery(let destination) = purpose {
-                    directAttempts.linkRequests[destination] = nil
-                    noteLinkAnswer(rtt, from: destination, on: link.route)
+                    let requests = directAttempts.linkRequests.removeValue(forKey: destination)
+                    noteLinkAnswer(rtt, from: destination, on: link.route, wasRepeated: requests != nil)
                     if fileLinkGivesWay(linkID, to: destination, rtt: rtt, mtu: mtu) { continue }
                 }
                 linkEstablished(linkID, purpose: purpose)
