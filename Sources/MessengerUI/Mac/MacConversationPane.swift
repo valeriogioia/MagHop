@@ -317,6 +317,10 @@ struct MacSheetView: View {
                 }
         }
         .environment(\.magHopSettingsPane, sheet.usesSettingsGrid)
+        .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: openConversation) { destination in
+            openConversation(destination)
+            MacAppState.shared.showContact(destination)
+        })
         .modifier(MacSettingsSwitches(isOn: sheet.usesSettingsGrid))
         .environment(\.reportMacSheetContent) { content, isPushed in
             resize(toContent: content, isPushed: isPushed)

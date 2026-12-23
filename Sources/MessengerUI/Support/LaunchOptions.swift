@@ -37,7 +37,8 @@ import RNSKit
 ///   and a message refused as too large, sent at launch); `unread` (the usual network plus twelve new
 ///   messages from Alice that stay unread in Chats, and one more six seconds after launch);
 ///   `servers` (with `--display-name`, the usual network with the three servers of the server
-///   boards, two connected and one waiting to retry; opens Connection); the
+///   boards, two connected and one waiting to retry; opens Connection); `active-peers` (those
+///   servers with the four people of the active peer boards); the
 ///   relay choice boards `off-relays` (five heard relays, Automatic with the MagHop inbox),
 ///   `off-relays-any` (Prefer MagHop inboxes off), `off-relays-fallback` (the MagHop inbox not
 ///   heard), `off-relays-off` (Relay selection Off), `off-relays-none` (no relay heard), `off-relay-specific` (Home Relay chosen, North Ridge collected for 24 hours),
@@ -69,7 +70,10 @@ import RNSKit
 ///   address), `setup-lan` (with a `.local` server and its hint), `setup-connect` (presses Connect
 ///   on the documentation address), `connection`, `servers`, `server-order` and
 ///   `server-order-connection` (with `--mock-engine`, Servers and Connection with the second server
-///   lifted over the first, as during a drag), `settings`, `licenses`, `license-gpl`,
+///   lifted over the first, as during a drag), the active peer boards `peers-server`, `peers-list`
+///   and `peers-connection` (the lists), `peers-actions`, `peers-new`, `peers-saved`, `peers-blocked`,
+///   `peers-unnamed`, `peers-review`, `peers-name`, `peers-added`, `peers-unblock` and
+///   `peers-offline` (see `ActivePeerScreenshot`), `settings`, `licenses`, `license-gpl`,
 ///   `license-exception`, `license-notice`, `appearance`, the relay choice
 ///   `offline-delivery`, `choose-relay`, `relay-address`, `relay-detail` (a heard relay other than
 ///   the current one), `relay-confirm` (Use this relay? for it), `relay-automatic` (Use
@@ -221,6 +225,9 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
             }
             if screen?.hasPrefix("server-order") == true, mockScenario == .normal {
                 mockScenario = .servers
+            }
+            if ActivePeerScreenshot(screen: screen) != nil {
+                mockScenario = .activePeers
             }
         }
         #endif

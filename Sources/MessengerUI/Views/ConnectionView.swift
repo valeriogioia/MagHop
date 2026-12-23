@@ -22,8 +22,6 @@ import UIKit
 /// In a Mac Settings pane, and in the Connection sheet of the Mac, it follows the `connection`
 /// board of design/macos/network.js on the Mac Settings grid.
 struct ConnectionOverviewView: View {
-    /// The active theme, for the list avatar size.
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.magHopSettingsPane) private var settingsPane
 
     @Bindable var model: MessengerModel
@@ -31,13 +29,17 @@ struct ConnectionOverviewView: View {
     let openChats: () -> Void
     /// Opens the server form.
     let editServer: () -> Void
-    /// Opens the conversation with an active peer.
-    var openPeer: ((Data) -> Void)?
     /// Whether the Mac layout ends with Disconnect and Open chats; false in the sheet, whose
     /// Done goes back to the chats and whose bar has Disconnect.
     private let offersOpenChats: Bool
 
     @ViewState private var servers: ServersModel
+    /// What a row of the active peers opens.
+    @ViewState private var peers: ActivePeerActionsModel
+    /// The active peer with the keyboard focus.
+    @FocusState private var focusedPeer: Data?
+    /// Where VoiceOver returns to when the choice of a peer closes.
+    @AccessibilityFocusState private var spokenPeer: ActivePeerFocus?
     @Environment(\.openURL) private var openURL
 
     /// Creates the screen for the app model.
@@ -46,21 +48,19 @@ struct ConnectionOverviewView: View {
     ///   - model: The app model.
     ///   - openChats: Leaves for the chat list.
     ///   - editServer: Opens the server form.
-    ///   - openPeer: Opens the conversation with an active peer.
     ///   - offersOpenChats: Whether the Mac layout ends with Disconnect and Open chats.
     init(
         model: MessengerModel,
         openChats: @escaping () -> Void,
         editServer: @escaping () -> Void,
-        openPeer: ((Data) -> Void)? = nil,
         offersOpenChats: Bool = true
     ) {
         _model = Bindable(model)
         self.openChats = openChats
         self.editServer = editServer
-        self.openPeer = openPeer
         self.offersOpenChats = offersOpenChats
         _servers = ViewState(initialValue: ServersModel(model: model))
+        _peers = ViewState(initialValue: ActivePeerActionsModel(contacts: .shared(for: model)))
     }
 
     /// The screen, refreshed every second for the countdown and the announce times.
@@ -76,6 +76,27 @@ struct ConnectionOverviewView: View {
             content(now: context.date)
             #endif
         }
+        .activePeerChoice(peers, focus: peerFocus, rows: listedPeers)
+    }
+
+    /// The people heard through the connected servers, one row per address with its newest time.
+    private func peerRows(phase: ConnectionPhase, now: Date) -> [ActivePeerRow] {
+        guard phase == .connected else { return [] }
+        return peers.contacts.activePeerRows(servers.activePeers(now: now)) { servers.lastHeard($0) }
+    }
+
+    /// The keyboard and VoiceOver focus of the people.
+    private var peerFocus: ActivePeerListFocus {
+        ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer)
+    }
+
+    /// The addresses listed now; nil while a failure takes the place of the section.
+    private func listedPeers() -> [Data]? {
+        switch model.connectionPhase {
+        case .unreachable, .localNetworkDenied: nil
+        case .connected: servers.activePeers(now: Date()).map(\.destination)
+        case .connecting, .delayed, .lost, .off: []
+        }
     }
 
     /// The screen at a given time.
@@ -87,6 +108,7 @@ struct ConnectionOverviewView: View {
                     Text("Connection")
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($spokenPeer, equals: .screen)
                     StatusLabel(tone: MagHopTone(phase), text: phase.label(now: now))
                     if let summary = serversSummary(phase: phase, now: now) {
                         Text(summary)
@@ -243,13 +265,16 @@ struct ConnectionOverviewView: View {
         ConnectionPhase.retryText(reason: reason, retryAt: retryAt, now: now)
     }
 
-    /// "Active peers · N" with the peers heard in the last 30 minutes, or an empty state.
+    /// "Active peers · N" with the peers heard in the last 30 minutes, each opening what can be
+    /// done with them, or an empty state.
     private func peersSection(phase: ConnectionPhase, now: Date) -> some View {
-        let active = phase == .connected ? servers.activePeers(now: now) : []
+        let rows = peerRows(phase: phase, now: now)
         return VStack(alignment: .leading, spacing: 7) {
-            SectionTitle(text: "Active peers · \(active.count)")
-            RowGroup {
-                if active.isEmpty {
+            ActivePeersHeading(count: rows.count, focus: peerFocus)
+            if !rows.isEmpty {
+                ActivePeersGroup(rows: rows, now: now, peers: peers, focus: peerFocus)
+            } else {
+                RowGroup {
                     if phase == .connected {
                         EmptyStateView(
                             systemImage: "point.3.connected.trianglepath.dotted",
@@ -270,42 +295,6 @@ struct ConnectionOverviewView: View {
                         .padding(.horizontal, 16)
                         .accessibilityElement(children: .combine)
                     }
-                }
-                ForEach(Array(active.enumerated()), id: \.element.id) { index, peer in
-                    if index > 0 {
-                        Divider().padding(.leading, 72)
-                    }
-                    Button {
-                        openPeer?(peer.destination)
-                    } label: {
-                        HStack(spacing: 14) {
-                            PeerAvatar(peer: peer, size: theme.listAvatarSize)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(Formatting.peerName(peer))
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(2)
-                                Text(
-                                    (servers.lastHeard(peer.destination) ?? peer.lastHeard)
-                                        .map { Formatting.heardAgo($0, now: now) } ?? "Never heard"
-                                )
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .frame(minHeight: 62)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(openPeer == nil)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityHint("Opens the conversation")
                 }
             }
         }
@@ -537,15 +526,15 @@ struct ConnectionOverviewView: View {
         }
     }
 
-    /// "Active peers · N" with the peers heard in the last 30 minutes, each opening its chat,
-    /// or why there are none, and when the last announce arrived. The board has no peers: the
-    /// rows follow the `blocked` board's.
+    /// "Active peers · N" with the peers heard in the last 30 minutes, each opening what can be
+    /// done with them (`connection` with `peer-*`), or why there are none, and when the last
+    /// announce arrived.
     private func panePeers(phase: ConnectionPhase, now: Date) -> some View {
-        let active = phase == .connected ? servers.activePeers(now: now) : []
+        let rows = peerRows(phase: phase, now: now)
         return VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Active peers · \(active.count)")
-            RowGroup(isLazy: active.count > 50) {
-                if active.isEmpty {
+            ActivePeersHeading(count: rows.count, focus: peerFocus)
+            if rows.isEmpty {
+                RowGroup {
                     CardRow(
                         systemImage: nil,
                         title: phase == .connected ? "No active peers" : "No recent peers",
@@ -554,45 +543,12 @@ struct ConnectionOverviewView: View {
                             : "Peers appear here after they announce."
                     )
                 }
-                ForEach(Array(active.enumerated()), id: \.element.id) { index, peer in
-                    if index > 0 {
-                        Divider().magHopGroupDividerInsets(leading: 72)
-                    }
-                    Button {
-                        openPeer?(peer.destination)
-                    } label: {
-                        panePeerRow(peer, now: now)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(openPeer == nil)
-                    .accessibilityHint("Opens the conversation")
-                }
+            } else {
+                ActivePeersGroup(rows: rows, now: now, peers: peers, focus: peerFocus)
             }
             Text("Last announce received: \(model.lastAnnounceAt.map { Formatting.heardAgo($0, now: now) } ?? "None yet")")
                 .magHopSettingsNote()
         }
-    }
-
-    /// One active peer: the 30 pt avatar, the name and when it was heard.
-    private func panePeerRow(_ peer: StoredPeer, now: Date) -> some View {
-        HStack(spacing: 10) {
-            PeerAvatar(peer: peer, size: 30)
-            Text(Formatting.peerName(peer))
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Text((servers.lastHeard(peer.destination) ?? peer.lastHeard).map { Formatting.heardAgo($0, now: now) } ?? "Never heard")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-        }
-        .magHopGroupRowInsets(minHeight: 52)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
     }
     #endif
 }

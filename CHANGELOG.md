@@ -28,6 +28,21 @@ of Chats and of a conversation are standard toolbar items that the system can pl
 camera. At the largest text sizes the time and the unread count move under the message, so names
 and previews have the whole width.
 
+### Message or add the people a server hears
+
+Tap a person under **Active peers**, on a server's screen or in Connection, to choose what to do:
+**Message**, **Add contact**, **Contact details** for somebody you saved, or **Unblock…** for somebody
+you blocked. The choice shows the full address, because anybody can announce any name or photo. Before,
+the people on a server's screen could not be opened, and those in Connection opened the chat at once.
+
+- The rows mark your contacts and the people you blocked, and show a short address when somebody has
+  no name or a name that another person uses too.
+- Opening the choice, adding or unblocking somebody sends nothing. **Save contact** keeps the name on
+  this device only. The choice stays open when the person leaves the list or the connection drops.
+- On iPad and Mac the arrow keys move between people, and Return, Space or Shift-F10 opens the choice.
+- On the Mac a server's details now list its active peers instead of only counting them.
+- A chat without messages with somebody who isn't a contact offers **Add contact**.
+
 ### Photos keep their metadata, unless you remove it
 
 **Photos you send in Small and Medium now show recipients where and when they were taken**, and with
