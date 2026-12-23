@@ -2338,18 +2338,14 @@ struct MessageRow: View {
         return (message.attachments ?? []).filter(AudioFileValidator.isCandidate)
     }
 
-    /// The files whose Save… and Share… are in the menu: the inline audio files, and on the
-    /// Mac every complete file of a verified message, ZIP and GPX included (audit 07).
+    /// The files whose Save and Share… are in the menu: every complete file of a verified
+    /// message, also those without a preview, such as ZIP, GPX and MP4 (audit 07).
     private var exportableFiles: [StoredAttachment] {
-        #if os(macOS)
         guard openAttachment != nil, SignatureNotice(message) == .none else { return [] }
         return (message.attachments ?? []).filter { $0.kind == .file && !$0.isRemoved && $0.usability == .ready }
-        #else
-        return audioFiles
-        #endif
     }
 
-    /// Save to Files and Share… for each audio file of the bubble (each file on the Mac).
+    /// Save to Files (Save… on the Mac) and Share… for each file of the bubble.
     private var audioFileExportItems: [MessageMenuItem] {
         guard let openAttachment else { return [] }
         return exportableFiles.flatMap { file in
