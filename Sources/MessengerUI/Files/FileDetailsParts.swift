@@ -12,11 +12,16 @@ import SwiftUI
 /// asks "Open this file?" in a system alert, and it ends pending work when the screen goes away.
 struct FileOpenerHost: ViewModifier {
     @Bindable var opener: FileOpener
+    @Environment(\.scenePhase) private var scenePhase
 
     /// The screen with the system's viewer and question.
     func body(content: Content) -> some View {
         content
             .task(id: opener.attachment.id) { await opener.load() }
+            // The copy can go while the app is in the background.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { opener.checkCopy() }
+            }
             .quickLookPreview($opener.quickLookFile)
             #if os(iOS)
             .modifier(FileQuestionAlert(opener: opener))
@@ -71,6 +76,24 @@ private struct FileQuestionAlert: ViewModifier {
     }
 }
 #endif
+
+/// Moves the VoiceOver and the keyboard focus to a control when it appears: Share…, which takes
+/// the place of Open after a failure.
+struct FocusOnAppear: ViewModifier {
+    @AccessibilityFocusState private var isSpoken: Bool
+    @FocusState private var isFocused: Bool
+
+    /// The control with both focus bindings.
+    func body(content: Content) -> some View {
+        content
+            .focused($isFocused)
+            .accessibilityFocused($isSpoken)
+            .task {
+                isFocused = true
+                isSpoken = true
+            }
+    }
+}
 
 extension View {
     /// Space for Quick Look on the Mac: the file has the keyboard focus when it appears, and a
@@ -153,7 +176,8 @@ struct FilePanelHeader: View {
         HStack(spacing: 15) {
             FileTile(name: attachment.name, isCompact: true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(FileNameText.isolated(attachment.name))
+                Text(FileNameText.wrapping(attachment.name))
+                    .accessibilityLabel(FileNameText.isolated(attachment.name))
                     .font(FilePanelFont.title)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(note ?? FileDetailsText.typeAndSize(type, size: attachment.size))
@@ -207,6 +231,8 @@ struct FilePanel<Content: View, Actions: View>: View {
     let close: () -> Void
     /// Returns to the Files list; nil when the panel was not opened from it.
     var back: (() -> Void)?
+    /// The fill of the iPad panel: the sheet's own, or a card's over a sheet.
+    var surface = MagHopSurface.background
     @ViewBuilder let content: () -> Content
     @ViewBuilder let actions: () -> Actions
 
@@ -268,7 +294,7 @@ struct FilePanel<Content: View, Actions: View>: View {
             .padding(.vertical, 13)
         }
         .frame(idealWidth: 506, maxWidth: .infinity)
-        .background(MagHopSurface.background.ignoresSafeArea())
+        .background(surface.ignoresSafeArea())
     }
     #endif
 
@@ -300,7 +326,9 @@ struct FilePanel<Content: View, Actions: View>: View {
         if let back {
             Button(FileDetailsText.filesTitle, action: back)
                 .buttonStyle(.macPanel(.link))
-                .accessibilityLabel("Back to Files")
+                .accessibilityLabel("Back")
+                // Voice Control also takes the word on the button.
+                .accessibilityInputLabels(["Back", FileDetailsText.filesTitle])
         }
     }
 }
@@ -336,10 +364,12 @@ extension View {
 struct FileQuestionPanel: View {
     let opener: FileOpener
     let question: FileOpenQuestion
+    /// The fill, for a card over a sheet on iPad; the Mac panel keeps its own.
+    var surface = MagHopSurface.background
 
     /// The question.
     var body: some View {
-        FilePanel(title: FileOpenQuestion.title, close: opener.declineQuestion) {
+        FilePanel(title: FileOpenQuestion.title, close: opener.declineQuestion, surface: surface) {
             VStack(alignment: .leading, spacing: 12) {
                 FilePanelHeader(attachment: opener.attachment, type: opener.inspection?.type)
                 Divider()

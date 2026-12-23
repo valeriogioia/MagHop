@@ -13,7 +13,6 @@ struct SharedFileDetails: View {
     let showInChat: () -> Void
     @ViewState private var opener: FileOpener
     @ViewState private var export: AttachmentExportRequest?
-    @AccessibilityFocusState private var isShareFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Creates the details of `attachment`.
@@ -68,9 +67,6 @@ struct SharedFileDetails: View {
         .accessibilityHidden(asksInPlace)
         .overlay { questionCard }
         #endif
-        .onChange(of: opener.state) { _, state in
-            if state == .failed { isShareFocused = true }
-        }
     }
 
     #if os(iOS)
@@ -86,7 +82,7 @@ struct SharedFileDetails: View {
                 Color.black.opacity(0.25)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
-                FileQuestionPanel(opener: opener, question: question)
+                FileQuestionPanel(opener: opener, question: question, surface: MagHopSurface.group)
                     .fixedSize(horizontal: false, vertical: true)
                     .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                     .frame(maxWidth: 506)
@@ -168,6 +164,7 @@ struct SharedFileDetails: View {
                 .accessibilityHint("Opens the original message in the chat")
         } else if opener.state == .opening {
             quietButton("Cancel", systemImage: "xmark", action: opener.cancel)
+                .keyboardShortcut(.cancelAction)
                 .frame(maxWidth: 510)
         } else if MagHopDevice.isPhone {
             VStack(spacing: 10) {
@@ -194,7 +191,7 @@ struct SharedFileDetails: View {
     private var primary: some View {
         if opener.state == .failed {
             MagHopPrimaryButton(title: "Share…", systemImage: "square.and.arrow.up") { request(.share) }
-                .accessibilityFocused($isShareFocused)
+                .modifier(FocusOnAppear())
         } else {
             MagHopPrimaryButton(title: "Open", systemImage: "arrow.up.right.square") { opener.open(FileOpener.Target.primary) }
                 .disabled(!opener.state.offersOpen)
@@ -228,6 +225,7 @@ struct SharedFileDetails: View {
                 // One line where it fits: a row that is too narrow stacks the buttons first.
                 .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, minHeight: MagHopStyle.actionHeight)
@@ -240,6 +238,7 @@ struct SharedFileDetails: View {
 
     /// Starts Save or Share….
     private func request(_ action: AttachmentExportRequest.Action) {
+        guard opener.checkCopy() else { return }
         export = AttachmentExportRequest(message: opener.message, attachment: opener.attachment, action: action)
     }
 }

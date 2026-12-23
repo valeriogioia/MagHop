@@ -39,6 +39,8 @@ enum FileScreenshot: String, CaseIterable {
     case longName = "file-long-name"
     /// The message menu of one file.
     case menu = "file-menu"
+    /// The message menu of one file, scrolled to its last actions where it scrolls.
+    case menuEnd = "file-menu-end"
     /// The message menu of several files.
     case filesMenu = "files-menu"
     /// The Files list.
@@ -47,6 +49,10 @@ enum FileScreenshot: String, CaseIterable {
     case listMissing = "files-list-missing"
     /// A file chosen from the list.
     case picked = "files-picked"
+    /// The file of the list that is gone.
+    case pickedMissing = "files-picked-missing"
+    /// A file whose copy goes after it was read, just before Open.
+    case lost = "file-lost"
 
     /// What a file does once it was read, instead of waiting for the user.
     enum Action {
@@ -58,12 +64,17 @@ enum FileScreenshot: String, CaseIterable {
         case hold
         /// Fail to open.
         case fail
+        /// Lose the copy, then press Open.
+        case lose
     }
 
     /// The state to open, until it was opened.
     static var requested: FileScreenshot?
     /// The action of the first file that is read, until it was taken.
     static var action: Action?
+
+    /// Whether a menu that scrolls opens at its last action.
+    static var showsMenuEnd = false
 
     /// The state named by a `--screen` value, if any.
     init?(screen: String?) {
@@ -77,32 +88,34 @@ enum FileScreenshot: String, CaseIterable {
     }
 
     /// Whether the state is the message menu.
-    private var isMenu: Bool { self == .menu || self == .filesMenu }
+    private var isMenu: Bool { self == .menu || self == .menuEnd || self == .filesMenu }
 
     /// The files of the message.
     private var samples: [DemoFiles.Sample] {
         switch self {
-        case .details, .warningSender, .opening, .viewer, .missing, .menu: [.plan]
-        case .preview: [.map]
+        case .details, .warningSender, .opening, .viewer, .missing, .lost, .menu: [.plan]
+        case .preview, .menuEnd: [.map]
         case .text, .open: [.notes]
         case .audio: [.recording]
         case .warningScript: [.script]
         case .warningBoth: [.profile]
         case .failed: [.route]
         case .longName: [.longPlan]
-        case .filesMenu, .list, .listMissing, .picked: [.plan, .map, .route]
+        case .filesMenu, .list, .listMissing, .picked, .pickedMissing: [.plan, .map, .route]
         }
     }
 
     /// Adds the conversation and arms the state.
     func seed(_ store: MessengerStore, now: Date) {
-        DemoFiles.seed(store, samples: samples, from: peer, missing: self == .missing || self == .listMissing, now: now)
+        DemoFiles.seed(store, samples: samples, from: peer, missing: [.missing, .listMissing, .pickedMissing].contains(self), now: now)
         Self.requested = self
         switch self {
         case .warningSender, .warningScript, .warningBoth, .viewer: Self.action = .quickLook
         case .open: Self.action = .open
         case .opening: Self.action = .hold
         case .failed: Self.action = .fail
+        case .lost: Self.action = .lose
+        case .menuEnd: Self.showsMenuEnd = true
         default: break
         }
     }
@@ -122,6 +135,8 @@ enum FileScreenshot: String, CaseIterable {
             return FilesPresentation(message: message, attachment: nil)
         case .picked:
             return FilesPresentation(message: message, attachment: nil, picked: files.dropFirst().first)
+        case .pickedMissing:
+            return FilesPresentation(message: message, attachment: nil, picked: files.first)
         default:
             return files.first.map { FilesPresentation(message: message, attachment: $0) }
         }
