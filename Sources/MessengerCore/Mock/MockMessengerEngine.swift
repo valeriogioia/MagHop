@@ -633,11 +633,12 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
             emit(.inboxSync(.checking))
             later(0.8) { $0.emit(.inboxSync(.downloading(completed: 0, total: batch.count))) }
             later(1.6) { $0.emit(.inboxSync(.downloading(completed: 8, total: batch.count))) }
+            later(1.8) { $0.emit(.inboxSync(.transferring(completed: 8, total: batch.count, batch: 4, fraction: 0.7))) }
         case .offBatchOne:
             emit(.inboxSync(.checking))
             later(0.8) { $0.emit(.inboxSync(.downloading(completed: 0, total: 1))) }
             later(1.2) { $0.emit(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0))) }
-            later(2.0) { $0.emit(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0.5))) }
+            later(2.0) { $0.emit(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0.42))) }
         case .offDone, .offUpdated:
             let finishedAt = scenario == .offUpdated ? now.addingTimeInterval(-120) : nil
             emit(.inboxSync(.checking))
@@ -960,7 +961,7 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case offCheck = "off-check"
     /// Chats: 8 of 12 messages downloaded.
     case offBatch = "off-batch"
-    /// Chats: a single message half downloaded (0 of 1, the ring half full).
+    /// Chats: a single large message at 42% (0 of 1, with its ring).
     case offBatchOne = "off-batch-one"
     /// Chats: 12 new messages in 3 chats.
     case offDone = "off-done"

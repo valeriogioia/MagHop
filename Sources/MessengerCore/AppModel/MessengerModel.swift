@@ -1583,13 +1583,6 @@ public final class MessengerModel {
         }
     }
 
-    /// The share of the progress bar shown so far in the running check, or nil before its
-    /// first download report.
-    private var inboxDownloadFill: Double? {
-        if case .downloading(_, _, let fill) = inboxSync { return fill }
-        return nil
-    }
-
     /// Applies a step of the inbox check: progress, then one summary of what was saved.
     private func handleInboxSync(_ state: InboxSyncState) {
         // The engine took over the user's request, if there was one.
@@ -1625,14 +1618,11 @@ public final class MessengerModel {
                 inboxSync = .lookingForRelay(since: now(), until: until)
             }
         case .downloading(let completed, let total):
-            let fill = InboxDownloadFill.next(previous: inboxDownloadFill, completed: completed, total: total)
-            inboxSync = .downloading(completed: completed, total: total, fill: fill)
-        case .transferring(let completed, let total, let batch, let fraction):
-            // The count stays per message; only the bar moves with the batch in flight.
-            let fill = InboxDownloadFill.next(
-                previous: inboxDownloadFill, completed: completed, total: total, batch: batch, fraction: fraction
-            )
-            inboxSync = .downloading(completed: completed, total: total, fill: fill)
+            // Between two transfers nothing is known of the next one.
+            inboxSync = .downloading(completed: completed, total: total)
+        case .transferring(let completed, let total, _, let fraction):
+            // The count stays per message; only the ring moves with the transfer in flight.
+            inboxSync = .downloading(completed: completed, total: total, transfer: fraction)
         case .finished(let at, _):
             // Count what the store saved, after its duplicate check, not what the engine sent.
             let messages = syncBatch.values.reduce(0, +)

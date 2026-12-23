@@ -37,7 +37,9 @@ private struct ChatsSyncReader<Content: View>: View {
 /// 14 pt on iPad), as tall in every phase, in a 44 pt target. A tap opens Connection; a long
 /// press offers Announce now (`mvp-manual-announce-*`), which runs only once chosen, and
 /// VoiceOver gets it as a custom action while connected. When the complete status does not fit,
-/// the line leaves out "Connected"; VoiceOver always reads it all, on focus only.
+/// the line leaves out "Connected"; VoiceOver always reads it all, on focus only. The 17 pt ring of
+/// the message now arriving follows the count, where the refresh button of the split window, which
+/// shows it on iPad, is missing.
 struct ChatsConnectionButton: View {
     let model: MessengerModel
     let openConnection: () -> Void
@@ -61,9 +63,10 @@ struct ChatsConnectionButton: View {
                     Circle()
                         .fill(Self.tone(of: model.connectionPhase.summary).color)
                         .frame(width: 7, height: 7)
+                    let progress = windowLayout?.isSplit == true ? nil : status.progress
                     ViewThatFits(in: .horizontal) {
-                        Text(status.label)
-                        Text(status.shortLabel)
+                        line(status.label, progress: progress)
+                        line(status.shortLabel, progress: progress)
                             .minimumScaleFactor(0.7)
                     }
                     .font(.system(size: textSize, weight: theme == .pop || windowLayout != nil ? .semibold : .medium))
@@ -82,7 +85,7 @@ struct ChatsConnectionButton: View {
                 AnnounceNowButton(model: model)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(status.label)
+            .accessibilityLabel(status.spokenLabel)
             .accessibilityHint("Opens Connection")
             .accessibilityAddTraits(.isButton)
             .accessibilityActions {
@@ -96,6 +99,16 @@ struct ChatsConnectionButton: View {
                         Task { await refresh() }
                     }
                 }
+            }
+        }
+    }
+
+    /// The text of the status, and after it the ring while the progress is known.
+    private func line(_ text: String, progress: Double?) -> some View {
+        HStack(spacing: 5) {
+            Text(text)
+            if let progress {
+                ChatsSyncRing(progress: progress, diameter: 17)
             }
         }
     }
@@ -119,16 +132,12 @@ struct ChatsConnectionButton: View {
 }
 
 /// Refresh beside the filters in the split window of the iPad, the same check as pulling the
-/// chats down (Command-R): the refresh icon, or a 19 pt ring in the same 44 pt target while a
-/// known number of messages arrives. Left out while relays are off.
+/// chats down (Command-R): the refresh icon, or a 19 pt ring in the same 44 pt target while the
+/// progress of an arriving message is known. Left out while relays are off.
 struct ChatsRefreshButton: View {
     let model: MessengerModel
     /// Asks for a check, or joins the running one.
     let refresh: () async -> Void
-
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The icon or the ring, in one target.
     var body: some View {
@@ -139,7 +148,7 @@ struct ChatsRefreshButton: View {
                 } label: {
                     ZStack {
                         if let progress = status.progress {
-                            ring(progress)
+                            ChatsSyncRing(progress: progress, diameter: 19)
                         } else {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 17, weight: .medium))
@@ -156,21 +165,35 @@ struct ChatsRefreshButton: View {
             }
         }
     }
+}
 
-    /// The ring filled to `progress`; with Reduce Motion it takes each value at once. The
-    /// connection button has the count for VoiceOver.
-    private func ring(_ progress: Double) -> some View {
+/// How much of the message now arriving is here, clockwise from the top; with Reduce Motion it
+/// takes each value at once, and a new transfer always starts empty. The connection button says the
+/// percent to VoiceOver.
+private struct ChatsSyncRing: View {
+    /// The filled share, 0 to 1.
+    let progress: Double
+    /// The outer diameter, with the 2 pt track.
+    let diameter: CGFloat
+
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The track and the filled part.
+    var body: some View {
         let accent = theme.palette(for: scheme).accent
-        return ZStack {
+        ZStack {
             Circle()
                 .stroke(accent.opacity(0.18), lineWidth: 2)
             Circle()
                 .trim(from: 0, to: progress)
                 .stroke(accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .linear(duration: 0.25), value: progress)
+                .animation(reduceMotion || progress == 0 ? nil : .linear(duration: 0.25), value: progress)
         }
-        .frame(width: 17, height: 17)
+        .padding(1)
+        .frame(width: diameter, height: diameter)
         .accessibilityHidden(true)
     }
 }

@@ -171,110 +171,102 @@ struct InboxProgressEngineTests {
     }
 }
 
-@Suite("Inbox download bar")
-struct InboxDownloadFillTests {
-    @Test("The bar adds the share of the batch in flight; an advertised batch shows a sliver")
-    func fill() {
-        // One message, half arrived.
-        #expect(InboxDownloadFill.fill(completed: 0, total: 1, batch: 1, fraction: 0.5) == 0.5)
-        // Advertised, no part yet: a sliver, not an empty bar.
-        #expect(InboxDownloadFill.fill(completed: 0, total: 1, batch: 1, fraction: 0) == InboxDownloadFill.advertisedSliver)
-        // No response on its way: whole messages only.
-        #expect(InboxDownloadFill.fill(completed: 0, total: 1, batch: 1, fraction: nil) == 0)
-        // 10 of 30 done, a batch of 10 at 40 %: (10 + 4) / 30.
-        let value = InboxDownloadFill.fill(completed: 10, total: 30, batch: 10, fraction: 0.4) ?? 0
-        #expect(abs(value - 14.0 / 30.0) < 0.0001)
-        // A batch asking for more than is left counts only what is left.
-        #expect(InboxDownloadFill.fill(completed: 8, total: 12, batch: 10, fraction: 1) == 1)
-        // A small batch share keeps its sliver within its share.
-        let small = InboxDownloadFill.fill(completed: 0, total: 100, batch: 1, fraction: 0) ?? 0
-        #expect(abs(small - 0.01) < 0.0001)
-        #expect(InboxDownloadFill.fill(completed: 0, total: 0, batch: 0, fraction: 0.5) == nil)
-    }
-
-    @Test("Within a check the bar never goes back: across batches, when the node sends fewer, and when the total grows")
-    func monotonic() {
-        var fill: Double?
-        var shown: [Double] = []
-        func report(_ completed: Int, _ total: Int, batch: Int = 0, fraction: Double? = nil) {
-            fill = InboxDownloadFill.next(previous: fill, completed: completed, total: total, batch: batch, fraction: fraction)
-            shown.append(fill ?? 0)
-        }
-        report(0, 20)
-        report(0, 20, batch: 10, fraction: 0)
-        report(0, 20, batch: 10, fraction: 0.5)
-        report(0, 20, batch: 10, fraction: 1)
-        // The node sent only 7 of the 10 asked for.
-        report(7, 20)
-        report(7, 20, batch: 10, fraction: 0.2)
-        // The total grows.
-        report(9, 30)
-        report(9, 30, batch: 10, fraction: 0.9)
-        report(30, 30)
-        #expect(zip(shown, shown.dropFirst()).allSatisfy { $0 <= $1 })
-        #expect(shown.last == 1)
-        #expect(shown[2] == 0.25)
-    }
-}
-
-/// The bar under Chats in the app model.
+/// The ring of the message now arriving, in the app model.
 @MainActor
-@Suite("Inbox download bar in the app model")
+@Suite("Progress of the current transfer in the app model")
 struct InboxProgressModelTests {
     nonisolated static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    @Test("A single message fills the bar while it arrives; the count stays per message")
+    /// A connected model whose check just started.
+    private func model(in directory: TemporaryDirectory) throws -> MessengerModel {
+        let store = try MessengerStore(directory: directory.url)
+        let model = MessengerModel(engine: MockMessengerEngine(ownDestination: Fixture.destination(0x99)), store: store, now: { Self.now })
+        model.handle(.connection(.connected))
+        model.handle(.inboxSync(.checking))
+        return model
+    }
+
+    /// Reports that `fraction` of the transfer in flight arrived.
+    private func transfer(_ model: MessengerModel, _ completed: Int, of total: Int, _ fraction: Double) {
+        model.handle(.inboxSync(.transferring(completed: completed, total: total, batch: 1, fraction: fraction)))
+    }
+
+    @Test("The ring shows the bytes of the message while the count is still 0 of 1, on every device")
     func singleMessage() throws {
         let directory = try TemporaryDirectory()
-        let store = try MessengerStore(directory: directory.url)
-        let model = MessengerModel(engine: MockMessengerEngine(ownDestination: Fixture.destination(0x99)), store: store, now: { Self.now })
-        model.handle(.connection(.connected))
-        model.handle(.inboxSync(.checking))
+        let model = try model(in: directory)
+        #expect(model.chatsSyncStatus(now: Self.now).progress == nil)
+        // The count alone says nothing about the bytes.
         model.handle(.inboxSync(.downloading(completed: 0, total: 1)))
+        #expect(model.chatsSyncStatus(now: Self.now).progress == nil)
+        transfer(model, 0, of: 1, 0)
         #expect(model.chatsSyncStatus(now: Self.now).progress == 0)
-        model.handle(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0)))
-        #expect(model.chatsSyncStatus(now: Self.now).progress == InboxDownloadFill.advertisedSliver)
-        model.handle(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0.5)))
-        let line = model.inboxSyncLine(now: Self.now)
-        #expect(line.fraction == 0.5)
-        #expect(line.countText == "0 of 1")
-        #expect(line.title(now: Self.now) == "Downloading messages…")
+        transfer(model, 0, of: 1, 0.42)
+        let mac = model.chatsSyncStatus(now: Self.now)
+        let mobile = model.mobileChatsSyncStatus(now: Self.now)
+        #expect(mac.progress == 0.42 && mobile.progress == 0.42)
+        #expect(mac.label == "Connected, receiving 0 of 1" && mobile.label == mac.label)
+        #expect(mac.spokenLabel == "Connected, receiving 0 of 1, current transfer 42 percent")
+        #expect(mobile.spokenLabel == mac.spokenLabel)
+        // No update is announced.
         #expect(model.announcement == nil)
-        // The batch's response arrived: the count catches up; the bar stays full.
-        model.handle(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 1)))
+        // Saved: the count goes on and the ring goes away.
+        transfer(model, 0, of: 1, 1)
         model.handle(.inboxSync(.downloading(completed: 1, total: 1)))
-        #expect(model.chatsSyncStatus(now: Self.now).progress == 1)
-        #expect(model.inboxSyncLine(now: Self.now).countText == "1 of 1")
+        #expect(model.chatsSyncStatus(now: Self.now).progress == nil)
+        #expect(model.chatsSyncStatus(now: Self.now).spokenLabel == "Connected, receiving 1 of 1")
     }
 
-    @Test("The bar does not go back after the node sends fewer messages; a new check starts it again")
-    func monotonicInModel() throws {
+    @Test("The next message starts from nothing, whatever the count says")
+    func resets() throws {
         let directory = try TemporaryDirectory()
-        let store = try MessengerStore(directory: directory.url)
-        let model = MessengerModel(engine: MockMessengerEngine(ownDestination: Fixture.destination(0x99)), store: store, now: { Self.now })
-        model.handle(.connection(.connected))
-        model.handle(.inboxSync(.checking))
-        model.handle(.inboxSync(.transferring(completed: 0, total: 20, batch: 10, fraction: 1)))
-        #expect(model.chatsSyncStatus(now: Self.now).progress == 0.5)
-        model.handle(.inboxSync(.downloading(completed: 7, total: 20)))
-        #expect(model.chatsSyncStatus(now: Self.now).progress == 0.5)
-        #expect(model.inboxSyncLine(now: Self.now).countText == "7 of 20")
-        // Cut off, then resumed with the carried count: the bar goes on from 8 of 12.
-        model.handle(.inboxSync(.failed(.interrupted)))
-        model.handle(.inboxSync(.checking))
-        model.handle(.inboxSync(.downloading(completed: 8, total: 12)))
-        let resumed = try #require(model.chatsSyncStatus(now: Self.now).progress)
-        #expect(abs(resumed - 8.0 / 12.0) < 0.0001)
+        let model = try model(in: directory)
+        transfer(model, 0, of: 2, 0.9)
+        model.handle(.inboxSync(.downloading(completed: 1, total: 2)))
+        #expect(model.mobileChatsSyncStatus(now: Self.now).progress == nil)
+        transfer(model, 1, of: 2, 0)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).progress == 0)
+        transfer(model, 1, of: 2, 0.1)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).progress == 0.1)
+        #expect(model.mobileChatsSyncStatus(now: Self.now).label == "Connected, receiving 1 of 2")
     }
 
-    @Test("The line maps a fill to the bar, never below the messages completed")
-    func presentation() {
-        let line = InboxSyncLine.make(progress: .downloading(completed: 2, total: 4, fill: 0.7), lastSuccess: nil, now: Self.now)
-        #expect(line == .downloading(completed: 2, total: 4, fill: 0.7))
-        #expect(line.fraction == 0.7)
-        #expect(line.countText == "2 of 4")
-        #expect(InboxSyncLine.downloading(completed: 3, total: 4, fill: 0.1).fraction == 0.75)
-        #expect(InboxSyncLine.downloading(completed: 1, total: 4).fraction == 0.25)
-        #expect(InboxSyncLine.downloading(completed: 0, total: 0, fill: 0.5).fraction == nil)
+    @Test("Completion, interruption, a lost connection and a new check leave no old progress")
+    func cleared() throws {
+        let endings: [(String, [MessengerEvent])] = [
+            ("completion", [.inboxSync(.finished(at: Self.now, downloaded: 1))]),
+            ("interruption", [.inboxSync(.failed(.interrupted))]),
+            ("no answer", [.inboxSync(.relayUnreachable(retryAt: Self.now.addingTimeInterval(60)))]),
+            ("disconnect", [.connection(.disconnected)]),
+            ("reconnect", [.connection(.waitingToReconnect(retryAt: Self.now, reason: "Connection closed")), .connection(.connected)]),
+            ("new check", [.inboxSync(.checking)]),
+        ]
+        for (name, events) in endings {
+            let directory = try TemporaryDirectory()
+            let model = try model(in: directory)
+            transfer(model, 0, of: 1, 0.42)
+            for event in events { model.handle(event) }
+            #expect(model.chatsSyncStatus(now: Self.now).progress == nil, "\(name)")
+            #expect(model.mobileChatsSyncStatus(now: Self.now).progress == nil, "\(name)")
+            #expect(!model.mobileChatsSyncStatus(now: Self.now).spokenLabel.contains("percent"), "\(name)")
+        }
+    }
+
+    @Test("Without a total there is neither a count nor a ring, and an impossible share is left out")
+    func unknown() {
+        let unknown = ChatsSyncStatusTests.status(.downloading(completed: 0, total: 0, transfer: 0.5))
+        #expect(unknown.label == ChatsSyncStatusTests.checking)
+        #expect(unknown.progress == nil)
+        for share in [-0.1, 1.1, .nan, .infinity] {
+            #expect(ChatsSyncStatusTests.status(.downloading(completed: 0, total: 1, transfer: share)).progress == nil)
+        }
+    }
+
+    @Test("The percent is rounded down: 100 only once every byte arrived")
+    func percent() {
+        #expect(ChatsSyncStatus.spoken("Receiving", progress: 0.999) == "Receiving, current transfer 99 percent")
+        #expect(ChatsSyncStatus.spoken("Receiving", progress: 0.29) == "Receiving, current transfer 29 percent")
+        #expect(ChatsSyncStatus.spoken("Receiving", progress: 1) == "Receiving, current transfer 100 percent")
+        #expect(ChatsSyncStatus.spoken("Receiving", progress: nil) == "Receiving")
     }
 }

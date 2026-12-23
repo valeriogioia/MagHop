@@ -34,7 +34,8 @@ private struct MacSyncStatusReader<Content: View>: View {
 
 /// The transport and sync label under Chats (`MacChatsStatus` of the Mac kit): a 7 pt dot and
 /// one line of 12 pt text, as tall in every phase. A click opens Connection; the secondary click
-/// offers Announce now. VoiceOver reads the full label when it is focused, and no progress.
+/// offers Announce now. VoiceOver reads the full label with the progress of the current transfer
+/// when it is focused, and announces no change of it.
 struct MacChatsStatus: View {
     let model: MessengerModel
     /// Whether the sidebar is narrower than its ideal width: the text is set slightly tighter.
@@ -68,7 +69,7 @@ struct MacChatsStatus: View {
             .contextMenu {
                 AnnounceNowButton(model: model)
             }
-            .accessibilityLabel(status.label)
+            .accessibilityLabel(status.spokenLabel)
             .accessibilityHint("Opens Connection")
         }
     }
@@ -84,8 +85,9 @@ struct MacChatsStatus: View {
 }
 
 /// Check for messages beside the filters: the refresh icon, or a 16 pt ring in the same 28 pt
-/// target while a known number of messages arrives. After a failed check the icon is amber and
-/// a click opens the reason with Try again; ⌘R always checks. Left out while relays are off.
+/// target while the progress of an arriving message is known. After a failed check the icon is
+/// amber and a click opens the reason with Try again; ⌘R always checks. Left out while relays are
+/// off.
 struct MacCheckForMessagesButton: View {
     let model: MessengerModel
     /// Asks for a check, or joins the running one: the same command as ⌘R.
@@ -159,7 +161,7 @@ struct MacCheckForMessagesButton: View {
                 .trim(from: 0, to: progress)
                 .stroke(accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .linear(duration: 0.25), value: progress)
+                .animation(reduceMotion || progress == 0 ? nil : .linear(duration: 0.25), value: progress)
         }
         .frame(width: 14, height: 14)
     }

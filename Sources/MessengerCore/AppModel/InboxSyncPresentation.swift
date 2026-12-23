@@ -19,9 +19,9 @@ public enum InboxSyncProgress: Equatable, Sendable {
     case idle
     /// Asking the relay since `since`.
     case checking(since: Date)
-    /// Downloading `completed` of `total` messages; `fill` is the share of the bar, which also
-    /// counts the batch in flight (`InboxDownloadFill`), or nil for `completed / total`.
-    case downloading(completed: Int, total: Int, fill: Double? = nil)
+    /// Downloading: `completed` of `total` messages are saved. `transfer` is the share of the bytes
+    /// of the transfer in flight that arrived, 0 to 1, or nil while none is known.
+    case downloading(completed: Int, total: Int, transfer: Double? = nil)
     /// The check completed at `at`; `newMessages` were saved in `chats` conversations.
     case finished(at: Date, newMessages: Int, chats: Int)
     /// The check failed.
@@ -66,9 +66,8 @@ public enum InboxSyncLine: Equatable, Sendable {
     case none
     /// "Checking for messages…".
     case checking
-    /// "Downloading messages…", with "completed of total" when the total is known (> 0). The
-    /// bar shows `fill` when given (see `InboxDownloadFill`), else `completed / total`.
-    case downloading(completed: Int, total: Int, fill: Double? = nil)
+    /// "Downloading messages…", with "completed of total" when the total is known (> 0).
+    case downloading(completed: Int, total: Int)
     /// "Up to date": a check the user asked for found nothing new (`mvp-offline-refresh-*`
     /// boards, last screen).
     case upToDate
@@ -104,8 +103,8 @@ public enum InboxSyncLine: Equatable, Sendable {
             return .none
         case .checking(let since):
             return now.timeIntervalSince(since) >= checkingDelay ? .checking : .none
-        case .downloading(let completed, let total, let fill):
-            return .downloading(completed: completed, total: total, fill: fill)
+        case .downloading(let completed, let total, _):
+            return .downloading(completed: completed, total: total)
         case .finished:
             return .none
         case .failed(.noRelay):
@@ -227,19 +226,10 @@ public enum InboxSyncLine: Equatable, Sendable {
         }
     }
 
-    /// "8 of 12" while downloading a known total, or nil. It counts whole messages only; the
-    /// bar also moves while a batch is on its way.
+    /// "8 of 12" while downloading a known total, or nil. It counts whole messages only.
     public var countText: String? {
-        guard case .downloading(let completed, let total, _) = self, total > 0 else { return nil }
+        guard case .downloading(let completed, let total) = self, total > 0 else { return nil }
         return "\(min(completed, total)) of \(total)"
-    }
-
-    /// The fraction downloaded, for the progress bar, or nil when the total is unknown: the
-    /// `fill` that counts the batch in flight, and never less than the messages completed.
-    public var fraction: Double? {
-        guard case .downloading(let completed, let total, let fill) = self, total > 0 else { return nil }
-        let messages = Double(completed) / Double(total)
-        return min(1, max(0, max(messages, fill ?? 0)))
     }
 
     /// Whether the line is a failure with Try again.
@@ -264,54 +254,5 @@ public enum InboxSyncLine: Equatable, Sendable {
             return date
         default: return nil
         }
-    }
-}
-
-/// The share of the progress bar under "Downloading messages…".
-///
-/// The count ("8 of 12") moves per message, but a response of the node travels as one resource:
-/// a single message, or a batch of ten short ones, would otherwise jump from 0 to 100 % at its
-/// end. The bar therefore adds the batch in flight: `(completed + batch share × fraction) /
-/// total`, where the batch share is the messages the request asked for, at most those left.
-/// A batch the node advertised but whose first part has not arrived yet shows a sliver
-/// (`advertisedSliver` of the bar, at most its share), so the bar does not look stuck while the
-/// link waits. Within a check the bar never goes back (`next`): not when the node sends fewer
-/// messages than asked for, nor when the total grows.
-public enum InboxDownloadFill {
-    /// The share of the bar a batch shows once the node advertised it, before its first part.
-    public static let advertisedSliver = 0.03
-
-    /// The share of the bar for one report of the engine, or nil when the total is unknown.
-    ///
-    /// - Parameters:
-    ///   - completed: Messages downloaded in the check.
-    ///   - total: Messages to download in the check.
-    ///   - batch: Messages the request in flight asked for.
-    ///   - fraction: How much of the batch's response arrived, 0 to 1, or nil when no response
-    ///     is on its way.
-    public static func fill(completed: Int, total: Int, batch: Int, fraction: Double?) -> Double? {
-        guard total > 0 else { return nil }
-        let done = min(max(completed, 0), total)
-        var value = Double(done) / Double(total)
-        if let fraction {
-            let share = Double(min(max(batch, 0), total - done)) / Double(total)
-            let arrived = share * min(max(fraction, 0), 1)
-            value += max(arrived, min(share, advertisedSliver))
-        }
-        return min(1, value)
-    }
-
-    /// The share of the bar after a report, never below `previous`, the share shown before it
-    /// in the same check.
-    ///
-    /// - Parameters:
-    ///   - previous: The share shown so far in this check, or nil at its first report.
-    ///   - completed: Messages downloaded in the check.
-    ///   - total: Messages to download in the check.
-    ///   - batch: Messages the request in flight asked for.
-    ///   - fraction: How much of the batch's response arrived, or nil.
-    public static func next(previous: Double?, completed: Int, total: Int, batch: Int = 0, fraction: Double? = nil) -> Double? {
-        guard let value = fill(completed: completed, total: total, batch: batch, fraction: fraction) else { return previous }
-        return max(previous ?? 0, value)
     }
 }

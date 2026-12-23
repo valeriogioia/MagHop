@@ -57,14 +57,14 @@ struct ChatsSyncStatusTests {
         #expect(Self.status(.lookingForRelay(since: Self.now, until: Self.now), manual: owned).label == Self.checking)
     }
 
-    @Test("A reliable count shows with its ring; an unknown or impossible one does not")
+    @Test("A reliable count shows, with the ring of the transfer in flight; an unknown or impossible one does not")
     func receiving() {
         let status = Self.status(.downloading(completed: 4, total: 7))
         #expect(status.label == "Connected, receiving 4 of 7")
         #expect(status.phase == .receiving(completed: 4, total: 7))
-        #expect(status.progress == 4.0 / 7.0)
-        // The ring also counts the batch in flight.
-        #expect(Self.status(.downloading(completed: 0, total: 1, fill: 0.5)).progress == 0.5)
+        // The count is no progress of a transfer.
+        #expect(status.progress == nil)
+        #expect(Self.status(.downloading(completed: 4, total: 7, transfer: 0.5)).progress == 0.5)
         for (completed, total) in [(0, 0), (3, 0), (8, 7), (-1, 7)] {
             let unknown = Self.status(.downloading(completed: completed, total: total))
             #expect(unknown.label == Self.checking)
