@@ -738,6 +738,8 @@ struct ChatView: View {
                 accessibilityFocus: $accessibilityFocus,
                 avatarScheme: colorScheme
             )
+            // As on iPad: the bar would keep only the avatar.
+            .fixedSize()
         }
         .sharedBackgroundVisibility(.hidden)
         ToolbarItemGroup(placement: .primaryAction) {
