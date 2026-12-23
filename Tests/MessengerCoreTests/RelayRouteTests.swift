@@ -424,6 +424,16 @@ struct RelayRouteTests {
         await client.stop()
     }
 
+    @Test("The path request for the relay of the inbox check does not wait for the connect delay")
+    func requestLeavesFirst() async throws {
+        let client = try await RelaySession.start(try savedRelay(), wait: 60) { config in
+            config.pathRequestConnectDelay = 25
+            config.pathRequestSpacing = 0.5
+        }
+        #expect(await eventually(timeout: 20) { client.requests == 1 })
+        await client.stop()
+    }
+
     /// The path wait starts when the paced request leaves, not when the link asks for it.
     @Test("A response within the wait after the connect delay reports no unreachable relay")
     func connectDelay() async throws {

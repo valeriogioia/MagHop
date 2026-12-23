@@ -272,6 +272,19 @@ struct RecipientReturnsTests {
         await harness.finish()
     }
 
+    @Test("The path request of the inbox check leaves at once after a connect, also when others booked their slots first")
+    func urgentPathRequest() async throws {
+        let harness = try await WaitHarness.start(hearsRelay: false) {
+            $0.pathRequestConnectDelay = 3
+            $0.pathRequestSpacing = 0.5
+        }
+        let waits = await harness.engine.core.bookSlots(urgent: [false, false, true, true, false])
+        #expect(waits[0] >= 3 && waits[1] == waits[0] + 0.5)
+        #expect(waits[2] == 0 && waits[3] == 0.5)
+        #expect(waits[4] == waits[1] + 0.5)
+        await harness.finish()
+    }
+
     // MARK: After a relaunch
 
     /// Restarts the engine 10 s after an attempt for a message that is then handed back, as the
@@ -324,6 +337,12 @@ private extension EngineCore {
         guard inboxSync != nil else { return false }
         requestInboxSync(userInitiated: false)
         return syncWanted
+    }
+
+    /// Books path request slots on the first connection; returns the wait for each.
+    func bookSlots(urgent: [Bool]) -> [TimeInterval] {
+        guard let (id, connection) = connections.first else { return urgent.map { _ in -1 } }
+        return urgent.map { takePathRequestSlot(on: id, connection: connection, at: connection.connectedAt, isUrgent: $0) }
     }
 
     /// Whether an automatic check that started `offset` seconds from now holds back the next one.

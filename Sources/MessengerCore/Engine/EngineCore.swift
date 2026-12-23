@@ -189,6 +189,8 @@ actor EngineCore {
     /// The next free path request slot of each connection, with the connection number it was
     /// booked on (see `takePathRequestSlot`).
     var pathRequestSlots: [InterfaceID: (connection: Int, next: Date)] = [:]
+    /// When the latest path request left each connection ahead of those slots, with its number.
+    var urgentPathRequests: [InterfaceID: (connection: Int, at: Date)] = [:]
     /// Why the engine closed a server's connection itself, if it did.
     var closeReasons: [InterfaceID: String] = [:]
     /// Duplicate filter, paths, announce rates, and path request pacing of every server.
@@ -2428,9 +2430,18 @@ actor EngineCore {
     /// `pathRequestSpacing` and sends none in the first `pathRequestConnectDelay` of a
     /// connection, when the queued messages would otherwise ask all at once.
     ///
-    /// - Parameter isUrgent: Whether the request leaves without that delay, still spaced from others.
+    /// - Parameter isUrgent: Whether the request leaves without that delay. The others booked their
+    ///   slots after it, so it does not queue behind them, only behind another urgent one.
     func takePathRequestSlot(on id: InterfaceID, connection: Connection, at time: Date, isUrgent: Bool = false) -> TimeInterval {
-        let earliest = connection.connectedAt.addingTimeInterval(isUrgent ? 0 : configuration.pathRequestConnectDelay)
+        let earliest = connection.connectedAt.addingTimeInterval(configuration.pathRequestConnectDelay)
+        if isUrgent {
+            let last = urgentPathRequests[id].flatMap { $0.connection == connection.number ? $0.at : nil }
+            let slot = max(time, last?.addingTimeInterval(configuration.pathRequestSpacing) ?? time)
+            if slot.addingTimeInterval(configuration.pathRequestSpacing) <= earliest {
+                urgentPathRequests[id] = (connection.number, slot)
+                return slot.timeIntervalSince(time)
+            }
+        }
         let booked = pathRequestSlots[id].flatMap { $0.connection == connection.number ? $0.next : nil }
         let slot = max(time, earliest, booked ?? time)
         pathRequestSlots[id] = (connection.number, slot.addingTimeInterval(configuration.pathRequestSpacing))
