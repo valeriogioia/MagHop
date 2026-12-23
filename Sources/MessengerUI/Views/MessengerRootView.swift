@@ -388,8 +388,8 @@ struct HomeView: View {
     @Environment(AppLockController.self) private var appLock: AppLockController?
     /// The iPad window layout last measured; nil on iPhone and on the Mac.
     @ViewState private var windowLayout: WindowLayout?
-    /// Whether the system reported iPhone Duo; it stays for the run of the app.
-    @ViewState private var isDuo = false
+    /// Whether the device is an iPhone Duo: known from an earlier launch, or found in this one.
+    @ViewState private var isDuo = DuoDevice.isKnown()
     /// Whether the sidebar toggle hid Chats beside the conversation.
     @ViewState private var isSidebarHidden = false
     /// Where each conversation was being read, kept across iPad layout changes.
@@ -423,6 +423,12 @@ struct HomeView: View {
     var body: some View {
         Group {
             content
+        }
+        .environment(\.isDuo, isDuo)
+        .onDuoFound {
+            guard !isDuo else { return }
+            DuoDevice.remember()
+            isDuo = true
         }
         .onChange(of: model.connectionPhase) { _, phase in
             announce(phase)
@@ -497,7 +503,6 @@ struct HomeView: View {
             }
         } else {
             stackScreens
-                .onDuoFound { isDuo = true }
         }
     }
 

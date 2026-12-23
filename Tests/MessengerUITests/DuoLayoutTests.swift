@@ -3,6 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import CoreGraphics
+import Foundation
 @testable import MessengerUI
 import Testing
 
@@ -54,13 +55,18 @@ struct DuoLayoutTests {
         #expect(seats.below == CGRect(x: 0, y: 496, width: 669, height: 455))
     }
 
-    /// The composer area ends at the keyboard, wherever the system puts it.
-    @Test func composerFollowsTheKeyboard() {
-        let seats = DuoSeats(above: CGRect(x: 0, y: 0, width: 669, height: 455), below: CGRect(x: 0, y: 496, width: 669, height: 455))
-        #expect(seats.composerArea(keyboard: nil) == seats.below)
-        #expect(seats.composerArea(keyboard: CGRect(x: 0, y: 951, width: 669, height: 300)) == seats.below)
-        #expect(seats.composerArea(keyboard: CGRect(x: 0, y: 700, width: 669, height: 251)).height == 204)
-        #expect(seats.composerArea(keyboard: CGRect(x: 0, y: 400, width: 669, height: 551)).height == 0)
+    /// The composer stands below the fold where it fits, else right above: the keyboard of the
+    /// iPhone Duo simulator starts 10 pt below the fold, a hardware keyboard's bar leaves room.
+    @Test func composerSeatFollowsTheKeyboard() {
+        let seats = DuoSeats(above: CGRect(x: 0, y: 0, width: 669, height: 455.5), below: CGRect(x: 0, y: 495.5, width: 669, height: 455.5))
+        let system = CGRect(x: 0, y: 506, width: 669, height: 445)
+        let bar = CGRect(x: 0, y: 880, width: 669, height: 71)
+        #expect(seats.freeBelow(keyboard: nil) == seats.below)
+        #expect(seats.freeBelow(keyboard: system).height == 10.5)
+        #expect(seats.freeBelow(keyboard: CGRect(x: 0, y: 400, width: 669, height: 551)).height == 0)
+        #expect(seats.composerSeat(height: 64, keyboard: nil) == .belowFold)
+        #expect(seats.composerSeat(height: 64, keyboard: system) == .aboveFold)
+        #expect(seats.composerSeat(height: 64, keyboard: bar) == .belowFold)
     }
 
     /// The open keyboard shrinks the available area, not the arrangement.
@@ -103,5 +109,45 @@ struct DuoLayoutTests {
         #expect(DuoArrangement.single.windowLayout == .stack)
         #expect(DuoArrangement.columns(listWidth: 381, gap: 0).windowLayout == .columns)
         #expect(DuoArrangement.seated(DuoSeats(above: .zero, below: .zero)).windowLayout == .stack)
+    }
+
+    /// The frames of the iPhone Duo simulator (iOS 27.3): 84 pt of bars, or 82 pt on top.
+    @Test func simulatorFrames() {
+        let cover = DuoMeasurements(
+            bounds: CGRect(x: 0, y: 0, width: 466, height: 678), available: CGRect(x: 0, y: 0, width: 382, height: 644)
+        )
+        #expect(DuoArrangement.resolve(cover, isAccessibilitySize: false) == .single)
+        let landscape = CGRect(x: 0, y: 0, width: 951, height: 669)
+        let beside = CGRect(x: 0, y: 0, width: 867, height: 635)
+        let side = CGRect(x: 455.5, y: 0, width: 40, height: 669)
+        let flat = DuoMeasurements(bounds: landscape, available: beside, fold: .init(frame: side, isActive: false))
+        #expect(DuoArrangement.resolve(flat, isAccessibilitySize: false) == .columns(listWidth: 380, gap: 0))
+        let book = DuoMeasurements(bounds: landscape, available: beside, fold: .init(frame: side, isActive: true))
+        #expect(DuoArrangement.resolve(book, isAccessibilitySize: false) == .columns(listWidth: 455.5, gap: 40))
+        let upright = CGRect(x: 0, y: -82, width: 669, height: 951)
+        let across = CGRect(x: 0, y: 373.5, width: 669, height: 40)
+        // With the keyboard, iOS ends the safe area at the top of the fold.
+        for height in [835, 373.67] {
+            let seated = DuoMeasurements(
+                bounds: upright, available: CGRect(x: 0, y: 0, width: 669, height: height),
+                fold: .init(frame: across, isActive: true)
+            )
+            #expect(DuoArrangement.resolve(seated, isAccessibilitySize: false) == .seated(DuoSeats(
+                above: CGRect(x: 0, y: -82, width: 669, height: 455.5), below: CGRect(x: 0, y: 413.5, width: 669, height: 455.5)
+            )))
+        }
+    }
+
+    /// The finding stays with the model that reported it.
+    @Test func deviceFindingIsTiedToTheModel() throws {
+        let name = "duo-device-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(!DuoDevice.isKnown(model: "a", in: defaults))
+        DuoDevice.remember(model: "a", in: defaults)
+        #expect(DuoDevice.isKnown(model: "a", in: defaults))
+        #expect(!DuoDevice.isKnown(model: "b", in: defaults))
+        DuoDevice.remember(model: "", in: defaults)
+        #expect(!DuoDevice.isKnown(model: "", in: defaults))
     }
 }
