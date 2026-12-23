@@ -94,6 +94,11 @@ struct ChatView: View {
     /// The row the scroll view keeps in place when rows are inserted above it, such as a message
     /// of a batch that goes to its place by send time.
     @ViewState private var scrollAnchor: AnyHashable?
+    /// Where the conversation is being read, kept while iPhone Duo or an iPad window changes
+    /// width; it follows nothing on other iPhones and on the Mac.
+    @ViewState private var reading = ConversationReading()
+    /// Brings the reading position back after a new width; replaced by each further one.
+    @ViewState private var holdTask: Task<Void, Never>?
     /// Whether the opening position was applied; the conversation stays hidden until then, so
     /// the first frame already shows it.
     @ViewState private var isPositioned = false
@@ -286,6 +291,7 @@ struct ChatView: View {
                         )
                         .equatable()
                         .id(AnyHashable(message.id))
+                        .readingRow(AnyHashable(message.id), in: followedReading) { holdPosition(proxy) }
                         #if os(macOS)
                         .onAppear {
                             // Seen: it leaves the live count.
@@ -320,6 +326,7 @@ struct ChatView: View {
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
                 #endif
+                .coordinateSpace(.named(ConversationReading.space))
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
             }
             .scrollDismissesKeyboard(.interactively)
@@ -329,6 +336,11 @@ struct ChatView: View {
                 // composer.
                 scrollToBottom(proxy, animated: animated && isPositioned)
             })
+            .readingViewport(followedReading) {
+                holdPosition(proxy)
+            } moved: {
+                recordAnchor()
+            }
             // A message delivered later inserts above the reader without moving what they read.
             .scrollPosition(id: $scrollAnchor)
             #if os(iOS)
@@ -337,7 +349,8 @@ struct ChatView: View {
             // not necessarily seen.
             .onScrollTargetVisibilityChange(idType: AnyHashable.self, threshold: 0.5) { ids in
                 visibleRows.ids = Set(ids)
-                if !pendingNew.isEmpty {
+                // Rows that pass by while a new width is laid out were not seen.
+                if !pendingNew.isEmpty, !reading.isHeld {
                     pendingNew.removeAll { visibleRows.ids.contains(AnyHashable($0)) }
                 }
             }
@@ -600,6 +613,8 @@ struct ChatView: View {
             }
         }
         .onChange(of: isNearBottom) { _, isNear in
+            // The end can pass by while a new width is laid out; `finishHold` looks again.
+            guard !reading.isHeld else { return }
             #if os(iOS)
             if isNear {
                 // Also a message too tall to ever show by half was seen at the end.
@@ -609,10 +624,6 @@ struct ChatView: View {
             if isNear, isPositioned, focusMessageID != nil {
                 model.readConversationToEnd(with: destination)
             }
-            recordAnchor()
-        }
-        .onChange(of: scrollAnchor) { _, _ in
-            recordAnchor()
         }
         .onDisappear {
             isOnScreen = false
@@ -1384,18 +1395,67 @@ struct ChatView: View {
         }
     }
 
-    /// The message being read before an iPad layout change rebuilt the conversation, if one
-    /// was armed (see `ConversationAnchors`); nil opens as usual. A reader at the end stays there.
-    private func restoredTarget(focus: UUID?) -> (id: AnyHashable, anchor: UnitPoint)? {
-        guard focus == nil, let anchor = anchors?.takeRestore(for: destination), !anchor.isNearBottom else { return nil }
-        isNearBottom = false
-        return (anchor.id, .top)
+    /// The reading position to follow; nil on iPhone and on the Mac, where the width stays.
+    private var followedReading: ConversationReading? {
+        anchors == nil ? nil : reading
     }
 
-    /// Keeps the reading position for an iPad layout change; nothing is kept on iPhone.
+    /// Keeps the reading position for a layout change that rebuilds the conversation; nothing is
+    /// kept on iPhone.
     private func recordAnchor() {
-        guard isPositioned, let anchors, let scrollAnchor else { return }
-        anchors.record(ConversationAnchors.Anchor(id: scrollAnchor, isNearBottom: isNearBottom), for: destination)
+        guard isPositioned, let anchors, let position = reading.position else { return }
+        anchors.record(position, for: destination)
+    }
+
+    /// Scrolls to a reading position: the end for a reader who was there, else the message at its
+    /// distance from the header.
+    private func scroll(_ proxy: ScrollViewProxy, to position: ReadingPosition) {
+        if position.isNearBottom {
+            scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
+        } else {
+            let anchor = position.scrollAnchor(newHeight: reading.height(of: position.id), visibleHeight: reading.visibleHeight)
+            scroll(proxy, to: position.id, anchor: anchor)
+        }
+    }
+
+    /// Keeps the reading position while a new width wraps the messages again, never animated:
+    /// at once, then as the row heights settle. A reader who starts to drag takes over.
+    private func holdPosition(_ proxy: ScrollViewProxy) {
+        holdTask?.cancel()
+        guard isPositioned, let position = reading.position else {
+            // Still opening: the opening position is applied to the new width.
+            reading.release()
+            return
+        }
+        holdTask = Task { @MainActor in
+            for delay: UInt64 in [0, 50_000_000, 150_000_000, 300_000_000] {
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: delay)
+                }
+                guard !Task.isCancelled else { return }
+                if isDragging { break }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    scroll(proxy, to: position)
+                }
+            }
+            reading.release()
+            finishHold()
+        }
+    }
+
+    /// Looks at what the new width shows once it is laid out: only now messages count as seen.
+    private func finishHold() {
+        if isNearBottom {
+            pendingNew = []
+            if focusMessageID != nil {
+                model.readConversationToEnd(with: destination)
+            }
+        } else {
+            pendingNew.removeAll { visibleRows.ids.contains(AnyHashable($0)) }
+        }
+        recordAnchor()
     }
 
     /// Where the conversation opens (RM-062): the day chip at a date boundary, else one short
@@ -1428,12 +1488,15 @@ struct ChatView: View {
     /// Positions the conversation at open, never animated. A lazy stack ignores a scroll before
     /// its rows exist, so it waits for the first layout, then scrolls again once the estimated
     /// row heights settle. VoiceOver starts on the divider, else on the latest message; a
-    /// search result opens centered on its message and outlines it.
+    /// search result opens centered on its message and outlines it. A conversation rebuilt by a
+    /// layout change opens where it was being read instead (see `ConversationAnchors`).
     private func positionAtOpen(_ proxy: ScrollViewProxy, messages: [StoredMessage]) async {
         let focus = focusMessageID.flatMap { id in messages.contains { $0.id == id } ? id : nil }
-        let target = focus.map { (id: AnyHashable($0), anchor: UnitPoint.center) }
-            ?? restoredTarget(focus: focus)
-            ?? openingTarget(in: messages)
+        let kept = anchors?.takeRestore(for: destination)
+        let target = focus.map { (id: AnyHashable($0), anchor: UnitPoint.center) } ?? openingTarget(in: messages)
+        if let kept {
+            isNearBottom = kept.isNearBottom
+        }
         for delay: UInt64 in [0, 50_000_000, 150_000_000] {
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: delay)
@@ -1444,11 +1507,20 @@ struct ChatView: View {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
-                scroll(proxy, to: target.id, anchor: target.anchor)
+                if let kept {
+                    scroll(proxy, to: kept)
+                } else {
+                    scroll(proxy, to: target.id, anchor: target.anchor)
+                }
             }
             isPositioned = true
         }
-        if let focus {
+        if let kept {
+            if focus != nil, isNearBottom {
+                model.readConversationToEnd(with: destination)
+            }
+            accessibilityFocus = (kept.id.base as? UUID).map { .message($0) }
+        } else if let focus {
             // A search result: the same reveal as a reply's original, outlined briefly.
             scrollRequest = ScrollRequest(id: focus, highlights: true)
             if isNearBottom {
@@ -1464,9 +1536,10 @@ struct ChatView: View {
 
     #if os(iOS)
     /// Shows the conversation again after a screen that covered it, where it was being read. A
-    /// reader at the end stays at the end, below the messages that arrived meanwhile.
+    /// reader at the end stays at the end, below the messages that arrived meanwhile. A new width
+    /// that came meanwhile is held by `holdPosition`.
     private func keepPosition(_ proxy: ScrollViewProxy) {
-        if isNearBottom {
+        if isNearBottom, !reading.isHeld {
             scrollToBottom(proxy, animated: false)
         }
     }
@@ -1477,6 +1550,8 @@ struct ChatView: View {
     /// and is announced once, without moving the focus. Our own new message always shows.
     private func receive(_ updated: [StoredMessage], proxy: ScrollViewProxy) {
         let fresh = ConversationUnread.newIncoming(in: updated, known: knownIDs)
+        // While a new width is laid out, what counts is where the reader was before it.
+        let isNearBottom = reading.isHeld ? reading.position?.isNearBottom ?? isNearBottom : isNearBottom
         let sentNew = updated.contains { $0.direction == .outbound && !knownIDs.contains($0.id) }
         knownIDs = Set(updated.map(\.id))
         let present = Set(knownIDs)

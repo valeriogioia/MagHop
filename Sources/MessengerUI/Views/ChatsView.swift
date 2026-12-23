@@ -32,15 +32,14 @@ struct ChatsView: View {
     /// Set to ask Search chats to take the keyboard once Chats shows (Shift-Command-F while
     /// the iPad sidebar was hidden); cleared when taken. nil on iPhone.
     var searchFocusRequest: Binding<Bool>? = nil
+    /// The search, the filter and the place in the list, kept by the main screens where Chats
+    /// moves beside the conversation; nil keeps them with this view.
+    var keptList: ChatsListState? = nil
     /// Opens a screen.
     let navigate: (MainRoute) -> Void
 
-    @ViewState private var query = ""
-    @ViewState private var unreadOnly = false
-    /// The messages of all chats matching `hitsQuery` (Chats search in message text).
-    @ViewState private var messageHits: [MessageSearchHit] = []
-    /// The trimmed words `messageHits` belong to; differs from the field while a search waits.
-    @ViewState private var hitsQuery = ""
+    /// The search, the filter and the place in the list when nothing else keeps them.
+    @ViewState private var ownList = ChatsListState()
     /// The row whose swipe actions are open, if any.
     @ViewState private var swipedRow: Data?
     /// The Block or Delete chat confirmation of a row.
@@ -71,6 +70,11 @@ struct ChatsView: View {
     /// Pop's 43 pt Chats heading, scaled with the text size.
     @ScaledMetric(relativeTo: .largeTitle) private var popTitleSize: CGFloat = 43
 
+    /// The search, the filter and the place in the list.
+    private var list: ChatsListState {
+        keptList ?? ownList
+    }
+
     /// The header and the conversations, refreshed every 30 seconds for the times.
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -100,6 +104,9 @@ struct ChatsView: View {
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 isSearchFocused = true
             }
+        }
+        .onChange(of: isSearchFocused) { _, isFocused in
+            list.isSearchFocused = isFocused
         }
         .safetyPresentations(model: model, request: $safetyRequest, report: .constant(nil)) { _ in
             swipedRow = nil
@@ -132,6 +139,7 @@ struct ChatsView: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(ChatsListPlace(list: list))
             .modifier(PullToRefreshMessages(isEnabled: model.usesRelays, refresh: refreshMessages))
             .overlay(alignment: .bottom) {
                 ChatsSyncResultNotice(model: model)
@@ -290,7 +298,7 @@ struct ChatsView: View {
 
     /// The words of the search field, trimmed.
     private var searchTerm: String {
-        query.trimmingCharacters(in: .whitespacesAndNewlines)
+        list.query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The results of a search (`mvp-chat-search-*` boards): the matching chats under Chats,
@@ -299,7 +307,7 @@ struct ChatsView: View {
     /// for new words is still running, so No matches never flashes.
     @ViewBuilder
     private func searchResults(chats: [ChatSummary], term: String, now: Date) -> some View {
-        let hits = hitsQuery == term ? shownHits() : nil
+        let hits = list.hitsQuery == term ? shownHits() : nil
         let hasHits = !(hits ?? []).isEmpty
         if chats.isEmpty, hits?.isEmpty == true {
             filteredEmptyState
@@ -325,8 +333,8 @@ struct ChatsView: View {
 
     /// The message results to show: with Unread selected, only those of unread chats.
     private func shownHits() -> [MessageSearchHit] {
-        guard unreadOnly else { return messageHits }
-        return messageHits.filter { model.peer($0.peer).unreadCount > 0 }
+        guard list.unreadOnly else { return list.messageHits }
+        return list.messageHits.filter { model.peer($0.peer).unreadCount > 0 }
     }
 
     /// One message result; a tap opens its chat at the message, after checking that it is
@@ -338,8 +346,8 @@ struct ChatsView: View {
                 navigate(.chatMessage(hit.peer, hit.messageID, query: term))
             } else {
                 Task {
-                    messageHits = await model.searchMessages(term)
-                    hitsQuery = term
+                    list.messageHits = await model.searchMessages(term)
+                    list.hitsQuery = term
                 }
             }
         } label: {
@@ -357,16 +365,16 @@ struct ChatsView: View {
     /// a changed conversation cancels a search still waiting or running.
     private func searchMessages(_ term: String) async {
         guard !term.isEmpty else {
-            messageHits = []
-            hitsQuery = ""
+            list.messageHits = []
+            list.hitsQuery = ""
             return
         }
         try? await Task.sleep(nanoseconds: 150_000_000)
         guard !Task.isCancelled else { return }
         let hits = await model.searchMessages(term)
         guard !Task.isCancelled else { return }
-        messageHits = hits
-        hitsQuery = term
+        list.messageHits = hits
+        list.hitsQuery = term
     }
 
     /// One conversation row with its trailing swipe actions (Mute or Unmute, Block, Delete chat),
@@ -460,9 +468,9 @@ struct ChatsView: View {
     /// The chats matching the search (name or safe preview, ignoring case and diacritics) and
     /// the Unread filter.
     private func filtered(_ chats: [ChatSummary]) -> [ChatSummary] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let term = list.query.trimmingCharacters(in: .whitespacesAndNewlines)
         return chats.filter { chat in
-            guard !unreadOnly || chat.peer.unreadCount > 0 else { return false }
+            guard !list.unreadOnly || chat.peer.unreadCount > 0 else { return false }
             guard !term.isEmpty else { return true }
             return [Formatting.peerName(chat.peer), chat.lastMessage == nil ? "" : chat.preview].contains {
                 $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil
@@ -698,13 +706,13 @@ struct ChatsView: View {
             Image(systemName: "magnifyingglass")
                 .magHopSupportingText()
                 .accessibilityHidden(true)
-            TextField("Search chats", text: $query, prompt: searchPrompt)
+            TextField("Search chats", text: Bindable(list).query, prompt: searchPrompt)
                 .autocorrectionDisabled()
                 .focused($isSearchFocused)
                 .accessibilityLabel("Search chats")
-            if !query.isEmpty {
+            if !list.query.isEmpty {
                 Button {
-                    query = ""
+                    list.query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .magHopSupportingText()
@@ -733,11 +741,11 @@ struct ChatsView: View {
     /// The All / Unread chips; Unread carries the number of unread chats.
     private var filters: some View {
         HStack(spacing: 8) {
-            MagHopFilterChip(title: "All", count: nil, isSelected: !unreadOnly) {
-                unreadOnly = false
+            MagHopFilterChip(title: "All", count: nil, isSelected: !list.unreadOnly) {
+                list.unreadOnly = false
             }
-            MagHopFilterChip(title: "Unread", count: model.unreadChatCount, isSelected: unreadOnly) {
-                unreadOnly = true
+            MagHopFilterChip(title: "Unread", count: model.unreadChatCount, isSelected: list.unreadOnly) {
+                list.unreadOnly = true
             }
             .accessibilityLabel("Unread chats, \(model.unreadChatCount)")
             if showsRefreshButton {
@@ -771,12 +779,12 @@ struct ChatsView: View {
         VStack(spacing: 4) {
             EmptyStateView(
                 systemImage: "magnifyingglass",
-                title: searchTerm.isEmpty ? (unreadOnly ? "No unread chats" : "No matching chats") : "No matches",
+                title: searchTerm.isEmpty ? (list.unreadOnly ? "No unread chats" : "No matching chats") : "No matches",
                 message: searchTerm.isEmpty ? "Try another search or show all chats." : "Try another name or message, or show all chats."
             )
             MagHopSecondaryButton(title: "Show all chats") {
-                query = ""
-                unreadOnly = false
+                list.query = ""
+                list.unreadOnly = false
             }
         }
     }
