@@ -4,13 +4,14 @@
 
 ### Photos keep their metadata, unless you remove it
 
-Photos you send in chats now keep their date, place and camera details in every quality. **This
-means that recipients can see where a photo was taken**, when the photo holds its place. Versions
-0.1.0 and 0.2.0 removed these details from **Small** and **Medium**, and kept them in **Original**.
+**Photos you send in Small and Medium now show recipients where and when they were taken**, and with
+which camera, when the photo holds these details. Versions 0.1.0 and 0.2.0 removed them from Small
+and Medium, and kept them only in Original. Small is what MagHop uses unless you choose another size.
 
-**Settings › Privacy** has a new switch, **Remove photo metadata**, off by default. When it is on,
-no quality carries these details, **Original** included. The switch as it is when you press Send
-decides, also for a photo already in a draft; messages already sent do not change.
+To send photos without these details, turn on **Remove photo metadata** in **Settings › Privacy**,
+under **Photos**. It is off by default. When it is on, no size carries them, Original included. The
+switch counts at the moment you press Send, also for a photo already in a draft; messages already
+sent do not change.
 
 - Small and Medium photos are a few KB larger with their details; the size shown counts them.
 - With the switch on, an Original JPEG or PNG keeps exactly the same picture, and other formats are
