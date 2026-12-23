@@ -9,6 +9,13 @@ same relay again and again and showed "checking for messages" for 3 minutes. Now
 12 seconds, longer on slow radio routes, then checks the next relay. The silent relay is tried
 again a little later, as with any relay that does not answer.
 
+### A relay that restarted is found again sooner
+
+After a relay restarted, a server could go on without a route to it, and MagHop's attempts to connect
+failed until something else refreshed the route. MagHop now asks for a new route as soon as a relay
+does not answer, and tries that relay once more when the route arrives. Meanwhile your messages and
+the check go on with the next relay, so nothing waits longer when the relay is really away.
+
 ### Messages reach you right after you open MagHop
 
 After you closed and opened MagHop, or your device slept, the server could forget how to reach

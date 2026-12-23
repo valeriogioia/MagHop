@@ -20,6 +20,7 @@ extension EngineCore {
         let existing = relays[destination]
         let sameAnnounce = existing?.randomHash == announce.randomHash
         guard packet.hops < PathTable.maximumHops else { return false }
+        let isPathResponse = packet.context == AnnounceBuilder.pathResponseContext
         if let existing {
             if seeded && sameAnnounce { return true }
             if let previous = existing.announce.emittedAt, let emitted = info.emittedAt, emitted < previous {
@@ -38,6 +39,11 @@ extension EngineCore {
                 let preferred = path.interface == interface || packet.hops + 1 < path.hops || existing?.routeFailure != nil
                 guard changed && preferred else {
                     notePath(packet: packet, announce: announce, on: interface, at: time)
+                    if isPathResponse, existing?.routeRetry == .asked {
+                        // The server found the relay again on the route we hold.
+                        refreshRelayRoute(destination, at: time, isPathResponse: true)
+                        updateRelaySelection()
+                    }
                     return true
                 }
                 router.removePath(to: destination)
@@ -49,7 +55,8 @@ extension EngineCore {
             heardAt: heardAt,
             linkCost: announce.destinationStamp?.linkCost,
             randomHash: announce.randomHash,
-            routeFailure: existing?.routeFailure
+            routeFailure: existing?.routeFailure,
+            routeRetry: existing?.routeRetry
         )
         // The chosen relay, the previous one and the MagHop inbox are never evicted: they are
         // used by address.
@@ -60,7 +67,7 @@ extension EngineCore {
         }
         if !seeded, let interface {
             notePath(packet: packet, announce: announce, on: interface, at: time)
-            refreshRelayRoute(destination, at: time)
+            refreshRelayRoute(destination, at: time, isPathResponse: isPathResponse)
             if selectedRelay == destination, existing?.announce.pathHops != info.pathHops {
                 relayReported = false
             }

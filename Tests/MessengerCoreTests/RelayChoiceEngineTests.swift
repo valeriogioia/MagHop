@@ -1207,6 +1207,41 @@ struct PreferredRelayRetryTests {
         await harness.finish()
     }
 
+    /// The deposit and the check do not wait for the answer; when it comes, the inbox is checked.
+    @Test("With another relay both go on at once, and the inbox is checked when its path is answered")
+    func pathAnsweredAfterFallback() async throws {
+        let inbox = south
+        let clock = ManualClock(start: Date())
+        let harness = try await RelayChoiceHarness.start(clock: clock) { configuration in
+            configuration.magHopInbox = inbox
+            configuration.linkEstablishmentTimeout = 18
+        }
+        let north = InboxAgent(node: harness.node, identity: RelayKeys.north)
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 1 })
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) == 1 })
+        let requests = harness.pathRequests(for: south)
+        #expect(await clock.advance(upTo: 30) { harness.finishedChecks == 2 && north.lists == 2 })
+        #expect(await eventually(timeout: 15) { harness.pathRequests(for: south) == requests + 1 })
+        #expect(await harness.waitForFailures(1, of: south))
+        #expect(harness.linkRequests(to: south) == 1)
+        try await harness.announcePeer()
+        let id = UUID()
+        await harness.engine.send(id: id, to: PeerFactory.destination, content: "Not held up")
+        #expect(await clock.advance(upTo: 30) { harness.events.outbound(id).contains(where: isStored) })
+        #expect(harness.activity.filter { $0.kind == .depositAccepted }.map(\.node) == [self.north])
+        let answered = InboxAgent(node: harness.node, identity: RelayKeys.south)
+        var response = try RelayFactory.announce(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        response[34] = AnnounceBuilder.pathResponseContext
+        harness.node.send(response)
+        // At once, not after the back-off of 60 s.
+        #expect(await eventually(timeout: 15) { answered.lists == 1 && harness.finishedChecks == 3 })
+        #expect(await harness.failures(of: south) == 0)
+        #expect(harness.activity.filter { $0.kind == .depositAccepted }.count == 1)
+        await harness.finish()
+    }
+
     /// The server that leads to the inbox connects later than the others, for example because a
     /// public hub waits up to 30 s after a launch.
     @Test("An inbox without a path while a server is not connected yet does not back off, and is checked when it connects", arguments: [
