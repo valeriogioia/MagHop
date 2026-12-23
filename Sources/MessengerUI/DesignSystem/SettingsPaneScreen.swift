@@ -166,6 +166,8 @@ struct SettingsContactScreen<Content: View>: View {
 struct SettingsPaneScroll<Content: View>: View {
     let title: String
     var note: String?
+    /// Whether a short notice stands in place of the title, which keeps its room.
+    var isTitleCovered = false
     @ViewBuilder let content: () -> Content
 
     /// The pane.
@@ -175,6 +177,7 @@ struct SettingsPaneScroll<Content: View>: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(title)
                         .magHopLargeTitle()
+                        .opacity(isTitleCovered ? 0 : 1)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     if let note {
