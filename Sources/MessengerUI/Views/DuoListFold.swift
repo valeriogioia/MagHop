@@ -58,6 +58,12 @@ struct DuoListFold: Equatable, Sendable {
         gap * min(max((top - boundary) / pitch + 1, 0), 1)
     }
 
+    /// How visible the separator with its undisturbed upper edge at `top` is: the one after the
+    /// fold is hidden at rest, since the fold itself divides the rows there.
+    func separatorOpacity(top: CGFloat) -> CGFloat {
+        min(abs(top - boundary) / (pitch / 2), 1)
+    }
+
     /// The nearest place where the list rests.
     func resting(at offset: CGFloat) -> CGFloat {
         max(0, (offset / pitch).rounded() * pitch)
@@ -76,12 +82,15 @@ struct DuoListSnap: ScrollTargetBehavior {
 }
 
 extension View {
-    /// Moves a row of Chats out of the fold; unchanged without one.
+    /// Moves a row of Chats, or the separator before one, out of the fold; unchanged without one.
     @ViewBuilder
-    func clear(of fold: DuoListFold?, isDuo: Bool) -> some View {
+    func clear(of fold: DuoListFold?, isDuo: Bool, isSeparator: Bool = false) -> some View {
         if isDuo {
             visualEffect { content, proxy in
-                content.offset(y: fold?.shift(top: proxy.frame(in: .scrollView).minY) ?? 0)
+                let top = proxy.frame(in: .scrollView).minY
+                return content
+                    .offset(y: fold?.shift(top: top) ?? 0)
+                    .opacity(isSeparator ? fold?.separatorOpacity(top: top) ?? 1 : 1)
             }
         } else {
             self

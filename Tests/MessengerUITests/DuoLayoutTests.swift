@@ -204,6 +204,14 @@ struct DuoLayoutTests {
         #expect(last == fold.gap)
     }
 
+    /// At rest only the separator after the fold is hidden.
+    @Test func chatsSeparatorAtTheFold() throws {
+        let rows = DuoListFold.Rows(start: 116, height: 12 * 70 + 11 * 0.5, rowHeight: 70, count: 12)
+        let fold = try #require(DuoListFold(rows: rows, foldTop: 273.5, strip: 40, viewport: 600, margin: 24))
+        // The separators before the second, third and fourth row.
+        #expect([186, 256.5, 327].map { fold.separatorOpacity(top: $0) } == [1, 0, 1])
+    }
+
     /// The end of the list rests at a whole row too, and a short list does not start to scroll.
     @Test func chatsEndAtAWholeRow() throws {
         let long = DuoListFold.Rows(start: 116, height: 12 * 70, rowHeight: 70, count: 12)

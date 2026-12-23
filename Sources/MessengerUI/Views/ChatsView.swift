@@ -335,7 +335,7 @@ struct ChatsView: View {
                 if index > 0, rowSizes.hasSeparators {
                     // Aligned with the names: the avatar plus the 14 pt gap.
                     rowSeparator
-                        .clear(of: fold, isDuo: isDuo)
+                        .clear(of: fold, isDuo: isDuo, isSeparator: true)
                 }
                 chatRow(chat, now: now)
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
