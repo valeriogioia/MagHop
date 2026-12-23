@@ -167,7 +167,7 @@ public struct AnnounceRateTable: Sendable, Equatable, Codable {
                 let restored = AnnounceRateRecord(
                     lastAccepted: accepted,
                     blockedUntil: min(theirs.blockedUntil, accepted.addingTimeInterval(limit.target + limit.penalty)),
-                    violations: min(theirs.violations, limit.grace + 1)
+                    violations: max(0, min(theirs.violations, limit.grace + 1))
                 )
                 if let current = mine[destination], current.lastAccepted >= restored.lastAccepted {
                     continue

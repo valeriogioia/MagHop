@@ -86,7 +86,9 @@ struct AttachmentExporter: ViewModifier {
     /// Reads the copy and opens the picker, the panel or the share sheet.
     private func start(_ request: AttachmentExportRequest) {
         let attachment = request.attachment
-        guard let data = model.attachmentData(attachment, of: request.message) else {
+        // A file cut short is not the one that arrived.
+        guard attachment.kind != .file || model.hasLocalCopy(attachment, of: request.message),
+              let data = model.attachmentData(attachment, of: request.message) else {
             show("This file isn’t available.")
             return
         }

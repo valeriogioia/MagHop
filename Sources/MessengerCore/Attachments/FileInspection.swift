@@ -103,7 +103,7 @@ public struct FileInspection: Equatable, Sendable {
     static let scriptExtensions: Set<String> = [
         "py", "pyw", "pyc", "rb", "pl", "php", "js", "mjs", "jse", "lua", "tcl", "r", "swift",
         "scpt", "scptd", "applescript", "jxa", "workflow", "action", "shortcut", "terminal", "term",
-        "inetloc", "fileloc", "webloc", "url", "lnk", "desktop",
+        "inetloc", "fileloc", "ftploc", "afploc", "mailloc", "vncloc", "webloc", "url", "lnk", "desktop",
         "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "wsf", "wsh", "hta", "reg", "scf",
     ]
     /// Extensions of programs and of code that programs load.
@@ -243,6 +243,17 @@ public enum FileNameText {
     /// `plain(_:)` isolated from the direction of the text around it.
     public static func isolated(_ name: String) -> String {
         "\u{2068}\(plain(name))\u{2069}"
+    }
+
+    /// `isolated(_:)` for a title that can wrap: a line may end before the extension. At the
+    /// largest text sizes the system otherwise breaks inside it and adds a hyphen that is not
+    /// part of the name ("weekend.do-cx"). For the screen only, never for a file or for speech.
+    public static func wrapping(_ name: String) -> String {
+        let name = plain(name)
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex, name.index(after: dot) != name.endIndex else {
+            return isolated(name)
+        }
+        return "\u{2068}\(name[..<dot])\u{200B}\(name[dot...])\u{2069}"
     }
 
     /// Letters that look like a space.
