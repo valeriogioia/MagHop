@@ -2,6 +2,10 @@
 (() => {
   'use strict';
   const paths = {
+    expand:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
+    share:'M12 15V2m-5 5 5-5 5 5M7 10H4v12h16V10h-3',
+    volume:'M3 9h4l5-4v14l-5-4H3zM15 8q4 4 0 8m3-11q7 7 0 14',
+    silent:'M3 9h4l5-4v14l-5-4H3zM16 9l6 6M16 15l6-6',
     close:'M6 6l12 12M6 18L18 6',
     back:'m15 5-7 7 7 7',
     plus:'M12 4v16M4 12h16',
@@ -57,7 +61,7 @@
     scheme:get('scheme')==='dark'?'dark':'light',
     contact:'maya',drafts:{}
   };
-  if(view().pose==='Seated'&&!view().list)state.drafts.maya='I’ll bring the map';
+  if(view().pose==='Seated'&&!view().list&&!view().video)state.drafts.maya='I’ll bring the map';
   if(url.searchParams.has('board'))root.dataset.board='';
 
   let timer;
@@ -99,14 +103,17 @@
   function show(id){
     if(!Object.hasOwn(screens,id))return;
     Duo.dismiss(false);
+    Duo.video.leave();
     state.screen=id;
+    if(view().video&&!Duo.video.isDraft())state.contact='maya';
     const {width,height,pose,title,note,list,split}=view();
     const options=inPose(pose);
-    $('#duo-views').innerHTML=split?'':options.map(item=>
+    $('#duo-views').innerHTML=options.length<2?'':options.map(item=>
       `<button data-view="${item.id}" aria-pressed="${item.id===id}">${item.title}</button>`).join('');
     screen.dataset.pose=pose;
     screen.dataset.content=split?'split':list?'list':'thread';
     device.dataset.screen=screen.dataset.screen=id;
+    device.dataset.layout=screen.dataset.layout=view().layout;
     device.style.setProperty('--w',width+'px');
     device.style.setProperty('--h',height+'px');
     $('#duo-pose').textContent=pose+' · '+title;
@@ -117,6 +124,7 @@
     fit();
     Duo.updateList();
     Duo.updateThread();
+    Duo.video.enter();
   }
   function select(id){
     const person=Duo.people.find(p=>p.id===id);
@@ -144,6 +152,8 @@
       if(pose){
         if(pose===view().pose)return;
         const choices=inPose(pose);
+        const video=view().video&&choices.find(item=>item.title==='Video');
+        if(video)return show(video.id);
         return show((choices.find(item=>item.list===view().list)||choices[0]).id);
       }
       if(themeChoice)state.theme=themeChoice;

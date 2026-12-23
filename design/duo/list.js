@@ -55,6 +55,7 @@
 
   function chatRow(p){
     const selected=split&&Duo.state.contact===p.id;
+    if(selected&&Duo.view().video)p={...p,preview:Duo.video.preview()};
     const label=[p.name,p.live?'Connected':'',p.preview,p.time,p.unread?p.unread+' unread '+(p.unread===1?'message':'messages'):''].filter(Boolean).join(', ');
     const mic=p.id==='maya'&&p.preview==='Voice note'&&!split?icon('mic',17):'';
     return '<button class="duo-chat-row" data-person="'+esc(p.id)+'" aria-label="'+esc(label)+'"'+(selected?' aria-current="true"':'')+'>'+

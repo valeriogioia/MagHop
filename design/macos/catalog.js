@@ -3,7 +3,7 @@ window.MacScenes={
  chat:['Conversation','Select a chat or drag the divider. Return sends, Shift-Return adds a line. Click the contact name to open details.'],
  contact:['Contact details','Read the full personal status under the name. The lock identifies a private note. The green dot requires a live link.'],
   'contact-public':['Public status','The globe identifies a public note. Show network activity independently and keep the announcement time out of the bio.'],
-  'shared-photos':['Shared photos','Open Shared in chat from contact details. See photos by month, view the full frame and return to the original message.'],
+  'shared-photos':['Shared media','Open Shared in chat from contact details. Filter photos and videos by month, view the full frame and return to the original message.'],
   'shared-files':['Shared files','Play supported audio beneath its file row. Select a filename for details, TXT or PDF preview, and Show in chat.'],
   'shared-voice':['Shared voice notes','Listen inline, seek or change speed. Open the timestamp for details and the source message.'],
   'shared-links':['Shared links','Inspect the full address before choosing Copy link or Open link. No remote previews load.'],

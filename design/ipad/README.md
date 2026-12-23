@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 63 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 87 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -18,13 +18,36 @@ Compare [Maya’s private status](boards/pop-light/contact.png) with [Sofia’s 
 
 In [New chat](../MagHop-iPadOS.html?screen=new) and [Add contact](../MagHop-iPadOS.html?screen=add), show the note under the name, followed by the compact address and activity. Search names and addresses only. In **New chat**, show elapsed time since the last announce or incoming message, such as **45 min ago**. Use **Not heard yet** when unknown. Keep the two-hour **Active** label in the conversation header and contact details. If grouping peers by activity, use the 30-minute threshold only for the section boundary. See [Personal status](../README.md#personal-status-rm-063) for validation and privacy. The HTML references share [one profile component](../shared/contact-status.js) and its [styles](../shared/contact-status.css). Include [ContactStatusHeader.swift](../shared/ContactStatusHeader.swift) with the SwiftUI example.
 
+## Video attachments · 0.3.0
+
+In the [attachment menu](../MagHop-iPadOS.html?screen=video-attach), **Photo library** and **Camera** each accept photos and videos. **Files** also accepts a movie. Keep **Voice note** separate. In a split layout keep Chats visible beside the [video draft](../MagHop-iPadOS.html?screen=video-draft). With the [onscreen keyboard](../MagHop-iPadOS.html?screen=video-keyboard), keep the caption and Send in view. Return inserts a line break and ⌘ Return sends.
+
+The existing attachment tray adds a poster, duration, final size, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Preserve date, location and other metadata through compression and [system trimming](../MagHop-iPadOS.html?screen=video-trim). Keep the original unchanged.
+
+| Existing component | Video behavior |
+| --- | --- |
+| Draft and Send | During [preparation](../MagHop-iPadOS.html?screen=video-preparing), show progress, keep the caption editable and disable Send. [Cancel](../MagHop-iPadOS.html?screen=video-cancelled) keeps the selection. [Try again](../MagHop-iPadOS.html?screen=video-failed) restarts preparation. Discard stale work if quality or source changes. |
+| Size checks | Enforce **25 MB** across the final message. If [Small is too large](../MagHop-iPadOS.html?screen=video-limit), shorten the clip or remove a file. Show [Send directly?](../MagHop-iPadOS.html?screen=video-direct) when the selected relay’s announced limit is lower. The examples use 256 KB. Warn that MagHop 0.1.0 accepts only 1 MB. |
+| Outgoing bubble | [Waiting for path](../MagHop-iPadOS.html?screen=video-waiting) → [sending](../MagHop-iPadOS.html?screen=video-send) → [delivered](../MagHop-iPadOS.html?screen=video-sent). Keep the sender’s poster visible. Follow the normal 24-hour retry and stop rules. |
+| Incoming bubble | Show only [size and progress](../MagHop-iPadOS.html?screen=video-receive), including after an [interruption](../MagHop-iPadOS.html?screen=video-interrupted). During [checking](../MagHop-iPadOS.html?screen=video-checking) withhold Play, dimensions, duration and the poster. Make the poster locally only after verification. |
+| Message and quote | Fit the whole checked frame in the [bubble](../MagHop-iPadOS.html?screen=video-chat). Keep the caption, reaction and receipt separate. Use the caption for text previews when available, otherwise **Video · 0:18** once duration is known. Notification privacy still applies. |
+| Playback | [Play](../MagHop-iPadOS.html?screen=video-inline) starts sound on demand and pauses a playing voice note. Keep one playback session across presentations. Pause on scroll out, app background or lock. Require Play to resume. Never autoplay. |
+| Local file | A checked [unsupported format](../MagHop-iPadOS.html?screen=video-unsupported) still offers saving and sharing. Confirm [Remove video](../MagHop-iPadOS.html?screen=video-delete) on this device. Keep the message and caption for a [missing file](../MagHop-iPadOS.html?screen=video-missing). |
+| Message info and Shared in chat | [Message info](../MagHop-iPadOS.html?screen=video-info) keeps per-item sizes, total and route together. Use [Media → Videos](../MagHop-iPadOS.html?screen=video-media) to search by caption or filename. Keep filenames out of automatic captions. |
+
+Open the [full-screen player](../MagHop-iPadOS.html?screen=video-player) at the inline position. The [share sheet](../MagHop-iPadOS.html?screen=video-save) offers **Save Video** and **Save to Files**. Ask for permission to add to Photos only at that point. On denial, offer **Save to Files**. Keep the controls clear of the status bar and home indicator, with 44 pt minimum touch targets.
+
+VoiceOver announces state changes and meaningful progress milestones. One example is “Downloading attachment, 1.6 MB of 3.8 MB.” After checking, offer “Play video with sound, 18 seconds.” Label the scrubber with elapsed time and duration. Expose captions only when present. Wrap actions and size text as type grows. Keep transport controls on dark material and skip animations with Reduce Motion.
+
+[Video fixtures](../shared/video-wide.js) and [styles](../shared/video-wide.css) extend the current thread and composer. The prototype simulates system panels, transfer states, playback controls and seeking with a still frame. It never requests camera access, reads real media, encodes, saves or transmits a video.
+
 ## Shared in chat
 
 In [Files](../MagHop-iPadOS.html?screen=shared-files), play supported audio directly under its row. Open details with the filename. A single player owns playback and preserves its position across both views. Keep audio files separate from recorded voice notes.
 
 See [incoming signatures](../README.md#incoming-signatures) for the [verification examples](../MagHop-iPadOS.html?screen=invalid). Use **Couldn’t verify message** when the verification data is gone. Keep the text readable. The clock applies only to a pending check.
 
-[Photos](../MagHop-iPadOS.html?screen=shared-photos) · [Files](../MagHop-iPadOS.html?screen=shared-files) · [Voice notes](../MagHop-iPadOS.html?screen=shared-voice) · [Links](../MagHop-iPadOS.html?screen=shared-links)
+[Media](../MagHop-iPadOS.html?screen=shared-photos) · [Videos](../MagHop-iPadOS.html?screen=video-media) · [Files](../MagHop-iPadOS.html?screen=shared-files) · [Voice notes](../MagHop-iPadOS.html?screen=shared-voice) · [Links](../MagHop-iPadOS.html?screen=shared-links)
 
 Tap **Shared in chat** in the contact inspector or the compact contact sheet. At 660 pt of available sheet width the four categories move to a sidebar. Narrower sheets use the top selector. Search with Command-F, move between photos with the arrow keys and press Escape to step back. Closing the collection restores focus to its entry. See the [common interaction and privacy rules](../README.md#shared-in-chat).
 
@@ -136,6 +159,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 63 screens and 252 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 87 screens and 348 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

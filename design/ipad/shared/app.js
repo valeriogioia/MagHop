@@ -325,7 +325,7 @@ function popup(){
  let body='';
  if(panel==='plus')body=opt('screen:new','message','New chat','⌘N')+opt('screen:add','contacts','Add contact')+'<hr>'+opt('screen:card','qr','Show my code');
  if(panel==='tools')body=opt('inspector','info','Contact details','⌘I')+opt('threadSearch','search','Find in conversation','⌘F')+opt('screen:connection','server','Connection')+opt('screen:profile','settings','Settings','⌘,');
- if(panel==='attach')body=opt('sample:photo','photo','Photo…')+opt('sample:file','folder','File…')+opt('sample:music','sound','Audio file…')+opt('record','mic','Voice note');
+ if(panel==='attach')body=opt('videoPick:library','photo','Photo library')+opt('videoPick:camera','camera','Camera')+opt('videoPick:files','folder','Files')+opt('record','mic','Voice note');
  if(panel==='emoji'||panel==='actions')body=`<div class="emoji-list">${emojis.map(e=>`<button data-act="${panel==='emoji'?'insert':'react'}:${e}">${e}</button>`).join('')}</div>`;
  if(panel==='actions'){
  const m=focusMsg,d=m.delivery;
@@ -366,6 +366,7 @@ function fields(){
  if(go.dataset.ready!==String(!!send)){
  go.dataset.ready=String(!!send);go.innerHTML=icon(send?'arrow':'mic',19);}
  go.title=send?'Send message':'Record a voice note';go.setAttribute('aria-label',go.title);
+ WideVideo.updateSend(go,over);
  const limit=$('#limit'),pct=Math.floor(frac*100);
  limit.innerHTML=frac<.8?'':`<span class="limit-ring ${over?'over':frac>=.95?'warn':''}" role="img" aria-label="Message length, ${over?'over 100':pct}% of the limit" style="--v:${Math.min(pct,100)}%;display:block">${over?'×':frac>=.95?'!':''}</span>`;
  let warn='';
@@ -399,6 +400,7 @@ function render(){
  statusObserver.disconnect();
  const label=$('.pad-status-text');
  if(label){fitStatus(label);statusObserver.observe(label)}
+ WideVideo.mount();
  activeChat=current;fields();position();updatePlayback();
  if(isNet())ServerOrder.hint($('#app'));
  if(aside&&!existingInspector&&old) $('.mh-inspect')?.classList.add('opening');
@@ -438,6 +440,7 @@ function go(id,fixture=false){
  maya.messages.filter(m=>m.type==='voice').forEach(m=>m.show=id==='transcript');
  if(maya.preview){maya.files=[];maya.reply=null;maya.draft='';maya.preview=false}
  }
+ const previousScreen=s.screen;
  panel=overlay='';s.screen=id;
  presentation?.open(id,fixture,current);
  if(id==='chat'){aside=false;recording=0;peekSide=false}
@@ -452,11 +455,15 @@ function go(id,fixture=false){
  if(id==='search'){find='lake';peekSide=small()}
  if(id==='menu')panel='actions';
  if(id==='addMenu')panel='plus';
+ if(id==='video-attach')panel='attach';
  if(id==='reply'){current.reply=focusMsg;current.draft='Saving this view for later.';current.preview=true}
  if(id==='record'){recording=1;startClock()}
  if(id==='attachment'){current.files=[sampleFile('photo'),sampleFile('file')];current.draft='The map and a photo from the north shore.';current.preview=true}
- if(id.startsWith('shared-')){aside=true;peekSide=false}
+ if(id.startsWith('video-')){audio.pause();recording=0;aside=false;peekSide=false;blank=false}
+ WideVideo.enter(id,fixture,current,sampleFile,previousScreen);
+ if(id.startsWith('shared-')||id==='video-media'){aside=true;peekSide=false}
  render();
+ if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya,'videos');
  if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya,id.slice(7));
  if(id==='search')$('#find')?.focus();
  if(id==='new'&&!presentation)$('#who')?.focus();
@@ -506,6 +513,7 @@ function stageFile(type){
 }
 function startClock(){let t=4;clearInterval(timer);timer=setInterval(()=>{if(recording!==1||!$('#elapsed')){clearInterval(timer);return}$('#elapsed').innerText=clock(++t);if(t===23){recording=2;render()}},1000)}
 function send(){
+ if(WideVideo.trySend())return;
  if(!$('#draft')||$('.go').disabled||!current.files.length&&!current.draft.trim())return;
  const items=current.files.length?current.files:[{type:'text'}],body=current.draft.trim(),d=s.connected?'Sent':'Queued';
  const p=current,when=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
@@ -631,6 +639,7 @@ function handle(button){
  const link=document.createElement('a');link.download=focusMsg.type==='photo'?'Lake.jpg':'Directions.m4a';link.href='ipad/shared/'+link.download.toLowerCase();link.click();return}
  case 'sample':return stageFile(k);
  case 'remove':current.files.splice(+k,1);if(!current.files.length)s.screen='chat';break;
+ case 'videoPick':return WideVideo.source(k);
  case 'send':return send();
  case 'play':activate(mediaAt(button));if(audio.paused)audio.play().catch(()=>toast('This sample can’t play here.'));else audio.pause();return;
  case 'rate':speed=speed===2?1:speed+.5;audio.playbackRate=speed;break;
@@ -737,6 +746,7 @@ document.addEventListener('keydown',e=>{
 });
 function fileDemo(files){
  if(!files?.length||!$('#draft')||$('.scrim'))return;
+ if(WideVideo.pick(files))return;
  for(const f of files)stageFile(f.type.startsWith('image')?'photo':f.type.startsWith('audio')?'music':'file');
  toast('Preview only · Using sample attachments');
 }

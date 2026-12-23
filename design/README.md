@@ -1,5 +1,7 @@
 # MagHop design
 
+[Chat videos · 0.3.0](Video-0.3.0.md) extends the [attachment flow](#attachments). Open the [iPhone sheets](#chat-videos--030), [iPad keyboard](MagHop-iPadOS.html?screen=video-keyboard), [Mac player](MagHop-macOS.html?screen=video-player) or [seated Duo player](MagHop-iPhone-Duo.html?screen=video-seated).
+
 [Implementation review · 23 December](Implementation-review-2026-12-23.md) covers Mac bubble actions and composer alignment, iPhone contrast and address entry, discovery times, retries, the relay hint and the separate Duo layouts. Apply it first where it updates the earlier review.
 
 [Implementation review · 22 December](Implementation-review-2026-12-22.md) covers the Mac Settings components, switch colors, voice note footer, retry copy, inbox checks, setup and server order. Use it for the differences between the earlier boards and the shipping layouts.
@@ -8,7 +10,7 @@
 
 [Mac UI review](macos/UI-review.html) · [Developer findings](macos/UI-review-2026-12-21.md) · [Mac components](macos/README.md#approved-mac-components) · [Attach files](macos/README.md#attaching-files-on-mac) · [Save attachments](macos/README.md#saving-attachments) · [Mac backups](macos/README.md#mac-backups) · [App icon](macos/README.md#mac-app-icon)
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 57 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 80 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -26,11 +28,11 @@ Use **this device** or **your device** in app-authored English UI and accessibil
 
 ## iPhone Duo
 
-Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 36 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) covers the cover, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
+Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 56 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 63 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 87 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -174,7 +176,7 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | New chat · Peer limits | Active and earlier group footnotes, search beyond the limit by name and address | [Light](mockups/mvp-peer-limits-light.png) | [Dark](mockups/mvp-peer-limits-dark.png) | [Light](mockups/glass/mvp-peer-limits-light.png) | [Dark](mockups/glass/mvp-peer-limits-dark.png) |
 | Add a contact | Method picker, QR scanner, lookup by name, address entry | [Light](mockups/mvp-add-light.png) | [Dark](mockups/mvp-add-dark.png) | [Light](mockups/glass/mvp-add-light.png) | [Dark](mockups/glass/mvp-add-dark.png) |
 | Contact review & recovery | Review, saved contact, unsupported QR, camera access off | [Light](mockups/mvp-save-light.png) | [Dark](mockups/mvp-save-dark.png) | [Light](mockups/glass/mvp-save-light.png) | [Dark](mockups/glass/mvp-save-dark.png) |
-| Shared in chat | Photos, files, voice notes and links | [Light](mockups/mvp-shared-chat-light.png) | [Dark](mockups/mvp-shared-chat-dark.png) | [Light](mockups/glass/mvp-shared-chat-light.png) | [Dark](mockups/glass/mvp-shared-chat-dark.png) |
+| Shared in chat | Media, files, voice notes and links | [Light](mockups/mvp-shared-chat-light.png) | [Dark](mockups/mvp-shared-chat-dark.png) | [Light](mockups/glass/mvp-shared-chat-light.png) | [Dark](mockups/glass/mvp-shared-chat-dark.png) |
 | Shared file previews | Inline audio, TXT, PDF, audio details and other file metadata | [Light](mockups/mvp-shared-files-light.png) | [Dark](mockups/mvp-shared-files-dark.png) | [Light](mockups/glass/mvp-shared-files-light.png) | [Dark](mockups/glass/mvp-shared-files-dark.png) |
 | Shared item details | Photo preview, link review, empty collection and unavailable file | [Light](mockups/mvp-shared-actions-light.png) | [Dark](mockups/mvp-shared-actions-dark.png) | [Light](mockups/glass/mvp-shared-actions-light.png) | [Dark](mockups/glass/mvp-shared-actions-dark.png) |
 | Contact & identity | Known contact, unheard address, Settings with Edit profile, edit public name | [Light](mockups/mvp-person-light.png) | [Dark](mockups/mvp-person-dark.png) | [Light](mockups/glass/mvp-person-light.png) | [Dark](mockups/glass/mvp-person-dark.png) |
@@ -486,7 +488,28 @@ Use a 160 ms crossfade of only the icon and label on **Stored for delivery → D
 
 VoiceOver reads one message element, for example “You. Let’s meet by the north gate. 14:06. Stored for delivery.” Substitute **Sent**, **Delivered** or **Not delivered** followed by the reason. Keep the existing named actions. Announce **Message delivered.** politely once per actual upgrade while the conversation is open. Do not replay announcements on navigation, redraw or duplicate receipt. Apply confirmations individually even when several arrive together.
 
+### Chat videos · 0.3.0
+
+See the [component changes, English copy and VoiceOver handoff](Video-0.3.0.md). These eight iPhone boards cover the shared flow. The [iPad](ipad/Boards.html), [Mac](macos/Boards.html) and [Duo](duo/Boards.html) galleries demonstrate platform-specific controls. The prototypes use local sample images, a simulated playback clock and simulated transfers. They never access a real camera, start a live transfer or write an exported movie.
+
+| Interactive iPhone screen | Related states | Pop Light | Pop Dark | Glass Light | Glass Dark |
+| --- | --- | --- | --- | --- | --- |
+| [Attach](MagHop-iOS.html?screen=mvp-viAttach#library) | Library, camera, preview and mixed draft | [Light](mockups/mvp-video-compose-light.png) | [Dark](mockups/mvp-video-compose-dark.png) | [Light](mockups/glass/mvp-video-compose-light.png) | [Dark](mockups/glass/mvp-video-compose-dark.png) |
+| [Prepare](MagHop-iOS.html?screen=mvp-viTrim#library) | Shorten, progress, cancellation, failure and replacement | [Light](mockups/mvp-video-prepare-light.png) | [Dark](mockups/mvp-video-prepare-dark.png) | [Light](mockups/glass/mvp-video-prepare-light.png) | [Dark](mockups/glass/mvp-video-prepare-dark.png) |
+| [Limits](MagHop-iOS.html?screen=mvp-viLimit#library) | Over 25 MB, direct delivery and large text | [Light](mockups/mvp-video-limits-light.png) | [Dark](mockups/mvp-video-limits-dark.png) | [Light](mockups/glass/mvp-video-limits-light.png) | [Dark](mockups/glass/mvp-video-limits-dark.png) |
+| [Send](MagHop-iOS.html?screen=mvp-viSend#library) | Waiting, sending, interrupted, stopped and stored | [Light](mockups/mvp-video-send-light.png) | [Dark](mockups/mvp-video-send-dark.png) | [Light](mockups/glass/mvp-video-send-light.png) | [Dark](mockups/glass/mvp-video-send-dark.png) |
+| [Receive](MagHop-iOS.html?screen=mvp-viReceive#library) | Download, interrupted, checking, invalid, unsupported and missing | [Light](mockups/mvp-video-receive-light.png) | [Dark](mockups/mvp-video-receive-dark.png) | [Light](mockups/glass/mvp-video-receive-light.png) | [Dark](mockups/glass/mvp-video-receive-dark.png) |
+| [Watch](MagHop-iOS.html?screen=mvp-viChat#library) | Received, sent, different shapes, inline, full screen and captions | [Light](mockups/mvp-video-chat-light.png) | [Dark](mockups/mvp-video-chat-dark.png) | [Light](mockups/glass/mvp-video-chat-light.png) | [Dark](mockups/glass/mvp-video-chat-dark.png) |
+| [Find](MagHop-iOS.html?screen=mvp-viMedia#library) | Media, Chats, notification and Message info | [Light](mockups/mvp-video-library-light.png) | [Dark](mockups/mvp-video-library-dark.png) | [Light](mockups/glass/mvp-video-library-light.png) | [Dark](mockups/glass/mvp-video-library-dark.png) |
+| [Save and remove](MagHop-iOS.html?screen=mvp-viSave#library) | Photos, Files, sharing, denied access, removal and confirmation | [Light](mockups/mvp-video-storage-light.png) | [Dark](mockups/mvp-video-storage-dark.png) | [Light](mockups/glass/mvp-video-storage-light.png) | [Dark](mockups/glass/mvp-video-storage-dark.png) |
+
+- [iPad · Draft with keyboard](MagHop-iPadOS.html?screen=video-keyboard) and [shared media](MagHop-iPadOS.html?screen=video-media) retain the conversation beside Chats when space permits.
+- [Mac · Attach File…](MagHop-macOS.html?screen=video-attach), [player window](MagHop-macOS.html?screen=video-player) and [Save…](MagHop-macOS.html?screen=video-save) reuse the current Mac window and sheets.
+- [Duo · Cover](MagHop-iPhone-Duo.html?screen=video-cover), [open](MagHop-iPhone-Duo.html?screen=video-open), [seated](MagHop-iPhone-Duo.html?screen=video-seated), [draft](MagHop-iPhone-Duo.html?screen=video-draft) and [receiving](MagHop-iPhone-Duo.html?screen=video-download) share the same playback and delivery rules.
+
 ### Attachments
+
+For 0.3.0 extend the existing preview, transfer, player and Message info components as shown in [Chat videos](Video-0.3.0.md). The new message budget below takes precedence over the earlier 1 MB examples.
 
 Open [Attach and compose](MagHop-iOS.html?screen=mvp-maStart#library) or tap the paperclip beside **Message** in a conversation. These boards use the existing MVP chat header, receipt vocabulary, system sheets and typography. Earlier conversation boards now include the same attach control. Each screen tab starts a fresh example. Use the controls beside the phone to step through transfer parts, an interruption, a retry deadline, relay acceptance, a direct proof or a delivery receipt. The relay limit in the demo can switch between 256 KB and 64 KB.
 
@@ -494,8 +517,8 @@ The HTML works offline. Its photos, sample files, modeled byte counts, permissio
 
 #### Preparing a message
 
-- **Photo library** uses the system picker. **Camera** and **Voice note** request access on first use. When denied, keep the draft, offer **Open Settings**, and offer **Photo library** as a camera alternative. **Files** allows multiple named items. Removing one item leaves the rest of the draft intact.
-- Send one LXMF message with optional body text, at most one `FIELD_IMAGE`, a `FIELD_FILE_ATTACHMENTS` list of filename and bytes pairs, and at most one `FIELD_AUDIO` with its Codec2 or Opus mode. Confirm replacements. Keep file bytes unchanged. The photo defaults to **Small**. Show the compressed size after encoding **Small** or **Medium**, and preserve the source bytes for **Original**.
+- **Photo library** and **Camera** handle both photos and videos in 0.3.0. Use the system picker for the library. **Camera** and **Voice note** request access on first use. When denied, keep the draft, offer **Open Settings**, and offer **Photo library** as a camera alternative. **Files** allows multiple named items. Removing one item leaves the rest of the draft intact.
+- Send one LXMF message with optional body text, at most one `FIELD_IMAGE`, a `FIELD_FILE_ATTACHMENTS` list of filename and bytes pairs, and at most one `FIELD_AUDIO` with its Codec2 or Opus mode. Confirm replacements. A prepared movie travels as a named file and takes the single visual slot in the composer. Retain the original metadata and keep unrelated files byte-for-byte unchanged. The photo defaults to **Small**. Show the compressed size after encoding **Small** or **Medium**, and preserve the source bytes for **Original**.
 - [Voice notes](MagHop-iOS.html?screen=mvp-maRecord#library) use tap to record, an elapsed timer, **Cancel** and **Stop**. Stop opens review. Cancel discards only this take. The recorder keeps the take in [review](MagHop-iOS.html?screen=mvp-maReview#library) for playback at 1×, scrubbing, removal, **Record again** or **Add to message**. Adding returns to the composer with the other attachments and caption intact. Sending always requires a separate tap.
 - Recompute the **total** from the complete serialized message after every edit or quality change, including field and envelope overhead. Compare exact bytes before rounding for display. Keep the existing UTF-8 ring for the text body. A message can have attachments with no text.
 
@@ -504,10 +527,11 @@ The HTML works offline. Its photos, sample files, modeled byte counts, permissio
 | Evidence | Decision |
 | --- | --- |
 | Larger than one packet | Use a resource over a link. Above 1 MiB, use segments when supported. Until then, prevent unsupported transfers and offer a smaller version. |
-| Above the typical 1 MB direct limit | [Warn before sending](MagHop-iOS.html?screen=mvp-maOriginal#library). The recipient’s limit is unknown. A larger direct send requires confirmation. |
+| Above 25,000,000 bytes for the whole encoded message | [Keep the draft](MagHop-iOS.html?screen=mvp-viLimit#library). Disable Send. Offer a lower quality, Shorten or removal as applicable. |
+| Above 1 MB and at most 25 MB | Warn that MagHop 0.1.0 accepts messages up to 1 MB. Keep an eligible relay available. Request direct-only confirmation if the message exceeds the actual relay limit. |
 | Above the selected relay’s announced limit | Exclude that route. **Use Small** appears when it will fit. Otherwise remove an item, split files between messages or confirm **Send directly**. Persist direct-only intent through retries. Recheck the live limit before every deposit. |
 | Explicit permanent size refusal | Keep the failed message. **Edit message** creates a draft for reducing the payload. Avoid retrying identical rejected bytes. |
-| Above the local receive limit (currently 1 MB) | Drop partial content. Show **Attachment too large** and the actual local limit. **Ask to resend** prepares an editable request when the sender is known. |
+| Above the local receive limit (25 MB in 0.3.0) | Drop partial content. Show **Attachment too large** and the actual local limit. **Ask to resend** prepares an editable request when the sender is known. |
 
 [Transfer progress](MagHop-iOS.html?screen=mvp-maSending#library) uses confirmed unique parts across segments, with a byte total or part counts when byte counts are unavailable. Avoid rate estimates and double-counting retries. An active transfer can be stopped. An interruption keeps the same 24-hour deadline and offers **Try again** and **Stop sending**. The first retries after a manual stop or expiry start a fresh 24 hours. Follow the [retry clock](#message-context-menu) across suspension and restarts. A completed upload shows **Sent** pending evidence. **Stored for delivery** requires confirmed relay acceptance. A direct delivery proof or a matching delivery receipt confirms **Delivered**. Keep the route recorded for this message separate from the contact’s current link status.
 
@@ -1236,11 +1260,11 @@ The HTML’s **Design system**, [SwiftUI kit](kit/MagHopDesignSystem.swift), [iO
 
 ## Shared in chat
 
-Tap a conversation’s name or avatar, then **Shared in chat** below the profile header and optional status. The row shows the total number of items and a stack of up to three locally available photos. Keep it visible with **No items** for an empty conversation. Omit it on a blocked profile. [Start with Maya](MagHop-iOS.html?screen=mvp-rhDetail#library) or [compare the four categories](mockups/mvp-shared-chat-light.png).
+In 0.3.0 the first tab is **Media**, previously Photos. Tap a conversation’s name or avatar, then **Shared in chat** below the profile header and optional status. The row shows the total number of items and a stack of up to three locally available photos. Keep it visible with **No items** for an empty conversation. Omit it on a blocked profile. [Start with Maya](MagHop-iOS.html?screen=mvp-rhDetail#library) or [compare the four categories](mockups/mvp-shared-chat-light.png).
 
 | Category | Browse | Select |
 | --- | --- | --- |
-| [Photos](MagHop-iOS.html?screen=mvp-shPhotos#library) | Three columns of square crops, grouped by month | Fit the whole photo, show sender and time, and offer previous and next. Keep automatic file names out of the viewer. |
+| [Media](MagHop-iOS.html?screen=mvp-shPhotos#library) | Group thumbnails by month. Filter by All, Photos or [Videos](MagHop-iOS.html?screen=mvp-viMedia#library). Mark verified clips with duration. | Fit the whole frame. Keep the existing photo navigation. Open video paused with Play, captions when available, Save and Share. |
 | [Files](MagHop-iOS.html?screen=mvp-shFiles#library) | File type, original name, size, sender, date and an inline player for checked audio | Preview only TXT, PDF and playable audio files. Keep audio attachments in Files. Show details and the source message for other formats. |
 | [Voice notes](MagHop-iOS.html?screen=mvp-shVoice#library) | Play, pause, seek and cycle through 1×, 1.5× and 2× | Select the recording for details. Keep one player active at a time and wait for an explicit play action. |
 | [Links](MagHop-iOS.html?screen=mvp-shLinks#library) | Host and a short excerpt from the visible message | Review the full destination, then choose **Copy link**, **Open link** or **Show in chat**. The prototype simulates opening example addresses. |

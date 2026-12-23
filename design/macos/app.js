@@ -388,6 +388,7 @@ function fields(){
  if(go.dataset.ready!==String(!!send)){
  go.dataset.ready=String(!!send);go.innerHTML=icon(send?'arrow':'mic',19);}
  go.title=send?'Send message':'Record a voice note';go.setAttribute('aria-label',go.title);
+ WideVideo.updateSend(go,over);
  const limit=$('#limit'),pct=Math.floor(frac*100);
  limit.innerHTML=frac<.8?'':`<span class="limit-ring ${over?'over':frac>=.95?'warn':''}" role="img" aria-label="Message length, ${over?'over 100':pct}% of the limit" style="--v:${Math.min(pct,100)}%;display:block">${over?'×':frac>=.95?'!':''}</span>`;
  let warn='';
@@ -418,6 +419,7 @@ function render(){
  setTheme();reference();$('#app').classList.toggle('compact',narrow);
  $('#app').innerHTML=(showApp()?`<div class="mac-window ${hideSide?'no-side':''} ${peekSide?'peek':''} ${aside?'detail':''}" ${layer?'inert':''}>${sidebar()}${thread()}</div>`:'')+
  (layer?`<div class="scrim ${showApp()?'dim':''} ${s.screen==='locked'?'opaque':''}">${layer}</div>`:'')+popup();
+ WideVideo.mount();
  activeChat=current;fields();position();updatePlayback();
  if(isNet())ServerOrder.hint($('#app'));
  if(aside&&!existingInspector&&old) $('.mac-inspect')?.classList.add('opening');
@@ -457,6 +459,7 @@ function go(id,fixture=false){
  maya.messages.filter(m=>m.type==='voice').forEach(m=>m.show=id==='transcript');
  if(maya.preview){maya.files=[];maya.reply=null;maya.draft='';maya.preview=false}
  }
+ const previousScreen=s.screen;
  panel=overlay='';s.screen=id;
  if(id==='chat'){aside=false;recording=0;peekSide=false}
  if(id==='compact'){narrow=true}
@@ -475,8 +478,11 @@ function go(id,fixture=false){
  if(id==='reply'){current.reply=focusMsg;current.draft='Saving this view for later.';current.preview=true}
  if(id==='record'){recording=1;startClock()}
  if(id==='attachment'){current.files=[sampleFile('photo'),sampleFile('file')];current.draft='The map and a photo from the north shore.';current.preview=true}
- if(id.startsWith('shared-')){aside=true;peekSide=false}
+ if(id.startsWith('video-')){audio.pause();recording=0;aside=false;peekSide=false;blank=false}
+ WideVideo.enter(id,fixture,current,sampleFile,previousScreen);
+ if(id.startsWith('shared-')||id==='video-media'){aside=true;peekSide=false}
  render();
+ if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya,'videos');
  if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya,id.slice(7));
  if(id==='search')$('#find')?.focus();
  if(id==='new')$('#who')?.focus();
@@ -526,6 +532,7 @@ function stageFile(type){
 }
 function startClock(){let t=4;clearInterval(timer);timer=setInterval(()=>{if(recording!==1||!$('#elapsed')){clearInterval(timer);return}$('#elapsed').innerText=clock(++t);if(t===23){recording=2;render()}},1000)}
 function send(){
+ if(WideVideo.trySend())return;
  if(!$('#draft')||$('.go').disabled||!current.files.length&&!current.draft.trim())return;
  const items=current.files.length?current.files:[{type:'text'}],body=current.draft.trim(),d=s.connected?'Sent':'Queued';
  const p=current,when=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
@@ -776,6 +783,7 @@ function chooseLocalFiles(){
 }
 function fileDemo(files){
  if(!files?.length||!$('#draft')||$('.scrim'))return;
+ if(WideVideo.pick(files))return;
  for(const f of files)stageFile(f.type.startsWith('image')?'photo':f.type.startsWith('audio')?'music':'file');
  toast('Preview only · Using sample attachments');
 }

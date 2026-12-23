@@ -19,10 +19,10 @@ window.ChatLibrary = (() => {
     folder:'M2 7V5q0-2 2-2h5l2 3h9q2 0 2 2v10q0 2-2 2H4q-2 0-2-2Zm0 2h20'
   };
   const icon = (id,n=20) => `<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="${['play','pause'].includes(id)?'currentColor':'none'}" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[id]}"/></svg>`;
-  const labels = {photos:'Photos',files:'Files',voice:'Voice notes',links:'Links'};
+  const labels = {photos:'Media',files:'Files',voice:'Voice notes',links:'Links'};
   const dates = ['Dec 18','Dec 17','Dec 16','Dec 15','Nov 29','Nov 28','Nov 27','Nov 26'];
   const times = ['09:38','09:15','08:56','17:40','16:27','11:08','10:52','09:32','08:41','18:19','14:02','13:25'];
-  const shots = ['Found the cabin. Worth the climb!','Coffee with a view','The trail to the ridge','A morning at the lake','Boats at the jetty','A curious cow','Mist in the pines','The red cable car','Alpine wildflowers','The village at sunset','A picnic on the trail','Last light over the peaks'];
+  const shots = ['Found the cabin. Worth the climb!','Coffee with a view','The trail to the ridge','A morning at the lake','Boats at the jetty','A curious cow','Mist in the pines','The red cable car','Alpine wildflowers','The village at sunset','A picnic on the trail'];
   const samples = {
     photos:shots.map((title,i)=>({title,day:[0,0,0,1,1,2,4,4,4,5,6,7][i],time:times[i]})),
     // These local samples model the result of validating a complete attachment.
@@ -48,7 +48,11 @@ window.ChatLibrary = (() => {
     ].map(([title,path,caption,day])=>({title,url:'https://'+title+path,caption,day}))
   };
   for (const [type,list] of Object.entries(samples)) list.forEach((v,i)=>Object.assign(v,{type,i,id:type+'-'+i,mine:i%3===1,time:type==='voice'&&i===0?'09:42':v.time||times[i+1]}));
-  const all=Object.values(samples).flat();
+  // Only ready, verified videos are searchable as media. Keep the existing photo fixtures for the photo pager.
+  const movie={type:'video',id:'movie-lake',title:'Lake trail.mov',caption:'The bridge is open again.',day:0,time:'09:40',mine:false,length:18};
+  const media=[movie,...samples.photos];
+  const all=[movie,...Object.values(samples).flat()];
+  const itemsFor=tab=>tab==='photos'?media:samples[tab];
   const thumb=(i,alt='')=>`<span class="sc-pic${i===0?' sc-cabin':''}" ${alt?'role="img" aria-label="'+esc(alt)+'"':'aria-hidden="true"'} style="--crop-x:${((i===3?0:i)%4)*100/3}%;--crop-y:${Math.floor(i/4)*50}%"></span>`;
   function entry({name,hasItems}){
     const summary=hasItems?all.length+' items':'No items';
@@ -85,6 +89,10 @@ window.ChatLibrary = (() => {
     const subtitle=meta(s,item);
     if(item.type==='voice')return playerRow(s,item);
     const attrs='type="button" data-sc="item:'+item.id+'"';
+    if(item.type==='video'){
+      const label='Video, '+item.length+' seconds, '+item.caption+' '+cue(s,item)+'. Open video';
+      return `<button ${attrs} class="sc-tile sc-movie" aria-label="${esc(label)}">${thumb(0)}<span aria-hidden="true">${icon('play',11)}${length(item.length)}</span></button>`;
+    }
     if(item.type==='photos')return `<button ${attrs} class="sc-tile" aria-label="${esc(item.title+', '+cue(s,item))}">${thumb(item.i)}</button>`;
     const file=item.type==='files';
     const record=`<button ${attrs} class="sc-row">
@@ -103,15 +111,16 @@ window.ChatLibrary = (() => {
     // A paused example makes progress visible in the board without starting audio.
     const pausedFile=initial==='audioInline'&&samples.files.find(file=>fileScene(file)==='audio');
     if(pausedFile)return {platform,name,hasItems,tab:'files',thread:false,search:false,query:'',offsets:{},speed:1.5,elapsed:8,paused:true,playing:pausedFile.id};
-    return {platform,name,hasItems:hasItems&&initial!=='empty',tab:item?.type|| (Object.hasOwn(labels,initial)?initial:'photos'),item,thread:false,search:false,query:'',offsets:{},speed:1,elapsed:0,paused:true};
+    return {platform,name,kind:initial==='videos'?'videos':'all',hasItems:hasItems&&initial!=='empty',tab:item?.type|| (Object.hasOwn(labels,initial)?initial:'photos'),item,thread:false,search:false,query:'',offsets:{},speed:1,elapsed:0,paused:true};
   }
   function list(s){
     const {tab,query}=s;
-    const matches=s.hasItems?samples[tab].filter(v=>
-      [v.title,v.caption,v.url,who(s,v),dates[v.day]].some(x=>x?.toLowerCase().includes(query.trim().toLowerCase()))):[];
+    const matches=s.hasItems?itemsFor(tab).filter(v=>
+      (tab!=='photos'||!s.kind||s.kind==='all'||(s.kind==='videos')===(v.type==='video'))&&
+      [v.title,v.caption,v.url,who(s,v),dates[v.day],v.type==='video'?'Video '+length(v.length):v.type==='photos'?'Photo':''].some(x=>x?.toLowerCase().includes(query.trim().toLowerCase()))):[];
     matches.sort((a,b)=>a.day-b.day);
     if(!matches.length){
-      const what=labels[tab].toLowerCase();
+      const what=tab==='photos'&&s.kind!=='all'?s.kind:labels[tab].toLowerCase();
       return `<div class="sc-zero"><span>${icon(s.hasItems?'search':tab,36)}</span>
         <strong>${s.hasItems?'No results':'No '+what+' yet'}</strong>
         <p>${s.hasItems?'Try another search in '+what+'.':labels[tab]+' you and '+esc(s.name)+' share in this chat will appear here.'}</p>
@@ -128,7 +137,8 @@ window.ChatLibrary = (() => {
 
   function content(s) {
     const {tab,name}=s;
-    const tabs=Object.entries(labels).map(([id,label])=>`<button type="button" class="sc-tab" data-sc="tab:${id}" aria-label="${label}, ${s.hasItems?samples[id].length:0} items" aria-pressed="${tab===id}">${icon(id,19)}<span>${label}</span><b>${s.hasItems?samples[id].length:0}</b></button>`).join('');
+    const kind=tab==='photos'&&s.hasItems?`<div role="group" aria-label="Media filter" class="sc-kind">${['All','Photos','Videos'].map(text=>`<button type="button" aria-pressed="${s.kind===text.toLowerCase()}" data-sc="kind:${text.toLowerCase()}"><span>${text}</span></button>`).join('')}</div>`:'';
+    const tabs=Object.entries(labels).map(([id,label])=>`<button type="button" class="sc-tab" data-sc="tab:${id}" aria-label="${label}, ${s.hasItems?itemsFor(id).length:0} items" aria-pressed="${tab===id}">${icon(id,19)}<span>${label}</span><b>${s.hasItems?itemsFor(id).length:0}</b></button>`).join('');
     const search=`<div class="sc-query">${icon('search',18)}<input type="search" autocomplete="off" placeholder="Search ${labels[tab].toLowerCase()}" aria-label="Search ${labels[tab].toLowerCase()}" value="${esc(s.query)}"></div>`;
     return `<div class="sc-rail">
       <div class="sc-head">${round('back',s.platform==='ios'?'back':'close','Back to contact details')}
@@ -137,7 +147,7 @@ window.ChatLibrary = (() => {
       <div class="sc-tabs" role="group" aria-label="Shared content type">${tabs}</div></div>
       <div class="sc-body">
        <div class="sc-wide-heading"><strong>${labels[tab]}</strong>${round('search',s.search?'close':'search',s.search?'Close search':'Search shared content')}</div>
-       ${s.search?search:''}
+       ${kind}${s.search?search:''}
        <div class="sc-feed" tabindex="0" role="region" aria-label="${labels[tab]}">${list(s)}</div>
       </div>`;
   }
@@ -263,7 +273,7 @@ window.ChatLibrary = (() => {
     }
     function draw(target){
       const detail=s.item?.type==='files'?fileScene(s.item):s.item?.type==='photos'?'photo':s.item?.type==='links'?'link':null;
-      const category=options.initial==='audioInline'&&s.tab==='files'?'audioInline':s.tab;
+      const category=s.tab==='photos'&&s.kind==='videos'?'videos':options.initial==='audioInline'&&s.tab==='files'?'audioInline':s.tab;
       options.onScene?.(s.hasItems ? (detail||category) : 'empty');
       el.innerHTML=render(s);
       if(s.playing)sync();
@@ -301,14 +311,21 @@ window.ChatLibrary = (() => {
       const item=all.find(m=>m.id===id);
       if($('.sc-feed')&&!s.search)s.offsets[s.tab]=$('.sc-feed').scrollTop;
       switch(action){
+        case 'kind':
+          if(s.kind!==id){
+            s.kind=id;s.offsets.photos=0;
+            options.onCategory?.(id==='videos'?'videos':'photos');
+          }
+          draw('[data-sc="kind:'+id+'"]');break;
         case 'tab':
-          if(s.tab!==id){stop();s.tab=id;s.query='';s.search=false;options.onCategory?.(id)}
+          if(s.tab!==id){stop();s.tab=id;s.query='';s.search=false;options.onCategory?.(id==='photos'&&s.kind==='videos'?'videos':id)}
           draw('[data-sc="tab:'+id+'"]');break;
         case 'search':
           s.search=!s.search;s.query='';draw(s.search?'.sc-query input':null);if(!s.search)focusSearch();break;
         case 'reset':s.query='';draw('.sc-query input');break;
         case 'item':
           if(item.id!==s.playing)stop();
+          if(item.type==='video'){options.onVideo?.(item);break}
           s.item=item;draw('[data-sc=back]');break;
         case 'back':back();break;
         case 'prev':move(-1);break;

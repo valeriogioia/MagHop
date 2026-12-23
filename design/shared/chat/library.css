@@ -221,3 +221,11 @@
 .signature-note p{margin-block:5px}
 .signature-note small{display:block;color:var(--muted);font-size:.88em}
 .signature-note+.ins-data{margin-top:16px}
+
+/* The existing gallery keeps its four tabs. Filter locally inside Media. */
+.sc-shell .sc-kind{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 var(--sc-gap) 3px}
+.sc-shell .sc-kind button{display:grid;align-items:center;min-height:44px;min-width:44px;font-size:.84em;font-weight:600}
+.sc-shell .sc-kind span{display:block;border-radius:20px;padding:6px 13px;background:var(--sc-control);color:var(--sc-text)}
+.sc-shell .sc-kind [aria-pressed=true] span{background:var(--sc-brand);color:white}
+.sc-shell .sc-movie{position:relative}
+.sc-movie>span:last-child{position:absolute;bottom:6px;right:6px;display:flex;gap:4px;align-items:center;padding:4px 7px;border-radius:9px;color:white;background:#080b13db;font:650 .78em/1.1 -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums}

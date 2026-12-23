@@ -2786,10 +2786,12 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv [data-sh-name]{margin-top:12px}
 </style>
 <link rel="stylesheet" href="shared/chat/library.css">
+<link rel="stylesheet" href="shared/video-phone.css">
 <link rel="stylesheet" href="shared/server-order.css">
 <script src="shared/server-order.js"></script>
 <script src="shared/chat/library.js"></script>
 <script src="shared/chat/signatures.js"></script>
+<script src="shared/video-phone.js"></script>
 </head>
 <body>
 <header class="topbar"><a href="#top" class="brand"><span id="wordmark-art" aria-hidden="true"></span>MagHop</a><nav aria-label="Document"><a href="MagHop-iPhone-Duo.html">iPhone Duo</a><a href="#library">Screen library</a><a href="#design-system">Design system</a></nav></header>
@@ -2887,7 +2889,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Change appearance</h4><p>Choose Pop or Glass, then System, Light or Dark. Switch in place and preserve focus, navigation and drafts. Use the same small conversation in both previews. At larger sizes, stack the controls and hide the extra example.</p><a href="#library" data-ds-screen="mvp-appearance">Open Appearance →</a></div>
         <div><h4>Share your identity</h4><p>Open Settings with the gear, then choose Show my code. Keep the QR on white in both appearances. Share the public card and a copyable address.</p><a href="#library" data-ds-screen="mvp-idCard">Open contact card →</a></div>
         <div><h4>Offline delivery</h4><p>Automatic starts with Prefer MagHop inboxes on. It selects MagHop inbox (68ad…128c) when available, then falls back to another compatible relay. Manual keeps the confirmed choice. Off lets direct messages continue.</p><a href="#library" data-ds-screen="mvp-rlAuto">Open Offline delivery →</a></div>
-        <div><h4>Attachments</h4><p>Preview a photo, files and a voice note with a caption. Compare the encoded size with the current relay limit before sending.</p><a href="#library" data-ds-screen="mvp-maPick">Open attachment menu →</a></div>
+        <div><h4>Attachments</h4><p>Preview a photo or video with files and text. Check the prepared message against 25 MB and the current relay limit. Keep video playback off until the complete file passes its checks and the user presses Play.</p><a href="#library" data-ds-screen="mvp-maPick">Open attachment menu →</a></div>
         <div><h4>Voice transcripts</h4><p>Keep recognition on this device. Omit automatic labels and empty caption rows. Place Transcribe beside the time. Show up to eight lines in the bubble before expansion. Keep previews audio-only.</p><a href="#library" data-ds-screen="mvp-maTxIdle">Try transcription →</a></div>
         <div><h4>Voice note playback</h4><p>Keep play, seek and speed independent. After consent, skip opening silence during playback and trim new recordings before encoding.</p><a href="#library" data-ds-screen="mvp-maRateIdle">Compare player states →</a></div>
         <div><h4>Export a voice note</h4><p>Keep playback in the bubble. Offer Save to Files and Share… in the message menu and Message info for complete audio, even when playback is unavailable.</p><a href="#library" data-ds-screen="mvp-maVIn">Open voice note menu →</a></div>
@@ -3988,7 +3990,7 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-person')+1,0,
 const maBoards=[
  ['mvp-attachments','Attach and compose',[
   ['maStart','Composer','Tap the paperclip next to Message. A caption is optional.','Picking|Use the system photo picker, camera, file picker or voice recorder. The browser supplies local samples.','maPick,maPhoto,maRecord'],
-  ['maPick','Attach menu','Photo library, Camera, Files and Voice note share one menu. Preserve the draft when the picker closes.','Selection|One image and one voice note per message. Ask before replacing either. Multiple named files are allowed.','maPhoto,maCamera,maFiles,maMic'],
+  ['maPick','Attach menu','Photo library, Camera, Files and Voice note share one menu. Preserve the draft when the picker closes.','Selection|Photo library and Camera offer photos and videos. Ask before replacing a photo with a video. A video can travel with text and files.','viLibrary,viCamera,maPhoto,maCamera,maFiles,maMic'],
   ['maPhoto','Photo preview','A single image starts at Small. Show the compressed size before sending. Tap the thumbnail for a larger preview.','Quality|Recalculate the entire encoded message when quality, text or attachments change. Removing a photo keeps the caption.','maMedium,maOriginal,maMixed'],
   ['maFiles','Multiple files','Show the original name and size on each row. Remove one file without disturbing the rest of the draft.','Files|Preserve file bytes and names. The compact tray scrolls when necessary.','maMixed,maFileView'],
   ['maMixed','Text and attachments','Send text, one image and several files as a single LXMF message. Show the total above the editor.','Budget|The total includes the encoded fields, text and envelope. Retain the separate UTF-8 ring for message text.','maSending,maMixedBubble,maInfo']]],
@@ -4122,12 +4124,13 @@ const maBoards=[
   ['maRemove','Remove copies','Confirm the amount of storage recovered from this message.','Scope|Remove private files and thumbnails from this device. Retain the caption, metadata, delivery history and any exported copies.','maRemoved,maInfo'],
   ['maRemoved','Removed','Keep a compact placeholder in the original message. Show the caption and receipt.','Recovery|Avoid promising a fresh download. A sender can share a new copy.','maReceived,maInfo']]],
  ['mvp-attachment-access','Permissions & large text',[
-  ['maCamera','Camera','Request camera access only for Camera. Photo library uses the system picker for a user-selected image.','Permission|Preserve existing draft items when permission is declined.','maDenied,maPhoto'],
+  ['maCamera','Camera','Request camera access only for Camera. Choose a photo or video in the system picker. Request microphone access for sound only when recording.','Permission|Preserve existing draft items when permission is declined.','maDenied,maPhoto'],
   ['maDenied','Access off','Explain the denied capability and how to enable it. Retain alternatives where possible.','Settings|Open this app’s iOS Settings. Recheck authorization on return.','maMic,maPick'],
   ['maLargeDraft','Large composer','Allow attachment rows to wrap and scroll above the editor. Keep removal, quality, caption and Send reachable.','Dynamic Type|Use a 44 pt minimum target. Keep the selected quality and size readable at accessibility sizes.','maMixed,maLargeBubble'],
   ['maLargeBubble','Large bubbles','Wrap file names, captions and progress text at accessibility sizes.','Announcements|Announce start, meaningful progress milestones, interruption and completion once. Reduce Motion removes interpolated progress and moving waveforms.','maPlaying,maSending']]]
 ];
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-messages')+1,0,...maBoards);
+mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-attachment-limits')+1,0,...viPhone.boards);
 const maFrames=new Set(maBoards.flatMap(board=>board[2].map(entry=>entry[0])));
 
 // Delivery receipts share the MVP's existing conversation and Message info components.
@@ -4472,7 +4475,7 @@ const bcFrames=new Set(bcBoards.flatMap(b=>b[2].map(entry=>entry[0])));
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-personal-status'),0,...blBoards,...rpBoards,...bcBoards,...brBoards);
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-person')+1,0,
  ['mvp-shared-chat','Shared in chat',[
-  ['shPhotos','Photos','Tap Shared in chat below the contact’s name. Browse photos sent and received in this conversation, newest first. Tap a thumbnail to open the full image.','Scope|Filter by the full destination, even when two contacts have the same name. Use locally available messages. Opening the collection never contacts the network.','contact,shPhoto,shFiles,shVoice,shLinks'],
+  ['shPhotos','Media','Tap Shared in chat below the contact’s name. Browse photos and videos in this conversation, newest first. Filter by media type. Open a video paused.','Scope|Filter by the full destination, even when two contacts have the same name. Use locally available messages. Opening the collection never contacts the network.','contact,viMedia,shPhoto,shFiles,shVoice,shLinks'],
   ['shFiles','Files','Play supported audio beneath its file row. Tap the filename for details. Preview TXT and PDF locally. Keep audio attachments in Files.','Local storage|Check the complete file before offering a player. Keep playback controls separate from navigation. Other formats show details only. Size each category to its label.','shAudioInline,shText,shPDF,shAudio,shDetails,shMissing'],
   ['shVoice','Voice notes','Play a voice note without leaving the collection. Keep the sender, time and duration visible beside the player.','Playback|Use one playback session. Starting another recording pauses the first. Expose play, pause and position to VoiceOver. Never start automatically.','shFiles,shLinks,shPhotos'],
   ['shLinks','Links','Browse links by destination. Check the full address before following a link outside the app.','Privacy|Read the visible message text locally. Do not fetch previews, favicons or tracking resources while browsing. Omit hidden content from the results.','shLink,shVoice,shPhotos']]],
@@ -4874,7 +4877,7 @@ function mvResults(query,mode,snapshot=false,frame=''){
  mvEmpty('lookup','No matching peers','Try a different name, scan a code or enter an LXMF address.')+mvButton('Enter LXMF address',mvGo(mode==='choose'?'addAddress':'address'),true)+mvButton('Scan QR code',mvGo('scan'),true);
 }
 // The standalone screen library uses Maya. A tap inside the app keeps the actual contact.
-const shViews={shPhotos:'photos',shFiles:'files',shAudioInline:'audioInline',shVoice:'voice',shLinks:'links',shPhoto:'photo',shLink:'link',shEmpty:'empty',shMissing:'missing',shText:'txt',shPDF:'pdf',shAudio:'audio',shDetails:'details'};
+const shViews={shPhotos:'photos',viMedia:'videos',shFiles:'files',shAudioInline:'audioInline',shVoice:'voice',shLinks:'links',shPhoto:'photo',shLink:'link',shEmpty:'empty',shMissing:'missing',shText:'txt',shPDF:'pdf',shAudio:'audio',shDetails:'details'};
 let shOrigin=null,shDispose=null;
 /** Only the Maya, Zoë and Alice fixtures have a populated collection. Never match a display name. */
 function shEntry(p){
@@ -4885,7 +4888,7 @@ function shEntry(p){
 /** Full boards and interactive screens use identical initial states. */
 function shOptions(stage,snapshot=false){
  const owner=snapshot?null:shOrigin;
- return {platform:'ios',name:owner?.name??rhMaya.name,hasItems:stage!=='shEmpty'&&(owner?.hasItems??true),initial:shViews[stage]};
+ return {platform:'ios',video:true,name:owner?.name??rhMaya.name,hasItems:stage!=='shEmpty'&&(owner?.hasItems??true),initial:shViews[stage]};
 }
 /** Use the existing phone chrome around the shared component. */
 function shScreen(stage,snapshot){
@@ -4914,7 +4917,7 @@ function shMount(stage){
   if(!key||active===mid(key))return;
   active=mid(key);board=byId(active)[0];drawScreenNotes();
  }
- shDispose=ChatLibrary.mount(host,{...shOptions(stage),onBack:shBack,onScene:syncScene});
+ shDispose=ChatLibrary.mount(host,{...shOptions(stage),onBack:shBack,onScene:syncScene,onVideo:()=>viPhone.fromLibrary()});
  host.onkeydown=e=>{
   if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();ChatLibrary.back(host)}
  };
@@ -5713,10 +5716,10 @@ function mvComposer(screen,peer,snapshot,attachment=null){
  const model=mvLength(value);
  const expanded=model.band!=='quiet',invalid=model.band==='over';
  const errorId=(snapshot?'sheet-':'')+'repair-'+screen;
- const disabled=invalid||(!value.trim()&&!attachment?.items.length);
- const send=attachment?'data-ma="send"':'data-mv="send"';
- return '<div class="mv-compose">'+replyStrip(snapshot?replyExampleTarget(screen):replyDrafts.get(key))+(attachment?maTray(attachment):'')+'<div class="ma-compose-row">'+
-  mvNavButton('maClip','Attach','data-ma="attach"')+
+ const disabled=invalid||(!value.trim()&&!attachment?.items.length)||(attachment?.videoDraft&&viPhone.blocked(attachment));
+ const send=attachment?.videoDraft?'data-vi="send"':attachment?'data-ma="send"':'data-mv="send"';
+ return '<div class="mv-compose">'+replyStrip(snapshot?replyExampleTarget(screen):replyDrafts.get(key))+(attachment?.videoDraft?viPhone.tray(attachment):attachment?maTray(attachment):'')+'<div class="ma-compose-row">'+
+  mvNavButton('maClip','Attach',attachment?.videoDraft?'data-vi="attach"':'data-ma="attach"')+
   '<div class="mv-entry'+(expanded?' expanded':'')+'">'+
   '<textarea data-mv-field="draft" data-key="'+key+'" data-band="'+model.band+'" aria-label="Message" aria-invalid="'+invalid+'"'+(invalid?' aria-describedby="'+errorId+'"':'')+' rows="1" placeholder="Message">\n'+h(value)+'</textarea>'+
   '<span class="mv-repair" id="'+errorId+'">'+h(model.repair)+'</span>'+mvRing(model)+
@@ -5727,12 +5730,13 @@ function mvUpdateDraft(field){
  const value=field.value,model=mvLength(value),previous=field.dataset.band;
  const entry=field.closest('.mv-entry'),repair=entry.querySelector('.mv-repair'),ring=entry.querySelector('.mv-length');
  const invalid=model.band==='over';
- const media=field.closest('.ma-phone')?maView:null;
- if(media){
+ const media=field.closest('.vi-phone')?viPhone.live:field.closest('.ma-phone')?maView:null;
+ if(media?.videoDraft)viPhone.update(field);
+ else if(media){
   media.text=value;
   field.closest('.mv-compose').querySelector('[data-budget]').innerHTML=maBudget(media);
  }else mvState.drafts.set(field.dataset.key,value);
- entry.querySelector('.mv-send').disabled=(!value.trim()&&!media?.items.length)||invalid;
+ entry.querySelector('.mv-send').disabled=(!value.trim()&&!media?.items.length)||invalid||(media?.videoDraft&&viPhone.blocked(media));
  if(field.getAttribute('aria-invalid')!==String(invalid)){
   field.setAttribute('aria-invalid',String(invalid));
   if(invalid)field.setAttribute('aria-describedby',repair.id);else field.removeAttribute('aria-describedby');
@@ -8484,14 +8488,14 @@ document.addEventListener('input',e=>{
   maView.txQuery=e.target.value;$('#mock .vt-results').innerHTML=vtResults(maView);
  }
 });
-/** Chat list and system notification previews derive only from audio and privacy settings. */
+/** Derive chat and notification previews from verified media and the current privacy setting. */
 function vtPreview(v,snapshot){
- const summary='Voice note (0:23)';
+ const summary=v.videoPreview?'Video · 0:18':'Voice note (0:23)';
  if(v.frame==='maTxAlert'){
   const mode=snapshot?'npFull':npMode;
   const title=mode==='npHidden'?'MagHop':mvLabel(v.peer),copy=mode==='npFull'?summary:'New message';
   return '<div class="phone mv"><div class="lk-wall">'+icon('lock')+'<span>Thursday, December 17</span><time>9:41</time>'+
-   '<button type="button" data-ma="vtOpenNote" class="lk-notice"><img alt="" src="'+systemAppIcon+'">'+mvText(title,copy)+'<small>now</small></button></div></div>';
+   '<button type="button" '+(v.videoPreview?'data-vi="open"':'data-ma="vtOpenNote"')+' class="lk-notice"><img alt="" src="'+systemAppIcon+'">'+mvText(title,copy)+'<small>now</small></button></div></div>';
  }
  const shell=document.createElement('template');shell.innerHTML=mvScreen(mid('chats'),true);
  const rows=[...shell.content.querySelectorAll('.off-chat')];
@@ -8503,7 +8507,7 @@ function vtPreview(v,snapshot){
    time.textContent=value;el.dataset.rhSummary=el.dataset.rhSummary.replace(old,value);
    el.setAttribute('aria-label',el.getAttribute('aria-label').replace(old,value));
   });
-  target.removeAttribute('data-mv');target.dataset.ma='vtOpenNote';
+  target.removeAttribute('data-mv');if(v.videoPreview)target.dataset.vi='open';else target.dataset.ma='vtOpenNote';
   target.querySelector('small').textContent=summary;target.querySelector('time').textContent='09:37';
   target.dataset.rhSummary=summary+', 09:37';target.setAttribute('aria-label',mvLabel(v.peer)+', '+summary+', 09:37');
  }
@@ -9238,14 +9242,13 @@ function maOverlay(v){
  if(v.modal.startsWith('audio'))return maAudioOverlay(v,afSelected(v,m));
  switch(v.modal){
  case 'pick':return maSheet('Attach',maAction('library','Photo library','maPhoto')+maAction('camera','Camera','maCam')+maAction('files','Files','bkFolder')+maAction('voice','Voice note','maMic'));
- case 'library':case 'camera':return maSheet(v.modal==='camera'?'Camera':'Photo library',
-  '<button class="ma-picture" data-ma="addPhoto" aria-label="Select cabin by the lake">'+maImageTag('')+'</button>'+mvButton(v.modal==='camera'?'Use photo':'Add photo','data-ma="addPhoto"'));
+ case 'library':case 'camera':return viPhone.picker(v.modal==='camera',true);
  case 'files':return maSheet('Files',[...maFiles,'song'].map(k=>'<button class="ma-flat ma-choice" data-ma="file" data-item="'+k+'" aria-pressed="'+v.selection.includes(k)+'">'+icon(maItems[k].glyph)+mvText(maItems[k].name,maSize(maItems[k].bytes))+(v.selection.includes(k)?icon('tick'):'')+'</button>').join('')+
   mvButton('Add files','data-ma="addFiles"',false,!v.selection.length));
  case 'replace':return maDialog(v.replace==='photo'?'Replace photo?':'Replace voice note?','A message can contain one '+(v.replace==='photo'?'photo.':'voice note.'),[cancel,['replaceItem','Replace']]);
  case 'permission':{
   const permission=v.permission;
-  const purpose=permission==='Microphone'?microphonePurpose:permission==='Camera'?'Take a photo to send in this chat.':'Save a copy of this photo to your library.';
+  const purpose=permission==='Microphone'?microphonePurpose:permission==='Camera'?'Take photos and record videos to send in this chat.':'Save a copy of this photo to your library.';
   const title=permission==='Photos'?'“MagHop” Would Like to Add to Your Photos':'“MagHop” Would Like to Access the '+permission;
   return maDialog(title,purpose,[['deny','Don’t Allow'],['allow','Allow']]);
  }
@@ -12164,6 +12167,7 @@ function bcAfter(f,demo){
 
 function mvScreen(id,snapshot=false,missed=null,safety=''){
  if(Object.hasOwn(shViews,id.slice(4)))return shScreen(id.slice(4),snapshot);
+ if(viPhone.has(id.slice(4)))return viPhone.render(id.slice(4),snapshot);
  if(id==='mvp-launch')return launchScreen(launchSymbolOnly);
  if(dpFrames.has(id.slice(4)))return dpScreen(id.slice(4),snapshot);
  if(['rxFull','rxName','rxHidden'].includes(id.slice(4)))return rxAlertScreen(id.slice(4),snapshot);
@@ -12546,6 +12550,7 @@ function mvAfterDraw(){
   });
  }
  if(Object.hasOwn(shViews,stage))return shMount(stage);
+ if(viPhone.has(stage))return viPhone.after(stage,demo);
  csAfter(stage);
  if(cbExamples.has(stage)){cbPosition($('#mock'));cbFocusSheet()}
  dpAfter(stage,demo);
@@ -12606,6 +12611,7 @@ function mvAfterDraw(){
 }
 const mvDefaultBack={csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
+ viPhone.prepare(id.slice(4));
  const searchStage=id.slice(4);
  // Entering the custom form directly also gives Back a matching selection.
  if(searchStage==='server')mvState.serverChoice='custom';
@@ -13229,8 +13235,9 @@ const libraryEarlierTags={
 };
 // Tags shared by individual states on different boards.
 const libraryTagGroups={
+ video:viPhone.ids.join(' '),trim:'viTrim viLimit',compression:'viDraft viPreparing viCancelled viFailed',captions:'viSubtitles viPlayer',
  shared:'contact rhDetail dpContact ppDetail',links:'shLinks shLink',gallery:'shPhotos shPhoto',missing:'shMissing',
- animation:'launch',status:'ppProfile ppPhoto',settings:'psProfile psEdit psAudience settings apSettings ppSettings bkSettings ikSettings drSettings idManage lkPrivacy acPrivacy ppPrivacy',attachments:'urTray',accessibility:'urLarge psLarge npLarge',
+ animation:'launch',status:'ppProfile ppPhoto',settings:'psProfile psEdit psAudience settings apSettings ppSettings bkSettings ikSettings drSettings idManage lkPrivacy acPrivacy ppPrivacy',attachments:'urTray viAttach viMixed viDraft viInfo',accessibility:'urLarge psLarge npLarge viLarge viSubtitles',
  privacy:'lkPrivacy lkCover lkNotice npFull npName npHidden npLarge alOriginal alShare alCopy',
  identity:'name edit ikLarge ikLargeReplace',profile:'name edit rName ikName',
  server:'serverChoice server unreachable denied alPause',connection:'serverChoice server',permission:'server denied cameraOff lkPermit lkDenied maMic maDenied maCamera maPhotosPermission acMic acDenied',
@@ -13513,7 +13520,7 @@ function draw(){
  drawScreenNotes();
  $('#mock').innerHTML=mk(active);
  ServerOrder.hint($('#mock'));
- for(const b of $('#mock').querySelectorAll('button:not(.sh-host button):not([data-shared-open]):not(.ur-jump):not([data-lk]):not([data-call]):not([data-ma]):not([data-vn-rate]):not([data-log]):not([data-ctx]):not([data-rx]):not([data-go]):not([data-mv]):not([data-rl]):not([data-cl-action]):not([data-cv-send]):not([data-appearance]):not([data-design-theme]):not([data-back]):not([data-reveal]):not([data-auth]):not([data-auth-form]):not([data-copy-phrase]):not([data-server-connect])')){b.disabled=true;b.title='End of this design preview'}
+ for(const b of $('#mock').querySelectorAll('button:not(.sh-host button):not([data-vi]):not([data-shared-open]):not(.ur-jump):not([data-lk]):not([data-call]):not([data-ma]):not([data-vn-rate]):not([data-log]):not([data-ctx]):not([data-rx]):not([data-go]):not([data-mv]):not([data-rl]):not([data-cl-action]):not([data-cv-send]):not([data-appearance]):not([data-design-theme]):not([data-back]):not([data-reveal]):not([data-auth]):not([data-auth-form]):not([data-copy-phrase]):not([data-server-connect])')){b.disabled=true;b.title='End of this design preview'}
  syncServerControls();
  scaleMock();setMotion(paused);mvAfterDraw();ctxAfterDraw();prepareLaunch();
  if(active==='conversation')afterConversationDraw();

@@ -28,13 +28,13 @@ In [Files](../MagHop-macOS.html?screen=shared-files), play supported audio direc
 
 See [incoming signatures](../README.md#incoming-signatures) for the [verification examples](../MagHop-macOS.html?screen=invalid). Use **Couldn’t verify message** when the verification data is gone. Keep the text readable. The clock applies only to a pending check.
 
-[Photos](../MagHop-macOS.html?screen=shared-photos) · [Files](../MagHop-macOS.html?screen=shared-files) · [Voice notes](../MagHop-macOS.html?screen=shared-voice) · [Links](../MagHop-macOS.html?screen=shared-links)
+[Media](../MagHop-macOS.html?screen=shared-photos) · [Videos](../MagHop-macOS.html?screen=video-media) · [Files](../MagHop-macOS.html?screen=shared-files) · [Voice notes](../MagHop-macOS.html?screen=shared-voice) · [Links](../MagHop-macOS.html?screen=shared-links)
 
 Open **Shared in chat** from the contact inspector. The sheet keeps the conversation selected. At 660 pt of available sheet width the four categories move to a sidebar. Narrower sheets use the top selector. Search with Command-F, move between photos with the arrow keys and press Escape to step back. Closing the collection restores focus to its entry. See the [common interaction and privacy rules](../README.md#shared-in-chat).
 
 ## Gallery
 
-The gallery has 57 named states and 228 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 80 named states and 320 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -164,15 +164,38 @@ Apply these decisions in all four appearances.
 
 ## Attaching files on Mac
 
-**Attach file** opens the standard file chooser immediately. Wire the paperclip, **File → Attach File…** and ⇧⌘A to one `NSOpenPanel` on the active chat window. Allow local files, including images and audio. Keep folders unselectable. The same panel can accept multiple files subject to the existing attachment limits. Skip source menus, Camera, Photo Library and permission prompts. Recording belongs only to the separate microphone. Existing audio files stay file attachments.
+**Attach file** opens the standard file chooser immediately. Wire the paperclip, **File → Attach File…** and ⇧⌘A to one `NSOpenPanel` on the active chat window. Allow local files, including images, videos and audio. Keep folders unselectable. The same panel can accept multiple files subject to the existing attachment limits. Skip source menus, Camera, Photo Library and permission prompts. Recording belongs only to the separate microphone. Existing audio files stay file attachments.
 
 - Use the hint **Choose a file to review before sending.** Preserve text, reply, selection and focus on Cancel or Esc.
 - After **Attach**, validate the files and show the [review tray](../MagHop-macOS.html?screen=attachment) for the originating conversation. Use the same tray for Finder drops and paste. Preserve the existing photo quality, per-item size, total, removal and relay checks. Wait for explicit Send.
 - The prototype invokes the browser file picker and shows samples based on file type. It never uploads the selected files or reads their contents. Native integration uses `chooseFiles(for:)` in [the Mac kit](MagHopMacKit.swift). iPhone and iPad retain their source menus.
 
+## Video attachments · 0.3.0
+
+**Attach File…**, ⇧⌘A, a Finder drop and an explicit paste use the same [video attachment tray](../MagHop-macOS.html?screen=video-draft). The [Open panel](../MagHop-macOS.html?screen=video-attach) accepts video files. Keep the system file picker as the only paperclip action.
+
+The existing attachment tray adds a poster, duration, final size, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Preserve date, location and other metadata through compression and [system trimming](../MagHop-macOS.html?screen=video-trim). Keep the original unchanged.
+
+| Existing component | Video behavior |
+| --- | --- |
+| Draft and Send | During [preparation](../MagHop-macOS.html?screen=video-preparing), show progress, keep the caption editable and disable Send. [Cancel](../MagHop-macOS.html?screen=video-cancelled) keeps the selection. [Try again](../MagHop-macOS.html?screen=video-failed) restarts preparation. Discard stale work if quality or source changes. |
+| Size checks | Enforce **25 MB** across the final message. If [Small is too large](../MagHop-macOS.html?screen=video-limit), shorten the clip or remove a file. Show [Send directly?](../MagHop-macOS.html?screen=video-direct) when the selected relay’s announced limit is lower. The examples use 256 KB. Warn that MagHop 0.1.0 accepts only 1 MB. |
+| Outgoing bubble | [Waiting for path](../MagHop-macOS.html?screen=video-waiting) → [sending](../MagHop-macOS.html?screen=video-send) → [delivered](../MagHop-macOS.html?screen=video-sent). Keep the sender’s poster visible. Follow the normal 24-hour retry and stop rules. |
+| Incoming bubble | Show only [size and progress](../MagHop-macOS.html?screen=video-receive), including after an [interruption](../MagHop-macOS.html?screen=video-interrupted). During [checking](../MagHop-macOS.html?screen=video-checking) withhold Play, dimensions, duration and the poster. Make the poster locally only after verification. |
+| Message and quote | Fit the whole checked frame in the [bubble](../MagHop-macOS.html?screen=video-chat). Keep the caption, reaction and receipt separate. Use the caption for text previews when available, otherwise **Video · 0:18** once duration is known. Notification privacy still applies. |
+| Playback | [Play](../MagHop-macOS.html?screen=video-inline) starts sound on demand and pauses a playing voice note. Keep one playback session across presentations. Pause on scroll out, app background or lock. Require Play to resume. Never autoplay. |
+| Local file | A checked [unsupported format](../MagHop-macOS.html?screen=video-unsupported) still offers saving and sharing. Confirm [Remove video](../MagHop-macOS.html?screen=video-delete) on this device. Keep the message and caption for a [missing file](../MagHop-macOS.html?screen=video-missing). |
+| Message info and Shared in chat | [Message info](../MagHop-macOS.html?screen=video-info) keeps per-item sizes, total and route together. Use [Media → Videos](../MagHop-macOS.html?screen=video-media) to search by caption or filename. Keep filenames out of automatic captions. |
+
+Open a resizable [player window](../MagHop-macOS.html?screen=video-player) at the inline position. With the player focused, Space toggles playback and ← or → seeks five seconds. Escape returns to the same conversation or filtered collection. **Save…** opens the [save panel](../MagHop-macOS.html?screen=video-save). Keep **Share…** separate.
+
+VoiceOver announces state changes and meaningful progress milestones. One example is “Downloading attachment, 1.6 MB of 3.8 MB.” After checking, offer “Play video with sound, 18 seconds.” Label the scrubber with elapsed time and duration. Expose captions only when present. Wrap actions and size text as type grows. Keep transport controls on dark material and skip animations with Reduce Motion.
+
+[Video fixtures](../shared/video-wide.js) and [styles](../shared/video-wide.css) extend the current thread and composer. The prototype simulates system panels, transfer states, playback controls and seeking with a still frame. It never requests camera access, reads real media, encodes, saves or transmits a video.
+
 ## Saving attachments
 
-Use **Save…** on the [photo viewer](../MagHop-macOS.html?screen=photo), [file menu](../MagHop-macOS.html?screen=file-menu), [voice note menu](../MagHop-macOS.html?screen=voice-menu) and corresponding Shared in chat items. Support secondary click and Shift-F10. Offer **Share…** separately in the menu.
+Use **Save…** on the [photo viewer](../MagHop-macOS.html?screen=photo), [video player](../MagHop-macOS.html?screen=video-player), [file menu](../MagHop-macOS.html?screen=file-menu), [voice note menu](../MagHop-macOS.html?screen=voice-menu) and corresponding Shared in chat items. Support secondary click and Shift-F10. Offer **Share…** separately in the menu.
 
 Open an `NSSavePanel` attached to the active window. Suggest a safe original name and extension, or a neutral name with the actual format for unnamed photos and recordings. Let the user choose the folder. Preserve the original bytes and omit transcripts. Write only after confirmation, let macOS handle replacement, and leave the attachment in the conversation. On failure, show **Couldn’t save the file.** and **Try again**. Cancel returns focus to the item. There is no Photos action or Photos permission request. The browser simulates this panel and writes no attachment.
 

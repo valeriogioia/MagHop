@@ -39,7 +39,7 @@
 
   function header(person) {
     const isOpen = D.view().split;
-    const size = state.screen==='open' ? 64 : state.screen==='chat' ? 44 : 52;
+    const size = D.view().layout==='open' ? 64 : D.view().layout==='chat' ? 44 : 52;
     const overflow = D.view().width===669 ? control('more','More','more') : '';
     const last = active.messages.at(-1).time;
     const sub = person.live ? 'Connected' : last.includes(':') ? 'Active' : last==='Yesterday'?'Last heard yesterday':'Last heard on '+last;
@@ -59,6 +59,7 @@
   }
 
   function bubble(m) {
+    if(m.kind==='video')return D.video.bubble(m);
     const sender=m.mine?'You':active.person.name;
     const heart = m.heart===undefined?'':'<button type="button" data-dt="reaction" aria-label="Heart reaction" aria-pressed="'+m.heart+'"><span>'+icon('heart',18)+'</span></button>';
     const stamp = m.mine ? icon(m.pending?'check':'doubleCheck',18) : '';
@@ -76,7 +77,7 @@
   function timeline() {
     const {history,messages,extra,person}=active;
     const maya=person.id==='maya';
-    const recent=[...messages,...extra];
+    const recent=D.view().video?[...D.video.messages(),...extra]:[...messages,...extra];
     const latest=lowerReply()?recent.pop():null;
     const day = !maya&&!messages[0].time.includes(':') ? messages[0].time : 'Today';
     const log=el('#duo-log'),tail=el('.dt-tail');
@@ -108,14 +109,15 @@
   }
 
   function composer() {
-    const value=state.drafts[active.person.id]||'';
+    const value=D.video.isDraft()?D.video.caption():state.drafts[active.person.id]||'';
     return '<div class="dt-compose">'+control('attach','Add attachment','clip',28)+
       '<textarea id="duo-draft" rows="1" autocomplete="off" placeholder="Message" aria-label="Message '+esc(active.person.name)+'"'+
       (seated()?' inputmode="none"':'')+'>'+esc(value)+'</textarea>'+control('record','Record voice note','mic',25)+'</div>';
   }
   function updateDraft() {
-    const input=el('#duo-draft'),ready=Boolean(input.value.trim());
-    state.drafts[active.person.id]=input.value;
+    const input=el('#duo-draft'),ready=D.video.isDraft()||Boolean(input.value.trim());
+    if(D.video.isDraft())D.video.setCaption(input.value);
+    else state.drafts[active.person.id]=input.value;
     const button=el('.dt-compose button:last-child');
     button.dataset.dt=ready?'send':'record';
     const label=ready?'Send message':'Record voice note';
@@ -128,11 +130,13 @@
 
   D.sendMessage=(text,kind='text')=>{
     if(!active)return;
+    if(kind==='text'&&D.video.isDraft())return D.video.confirm();
     const body=String(text||'').trim();
     if(kind==='text'&&!body)return;
-    const label=body||({photo:'Photo',voice:'Voice note',file:'Attachment'})[kind]||'';
+    const label=body||({photo:'Photo',voice:'Voice note',file:'Attachment',video:'Video · 0:18'})[kind]||'';
     const item=message('sent'+active.extra.length,kind==='photo'?body:label,'09:42',true,kind);
     item.pending=true;
+    if(kind==='video')item.clip=D.video.snapshot();
     active.extra.push(item);
     Object.assign(active.person,{preview:label,time:item.time,unread:0});
     active.anchor=null;active.lowerOffset=0;
@@ -290,6 +294,7 @@
       }
       case 'play':
         voiceFor(b);
+        D.video.pause();
         if(!sound.paused)sound.pause();
         else {
           if(sound.currentTime>=duration)sound.currentTime=0;
@@ -313,7 +318,7 @@
       const t=e.target;
       if(t.id==='duo-draft'){updateDraft();restorePosition()}
       if(t.type==='search')findMatches(t);
-      if(t.type==='range'){voiceFor(t);sound.currentTime=Number(t.value);playback()}
+      if(t.type==='range'&&t.closest('.dt-wave')){voiceFor(t);sound.currentTime=Number(t.value);playback()}
     });
     root.addEventListener('keydown',e=>{
       if(e.isComposing)return;
@@ -326,6 +331,7 @@
       else if(e.target.id==='duo-draft'){e.preventDefault();D.sendMessage(e.target.value)}
     });
   }
+  D.pauseVoice=()=>sound.pause();
   D.updateThread=()=>{
     const person=D.people.find(p=>p.id===state.contact)||D.people[0];
     const frame=document.getElementById('duo-thread');
@@ -345,6 +351,7 @@
     root.innerHTML='<div class="duo-upper">'+header(person)+log+(typing()?composer():'')+'</div>'+
       '<div class="duo-lower">'+(typing()?keys:tail+composer())+'</div>'+
       '<span class="dt-notice" role="status"></span>';
+    D.video.draft();
     updateDraft();
     if(typing())drawKeys();
     timeline();
