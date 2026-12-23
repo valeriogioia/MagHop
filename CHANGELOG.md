@@ -30,8 +30,8 @@ wait for its next attempt, up to 30 seconds later. The contact sees the message 
 - MagHop only does this with a contact whose answers were fast the last times, so a route with a slow
   radio link keeps its usual attempts.
 - A photo, file or long text needs a direct connection first. MagHop now asks for that connection as
-  often as it repeats a short text, and gives up a connection from before the absence after 2 seconds
-  without a sign of life. It used to wait up to 18 seconds for an answer. A transfer that is running
+  often as it repeats a short text, and gives up a connection from before the absence after 1 or 2
+  seconds without a sign of life. It used to wait up to 18 seconds for an answer. A transfer that is running
   is never cut.
 - When several texts wait for a contact, only the oldest is repeated. The others follow as soon as
   the contact answers. MagHop repeats texts to five contacts at a time at most.
@@ -53,8 +53,9 @@ packets while the contact is away: 11 (2.5 KB) in 20 seconds instead of 2, and 2
 seconds instead of 3. A text to a contact who changed servers arrived after 6 seconds instead of 31.
 
 A text of 2,000 characters sent while a contact was away for 3 seconds arrived 0.1 to 0.6 seconds after
-they were back, instead of 16, when their MagHop had been closed, and 1.1 to 1.6 instead of 6 to 7
-when only their connection had been lost (3 texts each).
+they were back, instead of 16, when their MagHop had been closed, and 0.1 to 1.2 instead of 6 to 7
+when only their connection had been lost (3 texts each). A text of 15,000 characters after 20 seconds
+away took less than 1.3 seconds in both cases.
 
 ### See what happens to a message while it is being sent
 

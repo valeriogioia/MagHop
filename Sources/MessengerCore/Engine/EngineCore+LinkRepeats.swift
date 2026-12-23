@@ -26,7 +26,7 @@ struct RepeatedLinkRequest: Sendable {
 /// - A link request without an answer is repeated as often as a text is. Each repeat asks for a new
 ///   link, because nodes drop a packet they saw before; the earlier requests can still be answered.
 /// - A link that was open before the message is closed when nothing at all came back on it for
-///   `repeatInterval` after the message, or ten round trips. Any packet of the contact, such as a
+///   `silentLinkTimeout` after the message, or ten round trips. Any packet of the contact, such as a
 ///   request for a part or the answer to a keepalive, keeps the link, so no running transfer is cut.
 ///
 /// The time at which a message goes to a relay does not change, and ends the repeats. Without a relay
@@ -114,7 +114,7 @@ extension EngineCore {
                   let sentAt = outbound.values.filter({ $0.phase == .directSending(linkID: linkID) }).compactMap(\.lastAttemptAt).min(),
                   link.initiator.lastInbound < sentAt,
                   sentAt.timeIntervalSince(openedAt) >= configuration.repeatInterval,
-                  time.timeIntervalSince(sentAt) >= max(configuration.repeatInterval, 10 * rtt) else { continue }
+                  time.timeIntervalSince(sentAt) >= max(configuration.silentLinkTimeout, 10 * rtt) else { continue }
             closeLink(linkID, reason: "no answer on a link from before the message")
         }
     }

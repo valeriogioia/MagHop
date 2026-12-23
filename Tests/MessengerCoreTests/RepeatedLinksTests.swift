@@ -141,7 +141,7 @@ struct RepeatedLinksTests {
         await harness.finish()
     }
 
-    @Test("A link from before the message on which nothing comes back is replaced after 2 s")
+    @Test("A link from before the message on which nothing comes back is replaced after 1 s")
     func deadLink() async throws {
         let harness = try await WaitHarness.measured()
         let peer = harness.peerAgent()
@@ -150,7 +150,7 @@ struct RepeatedLinksTests {
         peer.abandonLinks()
         let id = await harness.send(textOverALink)
         let taken = try #require(await harness.seconds(upTo: 20) { harness.isDone(id) })
-        #expect(taken <= 4, "\(taken)")
+        #expect(taken <= 3, "\(taken)")
         #expect(harness.linksToPeer == 2)
         #expect(peer.resources.count == 2)
         peer.stop()
