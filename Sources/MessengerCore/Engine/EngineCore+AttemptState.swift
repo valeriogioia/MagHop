@@ -42,16 +42,20 @@ extension EngineCore {
 
     /// Reports what the engine does next for a message, once per change.
     ///
-    /// A direct attempt that ends with the message going to a relay is followed by the next status
-    /// (`.preparing` or `.sendingToRelay`): the deposit of a fast preparation, which has no status
-    /// of its own, is not reported as a step between them.
+    /// A direct attempt is followed by the next status, with no step between them that would show
+    /// for a moment: `.sent` once the packet for a recipient whose path was found is written, and
+    /// `.preparing` or `.sendingToRelay` when the message goes to a relay, because the deposit of a
+    /// fast preparation has no status of its own.
     func reportAttemptState(_ id: UUID) {
         guard let message = outbound[id] else { return }
         let state = attemptState(of: message)
         guard state != message.reportedAttempt else { return }
-        if state == .trying, message.reportedAttempt == .reachingRecipient, case .depositPreparing = message.phase,
-           preparingReports[id] != nil {
-            return
+        if state == .trying, message.reportedAttempt == .reachingRecipient {
+            switch message.phase {
+            case .sending: return
+            case .depositPreparing where preparingReports[id] != nil: return
+            default: break
+            }
         }
         outbound[id]?.reportedAttempt = state
         emit(.outboundSchedule(id: id, state))

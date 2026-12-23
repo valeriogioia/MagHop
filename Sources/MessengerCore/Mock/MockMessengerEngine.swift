@@ -709,9 +709,29 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
             return
         }
         guard scenario != .offQueued else { return }
+        if scenario == .offWaitingLink {
+            emit(.outboundSchedule(id: id, .waitingForLink))
+            return
+        }
+        if scenario == .offQuick {
+            emit(.outboundSchedule(id: id, .reachingRecipient))
+            later(1.2) { engine in
+                engine.emit(.outbound(id: id, status: .sent(at: Date())))
+                engine.emit(.outboundSchedule(id: id, .trying))
+            }
+            later(1.8) { $0.emit(.outbound(id: id, status: .delivered(at: Date()))) }
+            return
+        }
+        if scenario == .offDirectLong {
+            emit(.peer(PeerAnnouncement(
+                destination: destination, displayName: "Alexandria Montgomery-Featherstone of Upper Ridge Station",
+                identityHash: Data(repeating: destination[0], count: 16), heardAt: Date(), hops: 1,
+                rawPacket: Data("mock-announce".utf8) + destination
+            )))
+        }
         later(0.5) { $0.emit(.outboundSchedule(id: id, .reachingRecipient)) }
         switch scenario {
-        case .offDirect:
+        case .offDirect, .offDirectLong:
             return
         case .offWaitingPath:
             later(1.5) { engine in
@@ -921,8 +941,14 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case offQueued = "off-queued"
     /// Sending: the direct attempt keeps running (Trying to reach Alice…).
     case offDirect = "off-direct"
+    /// Sending: the same attempt to a contact with a long name.
+    case offDirectLong = "off-direct-long"
+    /// Sending: the contact answers after 1.2 seconds (Sent, then Delivered).
+    case offQuick = "off-quick"
     /// Sending: the direct attempt ended without a path; the next one is four minutes away.
     case offWaitingPath = "off-waiting-path"
+    /// Sending: every link of the engine is in use.
+    case offWaitingLink = "off-waiting-link"
     /// Sending: the anti-spam stamp is still being prepared after a second.
     case offPrepare = "off-prepare"
     /// Sending: the message is being uploaded to the relay.
@@ -1047,7 +1073,8 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Whether the scenario sends `DemoNetwork.offlineOutgoing` to Alice and plays its delivery.
     public var sendsOfflineMessage: Bool {
         switch self {
-        case .offQueued, .offDirect, .offWaitingPath, .offPrepare, .offUpload, .offStored, .offProof, .offNoRelay, .offUnconfirmed, .offDeclined,
+        case .offQueued, .offDirect, .offDirectLong, .offQuick, .offWaitingPath, .offWaitingLink,
+             .offPrepare, .offUpload, .offStored, .offProof, .offNoRelay, .offUnconfirmed, .offDeclined,
              .offReceipt, .offReceiptPending, .offReceiptUnknown, .offReceiptOff,
              .offInterruptedNow, .offInterruptedWait, .offInterruptedOffline, .offInterruptedInfo, .offRetryWait:
             return true

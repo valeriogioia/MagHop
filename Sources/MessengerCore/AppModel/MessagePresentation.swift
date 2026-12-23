@@ -138,8 +138,9 @@ public struct DeliveryReceipt: Equatable, Sendable {
     /// The kind and text of a message whose stored `state` says less than what the engine reported
     /// it does now; nil when the stored state tells it.
     ///
-    /// Without a connection nothing is under way, so a message that waited for a path is Queued. A
-    /// message that already went out stays Sent.
+    /// Without a connection nothing is under way, so a message that waited for a path is Queued; so
+    /// is one whose path was found and whose stamp is being computed. A message that already went
+    /// out stays Sent.
     private static func liveAttempt(
         _ attempt: OutboundAttemptState?, state: DeliveryState, recipientName: String?
     ) -> (kind: Kind, text: String)? {
@@ -149,7 +150,7 @@ public struct DeliveryReceipt: Equatable, Sendable {
             return (.reaching, reachingText(recipientName))
         case .waitingForLink?:
             return (.waitingForLink, "Waiting for link")
-        case .waitingForConnection? where state == .waitingForPath:
+        case .waitingForConnection? where state == .waitingForPath, .trying? where state == .waitingForPath:
             return (.queued, "Queued")
         case .waitingForConnection?, .trying?, .scheduled?, nil:
             return nil

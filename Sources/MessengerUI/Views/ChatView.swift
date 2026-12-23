@@ -2690,15 +2690,20 @@ struct MessageRow: View {
                         // The receipt sits in the voice note's footer; no duplicate outside.
                         Color.clear.frame(width: 0, height: 0)
                     } else {
-                        receiptText(receipt)
-                            .font(ConversationType.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .magHopSupportingText(otherwise: Color.secondary)
-                            .multilineTextAlignment(.trailing)
-                            // Stored for delivery → Delivered crossfades the icon and label for
-                            // 160 ms; with Reduce Motion the label changes at once.
-                            .contentTransition(.opacity)
-                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: receipt?.kind)
+                        // Stored for delivery → Delivered crossfades the icon and label for
+                        // 160 ms; with Reduce Motion the label changes at once. Each label keeps its
+                        // own place at the trailing edge: a content transition would draw the old one
+                        // from the leading edge of the new one, past the bubble or jumping away.
+                        ZStack(alignment: .topTrailing) {
+                            receiptText(receipt)
+                                .font(ConversationType.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .magHopSupportingText(otherwise: Color.secondary)
+                                .multilineTextAlignment(.trailing)
+                                .id(receipt?.kind)
+                                .transition(.opacity)
+                        }
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: receipt?.kind)
                     }
                     chip
                 }

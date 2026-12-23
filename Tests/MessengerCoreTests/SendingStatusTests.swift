@@ -175,6 +175,28 @@ struct DirectAttemptTests {
         await harness.finish()
     }
 
+    @Test("Once the path is found the message goes from the attempt to Sent, with nothing between them")
+    func pathFound() async throws {
+        let harness = try await Harness.start(knowsPeer: false) { $0.pathTimeout = 600 }
+        let id = UUID()
+        await harness.send(id, "Hi")
+        #expect(await eventually { harness.story(id) == ["queued", "[reaching]", "waiting for path"] })
+        harness.node.send(PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now())))
+        #expect(await eventually { harness.story(id).contains("[trying]") })
+        #expect(harness.story(id).prefix(5) == ["queued", "[reaching]", "waiting for path", "sent", "[trying]"], "\(harness.story(id))")
+        await harness.finish()
+    }
+
+    @Test("A short message to a contact whose path is known shows no attempt at all")
+    func shortMessage() async throws {
+        let harness = try await Harness.start()
+        let id = UUID()
+        await harness.send(id, "Hi")
+        #expect(await eventually { harness.story(id).contains("sent") })
+        #expect(harness.story(id).prefix(3) == ["queued", "[trying]", "sent"], "\(harness.story(id))")
+        await harness.finish()
+    }
+
     @Test("Without a connection no attempt is reported")
     func offline() async throws {
         let engine = LXMFMessengerEngine(identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: testConfiguration())
@@ -227,6 +249,7 @@ struct SendingReceiptTests {
             (.waitingForPath, .reachingRecipient, .reaching, "Trying to reach Maya…", "Trying to reach Maya"),
             (.waitingForPath, .scheduled(at: Self.now), .waitingForPath, "Waiting for path", "Waiting for path"),
             (.waitingForPath, .waitingForConnection, .queued, "Queued", "Queued"),
+            (.waitingForPath, .trying, .queued, "Queued", "Queued"),
             (.queued, .waitingForLink, .waitingForLink, "Waiting for link", "Waiting for link"),
             (.preparing, .trying, .preparing, "Preparing for offline delivery…", "Preparing for offline delivery"),
             (.sendingToRelay, .trying, .sendingToRelay, "Sending to relay…", "Sending to relay"),

@@ -24,7 +24,8 @@ import RNSKit
 ///   stored for delivery, not delivered), and opens that conversation.
 /// - `--mock-scenario NAME`: with `--mock-engine`, the story of the demo network (see
 ///   `DemoScenario`): the connection stories `normal`, `quiet` (no active peers, no messages),
-///   `lost`, `unreachable`, or `denied`; the offline-delivery boards `off-queued`, `off-direct`, `off-waiting-path`,
+///   `lost`, `unreachable`, or `denied`; the offline-delivery boards `off-queued`, `off-direct`,
+///   `off-direct-long`, `off-quick`, `off-waiting-path`, `off-waiting-link`,
 ///   `off-prepare`, `off-upload`, `off-stored`, `off-proof`, `off-no-relay`, `off-unconfirmed`,
 ///   `off-declined` (each opens Alice's chat and sends one message), `off-check`, `off-batch`,
 ///   `off-done`, `off-updated`, `off-sync-none`, `off-sync-fail` (Chats), `off-late` (Alice's
