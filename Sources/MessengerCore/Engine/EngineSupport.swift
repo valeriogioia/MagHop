@@ -258,8 +258,13 @@ struct OutboundMessage: Sendable {
     var directLinkAttempts = 0
     /// The delivery over a link in progress.
     var directTransfer: LXMFDirectTransfer?
-    /// Propagation nodes that could not be reached in the current relay attempt.
+    /// Propagation nodes left out of the current relay attempt: they could not be reached, or did
+    /// not take the message (`refusedNodes`).
     var unreachableNodes: [Data] = []
+    /// Nodes for which no deposit could be prepared, because of the message's size or because the
+    /// node is disabled: nothing was sent to them. Only for the report (`relayFailure`), so an entry
+    /// may outlive the attempt; it goes when the node is tried and does not answer.
+    var refusedNodes: Set<Data> = []
     /// Deposits prepared for each node, so that a retry on the same node sends the same
     /// sealed message (same transient ID), which the node recognizes.
     var deposits: [Data: LXMFPropagationDeposit] = [:]
@@ -303,6 +308,12 @@ struct OutboundMessage: Sendable {
     var directOnly = false
     /// The latest transfer progress reported for the resource in flight, if any.
     var reportedProgress: TransferProgress?
+
+    /// Why the current relay attempt failed when no node is left: `.unreachable` only when at least
+    /// one of the nodes left out was tried and did not answer.
+    var relayFailure: RelayFailure {
+        unreachableNodes.allSatisfy(refusedNodes.contains) ? .noRelay : .unreachable
+    }
 
     /// Whether the message keeps trying after a failure.
     var hasRetryWindow: Bool {

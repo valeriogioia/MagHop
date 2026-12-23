@@ -210,11 +210,11 @@ extension EngineCore {
             return
         }
         guard message.unreachableNodes.count < max(1, configuration.maximumRelayNodesPerAttempt) else {
-            relayAttemptFailed(id, failure: .unreachable)
+            relayAttemptFailed(id, failure: message.relayFailure)
             return
         }
         guard let node = chooseRelay(for: message) else {
-            relayAttemptFailed(id, failure: message.unreachableNodes.isEmpty ? .noRelay : .unreachable)
+            relayAttemptFailed(id, failure: message.relayFailure)
             return
         }
         guard message.deposits[node] != nil else {
@@ -338,9 +338,11 @@ extension EngineCore {
             outbound[id]?.phase = .queued
             log("MESSAGE \(id): deposit ready, \(deposit.container.count) B, transient ID \(deposit.transientID.hex)")
         case .failure(let error):
-            // The node does not take this message (size, disabled): try another one.
+            // The node does not take this message (size, disabled): try another one. Nothing was
+            // sent, so the message must not say that this node did not answer.
             log("MESSAGE \(id): no deposit for \(node.hex): \(error)")
             outbound[id]?.unreachableNodes.append(node)
+            outbound[id]?.refusedNodes.insert(node)
             outbound[id]?.phase = .queued
         }
         advance(id)
@@ -492,7 +494,9 @@ extension EngineCore {
     }
 
     /// Starts again the messages that wait because no relay was available, when one appears.
-    /// With a specific relay, only when that relay is known. Never in Off.
+    /// With a specific relay, only when that relay is known. Never in Off. A message that a known
+    /// relay did not take waits for its next attempt: announces repeat, and would prepare the same
+    /// deposit each time.
     func relayBecameAvailable() {
         guard !relaysAreOff else { return }
         if let chosen = chosenRelay, relays[chosen] == nil {
@@ -500,7 +504,8 @@ extension EngineCore {
         }
         for id in outboundOrder {
             guard let message = outbound[id], case .retryWait = message.phase,
-                  message.stage == .relay, message.lastRelayFailure == .noRelay else { continue }
+                  message.stage == .relay, message.lastRelayFailure == .noRelay,
+                  message.unreachableNodes.isEmpty else { continue }
             retryNow(id, direct: false)
         }
     }
@@ -592,6 +597,7 @@ extension EngineCore {
             log("MESSAGE \(id): relay \(node.hex) unreachable: \(reason)")
             if recordFailure { relayFailures.recordFailure(of: node, at: now()) }
             message.unreachableNodes.append(node)
+            message.refusedNodes.remove(node)
         }
         outbound[id] = message
         updateRelaySelection()
