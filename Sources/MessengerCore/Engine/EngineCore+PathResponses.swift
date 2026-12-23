@@ -95,7 +95,7 @@ extension EngineCore {
     }
 
     /// Queues our announce, marked as a path response, on one server, and records the time for
-    /// `latestPathWentToRemovedServer`. `emitted` is its emission time; nil takes the next one.
+    /// `latestPathWentToLostServer`. `emitted` is its emission time; nil takes the next one.
     /// Returns whether it was queued.
     private func sendPathResponse(stamp: Data, on interface: InterfaceID, at time: Date, emitted: Date? = nil) -> Bool {
         do {

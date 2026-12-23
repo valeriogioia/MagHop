@@ -503,6 +503,79 @@ struct LostRouteTests {
         await harness.stop()
     }
 
+    @Test("A server that stays out of reach for 30 s costs one announce on the one that stays")
+    func lostServerAnnouncesOnce() async throws {
+        let harness = try await RouteHarness.start(lostRouteConfiguration(), servers: 2)
+        let nodes = harness.nodes
+        await harness.clock.step(by: 1)
+        #expect(await eventually { nodes.allSatisfy { announces($0, pathResponses: false).count == 1 } })
+        let ordinary: @Sendable () -> Int = { announces(nodes[0], pathResponses: false).count }
+
+        // A short drop: it reconnects at once.
+        nodes[1].dropClient()
+        #expect(await eventually { announces(nodes[1], pathResponses: true).count == 2 })
+        await harness.clock.pass(35)
+        #expect(ordinary() == 1, "a short drop costs nothing")
+
+        nodes[1].stop()
+        for _ in 0 ..< 500 where await harness.engine.core.connections.count > 1 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(await harness.engine.core.connections.count == 1)
+        let lost = harness.clock.now()
+        #expect(await harness.clock.advance(upTo: 60) { ordinary() == 2 })
+        #expect((29 ... 40).contains(harness.clock.now().timeIntervalSince(lost)))
+        await harness.clock.pass(10)
+        #expect(ordinary() == 2, "once per loss")
+        await harness.stop()
+    }
+
+    @Test("A launch without the server that was told our path announces once after 30 s, the next launch does not")
+    func launchesWithoutLostServer() async throws {
+        let clock = ManualClock()
+        let node = try FakeNode()
+        let gone = try FakeNode()
+        var servers: [ServerEndpoint] = []
+        for each in [node, gone] {
+            servers.append(ServerEndpoint(id: UUID(), endpoint: NodeEndpoint(host: "127.0.0.1", port: try await each.start())))
+        }
+        gone.stop()
+        var pacing = announcedAMinuteAgo(servers, clock.now())
+        for launch in 1 ... 2 {
+            let engine = LXMFMessengerEngine(
+                identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: lostRouteConfiguration(),
+                now: { clock.now() }
+            )
+            await engine.restorePacing(pacing)
+            await engine.start(servers: servers, displayName: "Route", knownPeers: [])
+            #expect(await eventually { announces(node, pathResponses: true).count >= launch })
+            await clock.pass(20)
+            #expect(announces(node, pathResponses: false).count == min(1, launch - 1), "nothing before 30 s")
+            await clock.pass(20)
+            #expect(announces(node, pathResponses: false).count == 1)
+            pacing = await engine.currentPacing()
+            await engine.stop()
+            #expect(await eventually { node.connections == launch })
+        }
+        node.stop()
+    }
+
+    @Test("Losing a server again and again stays inside the budget")
+    func repeatedLossesStayInBudget() async throws {
+        let harness = try await RouteHarness.start(lostRouteConfiguration(), servers: 2)
+        let nodes = harness.nodes
+        await harness.clock.step(by: 1)
+        #expect(await eventually { nodes.allSatisfy { announces($0, pathResponses: false).count == 1 } })
+        for _ in 1 ... 10 {
+            await harness.engine.core.loseServerAgain(harness.servers[1])
+            for _ in 0 ..< 3 { await harness.clock.step(by: 1) }
+        }
+        #expect(await eventually { announces(nodes[0], pathResponses: false).count == 6 }, "six in the hour")
+        await harness.clock.pass(3)
+        #expect(announces(nodes[0], pathResponses: false).count == 6)
+        await harness.stop()
+    }
+
     @Test("An answer to a path request on the removed server counts too")
     func removalAfterAnsweredPathRequestAnnounces() async throws {
         var configuration = lostRouteConfiguration()
@@ -649,6 +722,21 @@ private extension EngineCore {
             connection.interface.stop()
         }
         _ = announceNow()
+    }
+
+    /// Leaves the engine as if `server` had been told our path a moment ago and then stayed out
+    /// of reach for `lostServerDelay`.
+    func loseServerAgain(_ server: ServerEndpoint) {
+        let id = Self.interfaceID(server)
+        connectionTasks[id]?.cancel()
+        if let connection = connections[id] {
+            didDisconnect(server: id, number: connection.number, reason: "test")
+        }
+        ownPathResponseTimes[EnginePacing.key(for: server.endpoint)] = now()
+        serverLostAt[id] = .distantPast
+        connectedSince = .distantPast
+        settledLostServers = []
+        announceAfterLostServers(at: now())
     }
 
     /// Queues an announce and ends its connection before anything can be written. Returns whether

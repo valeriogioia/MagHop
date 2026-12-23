@@ -34,6 +34,11 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// 1.6.2 drops such a path within about 5 s (`Transport.tables_cull_interval`).
     public var pathPresentationRepeat: TimeInterval = 10
 
+    /// Seconds a server of the list may be out of reach, with another one connected, before it
+    /// counts like a removed one and we announce on the others
+    /// (`EngineCore.latestPathWentToLostServer`). A short drop costs no announce.
+    public var lostServerDelay: TimeInterval = 30
+
     /// Seconds between a connect and the first announce on that connection.
     public var announceDelay: TimeInterval = 2
     /// Shortest time, in seconds, between an announce on a server and the automatic announce
