@@ -32,29 +32,47 @@ final class ChatsListState {
 /// layout is set (iPad and iPhone Duo), where Chats can move: on other iPhones it stays built.
 struct ChatsListPlace: ViewModifier {
     let list: ChatsListState
+    /// The fold that the rows keep clear of while iPhone Duo is seated.
+    let fold: DuoListFold?
     @ViewState private var position: ScrollPosition
     @Environment(\.windowLayout) private var windowLayout
+    @Environment(\.isDuo) private var isDuo
 
     /// Creates the modifier at the place left in `list`.
-    init(list: ChatsListState) {
+    init(list: ChatsListState, fold: DuoListFold? = nil) {
         self.list = list
+        self.fold = fold
         _position = ViewState(initialValue: ScrollPosition(y: list.offset))
     }
 
     /// The scroll view, at its place.
     @ViewBuilder
     func body(content: Content) -> some View {
-        if windowLayout != nil {
-            content
-                .scrollPosition($position)
-                .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.contentOffset.y + geometry.contentInsets.top
-                } action: { _, offset in
-                    // Pulled down to refresh, the list is still at its top.
-                    list.offset = max(0, offset)
+        if isDuo, windowLayout != nil {
+            followed(content)
+                .scrollTargetBehavior(DuoListSnap(fold: fold))
+                .onChange(of: fold, initial: true) { _, fold in
+                    // Opened here, or moved here from another pose: the nearest whole row.
+                    guard let fold else { return }
+                    let resting = fold.resting(at: list.offset)
+                    if abs(resting - list.offset) > 0.5 { position.scrollTo(y: resting) }
                 }
+        } else if windowLayout != nil {
+            followed(content)
         } else {
             content
         }
+    }
+
+    /// The scroll view at the place left in `list`, which follows it from there.
+    private func followed(_ content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top
+            } action: { _, offset in
+                // Pulled down to refresh, the list is still at its top.
+                list.offset = max(0, offset)
+            }
     }
 }

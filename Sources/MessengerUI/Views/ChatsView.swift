@@ -42,6 +42,16 @@ struct ChatsView: View {
     @ViewState private var ownList = ChatsListState()
     /// The row whose swipe actions are open, if any.
     @ViewState private var swipedRow: Data?
+    /// The frame of the rows in the scrolling content, for the fold of iPhone Duo.
+    @ViewState private var listFrame = CGRect.zero
+    /// The height of the first row on iPhone Duo.
+    @ViewState private var rowHeight: CGFloat = 0
+    /// The number of rows on iPhone Duo.
+    @ViewState private var rowCount = 0
+    /// The height of the visible part of the list on iPhone Duo.
+    @ViewState private var listViewport: CGFloat = 0
+    /// The height of the footer of iPhone Duo.
+    @ViewState private var footerHeight: CGFloat = 0
     /// The Block or Delete chat confirmation of a row.
     @ViewState private var safetyRequest: SafetyRequest?
     /// Whether VoiceOver focus goes back to the plus when the chats reappear, after a trip to
@@ -65,6 +75,8 @@ struct ChatsView: View {
     /// Whether the app runs on iPhone Duo.
     @Environment(\.isDuo) private var isDuo
     @Environment(\.isDuoCover) private var isDuoCover
+    /// The seated halves of iPhone Duo; nil in every other pose.
+    @Environment(\.duoSeating) private var duoSeating
     /// Whether the system puts bars at the side of the display (the closed iPhone Duo).
     @Environment(\.hasVerticalBar) private var hasVerticalBar
     @Environment(\.usesSideSurface) private var usesSideSurface
@@ -121,6 +133,7 @@ struct ChatsView: View {
     /// at accessibility text sizes.
     private func screen(now: Date) -> some View {
         let pinsHeader = !dynamicTypeSize.isAccessibilitySize
+        let fold = listFold
         return VStack(alignment: .leading, spacing: 0) {
             if pinsHeader {
                 header(now: now)
@@ -137,20 +150,26 @@ struct ChatsView: View {
                     inbox(now: now)
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, 24)
+                .padding(.bottom, Self.endMargin + (fold.map { $0.gap + $0.endPadding } ?? 0))
+                .coordinateSpace(.named(Self.contentSpace))
             }
             .scrollDismissesKeyboard(.interactively)
-            .modifier(ChatsListPlace(list: list))
+            .modifier(ChatsListPlace(list: list, fold: fold))
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.containerSize.height - geometry.contentInsets.bottom
+            } action: { _, height in
+                // Only the fold needs it, so other devices never render Chats again for it.
+                if isDuo { listViewport = height }
+            }
             .modifier(PullToRefreshMessages(isEnabled: model.usesRelays, refresh: refreshMessages))
             .overlay(alignment: .bottom) {
                 ChatsSyncResultNotice(model: model)
             }
-            if windowLayout?.isSplit == true {
-                if isDuo {
-                    duoFooter
-                } else {
-                    profileFooter
-                }
+            if showsDuoFooter {
+                duoFooter
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { footerHeight = $0 }
+            } else if windowLayout?.isSplit == true {
+                profileFooter
             }
         }
     }
@@ -234,10 +253,34 @@ struct ChatsView: View {
         isDuo && hasVerticalBar && windowLayout?.isSplit != true
     }
 
-    /// Whether Settings and Show my code are under the chats: beside the conversation on
-    /// iPhone Duo.
+    /// Whether Settings and Show my code are under the chats: on the inner display of iPhone
+    /// Duo, beside the conversation or alone, unless the system's bar holds the items.
     private var showsDuoFooter: Bool {
-        isDuo && windowLayout?.isSplit == true
+        isDuo && (windowLayout?.isSplit == true || (!isDuoCover && !hasBarItems))
+    }
+
+    /// The space after the last row.
+    private static let endMargin: CGFloat = 24
+    /// The coordinate space of the scrolling content.
+    nonisolated private static let contentSpace = "chats-content"
+
+    /// The fold that the rows keep clear of while iPhone Duo is seated; nil elsewhere, in the
+    /// results of a search, and at accessibility text sizes, where the header scrolls too.
+    private var listFold: DuoListFold? {
+        guard let duoSeating, let listRows, searchTerm.isEmpty, !dynamicTypeSize.isAccessibilitySize else { return nil }
+        let footer = showsDuoFooter ? footerHeight : 0
+        // The list ends where the free space does, above the footer.
+        let foldTop = listViewport + footer - (duoSeating.availableEnd - duoSeating.seats.above.maxY)
+        return DuoListFold(
+            rows: listRows, foldTop: foldTop, strip: duoSeating.seats.below.minY - duoSeating.seats.above.maxY,
+            viewport: listViewport, margin: Self.endMargin
+        )
+    }
+
+    /// The measured rows; nil before the first layout.
+    private var listRows: DuoListFold.Rows? {
+        guard rowHeight > 0, listFrame.height > 0 else { return nil }
+        return DuoListFold.Rows(start: listFrame.minY, height: listFrame.height, rowHeight: rowHeight, count: rowCount)
     }
 
     /// Whether the refresh button is beside the filters: in the split window of the iPad and
@@ -286,14 +329,28 @@ struct ChatsView: View {
 
     /// The conversation rows.
     private func chatList(_ chats: [ChatSummary], now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let fold = listFold
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(chats.enumerated()), id: \.element.id) { index, chat in
                 if index > 0, rowSizes.hasSeparators {
                     // Aligned with the names: the avatar plus the 14 pt gap.
                     rowSeparator
+                        .clear(of: fold, isDuo: isDuo)
                 }
                 chatRow(chat, now: now)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                        if isDuo, index == 0 { rowHeight = height }
+                    }
+                    .clear(of: fold, isDuo: isDuo)
             }
+        }
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .named(Self.contentSpace))
+        } action: { frame in
+            if isDuo { listFrame = frame }
+        }
+        .onChange(of: chats.count, initial: true) { _, count in
+            if isDuo { rowCount = count }
         }
     }
 

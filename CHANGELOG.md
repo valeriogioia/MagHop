@@ -10,7 +10,8 @@ columns meet at the fold. Other iPhones and the Mac are unchanged.
 
 Half open on a table, the conversation stays above the fold, and the latest message and the field to
 write in are below it. While you type, both move above the keyboard. The actions of a message always
-open above the fold.
+open above the fold. In **Chats** no row stops on the fold, and Settings and your code are at the
+bottom of the inner display.
 
 Opening, closing or folding the device keeps your place in the conversation, the count of new
 messages, what you were typing and its selection, the reply, the attachments, a voice recording or

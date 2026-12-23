@@ -173,6 +173,56 @@ struct DuoLayoutTests {
         }
     }
 
+    /// Seated, two rows of Chats rest above the fold and the third starts after it.
+    @Test func chatsRowsKeepClearOfTheFold() throws {
+        let rows = DuoListFold.Rows(start: 116, height: 12 * 70 + 11 * 0.5, rowHeight: 70, count: 12)
+        let fold = try #require(DuoListFold(rows: rows, foldTop: 273.5, strip: 40, viewport: 600, margin: 24))
+        #expect(fold.pitch == 70.5)
+        #expect(fold.boundary == 256.5)
+        #expect(fold.gap == 57)
+        for step in 0..<5 {
+            let offset = fold.resting(at: CGFloat(step) * 70.5 + 20)
+            for row in 0..<12 {
+                let top = 116 + CGFloat(row) * 70.5 - offset
+                let shown = top + fold.shift(top: top)
+                #expect(shown + 70 <= 274 || shown >= 313.5, "row \(row) at \(offset)")
+            }
+        }
+    }
+
+    /// Between two rests a row moves over the fold without a jump.
+    @Test func chatsRowsPassTheFoldSmoothly() throws {
+        let rows = DuoListFold.Rows(start: 116, height: 12 * 70, rowHeight: 70, count: 12)
+        let fold = try #require(DuoListFold(rows: rows, foldTop: 273.5, strip: 40, viewport: 600, margin: 24))
+        var last = fold.shift(top: 0)
+        #expect(last == 0)
+        for top in stride(from: CGFloat(1), through: 400, by: 1) {
+            let shift = fold.shift(top: top)
+            #expect(shift >= last && shift - last < 1)
+            last = shift
+        }
+        #expect(last == fold.gap)
+    }
+
+    /// The end of the list rests at a whole row too, and a short list does not start to scroll.
+    @Test func chatsEndAtAWholeRow() throws {
+        let long = DuoListFold.Rows(start: 116, height: 12 * 70, rowHeight: 70, count: 12)
+        let fold = try #require(DuoListFold(rows: long, foldTop: 273.5, strip: 40, viewport: 600, margin: 24))
+        let end = 116 + 840 + 24 + fold.gap + fold.endPadding - 600
+        #expect(abs(fold.resting(at: end) - end) < 0.01)
+        let short = DuoListFold.Rows(start: 116, height: 2 * 70, rowHeight: 70, count: 2)
+        #expect(DuoListFold(rows: short, foldTop: 273.5, strip: 40, viewport: 600, margin: 24)?.endPadding == 0)
+    }
+
+    /// No step with the keyboard open, with no row above the fold, or with rows of other heights.
+    @Test func chatsWithoutAFoldInView() {
+        let rows = DuoListFold.Rows(start: 116, height: 840, rowHeight: 70, count: 12)
+        #expect(DuoListFold(rows: rows, foldTop: 273.5, strip: 40, viewport: 273.5, margin: 24) == nil)
+        #expect(DuoListFold(rows: rows, foldTop: 150, strip: 40, viewport: 600, margin: 24) == nil)
+        let uneven = DuoListFold.Rows(start: 116, height: 900, rowHeight: 70, count: 12)
+        #expect(DuoListFold(rows: uneven, foldTop: 273.5, strip: 40, viewport: 600, margin: 24) == nil)
+    }
+
     /// The finding stays with the model that reported it.
     @Test func deviceFindingIsTiedToTheModel() throws {
         let name = "duo-device-tests-\(UUID().uuidString)"
