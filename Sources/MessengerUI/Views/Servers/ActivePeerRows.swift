@@ -331,14 +331,14 @@ struct ActivePeerAnchors: PreferenceKey {
 }
 
 private extension View {
-    /// Runs `action` on a secondary click; on iPhone and iPad also after a touch and hold.
+    /// Runs `action` on a secondary click. A touch and hold needs nothing here: the row stays
+    /// pressed and opens when the finger lifts, and a scroll can still start on it.
     @ViewBuilder
     func activePeerSecondaryClick(_ action: @escaping () -> Void) -> some View {
         #if os(macOS)
         onMacSecondaryClick(action)
         #else
-        simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in action() })
-            .gesture(SecondaryClickGesture(action: action))
+        gesture(SecondaryClickGesture(action: action))
         #endif
     }
 }
