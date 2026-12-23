@@ -64,7 +64,8 @@ nav a {color:var(--ink)}
 .headline h1 span,.headline h2 span {color:var(--accent)}
 .headline p {font-weight:550}
 .gallery {display:grid;grid-template-columns:clamp(255px,23vw,324px) minmax(0,1fr);gap:clamp(16px,2.4vw,40px)}
-.poses {display:grid;align-content:start;gap:10px}
+.poses {position:relative;display:grid;align-content:start;gap:6px;max-height:clamp(440px,min(46vw,68svh),760px);overflow:auto;padding-right:6px;scrollbar-width:thin}
+.poses button:focus-visible {outline-offset:-4px}
 .poses button {display:flex;align-items:center;gap:17px;padding:12px 14px;min-height:102px;text-align:left;border:1.5px solid transparent;border-radius:18px;color:var(--ink)}
 .poses button:hover {background:var(--track)}
 .poses button[aria-pressed=true] {background:var(--tint);border-color:var(--accent)}
@@ -86,7 +87,7 @@ figcaption {justify-content:space-between;flex-wrap:wrap;margin-top:16px;gap:8px
 .example img {position:absolute;height:auto;max-width:none;display:block}
 .example.list img {width:calc(100% * 951 / 381);left:0;top:0}
 .example.compose img {width:calc(100% * 951 / 570);left:calc(-100% * 381 / 570);bottom:0}
-.example.keyboard img {width:100%;bottom:0;left:0}
+.example.keyboard img {width:100%;top:-54%;left:0}
 .sync {display:grid;grid-template-columns:1fr minmax(325px,1fr);align-items:center;gap:32px;padding:28px 0;margin:36px 0;border-block:1px solid var(--border)}
 .sync-demo {justify-self:center;max-width:100%}
 .line {gap:7px;font-size:1rem;font-weight:600;letter-spacing:-.02em;min-height:44px;padding:12px 3px 0}
@@ -111,8 +112,8 @@ footer a:first-child {margin-right:auto}
   header {flex-direction:column;align-items:stretch;gap:0;padding-bottom:8px}
   .bar {min-height:58px}
   .filters {justify-content:center}
-  .poses {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-  .poses button {flex-direction:column;gap:8px;justify-content:center;text-align:center;padding:8px 6px;border-radius:14px}
+  .poses {display:flex;max-height:none;scroll-snap-type:x proximity;padding:0 0 6px}
+  .poses button {flex:0 0 122px;scroll-snap-align:start;flex-direction:column;gap:8px;justify-content:center;text-align:center;padding:8px 6px;border-radius:14px}
   .thumb {height:54px;width:80px}
   .gallery {grid-template-columns:minmax(0,1fr)}
   .stage {height:clamp(340px,64vw,56svh)}
@@ -143,7 +144,6 @@ footer a:first-child {margin-right:auto}
 }
 @media(max-width:420px) {
   .brand {font-size:0;gap:0}
-  .poses {grid-template-columns:repeat(2,minmax(0,1fr))}
   .poses button {flex-direction:row;text-align:left;gap:8px;min-height:60px}
   .thumb {width:46px}
   .picker button {padding-inline:8px;font-size:.81rem}

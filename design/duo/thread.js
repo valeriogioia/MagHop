@@ -3,7 +3,9 @@
   const D = window.Duo;
   const {esc,icon,state} = D;
   const conversations = new Map();
-  const seated = () => state.screen === 'seated';
+  const seated = () => D.view().pose === 'Seated';
+  const typing = () => state.screen === 'seated';
+  const lowerReply = () => state.screen === 'seated-chat';
   const sound = new Audio('shared/chat/directions.m4a');
   const duration = 18;
   let root, active, selectedVoice, stopTimer, speed = 1;
@@ -36,14 +38,15 @@
   }
 
   function header(person) {
-    const isOpen = state.screen === 'open';
-    const size = isOpen ? 64 : seated() ? 62 : 44;
+    const isOpen = D.view().split;
+    const size = state.screen==='open' ? 64 : state.screen==='chat' ? 44 : 52;
+    const overflow = D.view().width===669 ? control('more','More','more') : '';
     const last = active.messages.at(-1).time;
     const sub = person.live ? 'Connected' : last.includes(':') ? 'Active' : last==='Yesterday'?'Last heard yesterday':'Last heard on '+last;
     return '<header class="dt-head"><div class="dt-contact">'+
       (isOpen?'':control('back','Back to Chats','back',29))+
       '<button class="dt-who" data-dt="info" aria-label="'+esc(person.name+', '+sub+'. Contact details')+'">'+
-      D.avatar(person,size)+'<span><strong>'+esc(person.name)+'</strong><small>'+sub+'</small></span></button></div>'+
+      D.avatar(person,size)+'<span><strong>'+esc(person.name)+'</strong><small>'+sub+'</small></span></button>'+overflow+'</div>'+
       '<div class="dt-find" role="search" hidden><input type="search" aria-label="Search this chat" placeholder="Search this chat" autocomplete="off">'+
       '<span role="status"></span>'+control('next','Next match','down')+control('close-search','Done searching','close')+'</div></header>';
   }
@@ -68,19 +71,19 @@
       '<div class="dt-bubble">'+contents+'</div><div class="dt-time">'+esc(m.time)+stamp+'</div></article>';
   }
 
-  // A fixed split never cuts the photo, the outgoing message, or the voice controls.
+  // Partition one timeline. Only the newest item moves below the fold,
+  // and only while the seated keyboard is closed.
   function timeline() {
     const {history,messages,extra,person}=active;
     const maya=person.id==='maya';
-    const top=seated()&&maya ? messages.slice(0,2) : messages;
-    const lower=seated() ? (maya ? messages.slice(2) : []).concat(extra) : [];
+    const recent=[...messages,...extra];
+    const latest=lowerReply()?recent.pop():null;
     const day = !maya&&!messages[0].time.includes(':') ? messages[0].time : 'Today';
     const log=el('#duo-log'),tail=el('.dt-tail');
     log.innerHTML=(history.length?'<div class="dt-history">'+history.map(bubble).join('')+'</div>':'')+
       '<div class="dt-stage'+(maya?' dt-feature':'')+'">'+
-      '<div class="dt-day"><span>'+esc(day)+'</span></div>'+top.map(bubble).join('')+'</div>'+
-      (!seated()&&extra.length?'<div class="dt-extra">'+extra.map(bubble).join('')+'</div>':'');
-    tail.innerHTML=lower.map(bubble).join('');
+      '<div class="dt-day"><span>'+esc(day)+'</span></div>'+recent.map(bubble).join('')+'</div>';
+    if(tail)tail.innerHTML=bubble(latest);
     restorePosition();
     playback();
   }
@@ -101,7 +104,7 @@
     const log=el('#duo-log'),tail=el('.dt-tail'),a=active.anchor;
     const row=a&&log.querySelector('[data-msg="'+a.id+'"]');
     log.scrollTop=row?row.offsetTop+Math.min(a.offset,row.offsetHeight-1):log.scrollHeight;
-    if(seated())tail.scrollTop=tail.scrollHeight-tail.clientHeight-active.lowerOffset;
+    if(tail)tail.scrollTop=tail.scrollHeight-tail.clientHeight-active.lowerOffset;
   }
 
   function composer() {
@@ -199,10 +202,16 @@
       (i===2?key('shift',shifted?'Shift on':'Shift',icon('shift',26),'dt-control'+(shifted?' dt-shifted':'')):'')+
       letters(row)+(i===2?key('delete','Delete',icon('delete',27),'dt-control'):'')+'</div>').join('')+
       '<div>'+key(keyboard==='numbers'?'ABC':'123',keyboard==='numbers'?'ABC':'123',keyboard==='numbers'?'ABC':'123','dt-control')+
-      key('emoji',keyboard==='emoji'?'Letters':'Emoji',keyboard==='emoji'?'ABC':icon('smile',25),'dt-control')+
-      key('space','space','space','dt-space')+key('return','return','return','dt-control')+'</div>';
+      key('space','space','space','dt-space')+key('return','return','return','dt-control')+'</div>'+
+      '<div>'+key('emoji',keyboard==='emoji'?'Letters':'Emoji',keyboard==='emoji'?'ABC':icon('smile',32))+
+      key('hide','Hide keyboard',icon('keyboard',32))+'</div>';
+  }
+  function hideKeyboard() {
+    el('#duo-draft').blur();
+    D.show('seated-chat');
   }
   function typeKey(key) {
+    if(key==='hide')return hideKeyboard();
     const search=el('.dt-find'),input=search.hidden?el('#duo-draft'):search.querySelector('input');
     const start=input.selectionStart,end=input.selectionEnd;
     input.focus({preventScroll:true});
@@ -249,7 +258,7 @@
     moveResult();
   }
   D.searchThread=()=>{
-    if(!root||state.screen==='chats')return;
+    if(!root||D.view().list)return;
     el('.dt-contact').hidden=true;
     el('.dt-find').hidden=false;
     const field=el('.dt-find input');
@@ -268,7 +277,8 @@
     if(!b)return;
     if(b.dataset.key)return typeKey(b.dataset.key);
     switch(b.dataset.dt) {
-      case 'back':return D.show('chats');
+      case 'back':return D.backToChats();
+      case 'more':return D.action('more');
       case 'info':case 'photo':case 'attach':case 'record':return D.action(b.dataset.dt);
       case 'send':return D.sendMessage(el('#duo-draft').value);
       case 'reaction':{
@@ -295,6 +305,9 @@
   }
   function bind() {
     root.addEventListener('click',activate);
+    root.addEventListener('focusin',event=>{
+      if(event.target.id==='duo-draft'&&lowerReply())D.show('seated');
+    });
     root.addEventListener('pointerdown',e=>{if(e.target.closest('[data-key]'))e.preventDefault()});
     root.addEventListener('input',e=>{
       const t=e.target;
@@ -307,6 +320,7 @@
       if(e.key==='Escape'&&!el('.dt-find').hidden){
         e.stopPropagation();e.preventDefault();stopSearch();el('.dt-who').focus();return;
       }
+      if(e.key==='Escape'&&typing()){e.preventDefault();return hideKeyboard()}
       if(e.key!=='Enter'||e.shiftKey)return;
       if(e.target.type==='search'){e.preventDefault();moveResult()}
       else if(e.target.id==='duo-draft'){e.preventDefault();D.sendMessage(e.target.value)}
@@ -315,7 +329,7 @@
   D.updateThread=()=>{
     const person=D.people.find(p=>p.id===state.contact)||D.people[0];
     const frame=document.getElementById('duo-thread');
-    if(!frame||state.screen==='chats')return;
+    if(!frame||D.view().list)return;
     if(root!==frame){root=frame;bind()}
     const before=el('#duo-draft');
     const hadFocus=before&&document.activeElement===before;
@@ -325,17 +339,18 @@
     if(active&&active.person.id!==person.id){finishVoice();selectedVoice=null}
     active=conversation(person);
     root.setAttribute('aria-label','Conversation with '+person.name);
-    root.innerHTML='<div class="duo-upper">'+header(person)+
-      '<div id="duo-log" tabindex="0" role="region" aria-label="Messages"></div></div>'+
-      '<div class="duo-lower"><div class="dt-tail" tabindex="0" role="region" aria-label="Recent messages"></div>'+composer()+
-      (seated()?'<div class="dt-keys" role="group" aria-label="Onscreen keyboard"></div>':'')+'</div>'+
+    const log='<div id="duo-log" tabindex="0" role="region" aria-label="Messages"></div>';
+    const tail=lowerReply()?'<div class="dt-tail" tabindex="0" role="region" aria-label="Latest message"></div>':'';
+    const keys='<div class="dt-keys" role="group" aria-label="Onscreen keyboard"></div>';
+    root.innerHTML='<div class="duo-upper">'+header(person)+log+(typing()?composer():'')+'</div>'+
+      '<div class="duo-lower">'+(typing()?keys:tail+composer())+'</div>'+
       '<span class="dt-notice" role="status"></span>';
     updateDraft();
-    if(seated())drawKeys();
+    if(typing())drawKeys();
     timeline();
-    for(const node of [el('#duo-log'),el('.dt-tail')])node.addEventListener('scroll',rememberPosition,{passive:true});
+    for(const node of root.querySelectorAll('#duo-log,.dt-tail'))node.addEventListener('scroll',rememberPosition,{passive:true});
     const input=el('#duo-draft');
     input.setSelectionRange(...(active.selection||[input.value.length,input.value.length]));
-    if(hadFocus)input.focus({preventScroll:true});
+    if(typing()||hadFocus&&!lowerReply())input.focus({preventScroll:true});
   };
 })();

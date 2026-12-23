@@ -13,11 +13,12 @@
 <body>
 <header id="duo-reference">
   <a class="duo-brand" href="MagHop-iOS.html" title="Open the iOS reference"><img src="mockups/mvp-app-icon.png" alt="">MagHop <span>iPhone Duo</span></a>
-  <nav class="duo-switch" aria-label="Screen">
-    <button data-view="chats">Chats</button>
-    <button data-view="chat">Chat</button>
-    <button data-view="open">Open</button>
-    <button data-view="seated">Seated</button>
+  <nav class="duo-switch" aria-label="Device position">
+    <button data-pose="Cover">Cover</button>
+    <button data-pose="Open">Open</button>
+    <button data-pose="Book">Book</button>
+    <button data-pose="Upright">Upright</button>
+    <button data-pose="Seated">Seated</button>
   </nav>
   <div class="duo-appearance">
     <div class="duo-switch" role="group" aria-label="Theme">
@@ -49,9 +50,11 @@
   </div>
 </main>
 <footer id="duo-caption">
+  <div class="duo-switch" id="duo-views" role="group" aria-label="Screen"></div>
   <p><strong id="duo-pose"></strong><span id="duo-hint"></span></p>
   <div><button id="duo-reset">Reset</button><a id="duo-png">View PNG</a><a href="duo/Boards.html#system" id="duo-system-link">Design system</a></div>
 </footer>
+<script src="duo/views.js"></script>
 <script src="duo/duo.js"></script>
 <script src="duo/list.js"></script>
 <script src="duo/thread.js"></script>

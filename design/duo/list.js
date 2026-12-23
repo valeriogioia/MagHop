@@ -62,8 +62,16 @@
       '<span class="duo-row-content"><span><strong>'+esc(p.name)+'</strong><time>'+esc(p.time)+'</time></span>'+
       '<span class="duo-row-preview">'+mic+'<span>'+esc(p.preview)+'</span>'+(p.unread?'<b>'+p.unread+'</b>':'')+'</span></span></button>';
   }
+  // Reserve the fold between whole rows in the single scrolling list.
+  function placeFold(){
+    if(Duo.state.screen!=='seated-chats'||!scroll.clientHeight)return;
+    const rows=scroll.querySelectorAll('[data-person]');
+    const index=Math.round(scroll.scrollTop / (rows[0]?.offsetHeight||1))+2;
+    rows.forEach((row,i)=>row.classList.toggle('after-fold',i===index));
+  }
   function remember(){
     if(!scroll.clientHeight)return;
+    placeFold();
     const row=Array.from(scroll.children).find(el=>el.dataset.person&&el.offsetTop+el.offsetHeight>scroll.scrollTop);
     if(row)anchor={id:row.dataset.person,offset:scroll.scrollTop-row.offsetTop};
   }
@@ -77,6 +85,7 @@
     scroll.innerHTML=matches.length?matches.map(chatRow).join(''):
       '<div class="duo-list-none"><strong role="status">'+(term?'No matching chats':'No unread chats')+'</strong><button data-list-action="'+(term?'clear':'all')+'">'+(term?'Clear search':'Show all chats')+'</button></div>';
     if(!scroll.clientHeight)return;
+    placeFold();
     const rows=Array.from(scroll.children);
     const first=anchor&&rows.find(row=>row.dataset.person===anchor.id);
     scroll.scrollTop=first?first.offsetTop+anchor.offset:0;
@@ -176,7 +185,7 @@
   }
   Duo.updateList = () => {
     if(!root)mount();
-    split=Duo.state.screen==='open'||Duo.state.screen==='seated';
+    split=Duo.view().split;
     root.classList.toggle('duo-split-list',split);
     populate();
   };

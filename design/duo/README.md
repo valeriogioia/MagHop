@@ -2,27 +2,47 @@
 
 [Interactive prototype](../MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light) · [Boards](Boards.html) · [Design system](Boards.html#system) · [Shared iOS behavior](../README.md#ios)
 
-Start in **Open**, select a conversation, scroll back and write a draft. Switch to **Chat** and then **Seated**. Keep the same destination, draft and reading position. Return to **Chats** to see the list. Switch Pop or Glass independently of Light or Dark. **Reset** returns to the sample data. The prototype uses local examples and the design assets in this checkout. This handoff changes design files only.
+## Seated typing · December 23 revision
+
+**Keep the composer above the fold whenever the software keyboard occupies the lower half.** The [typing board](../MagHop-iPhone-Duo.html?screen=seated) replaces the earlier lower composer. At 130° in the iOS 27.3 simulator the upper safe area ends at y 455.5. The keyboard starts near y 506, leaving just 10.5 pt after the fold margins. Keep the latest message in the upper scroll view, followed by the composer. Let a growing draft scroll internally so the insertion point and Send stay visible.
+
+[Close the keyboard](../MagHop-iPhone-Duo.html?screen=seated-chat) to move the newest message and the composer together below y 495.5. Leave the rest of the lower half in the conversation background. Keep previous messages in the upper scroll view. A long newest message can scroll above the composer. On focus, move that same message back into the thread and raise the composer. Use the actual keyboard frame, including predictive text, dictation and hardware keyboard changes.
+
+Try **Seated → Chat**, tap the draft, type and use **Hide keyboard** or Escape. Send twice and change positions. The latest item always appears once. Switch Pop or Glass independently of Light or Dark. **Reset** returns to the local sample data. The perspective in the seated conversation belongs to the prototype only.
 
 ## Board index
 
-The gallery shows the complete, flat viewport with system controls. Select a thumbnail, then choose **Full PNG** for the original or **Open prototype** for that view and appearance. The interactive prototype adds the device silhouette and seated perspective. Keep those effects outside the app.
+Nine views in four appearances give 36 flat boards. Choose a position above the device, then use the screen switch below it. The [gallery](Boards.html) links to the original PNGs and the matching interactive view. Append `&board` to a prototype URL to render the window without the device frame, then capture `#duo-screen` at 3×.
 
 | Interactive view | Logical size | Export at 3× | Pop Light | Pop Dark | Glass Light | Glass Dark |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Chats · closed](../MagHop-iPhone-Duo.html?screen=chats) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/chats.png) | [PNG](boards/pop-dark/chats.png) | [PNG](boards/glass-light/chats.png) | [PNG](boards/glass-dark/chats.png) |
-| [Chat · closed](../MagHop-iPhone-Duo.html?screen=chat) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/chat.png) | [PNG](boards/pop-dark/chat.png) | [PNG](boards/glass-light/chat.png) | [PNG](boards/glass-dark/chat.png) |
-| [Open · split view](../MagHop-iPhone-Duo.html?screen=open) | 951 × 669 pt | 2853 × 2007 px | [PNG](boards/pop-light/open.png) | [PNG](boards/pop-dark/open.png) | [PNG](boards/glass-light/open.png) | [PNG](boards/glass-dark/open.png) |
-| [Seated · typing](../MagHop-iPhone-Duo.html?screen=seated) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/seated.png) | [PNG](boards/pop-dark/seated.png) | [PNG](boards/glass-light/seated.png) | [PNG](boards/glass-dark/seated.png) |
+| [Cover · Chats](../MagHop-iPhone-Duo.html?screen=chats) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/chats.png) | [PNG](boards/pop-dark/chats.png) | [PNG](boards/glass-light/chats.png) | [PNG](boards/glass-dark/chats.png) |
+| [Cover · Chat](../MagHop-iPhone-Duo.html?screen=chat) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/chat.png) | [PNG](boards/pop-dark/chat.png) | [PNG](boards/glass-light/chat.png) | [PNG](boards/glass-dark/chat.png) |
+| [Open · Split view](../MagHop-iPhone-Duo.html?screen=open) | 951 × 669 pt | 2853 × 2007 px | [PNG](boards/pop-light/open.png) | [PNG](boards/pop-dark/open.png) | [PNG](boards/glass-light/open.png) | [PNG](boards/glass-dark/open.png) |
+| [Book · Split view](../MagHop-iPhone-Duo.html?screen=book) | 951 × 669 pt | 2853 × 2007 px | [PNG](boards/pop-light/book.png) | [PNG](boards/pop-dark/book.png) | [PNG](boards/glass-light/book.png) | [PNG](boards/glass-dark/book.png) |
+| [Upright · Chats](../MagHop-iPhone-Duo.html?screen=upright) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/upright.png) | [PNG](boards/pop-dark/upright.png) | [PNG](boards/glass-light/upright.png) | [PNG](boards/glass-dark/upright.png) |
+| [Upright · Chat](../MagHop-iPhone-Duo.html?screen=upright-chat) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/upright-chat.png) | [PNG](boards/pop-dark/upright-chat.png) | [PNG](boards/glass-light/upright-chat.png) | [PNG](boards/glass-dark/upright-chat.png) |
+| [Seated · Chats](../MagHop-iPhone-Duo.html?screen=seated-chats) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/seated-chats.png) | [PNG](boards/pop-dark/seated-chats.png) | [PNG](boards/glass-light/seated-chats.png) | [PNG](boards/glass-dark/seated-chats.png) |
+| [Seated · Chat](../MagHop-iPhone-Duo.html?screen=seated-chat) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/seated-chat.png) | [PNG](boards/pop-dark/seated-chat.png) | [PNG](boards/glass-light/seated-chat.png) | [PNG](boards/glass-dark/seated-chat.png) |
+| [Seated · Typing](../MagHop-iPhone-Duo.html?screen=seated) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/seated.png) | [PNG](boards/pop-dark/seated.png) | [PNG](boards/glass-light/seated.png) | [PNG](boards/glass-dark/seated.png) |
 
 ## Layout and continuity
 
-- **Closed.** Push the selected thread over the list. In the upright study, 382 pt of content sits beside an 84 pt system column. Use system toolbar placements for navigation and actions. Leave the camera and status area clear. Back restores the list position, search, unread filter and focus.
-- **Open.** Use a 381 pt list and a 570 pt thread on the flat inner display. The thread surface extends to the outside edge. Respect the system region in its upper corner. Keep the current row visibly selected and expose selection to VoiceOver. Changing contacts replaces the detail pane and restores each chat’s draft. Avoid a third column.
-- **Seated.** Keep the earlier messages visible above the fold. Place the latest reply, composer and inline keyboard below it. Avoid splitting any bubble across the fold. Follow the actual keyboard frame, including predictive text, dictation and hardware keyboard changes. Keep the text insertion point and Send reachable. The prototype illustrates one keyboard layout.
-- **Transition.** Use one conversation model keyed by destination. Retain the visible message ID and offset, the bottom anchor when following new messages, draft, selection, reply target, attachments and audio position. Preserve accessibility focus on the corresponding control. A pose change alone must never send a draft, start another check or mark hidden messages read.
+These simulator measurements are examples in window points. Read system safe areas and fold margins at runtime. Reserve 34 pt at the bottom in every position. Let the system supply status, keyboard, home indicator and toolbar placement.
 
-Treat these dimensions as reference frames. In the app, respond to available space, size class, safe areas and reserved regions. Controls can change sides. Let the system supply the camera, status, keyboard and home indicator. Follow Apple’s [Duo layout guidance](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo), [adaptive layout guidance](https://developer.apple.com/iphone-duo/prepare/) and [screenshot dimensions](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
+| Position | Content and navigation | Reserved space |
+| --- | --- | --- |
+| Cover | One 382 pt column. Push a chat and use Back to restore the list. | Right 84 pt for vertical system controls |
+| Open, landscape and flat | A 381 pt list and a 570 pt conversation surface. | Reserve the rightmost 84 pt within the conversation surface. |
+| Book | End the list at x 455.5 and begin the thread at x 495.5. Keep controls, selections and bubbles on their side. | Fold band x 455.5–495.5 and right 84 pt |
+| Upright, flat | One full-width column. Push the selected conversation over Chats. | Top 82 pt, no active fold |
+| Seated | With no selection, use a single Chats list. Keep whole rows clear of the fold at rest. Selecting a chat opens the reading layout above. | Top 82 pt and fold band y 455.5–495.5 |
+
+Use one conversation model per destination. Restore the visible message ID and offset, bottom anchor, draft, insertion point, reply target, attachments and audio position. Retain list position, search, unread filter and accessibility focus. A position change alone must never send a draft, start another check or mark hidden messages read.
+
+Keep **More** in the native system overflow, with **Mute** or **Unmute**, **Block**, **Report** and **Delete chat**. Reuse the iOS confirmations and reporting flow. In the prototype, the right rail or the trailing toolbar button opens an example menu. Block and Report link to the iOS examples.
+
+See Apple’s [Duo layout guidance](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo), [adaptive layout guidance](https://developer.apple.com/iphone-duo/prepare/) and [screenshot dimensions](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
 
 ## Components and states
 

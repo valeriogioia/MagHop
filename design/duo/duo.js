@@ -33,7 +33,10 @@
     heart:'M12 21 3.5 12C-2 5 7-1 12 6 17-1 26 5 20.5 12Z',
     shift:'M12 3 2 14h6v7h8v-7h6Z',
     delete:'M9 5h12v14H9l-7-7zM11 9l6 6m0-6-6 6',
-    chats:'M6 4h12v16H6zM9 8h6M9 12h6M9 16h4',
+    cover:'M6 4h12v16H6zM9 8h6M9 12h6M9 16h4',
+    upright:'M5 2h14v20H5zM10 19h4',
+    book:'M2 4q6-1 10 2 4-3 10-2v15q-6-1-10 2-4-3-10-2zM12 6v15',
+    keyboard:'M2 3h20v13H2zM6 7h.2M10 7h.2M14 7h.2M18 7h.2M7 12h10M9 19l3 2 3-2',
     chat:'M4 5h16v12H9l-5 4ZM8 10h8',
     open:'M2 5h20v14H2zM11 5v14',
     seated:'M5 3h14v11H5zM5 14l-3 6h20l-3-6M10 17h4'
@@ -41,12 +44,9 @@
   const icon = (name,size=22) => `<svg width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 24 24" fill="${['play','pause'].includes(name)?'currentColor':'none'}" stroke="currentColor" stroke-width="${name==='more'?3.5:1.75}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
   const esc = text => String(text??'').replace(/[<>"'&]/g,c=>({'<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','&':'&amp;'})[c]);
   const $ = sel => document.querySelector(sel);
-  const screens = {
-    chats:[466,678,'Closed · Chats','Choose a chat or pull down to check for messages.'],
-    chat:[466,678,'Closed · Conversation','Type a reply, then open the device to keep writing.'],
-    open:[951,669,'Open · Two columns','Select a chat or switch to Seated to write a reply.'],
-    seated:[669,951,'Seated · Reply','Use the keyboard below the fold.']
-  };
+  const screens = Object.fromEntries(duoViews.map(view=>[view.id,view]));
+  const view = () => screens[state.screen];
+  const inPose = pose => duoViews.filter(item=>item.pose===pose);
   const url = new URL(location.href);
   const get = name => url.searchParams.get(name);
   const root=document.documentElement;
@@ -57,7 +57,7 @@
     scheme:get('scheme')==='dark'?'dark':'light',
     contact:'maya',drafts:{}
   };
-  if(state.screen==='seated')state.drafts.maya='I’ll bring the map';
+  if(view().pose==='Seated'&&!view().list)state.drafts.maya='I’ll bring the map';
   if(url.searchParams.has('board'))root.dataset.board='';
 
   let timer;
@@ -67,8 +67,8 @@
     timer=setTimeout(()=>$('#duo-toast').textContent='',1900);
   }
   function fit(){
-    const [w,h]=screens[state.screen];
-    const seated=state.screen==='seated';
+    const {width:w,height:h}=view();
+    const seated=view().pose==='Seated'&&!view().list;
     const scale=Math.min(1.3,(stage.clientWidth-30)/(seated?859:w+24),
       (stage.clientHeight-42)/(seated?837:h+24));
     device.style.setProperty('--fit',Math.max(.15,scale));
@@ -76,7 +76,7 @@
   function rail(){
     const items=state.screen==='chats'
       ?[['plus','plus','New chat or add contact'],['settings','gear','Settings']]
-      :[['search','search','Search in chat'],['info','info','Contact info']];
+      :[['search','search','Search in chat'],['info','info','Contact info'],['more','more','More']];
     $('#duo-rail').innerHTML=items.map(([action,symbol,name])=>
       `<button data-command="${action}" title="${name}" aria-label="${name}">${icon(symbol,28)}</button>`).join('');
   }
@@ -84,8 +84,8 @@
     root.dataset.theme=state.theme;
     root.dataset.mode=state.scheme;
     for(const button of document.querySelectorAll('#duo-reference button')){
-      const {view,themeChoice,scheme}=button.dataset;
-      button.setAttribute('aria-pressed',String(view===state.screen||themeChoice===state.theme||scheme===state.scheme));
+      const {pose,themeChoice,scheme}=button.dataset;
+      button.setAttribute('aria-pressed',String(pose===view().pose||themeChoice===state.theme||scheme===state.scheme));
     }
     const query=new URLSearchParams({screen:state.screen,theme:state.theme,scheme:state.scheme});
     const boards='duo/Boards.html?'+query;
@@ -100,13 +100,18 @@
     if(!Object.hasOwn(screens,id))return;
     Duo.dismiss(false);
     state.screen=id;
-    const [width,height,title,hint]=screens[id];
+    const {width,height,pose,title,note,list,split}=view();
+    const options=inPose(pose);
+    $('#duo-views').innerHTML=split?'':options.map(item=>
+      `<button data-view="${item.id}" aria-pressed="${item.id===id}">${item.title}</button>`).join('');
+    screen.dataset.pose=pose;
+    screen.dataset.content=split?'split':list?'list':'thread';
     device.dataset.screen=screen.dataset.screen=id;
     device.style.setProperty('--w',width+'px');
     device.style.setProperty('--h',height+'px');
-    $('#duo-pose').textContent=title;
-    $('#duo-hint').textContent=hint;
-    document.title=title+' · MagHop for iPhone Duo';
+    $('#duo-pose').textContent=pose+' · '+title;
+    $('#duo-hint').textContent=note;
+    document.title=pose+' · '+title+' · MagHop for iPhone Duo';
     rail();
     appearance();
     fit();
@@ -118,18 +123,29 @@
     if(!person)return;
     person.unread=0;
     state.contact=id;
-    show(state.screen==='open'?'open':'chat');
+    show(inPose(view().pose).find(item=>!item.list).id);
   }
   function start(){
     $('#duo-boards').insertAdjacentHTML('afterbegin',icon('grid',17));
-    for(const button of document.querySelectorAll('[data-view]')){
-      button.insertAdjacentHTML('afterbegin',icon(button.dataset.view,17));
+    $('#duo-views').onclick=event=>{
+      const id=event.target.closest('button')?.dataset.view;
+      if(id){
+        show(id);
+        $('#duo-views [aria-pressed=true]').focus({preventScroll:true});
+      }
+    };
+    for(const button of document.querySelectorAll('[data-pose]')){
+      button.insertAdjacentHTML('afterbegin',icon(button.dataset.pose.toLowerCase(),17));
     }
     $('#duo-reference').addEventListener('click',event=>{
       const button=event.target.closest('button');
       if(!button)return;
-      const {view,themeChoice,scheme}=button.dataset;
-      if(view)return show(view);
+      const {pose,themeChoice,scheme}=button.dataset;
+      if(pose){
+        if(pose===view().pose)return;
+        const choices=inPose(pose);
+        return show((choices.find(item=>item.list===view().list)||choices[0]).id);
+      }
       if(themeChoice)state.theme=themeChoice;
       if(scheme)state.scheme=scheme;
       appearance();
@@ -143,5 +159,6 @@
     show(state.screen);
     new ResizeObserver(fit).observe(stage);
   }
-  window.Duo={state,esc,icon,show,select,toast,start,appearance};
+  const backToChats=()=>show(inPose(view().pose)[0].id);
+  window.Duo={state,view,backToChats,esc,icon,show,select,toast,start,appearance};
 })();

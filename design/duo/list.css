@@ -18,8 +18,9 @@
   background:var(--bg);color:var(--ink);
 }
 #duo-list.duo-split-list .duo-list-view{background:var(--surface);border-inline-end:1px solid var(--divider);--duo-avatar-rim:var(--surface)}
-/* Keep the home area outside the scroll viewport. Closed: 238 + 6 × 70 + 20 = 678 pt. */
-#duo-list:not(.duo-split-list) .duo-list-view{padding-bottom:20px}
+#duo-list .duo-list-view{padding-bottom:var(--safe-bottom)}
+#duo-screen[data-pose=Cover] #duo-list header{padding-top:16px}
+#duo-screen[data-pose=Book] #duo-list .duo-list-view{border-inline-end:0}
 #duo-list header{padding:30px 18px 4px 20px}
 #duo-list.duo-split-list header{padding:27px 22px 6px}
 #duo-list .duo-list-heading{height:64px;display:flex;align-items:center;justify-content:space-between}
@@ -28,7 +29,7 @@
 #duo-list.duo-split-list h1{font-size:54px;letter-spacing:-2.6px}
 #duo-list .duo-list-rays{width:27px;height:26px;position:absolute;top:-8px;right:-25px;color:var(--ink)}
 #duo-list [data-list-action=plus],#duo-list footer{display:none}
-#duo-list.duo-split-list [data-list-action=plus]{display:grid;place-items:center;height:44px;width:44px;border-radius:50%;background:var(--badge);color:var(--badgeInk)}
+#duo-screen:not([data-pose=Cover]) #duo-list [data-list-action=plus]{display:grid;place-items:center;height:44px;width:44px;border-radius:50%;background:var(--badge);color:var(--badgeInk)}
 #duo-list .duo-status{
   display:flex;align-items:center;gap:7px;position:relative;max-width:100%;
   height:28px;letter-spacing:-.26px;font-size:16px;font-weight:540;
@@ -82,7 +83,7 @@
 #duo-list .duo-chat-row[aria-current=true]{background:var(--chosen);color:#fff;--duo-avatar-rim:var(--chosen)}
 #duo-list .duo-chat-row[aria-current=true] :is(time,.duo-row-preview){color:inherit}
 #duo-list .duo-chat-row[aria-current=true]:focus-visible{outline:2px solid white;outline-offset:-4px}
-#duo-list.duo-split-list footer{display:flex;align-items:center;gap:9px;height:61px;padding-left:24px;border-top:1px solid var(--divider)}
+#duo-screen:not([data-pose=Cover]) #duo-list footer{display:flex;align-items:center;gap:9px;height:61px;padding-left:24px;border-top:1px solid var(--divider)}
 #duo-list .duo-list-none{display:grid;place-content:center;text-align:center;height:90%}
 #duo-list .duo-list-none button{height:44px;color:var(--accent);font-weight:600}
 @media(hover:hover){
@@ -107,4 +108,20 @@
 @media(prefers-reduced-transparency:reduce){
   [data-theme=glass] #duo-list :is(.duo-list-search,footer),
   [data-theme=glass] #duo-list [data-filter][aria-pressed=false] span{background:var(--surface)}
+}
+
+/* Upright and seated Chats share a single navigation stack. On the seated
+   sample, two rows fit before the fold and five more fit below it. */
+#duo-screen:is([data-pose=Upright],[data-pose=Seated]) #duo-list header{
+  padding:calc(var(--safe-top) + 14px) 28px 5.5px;
+}
+#duo-screen:is([data-pose=Upright],[data-pose=Seated]) .duo-list-scroll{padding-inline:20px}
+[data-screen=seated-chats] .duo-list-scroll{scroll-snap-type:y mandatory}
+[data-screen=seated-chats] .duo-chat-row{scroll-snap-align:start}
+[data-screen=seated-chats] .duo-chat-row.after-fold{margin-top:60.5px}
+#duo-screen[data-screen=seated-chats] .duo-chat-row.after-fold:before{display:none}
+#duo-screen[data-screen=seated-chats] .duo-list-none{height:140px}
+[data-screen=seated-chats] .duo-list-view:after{
+  content:'';position:absolute;inset:455.5px 0 auto;height:40px;pointer-events:none;
+  background:linear-gradient(transparent,#0001 44%,#fff1 60%,transparent),var(--bg)
 }

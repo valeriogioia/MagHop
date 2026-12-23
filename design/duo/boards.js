@@ -1,14 +1,5 @@
 (() => {
-  const boards = [
-    { id: 'chats', pose: 'Closed', title: 'Chats', size: [1398, 2034],
-      note: 'Find a conversation without losing the connection status.' },
-    { id: 'chat', pose: 'Closed', title: 'Thread', size: [1398, 2034],
-      note: 'Read one conversation on the outer display. Back returns to the list.' },
-    { id: 'open', pose: 'Open', title: 'Split view', size: [2853, 2007],
-      note: 'Keep the list in view as you read and reply.' },
-    { id: 'seated', pose: 'Seated', title: 'Typing', size: [2007, 2853],
-      note: 'Continue the same draft with the keyboard on the lower half.' }
-  ]
+  const boards = duoViews
   const roles = [
     ['Canvas', 'canvas'], ['Text', 'ink'], ['Action', 'accent'], ['Selection', 'chosen'],
     ['Outgoing', 'sent'], ['Incoming', 'received'], ['Unread', 'unread'], ['Connected', 'ok']
@@ -28,7 +19,8 @@
   const query = () => '?' + new URLSearchParams({ screen: current.id, theme, scheme })
 
   function selectBoard() {
-    const { id, pose, title, size, note } = current
+    const { id, pose, title, width, height, note } = current
+    const size = [3*width, 3*height]
     const name = pose + ' · ' + title
     const combination = theme === 'glass' ? 'Glass' : 'Pop'
     const label = name + ', ' + combination + (scheme === 'light' ? ' Light' : ' Dark')
@@ -105,4 +97,8 @@
     })
   })
   applyAppearance()
+  const poses = $('.poses')
+  const active = $('.poses button[aria-pressed=true]')
+  poses.scrollTop = active.offsetTop - (poses.clientHeight-active.offsetHeight)/2
+  poses.scrollLeft = active.offsetLeft - (poses.clientWidth-active.offsetWidth)/2
 })()

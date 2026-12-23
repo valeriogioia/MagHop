@@ -21,7 +21,11 @@
     if(restore)previous?.focus({preventScroll:true});
   };
   function present(title,contents){
-    if(cover.hidden)previous=document.activeElement;
+    if(cover.hidden){
+      previous=document.activeElement;
+      cover.dataset.side=previous?.closest('#duo-thread,#duo-rail')?'right':'left';
+    }
+    sheet.classList.toggle('duo-overflow',title==='More');
     sheet.innerHTML=`<header><h2 id="duo-sheet-title">${esc(title)}</h2>
       <button aria-label="Close" data-option="close">${icon('close')}</button></header>${contents}`;
     cover.hidden=false;
@@ -44,6 +48,18 @@
       case 'connection':return present('Connection','<p>Connected to Prometheus One</p><p>1.maghop.app · Port 4242</p><p>Offline delivery · Automatic</p>'+choice('sync','Check for messages','refresh'));
       case 'info':return present('Contact info',`<strong>${esc(person.name)}</strong><p style="text-align:center">${person.live?'Connected':'Last heard · '+esc(person.time)}</p>`+
         choice('search','Search in chat','search')+(person.id==='maya'?choice('photo','View shared photo','photo'):''));
+      case 'more':return present('More',choice('mute',person.muted?'Unmute':'Mute')+
+        '<a href="MagHop-iOS.html?screen=mvp-block-local#library">Block</a>'+
+        '<a href="MagHop-iOS.html?screen=mvp-report-compose#library">Report</a>'+choice('delete','Delete chat'));
+      case 'mute':person.muted=!person.muted;D.dismiss();return D.toast(person.muted?'Chat muted':'Chat unmuted');
+      case 'delete':return present('Delete chat?', '<p>This removes the conversation with '+esc(person.name)+' from this device.</p>'+
+        choice('confirm-delete','Delete chat')+choice('close','Cancel'));
+      case 'confirm-delete':
+        D.people=D.people.filter(p=>p!==person);
+        if(!D.people.length)return location.reload();
+        state.contact=D.people[0].id;
+        D.backToChats();
+        return D.toast('Chat deleted');
       case 'photo':return present(person.name,'<img class="duo-enlarge" src="shared/chat/cabin.jpg" alt="Wooden cabin by a mountain lake">');
       case 'attach':return present('Attach',choice('sample','Photo library','photo')+choice('sample','Camera','camera')+choice('file','Files','file')+choice('record','Voice note','mic'));
       case 'sample':return present('Photo','<img style="width:100%;border-radius:16px" src="shared/chat/cabin.jpg" alt="Wooden cabin by a mountain lake">'+
