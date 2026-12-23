@@ -203,7 +203,8 @@ struct PrivacySettingsView: View {
 
     /// The note under Remove photo metadata.
     static let photoMetadataNote =
-        "Removes the date, place and camera details from photos you send. When off, recipients can see them."
+        "Removes the date, place and camera details from photos you send. When off, recipients can see them. "
+            + "Photos sent as files are never changed."
 
     /// The group with the Send delivery receipts switch, which reads `explanation` as its hint.
     private func receiptsGroup(explanation: [String]) -> some View {

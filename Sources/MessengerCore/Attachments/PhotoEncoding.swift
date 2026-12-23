@@ -45,13 +45,7 @@ public enum PhotoEncoder {
             }
             return EncodedPhoto(data: source, format: format(of: image) ?? "jpg")
         }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maximum,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        guard let scaled = CGImageSourceCreateThumbnailAtIndex(image, 0, options as CFDictionary) else { throw .unreadable }
+        guard let scaled = UprightImage.make(from: image, maximumPixelSize: maximum) else { throw .unreadable }
         let compression: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality.compressionQuality]
         let metadata = removingMetadata ? nil : PhotoMetadata.carried(from: image, width: scaled.width, height: scaled.height)
         // Metadata that cannot be written must not cost the photo.

@@ -356,11 +356,7 @@ struct AttachmentTray: View {
     /// A small thumbnail of image bytes.
     static func thumbnail(_ data: Data) -> Image? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 160,
-              ] as CFDictionary) else { return nil }
+              let image = UprightImage.make(from: source, maximumPixelSize: 160) else { return nil }
         return Image(decorative: image, scale: 1)
     }
 

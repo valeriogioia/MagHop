@@ -207,8 +207,8 @@ public struct AttachmentDraft: Equatable, Sendable {
     }
 
     /// Takes the photo of `encoded`, a copy of this draft whose photo was encoded at another
-    /// quality or with another metadata choice, and keeps the files and the voice note as they are now. Returns false, without
-    /// a change, when this draft has no photo or another one.
+    /// quality or with another metadata choice, and keeps the files and the voice note as they
+    /// are now. Returns false, without a change, when this draft has no photo or another one.
     @discardableResult
     public mutating func takePhotoQuality(from encoded: AttachmentDraft) -> Bool {
         guard let updated = encoded.photo, updated.source == photo?.source else { return false }

@@ -16,7 +16,11 @@ decides, also for a photo already in a draft; messages already sent do not chang
 - With the switch on, an Original JPEG or PNG keeps exactly the same picture, and other formats are
   saved again at high quality. The extra HDR brightness of a photo is not kept.
 - Photos taken with the camera in MagHop hold the date and the camera, never the place.
-- Files are sent unchanged, also when they are photos, and profile photos never carry these details.
+- Files are sent unchanged, also when they are photos. A message carries one photo: when you drop
+  several on iPad or Mac at once, the others are sent as files and keep their details.
+- Profile photos never carry these details, whatever the switch says.
+- A PNG photo saved with a rotation is no longer sent sideways in Small and Medium.
+- On a Mac, a photo you paste is now sent as it was copied. MagHop used to take a converted copy.
 
 ### Back online faster after a pause
 

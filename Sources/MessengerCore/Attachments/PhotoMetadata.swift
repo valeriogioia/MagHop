@@ -139,7 +139,7 @@ enum PhotoMetadata {
                 CGImageDestinationSetProperties(destination, gif as CFDictionary)
             }
         }
-        // PNG keeps no orientation, and a huge image is scaled down: both are turned upright.
+        // Not every reader follows an orientation in a PNG, and a huge image is scaled down: both are turned upright.
         let area = width.multipliedReportingOverflow(by: height)
         let limit = PhotoEncoder.maximumPreviewPixels
         let isHuge = area.overflow || area.partialValue > limit
@@ -149,12 +149,7 @@ enum PhotoMetadata {
         for index in 0 ..< frames {
             let image: CGImage?
             if turnsUpright {
-                let options: [CFString: Any] = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: longestSide,
-                ]
-                image = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
+                image = UprightImage.make(from: source, index: index, maximumPixelSize: longestSide)
             } else {
                 image = CGImageSourceCreateImageAtIndex(source, index, nil)
             }

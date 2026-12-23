@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 /// Generated photos that hold metadata, and what is read back from an encoded one.
 private enum MetadataSamples {
     /// Text put in the metadata of the samples; none of it may be left in a cleaned photo.
-    static let secrets = ["CameraMakerMark", "CameraModelMark", "LensMark", "CommentMark", "CaptionMark", "CityMark", "2026:05:01"]
+    static let secrets = ["CameraMakerMark", "CameraModelMark", "LensMark", "CommentMark", "CaptionMark", "CityMark", "MakerNoteMark", "2026:05:01"]
 
     /// A picture with a different colour in each corner, so that a wrong rotation shows.
     static func picture(width: Int, height: Int) -> CGImage {
@@ -49,6 +49,7 @@ private enum MetadataSamples {
             kCGImagePropertyIPTCDictionary: [
                 kCGImagePropertyIPTCCaptionAbstract: "CaptionMark", kCGImagePropertyIPTCCity: "CityMark",
             ],
+            kCGImagePropertyMakerAppleDictionary: ["17": "MakerNoteMark"],
         ]
     }
 
@@ -79,25 +80,27 @@ private enum MetadataSamples {
         try read(data)[dictionary] as? [CFString: Any] ?? [:]
     }
 
-    /// The image as people see it, 16 pixels on its long side, as RGB bytes.
+    /// The sides of the image as people see it, and its picture in 16 by 16 pixels, as ImageIO
+    /// turns it. Not for a PNG with an orientation, which ImageIO may leave unturned.
     static func shown(_ data: Data) throws -> (width: Int, height: Int, pixels: [UInt8]) {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 16,
+            kCGImageSourceThumbnailMaxPixelSize: 160,
         ]
         let image = try #require(CGImageSourceCreateThumbnailAtIndex(source(data), 0, options as CFDictionary))
-        return try (image.width, image.height, pixels(of: image))
+        return try (image.width, image.height, pixels(of: image, width: 16, height: 16))
     }
 
-    /// The sRGB bytes of `image`.
-    static func pixels(of image: CGImage) throws -> [UInt8] {
-        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    /// The sRGB bytes of `image`, drawn at its size or at the given one.
+    static func pixels(of image: CGImage, width: Int? = nil, height: Int? = nil) throws -> [UInt8] {
+        let (width, height) = (width ?? image.width, height ?? image.height)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
         try bytes.withUnsafeMutableBytes { buffer in
             let context = try #require(CGContext(
-                data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
             ))
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
         return bytes
     }
@@ -105,9 +108,20 @@ private enum MetadataSamples {
     /// Whether two photos look the same: the same way up, with the same colours.
     static func looksTheSame(_ first: Data, _ second: Data) throws -> Bool {
         let (one, two) = try (shown(first), shown(second))
-        guard one.width == two.width, one.height == two.height else { return false }
+        // HEIC rounds a scaled side to an even number.
+        guard abs(one.width - two.width) <= 1, abs(one.height - two.height) <= 1 else { return false }
         let difference = zip(one.pixels, two.pixels).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
         return difference / one.pixels.count < 12
+    }
+
+    /// Whether `data`, a JPEG or HEIC, embeds a thumbnail, which could show or tell more than
+    /// the photo. ImageIO makes one up for a JPEG without one, so its bytes are searched.
+    static func embedsThumbnail(_ data: Data) throws -> Bool {
+        let source = try source(data)
+        if CGImageSourceGetType(source) as String? == UTType.jpeg.identifier {
+            return data.dropFirst(3).range(of: Data([0xFF, 0xD8, 0xFF])) != nil
+        }
+        return CGImageSourceGetType(source) as String? == UTType.heic.identifier && CGImageSourceCreateThumbnailAtIndex(source, 0, nil) != nil
     }
 
     /// The metadata text left in `data`, read from its bytes, so that nothing ImageIO does not
@@ -125,6 +139,9 @@ private enum MetadataSamples {
         #expect(exif[kCGImagePropertyExifDateTimeOriginal] == nil, comment, sourceLocation: sourceLocation)
         #expect(exif[kCGImagePropertyExifLensModel] == nil, comment, sourceLocation: sourceLocation)
         #expect(try read(data, kCGImagePropertyTIFFDictionary)[kCGImagePropertyTIFFModel] == nil, comment, sourceLocation: sourceLocation)
+        #expect(try read(data, kCGImagePropertyMakerAppleDictionary).isEmpty, comment, sourceLocation: sourceLocation)
+        #expect(data.range(of: Data("x:xmpmeta".utf8)) == nil, comment, sourceLocation: sourceLocation)
+        #expect(try !embedsThumbnail(data), comment, sourceLocation: sourceLocation)
     }
 }
 
@@ -152,9 +169,8 @@ struct PhotoMetadataTests {
             #expect(exif[kCGImagePropertyExifPixelXDimension] as? Int == all[kCGImagePropertyPixelWidth] as? Int)
             #expect(exif[kCGImagePropertyExifPixelYDimension] as? Int == all[kCGImagePropertyPixelHeight] as? Int)
             #expect(tiff[kCGImagePropertyTIFFTileWidth] == nil)
-            #expect(try MetadataSamples.looksTheSame(source, encoded))
-            // No embedded thumbnail: one is returned only when the file holds it.
-            #expect(CGImageSourceCreateThumbnailAtIndex(try MetadataSamples.source(encoded), 0, nil) == nil)
+            #expect(try MetadataSamples.looksTheSame(MetadataSamples.photo(.jpeg), encoded))
+            #expect(try !MetadataSamples.embedsThumbnail(encoded))
         }
         let original = try PhotoEncoder.encode(source, quality: .original)
         #expect(original.data == source)
@@ -165,10 +181,11 @@ struct PhotoMetadataTests {
         for orientation in 1 ... 8 {
             let source = try MetadataSamples.photo(type, properties: MetadataSamples.properties(orientation: orientation))
             #expect(!MetadataSamples.secretsLeft(in: source).isEmpty)
+            let reference = try MetadataSamples.photo(.jpeg, properties: MetadataSamples.properties(orientation: orientation))
             for quality in PhotoQuality.allCases {
                 let encoded = try PhotoEncoder.encode(source, quality: quality, removingMetadata: true)
                 try MetadataSamples.expectClean(encoded.data, "\(type) \(orientation) \(quality)")
-                #expect(try MetadataSamples.looksTheSame(source, encoded.data), "\(type) \(orientation) \(quality)")
+                #expect(try MetadataSamples.looksTheSame(reference, encoded.data), "\(type) \(orientation) \(quality)")
             }
             // Original keeps its format, its pixels and its colour profile.
             let original = try PhotoEncoder.encode(source, quality: .original, removingMetadata: true)
@@ -297,6 +314,23 @@ struct PhotoMetadataTests {
         #expect(try MetadataSamples.read(photo, kCGImagePropertyTIFFDictionary)[kCGImagePropertyTIFFModel] as? String == "CameraModelMark")
         #expect(try MetadataSamples.read(photo, kCGImagePropertyExifDictionary)[kCGImagePropertyExifDateTimeOriginal] != nil)
         try MetadataSamples.expectClean(PhotoEncoder.encode(photo, quality: .original, removingMetadata: true).data, "camera")
+    }
+
+    @Test("The samples hold maker notes, XMP and an embedded thumbnail, so that removing them is really tested")
+    func samplesAreComplete() throws {
+        let source = try MetadataSamples.photo(.jpeg)
+        #expect(MetadataSamples.secretsLeft(in: source).contains("MakerNoteMark"))
+        #expect(source.range(of: Data("x:xmpmeta".utf8)) != nil)
+        #expect(try MetadataSamples.embedsThumbnail(source))
+        #expect(try MetadataSamples.embedsThumbnail(MetadataSamples.photo(.heic)))
+    }
+
+    @Test("A profile photo never holds a place, a date or a camera, also in the copy kept for its crop", arguments: [UTType.jpeg, .heic, .png])
+    func profilePhoto(type: UTType) throws {
+        let prepared = try ProfilePhotoImaging.prepareSource(MetadataSamples.photo(type))
+        #expect(try MetadataSamples.looksTheSame(MetadataSamples.photo(.jpeg), prepared.data))
+        try MetadataSamples.expectClean(prepared.data, "\(type) source")
+        try MetadataSamples.expectClean(ProfilePhotoImaging.renderDerivative(source: prepared.data, crop: .initial), "\(type) shared")
     }
 
     @Test("Remove photo metadata is off by default, also in settings saved before it existed, and is saved")
