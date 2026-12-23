@@ -388,6 +388,8 @@ struct HomeView: View {
     @Environment(AppLockController.self) private var appLock: AppLockController?
     /// The iPad window layout last measured; nil on iPhone and on the Mac.
     @ViewState private var windowLayout: WindowLayout?
+    /// Whether the system reported iPhone Duo; it stays for the run of the app.
+    @ViewState private var isDuo = false
     /// Whether the sidebar toggle hid Chats beside the conversation.
     @ViewState private var isSidebarHidden = false
     /// Where each conversation was being read, kept across iPad layout changes.
@@ -472,7 +474,8 @@ struct HomeView: View {
     }
 
     /// The chats and what they open: one navigation stack on iPhone; on iPad, the layout of
-    /// the window's available width (see `WindowLayout`).
+    /// the window's available width (see `WindowLayout`); on iPhone Duo, that of its displays
+    /// and poses (see `DuoArrangement`).
     @ViewBuilder
     private var mainScreens: some View {
         if Self.isPad {
@@ -488,8 +491,31 @@ struct HomeView: View {
                     padScreens(width: proxy.size.width)
                 }
             }
+        } else if isDuo, #available(iOS 27.1, macOS 27.1, *) {
+            DuoReader { arrangement in
+                duoScreens(arrangement)
+            }
         } else {
             stackScreens
+                .onDuoFound { isDuo = true }
+        }
+    }
+
+    /// The iPhone Duo screens for an arrangement: Chats beside the conversation, or the stack.
+    /// Seated still shows the stack, until the thread and the composer have their own halves.
+    private func duoScreens(_ arrangement: DuoArrangement) -> some View {
+        let layout = arrangement.windowLayout
+        return Group {
+            if case .columns(let listWidth, let gap) = arrangement {
+                splitScreens(layout: layout, listWidth: listWidth, gap: gap)
+            } else {
+                stackScreens
+            }
+        }
+        .environment(\.windowLayout, layout)
+        .environment(\.conversationAnchors, anchors)
+        .onChange(of: layout, initial: true) { previous, current in
+            changeLayout(from: windowLayout == nil ? current : previous, to: current)
         }
     }
 
@@ -498,7 +524,7 @@ struct HomeView: View {
         let layout = WindowLayout.resolve(width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
         return Group {
             if layout.isSplit {
-                splitScreens(layout: layout, width: width)
+                splitScreens(layout: layout, listWidth: WindowLayout.sidebarWidth(in: width))
             } else {
                 stackScreens
             }
@@ -533,7 +559,11 @@ struct HomeView: View {
 
     /// Chats beside the conversation, with the contact details in the trailing inspector
     /// (`inspector`) or a sheet (`columns`), and the screens opened from Chats in a sheet.
-    private func splitScreens(layout: WindowLayout, width: CGFloat) -> some View {
+    ///
+    /// - Parameters:
+    ///   - listWidth: The width of Chats.
+    ///   - gap: The width of the fold between the columns on iPhone Duo; 0 elsewhere.
+    private func splitScreens(layout: WindowLayout, listWidth: CGFloat, gap: CGFloat = 0) -> some View {
         let routes = SplitRoutes(path: path)
         return HStack(spacing: 0) {
             if !isSidebarHidden || routes.conversation == nil {
@@ -542,9 +572,10 @@ struct HomeView: View {
                         openFromChats(route)
                     }
                 }
-                .frame(width: WindowLayout.sidebarWidth(in: width))
+                .frame(width: listWidth)
                 .transition(reduceMotion ? .identity : .move(edge: .leading))
                 Divider()
+                    .frame(width: gap > 0 ? gap : nil)
                     .ignoresSafeArea()
             }
             conversationColumn(routes)

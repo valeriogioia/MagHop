@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### iPhone Duo: chats beside the conversation
+
+On iPhone Duo, opening the device shows **Chats** beside the conversation you were reading, and
+closing it keeps that conversation on the cover display. Partly folded like a book, the two
+columns meet at the fold. Other iPhones, iPad and Mac are unchanged.
+
 ### Choose a server at first launch
 
 After your public name, MagHop now shows **Choose a server** with **Prometheus One**
