@@ -240,7 +240,7 @@ private struct ActivePeerRowView: View {
     private var marker: some View {
         if row.state != .new {
             Image(systemName: markerSymbol)
-                .font(.system(size: 16))
+                .font(.system(size: dynamicTypeSize.isAccessibilitySize ? 28 : 16))
                 .foregroundStyle(.secondary)
         }
     }
