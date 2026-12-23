@@ -23,6 +23,7 @@ extension EngineCore {
             senderKeyLookups[source] = nil
         }
         syncMessagesAwaitingKey()
+        dropRelayCopies(relayCopies.waiting.values.filter { filter.refuses(source: $0.recipient) }.map(\.id), reason: "blocked")
     }
 
     /// Logs a drop of blocked traffic. The line names the kind of traffic and, when known, the

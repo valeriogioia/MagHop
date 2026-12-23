@@ -297,6 +297,16 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var maximumRelayNodesPerAttempt = 3
     /// Seconds to wait for a node to confirm a deposit sent as one packet.
     public var depositProofTimeout: TimeInterval = 30
+    /// Seconds a copy for the MagHop inbox waits after the inbox answered again, drawn at random, so
+    /// that the clients of a relay that has just restarted do not return at once. Short enough for
+    /// someone who opens the app only briefly.
+    public var relayCopyDelay: ClosedRange<TimeInterval> = 3 ... 15
+    /// Seconds between two copies for the MagHop inbox, drawn at random.
+    public var relayCopySpacing: ClosedRange<TimeInterval> = 3 ... 8
+    /// Seconds after a copy that was not confirmed before the next attempt.
+    public var relayCopyRetryDelay: TimeInterval = 60
+    /// Uploads of one copy before it is dropped.
+    public var maximumRelayCopyAttempts = 5
     /// Seconds after a connect during which an inbox check waits for a propagation node to be
     /// heard before it reports that none is available.
     public var relayDiscoveryWait: TimeInterval = 20

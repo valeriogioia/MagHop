@@ -1569,6 +1569,9 @@ public final class MessengerModel {
             for peer in ended {
                 reloadConversation(peer)
             }
+        case .relayCopies(let change):
+            store.applyRelayCopiesChange(change, at: now())
+            saveNow()
         case .pacing(let pacing):
             guard pacing.identity == engine.ownDestination else { return }
             let announced = pacing.lastAnnounce != lastOwnAnnounceAt
@@ -1785,6 +1788,13 @@ public final class MessengerModel {
             let saved = store.messagesAwaitingKey(at: now())
             if !saved.isEmpty {
                 await engine.restoreMessagesAwaitingKey(saved)
+            }
+        }
+        if !areRelayCopiesRestored, let engine = engine as? any RelayCopyPersisting {
+            areRelayCopiesRestored = true
+            let saved = store.relayCopies(at: now())
+            if !saved.isEmpty {
+                await engine.restoreRelayCopies(saved)
             }
         }
         await prepareReceiptsForStart()
@@ -2014,6 +2024,9 @@ public final class MessengerModel {
     /// Whether the saved messages waiting for their sender's key went back to the engine
     /// in this launch (`SenderKeyWaitPersisting`).
     @ObservationIgnored private var isAwaitingKeyRestored = false
+    /// Whether the saved copies for the MagHop inbox went back to the engine in this launch
+    /// (`RelayCopyPersisting`).
+    @ObservationIgnored private var areRelayCopiesRestored = false
     /// Hashes of messages received from a propagation node and not yet confirmed written to
     /// the engine (`InboxStorageConfirming`): confirmed after the next successful write.
     @ObservationIgnored private var unconfirmedInbox: [Data] = []

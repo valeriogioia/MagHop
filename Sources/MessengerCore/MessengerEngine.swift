@@ -466,6 +466,9 @@ public enum MessengerEvent: Equatable, Sendable {
     /// Messages started or stopped waiting for their sender's key (see `SenderKeyWaitPersisting`):
     /// the app saves the waiting ones so their signature is still checked after a relaunch.
     case messagesAwaitingKey(MessagesAwaitingKeyChange)
+    /// Copies of messages started or stopped waiting for the MagHop inbox (see
+    /// `RelayCopyPersisting`): the app saves the waiting ones.
+    case relayCopies(RelayCopiesChange)
 }
 
 /// The messaging engine: one identity, one node connection, LXMF text messages, delivered

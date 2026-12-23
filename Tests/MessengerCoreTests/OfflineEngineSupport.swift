@@ -36,7 +36,7 @@ enum RelayFactory {
     }
 
     /// The application data of an enabled LXMF 1.3.2 node.
-    static func appData(name: String, stampCost: Double = RelayKeys.stampCost) throws -> Data {
+    static func appData(name: String, stampCost: Double = RelayKeys.stampCost, transferLimit: Int64 = 256) throws -> Data {
         let costs: MsgPackValue = .array([.double(stampCost), .int(0), .int(16)])
         let metadata: MsgPackValue = .map([
             MsgPackPair(key: .int(0x00), value: .string("1.3.2")),
@@ -44,17 +44,19 @@ enum RelayFactory {
             MsgPackPair(key: .int(0xFE), value: .string("lxmd")),
         ])
         return try MsgPack.encode(.array([
-            .bool(false), .int(Int64(Date().timeIntervalSince1970)), .bool(true), .int(256), .int(10240),
+            .bool(false), .int(Int64(Date().timeIntervalSince1970)), .bool(true), .int(transferLimit), .int(10240),
             .array([.int(Int64(stampCost.rounded(.up))), .int(0), .int(16)]), metadata, costs,
         ]))
     }
 
     /// A relay's announce as the node delivers it: HEADER_2 through the node, with `hops` hops.
-    static func announce(_ identity: Identity, stamp: Data, name: String, hops: UInt8 = 1) throws -> Data {
+    static func announce(
+        _ identity: Identity, stamp: Data, name: String, hops: UInt8 = 1, stampCost: Double = RelayKeys.stampCost, transferLimit: Int64 = 256
+    ) throws -> Data {
         let raw = try AnnounceBuilder.build(
             identity: identity,
             fullName: KnownAspect.lxmfPropagation.rawValue,
-            appData: try appData(name: name),
+            appData: try appData(name: name, stampCost: stampCost, transferLimit: transferLimit),
             stamp: stamp,
             linkCost: EngineConfiguration.lxmfDeliveryLinkCost
         )

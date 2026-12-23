@@ -252,6 +252,8 @@ func describe(_ event: MessengerEvent) -> String {
         return "OUTBOUND \(id.uuidString.prefix(8)) next attempt: \(next)"
     case .messagesAwaitingKey(let change):
         return "AWAITING KEY +\(change.added.count) -\(change.removed.count)"
+    case .relayCopies(let change):
+        return "RELAY COPIES +\(change.saved.count) -\(change.removed.count)"
     case .pacing(let pacing):
         return "PACING \(pacing.announces.count) announce times, \(pacing.relayBackoffs.count) relay back-offs"
     case .directLink(let destination, let isOpen):
