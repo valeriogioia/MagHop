@@ -24,7 +24,7 @@ went to the relay, as before.
 
 A text sent while a contact is away for a moment, for example because their iPhone put MagHop in the
 background, now arrives about a second after they open MagHop again. MagHop repeats a short text every
-2 seconds for the first minute, and every 5 seconds until 5 minutes while no relay has it. It used to
+2 seconds for the first minute, and every 3 seconds until 5 minutes while no relay has it. It used to
 wait for its next attempt, up to 30 seconds later. The contact sees the message once.
 
 - MagHop only does this with a contact whose answers were fast the last times, so a route with a slow
@@ -43,10 +43,13 @@ wait for its next attempt, up to 30 seconds later. The contact sees the message 
 
 In a test with a local server, a text to a contact who was away for 5 seconds arrived 0.9 to 2.2
 seconds after they were back, instead of 24 to 25. After 20 seconds away it took 0.1 to 1.2 seconds
-instead of 8 to 11, and after 45 seconds less than 0.1 instead of 5 to 14 (4 texts each). With a
-relay, after 20 seconds away, it took 0.8 to 2.0 seconds instead of 4 to 11. The price is more small
-packets while the contact is away: 11 (2.5 KB) in 20 seconds instead of 2, and 23 (5 KB) in 45
-seconds instead of 3. A text to a contact who changed servers arrived after 6 seconds instead of 31.
+instead of 8 to 11, and after 45 seconds less than 0.1 instead of 5 to 14. After 2 minutes it took
+1.3 to 3.2 seconds; before, three of four texts had not arrived 200 seconds later. With a relay it
+took 0.8 to 2.0 seconds instead of 4 to 11 after 20 seconds away, up to 1.5 instead of 4 to 5 after
+45 seconds, and 0.6 to 1.6 instead of 4 to 5 after 2 minutes (3 or 4 texts each). The price is more
+small packets while the contact is away, instead of 2 or 3: 11 (2.5 KB) in 20 seconds, 23 (5 KB) in
+45 seconds, and without a relay 48 (11 KB) in 2 minutes. A text to a contact who changed servers
+arrived after 6 seconds instead of 31.
 
 ### See what happens to a message while it is being sent
 
