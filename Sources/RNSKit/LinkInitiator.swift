@@ -111,7 +111,8 @@ public struct LinkInitiator: Sendable {
     private let encryptionKey: Data
     /// Our ephemeral Ed25519 private key (seed).
     private let signingKey: Data
-    private var lastInbound: Date
+    /// When the latest packet of the destination arrived; the time of the request before that.
+    public private(set) var lastInbound: Date
     private var lastOutbound: Date
     private var lastKeepalive: Date = .distantPast
     private var staleDeadline: Date?

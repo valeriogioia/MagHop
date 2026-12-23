@@ -227,14 +227,13 @@ struct RepeatedTextsTests {
         await harness.stop()
     }
 
-    @Test("What needs a link is not repeated")
+    @Test("What needs a link sends no copies: only its link requests are repeated")
     func longMessage() async throws {
         let harness = try await WaitHarness.measured()
         let copies = harness.copies.count
         await harness.send(textOverALink)
         #expect(await eventually { harness.linksToPeer == 1 })
         await harness.pass(8)
-        #expect(harness.linksToPeer == 1)
         #expect(harness.copies.count == copies)
         await harness.finish()
     }

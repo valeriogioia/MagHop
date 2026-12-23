@@ -141,6 +141,8 @@ public final class MagHopMacAppDelegate: NSObject, NSApplicationDelegate, UNUser
         NotificationPreviewEnvironment.registerCategory()
         // Voice notes play in their bubble and record from the composer's mic (audit 06).
         VoiceNotes.install()
+        // Copies of attachments that an earlier run handed to Quick Look or another app.
+        AttachmentExport.releaseAll()
         MessengerSession.shared.modelCreated = { [weak self] model in
             self?.attach(model)
         }

@@ -35,8 +35,14 @@ enum SharedScreenshot: String, CaseIterable {
     case audio = "shared-audio"
     /// Metadata only (GPX).
     case details = "shared-details"
-    /// File unavailable.
+    /// File no longer on this device.
     case missing = "shared-missing"
+    /// The question before the PDF opens, with Maya not in Contacts.
+    case warning = "shared-warning"
+    /// Opening… for the PDF, held.
+    case opening = "shared-opening"
+    /// Couldn’t open this file (GPX).
+    case failed = "shared-failed"
 
     /// Sam, the new conversation without shared items.
     static let sam = Data(hex: "5a3d0c1e9b7f40a2b6c81d2e3f405162")!
@@ -45,6 +51,22 @@ enum SharedScreenshot: String, CaseIterable {
     init?(screen: String?) {
         guard let screen, let value = SharedScreenshot(rawValue: screen) else { return nil }
         self = value
+    }
+
+    /// What the file does once it was read.
+    var fileAction: FileScreenshot.Action? {
+        switch self {
+        case .warning: .quickLook
+        case .opening: .hold
+        case .failed: .fail
+        default: nil
+        }
+    }
+
+    /// Saves Maya as a contact, except for the question about her.
+    @MainActor
+    func prepare(_ model: MessengerModel) {
+        if self != .warning { ContactsModel.shared(for: model).save(DemoSharedItems.maya) }
     }
 
     /// Adds Sam with one text message, for the empty collection.
@@ -76,9 +98,9 @@ enum SharedScreenshot: String, CaseIterable {
         case .photo: return item(in: model, category: .photos, base: base)
         case .link: return item(in: model, category: .links, base: base)
         case .text: return file(DemoSharedItems.Name.hikingNotes, model: model, base: base)
-        case .pdf: return file(DemoSharedItems.Name.trailMap, model: model, base: base)
+        case .pdf, .warning, .opening: return file(DemoSharedItems.Name.trailMap, model: model, base: base)
         case .audio: return file(DemoSharedItems.Name.fieldRecording, model: model, base: base)
-        case .details: return file(DemoSharedItems.Name.northRidge, model: model, base: base)
+        case .details, .failed: return file(DemoSharedItems.Name.northRidge, model: model, base: base)
         case .missing: return file(DemoSharedItems.Name.tripDocuments, model: model, base: base)
         }
     }

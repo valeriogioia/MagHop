@@ -46,6 +46,12 @@ extension EngineCore {
         suspension.lastTick.map { time.timeIntervalSince($0) >= suspensionLimit } ?? false
     }
 
+    /// Whether the device was suspended after `start`, also when no tick noticed it yet. What was on
+    /// its way meanwhile may have failed for that alone.
+    func wasSuspended(since start: Date, at time: Date) -> Bool {
+        sleptSinceLastTick(at: time) || suspension.resumedAt.map { start < $0 } ?? false
+    }
+
     /// Whether a connection that just ended was opened before the latest suspension and ended with
     /// it: its end was reported before the first tick after it, or within `awayGrace` of that tick.
     /// What was on its way then is not lost for its size.

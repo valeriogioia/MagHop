@@ -58,6 +58,8 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
     ) -> Bool {
         registerRefreshTask()
         VoiceNotes.install()
+        // Copies of attachments that an earlier run handed to Quick Look or another app.
+        AttachmentExport.releaseAll()
         UNUserNotificationCenter.current().delegate = self
         NotificationPreviewEnvironment.registerCategory()
         session.modelCreated = { [weak self] model in

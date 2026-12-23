@@ -211,6 +211,7 @@ extension EngineCore {
             directAttempts.repeats[id]?.sentAt = time
             directAttempts.repeats[id]?.newRouteAt = time
         }
+        replaceUnansweredLink(to: destination, at: time)
         for id in outboundOrder {
             guard let message = outbound[id], message.destination == destination, case .retryWait = message.phase,
                   waiting[id] == nil, !message.depositUnconfirmed, isWithinWindow(message) else { continue }

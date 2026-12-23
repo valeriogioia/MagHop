@@ -232,6 +232,8 @@ extension MessengerModel {
     public func deleteChat(with destination: Data) async -> ChatDeletionResult {
         let removed: [StoredMessage]
         let reactionChanges = store.pendingReactions(with: destination)
+        // Messages stored on a relay whose copy still waits for the MagHop inbox.
+        let copies = Set(store.relayCopies(at: now()).map(\.id))
         do {
             removed = try store.deleteConversation(with: destination)
         } catch {
@@ -255,6 +257,9 @@ extension MessengerModel {
             guard delivery.isInProgress else { continue }
             outboundTransfers[message.id] = nil
             outboundAttempts[message.id] = nil
+            await engine.stopSending(id: message.id)
+        }
+        for message in removed where copies.contains(message.id) {
             await engine.stopSending(id: message.id)
         }
         // Reaction changes on their way stop with the chat (the store discarded them).

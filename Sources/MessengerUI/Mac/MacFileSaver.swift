@@ -46,6 +46,9 @@ enum MacFileSaver {
         guard response == .OK, let url = panel.url else { return .cancelled }
         do {
             try data.write(to: url, options: .atomic)
+            // The user asked for this file: a mark that cannot be set, for example on a disk
+            // without extended attributes, does not undo the save.
+            try? FileQuarantine.mark(url)
             return .saved
         } catch {
             return .failed

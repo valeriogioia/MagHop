@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// Which files of a message can be saved or shared, and how a menu names them.
+/// Which files of a message can be opened, saved or shared, and what a message menu offers.
 public enum FileExport {
     /// The files of `message` that can leave the app, in order: every file that was not removed,
     /// with or without a preview. A message whose signature is not verified has none. It reads
@@ -14,20 +14,41 @@ public enum FileExport {
         return (message.attachments ?? []).filter { $0.kind == .file && !$0.isRemoved && $0.usability == .ready }
     }
 
-    /// `name` cut in the middle when it is longer than `limit` characters, so that its start and
-    /// its extension stay visible.
-    public static func shortName(_ name: String, limit: Int = 28) -> String {
-        guard name.count > limit, limit > 2 else { return name }
-        let head = (limit - 1) / 2
-        return "\(name.prefix(head))…\(name.suffix(limit - 1 - head))"
+    /// What the menu of a message offers for its files.
+    public enum MenuChoice: Equatable, Sendable {
+        /// Nothing: no file, a message that is not verified, or a single file whose copy is gone.
+        case nothing
+        /// Save and Share… for the one file.
+        case one(StoredAttachment)
+        /// One Files… action that lists them all, also those whose copy is gone.
+        case several
+    }
+
+    /// The menu's choice for the `files(of:)` of a message.
+    ///
+    /// - Parameters:
+    ///   - files: The files, in attachment order.
+    ///   - hasLocalCopy: Whether the copy of a file is on this device; asked for a single one.
+    public static func menuChoice(_ files: [StoredAttachment], hasLocalCopy: (StoredAttachment) -> Bool) -> MenuChoice {
+        guard let first = files.first else { return .nothing }
+        guard files.count == 1 else { return .several }
+        return hasLocalCopy(first) ? .one(first) : .nothing
+    }
+
+    /// Whether the file at `url` is the complete copy of `attachment`, by its size. It never reads
+    /// the bytes, which can be 25 MB.
+    static func isComplete(_ attachment: StoredAttachment, at url: URL) -> Bool {
+        guard !attachment.isRemoved,
+              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              attributes[.type] as? FileAttributeType == .typeRegular else { return false }
+        return (attributes[.size] as? NSNumber)?.intValue == attachment.size
     }
 }
 
 extension MessengerModel {
-    /// Whether the private copy of an attachment is on this device. It never reads the bytes,
-    /// which can be 25 MB.
+    /// Whether the complete private copy of an attachment is on this device.
     public func hasLocalCopy(_ attachment: StoredAttachment, of message: StoredMessage) -> Bool {
         guard let url = attachmentURL(attachment, of: message) else { return false }
-        return FileManager.default.fileExists(atPath: url.path)
+        return FileExport.isComplete(attachment, at: url)
     }
 }

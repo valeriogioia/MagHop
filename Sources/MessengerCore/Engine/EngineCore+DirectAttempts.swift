@@ -102,6 +102,8 @@ struct DirectAttemptState: Sendable {
     var copies: [UUID: Copies] = [:]
     /// The texts without an answer, by message (`EngineCore+Repeats`).
     var repeats: [UUID: RepeatedText] = [:]
+    /// The link requests without an answer that were repeated, by contact (`EngineCore+LinkRepeats`).
+    var linkRequests: [Data: RepeatedLinkRequest] = [:]
     /// When announces made waiting messages try again, by contact.
     var announceRetries: [Data: [Date]] = [:]
 }
@@ -183,16 +185,26 @@ extension EngineCore {
             let isMeasured = directAttempts.answers[copy.destination]?.fastest(on: route, of: 1) != nil
             guard !isMeasured, taken <= DirectAttemptState.longestUnclearAnswer else { return taken }
         }
-        var answers = directAttempts.answers[copy.destination]
-            ?? DirectAttemptState.AnswerTimes(at: time)
-        answers.add(taken, on: route, at: time)
-        if directAttempts.answers[copy.destination] == nil, directAttempts.answers.count >= DirectAttemptState.maximumContacts,
+        addAnswer(taken, of: copy.destination, on: route, at: time)
+        return taken
+    }
+
+    /// Keeps the time of an answer. The contact that answered longest ago makes room for a new one.
+    func addAnswer(_ seconds: TimeInterval, of destination: Data, on route: DirectAttemptState.Route, at time: Date) {
+        var answers = directAttempts.answers[destination] ?? DirectAttemptState.AnswerTimes(at: time)
+        answers.add(seconds, on: route, at: time)
+        if directAttempts.answers[destination] == nil, directAttempts.answers.count >= DirectAttemptState.maximumContacts,
            let oldest = directAttempts.answers.min(by: { $0.value.latest < $1.value.latest })?.key {
             directAttempts.answers[oldest] = nil
         }
-        directAttempts.answers[copy.destination] = answers
+        directAttempts.answers[destination] = answers
         emitPacingIfChanged()
-        return taken
+    }
+
+    /// Takes the round trip of a link that just opened to a contact as an answer on its route.
+    func noteLinkAnswer(_ rtt: TimeInterval, from destination: Data, on route: LinkRoute) {
+        guard let server = announceKey(of: route.interface) else { return }
+        addAnswer(rtt, of: destination, on: DirectAttemptState.Route(server: server, hops: route.hops), at: now())
     }
 
     /// The fastest answers by route, for the next launch. Times and dates are rounded, so that not
@@ -315,7 +327,8 @@ extension EngineCore {
             guard let link = links.values.first(where: {
                 $0.purpose == .delivery(message.destination) && $0.initiator.state == .pending
             }) else { return false }
-            latest = link.initiator.requestedAt
+            // Repeats of the request do not put off the relay.
+            latest = directAttempts.linkRequests[message.destination]?.since ?? link.initiator.requestedAt
         default:
             return false
         }
