@@ -152,6 +152,26 @@ public enum ActivePeerText {
         "Unblock \u{2068}\(name)\u{2069}?"
     }
 
+    /// `name`, or nil when nothing of it can be seen: a name of blank letters or invisible
+    /// characters would leave a row without a title.
+    public static func visibleName(_ name: String?) -> String? {
+        name.flatMap { nameKey($0).isEmpty ? nil : $0 }
+    }
+
+    /// A name without what the eye cannot tell apart: case, accents, width, invisible
+    /// characters, and the kind and number of spaces. Two people whose names have the same key
+    /// look alike. Look-alike letters of other scripts keep their own key.
+    static func nameKey(_ name: String) -> String {
+        var visible = String.UnicodeScalarView()
+        visible.append(contentsOf: name.unicodeScalars.filter { scalar in
+            let category = scalar.properties.generalCategory
+            // The blank letters are ignorable too, but take up room: `plain` makes them spaces.
+            return category != .format && (category == .otherLetter || !scalar.properties.isDefaultIgnorableCodePoint)
+        })
+        return FileNameText.plain(String(visible))
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+    }
+
     /// Digits with a space between them, so each is read on its own.
     static func spelled(_ digits: some StringProtocol) -> String {
         digits.map(String.init).joined(separator: " ")
@@ -201,14 +221,14 @@ extension ContactsModel {
         // announces the name of a contact is told apart even when the contact is not active.
         var owners: [String: Set<Data>] = [:]
         for contact in contacts {
-            if let name = name(for: contact.destination) {
-                owners[Self.nameKey(name), default: []].insert(contact.destination)
+            if let name = ActivePeerText.visibleName(name(for: contact.destination)) {
+                owners[ActivePeerText.nameKey(name), default: []].insert(contact.destination)
             }
         }
         var seen: Set<Data> = []
         let listed = peers.filter { seen.insert($0.destination).inserted }.map { peer in
-            let name = contact(peer.destination)?.alias ?? peer.trimmedName
-            if let name { owners[Self.nameKey(name), default: []].insert(peer.destination) }
+            let name = ActivePeerText.visibleName(contact(peer.destination)?.alias ?? peer.trimmedName)
+            if let name { owners[ActivePeerText.nameKey(name), default: []].insert(peer.destination) }
             return (peer: peer, name: name)
         }
         return listed.map { peer, name in
@@ -217,14 +237,9 @@ extension ContactsModel {
                 name: name,
                 state: activePeerState(peer.destination),
                 lastHeard: lastHeard(peer.destination) ?? peer.lastHeard,
-                showsAddress: name.map { (owners[Self.nameKey($0)]?.count ?? 0) > 1 } ?? true
+                showsAddress: name.map { (owners[ActivePeerText.nameKey($0)]?.count ?? 0) > 1 } ?? true
             )
         }
-    }
-
-    /// A name without case, accents and width, under which two people look alike.
-    private static func nameKey(_ name: String) -> String {
-        name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     }
 }
 
@@ -306,7 +321,7 @@ public final class ActivePeerActionsModel {
 
     /// The local name, else the announced one; nil without either.
     public var name: String? {
-        selection.flatMap { contacts.name(for: $0.destination) }
+        selection.flatMap { ActivePeerText.visibleName(contacts.name(for: $0.destination)) }
     }
 
     /// The name, or "Unnamed".
@@ -326,9 +341,9 @@ public final class ActivePeerActionsModel {
         state != .blocked && contacts.messenger.connectionPhase != .connected
     }
 
-    /// Whether Save contact is on: the name is not blank.
+    /// Whether Save contact is on: the name can be seen.
     public var canSave: Bool {
-        SavedContact.cleanAlias(draftName) != nil
+        ActivePeerText.visibleName(SavedContact.cleanAlias(draftName)) != nil
     }
 
     // MARK: - Opening and closing
@@ -387,7 +402,7 @@ public final class ActivePeerActionsModel {
             close()
             return destination
         case .addContact:
-            draftName = contacts.announcedName(destination) ?? ""
+            draftName = ActivePeerText.visibleName(contacts.announcedName(destination)) ?? ""
             step = .review
         case .unblock:
             step = .confirmUnblock

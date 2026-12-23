@@ -15,12 +15,23 @@ struct ActivePeerNavigation {
     var openDetails: ((Data) -> Void)?
 }
 
+/// Opens what an action of an active peer returned, called like a function.
+struct FollowActivePeer {
+    /// Opens the conversation or the details of an address.
+    let open: (ActivePeerAction, Data) -> Void
+
+    /// Follows `action` to the address it returned.
+    func callAsFunction(_ action: ActivePeerAction, _ destination: Data) {
+        open(action, destination)
+    }
+}
+
 extension EnvironmentValues {
     /// Where the actions of the active peers lead; nil where no conversation can open.
     @Entry var activePeerNavigation: ActivePeerNavigation?
     /// Opens what an action returned, for the VoiceOver actions of the rows. Set by
     /// `activePeerChoice(_:focus:rows:)`.
-    @Entry var followActivePeer: ((ActivePeerAction, Data) -> Void)?
+    @Entry var followActivePeer: FollowActivePeer?
 }
 
 extension View {
@@ -58,7 +69,7 @@ private struct ActivePeerChoicePresentation: ViewModifier {
 
     /// The screen with the choice, the details it opens, and "Contact saved".
     func body(content: Content) -> some View {
-        presentation(content.environment(\.followActivePeer, follow))
+        presentation(content.environment(\.followActivePeer, FollowActivePeer(open: follow)))
             .navigationDestination(item: $details) { destination in
                 ContactDetailView(model: peers.contacts.messenger, destination: destination, onMessage: navigation?.openChat)
             }

@@ -84,6 +84,43 @@ struct ActivePeersTests {
         #expect(rows(other).map(\.showsAddress) == [true])
     }
 
+    @Test("A contact's name with invisible or other blank characters shows the address", arguments: [
+        "Maya Chen\u{200B}", "Ma\u{200B}ya Chen", "Maya Chen\u{2800}", "Maya\u{3164}Chen", "Maya\u{00A0}Chen",
+        "Maya  Chen", "Maya\u{200D} Chen", "Maya Chen\u{FE0F}", "Maya\u{034F} Chen",
+    ])
+    func hiddenDifferences(name: String) async throws {
+        let harness = try await Harness()
+        harness.contacts.save(Self.maya, alias: "Maya Chen")
+        hear(Self.nina, name, minutesAgo: 5, in: harness)
+        #expect(rows(harness).map(\.showsAddress) == [true])
+    }
+
+    @Test("A name nobody can see counts as none", arguments: ["\u{3164}", "\u{2800}", "\u{200B}", " \u{3164}\u{200D} "])
+    func invisibleName(name: String) async throws {
+        let harness = try await Harness()
+        hear(Self.nina, name, minutesAgo: 5, in: harness)
+        let row = try #require(rows(harness).first)
+        #expect(row.title == "Unnamed")
+        #expect(row.shortAddress == "f781cb…ea30")
+        let peers = ActivePeerActionsModel(contacts: harness.contacts)
+        peers.open(row)
+        #expect(peers.title == "Unnamed")
+        peers.perform(.addContact)
+        #expect(peers.draftName.isEmpty)
+        peers.draftName = name
+        #expect(!peers.canSave)
+    }
+
+    @Test("Emoji joined into one and different names keep their row without an address")
+    func visibleNames() async throws {
+        let harness = try await Harness()
+        harness.contacts.save(Self.maya, alias: "Maya Chen")
+        hear(Self.nina, "Nina 👩‍🚀", minutesAgo: 5, in: harness)
+        let row = try #require(rows(harness).first)
+        #expect(row.title == "Nina 👩‍🚀")
+        #expect(!row.showsAddress)
+    }
+
     @Test("The choice stays on its person while rows move, expire and disconnect")
     func staysBound() async throws {
         let harness = try await Harness()
