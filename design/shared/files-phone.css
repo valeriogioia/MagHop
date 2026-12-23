@@ -10,7 +10,6 @@
 .fd-body .mv-row{min-height:51px}
 .fd-body .mv-txt{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;flex:1}
 .fd-body .mv-txt small{font-size:.92em;margin-top:0}
-.fd-body audio{margin-top:24px;width:100%}
 .fd-notice{display:flex;align-items:flex-start;gap:10px;margin:22px 2px 6px}
 .fd-notice .glyph{color:var(--sub);flex:none}
 .fd-notice .mv-txt{display:block}
@@ -18,13 +17,13 @@
 .ma-phone .fd-actions{padding-bottom:18px}
 .fd-actions>div{display:flex;justify-content:space-evenly;gap:12px;flex-wrap:wrap}
 .fd-actions .ma-flat{font-size:.94em;font-weight:600;gap:7px}
+.fd-actions .ma-choice+.ma-choice{border-top:0}
 .fd-actions .glyph{height:1.2em;width:1.2em}
 .ma-phone.ax .fd-actions>div{display:grid;gap:4px}
 .ma-phone.ax .fd-summary .ma-file{display:none}
 .ma-phone.ax .fd-summary h2{font-size:1.04em}
 .ma-phone.ax .fd-body .mv-txt{display:block}
 .fd-warning p{overflow-wrap:anywhere}
-.fd-warning [data-ma=fdCancel]{font-weight:680}
 .fd-page{margin:16px auto 6px;padding:20px;background:#fff;color:#152239;font:15px/1.43 var(--rt-font);box-shadow:0 3px 14px #0001}
 .fd-page small{color:#2c6093;font-weight:700;letter-spacing:.07em}
 .fd-page h3{margin:5px 0 15px;font-size:1.65em;letter-spacing:-.04em}
@@ -33,3 +32,27 @@
 .fd-viewer .fd-page{min-height:390px}
 .fd-txt{font:inherit;line-height:1.44;white-space:pre-wrap;user-select:text;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:16px}
 .ma-phone button.af-file{border:0;width:100%;min-height:44px;text-align:start;background:none}
+/* A large detent for details and a medium detent for the source list. */
+.ma-phone:has(.fd-sheet) .mv-status{color:#fff;background:#202632;box-shadow:0 36px 0 #202632}
+:root[data-design=pop] .ma-phone:has(.fd-sheet) .mv-status{background:color-mix(in srgb,var(--appbar) 68%,#000);box-shadow:0 36px 0 color-mix(in srgb,var(--appbar) 68%,#000)}
+.ma-phone .fd-sheet{display:flex;flex-direction:column;flex:1;min-height:0;padding-top:7px;isolation:isolate;border-radius:28px 28px 0 0;background:inherit}
+.fd-sheet>.id-grip{flex:none;margin-bottom:0}
+.fd-sheet .fd-body{scrollbar-width:none;overscroll-behavior:contain}
+.fd-sheet .fd-player{margin-top:22px;border-radius:19px;border:1px solid var(--line);background:var(--panel);padding:5px}
+.fd-sheet .fd-txt{padding:16px 18px;font-size:.95em}
+.fd-sheet .fd-map{padding:16px;border:1px solid var(--line);border-radius:14px}
+.fd-sheet .fd-map h3{margin-bottom:10px}
+.fd-sheet .fd-map svg{display:block}
+.fd-sheet .fd-nav strong{grid-column:2}
+.ma-phone .ma-menu:has([data-ma=fdChoose]){min-height:50%;background:var(--rt-canvas)}
+.ma-phone .ma-menu:has([data-ma=fdChoose]) .ma-title-row{display:grid;grid-template-columns:44px 1fr 44px}
+.ma-phone .ma-menu:has([data-ma=fdChoose]) .ma-title-row h3{grid-column:2;text-align:center;font-size:1em}
+.ma-phone.ax .ma-menu:has([data-ma=fdChoose]){min-height:92%;max-height:92%}
+/* Keep both the sender and filename in regular text in the iPhone system alert. */
+.fd-warning .id-alert{max-width:314px;border-radius:26px;text-align:start;padding:19px 19px 14px}
+.fd-warning .id-alert h3{font-size:1.12em;margin:0 0 8px;line-height:1.25}
+.mv .fd-warning .id-alert p{margin:0 0 12px;font-size:.88em;line-height:1.37}
+.fd-warning .id-alert-actions{border:0;gap:10px;margin-top:18px}
+.fd-warning .id-alert-actions button{min-height:44px;border:0;border-radius:24px;background:var(--tint);font-weight:560}
+.fd-warning .id-alert-actions [data-ma=fdCancel]{background:var(--link);color:var(--panel);font-weight:660}
+.ma-phone.ax .fd-warning .id-alert-actions button{flex-basis:100%}

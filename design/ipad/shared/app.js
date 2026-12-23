@@ -201,7 +201,7 @@ function audioRow(m){
  <div class="wave-wrap"><div class="wave-hit"><div class="wave" style="--progress:${time/23*100}%"></div><input aria-label="Playback position" type="range" min="0" max="23" step=".1" value="${time}"></div>
  <div class="sound-time"><span class="playhead">${clock(time)} / 0:23</span>${voice?'<span>41 KB</span>':''}</div></div>
  <button class="rate ${speed>1?'on':''}" data-act="rate" title="Playback speed">${speed}×</button></div>
- ${voice?`<div class="voice-foot"><button data-act="transcribe">${icon('sound',15)}${m.show?'Hide transcript':'Transcribe'}</button>${m.part?'':stamp(m)}</div>${m.show?'<div class="audio-text">'+transcript+'</div>':''}`:`<button class="voice-foot wf-audio-file" data-act="file" aria-label="File details, ${esc(m.text)}, 87 KB"><span>${esc(m.text)}</span>87 KB</button>`}`;
+ ${voice?`<div class="voice-foot"><button data-act="transcribe">${icon('sound',15)}${m.show?'Hide transcript':'Transcribe'}</button>${m.part?'':stamp(m)}</div>${m.show?'<div class="audio-text">'+transcript+'</div>':''}`:`<button class="voice-foot wf-audio-file" data-act="file" aria-description="Opens the file details" aria-label="File details, ${esc(m.text)}, 87 KB"><span>${esc(m.text)}</span>87 KB</button>`}`;
 }
 const statusIcon=d=>({'Delivered':'done','Sent':'check','Stored for delivery':'server','Not delivered':'alert'}[d]||'clock');
 function deliveryText(m){return m.delivery==='Trying'?WideFiles.trying(current.name):m.delivery}
@@ -232,13 +232,13 @@ function invalidMessage(m){
 function bundle(m){
  return m.parts.map((f,i)=>{
  const b=f.type==='photo'?'<button data-act="screen:photo" class="mh-image"><img src="ipad/shared/lake.jpg" alt="A wooden cabin by an alpine lake"></button>':
- f.type==='file'?'<button class="doc" data-act="file">'+icon('file',24)+'<span>'+esc(f.title)+'<small>'+f.kb+' KB</small></span></button>':audioRow(f);
+ f.type==='file'?'<button class="doc" data-act="file" aria-description="Opens the file details">'+icon('file',24)+'<span>'+esc(f.title)+'<small>'+f.kb+' KB</small></span></button>':audioRow(f);
  return '<div class="part" data-part="'+i+'">'+b+'</div>';
  }).join('')+(m.caption?'<p>'+esc(m.caption)+'</p>':'');
 }
 function message(m,index){
  const voice=m.type==='voice',music=m.type==='music',photo=m.type==='photo',file=m.type==='file';
- const doc=`<button class="doc" data-act="${m.relayLimit?'info':'file'}">${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
+ const doc=`<button class="doc" data-act="${m.relayLimit?'info':'file'}"${m.relayLimit?'':' aria-description="Opens the file details"'}>${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
  const notice=MessageSignatures[m.type];
  const contents=m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mh-image"><img src="ipad/shared/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
  return `<article class="msg${m.early?' pad-old':''}${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+deliveryText(m):''))}" aria-haspopup="menu">
@@ -269,9 +269,9 @@ function fileTray(){
 }
 function inspector(){
  const p=current,blocked=prefs.isBlocked(p.name);
- return `<aside class="mh-inspect" aria-label="Contact details"><div class="ins-title">Contact details${ib('inspector','close','Close contact details')}</div>
+ return `<aside class="mh-inspect" aria-label="${p.outsideFiles?'Conversation details':'Contact details'}"${p.outsideFiles?' data-outside-files':''}><div class="ins-title">${p.outsideFiles?'Conversation details':'Contact details'}${ib('inspector','close','Close contact details')}</div>
  <div class="ins-top">${avatar(p.name,82,live(p),p.address)}<h2>${esc(p.name)}</h2>${ContactStatus.header(p,heard(p),blocked)}</div>
- ${blocked?'':ChatLibrary.entry({name:p.name,hasItems:p===maya})}
+ ${blocked?'':ChatLibrary.entry({name:p.name,hasItems:p===maya||!!p.outsideFiles})}
  <div class="mini-heading">LXMF address</div><button data-act="address" class="mh-address"><code>${p.address.slice(0,16)}<br>${p.address.slice(16)}</code>${icon('copy',17)}</button>
  ${blocked?btn('screen:blocked','Manage blocked contacts','link'):`<div class="mini-heading">Network</div><div class="ins-data">
  <div>Last announce <strong>${p===maya?'09:33':esc(p.heard==='Not heard yet'?'Never':heard(p))}</strong></div><button data-act="path">Delivery path <strong>${live(p)?'2 hops':'Details'} ${icon('chevron',12)}</strong></button>
@@ -504,8 +504,8 @@ function go(id,fixture=false){
  WideVideo.enter(id,fixture,current,sampleFile,previousScreen);
  if(id.startsWith('shared-')||id==='video-media'){aside=true;peekSide=false}
  render();
- if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya,'videos');
- if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya,id.slice(7));
+ if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,'videos');
+ if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,id.slice(7));
  if(id==='search')$('#find')?.focus();
  if(id==='new'&&!presentation)$('#who')?.focus();
 }
@@ -551,7 +551,7 @@ function openPeer(p,details){
  selectChat(target);
  if(details){aside=true;render()}
 }
-window.M={copy,state,icon,esc,traffic,avatar,go,render,toast,appearance,savePeer,openPeer};
+window.M={copy,state,icon,esc,traffic,frame,btn,avatar,go,render,toast,appearance,savePeer,openPeer};
 
 
 function guide(mode){
@@ -736,7 +736,7 @@ function handle(button){
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-shared-open]')){
    audio.pause();
-   audio.pause();ChatLibrarySheet.open(current.name,current===maya);
+   audio.pause();ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles);
    return;
  }
  if(e.target.closest('.shared-surface'))return;
@@ -829,6 +829,6 @@ setTheme();go(start,true);
 const shared=query.get('shared');
 if(aside&&shared&&!ChatLibrarySheet.active){
  if(shared==='empty'){current=people[2];render()}
- ChatLibrarySheet.open(current.name,current===maya,shared);
+ ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,shared);
 }
 })();

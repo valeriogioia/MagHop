@@ -96,7 +96,7 @@ window.ChatLibrary = (() => {
     }
     if(item.type==='photos')return `<button ${attrs} class="sc-tile" aria-label="${esc(item.title+', '+cue(s,item))}">${thumb(item.i)}</button>`;
     const file=item.type==='files';
-    const record=`<button ${attrs} class="sc-row">
+    const record=`<button ${attrs} class="sc-row"${file?' aria-description="Opens the file details"':''}>
       ${file?documentIcon(item):'<span class="sc-url">'+icon('links',21)+'</span>'}
       <span class="sc-details"><b>${esc(item.title)}</b>
       ${file?'':'<span class="sc-caption">'+esc(item.caption)+'</span>'}
@@ -107,12 +107,16 @@ window.ChatLibrary = (() => {
   }
   function requested(options){
     const {initial='photos',name='Maya Chen',hasItems=true,platform='ios'}=options;
-    const item={photo:samples.photos[0],link:samples.links[0]}[initial]||
+    // Keep an attachment's sender and its verification state across a round trip through Files.
+    const handoff=['warning','opening','failed'].includes(initial)?initial:null;
+    const restricted=initial==='unverified',unknown=initial==='warning';
+    const item=({warning:samples.files[0],opening:samples.files[0],unverified:samples.files[0],
+      failed:samples.files[3],photo:samples.photos[0],link:samples.links[0]})[initial]||
       samples.files.find(file=>fileScene(file)===initial);
     // A paused example makes progress visible in the board without starting audio.
     const pausedFile=initial==='audioInline'&&samples.files.find(file=>fileScene(file)==='audio');
     if(pausedFile)return {platform,name,hasItems,tab:'files',thread:false,search:false,query:'',offsets:{},speed:1.5,elapsed:8,paused:true,playing:pausedFile.id};
-    return {platform,name,kind:initial==='videos'?'videos':'all',hasItems:hasItems&&initial!=='empty',tab:item?.type|| (Object.hasOwn(labels,initial)?initial:'photos'),item,thread:false,search:false,query:'',offsets:{},speed:1,elapsed:0,paused:true};
+    return {platform,name,handoff,locked:restricted?item:null,unknown:unknown?item:null,kind:initial==='videos'?'videos':'all',hasItems:hasItems&&initial!=='empty',tab:item?.type|| (Object.hasOwn(labels,initial)?initial:'photos'),item,thread:false,search:false,query:'',offsets:{},speed:1,elapsed:0,paused:true};
   }
   function list(s){
     const {tab,query}=s;
@@ -159,14 +163,21 @@ window.ChatLibrary = (() => {
   }
   function fileDetails(s,item) {
     const kind=fileScene(item);
-    const type={audio:'Audio file',pdf:'PDF document',txt:'Plain text',details:'GPS track',missing:'ZIP archive'}[kind];
-    const header=`<div class="sc-doc-head">${documentIcon(item)}<div><b>${esc(item.title)}</b><small>${type} · ${item.size}</small></div></div>`;
-    if(s.handoff==='failed')return header+`<div class="sc-zero" role="alert">
-      <strong>Couldn’t open this file</strong><p>Share it to try another app.</p></div>`;
-    if(s.handoff==='opening')return header+`<div class="sc-zero" role="status" aria-label="Opening ${esc(item.title)}"><strong>Opening…</strong></div>`;
+    const type=s.locked===item?'':{audio:'Audio file',pdf:'PDF document',txt:'Plain text',details:'GPX track'}[kind];
+    const header=`<div class="sc-doc-head">${documentIcon(item)}<div><b><bdi>${esc(item.title)}</bdi></b><small>${type?type+' · ':''}${item.size}</small></div></div>`;
+    if(s.locked===item){
+      const note=MessageSignatures.unchecked;
+      return header+`<div class="sc-zero sc-notice"><span>${icon('missing',34)}</span>
+        <strong>${note.title}</strong><p>${note.detail}</p></div>`;
+    }
+    if(s.handoff==='failed')return header+`<div class="sc-zero sc-notice" role="alert">
+      <span>${icon('missing',34)}</span><strong>Couldn’t open this file</strong><p>Share it to try another app.</p></div>`;
+    if(s.handoff==='opening')return header+`<div class="sc-zero sc-notice" role="status" aria-label="Opening ${esc(item.title)}"><strong>Opening…</strong></div>`;
+    // The local preview of a file from outside Contacts waits for explicit approval.
+    if(s.unknown===item)return `<div class="sc-records sc-file-info">${header}<p>${s.platform==='mac'?'No inline preview. Press Space for Quick Look.':'No inline preview. Choose Open to try Quick Look.'}</p></div>`;
     switch(kind){
       case 'missing':
-        return header+`<div class="sc-zero"><span>${icon('missing',34)}</span>
+        return header+`<div class="sc-zero sc-notice"><span>${icon('missing',34)}</span>
           <strong>File no longer on this device</strong><p>Ask the sender to share it again.</p></div>`;
       case 'audio':
         return `<div class="sc-records sc-file-player">${header}${playerRow(s,item)}</div>`;
@@ -182,7 +193,7 @@ window.ChatLibrary = (() => {
     }
   }
   function fileActions(s) {
-    if(s.item.missing)return action('jump','chat','Show in chat',true);
+    if(s.item.missing||s.item===s.locked)return action('jump','chat','Show in chat',true);
     if(s.handoff==='opening')return action('cancel','close','Cancel');
     const mac=s.platform==='mac',failed=s.handoff==='failed';
     const save=action('save','download',mac?'Save…':'Save to Files');
@@ -199,7 +210,8 @@ window.ChatLibrary = (() => {
     const sender=esc(who(s,m));
     const jump=action('jump','chat','Show in chat',true);
     const file=m.type==='files';
-    const jumpIcon=file&&!m.missing?round('jump','chat','Show in chat'):'';
+    const available=file&&!m.missing&&m!==s.locked;
+    const jumpIcon=available?round('jump','chat','Show in chat'):'';
     const canSave=s.platform==='mac'&&!link&&!m.missing;
     const details=photo?`<div class="sc-fullpic">${thumb(m.i,m.title)}</div><p class="sc-note">${esc(m.title)}</p>`:
       link?linkReview(m)+`<p class="sc-note">${esc(m.caption)}</p><p class="sc-hint">Check the address before opening this link in your browser.</p>`:
@@ -207,9 +219,9 @@ window.ChatLibrary = (() => {
       `<div class="sc-records">${playerRow(s,m)}</div>${m.transcript?'<p class="sc-transcript">'+esc(m.transcript)+'</p>':''}`;
     const controls=photo?round('prev','back','Previous photo',m.i===0)+`<span>${m.i+1} of ${samples.photos.length}</span>`+round('next','next','Next photo',m.i===samples.photos.length-1):'';
     return `<div class="sc-detail">
-      <div class="sc-head">${round('back','back','Back to '+labels[s.tab].toLowerCase())}
+      <div class="sc-head">${round('back','back',file?'Back':'Back to '+labels[s.tab].toLowerCase())}
        <div><strong>${title}</strong><small>${sender} · ${dates[m.day]} · ${m.time}</small></div>${jumpIcon}</div>
-      <div class="sc-stage"${file&&!m.missing?' tabindex="0" role="group" aria-label="'+esc(m.title)+'"':''}>${details}</div>
+      <div class="sc-stage"${available?' tabindex="0" role="group" aria-label="'+esc(m.title)+'"':''}>${details}</div>
       <div class="sc-foot">${photo?'<div class="sc-stepper">'+controls+'</div>':''}
        ${link?'<div class="sc-link-buttons">'+action('copy','copy','Copy link')+action('open','external','Open link')+'</div>':''}
        ${file?fileActions(s):canSave?'<div class="sc-link-buttons">'+action('save','download','Save…')+jump+'</div>':jump}</div></div>`;
@@ -225,7 +237,24 @@ window.ChatLibrary = (() => {
       </section><div class="sc-bubble ${m.mine?'':'sc-out'}">${m.type==='photos'&&m.i===0?'Wow. Which trail did you take?':'Thanks for sending this!'}</div></div>
       <div class="sc-foot">${action('return','back','Return to '+labels[s.tab].toLowerCase())}</div></div>`;
   }
-  const render=s=>`<div class="sc-shell" data-platform="${s.platform}"><div class="sc-layout">${s.thread?original(s):s.item?preview(s):content(s)}</div><div class="sc-toast" role="status"></div></div>`;
+  /** Present the question inside the existing sheet and keep the original file underneath. */
+  function question(s){
+    const from=who(s,s.item);
+    if(s.platform!=='ios'){
+      return '<div class="sc-ask-layer">'+WideFiles.question({...s.item,unknown:true},from,true)+'</div>';
+    }
+    return `<div class="sc-ask-layer"><section class="sc-alert" role="alertdialog" aria-modal="true" aria-label="Open this file?">
+      <strong>Open this file?</strong>
+      <p><bdi>${esc(s.item.title)}</bdi><br>PDF document from <bdi>${esc(from)}</bdi></p>
+      <p>This sender isn’t in your contacts. Only open it if you trust the sender and expected this file.</p>
+      <div><button class="sc-action sc-main" data-sc="cancel">Cancel</button><button class="sc-action" data-sc="confirm">Open</button></div>
+    </section></div>`;
+  }
+  function render(s){
+    const ask=s.handoff==='warning';
+    // The desktop panel uses the host's control styles. The phone alert uses the sheet tokens.
+    return `<div class="sc-shell" data-platform="${s.platform}"><div class="sc-layout"${ask?' inert aria-hidden="true"':''}>${s.thread?original(s):s.item?preview(s):content(s)}</div><div class="sc-toast" role="status"></div>${ask&&s.platform==='ios'?question(s):''}</div>${ask&&s.platform!=='ios'?question(s):''}`;
+  }
   const controllers=new WeakMap();
   function mount(el,options){
     controllers.get(el)?.dispose();
@@ -237,7 +266,10 @@ window.ChatLibrary = (() => {
     }
     function openFile(look){
       const file=s.item;
-      if(s.thread||file?.type!=='files'||file.missing||s.handoff)return;
+      if(s.thread||file?.type!=='files'||file.missing||file===s.locked||s.handoff)return;
+      if(s.unknown===file){
+        stop();s.look=look;s.handoff='warning';draw('.sc-ask-layer .panel-foot [data-sc=cancel],.sc-alert [data-sc=cancel]');return;
+      }
       stop();s.handoff='opening';draw('[data-sc=cancel]');
       opening=setTimeout(()=>{
         if(s.item!==file||!el.isConnected||s.thread)return;
@@ -306,10 +338,14 @@ window.ChatLibrary = (() => {
     function draw(target){
       const detail=s.item?.type==='files'?fileScene(s.item):s.item?.type==='photos'?'photo':s.item?.type==='links'?'link':null;
       const category=s.tab==='photos'&&s.kind==='videos'?'videos':options.initial==='audioInline'&&s.tab==='files'?'audioInline':s.tab;
-      options.onScene?.(s.hasItems ? (detail||category) : 'empty');
+      options.onScene?.(s.hasItems ? (s.handoff||(s.locked&&s.item===s.locked?'unverified':detail)||category) : 'empty');
       el.innerHTML=render(s);
       if(s.playing)sync();
       if($('.sc-feed'))$('.sc-feed').scrollTop=s.offsets[s.tab]||0;
+      if(!target&&s.handoff==='warning')target='.sc-ask-layer .panel-foot [data-sc=cancel],.sc-alert [data-sc=cancel]';
+      if(!target&&s.handoff==='failed')target='[data-sc=share]';
+      if(!target&&s.handoff==='opening')target='[data-sc=cancel]';
+      if(!target&&s.platform==='mac'&&s.item?.type==='files')target='.sc-stage[tabindex]';
       if(target)$(target)?.focus({preventScroll:true});
     }
     function restore(){
@@ -325,7 +361,8 @@ window.ChatLibrary = (() => {
       trigger?.focus({preventScroll:true});
     }
     function back(){
-      if(s.thread){s.thread=false;draw('[data-sc=jump]')}
+      if(s.handoff==='warning'||s.handoff==='opening'){cancelOpen();draw('[data-sc=launch]')}
+      else if(s.thread){s.thread=false;draw('[data-sc=jump]')}
       else if(s.item)restore();
       else if(s.search){s.query='';s.search=false;draw();focusSearch()}
       else options.onBack?.();
@@ -359,7 +396,7 @@ window.ChatLibrary = (() => {
         case 'item':
           if(item.id!==s.playing)stop();
           if(item.type==='video'){options.onVideo?.(item);break}
-          s.item=item;draw('[data-sc=back]');break;
+          s.item=item;draw(s.platform==='mac'&&item.type==='files'&&!item.missing&&item!==s.locked?'.sc-stage':'[data-sc=back]');break;
         case 'back':back();break;
         case 'prev':move(-1);break;
         case 'next':move(1);break;
@@ -377,6 +414,9 @@ window.ChatLibrary = (() => {
           if(!navigator.clipboard?.writeText){announce('Clipboard unavailable.');break}
           navigator.clipboard.writeText(s.item.url).then(()=>announce('Link copied')).catch(()=>announce('Couldn’t copy link.'));
           break;
+        case 'confirm':
+          if(s.handoff!=='warning'||s.item!==s.unknown)break;
+          s.unknown=null;s.handoff=null;openFile(s.look??s.platform!=='mac');break;
         case 'launch':openFile(s.platform!=='mac');break;
         case 'cancel':cancelOpen();draw('[data-sc=launch]');break;
         case 'share':announce('Share sheet · '+s.item.title+' (preview only)');break;
@@ -401,7 +441,13 @@ window.ChatLibrary = (() => {
       }
     }
     function keyboard(e){
-      if(s.handoff==='opening'&&e.key==='Escape'){
+      if(s.handoff==='warning'&&e.key==='Tab'){
+        const controls=[...el.querySelectorAll('.sc-ask-layer button')];
+        e.preventDefault();e.stopPropagation();
+        controls[(controls.indexOf(e.target)+(e.shiftKey?-1:1)+controls.length)%controls.length].focus();
+        return;
+      }
+      if((s.handoff==='opening'||s.handoff==='warning')&&e.key==='Escape'){
         e.preventDefault();e.stopPropagation();cancelOpen();draw('[data-sc=launch]');return;
       }
       if(e.key==='Escape'||e.key==='Tab')return;

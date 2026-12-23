@@ -35,4 +35,39 @@ button.wf-audio-file span{color:var(--accent);font-weight:600;overflow-wrap:anyw
 button.wf-audio-file:hover span{text-decoration:underline}
 .mine button.wf-audio-file span{color:inherit}
 #app .wf-audio-file:focus-visible{outline-offset:1px}
-#screen .wf-audio-file{min-height:44px}
+[data-device=pad] #app .wf-audio-file{min-height:44px}
+
+#app:has(.shared-scrim) [data-outside-files]{display:none}
+#app[data-sheet]:has([data-outside-files]):has(.shared-scrim) .sheet-shade{display:none}
+
+/* The iPad question is a card inside the existing Shared in chat sheet. */
+[data-device=pad] #app .sc-ask-layer .wf-confirm{width:min(506px,100%);border-radius:28px}
+#app .sc-ask-layer .wf-confirm{background:var(--surface);color:var(--ink)}
+#app .wf .panel-foot,#app .wf .panel-top{flex-shrink:0}
+#app .wf .panel-foot button{white-space:normal;overflow-wrap:anywhere;max-width:100%;line-height:1.25}
+#app .wf :is(.mac-scroll,.mh-scroll){min-height:0;overflow:auto;overscroll-behavior:contain}
+#app .wf .mac-scroll{max-height:440px}
+#app .wf .mh-scroll{max-height:520px}
+#app .wf-warning svg{flex:none}
+#app .wf-doc b{max-width:100%;overflow-wrap:normal}
+#app .wf-large{font-size:23px}
+#app .wf-large .panel-top{font-size:25px;line-height:1.15}
+#app .wf-large .panel-foot{flex-direction:column;align-items:flex-end;gap:8px}
+#app .wf-large .panel-foot button{min-height:42px;font-size:21px;padding:5px 19px;border-radius:24px}
+[data-device=pad] #app .wf-large{font-size:53px;line-height:1.18}
+[data-device=pad] #app .wf-large .wf-heading strong{font-size:1em}
+[data-device=pad] #app .wf-large .wf-heading>span{white-space:pre-line}
+[data-device=pad] #app .wf-large .wf-from{padding-top:24px;margin-top:25px}
+[data-device=pad] #app .wf-large :is(.wf-heading>span,.wf-from,.wf-hint){font-size:.84em}
+[data-device=pad] #app .wf-large .panel-top{font-size:53px;line-height:1.16;text-align:center;padding-block:12px}
+[data-device=pad] #app .wf-large .panel-foot button{font-size:44px;min-height:70px;border-radius:36px}
+#app .wf-large .wf-file{line-height:1.18}
+#app .wf-large :is(.wf-file,.wf-heading strong){text-wrap:balance}
+#app .wf-large .panel-foot{flex-wrap:nowrap;max-height:43%;overflow-y:auto}
+#app .wf-large .panel-foot button{flex:none}
+#app .wf-large .panel-top strong{min-width:0;overflow-wrap:anywhere}
+#app .wf-large .wf-heading{gap:7px}
+#app .wf-large .wf-from,#app .wf-large .wf-hint{line-height:1.25}
+#app #pop :is(.mac-choice,.mh-choice){height:auto;white-space:normal}
+#app #pop :is(.mac-choice,.mh-choice)>span{min-width:0;overflow-wrap:anywhere}
+#app #pop :is(.mac-choice,.mh-choice)>svg{flex:none}

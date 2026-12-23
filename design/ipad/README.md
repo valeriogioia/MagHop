@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 109 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 120 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -55,6 +55,22 @@ Tap a file in chat to open [File details](../MagHop-iPadOS.html?screen=file-deta
 - **[Opening…](../MagHop-iPadOS.html?screen=file-opening)** prevents duplicate handoffs. Allow Cancel and restore focus to the file. VoiceOver reads “Opening Route notes.docx.”
 - **[Couldn’t open this file](../MagHop-iPadOS.html?screen=file-failed)** shows **Share it to try another app.** Make **Share…** primary and retain **Save to Files**. [File no longer on this device](../MagHop-iPadOS.html?screen=file-missing) shows **Ask the sender to share it again.** Remove all file actions, including shortcuts. VoiceOver reads each outcome and its explanation once with the filename.
 - **[Multiple files](../MagHop-iPadOS.html?screen=file-actions)** use one **Files…** command in the message menu. Open the [file list](../MagHop-iPadOS.html?screen=file-multiple) in attachment order, then details for the chosen file. Keep direct **Save to Files** and **Share…** shortcuts for a single local file. Read each row as name, type, size and availability. Leave the chat’s selection and scroll position intact.
+
+#### Shared in chat and file access
+
+| Example | Behavior |
+| --- | --- |
+| [First open](../MagHop-iPadOS.html?screen=shared-warning) | Present the question in a card inside the current sheet, up to 506 pt wide with a 28 pt corner radius. Dim the file and hide underlying controls from accessibility until dismissal. Keep the viewer closed until **Open**. **Cancel** or Escape leaves the copy unapproved. |
+| [Opening…](../MagHop-iPadOS.html?screen=shared-opening) | Keep **Show in chat** in the toolbar and **Cancel** in the footer. Announce progress once. |
+| [GPX track](../MagHop-iPadOS.html?screen=shared-details) → [Couldn’t open this file](../MagHop-iPadOS.html?screen=shared-failed) | Keep the sender and size in view. Move focus to **Share…** and preserve saving. |
+| [Missing copy](../MagHop-iPadOS.html?screen=shared-missing) | A deleted, incomplete or wrong-size copy has no verified type. Show only the original size beneath its name, the recovery note and **Show in chat**. |
+| [Unverified message](../MagHop-iPadOS.html?screen=shared-unverified) | Show **Not verified yet** and **Waiting for sender identity**. Only **Show in chat** remains in the footer. Suppress preview, Open, Save, Share and keyboard equivalents. |
+
+[Files with a missing copy](../MagHop-iPadOS.html?screen=file-list-missing) keeps attachment order. Replace that row’s metadata with **File no longer on this device**. Its details retain the original size. Use **Opens the file details** as the row hint, **Back** to return to the row and **Close** to dismiss the panel.
+
+Use **GPX track**, **Audio file** and **File** for an unknown format. Compare the [script warning](../MagHop-iPadOS.html?screen=file-script) and [combined warning](../MagHop-iPadOS.html?screen=file-combined). Present all applicable reasons together, with the sender first. Apply the same first-open rule from chat and Shared in chat. See [file handling](../Transfers-and-files-0.3.0.md#22--file-details) for the full copy.
+
+Keep the extension visible in [long filenames](../MagHop-iPadOS.html?screen=file-long). At [large text sizes](../MagHop-iPadOS.html?screen=file-large) allow the body to scroll between the header and footer. At AX5, stack the footer buttons when their labels cannot fit on one line. The audio filename has its own 44 pt target, independent of Play. In the message menu, let rows grow with their labels and scroll the menu only when needed. Keep **Message info** and **Report message** separate.
 
 ## Sending to relay
 
@@ -203,6 +219,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 109 screens and 436 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 120 screens and 480 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

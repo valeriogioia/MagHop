@@ -34,7 +34,7 @@ Select the filename in chat or [Shared in chat](MagHop-iOS.html?screen=mvp-shDet
 
 | Platform | Footer and behavior |
 | --- | --- |
-| [iPhone](MagHop-iOS.html?screen=mvp-maFileDetails#library) | Primary **Open** above **Save to Files** and **Share…**. Stack actions at [large sizes](MagHop-iOS.html?screen=mvp-maLargeFile#library). Scroll the body separately. |
+| [iPhone](MagHop-iOS.html?screen=mvp-maFileDetails#library) | Keep **Back** at the top left of the sheet. Use primary **Open** above **Save to Files** and **Share…**. Stack actions at [large sizes](MagHop-iOS.html?screen=mvp-maLargeFile#library). Scroll the body separately. |
 | [iPad](MagHop-iPadOS.html?screen=file-details) | **Save to Files**, **Share…**, then primary **Open** at the trailing edge. Wrap when needed. |
 | [Mac](MagHop-macOS.html?screen=file-details) | **Save…**, **Share…**, then primary **Open** in the footer. Save uses the standard save panel. Preserve keyboard focus when dismissing a panel. |
 
@@ -42,7 +42,7 @@ On iPhone and iPad use **No inline preview. Choose Open to try Quick Look.** Use
 
 ### First open
 
-Ask once per unchanged local attachment when its sender is outside Contacts **or** the content can perform actions. Apply this to Open and Space from every entry point. For an unknown sender, withhold inline content until approval. Keep the original file available for explicit save or share. Never execute, install, auto-open or grant an exception on the user's behalf. Respect platform restrictions, including [Gatekeeper](https://support.apple.com/en-us/102445).
+Ask once per unchanged local attachment when its sender is outside Contacts **or** the file has one of the risks below. Apply this to Open and Space from every entry point. Withhold inline content until approval for a sender outside Contacts. Only preview verified, supported files. Keep the original file available for explicit save or share. Never execute, install, auto-open or grant an exception on the user's behalf. Respect platform restrictions, including [Gatekeeper](https://support.apple.com/en-us/102445).
 
 Use **Open this file?** followed by the full name including extension, actual type and sender. Render the name as plain text and isolate its direction. Include every applicable reason in one prompt.
 
@@ -66,6 +66,52 @@ End with **Only open it if you trust the sender and expected this file.** Defaul
 | [Missing local copy](MagHop-iOS.html?screen=mvp-maFileMissing#library) | **File no longer on this device** and **Ask the sender to share it again.** Keep metadata and navigation, including Show in chat where available. Remove preview, Open, Save, Share and their shortcuts. | Filename, then “File no longer on this device. Ask the sender to share it again.” |
 
 Keep [Save to Files and Share…](MagHop-iOS.html?screen=mvp-maFileSingle#library) for one file. For two or more, replace the repeated pairs in the message menu with one [Files…](MagHop-iOS.html?screen=mvp-maFileMany#library) action. Show the [list](MagHop-iOS.html?screen=mvp-maFileList#library) in attachment order, then [details](MagHop-iOS.html?screen=mvp-maFilePicked#library) for the selected item. Direct taps still select the exact file. Preserve the original bytes. Give VoiceOver the same actions without a long press. Read each row as name, type, size and availability. Back restores selection and scroll position.
+
+### File details review · 23 December
+
+The seven implementation choices are approved for 0.3.0. Use the same state and file selection across the conversation, **Files** and **Shared in chat**. The address, message, attachment index and current copy identify the item. A matching filename alone is insufficient.
+
+| Decision | Behavior |
+| --- | --- |
+| 1. Warning text | Use the separate application and installer sentences in [First open](#first-open). Include each applicable reason once, starting with the sender. |
+| 2. File type | Use **GPX track** and **Audio file** in details, the picker and accessibility labels. |
+| 3. Other types | The remaining labels are **Word document**, **PDF document**, **Plain text**, **Video file**, **ZIP archive**, **Shell script**, **Script**, **Application**, **Installer** and **Configuration profile**. Fall back to **File**. Use **Script** for a non-shell script. |
+| 4. First open | A disk image gets the installer warning. Macros in Office documents and shortcut files get the script warning. Keep the actual type if known. For an HTML or SVG file from a saved contact, an explicit Open can go straight to the system viewer unless there is another risk. For a sender outside Contacts, ask first. Never render either format inside MagHop. |
+| 5. Lost or damaged copy | Treat a size mismatch like a missing file. Show the original filename, stored size, sender and time. Omit the type even if an earlier read identified it. Clear the preview and all file actions. |
+| 6. Signature | Use the existing signature notice for an unverified attachment in Shared in chat. Withhold the contents, Open, Save, Share, Quick Look and all equivalent shortcuts. Keep **Show in chat**. |
+| 7. iPhone presentation | Keep the large sheet and **Back** at top left. The iPhone system alert uses a left-aligned message with a plain filename. On iPad place the confirmation card inside the current sheet. |
+
+On iPhone, the file name below the audio player is a separate button at least 44 pt high. The bubble can grow to fit. Its VoiceOver hint is **Opens the file details**. Give icon-only dismissal and navigation buttons the labels **Close** and **Back** respectively. Keep the playback, speed and position controls independent.
+
+### File state examples
+
+| State | iPhone | iPad | Mac |
+| --- | --- | --- | --- |
+| Shared in chat · confirm | [System alert](MagHop-iOS.html?screen=mvp-shWarning#library) | [In-sheet card](MagHop-iPadOS.html?screen=shared-warning) | [Confirmation](MagHop-macOS.html?screen=shared-warning) |
+| Shared in chat · pending | [Opening…](MagHop-iOS.html?screen=mvp-shOpening#library) | [Opening…](MagHop-iPadOS.html?screen=shared-opening) | [Opening…](MagHop-macOS.html?screen=shared-opening) |
+| Shared in chat · failed | [Recovery](MagHop-iOS.html?screen=mvp-shFailed#library) | [Recovery](MagHop-iPadOS.html?screen=shared-failed) | [Recovery](MagHop-macOS.html?screen=shared-failed) |
+| Shared in chat · unverified | [Signature note](MagHop-iOS.html?screen=mvp-shUnverified#library) | [Signature note](MagHop-iPadOS.html?screen=shared-unverified) | [Signature note](MagHop-macOS.html?screen=shared-unverified) |
+| Shared in chat · missing | [Unavailable](MagHop-iOS.html?screen=mvp-shMissing#library) | [Unavailable](MagHop-iPadOS.html?screen=shared-missing) | [Unavailable](MagHop-macOS.html?screen=shared-missing) |
+| Files · one missing | [List](MagHop-iOS.html?screen=mvp-maFileListMissing#library) | [List](MagHop-iPadOS.html?screen=file-list-missing) | [List](MagHop-macOS.html?screen=file-list-missing) |
+| Script from a contact | [Script](MagHop-iOS.html?screen=mvp-maFileRisk#library) | [Script](MagHop-iPadOS.html?screen=file-script) | [Script](MagHop-macOS.html?screen=file-script) |
+| Profile from outside Contacts | [Both reasons](MagHop-iOS.html?screen=mvp-maFileBoth#library) | [Both reasons](MagHop-iPadOS.html?screen=file-combined) | [Both reasons](MagHop-macOS.html?screen=file-combined) |
+| Long name | [Wrap extension](MagHop-iOS.html?screen=mvp-maLargeFile#library) | [Full name](MagHop-iPadOS.html?screen=file-long) | [Full name](MagHop-macOS.html?screen=file-long) |
+| Larger type | [Action menu at AX5](MagHop-iOS.html?screen=mvp-maLargeFileMenu#library) | [Details at AX5](MagHop-iPadOS.html?screen=file-large) | [Enlarged text](MagHop-macOS.html?screen=file-large) |
+
+**Inline preview.** In the iPhone sheet, compare [plain text](MagHop-iOS.html?screen=mvp-maFileText#library), [PDF](MagHop-iOS.html?screen=mvp-maFilePDF#library) and [paused audio](MagHop-iOS.html?screen=mvp-maFileAudio#library). The iPad and Mac boards use a separate scrolling body and action footer. The enlarged Mac example tests layout with larger fonts. It does not imply a new macOS setting.
+
+**Shared in chat.** Keep the filename and sender visible during **Opening…**. **Cancel** stops the pending presentation. On failure focus **Share…** and retain the platform Save command. While verification is pending, show **Not verified yet** with **Waiting for sender identity**. For other signature states, reuse their existing text. An item already listed can become unavailable while selected. Do not index hidden content.
+
+**Files.** Keep a missing entry in its original position. Replace the row subtitle with **File no longer on this device**. Its [details](MagHop-iOS.html?screen=mvp-maFileListGone#library) show only size below the name. **Back** returns to the selected row. [Other items](MagHop-iOS.html?screen=mvp-maFileListReady#library) keep their own preview and actions. Test a file disappearing after inspection, just before Open, as well as a copy missing on arrival. Clear any previously displayed type on that transition.
+
+### Message menu at maximum text
+
+Use intrinsic row heights first. Scroll only the action group if needed. The [first actions](MagHop-iOS.html?screen=mvp-maLargeFileMenu#library) and [last actions](MagHop-iOS.html?screen=mvp-maLargeFileMenuEnd#library) show the same incoming PDF at the two scroll positions.
+
+1. Measure the label using the actual menu width after reserving the symbol, gap and insets. Let it wrap without scaling. Give the whole button its natural height with 8 pt of vertical padding above and below the label and a 46 pt minimum. Keep the divider outside the hit area.
+2. At accessibility sizes, keep the 4 + 3 reaction layout. Shorten the lifted preview to at most two lines before reducing space for commands. Keep the preview inert. Allow the menu to use the available width inside safe margins.
+3. In the touch implementation, measure the entire action stack at its final width without a vertical constraint. Include dividers and section gaps. If it exceeds the remaining safe height, cap only the scroll viewport. Keep the reaction bar and preview stationary.
+4. **Message info** and **Report message** must each have an independent, fully readable target. Bring the entire focused action into view when possible. Keep VoiceOver custom actions in the same order. Dismiss back to the original message. Leave Mac’s native menu in place.
 
 ## 16, 18 and 19 · iPhone Duo
 

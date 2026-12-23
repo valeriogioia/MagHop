@@ -53,7 +53,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 102 named states and 408 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 113 named states and 452 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -207,6 +207,22 @@ Click a file in chat to open [File details](../MagHop-macOS.html?screen=file-det
 - **[Opening…](../MagHop-macOS.html?screen=file-opening)** prevents duplicate handoffs. Allow Cancel and restore focus to the file. VoiceOver reads “Opening Route notes.docx.”
 - **[Couldn’t open this file](../MagHop-macOS.html?screen=file-failed)** shows **Share it to try another app.** Make **Share…** primary and retain **Save…**. [File no longer on this device](../MagHop-macOS.html?screen=file-missing) shows **Ask the sender to share it again.** Remove all file actions, including shortcuts. VoiceOver reads each outcome and its explanation once with the filename.
 - **[Multiple files](../MagHop-macOS.html?screen=file-actions)** use one **Files…** command in the message menu. Open the [file list](../MagHop-macOS.html?screen=file-multiple) in attachment order, then details for the chosen file. Keep direct **Save…** and **Share…** shortcuts for a single local file. Read each row as name, type, size and availability. Leave the chat’s selection and scroll position intact.
+
+#### Shared in chat and file access
+
+| Example | Behavior |
+| --- | --- |
+| [First open](../MagHop-macOS.html?screen=shared-warning) | Present the question as a sheet above the file. Space on the focused file requests Quick Look. Leave Space to any focused control. Keep the viewer closed until **Open**. **Cancel** or Escape leaves the copy unapproved. |
+| [Opening…](../MagHop-macOS.html?screen=shared-opening) | Keep **Show in chat** in the toolbar and **Cancel** in the footer. Announce progress once. |
+| [GPX track](../MagHop-macOS.html?screen=shared-details) → [Couldn’t open this file](../MagHop-macOS.html?screen=shared-failed) | Keep the sender and size in view. Move focus to **Share…** and preserve saving. |
+| [Missing copy](../MagHop-macOS.html?screen=shared-missing) | A deleted, incomplete or wrong-size copy has no verified type. Show only the original size beneath its name, the recovery note and **Show in chat**. |
+| [Unverified message](../MagHop-macOS.html?screen=shared-unverified) | Show **Not verified yet** and **Waiting for sender identity**. Only **Show in chat** remains in the footer. Suppress preview, Open, Save, Share and keyboard equivalents. |
+
+[Files with a missing copy](../MagHop-macOS.html?screen=file-list-missing) keeps attachment order. Replace that row’s metadata with **File no longer on this device**. Its details retain the original size. Use **Opens the file details** as the row hint, **Back** to return to the row and **Close** to dismiss the panel.
+
+Use **GPX track**, **Audio file** and **File** for an unknown format. Compare the [script warning](../MagHop-macOS.html?screen=file-script) and [combined warning](../MagHop-macOS.html?screen=file-combined). Present all applicable reasons together, with the sender first. Apply the same first-open rule from chat and Shared in chat. See [file handling](../Transfers-and-files-0.3.0.md#22--file-details) for the full copy.
+
+Keep the extension visible in [long filenames](../MagHop-macOS.html?screen=file-long). At [large text sizes](../MagHop-macOS.html?screen=file-large) allow the body to scroll between the header and footer. The enlarged Mac example tests text wrapping in a 440 pt panel. The native panel currently uses fixed text sizes. In the message menu, let rows grow with their labels and scroll the menu only when needed. Keep **Message info** and **Report message** separate.
 
 ## Sending to relay
 
