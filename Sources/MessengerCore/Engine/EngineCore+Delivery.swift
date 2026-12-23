@@ -272,15 +272,15 @@ extension EngineCore {
         }
         let candidates = relays.values.map(\.candidate)
         let preferred = preferredRelay
-        var ranked = relaySelector.ranked(
+        var order = relaySelector.ranked(
             candidates, now: now(), messageSize: size, failures: relayFailures, preferred: preferred
-        )
-        let othersFailed = ranked.isEmpty
+        ).map(\.destinationHash).filter { !message.unreachableNodes.contains($0) }
+        let othersFailed = order.isEmpty
         if othersFailed {
-            // Every eligible node failed recently: trying one is better than giving up.
-            ranked = relaySelector.ranked(candidates, now: now(), messageSize: size, preferred: preferred)
+            // Every eligible node left failed recently: trying one is better than giving up.
+            order = relaySelector.ranked(candidates, now: now(), messageSize: size, preferred: preferred)
+                .map(\.destinationHash).filter { !message.unreachableNodes.contains($0) }
         }
-        var order = ranked.map(\.destinationHash).filter { !message.unreachableNodes.contains($0) }
         if message.userRetry, let last = message.lastNode, order.contains(last) {
             return last
         }

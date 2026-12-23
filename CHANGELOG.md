@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Another relay is tried when one does not take a message
+
+When a relay did not take a message and the only other relay had failed shortly before, MagHop waited
+a minute instead of trying that other relay at once.
+
 ### Stop sending also stops a file on its way
 
 **Stop sending** now ends the upload of a file, a photo or a voice note at once, both to a contact
