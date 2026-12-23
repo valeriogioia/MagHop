@@ -74,6 +74,7 @@ extension EngineCore {
             largeResourceBudget: configuration.maximumLargeIncomingBytes
         )
         let establishmentTimeout = configuration.linkEstablishmentTimeout
+        let clock = now
         log("LINK opening to \(purpose.destination.hex) (\(hops) hops\(nextHop.map { ", via \($0.hex)" } ?? "")"
             + "\(servers.count > 1 ? ", through \(interface)" : ""))")
         let route = LinkRoute(interface: interface, connection: number, nextHop: nextHop, hops: hops)
@@ -86,7 +87,8 @@ extension EngineCore {
                 hops: max(1, hops),
                 mtu: mtu,
                 establishmentTimeout: establishmentTimeout,
-                configuration: transfers
+                configuration: transfers,
+                clock: clock
             )
             await self?.linkOpened(initiator, purpose: purpose, run: run, route: route)
         }
@@ -122,7 +124,13 @@ extension EngineCore {
             // Any current path ends a missing one: it comes from a path response or an announce.
             break
         }
-        relayFailures.recordSuccess(of: node)
+        if node == preferredRelay {
+            // Tried again at once, but still to be proven: its check runs, and deposits wait for
+            // that before they go to it.
+            relayFailures.setRetryTime(of: node, to: time)
+        } else {
+            relayFailures.recordSuccess(of: node)
+        }
         relays[node]?.routeFailure = nil
         guard chosenRelay == nil || chosenRelay == node else { return }
         if syncRetryAt != nil, syncRetryNodes.contains(node) {
@@ -412,7 +420,8 @@ extension EngineCore {
     /// A relay link that never opened counts as one relay failure, whether its handshake went
     /// unanswered or no current path arrived within `linkPathWait`: a relay that ignores our
     /// path requests then backs off like one that ignores our link requests (5 minutes,
-    /// doubling up to 60), instead of being asked for its path at every path request gate.
+    /// doubling up to 60; less for the preferred relay), instead of being asked for its path at
+    /// every path request gate.
     /// One unanswered path request counts once, however many path waits ended on it.
     /// A new route waives that back-off (see `refreshRelayRoute`).
     func linkFailed(

@@ -33,7 +33,8 @@ struct ChosenRelayLookup: Equatable {
 ///   message goes on directly, within its deadline. Announces of relays are still learned, for
 ///   the list of heard relays.
 /// - Automatic keeps the ranking, back-off and alternatives of `PropagationNodeSelector`. With
-///   the MagHop inbox preferred, that relay comes first whenever it is eligible.
+///   the MagHop inbox preferred, that relay comes first whenever it is eligible, and backs off
+///   for a shorter time than the others.
 /// - A specific relay is strict: deposits and inbox checks go to that destination only. On a
 ///   failure the engine keeps trying it, at the usual pace, and never deposits on another
 ///   operator. Direct delivery still runs first, and pending messages keep their deadlines.
@@ -253,21 +254,61 @@ extension EngineCore {
     /// one: the check after the connect may have gone to another relay, heard first, and the
     /// messages waiting in the preferred inbox would stay there until the next periodic check.
     /// Not when a check of it runs, completed on this connection, or completed less than
-    /// `automaticSyncInterval` ago, so an inbox that comes and goes is not checked again.
+    /// `automaticSyncInterval` ago, so an inbox that comes and goes is not checked again; one that
+    /// failed since its last completed check is, when its back-off ends.
     func wantPreferredInboxCheckIfDue() {
         guard isConnected, let preferred = preferredRelay, selectedRelay == preferred, inboxSync?.node != preferred else { return }
-        if let checked = preferredInboxCheckedAt {
+        if !relayFailures.isUnproven(preferred), let checked = preferredInboxCheckedAt {
             guard checked < connectedSince ?? .distantPast,
                   now().timeIntervalSince(checked) >= configuration.automaticSyncInterval else { return }
         }
         preferredInboxCheckWanted = true
     }
 
+    /// Lets the preferred relay be tried again although it backs off, when a server connected or
+    /// the network changed: its failures may have come from the old connection. Never sooner than
+    /// `preferredRelayRetryInterval` after its latest failure or check, so a flapping connection
+    /// causes no tight loop. When that time comes, the selection changes and its check starts.
+    ///
+    /// - Parameter settling: Seconds to wait in any case.
+    func connectionReturnedForPreferredRelay(settling: TimeInterval = 0) {
+        guard let preferred = preferredRelay, relayFailures.isUnproven(preferred), inboxSync?.node != preferred else { return }
+        let time = now()
+        let latest = [relayFailures.entries[preferred]?.last, preferredInboxAttemptedAt].compactMap { $0 }.max()
+        let allowed = latest?.addingTimeInterval(max(configuration.preferredRelayRetryInterval, 0)) ?? time
+        relayFailures.setRetryTime(of: preferred, to: max(allowed, time.addingTimeInterval(max(settling, 0))))
+        updateRelaySelection()
+        // Selected already, while no server was connected: no change of the selection starts it.
+        wantPreferredInboxCheckIfDue()
+    }
+
+    /// Keeps the preferred relay away without counting a failure, when no path to it was found
+    /// while another server of the list is not connected yet: that server may be the one that
+    /// leads to it. It is tried again when a server connects or a path to it arrives, or at last
+    /// after the longest back-off, for a server that never connects.
+    ///
+    /// - Returns: Whether this was the case.
+    func holdPreferredRelayForServer(_ node: Data, at time: Date) -> Bool {
+        guard node == preferredRelay, servers.contains(where: { connections[Self.interfaceID($0)] == nil }) else { return false }
+        log("RELAY MagHop inbox \(node.hex) has no path yet; waiting for the servers not connected")
+        relayFailures.setRetryTime(of: node, to: time.addingTimeInterval(configuration.relaySelection.preferredMaximumFailureBackoff))
+        return true
+    }
+
+    /// Asks for the path of the preferred relay on a new connection, when none was found on the
+    /// others or a link still waits for it: the answer lets it be tried at once.
+    func requestPreferredRelayPathIfMissing(at time: Date) {
+        guard let preferred = preferredRelay, let relay = relays[preferred],
+              relay.routeFailure != nil || linkPathWaits[.relay(preferred)] != nil,
+              !router.hasFreshPath(to: preferred, at: time) else { return }
+        requestPath(for: preferred)
+    }
+
     /// Whether the check asked for by `wantPreferredInboxCheckIfDue()` can still run: the
     /// preferred relay is selected and not backing off after a failure.
     func canCheckPreferredInbox(at time: Date) -> Bool {
         guard preferredInboxCheckWanted, let preferred = preferredRelay, selectedRelay == preferred else { return false }
-        return relayFailures.backoffEnd(of: preferred, configuration: configuration.relaySelection).map { $0 <= time } ?? true
+        return relayBackoffEnd(of: preferred).map { $0 <= time } ?? true
     }
 
     /// Remembers a completed check when `node` is the MagHop inbox.
@@ -430,7 +471,7 @@ extension EngineCore {
             requestPath(for: node)
             return
         }
-        if let end = relayFailures.backoffEnd(of: node, configuration: configuration.relaySelection), end > time {
+        if let end = relayBackoffEnd(of: node), end > time {
             return
         }
         var run = InboxSyncRun(node: node, order: [node], userInitiated: false)

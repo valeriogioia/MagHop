@@ -421,6 +421,8 @@ struct RelayChoiceModelTests {
         #expect(RelayPresentation.preferenceHint(prefersMagHopInboxes: true, current: MagHopInbox.destination) == RelayPresentation.preferHint)
         #expect(RelayPresentation.preferenceHint(prefersMagHopInboxes: true, current: Self.home) == RelayPresentation.fallbackHint)
         #expect(RelayPresentation.preferenceHint(prefersMagHopInboxes: false, current: Self.home) == RelayPresentation.anyRelayHint)
+        // It says what is in use, not why: the inbox may have failed a while ago, or never been heard.
+        #expect(!RelayPresentation.fallbackHint.contains("unavailable"))
         #expect(DeliveryPathPresentation(lookup: .noPath, relayAvailable: false, usesRelays: false).detail == DeliveryPathPresentation.directOnly)
     }
 }

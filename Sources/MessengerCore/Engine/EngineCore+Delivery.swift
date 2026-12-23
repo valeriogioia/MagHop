@@ -31,7 +31,15 @@ extension EngineCore {
 
     /// The node selector.
     var relaySelector: PropagationNodeSelector {
-        PropagationNodeSelector(configuration: configuration.relaySelection)
+        var selection = configuration.relaySelection
+        // From the identity: the same in every launch, and spread evenly over the apps.
+        selection.preferredBackoffShare = ownDestination.prefix(2).reduce(0) { $0 * 256 + Double($1) } / 65_535
+        return PropagationNodeSelector(configuration: selection)
+    }
+
+    /// The end of a relay's back-off under the owner's choice, or nil when it has none.
+    func relayBackoffEnd(of node: Data) -> Date? {
+        relayFailures.backoffEnd(of: node, configuration: relaySelector.configuration, preferred: preferredRelay)
     }
 
     // MARK: Direct
@@ -238,7 +246,9 @@ extension EngineCore {
 
     /// The node to deposit a message on: the node of the previous attempt on a retry, otherwise
     /// the selected node when it can take the message, otherwise the best ranked one. Nodes
-    /// backing off after a failure come last, and are tried when no other node is left.
+    /// backing off after a failure come last, and are tried when no other node is left. The
+    /// preferred relay takes no deposit after a failure until a check of it completed, while
+    /// another node can take it: no message waits to find out whether it is back.
     ///
     /// With a specific relay, that relay or nothing: a relay that did not answer in this attempt,
     /// is unknown, asks for more work than the budget, or does not take the message's size is
@@ -254,16 +264,18 @@ extension EngineCore {
         var ranked = relaySelector.ranked(
             candidates, now: now(), messageSize: size, failures: relayFailures, preferred: preferred
         )
-        if ranked.isEmpty {
+        let othersFailed = ranked.isEmpty
+        if othersFailed {
             // Every eligible node failed recently: trying one is better than giving up.
             ranked = relaySelector.ranked(candidates, now: now(), messageSize: size, preferred: preferred)
         }
-        let order = ranked.map(\.destinationHash).filter { !message.unreachableNodes.contains($0) }
+        var order = ranked.map(\.destinationHash).filter { !message.unreachableNodes.contains($0) }
         if message.userRetry, let last = message.lastNode, order.contains(last) {
             return last
         }
         if let preferred, order.first == preferred {
-            return preferred
+            guard relayFailures.isUnproven(preferred), !othersFailed, order.count > 1 else { return preferred }
+            order.removeFirst()
         }
         if let selected = selectedRelay, order.contains(selected) {
             return selected

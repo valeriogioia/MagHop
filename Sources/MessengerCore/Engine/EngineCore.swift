@@ -263,6 +263,8 @@ actor EngineCore {
     var preferredInboxCheckWanted = false
     /// When a check of the preferred relay last completed.
     var preferredInboxCheckedAt: Date?
+    /// When a check last turned to the preferred relay, whether or not it completed.
+    var preferredInboxAttemptedAt: Date?
     /// When the engine last went from no connected server to one.
     var connectedSince: Date?
     /// Until when an automatic check waits for a node to be heard before reporting none.
@@ -1059,6 +1061,8 @@ actor EngineCore {
         announceWanted.remove(id)
         setServerStatus(id, .connected)
         log(servers.count > 1 ? "Connected to \(server.endpoint.host):\(server.endpoint.port)" : "Connected")
+        // Before the check below picks its relay: this server may lead to the preferred one.
+        connectionReturnedForPreferredRelay()
         // Check the relay for messages stored while we were away, once a node is known: on the
         // first connect of the run, and when the selected node's server comes back.
         let relayServer = selectedRelay.flatMap { router.path(to: $0, at: connectedAt)?.interface }
@@ -1078,6 +1082,7 @@ actor EngineCore {
            !router.hasFreshPath(to: node, at: connectedAt) {
             requestPath(for: node)
         }
+        requestPreferredRelayPathIfMissing(at: connectedAt)
         for id in outboundOrder {
             advance(id)
         }
@@ -1348,8 +1353,9 @@ actor EngineCore {
             case .relay(let node):
                 linkPathWaits[purpose] = nil
                 relays[node]?.routeFailure = .missing
+                let awaitsServer = holdPreferredRelayForServer(node, at: time)
                 linkFailed(purpose, linkID: nil, established: false, reason: "no current path",
-                           recordFailure: isFirstExpiryOfPathRequest(to: node))
+                           recordFailure: !awaitsServer && isFirstExpiryOfPathRequest(to: node))
             case .delivery(let destination):
                 // Leave the expired deadline in place until linkRoute chooses its fallback.
                 resumePathWaiters(for: destination)

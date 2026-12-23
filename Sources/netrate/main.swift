@@ -96,6 +96,8 @@ struct Options {
         configuration.automaticSyncInterval /= scale
         configuration.relaySelection.failureBackoff /= scale
         configuration.relaySelection.maximumFailureBackoff /= scale
+        configuration.relaySelection.preferredFailureBackoff /= scale
+        configuration.relaySelection.preferredMaximumFailureBackoff /= scale
         return configuration
     }
 }

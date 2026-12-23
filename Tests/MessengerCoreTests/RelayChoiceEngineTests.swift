@@ -19,8 +19,10 @@ private struct RelayChoiceHarness {
     /// - Parameters:
     ///   - clock: The engine's clock, which makes its delays exact; the system clock when nil.
     ///   - configure: Changes to the test configuration.
+    ///   - prepare: What the app does with the engine before it starts.
     static func start(
-        clock: ManualClock? = nil, configure: (inout EngineConfiguration) -> Void = { _ in }
+        clock: ManualClock? = nil, configure: (inout EngineConfiguration) -> Void = { _ in },
+        prepare: (LXMFMessengerEngine) async -> Void = { _ in }
     ) async throws -> RelayChoiceHarness {
         var configuration = testConfiguration()
         configuration.linkEstablishmentTimeout = 0.8
@@ -41,6 +43,7 @@ private struct RelayChoiceHarness {
             now: { clock?.now() ?? Date() }, logHandler: logHandler
         )
         let events = EventLog(engine.events())
+        await prepare(engine)
         await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Relay test", knownPeers: [])
         #expect(await eventually { events.connectedCount >= 1 && node.connections >= 1 })
         return RelayChoiceHarness(node: node, engine: engine, events: events)
@@ -103,6 +106,39 @@ private struct RelayChoiceHarness {
         events.inboxSync.filter { if case .finished = $0 { true } else { false } }.count
     }
 
+    /// The failures of a relay that count now.
+    func failures(of relay: Data) async -> Int {
+        await engine.currentPacing().relayBackoffs.first { $0.node == relay }?.failures ?? 0
+    }
+
+    /// Waits until a relay has `count` failures.
+    func waitForFailures(_ count: Int, of relay: Data) async -> Bool {
+        for _ in 0 ..< 1500 {
+            if await failures(of: relay) == count { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
+    /// The relay in use, as last reported.
+    var relayInUse: Data? {
+        events.relaySelections.last??.destination
+    }
+
+    /// Drops the connection and waits for the next one, on which both relays announce themselves.
+    func reconnect() async throws {
+        let (connected, connections) = (events.connectedCount, node.connections)
+        node.dropClient()
+        #expect(await eventually { events.connectedCount > connected && node.connections > connections })
+        try await announceBothRelays()
+    }
+
+    /// Delivers the announces of North, one hop away, and South, farther.
+    func announceBothRelays() async throws {
+        try await announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        try await announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+    }
+
     /// Lets both relays answer inbox checks, without messages.
     func emptyInboxes() -> (north: InboxAgent, south: InboxAgent) {
         (InboxAgent(node: node, identity: RelayKeys.north), InboxAgent(node: node, identity: RelayKeys.south))
@@ -146,6 +182,11 @@ private final class InboxAgent: @unchecked Sendable {
     }
 
     deinit {
+        task?.cancel()
+    }
+
+    /// Answers nothing from now on.
+    func stop() {
         task?.cancel()
     }
 
@@ -652,7 +693,7 @@ struct RelayChoiceEngineTests {
         // The links keep their own time, so this one runs on the system clock.
         let harness = try await RelayChoiceHarness.start { configuration in
             configuration.magHopInbox = inbox
-            configuration.relaySelection.failureBackoff = 3
+            configuration.relaySelection.preferredFailureBackoff = 3
         }
         try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
         try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
@@ -758,7 +799,7 @@ struct RelayChoiceEngineTests {
         let inbox = south
         let harness = try await RelayChoiceHarness.start { configuration in
             configuration.magHopInbox = inbox
-            configuration.relaySelection.failureBackoff = 4
+            configuration.relaySelection.preferredFailureBackoff = 4
         }
         let other = InboxAgent(node: harness.node, identity: RelayKeys.north)
         try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
@@ -800,6 +841,330 @@ struct RelayChoiceEngineTests {
         #expect(preferred.data.count + preferred.resources.count >= 1)
         #expect(other.data.isEmpty && other.resources.isEmpty)
         await harness.finish()
+    }
+}
+
+/// How the preferred MagHop inbox (South here) comes back after failures, on a clock that only the
+/// tests move. It is silent unless an `InboxAgent` plays it; North answers its checks.
+@Suite("Preferred relay retry", .serialized)
+struct PreferredRelayRetryTests {
+    private let north = RelayFactory.destination(RelayKeys.north)
+    private let south = RelayFactory.destination(RelayKeys.south)
+    /// Longer than the timeout of a handshake, shorter than every back-off.
+    private let handshake: TimeInterval = 1
+
+    /// Starts an engine that prefers South, whose first check failed: North is in use.
+    private func startWithFailure(clock: ManualClock) async throws -> (RelayChoiceHarness, InboxAgent) {
+        let inbox = south
+        let harness = try await RelayChoiceHarness.start(clock: clock) { $0.magHopInbox = inbox }
+        let other = InboxAgent(node: harness.node, identity: RelayKeys.north)
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 1 })
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) == 1 })
+        clock.advance(by: handshake)
+        #expect(await harness.waitForFailures(1, of: south))
+        #expect(await eventually(timeout: 15) { harness.relayInUse == north && harness.finishedChecks == 2 })
+        return (harness, other)
+    }
+
+    /// Waits a little, then checks that the inbox got no further link request.
+    private func expectRequests(_ count: Int, on harness: RelayChoiceHarness) async throws {
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(harness.linkRequests(to: south) == count)
+    }
+
+    @Test("Repeated failures back off for 1, 2, then 4 minutes, at most a quarter longer, without another event")
+    func repeatedFailures() async throws {
+        let clock = ManualClock()
+        let (harness, other) = try await startWithFailure(clock: clock)
+        for (index, delay) in [60.0, 120, 240, 240].enumerated() {
+            clock.advance(by: delay - 2)
+            try await expectRequests(index + 1, on: harness)
+            #expect(harness.relayInUse == north)
+            clock.advance(by: delay / 4 + 2)
+            #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) == index + 2 })
+            clock.advance(by: handshake)
+            #expect(await harness.waitForFailures(index + 2, of: south))
+            // The same check ends on the other relay, and no failure is shown.
+            #expect(await eventually(timeout: 15) { harness.relayInUse == north && harness.finishedChecks == index + 3 })
+        }
+        #expect(harness.unreachableReports == 0)
+        #expect(other.lists >= 5)
+        await harness.finish()
+    }
+
+    @Test("An inbox that failed after a completed check is checked and used again when its back-off ends")
+    func returnsAfterEarlierCheck() async throws {
+        let inbox = south
+        let clock = ManualClock()
+        let harness = try await RelayChoiceHarness.start(clock: clock) { configuration in
+            configuration.magHopInbox = inbox
+            configuration.linkIdleTimeout = 30
+        }
+        let other = InboxAgent(node: harness.node, identity: RelayKeys.north)
+        let preferred = InboxAgent(node: harness.node, identity: RelayKeys.south)
+        try await harness.announceBothRelays()
+        // Its own check completed, not only North's: the answer is no longer on its way.
+        #expect(await eventually(timeout: 15) {
+            harness.activity.contains { $0.node == south && $0.kind == .checkSucceeded }
+        })
+        #expect(await eventually(timeout: 15) { harness.relayInUse == south })
+        // The relay restarts, its idle link closed: a check on the same connection fails.
+        preferred.stop()
+        clock.advance(by: 31)
+        try await Task.sleep(for: .milliseconds(300))
+        let requests = harness.linkRequests(to: south)
+        await harness.engine.checkForMessages()
+        #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) == requests + 1 })
+        clock.advance(by: handshake)
+        #expect(await eventually(timeout: 15) { harness.relayInUse == north })
+        #expect(await eventually(timeout: 15) { other.lists >= 1 })
+        // It is back; nothing tells the engine.
+        let back = InboxAgent(node: harness.node, identity: RelayKeys.south)
+        clock.advance(by: 76)
+        #expect(await eventually(timeout: 15) { back.lists == 1 && harness.relayInUse == south })
+        #expect(await harness.waitForFailures(0, of: south))
+        await harness.finish()
+    }
+
+    @Test("A check the user asks for tries the inbox first during its back-off, and the other relay after it")
+    func userCheckTriesInboxFirst() async throws {
+        let clock = ManualClock()
+        let (harness, other) = try await startWithFailure(clock: clock)
+        // Still silent: the check goes on with the other relay.
+        let lists = other.lists
+        await harness.engine.checkForMessages()
+        #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) == 2 })
+        #expect(other.lists == lists)
+        clock.advance(by: handshake)
+        #expect(await eventually(timeout: 15) { other.lists == lists + 1 })
+        #expect(await harness.waitForFailures(2, of: south))
+        // Back: the check ends there, and the inbox is in use again.
+        let preferred = InboxAgent(node: harness.node, identity: RelayKeys.south)
+        await harness.engine.checkForMessages()
+        #expect(await eventually(timeout: 15) { preferred.lists == 1 && harness.relayInUse == south })
+        #expect(await harness.waitForFailures(0, of: south))
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(preferred.lists == 1)
+        #expect(other.lists == lists + 1)
+        await harness.finish()
+    }
+
+    @Test("A new connection cuts the back-off short, but a flapping one starts one try every 45 s at most")
+    func flappingConnection() async throws {
+        let clock = ManualClock()
+        let (harness, other) = try await startWithFailure(clock: clock)
+        for _ in 0 ..< 3 {
+            try await harness.reconnect()
+        }
+        try await expectRequests(1, on: harness)
+        // 45 s after the failure, before the end of the back-off. The inbox takes the link, and
+        // the connection drops before its answer, again and again: no failure, and no further try.
+        let preferred = InboxAgent(node: harness.node, identity: RelayKeys.south)
+        preferred.hold()
+        clock.advance(by: 46)
+        #expect(await eventually(timeout: 15) { preferred.lists == 1 })
+        for _ in 0 ..< 3 {
+            try await harness.reconnect()
+        }
+        try await expectRequests(2, on: harness)
+        #expect(await harness.failures(of: south) == 1)
+        preferred.release()
+        clock.advance(by: 46)
+        #expect(await eventually(timeout: 15) { preferred.lists == 2 && harness.relayInUse == south })
+        #expect(await harness.waitForFailures(0, of: south))
+        #expect(other.lists >= 1)
+        await harness.finish()
+    }
+
+    /// As for every relay, a link that was still opening when the connection dropped is asked for
+    /// again on the next one: the same check goes on, once per connection.
+    @Test("A try whose link was still opening goes on with the next connection, without a failure or another check")
+    func flappingWhileLinkOpens() async throws {
+        let clock = ManualClock()
+        let (harness, _) = try await startWithFailure(clock: clock)
+        clock.advance(by: 76)
+        #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) == 2 })
+        let checks = harness.startedChecks
+        for count in 3 ... 5 {
+            try await harness.reconnect()
+            #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) == count })
+        }
+        try await expectRequests(5, on: harness)
+        #expect(harness.startedChecks == checks)
+        #expect(await harness.failures(of: south) == 1)
+        await harness.finish()
+    }
+
+    @Test("A change of the network cuts the back-off short while the connection lives; losing the network does not", arguments: [
+        ("satisfied|cellular", true), ("unsatisfied|", false),
+    ])
+    func networkChange(signature: String, retries: Bool) async throws {
+        let clock = ManualClock()
+        let (harness, other) = try await startWithFailure(clock: clock)
+        await harness.engine.networkPathChanged(signature: "satisfied|wifi")
+        await harness.engine.networkPathChanged(signature: signature)
+        try await expectRequests(1, on: harness)
+        clock.advance(by: 46)
+        if retries {
+            #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) == 2 })
+        } else {
+            try await expectRequests(1, on: harness)
+        }
+        #expect(other.lists >= 1)
+        await harness.finish()
+    }
+
+    @Test("A long back-off saved by an older version ends by the new rule", arguments: [(600.0, 0.0), (10, 36)])
+    func restoredBackoff(age: TimeInterval, wait: TimeInterval) async throws {
+        let inbox = south
+        let clock = ManualClock()
+        let failedAt = clock.now().addingTimeInterval(-age)
+        let harness = try await RelayChoiceHarness.start(clock: clock, configure: { $0.magHopInbox = inbox }, prepare: { engine in
+            // Six failures: an hour under the ordinary rule.
+            await engine.restorePacing(EnginePacing(
+                identity: engine.ownDestination,
+                relayBackoffs: [EnginePacing.RelayBackoff(node: inbox, failures: 6, lastFailure: failedAt)]
+            ))
+        })
+        let (other, preferred) = harness.emptyInboxes()
+        try await harness.announceBothRelays()
+        if wait > 0 {
+            #expect(await eventually(timeout: 15) { other.lists == 1 })
+            try await expectRequests(0, on: harness)
+            clock.advance(by: wait)
+        }
+        #expect(await eventually(timeout: 15) { preferred.lists == 1 && harness.relayInUse == south })
+        #expect(await harness.waitForFailures(0, of: south))
+        await harness.finish()
+    }
+
+    /// The same relay, South, under every choice that does not prefer it. The last case keeps the
+    /// preference on, for an inbox never heard: South is then one of the other relays.
+    @Test("Off, Manual, the switch off, and other relays keep the ordinary back-off", arguments: [
+        (RelayPreference.off, true), (.specific(RelayFactory.destination(RelayKeys.south)), true),
+        (.automatic(prefersMagHopInboxes: false), true), (.standard, false),
+    ])
+    func ordinaryBackoff(preference: RelayPreference, isMagHopInbox: Bool) async throws {
+        let inbox = isMagHopInbox ? south : MagHopInbox.destination
+        let clock = ManualClock()
+        let harness = try await RelayChoiceHarness.start(clock: clock, configure: { $0.magHopInbox = inbox }, prepare: { engine in
+            await engine.setRelayChoice(preference, previous: nil)
+        })
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "South", hops: 2)
+        let first = preference == .off ? 0 : 1
+        if first > 0 {
+            #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) == 1 })
+            clock.advance(by: handshake)
+            #expect(await harness.waitForFailures(1, of: south))
+        }
+        clock.advance(by: 80)
+        try await expectRequests(first, on: harness)
+        let connected = harness.events.connectedCount
+        harness.node.dropClient()
+        #expect(await eventually { harness.events.connectedCount > connected })
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "South", hops: 2)
+        clock.advance(by: 100)
+        try await expectRequests(first, on: harness)
+        clock.advance(by: 121)
+        if first > 0 {
+            #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) == 2 })
+        } else {
+            try await expectRequests(0, on: harness)
+        }
+        await harness.finish()
+    }
+
+    @Test("A deposit falls back at once when the inbox fails, and none waits for it until a check of it completed")
+    func depositsDoNotWait() async throws {
+        let inbox = south
+        // The stamps and links keep their own time, so this one runs on the system clock: the
+        // inbox is tried, in vain, about every second.
+        let harness = try await RelayChoiceHarness.start { configuration in
+            configuration.magHopInbox = inbox
+            configuration.relaySelection.preferredFailureBackoff = 0.5
+            configuration.relaySelection.preferredMaximumFailureBackoff = 0.5
+            // North takes deposits only; its checks end soon, so those of the inbox get their turn.
+            configuration.syncRequestTimeout = 0.5
+        }
+        let other = LinkAgent(node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
+        try await harness.announcePeer()
+        try await harness.announceBothRelays()
+        let first = UUID()
+        await harness.engine.send(id: first, to: PeerFactory.destination, content: "While it fails")
+        #expect(await eventually(timeout: 20) { harness.events.outbound(first).contains(where: isStored) })
+        #expect(await eventually(timeout: 15) { harness.linkRequests(to: south) >= 2 })
+        for _ in 0 ..< 3 {
+            let id = UUID()
+            await harness.engine.send(id: id, to: PeerFactory.destination, content: "After it failed")
+            #expect(await eventually(timeout: 20) { harness.events.outbound(id).contains(where: isStored) })
+            #expect(!harness.events.outbound(id).contains(.sendingToRelay(node: south)))
+        }
+        #expect(other.data.count + other.resources.count == 4)
+        await harness.finish()
+    }
+
+    /// The server that leads to the inbox connects later than the others, for example because a
+    /// public hub waits up to 30 s after a launch.
+    @Test("An inbox without a path while a server is not connected yet does not back off, and is checked when it connects", arguments: [
+        true, false,
+    ])
+    func waitsForFurtherServer(answersPathRequest: Bool) async throws {
+        let inbox = south
+        let clock = ManualClock()
+        var configuration = testConfiguration()
+        configuration.magHopInbox = inbox
+        configuration.linkEstablishmentTimeout = 0.8
+        configuration.relayDiscoveryWait = 0.5
+        configuration.pathRequestGate = 45
+        let (local, hub) = (try FakeNode(), try FakeNode())
+        let localServer = ServerEndpoint(id: UUID(), endpoint: NodeEndpoint(host: "127.0.0.1", port: try await local.start()))
+        let hubServer = ServerEndpoint(id: UUID(), endpoint: NodeEndpoint(host: "127.0.0.1", port: try await hub.start()))
+        // Nothing listens there: the hub's place in the list until it can connect.
+        let absent = ServerEndpoint(id: hubServer.id, endpoint: NodeEndpoint(host: "127.0.0.1", port: 1))
+        let engine = LXMFMessengerEngine(
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: { clock.now() }
+        )
+        let events = EventLog(engine.events())
+        let harness = RelayChoiceHarness(node: local, engine: engine, events: events)
+        let other = InboxAgent(node: local, identity: RelayKeys.north)
+        let preferred = InboxAgent(node: hub, identity: RelayKeys.south)
+        let saved = try RelayFactory.announce(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 2)
+        // Both relays are known from earlier, as after a relaunch.
+        let savedOther = try RelayFactory.announce(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        await engine.start(servers: [localServer, absent], displayName: "Relay test", knownPeers: [saved, savedOther])
+        #expect(await eventually { harness.pathRequests(for: south) == 1 && harness.startedChecks == 1 })
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        // No answer: the check goes on with the other relay, and the inbox gets no failure.
+        clock.advance(by: 6)
+        #expect(await eventually(timeout: 15) { other.lists == 1 && harness.relayInUse == north })
+        #expect(await harness.failures(of: south) == 0)
+        clock.advance(by: 23)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(harness.startedChecks == 1)
+
+        await engine.updateServers([localServer, hubServer])
+        let hubSide = RelayChoiceHarness(node: hub, engine: engine, events: events)
+        #expect(await eventually(timeout: 15) { hubSide.pathRequests(for: south) == 1 })
+        if answersPathRequest {
+            // At once, well within the minimum interval.
+            hub.send(saved)
+            #expect(await eventually(timeout: 15) { preferred.lists == 1 && harness.relayInUse == south })
+        } else {
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(harness.startedChecks == 1)
+            // 45 s after the first try it is tried again; now that every server is connected, a
+            // missing path is a failure like any other.
+            clock.advance(by: 17)
+            #expect(await eventually(timeout: 15) { harness.startedChecks == 2 })
+            clock.advance(by: 6)
+            #expect(await harness.waitForFailures(1, of: south))
+            #expect(harness.relayInUse == north)
+        }
+        await engine.stop()
+        local.stop()
+        hub.stop()
     }
 }
 

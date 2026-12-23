@@ -33,7 +33,11 @@ and refuse an address that is already in your list.
   the MagHop inbox (68ad…128c), recognized by its address, whenever it is available, and another
   compatible relay otherwise. With the switch off, it chooses from all compatible relays. When
   another relay is found first after connecting, the MagHop inbox is still checked as soon as it is
-  found, also during a background refresh.
+  found, also during a background refresh. If it does not answer, MagHop uses another relay and
+  tries the inbox again after about 1 minute, then 2, then every 4 to 5, and sooner when the
+  connection comes back. A check you ask for always tries it first. A server that connects later
+  than the others no longer counts as a failure of the inbox. Until the inbox answers a check,
+  messages go to the other relay.
 - **Manual** is what **Specific relay** was. A relay you had chosen stays chosen.
 
 The choice belongs to the identity on this device, and the switch keeps its value in every mode.
