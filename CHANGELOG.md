@@ -64,11 +64,10 @@ small packets while the contact is away, instead of 2 or 3: 11 (2.5 KB) in 20 se
 45 seconds, and without a relay 48 (11 KB) in 2 minutes. A text to a contact who changed servers
 arrived after 6 seconds instead of 31.
 
-Long texts, without a relay (3 of each kind): one of 2,000 characters sent while a contact was away for
-3 seconds arrived 0.1 to 0.6 seconds after they were back, instead of 16, when their MagHop had been
-closed, and 0.1 to 1.2 instead of 6 to 7 when only their connection had been lost. After 20 seconds
-away it took 0.2 to 1.3 seconds; before, five of six had not arrived 90 seconds later. Sent just after
-the return over a connection that was lost, it took 1.2 to 1.5 seconds instead of 9 to 10.
+A text of 2,000 characters, without a relay, arrived in under 2 seconds in every case (3 texts each).
+Sent while the contact was away for 3 seconds, it used to arrive 6 to 16 seconds after they were back.
+After 20 seconds away, five of six had not arrived 90 seconds later. Sent just after the return over a
+connection that was lost, it used to take 9 to 10 seconds.
 
 ### A relay that stops answering no longer holds up the check for messages
 
@@ -117,8 +116,8 @@ chat**. Text, PDF and audio still show right there.
 - On iPhone and iPad, **Open** shows the file in Quick Look. On the Mac it opens in the default app,
   and Space shows it in Quick Look.
 - MagHop asks **Open this file?** before it first opens a file from someone who is not in your
-  contacts, and before it opens a script, an app, an installer or a configuration profile from
-  anyone. It looks at the content as well as the name. It asks again if the file changes, and it
+  contacts, and before it opens a script, an app, an installer, a disk image or a configuration
+  profile from anyone. It looks at the content as well as the name. It asks again if the file changes, and it
   shows no preview of a file from someone you do not know until you agree.
 - MagHop never runs or installs a file. On the Mac, every file it opens, saves or shares keeps the
   mark that makes macOS check it first.
