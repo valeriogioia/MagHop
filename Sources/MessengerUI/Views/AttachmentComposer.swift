@@ -356,11 +356,7 @@ struct AttachmentTray: View {
     /// A small thumbnail of image bytes.
     static func thumbnail(_ data: Data) -> Image? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 160,
-              ] as CFDictionary) else { return nil }
+              let image = UprightImage.make(from: source, maximumPixelSize: 160) else { return nil }
         return Image(decorative: image, scale: 1)
     }
 
@@ -476,7 +472,8 @@ enum MediaAccess {
 }
 
 #if canImport(UIKit)
-/// The system camera, returning a JPEG of the photo taken.
+/// The system camera, returning a JPEG of the photo taken with the date and camera details it
+/// reports (no place: the app has no location access).
 struct CameraPicker: UIViewControllerRepresentable {
     let finish: (Data?) -> Void
 
@@ -508,7 +505,25 @@ struct CameraPicker: UIViewControllerRepresentable {
         /// A photo was taken.
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
             let image = info[.originalImage] as? UIImage
-            finish(image?.jpegData(compressionQuality: 0.92))
+            let properties = info[.mediaMetadata] as? [String: Any]
+            let photo = image?.cgImage.flatMap {
+                PhotoEncoder.cameraPhoto($0, orientation: Self.orientation(of: image), properties: properties ?? [:])
+            }
+            finish(photo ?? image?.jpegData(compressionQuality: 0.92))
+        }
+
+        /// The EXIF orientation of a camera image.
+        private static func orientation(of image: UIImage?) -> Int {
+            switch image?.imageOrientation {
+            case .upMirrored: 2
+            case .down: 3
+            case .downMirrored: 4
+            case .leftMirrored: 5
+            case .right: 6
+            case .rightMirrored: 7
+            case .left: 8
+            default: 1
+            }
         }
 
         /// The camera was closed.
@@ -792,9 +807,14 @@ struct AttachFlowModifier: ViewModifier {
         }
     }
 
+    /// Settings → Privacy → Remove photo metadata.
+    private var removesPhotoMetadata: Bool {
+        model?.removesPhotoMetadata ?? false
+    }
+
     /// Encodes a photo at Small off the main thread and puts it in the draft.
     private func setPhoto(_ data: Data, name: String?) async {
-        guard var result = await DraftEncoding.withPhoto(draft, data, name: name) else {
+        guard var result = await DraftEncoding.withPhoto(draft, data, name: name, removingMetadata: removesPhotoMetadata) else {
             flow.problem = "This photo could not be read."
             return
         }
@@ -802,7 +822,7 @@ struct AttachFlowModifier: ViewModifier {
         if result.files != draft.files || result.voice != draft.voice {
             var merged = draft
             if let photo = result.photo {
-                try? merged.setPhoto(photo.source, name: name)
+                try? merged.setPhoto(photo.source, name: name, removingMetadata: photo.removesMetadata)
             }
             result = merged
         }
@@ -853,14 +873,14 @@ extension AttachFlowModifier {
                 target = storedDraft
                 switch PastedImage.route(for: target, isReadOnly: isReadOnly) {
                 case .add:
-                    if let encoded = await DraftEncoding.withPhoto(target, source, name: nil) {
+                    if let encoded = await DraftEncoding.withPhoto(target, source, name: nil, removingMetadata: removesPhotoMetadata) {
                         // Keep what changed in that draft while the photo was encoded.
                         let current = storedDraft
                         if current == target {
                             target = encoded
                         } else {
                             target = current
-                            try? target.setPhoto(source, name: nil)
+                            try? target.setPhoto(source, name: nil, removingMetadata: removesPhotoMetadata)
                         }
                     } else {
                         files.insert(image, at: 0)
@@ -1031,12 +1051,13 @@ struct DroppedAttachment: Transferable {
 
 /// Photo encoding off the main thread.
 enum DraftEncoding {
-    /// The draft with a new photo encoded at Small; nil when the bytes are not an image.
+    /// The draft with a new photo encoded at Small, with or without its metadata; nil when the
+    /// bytes are not an image.
     @concurrent
-    static func withPhoto(_ draft: AttachmentDraft, _ data: Data, name: String?) async -> AttachmentDraft? {
+    static func withPhoto(_ draft: AttachmentDraft, _ data: Data, name: String?, removingMetadata: Bool) async -> AttachmentDraft? {
         var updated = draft
         do {
-            try updated.setPhoto(data, name: name)
+            try updated.setPhoto(data, name: name, removingMetadata: removingMetadata)
             return updated
         } catch {
             return nil

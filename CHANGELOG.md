@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Photos keep their metadata, unless you remove it
+
+**Photos you send in Small and Medium now show recipients where and when they were taken**, and with
+which camera, when the photo holds these details. Versions 0.1.0 and 0.2.0 removed them from Small
+and Medium, and kept them only in Original. Small is what MagHop uses unless you choose another size.
+
+To send photos without these details, turn on **Remove photo metadata** in **Settings › Privacy**,
+under **Photos**. It is off by default. When it is on, no size carries them, Original included. The
+switch counts at the moment you press Send, also for a photo already in a draft; messages already
+sent do not change.
+
+- Small and Medium photos are a few KB larger with their details; the size shown counts them.
+- With the switch on, an Original JPEG or PNG keeps exactly the same picture, and other formats are
+  saved again at high quality. The extra HDR brightness of a photo is not kept.
+- Photos taken with the camera in MagHop hold the date and the camera, never the place.
+- Files are sent unchanged, also when they are photos. A message carries one photo: when you drop
+  several on iPad or Mac at once, the others are sent as files and keep their details.
+- Profile photos never carry these details, whatever the switch says.
+- A PNG photo saved with a rotation is no longer sent sideways in Small and Medium.
+- On a Mac, a photo you paste is now sent as it was copied. MagHop used to take a converted copy.
+
 ### Back online faster after a pause
 
 When your device had closed the connection while MagHop was in the background or asleep, MagHop

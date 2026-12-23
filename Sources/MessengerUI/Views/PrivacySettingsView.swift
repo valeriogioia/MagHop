@@ -7,7 +7,8 @@ import SwiftUI
 
 /// Settings → Privacy (`mvp-receipt-privacy-*` board): one reciprocal Send delivery receipts
 /// switch for every contact, without a dialog, with its implications beside it; above it, the
-/// Profile Photo audience (`mvp-profile-privacy-*`), which is independent of receipts. The first
+/// Profile Photo audience (`mvp-profile-privacy-*`), which is independent of receipts, and the
+/// Remove photo metadata switch, which has no mockup and reuses the same rows. The first
 /// group holds App Lock, Blocked contacts and Notification previews, the device's preview
 /// choice, which App Lock never changes (`mvp-notification-previews-*`). Backups, after the
 /// delivery sections, holds Include chats in device backups (`mvp-chat-backups-*`). In the Mac
@@ -86,6 +87,7 @@ struct PrivacySettingsView: View {
                 ProfilePhotoAudienceRow(model: model)
             }
         }
+        photosSection
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Offline delivery")
             receiptsGroup(explanation: Self.explanation(enabled: model.sendsDeliveryReceipts))
@@ -164,6 +166,7 @@ struct PrivacySettingsView: View {
                 .magHopSettingsNote()
                 .padding(.top, 4)
         }
+        photosSection
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Offline delivery")
             receiptsGroup(explanation: Self.paneExplanation(enabled: model.sendsDeliveryReceipts))
@@ -177,6 +180,31 @@ struct PrivacySettingsView: View {
             .accessibilityHidden(true)
         }
     }
+
+    /// The Remove photo metadata switch with what it does, the same on every device.
+    private var photosSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: "Photos")
+            RowGroup {
+                Toggle(isOn: Binding(get: { model.removesPhotoMetadata }, set: { model.setRemovesPhotoMetadata($0) })) {
+                    Text("Remove photo metadata")
+                        .font(.body.weight(.semibold))
+                }
+                .magHopSwitch()
+                .magHopGroupRowInsets(minHeight: 58)
+                .accessibilityHint(Self.photoMetadataNote)
+            }
+            Text(Self.photoMetadataNote)
+                .magHopSettingsNote()
+                .padding(.top, 4)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The note under Remove photo metadata.
+    static let photoMetadataNote =
+        "Removes the date, place and camera details from photos you send. When off, recipients can see them. "
+            + "Photos sent as files are never changed."
 
     /// The group with the Send delivery receipts switch, which reads `explanation` as its hint.
     private func receiptsGroup(explanation: [String]) -> some View {

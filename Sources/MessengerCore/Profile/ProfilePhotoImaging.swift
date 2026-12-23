@@ -161,13 +161,8 @@ public enum ProfilePhotoImaging {
     public static func prepareSource(_ data: Data) throws(ImagingError) -> ProfilePhotoSource {
         guard let source = imageSource(data), let size = pixelSize(of: source),
               Int(size.width) * Int(size.height) <= maximumSourcePixels else { throw .unreadable }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: min(sourceMaximumPixelSize, Int(max(size.width, size.height))),
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        guard let upright = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+        let longestSide = min(sourceMaximumPixelSize, Int(max(size.width, size.height)))
+        guard let upright = UprightImage.make(from: source, maximumPixelSize: longestSide),
               let redrawn = redraw(upright, in: CGRect(x: 0, y: 0, width: upright.width, height: upright.height),
                                    width: upright.width, height: upright.height) else { throw .unreadable }
         let encoded = try jpeg(redrawn, quality: 0.85)
