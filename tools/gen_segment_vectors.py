@@ -23,6 +23,8 @@ key) and covers, for every segment of each case:
 - for the compressed case, every part, so the tests can feed the
   reference's own bzip2 streams to the receiver.
 
+One case runs on the same link with an MTU of 16384 bytes, as two nodes agree on over TCP.
+
 The segments after the first are prepared the way the reference prepares
 them once the previous segment is proved (`Resource.__prepare_next_segment`).
 The randomness the reference draws (random prefix, random hash, token IV) is
@@ -49,8 +51,11 @@ from gen_resource_vectors import (  # noqa: E402
 OUTPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Tests", "RNSKitTests", "Fixtures", "segment_vectors.json")
 
 
-def segment_case(capture, initiator, responder, name, data, metadata, compress, store_parts):
+def segment_case(capture, initiator, responder, name, data, metadata, compress, store_parts, mtu=500):
     """Every segment of one resource sent by the destination, and the first request of the reference receiver."""
+    for end in (initiator, responder):
+        end.mtu = mtu
+        end.update_mdu()
     segments = []
     resource = None
     index = 1
@@ -91,8 +96,9 @@ def segment_case(capture, initiator, responder, name, data, metadata, compress, 
             "advertisement_plaintext": hexlify(advertisement),
             "advertisement": hexlify(adv_packet.raw),
             "parts_sha256": sha256(parts),
-            "first_part": hexlify(resource.parts[0].raw),
-            "last_part": hexlify(resource.parts[-1].raw),
+            # Parts of 16 kB would only swell the file: their hash is enough.
+            "first_part": hexlify(resource.parts[0].raw) if mtu == 500 else None,
+            "last_part": hexlify(resource.parts[-1].raw) if mtu == 500 else None,
             "parts": [hexlify(part.raw) for part in resource.parts] if store_parts else None,
             "proof": hexlify(proof.raw),
             "request_plaintext": None,
@@ -117,6 +123,8 @@ def segment_case(capture, initiator, responder, name, data, metadata, compress, 
 
     return {
         "name": name,
+        "mtu": mtu,
+        "mdu": responder.mdu,
         "data_kind": "text" if compress else "random",
         "data_label": name.replace("_", "-"),
         "data_length": len(data),
@@ -148,6 +156,9 @@ def main():
             # Two segments of text, each compressed on its own with bzip2.
             segment_case(capture, initiator, responder, "text_compressed",
                          text_data(20_000), None, True, True),
+            # Two segments of random data in parts of 16348 bytes.
+            segment_case(capture, initiator, responder, "random_large_mtu",
+                         deterministic_bytes("random-large-mtu", 1_300_000), None, False, False, mtu=16384),
         ]
         vectors = {
             "generator": "tools/gen_segment_vectors.py",

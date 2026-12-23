@@ -490,6 +490,21 @@ public struct ResourceSender: Sendable {
         }
     }
 
+    /// Starts the waits of the transfer again, because parts it handed out are still waiting to
+    /// be written. The reference writes each part before it goes on, so its waits start once
+    /// the last part has left; on a slow connection a round of large parts takes longer to
+    /// leave than the receiver may take to answer it.
+    public mutating func noteSendBacklog(at now: Date) {
+        guard state == .transferring || state == .awaitingProof else { return }
+        lastActivity = max(lastActivity, now)
+        lastPartSent = max(lastPartSent, now)
+    }
+
+    /// Whether the largest part needs a packet longer than the default MTU.
+    var hasLargeParts: Bool {
+        (parts.first?.count ?? 0) > LinkPacket.resourcePartSize(mtu: LinkRequest.defaultMTU)
+    }
+
     /// Longest silence a receiver may leave between part requests before the
     /// transfer is given up, in seconds.
     ///
