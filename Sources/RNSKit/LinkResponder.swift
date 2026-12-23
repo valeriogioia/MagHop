@@ -443,6 +443,13 @@ public struct LinkResponder: Sendable {
         return output
     }
 
+    /// Tells every link that the device was suspended (see `LinkTransfers.noteSuspension`).
+    public mutating func noteSuspension() {
+        for linkID in Array(sessions.keys) {
+            sessions[linkID]?.transfers.noteSuspension()
+        }
+    }
+
     /// Builds a data packet (context `none`) with `plaintext` on an established link, for
     /// example a signal an LXMF propagation node sends before it tears a link down. The packet
     /// is not tracked for a proof.

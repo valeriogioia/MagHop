@@ -666,6 +666,14 @@ public struct LinkTransfers: Sendable {
 
     // MARK: - Large packets
 
+    /// Forgets since when large packets have shown no sign of arriving, because the device was
+    /// suspended: nothing was read meanwhile, and the end of the connection would say nothing
+    /// about them. The next large ones on the link start the wait again.
+    public mutating func noteSuspension() {
+        largeOutgoingSince = nil
+        largeIncomingSince = nil
+    }
+
     /// Whether large packets were sent or asked for and none is known to have arrived yet. When
     /// the connection ends in this state, the packets may be what ended it: a small node can
     /// restart on a packet it has no memory for.

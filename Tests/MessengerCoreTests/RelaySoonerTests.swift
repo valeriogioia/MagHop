@@ -387,6 +387,33 @@ struct RelaySoonerTests {
         await harness.finish()
     }
 
+    @Test("A recipient whose large packets were lost is no silent one: its next link has the full wait")
+    func largePacketsLost() async throws {
+        let harness = try await WaitHarness.start()
+        harness.node.send(try PeerFactory.serverPresentation())
+        let core = harness.engine.core
+        for _ in 0 ..< 500 where await core.tunnelServerInfo.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            maximumMTU: LinkRequest.maximumMTU, largestPacket: LinkRequest.defaultMTU
+        )
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "",
+            attachments: LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: Data(repeating: 7, count: 60_000))]),
+            directOnly: false, sentAt: harness.clock.now(), retryUntil: nil
+        )
+        #expect(await eventually { harness.node.packets.contains { $0.raw.count > LinkRequest.defaultMTU } })
+        // From now on the recipient does not answer.
+        peer.stop()
+        #expect(await harness.seconds { harness.linksToPeer == 2 } != nil)
+        let wait = try #require(await harness.seconds {
+            harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north))
+        })
+        #expect(wait >= 9 && wait <= 14, "\(wait)")
+        await harness.finish()
+    }
+
     @Test("A link that opens before the deposit left takes the long message, and nothing goes to the relay")
     func linkBeforeDeposit() async throws {
         let harness = try await WaitHarness.start(relayMode: .silent)

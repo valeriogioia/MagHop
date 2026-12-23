@@ -199,6 +199,27 @@ struct LinkMTUTests {
         #expect(small.initiator.isActive)
     }
 
+    @Test("A suspension of the device is no sign that large packets are lost, on either side")
+    func suspension() throws {
+        var pair = try open(responder())
+        pair.keep = { $0.count <= LinkRequest.defaultMTU }
+        pair.absorb(try pair.initiator.sendResource(noise(100_000), at: pair.now).output)
+        pair.run()
+        #expect(pair.initiator.transfers?.awaitsLargePackets == true)
+        #expect(pair.responder.awaitsLargePackets)
+        pair.initiator.noteSuspension()
+        pair.responder.noteSuspension()
+        // A connection that ends now ended with the suspension.
+        #expect(pair.initiator.transfers?.awaitsLargePackets == false)
+        #expect(!pair.responder.awaitsLargePackets)
+        let later = pair.now.addingTimeInterval(9)
+        pair.absorb(pair.initiator.tick(at: later))
+        #expect(!pair.initiatorTransfers.contains(.largePacketsLost))
+        #expect(pair.initiator.isActive)
+        #expect(!pair.responder.tick(at: later).transfers.map(\.event).contains(.largePacketsLost))
+        #expect(pair.responder.defaultMTUUntil == nil)
+    }
+
     @Test("An unanswered request on a link whose large packets are unproven closes it for a small one")
     func unansweredRequest() throws {
         // The answer may have been one packet as long as the link's MTU.

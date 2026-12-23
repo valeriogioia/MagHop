@@ -1379,15 +1379,17 @@ actor EngineCore {
         serverLostAt[id] = now()
         router.interfaceDisconnected(id)
         // What the links peers open through this server learned about large packets outlives the
-        // connection, and so does a connection that ended on the first of them.
+        // connection, and so does a connection that ended on the first of them, unless a
+        // suspension ended it.
+        let wasSuspended = sleptSinceLastTick(at: now())
         responderDefaultMTU[id] = responders[id].flatMap {
-            $0.awaitsLargePackets ? now().addingTimeInterval(LinkResponder.defaultMTUPeriod) : $0.defaultMTUUntil
+            $0.awaitsLargePackets && !wasSuspended ? now().addingTimeInterval(LinkResponder.defaultMTUPeriod) : $0.defaultMTUUntil
         }
         responders[id] = nil
         announceSchedules[id] = nil
         announceWanted.remove(id)
         announceWritten(on: id, connection: number, failed: true)
-        dropLinks(onConnection: number, lost: true)
+        dropLinks(onConnection: number, lost: !wasSuspended)
         requeueAfterConnectionLoss(number)
     }
 

@@ -124,19 +124,31 @@ extension EngineCore {
     }
 
     /// The progress of the resource a message has in flight, or nil.
+    ///
+    /// The link counts a part once it hands it over. With large parts a receiver can ask for more
+    /// than a megabyte at once, so the parts that still wait in the send queue are taken off: the
+    /// bar moves with what leaves, and the message is not Sent before its last part is. A link
+    /// sends one resource at a time, so all of them belong to it. The bar never goes back.
     func transferProgress(of message: OutboundMessage) -> TransferProgress? {
+        /// The progress of a resource of `total` bytes of which `fraction` was handed over.
+        func progress(_ fraction: Double, of total: Int, on linkID: Data) -> TransferProgress {
+            let handedOver = Int((Double(total) * fraction).rounded(.down))
+            let waiting = links[linkID].flatMap { connections[$0.interface]?.queue.waitingBytes(of: linkID) } ?? 0
+            let reported = min(message.reportedProgress?.completed ?? 0, handedOver)
+            return TransferProgress(completed: max(reported, handedOver - waiting), total: total)
+        }
         switch message.phase {
         case .directSending(let linkID):
             guard let transfer = message.directTransfer, transfer.representation == .resource,
                   let fraction = links[linkID]?.initiator.transfers?.progress(ofResource: transfer.transferID) else { return nil }
             let total = (try? message.message.packedLength(withStamp: message.stamp != nil)) ?? 0
-            return TransferProgress(completed: Int((Double(total) * fraction).rounded(.down)), total: total)
+            return progress(fraction, of: total, on: linkID)
         case .depositing(let node):
             guard let hash = message.depositTransfer, let linkID = message.depositLink, let deposit = message.deposits[node],
                   deposit.representation == .resource,
                   let fraction = links[linkID]?.initiator.transfers?.progress(ofResource: hash) else { return nil }
             let total = deposit.container.count
-            return TransferProgress(completed: Int((Double(total) * fraction).rounded(.down)), total: total)
+            return progress(fraction, of: total, on: linkID)
         default:
             return nil
         }

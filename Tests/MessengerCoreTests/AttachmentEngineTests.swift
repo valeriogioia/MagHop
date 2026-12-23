@@ -197,6 +197,35 @@ struct AttachmentEngineTests {
         await harness.finish()
     }
 
+    @Test("On a slow connection the bar of large parts moves with what leaves, and Sent waits for the last part")
+    func progressOfWaitingParts() async throws {
+        let harness = try await AttachmentHarness.start { $0.linkEstablishmentTimeout = 30 }
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            maximumMTU: LinkRequest.maximumMTU
+        )
+        try await harness.presentServer("RNS", "1.6.2")
+        try await harness.announcePeer()
+        // About 20 kB/s, so that the four parts the peer asks for at once leave one by one.
+        try await harness.engine.core.slowDownLargeParts()
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "",
+            attachments: LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(60_000, seed: 9))]),
+            directOnly: true, sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 60) { harness.events.outbound(id).contains(where: isDelivered) })
+        #expect(peer.resources.count == 1)
+        let completed = harness.events.transfers(id).compactMap { state -> Int? in
+            if case .progress(let value) = state { value.completed } else { nil }
+        }
+        // Without the parts that wait, the bar would go from 0 to its end in one step.
+        #expect(Set(completed).count >= 4, "\(completed)")
+        #expect(completed == completed.sorted())
+        #expect(completed.last.map { $0 >= 60_000 } == true)
+        await harness.finish()
+    }
+
     @Test("A message sent directly only never goes to a relay, and waits for a link inside its window")
     func directOnlySkipsRelay() async throws {
         let harness = try await AttachmentHarness.start { $0.retryInterval = 30 }
@@ -265,5 +294,19 @@ struct AttachmentEngineTests {
         })
         #expect(harness.events.received.isEmpty)
         await harness.finish()
+    }
+}
+
+extension EngineCore {
+    /// Makes the send queue of the only connection measure a slow round of large parts.
+    fileprivate func slowDownLargeParts() async throws {
+        let queue = try #require(connections.values.first?.queue)
+        let link = Data(repeating: 0x5A, count: 16)
+        let part = LinkPacket.build(
+            destination: link, packetType: .data, context: LinkPacket.Context.resource, payload: Data(repeating: 1, count: 5_000)
+        )
+        queue.add(OutgoingPacket(raw: part, purpose: .link("RESOURCE PART")))
+        try await Task.sleep(for: .milliseconds(250))
+        queue.noteAnswer(on: link, rtt: 0)
     }
 }

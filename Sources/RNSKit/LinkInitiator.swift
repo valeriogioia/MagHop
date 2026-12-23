@@ -596,6 +596,11 @@ public struct LinkInitiator: Sendable {
         transfers?.noteSendBacklog(at: now)
     }
 
+    /// Tells the link that the device was suspended (see `LinkTransfers.noteSuspension`).
+    public mutating func noteSuspension() {
+        transfers?.noteSuspension()
+    }
+
     /// Cancels a resource in either direction.
     public mutating func cancelResource(_ hash: Data, at now: Date = Date()) -> Output {
         guard var transfers else { return Output() }

@@ -336,7 +336,8 @@ extension EngineCore {
     /// Forgets the outbound links of the connection `number` (nil: of every connection), when
     /// it is gone. Their work fails or requeues; links on other servers go on.
     ///
-    /// - Parameter lost: Whether the connection ended without us closing it. When that happens
+    /// - Parameter lost: Whether the connection ended without us closing it, and not by a
+    ///   suspension of the device. When that happens
     ///   on the first large packets of a link, they may be the cause, and the next links to its
     ///   destination get the default MTU.
     func dropLinks(onConnection number: Int?, lost: Bool) {
@@ -421,6 +422,9 @@ extension EngineCore {
             switch message.phase {
             case .directSending(let used) where used == linkID:
                 message.directTransfer = nil
+                // The recipient answered the link: it is no silent one, and the wait for a relay
+                // starts again with the next link.
+                message.directSince = nil
             case .depositing where message.depositLink == linkID:
                 message.depositTransfer = nil
                 message.depositLink = nil

@@ -100,6 +100,13 @@ final class SendQueue: Sendable {
         }
     }
 
+    /// Bytes of the parts of a link that still wait to be written, hashmap updates included.
+    func waitingBytes(of linkID: Data) -> Int {
+        state.withLock { state in
+            state.bulk[state.bulkTaken...].reduce(0) { $1.bulkLink == linkID ? $0 + $1.raw.count : $0 }
+        }
+    }
+
     /// Drops the parts that still wait for a link that closed: its peer would ignore them.
     func dropParts(of linkID: Data) {
         state.withLock { state in

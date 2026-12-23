@@ -31,8 +31,11 @@ struct SendQueueTests {
         }
         #expect(queue.holdsParts(of: link))
         #expect(!queue.holdsParts(of: other))
+        #expect(queue.waitingBytes(of: link) == [first, update, second].reduce(0) { $0 + $1.raw.count })
+        #expect(queue.waitingBytes(of: other) == 0)
         // The first write takes the small packets and what fits of the parts.
         #expect(await queue.nextBatch()?.map(\.raw) == [request, keepalive, first, update].map(\.raw))
+        #expect(queue.waitingBytes(of: link) == second.raw.count)
         // A short packet that comes now still goes before the rest of the parts.
         queue.add(keepalive)
         #expect(await queue.nextBatch()?.map(\.raw) == [keepalive, second].map(\.raw))
