@@ -122,7 +122,10 @@ struct MagHopThemedStyle: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> Color {
         let theme = environment.magHopTheme
         let palette = theme.palette(for: environment.colorScheme)
-        guard theme == .pop else {
+        // Glass on iPhone Duo has the roles of its boards (design/duo), except that Increase
+        // Contrast keeps the system's own accent.
+        let hasDuoRoles = environment.isDuo && !(role == .accent && environment.colorSchemeContrast == .increased)
+        guard theme == .pop || hasDuoRoles else {
             // Increase Contrast keeps the system's own hue.
             return role == .accent && environment.colorSchemeContrast == .standard ? palette.accent : Self.original(role)
         }
