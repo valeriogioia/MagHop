@@ -471,7 +471,7 @@ struct AttachmentInfoSection: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
             if let video {
-                MagHopPrimaryButton(title: VideoText.saveAction) {
+                MagHopPrimaryButton(title: LocalizedStringKey(VideoText.saveAction)) {
                     videoExport = VideoExportRequest(message: message, attachment: video, action: .choose)
                 }
                 .padding(.top, 8)

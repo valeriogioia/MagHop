@@ -83,7 +83,8 @@ private actor FakePreparer: VideoPreparing {
     }
 }
 
-@Suite("Videos in chats")
+// One after the other: launching a model removes the picked files that earlier runs left.
+@Suite("Videos in chats", .serialized)
 @MainActor
 struct VideoModelTests {
     private static let peer = Fixture.destination(0x42)
@@ -132,7 +133,7 @@ struct VideoModelTests {
         InboundMessage(
             messageHash: Fixture.hash(0x61), source: Self.peer, sentAt: Date(), receivedAt: Date(), title: "", content: text,
             signature: .valid, route: .direct,
-            attachments: LXMFAttachmentFields(files: files.map { LXMFFileAttachment(name: $0.0, data: Data(repeating: 3, count: $0.1)) })
+            attachments: LXMFAttachmentFields(files: files.map { LXMFAttachmentFields.File(name: $0.0, data: Data(repeating: 3, count: $0.1)) })
         )
     }
 

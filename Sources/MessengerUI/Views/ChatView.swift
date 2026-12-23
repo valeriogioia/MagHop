@@ -3019,7 +3019,7 @@ struct MessageRow: View {
     /// The designed bubble of the attachments on the Mac; nil elsewhere, for a photo of its own
     /// and for a message without attachments.
     private var bubbleKind: AttachmentBubbleKind? {
-        guard let model else { return nil }
+        guard model != nil else { return nil }
         return AttachmentBubbleKind.of(
             message, showsPhoto: { showsPicture($0) },
             verdict: { AudioFileVerdicts.shared.verdicts[$0] }

@@ -575,6 +575,17 @@ struct ChosenVideo {
         discard = { picked.discard() }
     }
 
+    /// A file chosen in Files, copied off the main thread once it is taken.
+    init(file: URL) {
+        name = file.lastPathComponent
+        load = {
+            let scoped = file.startAccessingSecurityScopedResource()
+            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+            return try PickedVideo(copying: file)
+        }
+        discard = {}
+    }
+
     /// A video of the photo library, downloaded first when it is only in iCloud.
     init(_ item: PhotosPickerItem) {
         name = "Video"
@@ -794,7 +805,7 @@ struct AttachFlowModifier: ViewModifier {
     private func droppable(_ content: Content) -> some View {
         if windowLayout != nil {
             content.dropDestination(for: DroppedAttachment.self) { items, _ in
-                drop(items)
+                _ = drop(items)
             }
         } else {
             content
@@ -1006,11 +1017,9 @@ struct AttachFlowModifier: ViewModifier {
             if model.isVideoCandidate(name: url.lastPathComponent) {
                 if videoTaken {
                     flow.problem = Self.oneVideo
-                } else if let picked = try? PickedVideo(copying: url) {
-                    videoTaken = true
-                    offer(ChosenVideo(picked))
                 } else {
-                    skipped += 1
+                    videoTaken = true
+                    offer(ChosenVideo(file: url))
                 }
                 continue
             }
