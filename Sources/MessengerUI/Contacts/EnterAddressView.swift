@@ -42,6 +42,10 @@ struct EnterAddressView: View {
             }
             .disabled(destination(of: result) == nil)
         }
+        // The reason is spoken on its own, never as part of the address.
+        .onChange(of: rejection(of: result)) { _, reason in
+            if let reason { AccessibilityNotification.Announcement(reason).post() }
+        }
         .navigationDestination(item: $reviewing) { destination in
             ReviewContactView(contacts: contacts, destination: destination, onOpenConversation: onOpenConversation)
         }
@@ -57,22 +61,10 @@ struct EnterAddressView: View {
                 .padding(.leading, 4)
                 .accessibilityHidden(true)
             HStack(spacing: 4) {
-                TextField("LXMF address", text: $text, prompt: Text("32 hexadecimal digits"), axis: .vertical)
-                    .font(.system(.body, design: .monospaced))
-                    .autocorrectionDisabled()
-                    .addressKeyboard()
-                    .focused($focused)
-                    .submitLabel(.go)
-                    .onSubmit(submit)
-                    .onChange(of: text) { _, newValue in
-                        // The field wraps, so Return inserts a line break: treat it as Go.
-                        guard newValue.contains(where: \.isNewline) else { return }
-                        text = newValue.filter { !$0.isNewline }
-                        submit()
-                    }
-                    .environment(\.layoutDirection, .leftToRight)
-                    .accessibilityLabel("LXMF address")
-                    .accessibilityHint(feedback?.text ?? "")
+                AddressTextField(
+                    label: "LXMF address", text: $text, focus: $focused, hint: feedback?.text ?? "",
+                    returnSaysGo: true, submit: submit
+                )
                 if !text.isEmpty {
                     Button {
                         text = ""
@@ -117,6 +109,11 @@ struct EnterAddressView: View {
         }
     }
 
+    /// Why the entry is rejected; nil while it is empty, incomplete or valid.
+    private func rejection(of result: Result<Data, ContactAddressError>) -> String? {
+        feedback(for: result).flatMap { $0.isError ? $0.text : nil }
+    }
+
     /// The destination of a valid entry.
     private func destination(of result: Result<Data, ContactAddressError>) -> Data? {
         try? result.get()
@@ -132,19 +129,5 @@ struct EnterAddressView: View {
         case .openChat:
             onOpenConversation(contacts.startConversation(with: destination))
         }
-    }
-}
-
-private extension View {
-    /// An ASCII keyboard without capitalization, for hexadecimal entry on iOS.
-    @ViewBuilder
-    func addressKeyboard() -> some View {
-        #if os(iOS)
-        self
-            .keyboardType(.asciiCapable)
-            .textInputAutocapitalization(.never)
-        #else
-        self
-        #endif
     }
 }
