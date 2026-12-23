@@ -1100,10 +1100,16 @@ actor EngineCore {
             }
             // The status shows when the next socket really opens: a public hub also keeps its
             // spacing from the start of the previous session.
-            let delay = max(
+            var delay = max(
                 backoff.nextDelay(ceiling: refusing ? configuration.refusedReconnectMaximumDelay : nil),
                 publicHubSpacingWait(for: endpoint)
             )
+            if let connectedAt, !closedByEngine, endedWhileAway(connectedAt: connectedAt, endpoint: endpoint) {
+                // Nothing failed: the connection ended while the app slept. The wait stays for the
+                // next one, which is judged on its own.
+                delay = 0
+                backoff.reset()
+            }
             backoffs[id] = backoff
             setServerStatus(id, .waitingToReconnect(retryAt: now().addingTimeInterval(delay), reason: reason))
             log(String(format: "Connection%@ ended (%@); reconnecting in %.1f s",
@@ -1411,7 +1417,7 @@ actor EngineCore {
         // What the links peers open through this server learned about large packets outlives the
         // connection, and so does a connection that ended on the first of them, unless a
         // suspension ended it.
-        let wasSuspended = sleptSinceLastTick(at: now())
+        let wasSuspended = endedWithSuspension(connectedAt: current.connectedAt, at: now())
         responderDefaultMTU[id] = responders[id].flatMap {
             $0.awaitsLargePackets && !wasSuspended ? now().addingTimeInterval(LinkResponder.defaultMTUPeriod) : $0.defaultMTUUntil
         }

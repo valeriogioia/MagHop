@@ -3,7 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
-import MessengerCore
+@testable import MessengerCore
 import RNSKit
 import Testing
 
@@ -142,6 +142,24 @@ struct SuspendedLinkTests {
         #expect(!harness.relayUnreachable, "\(harness.events.inboxSync)")
         #expect(await harness.failures() == 0)
         agent.stop()
+        await harness.finish()
+    }
+
+    @Test("A connection that ends up to 10 s after a gap, noticed or not, ended with it; one opened later did not")
+    func connectionEndsAfterGap() async throws {
+        let harness = try await SuspensionHarness.start()
+        let core = harness.engine.core
+        let opened = harness.clock.now()
+        await harness.clock.pass(1)
+        #expect(await !core.endedWithSuspension(connectedAt: opened, at: harness.clock.now()))
+        await harness.clock.step(by: 60)
+        await harness.clock.pass(3)
+        try #require(await core.suspension.resumedAt != nil)
+        let time = harness.clock.now()
+        #expect(await core.endedWithSuspension(connectedAt: opened, at: time))
+        #expect(await !core.endedWithSuspension(connectedAt: time, at: time))
+        await harness.clock.pass(9)
+        #expect(await !core.endedWithSuspension(connectedAt: opened, at: harness.clock.now()))
         await harness.finish()
     }
 
