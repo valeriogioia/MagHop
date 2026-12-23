@@ -179,19 +179,13 @@ struct ActivePeerChoiceView: View {
                 .textSelection(.enabled)
         } else {
             let font: Font = isMac ? .system(size: 14, design: .monospaced) : .system(.callout, design: .monospaced)
-            // Sixteen invisible digits set the width of the two lines.
-            Text(verbatim: "0000000000000000\n0")
+            // Broken here, since the system breaks it with a hyphen. Pasting an address drops
+            // the line break.
+            Text(verbatim: "\(full.prefix(16))\n\(full.dropFirst(16))")
                 .font(font)
+                .multilineTextAlignment(.center)
                 .fixedSize()
-                .padding(.horizontal, 2)
-                .hidden()
-                .overlay {
-                    Text(verbatim: full)
-                        .font(font)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .textSelection(.enabled)
-                }
+                .textSelection(.enabled)
         }
     }
 
