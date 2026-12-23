@@ -10,7 +10,7 @@
 
 [Mac UI review](macos/UI-review.html) · [Developer findings](macos/UI-review-2026-12-21.md) · [Mac components](macos/README.md#approved-mac-components) · [Attach files](macos/README.md#attaching-files-on-mac) · [Save attachments](macos/README.md#saving-attachments) · [Mac backups](macos/README.md#mac-backups) · [App icon](macos/README.md#mac-app-icon)
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 80 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 81 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -28,11 +28,11 @@ Use **this device** or **your device** in app-authored English UI and accessibil
 
 ## iPhone Duo
 
-Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 56 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
+Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 60 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 87 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 88 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -143,7 +143,7 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | Photos and files | Photo without a filename, named files, mixed content and previews | [Light](mockups/mvp-attachment-bubbles-light.png) | [Dark](mockups/mvp-attachment-bubbles-dark.png) | [Light](mockups/glass/mvp-attachment-bubbles-light.png) | [Dark](mockups/glass/mvp-attachment-bubbles-dark.png) |
 | Full photos | Square, panorama, tall screenshot, tiny icon, titled photo, quote and large text | [Light](mockups/mvp-photo-fit-light.png) | [Dark](mockups/mvp-photo-fit-dark.png) | [Light](mockups/glass/mvp-photo-fit-light.png) | [Dark](mockups/glass/mvp-photo-fit-dark.png) |
 | Receiving photos | Unknown dimensions, placeholder, interruption, ready and full-screen zoom | [Light](mockups/mvp-photo-transfer-light.png) | [Dark](mockups/mvp-photo-transfer-dark.png) | [Light](mockups/glass/mvp-photo-transfer-light.png) | [Dark](mockups/glass/mvp-photo-transfer-dark.png) |
-| Sending attachments | Waiting, progress, interruption, relay storage, delivery and expiry | [Light](mockups/mvp-attachment-send-light.png) | [Dark](mockups/mvp-attachment-send-dark.png) | [Light](mockups/glass/mvp-attachment-send-light.png) | [Dark](mockups/glass/mvp-attachment-send-dark.png) |
+| Sending attachments | Waiting, progress, interruption, relay upload, relay storage, delivery and expiry | [Light](mockups/mvp-attachment-send-light.png) | [Dark](mockups/mvp-attachment-send-dark.png) | [Light](mockups/glass/mvp-attachment-send-light.png) | [Dark](mockups/glass/mvp-attachment-send-dark.png) |
 | Receiving attachments | Download, private copy, size refusal, interrupted download, exported copy | [Light](mockups/mvp-attachment-receive-light.png) | [Dark](mockups/mvp-attachment-receive-dark.png) | [Light](mockups/glass/mvp-attachment-receive-light.png) | [Dark](mockups/glass/mvp-attachment-receive-dark.png) |
 | Attachment storage | Message info, share sheet, Photos access, removal and placeholder | [Light](mockups/mvp-attachment-storage-light.png) | [Dark](mockups/mvp-attachment-storage-dark.png) | [Light](mockups/glass/mvp-attachment-storage-light.png) | [Dark](mockups/glass/mvp-attachment-storage-dark.png) |
 | Permissions and large text | Camera, denied access, accessible draft and bubbles | [Light](mockups/mvp-attachment-access-light.png) | [Dark](mockups/mvp-attachment-access-dark.png) | [Light](mockups/glass/mvp-attachment-access-light.png) | [Dark](mockups/glass/mvp-attachment-access-dark.png) |
@@ -455,6 +455,18 @@ Use one named control for the owner’s avatar and edit action. Make each audien
 
 ### Delivery receipts
 
+#### Sending to relay
+
+Use the outline SF Symbol `paperplane` only while the relay upload is in progress. Place it between the original time and **Sending to relay…** in the existing receipt. Use the same neutral foreground, a 12 pt symbol at the default text size and the same baseline for text, files, photos, videos and voice notes. Scale with the receipt at larger sizes. Keep the symbol with its label when wrapping. VoiceOver reads the time and status once. The plane is decorative and has no separate action.
+
+On acceptance replace the plane with `tray` and **Stored for delivery**. A confirmed delivery keeps its checkmark. Waiting, preparing, interrupted and direct sends retain their own symbols. Reserve `square.and.arrow.up` for Share. Apply the same mapping wherever the receipt appears, including the message menu and Message info.
+
+[Text on iPhone](MagHop-iOS.html?screen=mvp-offStore#library) · [File on iPhone](MagHop-iOS.html?screen=mvp-maRelaySending#library) · [iPhone Duo](MagHop-iPhone-Duo.html?screen=relay-sending) · [iPad](MagHop-iPadOS.html?screen=relay-sending) · [Mac](MagHop-macOS.html?screen=relay-sending)
+
+The 16 MB example uses a relay advertising a 20 MB limit. In the iPhone file example, choose **Simulate relay acceptance** and then **Simulate delivery receipt** to follow the same message. The HTML examples share [relay-receipt.js](shared/relay-receipt.js). In the app, change only `.sendingToRelay` in [MessageRow.symbol(for:)](../Sources/MessengerUI/Views/ChatView.swift#L3151).
+
+#### Confirming delivery
+
 Start with [Stored for delivery](MagHop-iOS.html?screen=mvp-drStored#library). Choose **Simulate delivery receipt** beside the phone. The existing message changes in place. Tap the bubble for **Message info**, or use the long-press menu. Repeat on [Failed](MagHop-iOS.html?screen=mvp-drFailed#library) before and after **Try again** or local deletion. The browser uses local examples and a simulated clock. No live receipts are exchanged.
 
 #### One bubble, two confirmation sources
@@ -462,6 +474,7 @@ Start with [Stored for delivery](MagHop-iOS.html?screen=mvp-drStored#library). C
 | Evidence for one outgoing message | Bubble | Message info |
 | --- | --- | --- |
 | Handoff without confirmation | **Sent** · single tick | Original send time, recorded route and status |
+| Relay transfer in progress | **Sending to relay…** · paper plane | **Offline delivery** and the selected relay. Keep the storage time empty until acceptance. |
 | Relay accepted the complete message | **Stored for delivery** · tray | **Stored on relay** with local time and relay name, **Route** set to **Offline delivery** |
 | [Direct destination proof](MagHop-iOS.html?screen=mvp-drProof#library) | **Delivered** · checkmark in a circle | **Delivered** time, direct route and **Confirmed by** set to **Delivery proof** |
 | [Matched app receipt](MagHop-iOS.html?screen=mvp-drReceipt#library) | **Delivered** · the same checkmark | Retain storage details, add **Delivered** time and **Confirmed by** set to **Delivery receipt** |
@@ -1168,7 +1181,7 @@ The HTML uses local examples. The buttons beside the device simulate scanning, a
 
 Follow the same message from its direct attempt through relay acceptance. Use the event buttons beside the interactive phone to compare the stages. Open **Inbox sync** to replay a twelve-message batch, then open a chat and tap a delayed message to inspect its times. **Offline recovery** shows automatic retry on the send side and a manual sync retry in Chats. [Open the delivery flow](MagHop-iOS.html?screen=mvp-offDirect#library)
 
-**Sending.** Keep one bubble, one LXMF message identity and the original send time across direct delivery, relay upload and retries. Try the direct route first. Show **Waiting for path** during discovery. If that attempt expires, follow the [offline relay choice](#choosing-an-offline-relay--rm-060). Only Automatic may select an alternate propagation node. Treat a fast anti-spam calculation as local queue work and avoid flashing a receipt. If it is still running after one second, show **Preparing for offline delivery…**. During upload, use **Sending to relay…** in the same receipt slot.
+**Sending.** Keep one bubble, one LXMF message identity and the original send time across direct delivery, relay upload and retries. Try the direct route first. Show **Waiting for path** during discovery. If that attempt expires, follow the [offline relay choice](#choosing-an-offline-relay--rm-060). Only Automatic may select an alternate propagation node. Treat a fast anti-spam calculation as local queue work and avoid flashing a receipt. If it is still running after one second, show **Preparing for offline delivery…**. During upload, use the [paper plane and **Sending to relay…**](#sending-to-relay) in the same receipt slot.
 
 | Evidence for this message | Visible receipt | VoiceOver on transition |
 | --- | --- | --- |

@@ -17,6 +17,7 @@ window.PadScenes={
  checking:['Checking for messages','Pull down on Chats, use Refresh or press ⌘R. Checking appears on the connection line. Tap that line to open Connection.'],
  offline:['Receiving messages','Show the count on the same line and a ring in the refresh control. Keep the current chat, search and reading position intact.'],
  invalid:['Incoming signatures','Select the time for Message info. Show pending and unavailable checks in neutral text. Keep an invalid signature hidden until Show message.'],
+ 'relay-sending':['Sending to relay…','The 16 MB file fits this relay’s 20 MB limit. Keep the original time and neutral paper plane until the relay accepts the message. Select the receipt for details.'],
  delivery:['Delivery states','Select a receipt for its timing and route. Retry pending items for 24 hours. An accepted deposit is distinct from delivery.'],
  info:['Message info','Show route and timestamps only where the engine knows them. A receipt confirms delivery to a device.'],
  safety:['Block and report','Review the information in a report before submission. The demo sends nothing.'],

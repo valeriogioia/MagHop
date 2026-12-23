@@ -82,6 +82,8 @@ const people=[maya,
  person('North Ridge','7045e12ee765282b1e3ccdc0b0c0001e','Sunday',0,'Last heard 4 days ago','4 days ago',msg('Cedar trail is clear.','08:42'))];
 const pending=person('Sam Rivera','dc51b65b3933622bed4062907a6ef1af','09:42',0,'Last heard 1 day ago','1 day ago',
  msg('Change of plans.','08:52','Delivered'),msg('Is the cabin still open?','09:01','Not delivered','text',{reason:'Sending stopped.'}),msg('I’ll leave a map at the gate.','09:30','Stored for delivery'),msg('Let me know when you get there.','09:42','Waiting for path'));
+const sendingToRelay='Sending to relay…';
+let relayChat;
 const filesChat=person('Eli Brooks','21c45d3883d3cc96d2102278c1ffa8dc','09:42',0,'Active','Just now',
  msg('Here’s the updated trail map.','09:32'),msg('Trail map.pdf','09:33','','file'),msg('Any changes to the route?','09:39','Delivered'),msg('Directions.m4a','09:42','','music'));
 const warningChat=person('West Ridge','888f31143ea4494ea61b332ddd325917','09:42',0,'Not heard yet','Not heard yet',
@@ -186,7 +188,11 @@ function audioRow(m){
  ${voice?voiceFooter(m):`<div class="voice-foot"><span>${esc(m.text)}</span>87 KB</div>`}`;
 }
 const statusIcon=d=>({'Delivered':'done','Sent':'check','Stored for delivery':'server','Not delivered':'alert'}[d]||'clock');
-function stamp(m){return `<button data-act="info" class="stamp ${m.reason?'error':''}" title="Message info"${MessageSignatures[m.type]?' aria-label="Message info, '+m.time+', '+MessageSignatures[m.type].value+'"':''}>${m.time}${MessageSignatures[m.type]?icon('info',13):''}${m.delivery?' · '+icon(statusIcon(m.delivery),13)+esc(m.delivery):''}${m.reason?': '+esc(m.reason):''}</button>`}
+function stamp(m){
+ if(m.delivery===sendingToRelay){
+  return `<button data-act="info" class="stamp relay-sending" title="Message info" aria-label="${esc(m.time)}, Sending to relay…, Message info">${window.relaySendingReceipt(m.time)}</button>`;
+ }
+ return `<button data-act="info" class="stamp ${m.reason?'error':''}" title="Message info"${MessageSignatures[m.type]?' aria-label="Message info, '+m.time+', '+MessageSignatures[m.type].value+'"':''}>${m.time}${MessageSignatures[m.type]?icon('info',13):''}${m.delivery?' · '+icon(statusIcon(m.delivery),13)+esc(m.delivery):''}${m.reason?': '+esc(m.reason):''}</button>`}
 function quoted(m,enabled=true){
  const content=`<span class="clip"><b>${m.delivery?'You':esc(current.name)}</b>${esc(m.text)}</span>`;
  return enabled?`<button class="quoted" data-act="quote:${current.messages.indexOf(m)}">${content}</button>`:`<div class="quoted">${content}${ib('cancelReply','close','Cancel reply',16)}</div>`;
@@ -211,7 +217,7 @@ function bundle(m){
 }
 function message(m,index){
  const voice=m.type==='voice',music=m.type==='music',photo=m.type==='photo',file=m.type==='file';
- const doc=`<button class="doc" data-act="file">${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
+ const doc=`<button class="doc" data-act="${m.relayLimit?'info':'file'}">${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
  const notice=MessageSignatures[m.type];
  const contents=m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mac-image"><img src="macos/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
  return `<article class="msg${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+m.delivery:''))}" aria-haspopup="menu">
@@ -272,11 +278,19 @@ const cancel=btn('close','Cancel');
 const tuple=(k,t)=>`<div><span>${k}</span><b>${t}</b></div>`;
 function messageInfo(m){
  const side=m.delivery?'You':current.name;
+ if(m.delivery===sendingToRelay){
+  const details=tuple('Sent',esc(m.time))+tuple('Status',sendingToRelay)+tuple('Route','Offline delivery')+
+   tuple('Relay',esc(m.relay))+tuple('Relay limit',esc(m.relayLimit))+tuple('Attachment',esc(m.size))+
+   tuple('Trying until','Tomorrow at '+esc(m.time));
+  return frame('Message info',`<p class="mini-heading">You</p><p class="sample-text">${esc(m.text)}</p>
+   <div class="ins-data">${details}</div><p class="helper">Waiting for the relay to confirm storage.</p>`,
+   btn('stop','Stop sending','red')+btn('close','Done','main'));
+ }
  const notice=MessageSignatures[m.type];
  if(notice)return frame('Message info','<p class="mini-heading">'+esc(side)+'</p>'+signatureNotice(m)+'<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature',notice.value)+'</div><p class="helper">'+notice.help+'</p>',btn('close','Done','main'));
  if(m.type==='invalid')return frame('Message info','<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature','Invalid')+'</div><p class="helper">The sender could not be verified. Treat this content with caution.</p>',btn('close','Done','main'));
  return frame('Message info',`<p class="mini-heading">${esc(side)}</p><p class="sample-text">${esc(m.text)}</p>
- <div class="ins-data">${tuple(m.delivery?'Sent':'Received',m.time)}${tuple('Status',m.delivery||'Received')+(m.parts?m.parts.map(f=>tuple(esc(f.title),f.kb+' KB')).join(''):'')+(m.type==='music'||m.type==='file'?tuple('Attachment',m.type==='music'?'87 KB':'124 KB'):'')}
+ <div class="ins-data">${tuple(m.delivery?'Sent':'Received',m.time)}${tuple('Status',m.delivery||'Received')+(m.parts?m.parts.map(f=>tuple(esc(f.title),f.kb+' KB')).join(''):'')+(m.type==='music'||m.type==='file'?tuple('Attachment',m.type==='music'?'87 KB':esc(m.size||'124 KB')):'')}
  ${m.delivery==='Stored for delivery'?tuple('Relay',esc(m.relay||'North relay'))+tuple('Stored',m.time):['Sent','Queued'].includes(m.delivery)?tuple('Confirmation','Pending'):m.delivery==='Waiting for path'?tuple('Last attempt','09:43')+tuple('Attempts','3')+tuple('Trying until','Tomorrow at '+m.time):m.delivery==='Not delivered'?tuple('Reason',m.reason):tuple('Route','Direct link')+tuple(m.delivery?'Delivery confirmed':'Signature',m.delivery?m.time:'Verified')}
  </div><p class="helper">${m.delivery==='Stored for delivery'?'The relay has a copy. The recipient’s device has not confirmed delivery.':m.delivery==='Waiting for path'?'MagHop will try again while the app is running. Closing the window keeps the app running.':m.delivery==='Delivered'?'This time shows when delivery was confirmed. It does not indicate that the message was read.':m.reason?'Try again starts a new 24-hour window.':'The route describes this message only.'}</p>`,(m.delivery==='Waiting for path'?btn('stop','Stop sending','red'):m.reason?btn('again','Try again'):'')+btn('close','Done','main'));
 }
@@ -353,7 +367,7 @@ function popup(){
  if(shownVoice(m))body+=opt('copyText','copy','Copy transcript')+opt('hideTranscript','eye','Hide transcript');
  if(m.type!=='text'&&m.type!=='bundle')body+=opt('sampleSave','download','Save…')+opt('share','share','Share…');
  body+=opt('info','info','Message info');
- if(['Waiting for path','Queued','Preparing'].includes(d))body+='<hr>'+opt('stop','ban','Stop sending','','red');
+ if(['Waiting for path','Queued','Preparing',sendingToRelay].includes(d))body+='<hr>'+opt('stop','ban','Stop sending','','red');
  if(!d)body+=opt('reportMessage','shield','Report message…');
  if(m.reason)body+=opt('again','refresh','Try again')+'<hr>'+opt('delete','trash','Delete message…','','red');
  }
@@ -454,6 +468,7 @@ function go(id,fixture=false){
  network.previewRelay(id);
  if(people.includes(filesChat))people.splice(people.indexOf(filesChat),1);
  if(people.includes(warningChat))people.splice(people.indexOf(warningChat),1);
+ if(people.includes(relayChat))people.splice(people.indexOf(relayChat),1);
  if(people.includes(pending))people.splice(people.indexOf(pending),1);
  filter=false;find='';current=maya;aside=false;reading=null;blank=false;hideSide=false;peekSide=false;narrow=false;focusMsg=maya.messages[1];recording=0;
  maya.messages.filter(m=>m.type==='voice').forEach(m=>m.show=id==='transcript');
@@ -467,6 +482,13 @@ function go(id,fixture=false){
  if(id==='contact'||id==='contact-public'){aside=true;peekSide=false}
  if(id==='empty'){blank=true;hideSide=false;peekSide=small()}
  if(id==='unread'){current=people.find(p=>p.name==='Luca Rossi')||people[1];reading={person:current,index:1};current.unread=0}
+ if(id==='relay-sending'){
+  // Keep the example in flight so Message info and Stop sending can be inspected.
+  relayChat=person('Ari Parker','601ca192355e487aaf27317ea42bc71b','09:42',0,'Heard recently','3 hr ago',
+   msg('Can you send me the clip from the lake?','06:42'),
+   msg('Lake trail.mp4','09:42',sendingToRelay,'file',{size:'16 MB',relay:'Lake relay',relayLimit:'20 MB'}));
+  current=relayChat;people.unshift(current);focusMsg=current.messages.at(-1);
+ }
  if(id==='delivery'||(id==='info'&&fixture)){current=pending;if(!people.includes(pending))people.unshift(pending);focusMsg=pending.messages.find(m=>m.delivery==='Stored for delivery')||pending.messages.at(-1)}
  if(id==='checking')sync=1;
  if(id==='offline')sync=2;

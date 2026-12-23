@@ -37,6 +37,21 @@
     return conversations.get(person.id);
   }
 
+  // Keep the original message in the same conversation as the device changes shape.
+  D.hasRelayExample=()=>state.contact==='luca'&&conversations.get('luca')?.messages.some(m=>m.sendingToRelay);
+  D.openRelayExample=()=>{
+    const person=D.people.find(p=>p.id==='luca');
+    state.contact=person.id;
+    const chat=conversation(person);
+    if(!D.hasRelayExample()){
+      const file={...message('relay-file','Lake trail.mp4','09:41',true,'file'),size:'16 MB',sendingToRelay:true};
+      chat.messages.push(file);
+      if(!chat.extra.length)Object.assign(person,{preview:'You: '+file.text,time:file.time});
+    }
+    person.unread=0;
+    chat.anchor=null;
+  };
+
   function header(person) {
     const isOpen = D.view().split;
     const size = D.view().layout==='open' ? 64 : D.view().layout==='chat' ? 44 : 52;
@@ -60,6 +75,12 @@
 
   function bubble(m) {
     if(m.kind==='video')return D.video.bubble(m);
+    if(m.sendingToRelay){
+      return '<article class="dt-msg dt-file dt-out dt-relay" data-msg="'+m.id+'" aria-label="You">'+
+        '<div class="dt-bubble"><span class="dt-file">'+icon('file',24)+
+        '<span>'+esc(m.text)+'<small>'+esc(m.size)+'</small></span></span></div>'+
+        '<div class="dt-time">'+window.relaySendingReceipt(m.time)+'</div></article>';
+    }
     const sender=m.mine?'You':active.person.name;
     const heart = m.heart===undefined?'':'<button type="button" data-dt="reaction" aria-label="Heart reaction" aria-pressed="'+m.heart+'"><span>'+icon('heart',18)+'</span></button>';
     const stamp = m.mine ? icon(m.pending?'check':'doubleCheck',18) : '';

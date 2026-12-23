@@ -24,6 +24,7 @@ window.MacScenes={
  checking:['Checking for messages','Keep the check in the Connected line. Show manual checks immediately. For automatic checks, wait 400 ms and skip the hint if already finished. The status opens Connection.'],
  offline:['Receiving messages','Show a real count alongside Connected. Use the refresh button for progress. Keep the list, selection and scroll position fixed. Restore Connected on completion.'],
  invalid:['Incoming signatures','Select the time for Message info. Show pending and unavailable checks in neutral text. Keep an invalid signature hidden until Show message.'],
+ 'relay-sending':['Sending to relay…','The 16 MB file fits this relay’s 20 MB limit. Keep the original time and neutral paper plane until the relay accepts the message. Select the receipt for details.'],
  delivery:['Delivery states','Select a receipt for its timing and route. Retry pending items for 24 hours. An accepted deposit is distinct from delivery.'],
  info:['Message info','Show route and timestamps only where the engine knows them. A receipt confirms delivery to a device.'],
  safety:['Block and report','Review the information in a report before submission. The demo sends nothing.'],

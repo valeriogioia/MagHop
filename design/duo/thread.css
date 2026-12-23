@@ -61,6 +61,10 @@
 [data-dt=reaction][aria-pressed=false] svg{fill:none}
 .dt-bubble .dt-file{gap:8px}
 .dt-file svg{flex:none}
+.dt-relay .dt-bubble{width:fit-content;margin-left:auto}
+.dt-relay .dt-file small{display:block;font-size:.81em;margin-top:2px}
+#duo-thread .dt-relay .dt-time{display:flex;height:auto;min-height:23px;margin-top:3px;font-size:12px}
+.dt-relay .dt-time svg{color:inherit}
 .dt-hit .dt-bubble{box-shadow:0 0 0 3px var(--accent);outline:2px solid var(--surface);outline-offset:0}
 
 /* Single-row voice controls. The duration is the only visible caption. */

@@ -9,6 +9,7 @@ const duoViews = [
   ['seated-chats', 'Seated', 'Chats', 'Choose a conversation from one list across both halves.'],
   ['seated-chat', 'Seated', 'Chat', 'Tap the composer below the latest reply to bring up the keyboard.'],
   ['seated', 'Seated', 'Typing', 'Write above the fold. Hide the keyboard to move the composer back down.'],
+  ['relay-sending', 'Cover', 'Relay', 'Sending to relay… The paperplane stays beside the original time until the relay accepts the file.', 'chat'],
   ['video-cover', 'Cover', 'Video', 'Play the checked video in the conversation or expand it.', 'chat'],
   ['video-open', 'Open', 'Video', 'Keep Chats visible while you watch a sent video.', 'open'],
   ['video-seated', 'Seated', 'Video', 'Watch above the fold and use the controls below it.', 'seated-chat'],

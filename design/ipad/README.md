@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 87 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 88 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -17,6 +17,12 @@ In the [inspector](../MagHop-iPadOS.html?screen=contact) or [portrait sheet](../
 Compare [Maya’s private status](boards/pop-light/contact.png) with [Sofia’s public status](boards/glass-dark/contact-public.png). Use the full destination to match an accepted note. Drop its text, source, divider and spacing on expiry, revocation or block. Only public notes expire after 24 hours. An absent status leaves the original network line. Retain the conversation header and Chats preview.
 
 In [New chat](../MagHop-iPadOS.html?screen=new) and [Add contact](../MagHop-iPadOS.html?screen=add), show the note under the name, followed by the compact address and activity. Search names and addresses only. In **New chat**, show elapsed time since the last announce or incoming message, such as **45 min ago**. Use **Not heard yet** when unknown. Keep the two-hour **Active** label in the conversation header and contact details. If grouping peers by activity, use the 30-minute threshold only for the section boundary. See [Personal status](../README.md#personal-status-rm-063) for validation and privacy. The HTML references share [one profile component](../shared/contact-status.js) and its [styles](../shared/contact-status.css). Include [ContactStatusHeader.swift](../shared/ContactStatusHeader.swift) with the SwiftUI example.
+
+## Sending to relay
+
+Open the [pending transfer](../MagHop-iPadOS.html?screen=relay-sending) in either theme. The 16 MB file fits Lake relay’s advertised 20 MB limit. Keep the original time and show the outline SF Symbol `paperplane` at 12 pt next to **Sending to relay…**. Align with the receipt baseline and inherit the neutral secondary color. Scale with the text. Leave the existing Share action unchanged.
+
+Keep the whole receipt as the **Message info** target. VoiceOver reads “09:42, Sending to relay…, Message info” once. The icon is decorative. Keep **Stop sending** available while the transfer is pending. Switch to **Stored for delivery** on confirmation from the relay. Only the recipient can confirm delivery to the device.
 
 ## Video attachments · 0.3.0
 
@@ -159,6 +165,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 87 screens and 348 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 88 screens and 352 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

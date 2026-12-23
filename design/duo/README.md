@@ -12,7 +12,7 @@ Try **Seated → Chat**, tap the draft, type and use **Hide keyboard** or Escape
 
 ## Board index
 
-Fourteen views in four appearances give 56 flat boards. Choose a position above the device, then use the screen switch below it. The [gallery](Boards.html) links to the original PNGs and the matching interactive view. Append `&board` to a prototype URL to render the window without the device frame, then capture `#duo-screen` at 3×.
+Fifteen views in four appearances give 60 flat boards. Choose a position above the device, then use the screen switch below it. The [gallery](Boards.html) links to the original PNGs and the matching interactive view. Append `&board` to a prototype URL to render the window without the device frame, then capture `#duo-screen` at 3×.
 
 | Interactive view | Logical size | Export at 3× | Pop Light | Pop Dark | Glass Light | Glass Dark |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -25,11 +25,16 @@ Fourteen views in four appearances give 56 flat boards. Choose a position above 
 | [Seated · Chats](../MagHop-iPhone-Duo.html?screen=seated-chats) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/seated-chats.png) | [PNG](boards/pop-dark/seated-chats.png) | [PNG](boards/glass-light/seated-chats.png) | [PNG](boards/glass-dark/seated-chats.png) |
 | [Seated · Chat](../MagHop-iPhone-Duo.html?screen=seated-chat) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/seated-chat.png) | [PNG](boards/pop-dark/seated-chat.png) | [PNG](boards/glass-light/seated-chat.png) | [PNG](boards/glass-dark/seated-chat.png) |
 | [Seated · Typing](../MagHop-iPhone-Duo.html?screen=seated) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/seated.png) | [PNG](boards/pop-dark/seated.png) | [PNG](boards/glass-light/seated.png) | [PNG](boards/glass-dark/seated.png) |
+| [Cover · Sending to relay](../MagHop-iPhone-Duo.html?screen=relay-sending) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/relay-sending.png) | [PNG](boards/pop-dark/relay-sending.png) | [PNG](boards/glass-light/relay-sending.png) | [PNG](boards/glass-dark/relay-sending.png) |
 | [Cover · Video](../MagHop-iPhone-Duo.html?screen=video-cover) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/video-cover.png) | [PNG](boards/pop-dark/video-cover.png) | [PNG](boards/glass-light/video-cover.png) | [PNG](boards/glass-dark/video-cover.png) |
 | [Open · Video](../MagHop-iPhone-Duo.html?screen=video-open) | 951 × 669 pt | 2853 × 2007 px | [PNG](boards/pop-light/video-open.png) | [PNG](boards/pop-dark/video-open.png) | [PNG](boards/glass-light/video-open.png) | [PNG](boards/glass-dark/video-open.png) |
 | [Seated · Video](../MagHop-iPhone-Duo.html?screen=video-seated) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/video-seated.png) | [PNG](boards/pop-dark/video-seated.png) | [PNG](boards/glass-light/video-seated.png) | [PNG](boards/glass-dark/video-seated.png) |
 | [Open · Draft](../MagHop-iPhone-Duo.html?screen=video-draft) | 951 × 669 pt | 2853 × 2007 px | [PNG](boards/pop-light/video-draft.png) | [PNG](boards/pop-dark/video-draft.png) | [PNG](boards/glass-light/video-draft.png) | [PNG](boards/glass-dark/video-draft.png) |
 | [Cover · Download](../MagHop-iPhone-Duo.html?screen=video-download) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/video-download.png) | [PNG](boards/pop-dark/video-download.png) | [PNG](boards/glass-light/video-download.png) | [PNG](boards/glass-dark/video-download.png) |
+
+## Sending to relay
+
+Open the [cover example](../MagHop-iPhone-Duo.html?screen=relay-sending) and change position to follow the same outgoing file. The 16 MB sample fits a relay advertising a 20 MB limit. Under the bubble, keep the original time and a neutral 12 pt outline `paperplane` beside **Sending to relay…**. Keep this active receipt visible even when seated. Let VoiceOver speak “09:41, Sending to relay” once, with the symbol hidden from accessibility. Use the same receipt for all payloads. Switch to `tray` and **Stored for delivery** on relay acceptance. Keep the Share action separate.
 
 ## Video attachments · 0.3.0
 

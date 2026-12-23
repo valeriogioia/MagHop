@@ -857,6 +857,11 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 /* Delivery receipts belong to messages. Only recoverable inbox failures need a card. */
 .off-state {display:inline-flex;align-items:center;gap:3px}
 .off-state .glyph {margin:0;width:15px;height:15px}
+:is(.mv-receipt,.ma-receipt,.ctx-meta) .relay-paperplane {font-size:.92em;flex:none;align-self:center}
+.mv-receipt .relay-paperplane:not(.off-state *) {margin-inline-end:3px}
+.mv-row>.relay-paperplane {color:var(--sub);flex:none}
+#ds-relay-receipt {font-size:13px;font-weight:400;color:var(--rt-muted);line-height:1.35}
+#ds-relay-receipt .relay-paperplane {font-size:12px}
 .off-state.stored {color:var(--link);font-weight:620}
 .off-separator {padding:0 2px}
 .off-message-note {font-size:.82em;line-height:1.35;color:var(--sub);margin:5px 3px 0}
@@ -2788,6 +2793,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 <link rel="stylesheet" href="shared/chat/library.css">
 <link rel="stylesheet" href="shared/video-phone.css">
 <link rel="stylesheet" href="shared/server-order.css">
+<script src="shared/relay-receipt.js"></script>
 <script src="shared/server-order.js"></script>
 <script src="shared/chat/library.js"></script>
 <script src="shared/chat/signatures.js"></script>
@@ -2876,7 +2882,9 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
           <button type="button" aria-pressed="false" data-phase="offCheck">Checking</button>
           <button type="button" aria-pressed="false" data-phase="offBatch">Receiving</button>
         </div></div><p>One 44 pt button under Chats. Keep 13 pt semibold in Pop and medium in Glass. Fade only the text over 150 ms, instantly with Reduce Motion. Use the compact phrase at large sizes and retain the full VoiceOver label. Return to Connected on completion. Keep peer counts in Connection.</p></article>
-      <article><h3>Symbols</h3><div class="ds-sample ds-icons" id="ds-icons"></div><p>Use consistent outline weight. Pair symbols with names in rows and give icon-only controls an accessibility label.</p></article>
+      <article><h3>Symbols</h3><div class="ds-sample ds-icons" id="ds-icons"></div>
+        <div id="ds-relay-receipt"></div>
+        <p>Use a 12 pt outline <code>paperplane</code> in the receipt color during <a href="?screen=mvp-offStore#library">relay upload</a>. Keep the original time. The symbol is decorative. Use <code>tray</code> only after acceptance and keep Share for explicit actions.</p></article>
     </div>
   </div>
 
@@ -3094,7 +3102,7 @@ const h = s => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').re
 const symbols={
  back:'<path d="m15 4-8 8 8 8"/>',next:'<path d="m9 5 7 7-7 7"/>',copy:'<rect x="7" y="7" width="13" height="14" rx="3"/><path d="M15 7V4H4v12h3"/>',globe:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7h14M5 17h14"/>',radio:'<path d="m8 21 4-13 4 13M9.5 16h5M7 6a7 7 0 0 0 0 9M17 6a7 7 0 0 1 0 9M4 3a11 11 0 0 0 0 15M20 3a11 11 0 0 1 0 15"/><circle cx="12" cy="7" r="1"/>',bt:'<path d="M6 6 18 17l-6 5V2l6 5L6 18"/>',wifi:'<path d="M2 8q10-8 20 0M5 12q7-6 14 0M9 16q3-3 6 0"/><circle cx="12" cy="20" r="1"/>',nodes:'<path d="m4 18 8-13 8 13Z"/><g fill="currentColor"><circle cx="4" cy="18" r="2.5"/><circle cx="12" cy="5" r="2.5"/><circle cx="20" cy="18" r="2.5"/></g>',lock:'<rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>',file:'<path d="M5 2h10l4 4v16H5Z M15 2v5h5"/>',key:'<circle cx="15" cy="8" r="5"/><path d="m11 12-8 9v-5l5-5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v7h5"/>',check:'<path d="m4 12 5 5 11-11"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 10v7m0-10v.5"/>',eye:'<path d="M1 12q11-13 22 0-11 13-22 0Z"/><circle cx="12" cy="12" r="3"/>',close:'<path d="m7 7 10 10M17 7 7 17"/>',gear:'<path d="M9.19 5.21L10.21 4.56L10.44 2.12L13.56 2.12L13.79 4.56L14.81 5.21L16.00 5.48L17.88 3.91L20.09 6.12L18.52 8.00L18.79 9.19L19.44 10.21L21.88 10.44L21.88 13.56L19.44 13.79L18.79 14.81L18.52 16.00L20.09 17.88L17.88 20.09L16.00 18.52L14.81 18.79L13.79 19.44L13.56 21.88L10.44 21.88L10.21 19.44L9.19 18.79L8.00 18.52L6.12 20.09L3.91 17.88L5.48 16.00L5.21 14.81L4.56 13.79L2.12 13.56L2.12 10.44L4.56 10.21L5.21 9.19L5.48 8.00L3.91 6.12L6.12 3.91L8.00 5.48Z" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.15"/>'
 };
-const icon=n=>'<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">'+(symbols[n]||symbols.nodes)+'</svg>';
+const icon=n=>n==='relaySending'?relayPaperplane():'<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">'+(symbols[n]||symbols.nodes)+'</svg>';
 symbols.face='<path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M8 9v2m8-2v2m-4-2v4l-1 1m-2 2q3 2 6 0"/>';
 const heading=t=>'<h2>'+t+'</h2>', para=t=>'<p>'+t+'</p>', fine=t=>'<p class="fine">'+t+'</p>';
 const go=(id)=> id?' data-go="'+id+'"':'';
@@ -3757,7 +3765,7 @@ mvpBoards.push(
   ['mvp-offline-send','Offline delivery',[
     ['offDirect','Direct attempt','First try the existing direct path. Keep the original bubble and send time throughout fallback.','Receipt|Show Waiting for path during discovery. A missing path does not establish that the person is offline. Direct success follows the usual Sent and Delivered states.','offPrepare,offStore'],
     ['offPrepare','Slow preparation','Keep the usual short stamp calculation inside Queued. Show Preparing for offline delivery… only if preparation is still running after one second.','Motion|Use the existing receipt slot, with no percentage or blocking overlay. Skip this frame for a fast calculation.','offStore,offNoNode'],
-    ['offStore','Sending to relay','When the direct attempt times out, use the selected relay policy to transfer the encrypted message. Only Automatic can try a different relay.','Evidence|Show Sending to relay… while the deposit is in flight. Preserve the bubble and draft. A packet write or an open connection alone does not confirm storage.','offStored,offUploadFail,offRejected'],
+    ['offStore','Sending to relay','When the direct attempt times out, use the selected relay policy to transfer the encrypted message. Only Automatic can try a different relay.','Receipt|Pair Sending to relay… with the 12 pt outline paperplane in the same secondary color as the original time. Keep one spoken receipt. Preserve the bubble and draft. Only relay acceptance changes the plane to a tray.','offStored,maRelaySending,offUploadFail,offRejected'],
     ['offStored','Stored for delivery','A tray icon and a plain-language receipt tell the sender that the relay accepted the encrypted message for later collection.','VoiceOver|Announce “Message stored for delivery” once. Keep this state until a matching delivery receipt arrives. A download, elapsed time or last-heard event cannot confirm delivery.','offProof,offRoute'],
     ['offProof','Delivery receipt','A matching delivery receipt from the recipient’s app changes this stored message to Delivered.','Meaning|Delivered confirms receipt on the destination device. The same label appears for a direct proof. Message info explains how delivery was confirmed.','drReceipt,offStored,delivery']]],
   ['mvp-offline-refresh','Pull to refresh',[
@@ -4108,6 +4116,7 @@ const maBoards=[
   ['maWaiting','Waiting','Show Waiting for path or Waiting for link until a transfer can start.','Attempts|Start the 24-hour window at Send. Resume pending attempts while the app is open. Keep the original deadline across restarts.','maSending,maInterrupted,maExpired'],
   ['maSending','Sending','Show total confirmed progress across all resource parts and segments. The example is a direct-only 1.2 MB photo.','Accuracy|Do not infer a rate or ETA. Use part counts if byte counts are unknown. Completion waits for the actual receipt.','maInterrupted,maDelivered,maInfo'],
   ['maInterrupted','Interrupted','Show the interruption reason and the server wait until an attempt can run. Keep Try again and Stop sending beside the pending transfer.','Attempts|An immediate retry uses the current window. Stop ends the attempt. A later manual retry starts a new 24 hours.','maWaiting,maExpired'],
+  ['maRelaySending','Sending to relay','Keep the file and original time visible while the relay receives the message. This 16 MB file fits the example relay’s announced 20 MB limit.','Receipt|Use the neutral outline paperplane with Sending to relay…. VoiceOver reads the time and status once. Tap the receipt for Message info. Simulate relay acceptance to see the tray replace the plane.','maStored,offStore,maInfo'],
   ['maStored','Stored','Use Stored for delivery only after a relay accepts the complete eligible message.','Receipt|Show the recorded offline route in Message info. A matching delivery receipt separately confirms arrival on the recipient’s device.','maInfo,maDelivered'],
   ['maDelivered','Delivered','Show Delivered when recipient delivery is confirmed. Keep the caption and attachments together.','Details|Preserve the recorded route and attachment sizes independently of current connectivity.','maInfo,maPhotos'],
   ['maExpired','Failed','After 24 hours without delivery, show a terminal reason. Keep Try again and local deletion adjacent.','Restart|Try again creates a fresh 24-hour window. A stopped message has a distinct reason.','maWaiting,maRejected']]],
@@ -5263,14 +5272,13 @@ const mvSeedDraft={
 // The offline-delivery boards replay local events; nothing in this reference contacts a relay.
 Object.assign(symbols,{
  relayTray:'<path d="M4 13l3-7h10l3 7v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 13h5l1 3h4l1-3h5"/>',
- relayUp:'<path d="M4 15v4h16v-4M12 15V4m-4 4 4-4 4 4"/>',
  relayDown:'<path d="M4 15v4h16v-4M12 4v11m-4-4 4 4 4-4"/>'
 });
 const offlineCopy={
  rlSend:{state:'Retrying delivery',icon:'time',note:'Home Relay isn’t responding. Retrying while the app is open.'},
  offDirect:{state:'Waiting for path',icon:'hours'},
  offPrepare:{state:'Preparing for offline delivery…',icon:'time'},
- offStore:{state:'Sending to relay…',icon:'relayUp'},
+ offStore:{state:'Sending to relay…',icon:'relaySending'},
  offStored:{state:'Stored for delivery',icon:'relayTray',note:'Encrypted and ready for Alice to collect.'},
  offProof:{state:'Delivered',icon:'proved'},
  offNoNode:{state:'Retrying delivery',icon:'time',note:'MagHop couldn’t find a relay. Retrying while the app is open.'},
@@ -5763,7 +5771,7 @@ const ctxDay=24*60*60*1000,ctxHour=ctxDay/24;
 const ctxReference=new Date(2026,11,11,20,6).getTime();
 const ctxActive=new Set(['queued','waiting','preparing','deposit','retrying','unconfirmed']);
 const ctxReceipts={queued:'Queued',waiting:'Waiting for path',preparing:'Preparing for offline delivery…',deposit:'Sending to relay…',retrying:'Retrying delivery',unconfirmed:'Storage unconfirmed',sent:'Sent',stored:'Stored for delivery',delivered:'Delivered',stopped:'Not delivered: Sending stopped.',valid:'Valid signature',unchecked:MessageSignatures.unchecked.value,unverified:MessageSignatures.unverified.value,hidden:'Invalid signature',revealed:'Invalid signature'};
-const ctxIcons={queued:'time',waiting:'hours',preparing:'time',deposit:'relayUp',retrying:'time',unconfirmed:'time',stored:'relayTray',delivered:'proved',sent:'tick',stopped:'stopCycle',expired:'caution',valid:'proved',unchecked:'time',unverified:'info',hidden:'caution',revealed:'caution'};
+const ctxIcons={queued:'time',waiting:'hours',preparing:'time',deposit:'relaySending',retrying:'time',unconfirmed:'time',stored:'relayTray',delivered:'proved',sent:'tick',stopped:'stopCycle',expired:'caution',valid:'proved',unchecked:'time',unverified:'info',hidden:'caution',revealed:'caution'};
 Object.assign(symbols,{stopCycle:'<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx=".7" fill="currentColor"/>',retryCycle:'<path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/>',hideBody:'<path d="m3 3 18 18M3 12s3-6 9-6m8 5 1 1s-3 6-9 6c-2 0-4-1-5-2"/>'});
 Object.assign(symbols,{
  replyArrow:'<path d="M10 5 3 12l7 7v-4.5c5.5 0 9 1.5 11 5.5 0-7.5-4-11-11-11z"/>',
@@ -6136,7 +6144,7 @@ function ctxMessage(m,covered=false){
  if(MessageSignatures[m.kind])return ctxSignatureNotice(m.kind,m.text,time,m.sender,true,covered);
  const accessible=[incoming?m.sender:'You',invalid?ctxReceipt(m):'',ctxExposed(m),time,incoming?'':ctxReceipt(m)].filter(Boolean).join('. ');
  // The group already speaks the entire receipt. Keep recovery buttons separately actionable.
- const grouped=m.delivery?' aria-hidden="true"':'';
+ const grouped=m.delivery||m.kind==='deposit'?' aria-hidden="true"':'';
  return '<div class="mv-message ctx-source '+(incoming?'in':'out')+(covered?' ctx-covered':'')+'" data-context-source tabindex="0" role="group" aria-haspopup="menu" aria-label="'+h(accessible)+'"'+(m.deleteFailed?' aria-description="Couldn’t delete the message."':'')+'>'+
  (invalid?'<div class="mv-warning invalid"><strong class="bad">'+icon('caution')+' Invalid signature</strong><span>'+h(ctxExposed(m))+'</span><button type="button" class="mv-textbtn" data-ctx="'+(m.kind==='hidden'?'show':'hide')+'">'+(m.kind==='hidden'?'Show message':'Hide message')+'</button></div>':'<div class="mv-bub"'+grouped+'>'+h(m.text)+'</div>')+
  '<div class="mv-receipt"'+grouped+'>'+time+(invalid?'':' · '+ctxStatus(m))+'</div>'+
@@ -6428,7 +6436,7 @@ function ctxInfoHTML(m){
   details+=row('Trying until',ctxDate(m.start+ctxDay,now),'time')+row('Last attempt',m.last==null?(m.kind==='queued'?'No attempts yet':'Unavailable'):ctxDate(m.last,now),'retryCycle');
   if(ctxScheduled(m,now))details+=row('Next attempt',ctxDate(m.scheduled,now),'time').replace('class="mv-row','data-next-attempt class="mv-row');
  }else if(m.kind==='expired')details+=row('Retry window ended',ctxDate(m.start+ctxDay,now),'time');
- details+=row('Route',m.route||(trying?'Pending':'Not recorded'),m.route==='Offline delivery'?'relayTray':'nodes');
+ details+=row('Route',m.route||(trying?'Pending':'Not recorded'),m.kind!=='deposit'&&m.route==='Offline delivery'?'relayTray':'nodes');
  const content=m.stamp?arInfo(m.sender,m.text,m.stamp,m.route,m.route==='Offline delivery'?'North Ridge':''):
  '<div class="off-excerpt"><strong>'+h(incoming?m.sender:'You')+'</strong>'+
  (['hidden','revealed'].includes(m.kind)?'<div class="ctx-warning">'+icon('caution')+'Invalid signature</div>':'')+
@@ -6451,8 +6459,9 @@ function ctxWire(phone){
   else{
    const invalid=el.classList.contains('invalid'),pending=el.classList.contains('mv-warning')&&!invalid;
    const off=el.classList.contains('off-outgoing')?offlineCopy[screen]:null;
+   const displayed=el.querySelector('.off-state')?.textContent;
    const stamp=el.hasAttribute('data-received')?{sent:Number(el.dataset.sent)||null,received:Number(el.dataset.received)||null}:null;
-   const kind=invalid?(mvState.revealed?'revealed':'hidden'):pending?(el.dataset.signature||'unchecked'):ctxKindFor[off?.state||el.dataset.receipt]||'valid';
+   const kind=invalid?(mvState.revealed?'revealed':'hidden'):pending?(el.dataset.signature||'unchecked'):ctxKindFor[displayed||off?.state||el.dataset.receipt]||'valid';
    const text=invalid?'Trust me, I am Alice.':pending?el.querySelector('span')?.textContent:(el.querySelector('.reply-body')||el.querySelector('.mv-bub'))?.textContent;
    if(!text)continue;
    const time=el.dataset.messageTime||el.querySelector('.mv-receipt')?.textContent.match(/\d{1,2}:\d{2}/)?.[0];
@@ -6463,6 +6472,12 @@ function ctxWire(phone){
    const id=JSON.stringify([peer.addr,off?'relay-example':screen,el.dataset.message||index,time,text]);
    const removeId=time&&time!=='Now'?JSON.stringify([peer.addr,screen,el.dataset.message||index,time]):null;
    m=ctxRecord(id,kind,text,{removeId,reviewNow,sent:stamp?.sent??+sent,sender:mvLabel(peer),reason:el.dataset.failure||(screen==='offNoNode'?'No relay was available within 24 hours.':screen==='offRejected'?'No relay accepted the message within 24 hours.':'Delivery was not confirmed within 24 hours.'),stamp,received:stamp?.received??null,route:el.dataset.recordedRoute||null});
+   // The fallback preview reuses one message across phases. Mirror the current receipt in the lifted preview and Message info.
+   if(off&&!m.changed){
+    m.kind=kind;
+    if(kind==='deposit')m.route='Offline delivery';
+    else if(ctxActive.has(kind))m.route='Pending';
+   }
    if(invalid)m.kind=kind;
    if(off&&['stored','delivered'].includes(kind)){
     const confirmed=kind==='delivered'||m.kind==='delivered';
@@ -8078,6 +8093,7 @@ Object.assign(symbols,{
 });
 const maQualities={Small:92000,Medium:418000,Original:1200000};
 const maItems={
+ relayFile:{name:'Lake trail.mp4',bytes:16000000,glyph:'alPage'},
  song:{name:'Meeting point.m4a',bytes:87000,glyph:'maAudioFile',clip:'txIn',seconds:23},
  studio:{name:'Route update.mp3',bytes:126000,glyph:'maAudioFile',clip:'txOut',seconds:20},
  field:{name:'North shore field recording – directions from the wooden bridge.flac',bytes:204000,glyph:'maAudioFile',clip:'txShort',seconds:5},
@@ -8161,11 +8177,11 @@ const maKeys=['photo','notes','route','song','voice'];
 const maCaption='This is the cabin by the lake.';
 const maFiles=['notes','route'];
 const maMixed=['photo',...maFiles];
-const maStates={waiting:'Waiting for path',link:'Waiting for link',sending:'Sending',retry:'Waiting for link',
+const maStates={deposit:ctxReceipts.deposit,waiting:'Waiting for path',link:'Waiting for link',sending:'Sending',retry:'Waiting for link',
  stored:'Stored for delivery',sent:'Sent',delivered:'Delivered',expired:'Not delivered: Transfer timed out after 24 hours.',
  stopped:'Not delivered: Sending stopped.',refused:'Not delivered: Message too large.',received:'Received',
  download:'Downloading',tooBig:'Attachment too large',lost:'Download interrupted',unknown:'Received'};
-const maPending=state=>['waiting','link','sending','retry'].includes(state);
+const maPending=state=>['waiting','link','sending','retry','deposit'].includes(state);
 const maTerminal=state=>['expired','stopped','refused'].includes(state);
 const maIncoming=state=>['received','download','lost','tooBig','unknown'].includes(state);
 /** Keep image metadata out of received photo labels. Named documents and local drafts keep their names. */
@@ -8197,7 +8213,7 @@ function maPhotoCaptionFields(m){
  };
  return [caption(m.title),caption(m.text)].map(value=>value.trim()?value:'');
 }
-const maSize=n=>n>=1000000?(n/1000000).toFixed(2).replace(/0$/,'')+' MB':n>=1000?Number((n/1000).toFixed(1))+' KB':n+' B';
+const maSize=n=>n>=1000000?Number((n/1000000).toFixed(2))+' MB':n>=1000?Number((n/1000).toFixed(1))+' KB':n+' B';
 const maTime=sec=>Math.floor(sec/60)+':'+String(Math.floor(sec%60)).padStart(2,'0');
 const maBytes=(item,content)=>item==='photo'?(maPhotoOf(content).bytes??maQualities[content.quality]):item==='voice'?(content.audioBytes??content.duration*2000):maItems[item].bytes;
 // Use modeled field overhead for these fixtures. The engine provides the serialized byte count on device.
@@ -8792,6 +8808,11 @@ function maExample(frame,snapshot=false){
  if(Object.hasOwn(maAudioScenes,frame))return maAudioExample(v);
  const add=(...args)=>v.rows.push(maMessage(...args));
  switch(frame){
+ case 'maRelaySending':
+  v.relayLimit=20000000;
+  add('deposit',['relayFile']);
+  Object.assign(v.rows[0],{route:'Offline delivery',relay:'Lake relay',lastAttempt:'09:40'});
+  break;
  case 'maStart':case 'maPick':v.text='Meet me here.';if(frame==='maPick')v.modal='pick';break;
  case 'maPhoto':case 'maMedium':case 'maOriginal':case 'maDirect':
   v.items=['photo'];v.text=maCaption;v.quality=frame==='maPhoto'?'Small':frame==='maMedium'?'Medium':'Original';
@@ -8937,7 +8958,7 @@ function maAudioMenu(v,m){
    '<div class="ma-times"><span>'+maTime(position)+' / '+maTime(vnLength(m))+'</span><span>'+maSize(maBytes('voice',m))+'</span></div></div></div>';
  const preview='<div class="ctx-preview">'+audio+(m.text?'<div class="ctx-snippet">'+h(m.text)+'</div>':'')+
   (vtVisible(m)?'<div class="vt-menu-text">“'+h(m.tx.words)+'”</div>':'')+
-  '<div class="ctx-meta">'+(m.stamp?arLabel(m.stamp):h(m.time)+' · '+h(maStates[m.state]))+'</div></div>';
+  '<div class="ctx-meta">'+(m.stamp?arLabel(m.stamp):m.state==='deposit'?relaySendingReceipt(m.time):h(m.time)+' · '+h(maStates[m.state]))+'</div></div>';
  const rows=[];
  const command=(action,title,glyph,cls='')=>rows.push('<button type="button" class="ctx-command '+cls+'" data-ma="'+action+'"><span>'+title+'</span>'+blIcon(glyph)+'</button>');
  if(eligible)command('audioReply','Reply','replyArrow');
@@ -9086,6 +9107,7 @@ function maTransfer(m){
 }
 /** Expose receipt details independently of the attachment preview. */
 function maReceipt(m){
+ if(m.state==='deposit')return '<button type="button" class="ma-receipt" data-ma="info" aria-label="'+h(m.time+', '+maStates.deposit+' Message info')+'">'+relaySendingReceipt(m.time)+'</button>';
  if(m.stamp)return '<button class="ma-receipt" data-ma="info" aria-label="'+h(arLabel(m.stamp,true))+'. Message info">'+arLabel(m.stamp,false,vtEligible(m))+'</button>';
  if(m.state==='download'){
   const total=maTotal(m),bytes=Math.min(total,m.progress);
@@ -9189,9 +9211,10 @@ function maInfo(v){
  const m=maCurrent(v),waiting=maPending(m.state);
  const canRemove=!m.removed&&m.items.length&&['received','delivered','stored','unknown'].includes(m.state);
  const fact=maIncoming(m.state)?drFact:mvRow;
- const info=fact('Status',maStates[m.state],ctxIcons[m.state]||'time')+fact('Route',m.route,m.route==='Offline delivery'?'relayTray':'nodes')+
+ const info=fact('Status',maStates[m.state],ctxIcons[m.state]||'time')+fact('Route',m.route,m.route==='Offline delivery'&&['stored','delivered'].includes(m.state)?'relayTray':'nodes')+
   (maIncoming(m.state)?(m.relay?drFact('Collected from',m.relay,'relayDown'):''):
-   m.route==='Offline delivery'?mvRow('Stored on relay','09:41 · North Ridge','relayTray'):'')+
+   m.state==='deposit'?mvRow('Relay',(m.relay||'North Ridge')+' · '+maSize(v.relayLimit)+' limit','nodes'):
+   m.route==='Offline delivery'&&['stored','delivered'].includes(m.state)?mvRow('Stored on relay','09:41 · '+(m.relay||'North Ridge'),'relayTray'):'')+
   (m.state==='delivered'?mvRow('Delivered','09:41','proved')+mvRow('Confirmed by',m.route==='Offline delivery'?'Delivery receipt':'Delivery proof','proved'):'')+
   (waiting?mvRow('Trying until',(m.longWait?'Today':'Tomorrow')+' at '+(m.deadline||m.time),'time')+mvRow('Last attempt',m.lastAttempt||'No attempts yet','hours'):'');
  const available=!m.removed&&!['lost','tooBig','download'].includes(m.state);
@@ -9428,10 +9451,10 @@ function maAfterDraw(){
  if(v.modal==='audioShare')controls.push(['audioFinished','Finish sharing']);
  if(m&&!v.modal&&v.page==='chat'){
   if(maPending(m.state)||m.state==='download'){
-   controls.push(['step',m.state==='download'?'Receive next parts':m.state==='sending'?'Send next parts':'Advance transfer']);
+   if(m.state!=='deposit')controls.push(['step',m.state==='download'?'Receive next parts':m.state==='sending'?'Send next parts':'Advance transfer']);
    if(['sending','download'].includes(m.state))controls.push(['interrupt','Simulate interruption']);
    if(maPending(m.state)){
-    if(!m.directOnly&&maTotal(m)<=v.relayLimit)controls.push(['store','Simulate relay acceptance']);
+    if(!m.directOnly&&maTotal(m)<=v.relayLimit)controls.push(m.state==='deposit'?['store','Simulate relay acceptance']:['relaySend','Simulate relay upload']);
     controls.push(['expire','End retry window']);
    }
   }
@@ -9768,7 +9791,8 @@ document.addEventListener('click',e=>{
   }
   break;
  }
- case 'store':if(!m.directOnly&&maTotal(m)<=v.relayLimit){m.state='stored';m.route='Offline delivery'}break;
+ case 'relaySend':if(!m.directOnly&&maTotal(m)<=v.relayLimit){m.state='deposit';m.route='Offline delivery';m.lastAttempt='09:41'}break;
+ case 'store':if(m.state==='deposit'&&!m.directOnly&&maTotal(m)<=v.relayLimit){m.state='stored';m.route='Offline delivery'}break;
  case 'proof':if(m.state==='sent'||m.state==='stored'&&m.requested!==false)m.state='delivered';break;
  case 'interrupt':v.linkOpen=false;m.state=m.state==='download'?'lost':'retry';break;
  case 'expire':m.state='expired';break;
@@ -9782,7 +9806,7 @@ document.addEventListener('click',e=>{
  case 'confirmDelete':clearTimeout(m.txTimer);v.rows.splice(v.focus,1);v.focus=0;v.modal='';break;
  case 'relayLimit':v.relayLimit=v.relayLimit===256000?64000:256000;break;
  }
- const transfer=['step','store','proof','interrupt','expire','stop','resume','retry'].includes(action);
+ const transfer=['step','relaySend','store','proof','interrupt','expire','stop','resume','retry'].includes(action);
  const announcement=action==='step'&&m.progress&&['sending','download'].includes(m.state)
   ?Math.floor(m.progress/maTotal(m)*100)+' percent transferred.'
   :transfer?maStates[m.state]:action==='confirmRemove'?'Attachments removed.':'';
@@ -13258,7 +13282,7 @@ const libraryTagGroups={
  share:'maAudioMenu maVDelayedMenu maVDelayedInfo maVIn maVOut maVInfo maVUnsupported alShare alOriginal alSheet maShare',voice:'maMic maPlaying maRecord maUnsupported shVoice',
  microphone:'maMic maRecord maReview maTrimReview acMic acDenied',composer:'largeDraft maLargeDraft maTrimAdded',
  'message-info':'signatureInfo maTxInfo maPauseInfo maTrimInfo maVDelayedInfo maVInfo offInfo rlInfo retryInfo maInfo largeDrInfo largeDrDetails rhInfoDirect rhInfoRelay',
- 'activity-log':'rlLog',relay:'alRelay alExplain alTimeout rhRelay rhNoRelay rhInfoRelay maStored drStored drReceipt drPending',
+ 'activity-log':'rlLog',relay:'alRelay alExplain alTimeout rhRelay rhNoRelay rhInfoRelay offStore maRelaySending maStored drStored drReceipt drPending',
  arrival:'urLate offDone rhInfoRelay',offline:'urDay urLate idOffline idOfflineFirst anOffline alRelay alTimeout maStored drStored',
  reactions:'maVIn maVOut maVUnsupported maLargeVoice maQuote maLargePhoto thread menuValid menuDelivered menuStored blMessage',reply:'arReply maQuote thread menuValid menuDelivered menuStored blMessage',refresh:'chats empty offUpdated offCheck offBatch',sync:'rlInbox rlQuiet offSyncFail offSyncNone offRelayWait alRelay alTimeout',
  inbox:'chats largeSync rlInbox rlAuto rlAny rlFallback rlOff rlPinned rlQuiet rlList rlNone',retry:'retry rlQuiet rlInbox rlSend offRelayWait offRetry offSyncFail',
@@ -13761,6 +13785,7 @@ else {
   }
   updateInboxStatus($('.ds-sync-sample .ds-status'),choice.dataset.phase);
  });
+ $('#ds-relay-receipt').innerHTML=relaySendingReceipt('09:40');
  $('#ds-icons').innerHTML = [['globe','Internet'],['radio','Radio'],['nodes','Peers'],['lock','PIN'],['copy','Copy'],['face','Face ID']].map(([key,label])=>'<div>'+icon(key)+'<span>'+label+'</span></div>').join('');
  $('#ds-bubble').innerHTML = inlineBubble();
  $('#ds-motion').addEventListener('click',()=>setMotion(!paused));setMotion(paused);

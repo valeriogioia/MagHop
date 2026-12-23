@@ -34,7 +34,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 80 named states and 320 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 81 named states and 324 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -169,6 +169,12 @@ Apply these decisions in all four appearances.
 - Use the hint **Choose a file to review before sending.** Preserve text, reply, selection and focus on Cancel or Esc.
 - After **Attach**, validate the files and show the [review tray](../MagHop-macOS.html?screen=attachment) for the originating conversation. Use the same tray for Finder drops and paste. Preserve the existing photo quality, per-item size, total, removal and relay checks. Wait for explicit Send.
 - The prototype invokes the browser file picker and shows samples based on file type. It never uploads the selected files or reads their contents. Native integration uses `chooseFiles(for:)` in [the Mac kit](MagHopMacKit.swift). iPhone and iPad retain their source menus.
+
+## Sending to relay
+
+Open the [pending transfer](../MagHop-macOS.html?screen=relay-sending) in either theme. The 16 MB file fits Lake relay’s advertised 20 MB limit. Keep the original time and show the outline SF Symbol `paperplane` at 12 pt next to **Sending to relay…**. Align with the receipt baseline and inherit the neutral secondary color. Scale with the text. Leave the existing Share action unchanged.
+
+Keep the whole receipt as the **Message info** target. VoiceOver reads “09:42, Sending to relay…, Message info” once. The icon is decorative. Keep **Stop sending** available while the transfer is pending. Switch to **Stored for delivery** on confirmation from the relay. Only the recipient can confirm delivery to the device.
 
 ## Video attachments · 0.3.0
 

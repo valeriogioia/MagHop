@@ -105,6 +105,7 @@
     Duo.dismiss(false);
     Duo.video.leave();
     state.screen=id;
+    if(id==='relay-sending')Duo.openRelayExample();
     if(view().video&&!Duo.video.isDraft())state.contact='maya';
     const {width,height,pose,title,note,list,split}=view();
     const options=inPose(pose);
@@ -138,6 +139,7 @@
     $('#duo-views').onclick=event=>{
       const id=event.target.closest('button')?.dataset.view;
       if(id){
+        if(id==='chat'&&state.screen==='relay-sending')state.contact='maya';
         show(id);
         $('#duo-views [aria-pressed=true]').focus({preventScroll:true});
       }
@@ -154,6 +156,7 @@
         const choices=inPose(pose);
         const video=view().video&&choices.find(item=>item.title==='Video');
         if(video)return show(video.id);
+        if(pose==='Cover'&&!view().list&&Duo.hasRelayExample())return show('relay-sending');
         return show((choices.find(item=>item.list===view().list)||choices[0]).id);
       }
       if(themeChoice)state.theme=themeChoice;
