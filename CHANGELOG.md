@@ -9,6 +9,11 @@ not responding and stay unused for 5 minutes. MagHop now connects to it again as
 device wakes, and the check for messages goes on. A sleep no longer uses up one of the attempts of a
 message on its way to a contact either. A relay that really does not answer is still set aside.
 
+### No relay named when none was tried
+
+When a relay does not take a message, for example because of its size, and no other relay is left,
+the message no longer says that no relay answered: nothing had been sent to one.
+
 ### Choose a server at first launch
 
 After your public name, MagHop now shows **Choose a server** with **Prometheus One**
