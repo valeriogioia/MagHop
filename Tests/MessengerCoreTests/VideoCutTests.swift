@@ -171,10 +171,13 @@ struct VideoCutTests {
 
     /// The numbers in the timed metadata track.
     private func timedValues(of url: URL) async throws -> [Int] {
-        var result: [Int] = []
+        var items: [AVMetadataItem] = []
         try await read(.metadata, of: url, settings: nil) { sample in
-            guard let group = AVTimedMetadataGroup(sampleBuffer: sample) else { return }
-            result += group.items.compactMap { ($0.value as? NSNumber)?.intValue }
+            items += AVTimedMetadataGroup(sampleBuffer: sample)?.items ?? []
+        }
+        var result: [Int] = []
+        for item in items {
+            if let value = try await item.load(.numberValue) { result.append(value.intValue) }
         }
         return result
     }

@@ -150,10 +150,12 @@ struct VideoInspectorTests {
         outside.replaceSubrange(first ..< first + 4, with: [0x7F, 0xFF, 0xFF, 0xFF])
         #expect(throws: MovieFile.Failure.damaged) { _ = try MovieFile(contentsOf: try stored(outside, folder)) }
         // More tracks than any camera writes.
-        let tracks = (0 ... MovieFile.Limits.tracks).flatMap { _ in [0, 0, 0, 8] + Array("trak".utf8) }
-        let header: [UInt8] = [0, 0, 0, 8] + Array("mvhd".utf8)
-        let size = UInt32(8 + header.count + tracks.count)
-        let many = withUnsafeBytes(of: size.bigEndian) { Array($0) } + Array("moov".utf8) + header + tracks
+        let track: [UInt8] = [0, 0, 0, 8] + Array("trak".utf8)
+        var content: [UInt8] = [0, 0, 0, 8] + Array("mvhd".utf8)
+        for _ in 0 ... MovieFile.Limits.tracks { content += track }
+        var many: [UInt8] = withUnsafeBytes(of: UInt32(8 + content.count).bigEndian) { Array($0) }
+        many += Array("moov".utf8)
+        many += content
         #expect(throws: MovieFile.Failure.tooComplex) { _ = try MovieFile(contentsOf: try stored(many, folder)) }
     }
 
