@@ -51,13 +51,7 @@ struct VoiceNoteBubbleContent: View {
     @Environment(\.voiceBubbleAccessories) private var bubbleAccessories
     /// The Mac bubble around a chat note, for its insets; nil elsewhere.
     @Environment(\.attachmentBubbleKind) private var kind
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
+    @Environment(\.conversationColors) private var colors
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize

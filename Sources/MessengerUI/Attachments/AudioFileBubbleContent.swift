@@ -77,8 +77,7 @@ struct AudioFileBubbleContent: View {
     /// The file row's tap (the existing preview).
     let openFile: () -> Void
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.voiceNoteStaticPreview) private var staticPreview
@@ -91,11 +90,6 @@ struct AudioFileBubbleContent: View {
     private var verdicts: AudioFileVerdicts { .shared }
     /// Identity in the shared player.
     private var key: String { Self.key(for: attachment) }
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
 
     var body: some View {
         switch AudioFileBubbleState.decide(attachment, verdict: verdicts.verdicts[attachment.id]) {

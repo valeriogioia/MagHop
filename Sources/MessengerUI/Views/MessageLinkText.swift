@@ -14,15 +14,13 @@ import SwiftUI
 struct MessageLinkText: View {
     let message: StoredMessage
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The message opened from Chats search, whose matching words are highlighted.
     @Environment(\.searchMatchHighlight) private var searchMatch
 
     /// The text, with links where it has any, and the matching words of a search result on
     /// the search highlight.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let outgoing = message.direction == .outbound
         Text(highlightedContent)
             .tint(outgoing ? colors.outgoingText : colors.accent)

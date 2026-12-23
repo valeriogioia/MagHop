@@ -77,12 +77,10 @@ struct QuickReactionBar: View {
     let more: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The bar.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let slots = QuickReactions.slots(selected: selected)
         let layout = isLarge
@@ -207,8 +205,8 @@ struct MessageMenuOverlay: View {
     @ViewState private var menuHeight: CGFloat = 0
     @ViewState private var isShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @AccessibilityFocusState private var barFocused: Bool
 
     /// The dimmed background and the column; on the Mac, a context menu beside the bubble.
@@ -287,7 +285,6 @@ struct MessageMenuOverlay: View {
 
     /// The text actions in a rounded group, each at least 44 pt tall.
     private var menuList: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return VStack(spacing: 0) {
             ForEach(Array(request.items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 {
@@ -351,8 +348,7 @@ struct MacMessageMenu: View {
     @ViewState private var isShown = false
     @FocusState private var isFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// A clear layer that closes on a click, and the card beside the bubble.
     var body: some View {
@@ -413,7 +409,6 @@ struct MacMessageMenu: View {
 
     /// The quick reactions and the actions on one menu surface.
     private var card: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return VStack(alignment: .leading, spacing: 0) {
             if let reactions {
                 reactionRow(selected: reactions.ownEmoji, colors: colors)
@@ -533,12 +528,10 @@ struct ReactionChipView: View {
     /// Opens the Reactions sheet; nil makes the chip static.
     var open: (() -> Void)?
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let chips = reactions.chips
         let includesYou = chips.contains(where: \.includesYou)
         let label = HStack(spacing: 2) {
@@ -656,12 +649,10 @@ struct ReactionFailureLine: View {
     var retry: (() -> Void)?
     let dismiss: () -> Void
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The line.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         HStack(spacing: 4) {
             Text(failure.text)
                 .foregroundStyle(MagHopTone.badText)
@@ -713,12 +704,10 @@ struct ReactionsSheet: View {
     /// Change reaction: closes the sheet and opens the quick bar; nil when it cannot change.
     var changeReaction: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The sheet.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let message = model.message(messageID, with: destination)
         let reactions = message.map { model.reactions(for: $0) } ?? MessageReactions()
         let canEdit = message.map { model.canReact(to: $0) } ?? false

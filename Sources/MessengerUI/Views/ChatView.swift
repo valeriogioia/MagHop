@@ -129,8 +129,8 @@ struct ChatView: View {
     @AccessibilityFocusState private var accessibilityFocus: ChatFocus?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// Where conversations were being read, kept across iPad layout changes; nil on iPhone.
     @Environment(\.conversationAnchors) private var anchors
     /// The iPad window layout: the leading header and 20 pt margins beside Chats; nil on iPhone.
@@ -143,11 +143,6 @@ struct ChatView: View {
     @Environment(\.isContactPaneOpen) private var isContactPaneOpen
     /// Asks the open Search in chat field to take the keyboard again (Command-F while open).
     @ViewState private var searchFieldRequest = 0
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
 
     /// The composer's text, for actions. Reading it in `body` would make every keystroke
     /// re-render the conversation, so views that show it read `composerDraft` themselves.
@@ -1490,8 +1485,7 @@ struct ComposerBar: View {
     var maximumLargeLines = 3
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, for the reading area and its margins; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
 
@@ -1633,7 +1627,6 @@ struct ComposerBar: View {
 
     /// The round Send button, at least 44 × 44 pt.
     private func sendButton(enabled: Bool) -> some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return Button(action: send) {
             Image(systemName: "arrow.up")
                 .font(.system(size: ComposerGeometry.action > 40 ? 18 : 15, weight: .semibold))
@@ -1904,12 +1897,10 @@ extension View {
 /// The outlined capsule that starts each day of a conversation.
 private struct DayChip: View {
     let text: String
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule with the day: outlined in Glass, filled with the surface in Pop.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Text(text)
             .font(.footnote.weight(.medium))
             .foregroundStyle(.secondary)
@@ -1930,12 +1921,10 @@ private struct DayChip: View {
 private struct UnreadDivider: View {
     /// How many messages were unread at open; kept for the visit.
     let count: Int
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The label between the rules.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let title = ConversationUnread.dividerTitle(count)
         HStack(spacing: 12) {
             rule(colors)
@@ -1969,12 +1958,10 @@ private struct NewMessagesButton: View {
     /// How many new messages wait below.
     let count: Int
     let action: () -> Void
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule button.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(ConversationUnread.newMessagesTitle(count))
@@ -2092,13 +2079,9 @@ struct MessageRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, which caps the bubbles at 490 pt beside Chats.
     @Environment(\.windowLayout) private var windowLayout
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
 
     /// The room kept free beside the widest bubble: on the Mac, Reply and More fit in it.
     private static var oppositeRoom: CGFloat {
@@ -3265,14 +3248,13 @@ private struct ChatHeader: View {
     var avatarScheme: ColorScheme? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, for the 44 pt avatar; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
 
     /// The header button.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let isLinkOpen = model.isDirectLinkOpen(destination)
         let lines = dynamicTypeSize.isAccessibilitySize ? 2 : 1
         Button {
