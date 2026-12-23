@@ -52,7 +52,7 @@ struct ReplyStrip: View {
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                         Text(target.excerpt)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .magHopSupportingText()
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,13 +65,13 @@ struct ReplyStrip: View {
             } else if let notice {
                 Label(notice.text, systemImage: "info.circle")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .magHopSupportingText()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Button(action: cancel) {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .magHopSupportingText()
                     .frame(width: 24, height: 24)
                     .background(Color.secondary.opacity(0.15), in: Circle())
                     .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)

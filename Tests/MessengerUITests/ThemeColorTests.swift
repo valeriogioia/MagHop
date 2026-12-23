@@ -7,8 +7,8 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// The switch and selection colors of design/Implementation-review-2026-12-22.md, and the filter
-/// of design/Implementation-review-2026-12-23.md. On the main
+/// The switch and selection colors of design/Implementation-review-2026-12-22.md, the filter
+/// and the supporting text of design/Implementation-review-2026-12-23.md. On the main
 /// actor: AppKit resolves its dynamic colors there.
 @MainActor
 @Suite("Theme colors")
@@ -102,5 +102,29 @@ struct ThemeColorTests {
             #expect(rgb(color, in: environment) == 0x0A32E5)
         }
         #expect(MagHopFilterChip.selectedFill(theme: .glass, scheme: .light, isPhone: true) == nil)
+    }
+
+    @Test("Supporting text on iPhone in Light is opaque and readable", arguments: [(MagHopTheme.pop, UInt32(0x525562)), (.glass, 0x475970)])
+    func supportingText(theme: MagHopTheme, value: UInt32) throws {
+        let color = try #require(theme.supportingText(scheme: .light, contrast: .standard, isPhone: true))
+        let environment = environment(Row(theme: theme, scheme: .light, switchOn: 0, accent: 0))
+        #expect(rgb(color, in: environment) == value)
+        #expect(color.resolve(in: environment).opacity == 1)
+        // The canvas, cards and incoming bubbles, the search field, and the card of a message
+        // whose signature is invalid.
+        let palette = theme.palette(for: .light)
+        for background in [palette.canvas, palette.surface, palette.incoming, palette.fill, MagHopTone.badFill] {
+            #expect(contrast(value, rgb(background, in: environment)) >= 4.5)
+        }
+        // Glass draws its screens on the system's grouped background.
+        #expect(contrast(value, 0xF2F2F7) >= 4.5)
+    }
+
+    @Test("Supporting text stays the system's elsewhere", arguments: [MagHopTheme.pop, .glass])
+    func systemSupportingText(theme: MagHopTheme) {
+        #expect(theme.supportingText(scheme: .dark, contrast: .standard, isPhone: true) == nil)
+        #expect(theme.supportingText(scheme: .light, contrast: .increased, isPhone: true) == nil)
+        #expect(theme.supportingText(scheme: .light, contrast: .standard, isPhone: false) == nil)
+        #expect(!MagHopDevice.isPhone)
     }
 }

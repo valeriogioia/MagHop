@@ -97,6 +97,44 @@ extension MagHopTheme {
     }
 }
 
+extension MagHopTheme {
+    /// Supporting text on the canvas, a neutral row or a white card of the light iPhone screens
+    /// (design/Implementation-review-2026-12-23.md, 2): an opaque color, readable at caption
+    /// size. Nil where the system's secondary stays: in Dark, with Increase Contrast, and on
+    /// iPad and Mac.
+    func supportingText(scheme: ColorScheme, contrast: ColorSchemeContrast, isPhone: Bool) -> Color? {
+        guard isPhone, scheme == .light, contrast == .standard else { return nil }
+        return self == .pop ? palette(for: .light).muted : MagHopPalette.color(0x475970)
+    }
+}
+
+/// The foreground of supporting text; see `MagHopTheme.supportingText(scheme:contrast:isPhone:)`.
+private struct MagHopSupportingTextModifier: ViewModifier {
+    /// The style where the theme sets no color of its own.
+    let standard: AnyShapeStyle
+    let isTinted: Bool
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The content in the theme's color, or in `standard`.
+    func body(content: Content) -> some View {
+        let color = isTinted ? nil : theme.supportingText(scheme: scheme, contrast: contrast, isPhone: MagHopDevice.isPhone)
+        content.foregroundStyle(color.map { AnyShapeStyle($0) } ?? standard)
+    }
+}
+
+extension View {
+    /// Colors supporting text: previews, times, neutral receipts and notes. It is opaque in
+    /// Light on iPhone and `standard`, by default the system's secondary, elsewhere. Text on a
+    /// tinted fill, such as our own bubble, passes `isTinted` and keeps `standard` everywhere.
+    func magHopSupportingText(
+        otherwise standard: some ShapeStyle = HierarchicalShapeStyle.secondary, isTinted: Bool = false
+    ) -> some View {
+        modifier(MagHopSupportingTextModifier(standard: AnyShapeStyle(standard), isTinted: isTinted))
+    }
+}
+
 /// A themed color role that resolves from the environment: the palette of the active theme in
 /// Pop, the app's original system color in Glass. Use it wherever a `ShapeStyle` is accepted
 /// (`.background`, `.fill`, `.foregroundStyle`, `.tint`, `.strokeBorder`, …); it follows theme

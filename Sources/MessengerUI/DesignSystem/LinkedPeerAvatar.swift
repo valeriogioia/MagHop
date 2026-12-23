@@ -117,7 +117,7 @@ struct ContactStatusText: View {
                 }
             }
             .font(font)
-            .foregroundStyle(.secondary)
+            .magHopSupportingText()
             .lineLimit(lineLimit)
             .fixedSize(horizontal: false, vertical: lineLimit == nil)
         }

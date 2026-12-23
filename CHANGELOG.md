@@ -87,6 +87,8 @@ Search, filters, chats and scroll position keep their place.
   normal text color, with a checkmark in the accent color. In Glass Dark, checkmarks, links and
   notes use a lighter blue that is easier to read.
 - In Glass Dark, the selected filter in Chats, **All** or **Unread**, is white on a deep blue.
+- On iPhone in Light, previews, times, receipts and notes in Chats and in a conversation are darker
+  and easier to read, in both themes.
 - The note under a message that is still being tried mentions a relay only when one was tried.
   Otherwise it says, for example, **Maya couldn’t be reached directly. Next attempt at 10:14.**
 - The short hint that servers can be reordered counts as seen only once it has played to its end.
