@@ -93,6 +93,9 @@ Search, filters, chats and scroll position keep their place.
 
 ### Smaller fixes on iPhone and iPad
 
+- Hold a message to save or share any file you received or sent, not only audio files: **Save to
+  Files** and **Share…** are in its menu, also for files without a preview, such as ZIP, GPX and
+  MP4. When a message has several attachments, each action names its file, also on the Mac.
 - Text you type or items you add while a message with attachments is being sent stay in the
   composer for the next message, and a file added while a photo quality is prepared stays too.
 - On devices with Touch ID, the lock screen says **Touch ID is unavailable** instead of naming

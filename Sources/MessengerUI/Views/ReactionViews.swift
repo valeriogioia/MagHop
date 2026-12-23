@@ -18,8 +18,10 @@ import AppKit
 
 /// One action of the message menu, below the preview.
 struct MessageMenuItem: Identifiable {
-    /// A stable id (the title).
-    var id: String { title }
+    /// A stable id: the title, or `key` when several items can share a title.
+    var id: String { key ?? title }
+    /// What tells this item from others with the same title, such as the file it acts on.
+    var key: String?
     /// The label.
     let title: String
     /// The SF Symbol at the trailing edge.

@@ -2272,8 +2272,8 @@ struct MessageRow: View {
         if let reply {
             items.append(MessageMenuItem(title: "Reply", systemImage: "arrowshape.turn.up.left", action: reply))
         }
-        // Save to Files and Share… of a voice note, grouped above Message info (RM-085).
-        let exports = voiceNoteExportItems + audioFileExportItems
+        // Save to Files and Share… of a voice note or of files, grouped above Message info (RM-085).
+        let exports = voiceNoteExportItems + fileExportItems
         var exportIndex: Int?
         // Copy transcript and Hide transcript follow the caption's Copy, else Reply (RM-088).
         var transcriptItems = transcriptMenuItems
@@ -2338,20 +2338,29 @@ struct MessageRow: View {
         return (message.attachments ?? []).filter(AudioFileValidator.isCandidate)
     }
 
-    /// The files whose Save and Share… are in the menu: every complete file of a verified
-    /// message, also those without a preview, such as ZIP, GPX and MP4 (audit 07).
+    /// The files whose Save and Share… are offered: every complete file of a verified message,
+    /// also those without a preview, such as ZIP, GPX and MP4 (audit 07). Read for every row
+    /// drawn, so it does not look at the disk.
     private var exportableFiles: [StoredAttachment] {
-        guard openAttachment != nil, SignatureNotice(message) == .none else { return [] }
-        return (message.attachments ?? []).filter { $0.kind == .file && !$0.isRemoved && $0.usability == .ready }
+        guard openAttachment != nil else { return [] }
+        return FileExport.files(of: message)
     }
 
-    /// Save to Files (Save… on the Mac) and Share… for each file of the bubble.
-    private var audioFileExportItems: [MessageMenuItem] {
-        guard let openAttachment else { return [] }
-        return exportableFiles.flatMap { file in
-            [
-                MessageMenuItem(title: AttachmentSaveText.save, systemImage: "folder") { openAttachment(.saveToFiles(file)) },
-                MessageMenuItem(title: "Share…", systemImage: "square.and.arrow.up") { openAttachment(.share(file)) },
+    /// Save to Files (Save… on the Mac) and Share… for each file of the bubble whose local copy
+    /// is there, checked when the menu opens. With more than one attachment the actions name
+    /// their file.
+    private var fileExportItems: [MessageMenuItem] {
+        guard let model, let openAttachment else { return [] }
+        let namesFile = (message.attachments ?? []).count > 1
+        return exportableFiles.filter { model.hasLocalCopy($0, of: message) }.flatMap { file in
+            let name = FileExport.shortName(file.name)
+            return [
+                MessageMenuItem(
+                    key: "save-\(file.id)", title: namesFile ? AttachmentSaveText.spoken(name) : AttachmentSaveText.save, systemImage: "folder"
+                ) { openAttachment(.saveToFiles(file)) },
+                MessageMenuItem(
+                    key: "share-\(file.id)", title: namesFile ? "Share \(name)" : "Share…", systemImage: "square.and.arrow.up"
+                ) { openAttachment(.share(file)) },
             ]
         }
     }
