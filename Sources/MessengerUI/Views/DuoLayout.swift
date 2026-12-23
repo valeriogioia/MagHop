@@ -10,7 +10,7 @@ import CoreGraphics
 struct DuoMeasurements: Equatable, Sendable {
     /// The fold as the system reports it: the division region of the inner display.
     struct Fold: Equatable, Sendable {
-        /// The strip that content keeps clear of; empty across while the display is flat.
+        /// The strip that content keeps clear of, with the system's margins, also while flat.
         var frame: CGRect
         /// Whether the device is partly folded, so the fold divides the display.
         var isActive: Bool
@@ -37,13 +37,28 @@ struct DuoMeasurements: Equatable, Sendable {
 struct DuoSeats: Equatable, Sendable {
     /// The thread's half, above the fold.
     let above: CGRect
-    /// The half of the latest reply, the composer and the keyboard, below the fold.
+    /// The half of the keyboard, or of the latest reply and the composer, below the fold.
     let below: CGRect
 
-    /// The part of the lower half that `keyboard` leaves for the latest reply and the composer.
-    func composerArea(keyboard: CGRect?) -> CGRect {
+    /// Where the latest reply and the composer stand.
+    enum ComposerSeat: Equatable, Sendable {
+        /// Right above the fold, at the end of the thread, with the keyboard below.
+        case aboveFold
+        /// In the lower half.
+        case belowFold
+    }
+
+    /// The part of the lower half that `keyboard` leaves free.
+    func freeBelow(keyboard: CGRect?) -> CGRect {
         guard let keyboard, keyboard.intersects(below) else { return below }
         return CGRect(x: below.minX, y: below.minY, width: below.width, height: max(0, keyboard.minY - below.minY))
+    }
+
+    /// The one rule for the seat of the composer: below the fold wherever its `height` fits
+    /// there, else right above it. The system keyboard of iPhone Duo fills the lower half, so
+    /// typing brings the composer above the fold; a hardware keyboard leaves it below.
+    func composerSeat(height: CGFloat, keyboard: CGRect?) -> ComposerSeat {
+        freeBelow(keyboard: keyboard).height >= height ? .belowFold : .aboveFold
     }
 }
 
@@ -54,7 +69,8 @@ struct DuoSeats: Equatable, Sendable {
 ///   display held upright, and accessibility text sizes.
 /// - `columns`: Chats beside the conversation on the opened display. Partly folded like a book,
 ///   the columns meet at the fold.
-/// - `seated`: partly folded on a surface, the thread above the fold and the composer below.
+/// - `seated`: partly folded on a surface, the thread above the fold; `DuoSeats` places the
+///   composer.
 enum DuoArrangement: Equatable, Sendable {
     case single
     case columns(listWidth: CGFloat, gap: CGFloat)

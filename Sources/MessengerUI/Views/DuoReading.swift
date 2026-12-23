@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
+import Foundation
 import SwiftUI
 
 @available(iOS 27.1, macOS 27.1, *)
@@ -26,10 +27,43 @@ extension DuoMeasurements {
     }
 }
 
+/// Whether the app runs on iPhone Duo: a fact of the device that holds in every pose.
+///
+/// No API states it. The system reports a hinge and a fold only about a second after launch, so
+/// the finding is kept with the model identifier of the device: later launches know it from the
+/// first frame, and a backup restored on another model does not carry it over.
+enum DuoDevice {
+    /// The key of the model identifier that reported a hinge or a fold.
+    static let storageKey = "duo.modelIdentifier"
+
+    /// Whether this model was found to be an iPhone Duo before.
+    static func isKnown(model: String = modelIdentifier, in defaults: UserDefaults = .standard) -> Bool {
+        !model.isEmpty && defaults.string(forKey: storageKey) == model
+    }
+
+    /// Remembers that this model is an iPhone Duo.
+    static func remember(model: String = modelIdentifier, in defaults: UserDefaults = .standard) {
+        guard !model.isEmpty else { return }
+        defaults.set(model, forKey: storageKey)
+    }
+
+    /// The model identifier of the device, or of the simulated one; empty when unknown.
+    static var modelIdentifier: String {
+        if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] {
+            return simulated
+        }
+        var system = utsname()
+        guard uname(&system) == 0 else { return "" }
+        return withUnsafeBytes(of: &system.machine) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
+    }
+}
+
 extension View {
-    /// Calls `found` once the system reports that the app runs on iPhone Duo: a fold in the
-    /// window, or the vertical system bars of the cover display. Other iPhones report neither,
-    /// and earlier systems have no such device, so nothing changes there.
+    /// Calls `found` once the system reports that the device folds: a hinge, or a fold in the
+    /// window. Other iPhones report neither, and earlier systems have no such device, so
+    /// nothing changes there.
     @ViewBuilder
     func onDuoFound(_ found: @escaping @MainActor () -> Void) -> some View {
         if #available(iOS 27.1, macOS 27.1, *) {
@@ -40,22 +74,22 @@ extension View {
     }
 }
 
-/// Watches the window for the signs of iPhone Duo, without taking part in the layout.
+/// Watches for the signs of iPhone Duo, without taking part in the layout. The hinge only
+/// identifies the device here; the layout follows the fold.
 @available(iOS 27.1, macOS 27.1, *)
 private struct DuoFinder: ViewModifier {
     let found: @MainActor () -> Void
-    @Environment(\.toolbarVerticalEdge) private var verticalEdge
 
     /// The content, unchanged.
     func body(content: Content) -> some View {
         content
+            .onHingeChange { _, context in
+                if context.hinge != nil { found() }
+            }
             .onGeometryChange(for: Bool.self) { proxy in
                 !proxy.reservedRegions(kind: .division, options: .includeInactive).isEmpty
             } action: { hasFold in
                 if hasFold { found() }
-            }
-            .onChange(of: verticalEdge != nil, initial: true) { _, hasVerticalBars in
-                if hasVerticalBars { found() }
             }
     }
 }
@@ -79,12 +113,23 @@ struct DuoReader<Content: View>: View {
     }
 }
 
+/// Whether the device is an iPhone Duo.
+private struct IsDuoKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 /// How the chats use iPhone Duo; nil on every other device.
 private struct DuoArrangementKey: EnvironmentKey {
     static let defaultValue: DuoArrangement? = nil
 }
 
 extension EnvironmentValues {
+    /// Whether the device is an iPhone Duo, in every pose; the arrangement is `duoArrangement`.
+    var isDuo: Bool {
+        get { self[IsDuoKey.self] }
+        set { self[IsDuoKey.self] = newValue }
+    }
+
     /// How the chats use iPhone Duo, set by the root; nil on every other device.
     var duoArrangement: DuoArrangement? {
         get { self[DuoArrangementKey.self] }
