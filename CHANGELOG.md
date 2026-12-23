@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A relay that stops answering no longer holds up the check for messages
+
+When a relay accepted the connection but never sent the list of your messages, MagHop asked the
+same relay again and again and showed "checking for messages" for 3 minutes. Now it waits about
+12 seconds, longer on slow radio routes, then checks the next relay. The silent relay is tried
+again a little later, as with any relay that does not answer.
+
 ### Messages reach you right after you open MagHop
 
 After you closed and opened MagHop, or your device slept, the server could forget how to reach

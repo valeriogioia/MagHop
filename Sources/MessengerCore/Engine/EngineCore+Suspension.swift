@@ -33,8 +33,8 @@ extension EngineCore {
     static let maximumRestarts = 3
 
     /// Notices a suspension since the previous tick, or since the run started, and marks what it
-    /// interrupted: the links that were opening, and the waits for a path to a relay, which
-    /// start again.
+    /// interrupted: the links that were opening, a list of messages on its way, and the waits
+    /// for a path to a relay, which start again.
     func noteSuspension(at time: Date) {
         let previous = suspension.lastTick
         suspension.lastTick = time
@@ -46,6 +46,10 @@ extension EngineCore {
             // A link requested after the gap, before this tick, was not interrupted.
             guard time.timeIntervalSince(link.initiator.requestedAt) >= limit else { continue }
             links[linkID]?.wasSuspended = true
+        }
+        if let run = inboxSync, case .listing = run.phase, let asked = run.listRequestedAt,
+           time.timeIntervalSince(asked) >= limit {
+            inboxSync?.listWasSuspended = true
         }
         for (purpose, until) in linkPathWaits where time >= until {
             guard case .relay(let node) = purpose, takeRestart(of: purpose) else { continue }

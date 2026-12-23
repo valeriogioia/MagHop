@@ -483,6 +483,11 @@ struct InboxSyncRun: Sendable {
     var transferReportedAt: Date?
     /// The fraction of `transferResource` last reported.
     var transferReported = 0.0
+    /// When the list in flight was asked for.
+    var listRequestedAt: Date?
+    /// Whether the app was suspended while the list was on its way: a missing answer then says
+    /// nothing about the node.
+    var listWasSuspended = false
     /// Whether the user asked for this check.
     let userInitiated: Bool
     /// Whether this is a quiet check of the previous relay during its collection window

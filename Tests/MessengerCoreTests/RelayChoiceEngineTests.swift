@@ -152,7 +152,8 @@ private struct RelayChoiceHarness {
 }
 
 /// Plays a relay that holds no messages: it answers every `/get` list request with an empty list,
-/// at once or, after `hold()`, on `release()`.
+/// at once or, after `hold()`, on `release()`. With `keepMessage()` it lists one message instead,
+/// and never sends it.
 private final class InboxAgent: @unchecked Sendable {
     private struct State: @unchecked Sendable {
         var responder: LinkResponder
@@ -160,6 +161,8 @@ private final class InboxAgent: @unchecked Sendable {
         var lists = 0
         var isHeld = false
         var held: [Data] = []
+        var kept: [Data] = []
+        var awaitsDownload = false
     }
 
     private let node: FakeNode
@@ -195,6 +198,11 @@ private final class InboxAgent: @unchecked Sendable {
         state.withLock { $0.lists }
     }
 
+    /// Lists one message from now on, and leaves the request for it unanswered.
+    func keepMessage() {
+        state.withLock { $0.kept = [Data(repeating: 7, count: 32)] }
+    }
+
     /// Keeps the answers back until `release()`.
     func hold() {
         state.withLock { $0.isHeld = true }
@@ -224,9 +232,15 @@ private final class InboxAgent: @unchecked Sendable {
                     continue
                 }
                 guard let session = state.responder.sessions[packet.destinationHash] else { continue }
+                if state.awaitsDownload {
+                    state.awaitsDownload = false
+                    continue
+                }
                 state.lists += 1
+                state.awaitsDownload = !state.kept.isEmpty
                 let id = Data(LinkPacket.packetHash(of: packet).prefix(RNSHash.truncatedLength))
-                guard let payload = try? MsgPack.encode(.array([.binary(id), .array([])])) else { continue }
+                let list = MsgPackValue.array(state.kept.map { .binary($0) })
+                guard let payload = try? MsgPack.encode(.array([.binary(id), list])) else { continue }
                 let answer = LinkPacket.build(
                     destination: session.linkID, packetType: .data, context: LinkPacket.Context.response, payload: session.encrypt(payload)
                 )
@@ -707,6 +721,95 @@ struct RelayChoiceEngineTests {
         await harness.finish()
     }
 
+    // MARK: - No answer to the list request
+
+    /// The engine clock follows the system clock, by which links are stamped.
+    private func listHarness(_ clock: ManualClock, prefersSouth: Bool = true) async throws -> RelayChoiceHarness {
+        let inbox = south
+        return try await RelayChoiceHarness.start(clock: clock) { configuration in
+            if prefersSouth { configuration.magHopInbox = inbox }
+            configuration.linkEstablishmentTimeout = 86_400
+            configuration.inboxListTimeout = 12
+        }
+    }
+
+    @Test("A relay that never sends the list counts one failure, the next one is checked, and the inbox is tried again after its back-off")
+    func noListGoesToNextRelay() async throws {
+        let clock = ManualClock(start: Date())
+        let harness = try await listHarness(clock)
+        let (north, south) = harness.emptyInboxes()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 1 && north.lists == 1 })
+        south.hold()
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        #expect(await eventually(timeout: 15) { south.lists == 1 })
+        // The same check goes on with North: nothing in between says that it failed.
+        #expect(await clock.advance(upTo: 40) { harness.finishedChecks == 2 && north.lists == 2 })
+        #expect(harness.startedChecks == 2)
+        #expect(harness.events.inboxSync.count == 4)
+        #expect(await harness.waitForFailures(1, of: self.south))
+        #expect(south.lists == 1)
+        // The late answer belongs to no check any more.
+        south.release()
+        await clock.pass(2)
+        #expect(harness.finishedChecks == 2)
+        // The link of the failed check is gone, so the inbox is tried again on a new one.
+        #expect(await clock.advance(upTo: 120) { harness.finishedChecks == 3 })
+        #expect(south.lists == 2)
+        #expect(harness.linkRequests(to: self.south) == 2)
+        #expect(await harness.failures(of: self.south) == 0)
+        await harness.finish()
+    }
+
+    @Test("A relay that sends the list late, but in time, is no failure")
+    func lateList() async throws {
+        let clock = ManualClock(start: Date())
+        let harness = try await listHarness(clock)
+        let (_, south) = harness.emptyInboxes()
+        south.hold()
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        #expect(await eventually(timeout: 15) { south.lists == 1 })
+        await clock.pass(9)
+        #expect(harness.finishedChecks == 0)
+        south.release()
+        #expect(await eventually(timeout: 15) { harness.finishedChecks == 1 })
+        #expect(harness.startedChecks == 1)
+        #expect(await harness.failures(of: self.south) == 0)
+        await harness.finish()
+    }
+
+    @Test("Without another relay, a missing list ends the check as unreachable: no check starts again at once")
+    func noListFromOnlyRelay() async throws {
+        let clock = ManualClock(start: Date())
+        let harness = try await listHarness(clock, prefersSouth: false)
+        let (north, _) = harness.emptyInboxes()
+        north.hold()
+        try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
+        #expect(await eventually(timeout: 15) { north.lists == 1 })
+        #expect(await clock.advance(upTo: 60) { harness.unreachableReports == 1 })
+        await clock.pass(20)
+        #expect(harness.startedChecks == 1)
+        #expect(north.lists == 1)
+        #expect(await harness.failures(of: self.north) == 1)
+        #expect(await harness.engine.currentPacing().inboxResumeWanted == false)
+        await harness.finish()
+    }
+
+    @Test("Once a list arrived, a download without an answer resumes at once")
+    func noDownloadResumes() async throws {
+        let clock = ManualClock(start: Date())
+        let harness = try await listHarness(clock)
+        let (_, south) = harness.emptyInboxes()
+        south.keepMessage()
+        try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "MagHop", hops: 5)
+        #expect(await eventually(timeout: 15) { harness.events.inboxSync.contains(.downloading(completed: 0, total: 1)) })
+        #expect(await clock.advance(upTo: 90) { south.lists == 2 })
+        #expect(harness.events.inboxSync.contains(.failed(.interrupted)))
+        #expect(harness.unreachableReports == 0)
+        #expect(await harness.failures(of: self.south) == 0)
+        await harness.finish()
+    }
+
     @Test("The MagHop inbox heard after the first check of another relay is checked once, at once")
     func checksInboxHeardLater() async throws {
         let inbox = south
@@ -1085,10 +1188,8 @@ struct PreferredRelayRetryTests {
             configuration.magHopInbox = inbox
             configuration.relaySelection.preferredFailureBackoff = 0.5
             configuration.relaySelection.preferredMaximumFailureBackoff = 0.5
-            // North takes deposits only; its checks end soon, so those of the inbox get their turn.
-            configuration.syncRequestTimeout = 0.5
         }
-        let other = LinkAgent(node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
+        let other = InboxAgent(node: harness.node, identity: RelayKeys.north)
         try await harness.announcePeer()
         try await harness.announceBothRelays()
         let first = UUID()
@@ -1101,7 +1202,8 @@ struct PreferredRelayRetryTests {
             #expect(await eventually(timeout: 20) { harness.events.outbound(id).contains(where: isStored) })
             #expect(!harness.events.outbound(id).contains(.sendingToRelay(node: south)))
         }
-        #expect(other.data.count + other.resources.count == 4)
+        #expect(harness.activity.filter { $0.kind == .depositAccepted && $0.node == north }.count == 4)
+        #expect(other.lists >= 1)
         await harness.finish()
     }
 

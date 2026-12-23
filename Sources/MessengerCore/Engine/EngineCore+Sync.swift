@@ -401,13 +401,15 @@ extension EngineCore {
             }
             let sent = try link.initiator.request(
                 path: LXMFPropagationSync.path, data: LXMFPropagationSync.Request.list.value,
-                timeout: configuration.syncRequestTimeout, at: time
+                timeout: configuration.listTimeout(roundTrip: link.initiator.rtt), at: time
             )
             output.events += sent.output.events
             output.packets += sent.output.packets
             link.lastActivity = time
             links[linkID] = link
             run.phase = .listing(requestID: sent.requestID)
+            run.listRequestedAt = time
+            run.listWasSuspended = false
             inboxSync = run
             process(output, linkID: linkID)
         } catch {
@@ -704,9 +706,20 @@ extension EngineCore {
     }
 
     /// Handles a list or download request that got no answer.
-    func inboxRequestFailed(requestID: Data, failure: LinkRequestFailure) {
+    ///
+    /// A node that opens the link but never sends the list does not work now, like one that
+    /// does not answer a link request: it counts a failure and backs off, and the check goes on
+    /// with the next node. Its link is closed when nothing else uses it, since the node may have
+    /// restarted and forgotten it. Not after a suspension, when the answer may have come unread,
+    /// nor once a list arrived: the check then resumes.
+    func inboxRequestFailed(requestID: Data, failure: LinkRequestFailure, linkID: Data) {
         guard let run = inboxSync else { return }
         switch run.phase {
+        case .listing(let pending) where pending == requestID && failure == .timedOut && !run.listWasSuspended:
+            inboxNodeFailed(run.node, reason: "no answer to the list request")
+            if !isInUse(linkID) {
+                closeLink(linkID, reason: "the node did not send the list")
+            }
         case .listing(let pending) where pending == requestID, .downloading(let pending) where pending == requestID:
             log("INBOX request failed: \(failure)")
             endInboxSync(failure: .interrupted, resumable: true)

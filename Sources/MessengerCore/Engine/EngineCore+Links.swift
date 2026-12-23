@@ -489,7 +489,7 @@ extension EngineCore {
         case .response(let requestID, let response, _):
             inboxResponse(requestID: requestID, response: response, linkID: linkID)
         case .requestFailed(let requestID, let failure):
-            inboxRequestFailed(requestID: requestID, failure: failure)
+            inboxRequestFailed(requestID: requestID, failure: failure, linkID: linkID)
         case .packetDelivered, .packetTimedOut, .resourceSent, .resourceFailed:
             transferOutcome(event, linkID: linkID)
         case .resourceOffered(let advertisement, let accepted):
