@@ -124,8 +124,9 @@ chat**. Text, PDF and audio still show right there.
   mark that makes macOS check it first.
 - A message with several files now has one **Files…** entry in its menu instead of two for each file.
   It lists them in order, also when two have the same name.
-- When a file is no longer on the device, its details say so, and neither the menu nor VoiceOver
-  offers to save or share it.
+- When a file is no longer on the device, or its copy is damaged, its details say so and show only
+  its name, size, sender and time. This also holds when the file goes away while its details are
+  open. It keeps its place in the list, and neither the menu nor VoiceOver offers to save or share it.
 - The name under an audio player opens its details.
 
 ### Messages to a sleeping device reach the relay sooner
@@ -164,6 +165,13 @@ count still says **receiving 0 of 1**. On iPhone it follows the count under **Ch
 Mac it is in the refresh button, as before. It starts again with each message, and goes away when
 the progress is not known. It used to follow the number of messages too, so it could stand still.
 VoiceOver reads the percent when you select the status, and stays silent while it changes.
+
+### Message menu at the largest text sizes
+
+At the largest text sizes, long actions such as **Message info** and **Report message** ran into each
+other in the menu that opens when you hold a message on iPhone and iPad. Each action is now as tall as
+its whole label. When the actions do not fit, only they scroll; the reactions and the message stay in
+place. The message above the actions now shows a file with its symbol, name and size.
 
 ### Large files transfer much faster
 
