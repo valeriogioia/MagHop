@@ -224,11 +224,16 @@ struct ChatsView: View {
     private var chatsTitle: some View {
         let pop = theme == .pop
         let palette = theme.palette(for: scheme)
-        // iPhone Duo: 54 pt beside the conversation and 64 pt on its own, in both themes.
-        let size = isDuo ? popTitleSize * (windowLayout?.isSplit == true ? 54 : 64) / 43 : popTitleSize
+        // iPhone Duo: 54 pt beside the conversation and 64 pt on its own, in both themes. At
+        // accessibility text sizes the title grows enough by itself, and must stay on one line.
+        let enlarged = isDuo && !dynamicTypeSize.isAccessibilitySize
+        let size = enlarged ? popTitleSize * (windowLayout?.isSplit == true ? 54 : 64) / 43 : popTitleSize
         return Text("Chats")
             .font(pop || isDuo ? .system(size: size, weight: theme.chatsTitleWeight) : .largeTitle.weight(theme.chatsTitleWeight))
             .tracking(pop || isDuo ? -0.05 * size : 0)
+            // At the largest text it shrinks beside the buttons instead of breaking the word.
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .foregroundStyle(pop ? AnyShapeStyle(palette.chatsTitle) : AnyShapeStyle(.primary))
             .overlay(alignment: .topTrailing) {
                 // The strokes: 0.68 × 0.6 em, 0.51 em past the trailing edge, 0.19 em above
