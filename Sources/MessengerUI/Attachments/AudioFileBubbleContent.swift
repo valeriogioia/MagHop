@@ -141,7 +141,7 @@ struct AudioFileBubbleContent: View {
                         }
                     }
                     .font(large ? .body : .caption)
-                    .foregroundStyle(secondary)
+                    .magHopSupportingText(otherwise: secondary, isTinted: isOutgoing)
                 }
                 if !large, facts != nil, !staticPreview {
                     speedButton

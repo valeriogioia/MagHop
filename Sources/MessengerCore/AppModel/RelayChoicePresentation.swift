@@ -96,8 +96,9 @@ public enum RelayPresentation {
     public static let manualHint = "New offline messages use only this relay."
     /// The hint under Prefer MagHop inboxes while it is on.
     public static let preferHint = "Try MagHop inboxes first. If none are available, use another compatible relay."
-    /// The hint under Prefer MagHop inboxes while another relay is in use in its place.
-    public static let fallbackHint = "The MagHop inbox is unavailable. MagHop is using another compatible relay."
+    /// The hint under Prefer MagHop inboxes while another relay is in use in its place. The
+    /// inbox may have failed a while ago or never been heard, so the text does not say why.
+    public static let fallbackHint = "MagHop is using another relay for now. It will switch to the MagHop inbox when it’s available."
     /// The hint under Prefer MagHop inboxes while it is off.
     public static let anyRelayHint = "MagHop chooses from all compatible relays, including MagHop inboxes."
 

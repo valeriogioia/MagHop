@@ -49,13 +49,23 @@ struct PersonalStatusPresentationTests {
         #expect(spoken.allSatisfy { !$0.contains("ago") && !$0.contains("Received") })
     }
 
-    @Test("New chat rows show the compact address and the activity tier")
+    @Test("New chat rows show the compact address and the time since the peer was last heard")
     func candidateLine() {
         let destination = Data([0xAA, 0x3C] + Array(repeating: 0x00, count: 12) + [0x82, 0x17])
-        #expect(ContactFormatting.candidateLine(destination, lastHeard: now.addingTimeInterval(-60), now: now) == "aa3c…8217 · Active")
-        #expect(ContactFormatting.candidateLine(destination, lastHeard: now.addingTimeInterval(-3 * 3600), now: now) == "aa3c…8217 · Heard recently")
-        #expect(ContactFormatting.candidateLine(destination, lastHeard: now.addingTimeInterval(-26 * 3600), now: now) == "aa3c…8217 · Last heard 1 day ago")
-        #expect(ContactFormatting.candidateLine(destination, lastHeard: nil, now: now) == "aa3c…8217 · Not heard yet")
+        /// The line of a peer heard `seconds` ago, and what VoiceOver says of the time.
+        func line(_ seconds: TimeInterval?) -> [String] {
+            let heard = seconds.map { now.addingTimeInterval(-$0) }
+            return [ContactFormatting.candidateLine(destination, lastHeard: heard, now: now), ContactFormatting.spokenElapsed(since: heard, now: now)]
+        }
+        #expect(line(59) == ["aa3c…8217 · Just now", "heard just now"])
+        #expect(line(-600) == ["aa3c…8217 · Just now", "heard just now"], "a clock change")
+        #expect(line(60) == ["aa3c…8217 · 1 min ago", "heard 1 min ago"])
+        #expect(line(45 * 60) == ["aa3c…8217 · 45 min ago", "heard 45 min ago"])
+        #expect(line(3 * 3600) == ["aa3c…8217 · 3 h ago", "heard 3 h ago"])
+        #expect(line(26 * 3600) == ["aa3c…8217 · 1 d ago", "heard 1 d ago"])
+        #expect(line(nil) == ["aa3c…8217 · Not heard yet", "Not heard yet"])
+        // The header and contact details keep their two hours.
+        #expect(ContactActivity(isLinkOpen: false, lastHeard: now.addingTimeInterval(-45 * 60), now: now).text(now: now) == "Active")
     }
 
     @Test("The status text is isolated and read with its source")

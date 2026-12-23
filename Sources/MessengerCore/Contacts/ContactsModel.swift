@@ -320,7 +320,8 @@ public final class ContactsModel {
     // MARK: - Private
 
     /// Saved contacts and heard peers, one candidate per destination. Duplicate peer records
-    /// keep the first; nothing is built per comparison later.
+    /// keep the first; nothing is built per comparison later. Each was last heard at its newest
+    /// announce or message, as in the conversation header (`MessengerModel.lastHeard(_:)`).
     private func allCandidates() -> [ContactCandidate] {
         let blocked = messenger.blockedDestinations
         let own = messenger.ownDestination
@@ -333,7 +334,7 @@ public final class ContactsModel {
                 destination: contact.destination,
                 alias: contact.alias,
                 announcedName: peer?.trimmedName,
-                lastHeard: peer?.lastHeard,
+                lastHeard: messenger.lastHeard(contact.destination),
                 hops: peer?.lastHeard == nil ? nil : peer?.hops,
                 isSaved: true,
                 isBlocked: blocked.contains(contact.destination)
@@ -345,7 +346,9 @@ public final class ContactsModel {
                 destination: peer.destination,
                 alias: nil,
                 announcedName: peer.trimmedName,
-                lastHeard: peer.lastHeard,
+                lastHeard: ContactEvidence.lastHeard(
+                    announce: peer.lastHeard, inbound: messenger.lastInboundObservation(peer.destination)
+                ),
                 hops: peer.hops,
                 isSaved: false,
                 isBlocked: blocked.contains(peer.destination)

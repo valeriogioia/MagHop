@@ -633,11 +633,12 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
             emit(.inboxSync(.checking))
             later(0.8) { $0.emit(.inboxSync(.downloading(completed: 0, total: batch.count))) }
             later(1.6) { $0.emit(.inboxSync(.downloading(completed: 8, total: batch.count))) }
+            later(1.8) { $0.emit(.inboxSync(.transferring(completed: 8, total: batch.count, batch: 4, fraction: 0.7))) }
         case .offBatchOne:
             emit(.inboxSync(.checking))
             later(0.8) { $0.emit(.inboxSync(.downloading(completed: 0, total: 1))) }
             later(1.2) { $0.emit(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0))) }
-            later(2.0) { $0.emit(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0.5))) }
+            later(2.0) { $0.emit(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0.42))) }
         case .offDone, .offUpdated:
             let finishedAt = scenario == .offUpdated ? now.addingTimeInterval(-120) : nil
             emit(.inboxSync(.checking))
@@ -688,8 +689,11 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
                     content: "I’ll be there by noon.", signature: .valid, route: .direct, requestsDeliveryReceipt: true
                 )))
             }
-            later(0.5) { $0.emit(.outbound(id: id, status: .waitingForPath)) }
-            later(1.5) { $0.emit(.outbound(id: id, status: .sendingToRelay(node: node))) }
+            later(0.5) { $0.emit(.outboundSchedule(id: id, .reachingRecipient)) }
+            later(1.5) { engine in
+                engine.emit(.outbound(id: id, status: .sendingToRelay(node: node)))
+                engine.emit(.outboundSchedule(id: id, .trying))
+            }
             later(2.3) { $0.emit(.outbound(id: id, status: .storedForDelivery(at: Date(), node: node))) }
             if receipts == .confirmed {
                 later(4.0) { engine in
@@ -704,9 +708,36 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
             playRetry(story, id: id)
             return
         }
-        later(0.5) { $0.emit(.outbound(id: id, status: .waitingForPath)) }
+        guard scenario != .offQueued else { return }
+        if scenario == .offWaitingLink {
+            emit(.outboundSchedule(id: id, .waitingForLink))
+            return
+        }
+        if scenario == .offQuick {
+            emit(.outboundSchedule(id: id, .reachingRecipient))
+            later(1.2) { engine in
+                engine.emit(.outbound(id: id, status: .sent(at: Date())))
+                engine.emit(.outboundSchedule(id: id, .trying))
+            }
+            later(1.8) { $0.emit(.outbound(id: id, status: .delivered(at: Date()))) }
+            return
+        }
+        if scenario == .offDirectLong {
+            emit(.peer(PeerAnnouncement(
+                destination: destination, displayName: "Alexandria Montgomery-Featherstone of Upper Ridge Station",
+                identityHash: Data(repeating: destination[0], count: 16), heardAt: Date(), hops: 1,
+                rawPacket: Data("mock-announce".utf8) + destination
+            )))
+        }
+        later(0.5) { $0.emit(.outboundSchedule(id: id, .reachingRecipient)) }
         switch scenario {
-        case .offDirect:
+        case .offDirect, .offDirectLong:
+            return
+        case .offWaitingPath:
+            later(1.5) { engine in
+                engine.emit(.outbound(id: id, status: .waitingForPath))
+                engine.emit(.outboundSchedule(id: id, .scheduled(at: Date().addingTimeInterval(4 * 60))))
+            }
             return
         case .offNoRelay:
             later(1.5) { $0.emit(.outbound(id: id, status: .relayFailed(.noRelay))) }
@@ -714,7 +745,10 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         default:
             break
         }
-        later(1.5) { $0.emit(.outbound(id: id, status: .preparing)) }
+        later(1.5) { engine in
+            engine.emit(.outbound(id: id, status: .preparing))
+            engine.emit(.outboundSchedule(id: id, .trying))
+        }
         guard scenario != .offPrepare else { return }
         later(2.3) { $0.emit(.outbound(id: id, status: .sendingToRelay(node: node))) }
         switch scenario {
@@ -903,8 +937,18 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Never connects: iOS denies local network access.
     case localNetworkDenied = "denied"
 
-    /// Sending: the direct attempt stays at Waiting for path.
+    /// Sending: nothing happens yet (Queued).
+    case offQueued = "off-queued"
+    /// Sending: the direct attempt keeps running (Trying to reach Alice…).
     case offDirect = "off-direct"
+    /// Sending: the same attempt to a contact with a long name.
+    case offDirectLong = "off-direct-long"
+    /// Sending: the contact answers after 1.2 seconds (Sent, then Delivered).
+    case offQuick = "off-quick"
+    /// Sending: the direct attempt ended without a path; the next one is four minutes away.
+    case offWaitingPath = "off-waiting-path"
+    /// Sending: every link of the engine is in use.
+    case offWaitingLink = "off-waiting-link"
     /// Sending: the anti-spam stamp is still being prepared after a second.
     case offPrepare = "off-prepare"
     /// Sending: the message is being uploaded to the relay.
@@ -943,7 +987,7 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case offCheck = "off-check"
     /// Chats: 8 of 12 messages downloaded.
     case offBatch = "off-batch"
-    /// Chats: a single message half downloaded (0 of 1, the ring half full).
+    /// Chats: a single large message at 42% (0 of 1, with its ring).
     case offBatchOne = "off-batch-one"
     /// Chats: 12 new messages in 3 chats.
     case offDone = "off-done"
@@ -1029,7 +1073,8 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Whether the scenario sends `DemoNetwork.offlineOutgoing` to Alice and plays its delivery.
     public var sendsOfflineMessage: Bool {
         switch self {
-        case .offDirect, .offPrepare, .offUpload, .offStored, .offProof, .offNoRelay, .offUnconfirmed, .offDeclined,
+        case .offQueued, .offDirect, .offDirectLong, .offQuick, .offWaitingPath, .offWaitingLink,
+             .offPrepare, .offUpload, .offStored, .offProof, .offNoRelay, .offUnconfirmed, .offDeclined,
              .offReceipt, .offReceiptPending, .offReceiptUnknown, .offReceiptOff,
              .offInterruptedNow, .offInterruptedWait, .offInterruptedOffline, .offInterruptedInfo, .offRetryWait:
             return true

@@ -32,16 +32,6 @@ private func syntheses(_ node: FakeNode) -> [(connection: Int, synthesis: Tunnel
     }
 }
 
-/// What a reference server answers: its own synthesis, signed by its transport identity.
-private func referenceAnswer(identity: Identity = Identity()) throws -> Data {
-    let ext = try TunnelSynthesis.extensionPayload(
-        implementation: "RNS", version: "1.6.2", transport: true, destinationCost: 23.5, pathRequestCost: 15.8
-    )
-    return try TunnelSynthesis(
-        identity: identity, interfaceHash: TunnelSynthesis.interfaceHash(host: "server", port: 4242), extensionPayload: ext
-    ).packet()
-}
-
 struct TunnelPresentationTests {
     @Test("One signed synthesis per TCP connection, first on the wire, with one transport identity")
     func oncePerConnection() async throws {
@@ -70,10 +60,10 @@ struct TunnelPresentationTests {
         #expect(first.synthesis.interfaceHash == TunnelSynthesis.interfaceHash(host: "127.0.0.1", port: port))
 
         // The server answers once; the answer is verified and the connection stays up.
-        node.send(try referenceAnswer())
+        node.send(try PeerFactory.serverPresentation())
         #expect(await eventually { !logs.matching("TUNNEL SYNTHESIS <  server RNS 1.6.2, transport on").isEmpty })
         // A second answer on the same connection is ignored.
-        node.send(try referenceAnswer())
+        node.send(try PeerFactory.serverPresentation())
         #expect(await eventually { !logs.matching("repeated on the same connection").isEmpty })
         #expect(node.connections == 1)
 
@@ -112,7 +102,7 @@ struct TunnelPresentationTests {
         #expect(await eventually { syntheses(node).count == 1 })
         try await Task.sleep(for: .seconds(1.5))
         // A badly signed answer.
-        var answer = try referenceAnswer()
+        var answer = try PeerFactory.serverPresentation()
         answer[answer.count - 1] ^= 0x01
         node.send(answer)
         #expect(await eventually { !logs.matching("invalid answer").isEmpty })

@@ -45,11 +45,12 @@ public struct ChatsSyncStatus: Equatable, Sendable {
         }
     }
 
-    /// The complete text of the line, also its tooltip and VoiceOver label.
+    /// The complete text of the line, also its tooltip.
     public var label: String
     /// What the line and the refresh control show.
     public var phase: Phase
-    /// The filled share of the ring in the refresh control, 0 to 1, or nil for the icon.
+    /// The filled share of the ring, 0 to 1: how much of the message now arriving is here, in
+    /// bytes, whatever the count of saved messages says. Nil while that is unknown.
     public var progress: Double?
     /// Whether a check runs or was asked for, also while it is still too short to show.
     public var isActive = false
@@ -68,6 +69,18 @@ public struct ChatsSyncStatus: Equatable, Sendable {
     /// What the line adds to the transport while a check has no reliable count. The three
     /// periods are literal, as in the design.
     static let checkingLabel = "Connected, checking for messages..."
+
+    /// The line for VoiceOver, on focus: "Connected, receiving 0 of 1, current transfer 42 percent".
+    public var spokenLabel: String {
+        Self.spoken(label, progress: progress)
+    }
+
+    /// `label` with the progress of the current transfer, when known. The percent is rounded down,
+    /// so 100 means that every byte arrived.
+    static func spoken(_ label: String, progress: Double?) -> String {
+        guard let progress else { return label }
+        return "\(label), current transfer \(Int((progress * 100 + 1e-6).rounded(.down))) percent"
+    }
 
     /// The status at `now`.
     ///
@@ -107,13 +120,15 @@ public struct ChatsSyncStatus: Equatable, Sendable {
     /// once an automatic check lasted `InboxSyncLine.checkingDelay`.
     private mutating func showRunning(_ check: InboxSyncProgress, isManual: Bool, now: Date) {
         switch check {
-        case .downloading(let completed, let total, let fill):
+        case .downloading(let completed, let total, let transfer):
             guard total > 0, (0...total).contains(completed) else {
                 show(.checking)
                 return
             }
             show(.receiving(completed: completed, total: total))
-            progress = InboxSyncLine.downloading(completed: completed, total: total, fill: fill).fraction
+            if completed < total, let transfer, (0...1).contains(transfer) {
+                progress = transfer
+            }
         case .checking(let since), .lookingForRelay(let since, _):
             let visibleAt = since.addingTimeInterval(InboxSyncLine.checkingDelay)
             if isManual || now >= visibleAt {

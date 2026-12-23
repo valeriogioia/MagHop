@@ -61,12 +61,14 @@ struct MobileChatsSyncStatusTests {
         #expect(Self.status(.checking(since: Self.now), manual: .init(ownsRunningCheck: true)).label == Self.checking)
     }
 
-    @Test("A reliable count shows in both forms and in the ring; a new count does not fade the text")
+    @Test("A reliable count shows in both forms, beside the ring of the transfer; a new count does not fade the text")
     func receiving() {
         let status = Self.status(.downloading(completed: 4, total: 7))
         #expect(status.label == "Connected, receiving 4 of 7")
         #expect(status.shortLabel == "Receiving 4 of 7")
-        #expect(status.progress == 4.0 / 7.0)
+        #expect(status.progress == nil)
+        #expect(Self.status(.downloading(completed: 4, total: 7, transfer: 0.42)).progress == 0.42)
+        #expect(Self.status(.downloading(completed: 4, total: 7, transfer: 0.42)).fadeKey == status.fadeKey)
         #expect(Self.status(.downloading(completed: 5, total: 7)).fadeKey == status.fadeKey)
         #expect(Self.status(.checking(since: .distantPast)).fadeKey != status.fadeKey)
         for (completed, total) in [(3, 0), (8, 7), (-1, 7)] {

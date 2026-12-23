@@ -25,6 +25,20 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// looking for us; one answer per interval keeps us reachable without flooding announces.
     public var pathResponseInterval: TimeInterval = 30
 
+    /// Whether every new connection starts with a path response for our destination, so that the
+    /// server can deliver to us at once (see `EngineCore.presentOwnPath`).
+    public var presentsPathOnConnect = true
+
+    /// Seconds after which that path response is sent once more when several servers are in the
+    /// list: a node may still hold the path of our previous connection at the first one, and RNS
+    /// 1.6.2 drops such a path within about 5 s (`Transport.tables_cull_interval`).
+    public var pathPresentationRepeat: TimeInterval = 10
+
+    /// Seconds a server of the list may be out of reach, with another one connected, before it
+    /// counts like a removed one and we announce on the others
+    /// (`EngineCore.latestPathWentToLostServer`). A short drop costs no announce.
+    public var lostServerDelay: TimeInterval = 30
+
     /// Seconds between a connect and the first announce on that connection.
     public var announceDelay: TimeInterval = 2
     /// Shortest time, in seconds, between an announce on a server and the automatic announce
@@ -54,10 +68,48 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var proofTimeout: TimeInterval = 30
     /// Transmissions of one message before it fails: the first plus the retransmissions.
     public var maximumTransmissions = 3
+    /// Seconds a message waits for an answer from its recipient before it goes to a relay, on
+    /// ordinary routes. Its other direct attempts go on beside the relay; without a relay that may
+    /// take it they all come first. See `EngineCore.relayDelay(for:)`.
+    public var relayDelay: TimeInterval = 10
+    /// Hops up to which `relayDelay` is enough on a route whose answers were not measured yet: two
+    /// contacts on one server are 2 hops apart, on servers connected over the internet 3 or 4.
+    public var relayDelayHops = 4
+    /// Seconds added for each further hop: what Reticulum allows per hop
+    /// (`RNS.Reticulum.DEFAULT_PER_HOP_TIMEOUT`).
+    public var relayDelayPerHop: TimeInterval = 6
+    /// The wait, instead of `relayDelay`, for a contact that just left a message unanswered.
+    public var silentContactRelayDelay: TimeInterval = 4
+    /// Seconds that shorter wait applies after an unanswered message. A proof ends it. Zero turns
+    /// it off.
+    public var silentContactDuration: TimeInterval = 120
+    /// Seconds before the end of the wait at which the deposit is prepared: its proof of work can
+    /// take a few seconds, and is wasted on a message that is confirmed directly.
+    public var relayPreparationLead: TimeInterval = 3
     /// Seconds a proof is still awaited after the recipient announced again on
     /// the current connection, when the transmission used a route from an
     /// earlier connection. Then the message is sent again on the fresh route.
     public var freshRouteGrace: TimeInterval = 5
+    /// Announces of one contact, within `announceRetryWindow`, that make the messages waiting for it
+    /// try again at once. Later ones change nothing, so that a contact that announces without end
+    /// cannot make the app send without end.
+    public var maximumAnnounceRetries = 5
+    /// Seconds over which `maximumAnnounceRetries` counts.
+    public var announceRetryWindow: TimeInterval = 600
+    /// Seconds between two copies of a text without an answer in the first `repeatDuration` after it
+    /// was sent (see `EngineCore+Repeats`), so that a contact that comes back has it within about 2 s.
+    /// Zero turns all repeats off.
+    public var repeatInterval: TimeInterval = 2
+    /// How long a text is repeated that often, also when a relay has it.
+    public var repeatDuration: TimeInterval = 60
+    /// Seconds between two copies after that, while no relay has the text.
+    public var slowRepeatInterval: TimeInterval = 5
+    /// When the repeats end, in seconds after the text was sent.
+    public var slowRepeatDuration: TimeInterval = 300
+    /// Contacts whose texts are repeated at the same time.
+    public var maximumRepeatedContacts = 5
+    /// The slowest answer, in seconds, on a route on which texts are repeated.
+    public var repeatMaximumAnswerTime: TimeInterval = 1
     /// Seconds to wait for a new announce of the recipient when every
     /// transmission of a message used a route from an earlier connection and
     /// none was proved: the node probably restarted and forgot the path, so
@@ -198,6 +250,28 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var visitHistoryLength = 20
     /// Below this many remembered stays every visit counts as quick (a factor of 1).
     public var visitHistoryMinimum = 5
+    /// The domain of the servers we run ourselves. Every host name below it, on any port, connects
+    /// without the delay and the limits of public hubs (see `EngineCore+OwnServers`).
+    ///
+    /// This is the only place that names them, and it is a promise: every Reticulum server with a
+    /// name below this domain must allow at least 30 short connections from one address
+    /// (`fast_flapping_grace` of 30 or more) and block for 10 minutes at most
+    /// (`fast_flapping_block_time` of 10 or less).
+    public var ownServerDomain = "maghop.app"
+    /// Short sessions on one of our servers after which the next socket waits
+    /// (`shortSessionPauseInitial`, doubled up to `ownServerPauseMaximum`). High enough for several
+    /// restarts within minutes. Zero turns the wait off.
+    public var ownServerShortSessionLimit = 6
+    /// The longest wait of one of our servers after short sessions. Short on purpose: who gets
+    /// there is most likely a user who quits and opens the app again because something fails.
+    public var ownServerPauseMaximum: TimeInterval = 120
+    /// Short sessions on one of our servers from which the next socket waits
+    /// `ownServerForgetInterval`: nobody opens the app that often by hand, so this is a loop, and
+    /// without a longer wait it would reach the 30 of the server.
+    public var ownServerLoopLimit = 15
+    /// The time without a new short session after which one is forgotten: the server forgets an
+    /// address 10 minutes after its latest one.
+    public var ownServerForgetInterval: TimeInterval = 600
     /// Whether the engine watches the network path (`NWPathMonitor`) and gives paused servers
     /// one careful attempt when it changes (see `EngineCore+PauseWaivers`).
     public var monitorsNetworkPath = true
@@ -240,6 +314,17 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var linkIdleTimeout: TimeInterval = 600
     /// Seconds to wait for the proof of a link we open; nil for the reference's 6 s plus 6 s per hop.
     public var linkEstablishmentTimeout: TimeInterval?
+    /// Largest MTU to ask for on the links the engine opens, and to confirm on the links peers
+    /// open, from `LinkRequest.defaultMTU` (which turns larger packets off) to
+    /// `LinkRequest.maximumMTU`. Only links through a server known to handle it go above the
+    /// default (`TunnelSynthesis.Info.handlesLargeLinkMTU`), and every node on the way can lower it.
+    public var maximumLinkMTU = LinkRequest.maximumMTU
+    /// Seconds a destination gets links with the default MTU after large packets to it were
+    /// lost (`LinkTransfers.Event.largePacketsLost`).
+    public var defaultMTUPeriod: TimeInterval = 3600
+    /// Seconds the first large packets of a link may take to show that they arrive
+    /// (`LinkTransfers.Configuration.largePacketTimeout`).
+    public var largePacketTimeout: TimeInterval = 8
     /// Largest message received, attachments included, in bytes: on a link, or from a
     /// propagation node. The app shows it when it refuses a larger one. LXMF's default delivery
     /// limit is 1000 KB, so other clients may refuse what this one accepts.
@@ -265,6 +350,14 @@ public struct EngineConfiguration: Sendable, Equatable {
 
     /// How propagation nodes are chosen. The stamp cost cap (26) was approved for phones.
     public var relaySelection = PropagationNodeSelector.Configuration()
+    /// Shortest time between two tries of the preferred relay when its back-off is cut short
+    /// because the connection came back, in seconds, counted from its latest failure or check. It
+    /// is the time in which transport nodes ignore a repeated path request (`pathRequestGate`), and
+    /// bounds what a flapping connection can cause.
+    public var preferredRelayRetryInterval: TimeInterval = 45
+    /// Seconds between a change of the network and that early try while a server is still
+    /// connected: the old connection may be about to end, and the next connect then tries at once.
+    public var networkChangeSettleTime: TimeInterval = 5
     /// Lowest cost a message left on a propagation node is stamped for, even when the node asks
     /// for less. The stamp stays with the message when nodes sync, and a node at LXMF's default
     /// cost (22.5, flexibility 3) accepts only stamps worth at least 19.5.
@@ -278,8 +371,23 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Seconds after a connect during which an inbox check waits for a propagation node to be
     /// heard before it reports that none is available.
     public var relayDiscoveryWait: TimeInterval = 20
-    /// Seconds to wait for the answer to a `/get` request.
+    /// Seconds to wait for the answer to a `/get` request for messages.
     public var syncRequestTimeout: TimeInterval = 45
+    /// Seconds to wait for the list of our messages, or nil (the default) to follow the round
+    /// trip of the link (see `listTimeout(roundTrip:)`).
+    public var inboxListTimeout: TimeInterval?
+    /// Longest wait for the list of our messages, whatever the round trip of the link.
+    public var maximumInboxListTimeout: TimeInterval = 120
+
+    /// How long an inbox check waits for the list on a link with this round-trip time: what the
+    /// reference client waits for the answer to a request (`RNS.Link.request`), six round trips
+    /// plus 11.25 s for the relay to answer. That is about 12 s over the internet and a minute
+    /// on a radio route with a round trip of 8 s, at most `maximumInboxListTimeout`.
+    func listTimeout(roundTrip: TimeInterval?) -> TimeInterval {
+        if let inboxListTimeout { return inboxListTimeout }
+        let measured = roundTrip.map { $0.isFinite ? max(0, $0) : 0 } ?? 0
+        return min(maximumInboxListTimeout, measured * LinkSession.trafficTimeoutFactor + ResourceTransfer.responseMaxGraceTime * 1.125)
+    }
     /// Most messages asked for in one download request.
     public var syncBatchSize = 10
     /// Kilobytes a propagation node may put in one download response (the third element of
@@ -302,6 +410,13 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Shortest time between two automatic inbox checks, in seconds. Checks the user asks for
     /// are not limited.
     public var automaticSyncInterval: TimeInterval = 60
+    /// The same for the first automatic check after a return: the first connect of a launch, or one
+    /// after at least `returnAbsence` without a connection or suspended. A message may have reached
+    /// the relay meanwhile.
+    public var returnSyncInterval: TimeInterval = 15
+    /// Seconds away from which coming back is a return: sooner, no message can have waited for the
+    /// recipient and gone to a relay.
+    public var returnAbsence: TimeInterval = 8
     /// Seconds between periodic inbox checks while the app stays in the foreground and
     /// connected, counted from the latest check of any kind, so a manual or automatic check
     /// postpones the next periodic one and the node is never asked twice in a row. Zero or less
@@ -318,6 +433,20 @@ public struct EngineConfiguration: Sendable, Equatable {
 
     /// Creates the default configuration.
     public init() {}
+
+    /// A host name in lowercase, without the trailing dot of a fully qualified name.
+    static func normalizedName(_ host: String) -> String {
+        let name = host.lowercased()
+        return name.hasSuffix(".") ? String(name.dropLast()) : name
+    }
+
+    /// Whether `host` is the name of one of our servers: a name below `ownServerDomain`, by whole
+    /// labels. The name alone counts, never the address it resolves to.
+    public func isOwnServer(host: String) -> Bool {
+        let name = Self.normalizedName(host)
+        let suffix = "." + ownServerDomain
+        return !ownServerDomain.isEmpty && name.hasSuffix(suffix) && name.count > suffix.count
+    }
 
     /// The environment variable that lets a simulator build connect to public hubs.
     public static let allowPublicHubsVariable = "RETICULUM_ALLOW_PUBLIC_HUBS"

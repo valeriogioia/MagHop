@@ -134,7 +134,8 @@ extension EngineCore {
     }
 
     /// Takes a new signature of the network path. The first one is only remembered; a different
-    /// one waives the pause of every paused server once (see the extension's description).
+    /// one waives the pause of every paused server once (see the extension's description), and
+    /// lets the preferred relay be tried again soon, unless the network is gone.
     func networkPathChanged(signature: String) {
         guard let previous = networkSignature else {
             networkSignature = signature
@@ -143,6 +144,9 @@ extension EngineCore {
         guard previous != signature else { return }
         networkSignature = signature
         reconnectNow(cause: .networkChange)
+        if isConnected, !signature.hasPrefix("unsatisfied") {
+            connectionReturnedForPreferredRelay(settling: configuration.networkChangeSettleTime)
+        }
     }
 
     /// Reconnects every server that is not connected now, ignoring the backoff, after a change
@@ -155,7 +159,11 @@ extension EngineCore {
         backoffs = [:]
         refusedConnections = [:]
         let time = now()
-        let paused = pausedServers()
+        // The wait of our own servers after short sessions is not waived, only a block by the hub.
+        let paused = pausedServers().filter { server in
+            !configuration.isOwnServer(host: server.endpoint.host)
+                || pauseKeys(for: server.endpoint).contains { hubBlocks[$0] != nil }
+        }
         for server in paused {
             pauseWaivers[EnginePacing.hostKey(for: server.endpoint)] = PauseWaiver(cause: cause, notBefore: time)
         }

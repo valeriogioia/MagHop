@@ -140,7 +140,7 @@ public final class BackgroundActivityPolicy {
             switch transfer.state {
             case .receiving:
                 start(.inboundTransfer(transfer.id), renew: true)
-            case .refused, .interrupted, .completed:
+            case .refused, .interrupted, .cancelled, .completed:
                 finish(.inboundTransfer(transfer.id))
             }
         case .inboxSync(let state):

@@ -5,5 +5,5 @@
 // upload to App Store Connect, since a build number can be uploaded only once per version.
 // tools/release.py sets both values for a release (see docs/releasing.md).
 // Editing this file needs no `xcodegen generate`.
-MARKETING_VERSION = 0.1.0
-CURRENT_PROJECT_VERSION = 2
+MARKETING_VERSION = 0.2.0
+CURRENT_PROJECT_VERSION = 3

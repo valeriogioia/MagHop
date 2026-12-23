@@ -8,6 +8,176 @@ On iPhone Duo, opening the device shows **Chats** beside the conversation you we
 closing it keeps that conversation on the cover display. Partly folded like a book, the two
 columns meet at the fold. Other iPhones, iPad and Mac are unchanged.
 
+### Back online faster after a pause
+
+When your device had closed the connection while MagHop was in the background or asleep, MagHop
+waited about a second before connecting to the MagHop server again. It now connects as soon as it
+notices. In a test with a local server, the new connection was ready 0.005 seconds after coming back
+to the app; before, 1.0 to 1.2 seconds. The same applies to a server on your local network.
+
+### Messages arrive as soon as your contact is back
+
+A text sent while a contact is away for a moment, for example because their iPhone put MagHop in the
+background, now arrives about a second after they open MagHop again. MagHop repeats a short text every
+2 seconds for the first minute, and every 5 seconds until 5 minutes while no relay has it. It used to
+wait for its next attempt, up to 30 seconds later. The contact sees the message once.
+
+- MagHop only does this with a contact whose answers were fast the last times, so a route with a slow
+  radio link keeps its usual attempts. Photos, files and long texts are not repeated.
+- When several texts wait for a contact, only the oldest is repeated. The others follow as soon as
+  the contact answers. MagHop repeats texts to five contacts at a time at most.
+- MagHop also sends a waiting message again as soon as it hears a new announce of the contact, even
+  when the usual three attempts are used up.
+- When a contact left one of your servers and you share another one, the second attempt goes through
+  that one after 5 seconds instead of 30.
+- A photo, file or long text that closing MagHop interrupted goes on as soon as the server finds the
+  contact, instead of a minute after its last attempt.
+- When you come back to MagHop, it checks your relay for messages sooner: 15 seconds after the last
+  check are enough, instead of a minute. A check that comes too soon is no longer left out, but runs
+  when that time is over.
+
+In a test with a local server, a text to a contact who was away for 5 seconds arrived 0.9 to 2.2
+seconds after they were back, instead of 24 to 25. After 20 seconds away it took 0.1 to 1.2 seconds
+instead of 8 to 11, and after 45 seconds less than 0.1 instead of 5 to 14 (4 texts each). With a
+relay, after 20 seconds away, it took 0.8 to 2.0 seconds instead of 4 to 11. The price is more small
+packets while the contact is away: 11 (2.5 KB) in 20 seconds instead of 2, and 23 (5 KB) in 45
+seconds instead of 3. A text to a contact who changed servers arrived after 6 seconds instead of 31.
+
+### A relay that stops answering no longer holds up the check for messages
+
+When a relay accepted the connection but never sent the list of your messages, MagHop asked the
+same relay again and again and showed "checking for messages" for 3 minutes. Now it waits about
+12 seconds, longer on slow radio routes, then checks the next relay. The silent relay is tried
+again a little later, as with any relay that does not answer.
+
+### A relay that restarted is found again sooner
+
+After a relay restarted, a server could go on without a route to it, and MagHop's attempts to connect
+failed until something else refreshed the route. MagHop now asks for a new route as soon as a relay
+does not answer, and tries that relay once more when the route arrives. Meanwhile your messages and
+the check go on with the next relay, so nothing waits longer when the relay is really away.
+
+### Another relay is tried when one does not take a message
+
+When a relay did not take a message and the only other relay had failed shortly before, MagHop waited
+a minute instead of trying that other relay at once.
+
+### Stop sending also stops a file on its way
+
+**Stop sending** now ends the upload of a file, a photo or a voice note at once, both to a contact
+and to a relay. Before, the rest of it still went out, held up the next messages, and the contact
+could receive it after all. Your other messages go on over the same connection. If the contact is
+receiving the file with MagHop, it disappears from their conversation; a file cut off by a lost
+connection still shows **Download interrupted**, with **Ask to resend**.
+
+### Messages to a sleeping device reach the relay sooner
+
+When a contact does not answer, for example because their iPhone is locked, MagHop now gives the
+message to a relay after about 10 seconds instead of 90, so it waits there when they come back.
+MagHop keeps trying directly at the same time, as often as before, and the contact sees the message
+once even if both copies arrive.
+
+- On a route with many hops, or to a contact whose answers take longer, MagHop waits longer.
+- For 2 minutes after a contact did not answer, the next messages to them wait about 4 seconds. The
+  first answer ends that.
+- A message that is stored on a relay can still arrive directly, and then says **Delivered**.
+- Nothing changes with offline delivery off, for a message you send directly only, or without a
+  relay that can take it.
+
+In a test with a local server and relay, a text to a sleeping recipient was stored after 11 seconds;
+before, it took 91. With a recipient that answered after 0.2, 2 or 6 seconds, none of 30 messages
+went to the relay, as before.
+
+### See what happens to a message while it is being sent
+
+A message no longer says **Queued** while MagHop is already looking for the recipient. It now says
+**Trying to reach Maya…**, with an antenna, for as long as MagHop looks for a path or opens a direct
+connection, and **Trying to reach the recipient…** when the contact has no name. **Queued** is kept
+for a message with which nothing happens yet, for example without a connection, and **Waiting for
+path** for the time between two attempts. When MagHop already has as many connections open as it
+may, the message says **Waiting for link**. Message info shows the same status. **Sending to
+relay…** now has a paper plane. The 24 hours a message is tried for and **Stop sending** are as
+before.
+
+### See how much of a large message has arrived
+
+While a large message arrives from a relay, a ring now shows how much of it is here, although the
+count still says **receiving 0 of 1**. On iPhone it follows the count under **Chats**; on iPad and
+Mac it is in the refresh button, as before. It starts again with each message, and goes away when
+the progress is not known. It used to follow the number of messages too, so it could stand still.
+VoiceOver reads the percent when you select the status, and stays silent while it changes.
+
+### Large files transfer much faster
+
+Files, photos and long voice notes now travel several times faster through servers that can carry
+larger packets, both to a contact and to and from your relay. When a server, a node on the way or
+the other app cannot, MagHop uses the small packets of before. Short messages still get through in
+a moment while a file is on its way.
+
+Measured on a remote Mac against the reference implementation (RNS 1.6.2, LXMF 1.3.2) with a
+16 MB file, 80 ms of round trip (`netrate transfer`):
+
+| | before | now (3 runs) |
+|---|---|---|
+| to the relay | 53.2 s, 301 KB/s | 9.9 to 10.2 s, 1,570 to 1,612 KB/s |
+| to a contact | 54.2 s, 295 KB/s | 10.3 to 10.7 s, 1,499 to 1,548 KB/s |
+| from the relay | 54.0 s, 296 KB/s | 7.2 to 7.5 s, 2,120 to 2,223 KB/s |
+| from a contact | 53.2 s, 301 KB/s | 7.0 to 7.3 s, 2,201 to 2,290 KB/s |
+
+On a connection limited to 1 Mbit/s, with a short message every 2 s in each direction meanwhile:
+
+| | before | now |
+|---|---|---|
+| to a contact | 184.3 s, first minute 80 KB/s, then 90 KB/s | 136.5 s, first minute 115 KB/s, then 119 KB/s |
+| proof of a short message, median / longest | 0.19 s / 0.39 s | 0.30 s / 0.41 s |
+| from a contact | 182.0 s, first minute 83 KB/s, then 90 KB/s | 154.1 s, first minute 99 KB/s, then 107 KB/s |
+| proof of a short message, median / longest | 0.19 s / 0.38 s | 0.29 s / 0.61 s |
+
+At 256 kbit/s (3 MB file) the file is about 6 to 14 % faster; the slowest proof of a short message
+took 1.7 s, against 1.2 s before.
+
+## 0.2.0 - 2026-12-23
+
+### Connects at once to the MagHop server
+
+When you opened MagHop, or came back to it, it could wait up to 20 seconds on purpose before
+connecting to **Prometheus One**, to protect your network address. That wait is made for other public
+servers, which block an address for hours after a few short connections. MagHop now connects at once
+to every server under `maghop.app`, also when you close and open it several times within a few
+minutes. In a test with a local server and one earlier short connection, the time from opening
+MagHop to the connection went from 20.0 to 0.02 seconds. Only when 6 connections in a short
+time were cut within seconds does MagHop wait for a minute or two. Other public servers work as
+before.
+
+### Messages reach you right after you open MagHop
+
+After you closed and opened MagHop, or your device slept, the server could forget how to reach
+you for up to 15 minutes, or longer when it limits how often you announce: you could send, but
+messages to you got no answer and arrived only through a relay. MagHop now tells its server where
+you are each time it connects, without an announce to the whole network. In a test with a local
+server, a text to someone who had just reopened MagHop arrived in 0.4 seconds; before, three
+attempts in 92 seconds failed.
+
+- When the first attempt of a text gets no answer, MagHop also asks the network for a new route.
+- After you change server, MagHop announces on the new one at once, within the usual limit, so that
+  contacts on other servers find you there too.
+- With several servers, MagHop announces on all of them at once. When one of them stays out of reach
+  for about 30 seconds, for example because you left home, MagHop announces again on the others, so
+  that messages no longer go to the server you lost.
+- An announce that could not be sent because the connection was gone no longer counts as sent.
+
+### No false relay problem after your device sleeps
+
+When your iPhone, iPad or Mac slept while MagHop was connecting to a relay, the relay could show as
+not responding and stay unused for 5 minutes. MagHop now connects to it again as soon as the
+device wakes, and the check for messages goes on. A sleep no longer uses up one of the attempts of a
+message on its way to a contact either. A relay that really does not answer is still set aside.
+
+### No relay named when none was tried
+
+When a relay does not take a message, for example because of its size, and no other relay is left,
+the message no longer says that no relay answered: nothing had been sent to one.
+
 ### Choose a server at first launch
 
 After your public name, MagHop now shows **Choose a server** with **Prometheus One**
@@ -40,7 +210,11 @@ and refuse an address that is already in your list.
   compatible relay otherwise. With the switch off, it chooses from all compatible relays. When
   another relay is found first after connecting, the MagHop inbox is still checked as soon as it is
   found, also during a background refresh. The switch is also on after an update from 0.1.0, so
-  with Automatic your offline messages may move to the MagHop inbox.
+  with Automatic your offline messages may move to the MagHop inbox. If the inbox does not answer,
+  MagHop uses another relay and tries it again after about 1 minute, then 2, then every 4 to 5, and
+  sooner when the connection comes back. A check you ask for always tries it first. A server that
+  connects later than the others no longer counts as a failure of the inbox. Until the inbox
+  answers a check, messages go to the other relay.
 - **Manual** is what **Specific relay** was. A relay you had chosen stays chosen.
 
 The choice belongs to the identity on this device, and the switch keeps its value in every mode.
@@ -76,12 +250,31 @@ Search, filters, chats and scroll position keep their place.
 - The selected choice in **Offline delivery** and **Transcription language** keeps its name in the
   normal text color, with a checkmark in the accent color. In Glass Dark, checkmarks, links and
   notes use a lighter blue that is easier to read.
+- In Glass Dark, the selected filter in Chats, **All** or **Unread**, is white on a deep blue.
+- On iPhone in Light, previews, times, receipts and notes in Chats and in a conversation are darker
+  and easier to read, in both themes.
 - The note under a message that is still being tried mentions a relay only when one was tried.
   Otherwise it says, for example, **Maya couldn’t be reached directly. Next attempt at 10:14.**
+- When that note is too long for one line, **Next attempt at 10:14.** moves to the next line as a
+  whole, instead of leaving the time alone there.
 - The short hint that servers can be reordered counts as seen only once it has played to its end.
+
+### New chat shows when a peer was last heard
+
+On iPhone, iPad and Mac, each row of **New chat** and of the search by name shows the time since
+the peer's last announce or message, such as **45 min ago**, **Just now** or **Not heard yet**,
+instead of **Active**. A peer who wrote to you in the last 30 minutes is now under **Active** also
+when its last announce is older. The header of a chat and contact details still say **Active** for
+two hours.
 
 ### Smaller fixes on iPhone and iPad
 
+- In **Add contact**, **Block by address** and **Relay address**, the address you type or paste stays
+  on one line that scrolls sideways with the cursor, so no hyphen or line break shows inside it. An
+  address copied with line breaks is pasted as one.
+- Hold a message to save or share any file you received or sent, not only audio files: **Save to
+  Files** and **Share…** are in its menu, also for files without a preview, such as ZIP, GPX and
+  MP4. When a message has several attachments, each action names its file, also on the Mac.
 - Text you type or items you add while a message with attachments is being sent stay in the
   composer for the next message, and a file added while a photo quality is prepared stays too.
 - On devices with Touch ID, the lock screen says **Touch ID is unavailable** instead of naming
@@ -105,6 +298,9 @@ Search, filters, chats and scroll position keep their place.
   of the dark ones, and **Restore from backup** has the theme's blue.
 - The Back arrow in the PIN steps, **Lock after**, **Report** and **Import identity** is black (white
   in Dark), like every other Back arrow, instead of blue.
+- Coming back to a chat from contact details keeps the place where you were reading, instead of
+  going to the latest message; **1 new message** shows what arrived meanwhile. At the end of the
+  chat you still see the newest message.
 
 ### MagHop for Mac
 
@@ -128,6 +324,10 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
 
 ### Mac: windows, messages and keyboard
 
+- A message longer than about five lines no longer makes MagHop quit while you write or paste it,
+  and with always-visible scroll bars the message field keeps the height of its text.
+- The chat list on the Mac opens 310 pt wide and stays between 260 and 400 pt, so names are no
+  longer cut on a new installation. Dragging its edge far to the left hides it.
 - In a Mac conversation the message field, the attachments and the reply above it, the voice
   recorder and Search in chat line up with the messages at every window width: one centered
   column of up to 820 pt, with side margins that grow with the window. The attachments and the
@@ -181,8 +381,9 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
 - VoiceOver on the Mac says Save voice note and Saves a copy, without Files.
 - A message's actions open as a menu beside the bubble, with the quick reactions on top,
   without dimming the chat or lifting the message. Reply and More show while the pointer is
-  over a message, beside its bubble and never on it, Shift-F10 opens the menu of the focused
-  message, and the arrow keys, Return and Esc work in it.
+  over a message or the keyboard focus is on it, right beside its bubble also when the receipt
+  below is wider or the message has a reaction, Shift-F10 opens the menu of the focused message,
+  and the arrow keys, Return and Esc work in it.
 - Search Chats is one list: the arrow keys move from the chats into the message results and
   open each at its message, also twice in a row or in the open chat, and Return never opens
   a result of words you already replaced.
@@ -214,7 +415,7 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
 
 - New chat is one 440 × 560 pt panel with a single title: a search for a name or an LXMF
   address, one scrolling Contacts and known peers list (saved contacts, then peers heard
-  recently and earlier) with the personal note, short address and activity, and Show my code
+  recently and earlier) with the personal note, short address and time last heard, and Show my code
   and Add contact in the footer. A complete address that isn't listed opens its chat from the
   first row, and Return opens the first result.
 

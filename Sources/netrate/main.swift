@@ -43,6 +43,13 @@ struct Options {
     /// A directory with the app's `peers.json` and `relays.json`, whose announces replace the
     /// built-in test peers and relays.
     var state: String?
+    /// What the `transfer` command moves: `relay`, `direct`, `inbox` or `incoming`.
+    var kind = "relay"
+    /// Size of the file the `transfer` command moves, in bytes.
+    var size = 16_000_000
+    /// Seconds between two short messages to the `chat` peer of `tools/transfer_lab_peer.py`
+    /// while the `transfer` command runs; 0 for none.
+    var texts: Double = 0
 
     /// Parses `arguments` (without the command).
     init(_ arguments: [String]) throws {
@@ -76,6 +83,9 @@ struct Options {
             case "--extra-peers": extraPeers = Int(try value()) ?? extraPeers
             case "--quiet": verbose = false
             case "--state": state = try value()
+            case "--kind": kind = try value()
+            case "--size": size = Int(try value()) ?? size
+            case "--texts": texts = Double(try value()) ?? texts
             default: throw HarnessError.usage("unknown option \(arguments[index])")
             }
             index += 1
@@ -96,6 +106,8 @@ struct Options {
         configuration.automaticSyncInterval /= scale
         configuration.relaySelection.failureBackoff /= scale
         configuration.relaySelection.maximumFailureBackoff /= scale
+        configuration.relaySelection.preferredFailureBackoff /= scale
+        configuration.relaySelection.preferredMaximumFailureBackoff /= scale
         return configuration
     }
 }
@@ -122,6 +134,8 @@ enum Harness {
             + "dec06562e5cacf31baedd4cc49452c946943fdabccb97ca3f706ff3dba60b9af")!)
     /// Stamp of the peer's `lxmf.delivery` destination.
     static let peerStamp = Data(hex: "96d99f1c3d3d00050000002fd978")!
+    /// Destination of the `chat` peer of `tools/transfer_lab_peer.py`.
+    static let chat = Data(hex: "7bd6ef2f1c59da9f6c28066242f5d1cc")!
     /// Two propagation nodes that are known but never answer.
     static let relays: [(identity: Identity, stamp: Data, name: String)] = [
         (try! Identity(privateKey: Data(hex:
@@ -402,13 +416,174 @@ func runModel(_ options: Options, known: [Data]) async throws {
     await pause(1)
 }
 
+/// The bytes of one transfer over time, as the engine reports them.
+struct TransferRecord {
+    /// When the first progress was reported, and the reports since.
+    private var samples: [(at: Date, bytes: Int)] = []
+
+    /// Takes one report of the bytes that crossed the link so far.
+    mutating func add(_ bytes: Int) {
+        samples.append((Date(), bytes))
+    }
+
+    /// The bytes at `date`, interpolated between two reports.
+    private func bytes(at date: Date) -> Double {
+        guard let after = samples.firstIndex(where: { $0.at >= date }), after > 0 else { return Double(samples.last?.bytes ?? 0) }
+        let (from, to) = (samples[after - 1], samples[after])
+        let share = date.timeIntervalSince(from.at) / max(0.001, to.at.timeIntervalSince(from.at))
+        return Double(from.bytes) + share * Double(to.bytes - from.bytes)
+    }
+
+    /// The rate in the first minute, the rate after it, and the total time since `start`.
+    func summary(from start: Date, to end: Date, size: Int) -> String {
+        let total = end.timeIntervalSince(start)
+        let minute = start.addingTimeInterval(60)
+        guard total > 60 else {
+            return String(format: "%.1f s, %.0f KB/s (under a minute)", total, Double(size) / total / 1000)
+        }
+        let first = bytes(at: minute)
+        return String(format: "%.1f s, first minute %.0f KB/s, then %.0f KB/s, overall %.0f KB/s",
+                      total, first / 60 / 1000, (Double(size) - first) / (total - 60) / 1000, Double(size) / total / 1000)
+    }
+}
+
+/// `transfer`: moves one large file through the engine and prints how fast it went. The other
+/// end is `tools/transfer_lab_peer.py`.
+///
+/// Kinds:
+/// - `relay`: a message for an offline contact, deposited on the relay;
+/// - `direct`: a message to the contact, over a link;
+/// - `inbox`: a message the relay holds for us (`relay --send SIZE`);
+/// - `incoming`: a message the contact sends us (`recipient --send SIZE`).
+func runTransfer(_ options: Options) async throws {
+    var configuration = options.configuration
+    configuration.directLinkAttempts = 1
+    let verbose = options.verbose
+    let engine = LXMFMessengerEngine(
+        identity: Harness.identity, announceStamp: Harness.stamp, configuration: configuration,
+        logHandler: { line in
+            if verbose { say(line) }
+        }
+    )
+    let events = engine.events()
+    // The offline contact of `relay` is known from an earlier announce.
+    let known = options.kind == "relay" ? [try Harness.knownAnnounces(extraPeers: [])[0]] : []
+    await engine.start(servers: options.servers.map(\.server), displayName: "Netrate", knownPeers: known)
+    let message = UUID()
+    let recipient = Harness.peer.destinationHash(for: .lxmfDelivery)
+    var record = TransferRecord()
+    var start: Date?
+    var requested = false
+    let deadline = Task {
+        await pause(options.minutes * 60)
+        guard !Task.isCancelled else { return }
+        say("TRANSFER \(options.kind) TIMED OUT")
+        exit(1)
+    }
+    var texts: [UUID: Date] = [:]
+    var textTimes: [Double] = []
+    let ticks = Task {
+        while !Task.isCancelled, options.texts > 0 {
+            await pause(options.texts)
+            guard !Task.isCancelled else { return }
+            await engine.send(id: UUID(), to: Harness.chat, content: "Text", sentAt: Date(), retryUntil: Date().addingTimeInterval(600))
+        }
+    }
+    /// Sends the file, once.
+    func send() async {
+        guard !requested else { return }
+        requested = true
+        var generator = SystemRandomNumberGenerator()
+        var data = Data(capacity: options.size + 8)
+        while data.count < options.size {
+            withUnsafeBytes(of: generator.next()) { data.append(contentsOf: $0) }
+        }
+        say("MARK send \(options.size) B, \(options.kind)")
+        await engine.send(
+            id: message, to: recipient, content: "Lab file",
+            attachments: LXMFAttachmentFields(files: [.init(name: "lab.bin", data: data.prefix(options.size))]),
+            directOnly: options.kind == "direct", sentAt: Date(), retryUntil: Date().addingTimeInterval(options.minutes * 60)
+        )
+    }
+    /// Takes one report; the clock starts with the first one.
+    func note(_ bytes: Int) {
+        if start == nil {
+            start = Date()
+            say("MARK transfer starts")
+        }
+        record.add(bytes)
+    }
+    for await event in events {
+        var done = false
+        switch event {
+        case .relay(.some) where options.kind == "relay":
+            await send()
+        case .relay(.some) where options.kind == "inbox" && !requested:
+            requested = true
+            await engine.checkForMessages()
+        case .peer(let peer) where options.kind == "direct" && peer.destination == recipient:
+            await send()
+        case .outboundTransfer(message, .progress(let progress)):
+            note(progress.completed)
+        case .outboundTransfer(message, .interrupted):
+            say("TRANSFER INTERRUPTED")
+        case .outbound(message, let status):
+            say("EVENT message: \(status)")
+            switch status {
+            case .delivered, .storedForDelivery: done = true
+            default: break
+            }
+        case .outbound(let id, let status):
+            // A short message: report how long its proof took.
+            if case .queued = status, texts[id] == nil {
+                texts[id] = Date()
+            } else if case .delivered = status, let sent = texts[id] {
+                let time = Date().timeIntervalSince(sent)
+                texts[id] = nil
+                if start != nil { textTimes.append(time) }
+                say(String(format: "TEXT to the chat peer proved after %.2f s", time))
+            } else if status != .queued {
+                say("TEXT \(id.uuidString.prefix(8)): \(status)")
+            }
+        case .inboxSync(let state):
+            if case .transferring(_, _, _, let fraction) = state {
+                note(Int(fraction * Double(options.size)))
+            } else {
+                say("EVENT inbox: \(state)")
+            }
+        case .inboundTransfer(let transfer):
+            if case .receiving(let progress) = transfer.state { note(progress.completed) }
+        case .received(let message) where message.source != Harness.chat:
+            done = options.kind == "inbox" || options.kind == "incoming"
+        default:
+            break
+        }
+        if done { break }
+    }
+    deadline.cancel()
+    ticks.cancel()
+    let end = Date()
+    if options.texts > 0 {
+        let sorted = textTimes.sorted()
+        let late = texts.values.map { end.timeIntervalSince($0) }.max() ?? 0
+        say(String(format: "TEXTS to the chat peer during the transfer: %d proved, median %.2f s, longest %.2f s; %d open, oldest %.1f s",
+                   sorted.count, sorted.isEmpty ? 0 : sorted[sorted.count / 2], sorted.last ?? 0, texts.count, late))
+    }
+    var usage = rusage()
+    getrusage(RUSAGE_SELF, &usage)
+    say("TRANSFER \(options.kind) \(options.size) B: \(record.summary(from: start ?? end, to: end, size: options.size));"
+        + " peak memory \(usage.ru_maxrss / 1_000_000) MB, CPU \(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) s")
+    await engine.stop()
+}
+
 /// Parses the command line and runs the command.
 @MainActor
 func main() async {
     var arguments = Array(CommandLine.arguments.dropFirst())
     guard let command = arguments.first else {
-        print("usage: netrate engine|relaunch|model --server label=127.0.0.1:port [...] [--minutes M] [--scale F] [--every S]"
-            + " [--count N] [--cycle foreground|suspend|refresh|relaunch] [--no-messages] [--extra-peers N] [--quiet]")
+        print("usage: netrate engine|relaunch|model|transfer --server label=127.0.0.1:port [...] [--minutes M] [--scale F] [--every S]"
+            + " [--count N] [--cycle foreground|suspend|refresh|relaunch] [--no-messages] [--extra-peers N] [--quiet]"
+            + " [--kind relay|direct|inbox|incoming] [--size BYTES] [--texts S]")
         exit(2)
     }
     arguments.removeFirst()
@@ -416,6 +591,10 @@ func main() async {
         let options = try Options(arguments)
         Harness.startedAt = Date()
         say("MARK epoch \(String(format: "%.3f", Harness.startedAt.timeIntervalSince1970)) scale \(options.scale)")
+        if command == "transfer" {
+            try await runTransfer(options)
+            exit(0)
+        }
         let known: [Data]
         if let state = options.state {
             known = try loadState(state)

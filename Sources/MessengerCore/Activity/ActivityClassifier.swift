@@ -145,6 +145,9 @@ public enum ActivityClassifier {
     /// `SENT >  …` lines: a packet was written.
     private static func sent(_ line: String) -> ActivityClassification? {
         let rest = line.dropFirst("SENT >  ".count)
+        if rest.hasPrefix("ANNOUNCE"), rest.hasSuffix("a path response for this server") {
+            return ActivityClassification(.paths, .info, "Path to you sent to {server}")
+        }
         if rest.hasPrefix("ANNOUNCE") {
             return ActivityClassification(.announces, .info, "Announced on {server}")
         }
@@ -226,7 +229,7 @@ public enum ActivityClassifier {
             )
             result.count = count
             result.server = token(after: " on ", in: line)
-            if count > 1 {
+            if count > 1, !line.hasSuffix("no wait)") {
                 result.hint = .retriesPaused
             }
             return result

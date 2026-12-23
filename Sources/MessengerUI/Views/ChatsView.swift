@@ -59,6 +59,7 @@ struct ChatsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     /// The iPad window layout; nil on iPhone, where Chats stays exactly as it was.
     @Environment(\.windowLayout) private var windowLayout
     /// Pop's 43 pt Chats heading, scaled with the text size.
@@ -530,7 +531,7 @@ struct ChatsView: View {
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                             Text("My profile")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .magHopSupportingText()
                         }
                         Spacer(minLength: 0)
                     }
@@ -545,7 +546,7 @@ struct ChatsView: View {
                 } label: {
                     Image(systemName: "qrcode")
                         .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
                         .contentShape(Rectangle())
                 }
@@ -603,9 +604,9 @@ struct ChatsView: View {
         let shape = RoundedRectangle(cornerRadius: pop ? 24 : 16, style: .continuous)
         return HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .magHopSupportingText()
                 .accessibilityHidden(true)
-            TextField("Search chats", text: $query)
+            TextField("Search chats", text: $query, prompt: searchPrompt)
                 .autocorrectionDisabled()
                 .focused($isSearchFocused)
                 .accessibilityLabel("Search chats")
@@ -614,7 +615,7 @@ struct ChatsView: View {
                     query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
                 }
                 .buttonStyle(.plain)
@@ -628,6 +629,13 @@ struct ChatsView: View {
         .overlay {
             shape.strokeBorder(pop ? palette.hairline : Color.secondary.opacity(0.2), lineWidth: 1)
         }
+    }
+
+    /// The placeholder of the search field, in the color of supporting text.
+    private var searchPrompt: Text {
+        let prompt = Text("Search chats")
+        let color = theme.supportingText(scheme: scheme, contrast: contrast, isPhone: MagHopDevice.isPhone)
+        return color.map { prompt.foregroundStyle($0) } ?? prompt
     }
 
     /// The All / Unread chips; Unread carries the number of unread chats.
@@ -723,19 +731,19 @@ struct MessageSearchRow: View {
                     if !large {
                         Text(time)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .magHopSupportingText()
                     }
                 }
                 Text(attributedExcerpt(excerpt))
                     .font(.subheadline)
-                    .foregroundStyle(theme == .pop ? AnyShapeStyle(theme.palette(for: scheme).body) : AnyShapeStyle(.secondary))
+                    .magHopSupportingText(otherwise: theme == .pop ? AnyShapeStyle(theme.palette(for: scheme).body) : AnyShapeStyle(.secondary))
                     .lineLimit(large ? nil : 2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 if large {
                     Text(time)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                 }
             }
         }
@@ -788,19 +796,19 @@ struct ChatRow: View {
                     if isMuted {
                         Image(systemName: "bell.slash.fill")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .magHopSupportingText()
                             .accessibilityHidden(true)
                     }
                     if let date = chat.time {
                         Text(Formatting.listTime(date, now: now))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .magHopSupportingText()
                     }
                 }
                 HStack(alignment: .center) {
                     previewText
                         .font(.subheadline)
-                        .foregroundStyle(previewStyle)
+                        .magHopSupportingText(otherwise: previewStyle)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                     Spacer(minLength: 8)
                     if chat.peer.unreadCount > 0 {
@@ -815,7 +823,7 @@ struct ChatRow: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// The preview color: Pop's body text, Glass's secondary.
+    /// The preview color outside Light on iPhone: Pop's body text, Glass's secondary.
     private var previewStyle: AnyShapeStyle {
         theme == .pop ? AnyShapeStyle(theme.palette(for: scheme).body) : AnyShapeStyle(.secondary)
     }

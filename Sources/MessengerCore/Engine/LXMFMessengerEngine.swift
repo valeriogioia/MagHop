@@ -250,9 +250,9 @@ public final class LXMFMessengerEngine: MessengerEngine {
         await core.requestInboxSync(userInitiated: true)
     }
 
-    /// Checks the selected propagation node for messages, at the automatic pace: not within
-    /// `EngineConfiguration.automaticSyncInterval` of the previous automatic check, and not on
-    /// relays that are backing off after failures.
+    /// Checks the selected propagation node for messages, at the automatic pace: as soon as
+    /// `EngineConfiguration.automaticSyncInterval` has passed since the previous automatic check,
+    /// and not on relays that are backing off after failures.
     public func checkForMessagesIfDue() async {
         await core.requestInboxSync(userInitiated: false)
     }

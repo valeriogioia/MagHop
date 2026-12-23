@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 62 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 63 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -16,7 +16,7 @@ In the [inspector](../MagHop-iPadOS.html?screen=contact) or [portrait sheet](../
 
 Compare [Maya’s private status](boards/pop-light/contact.png) with [Sofia’s public status](boards/glass-dark/contact-public.png). Use the full destination to match an accepted note. Drop its text, source, divider and spacing on expiry, revocation or block. Only public notes expire after 24 hours. An absent status leaves the original network line. Retain the conversation header and Chats preview.
 
-In [New chat](../MagHop-iPadOS.html?screen=new) and [Add contact](../MagHop-iPadOS.html?screen=add), show the note under the name, followed by the compact address and activity. Search names and addresses only. See [Personal status](../README.md#personal-status-rm-063) for validation and privacy. The HTML references share [one profile component](../shared/contact-status.js) and its [styles](../shared/contact-status.css). Include [ContactStatusHeader.swift](../shared/ContactStatusHeader.swift) with the SwiftUI example.
+In [New chat](../MagHop-iPadOS.html?screen=new) and [Add contact](../MagHop-iPadOS.html?screen=add), show the note under the name, followed by the compact address and activity. Search names and addresses only. In **New chat**, show elapsed time since the last announce or incoming message, such as **45 min ago**. Use **Not heard yet** when unknown. Keep the two-hour **Active** label in the conversation header and contact details. If grouping peers by activity, use the 30-minute threshold only for the section boundary. See [Personal status](../README.md#personal-status-rm-063) for validation and privacy. The HTML references share [one profile component](../shared/contact-status.js) and its [styles](../shared/contact-status.css). Include [ContactStatusHeader.swift](../shared/ContactStatusHeader.swift) with the SwiftUI example.
 
 ## Shared in chat
 
@@ -67,7 +67,7 @@ Use the full label where it fits, including the 322 pt list at default size. On 
 | [Chats footer](../MagHop-iPadOS.html?screen=portrait) | Pin the 40 pt avatar, public name and **My profile** below the scrolling list. The profile button opens Profile. A separate QR button labeled **Show my code** opens the owner’s card. Keep these reachable with a keyboard and VoiceOver. |
 | [Settings](../MagHop-iPadOS.html?screen=profile) | From 740 pt of available window width, use a sheet up to 876 × 728 pt with a 230 pt sidebar, 28 pt colored icon tiles and the selected detail pane. Start with Profile. Below 740 pt use a stack in the same sheet. Preserve selection and edits across resizing. |
 | [New chat](../MagHop-iPadOS.html?screen=new) | Use a single title and a leading × labeled **Close**. Keep **Show my code** leading and **Add contact** trailing in the bottom bar, above the keyboard. Dismissal restores focus to the opener. |
-| [Selected conversation](boards/glass-dark/chat.png) | Use solid blue in both appearances. Glass uses `#145BBC` in Light and `#22559C` in Dark. Pop uses `#0A32E5` in both. Use white text and the selected accessibility trait. Reserve translucent fills for controls and hover. |
+| [Selected conversation](boards/glass-dark/chat.png) and **All** or **Unread** | Use solid blue in both appearances. Glass uses `#145BBC` in Light and `#22559C` in Dark. Pop uses `#0A32E5` in both. Reserve Glass Dark `#80AEFF` for foreground accents such as links. Use white text and the selected accessibility trait. Reserve translucent fills for controls and hover. |
 
 The [SwiftUI example](MagHopPadKit.swift) demonstrates layout, selection, adaptive sync labels and refresh progress. Supply the actual phase, counts, result overlay and recovery actions from the host. Wire the full header actions, footer, Settings and New chat using the linked boards.
 
@@ -96,6 +96,7 @@ Offer **Move up** and **Move down** by secondary click and as VoiceOver actions.
 Keep the existing navigation. The footer on earlier boards illustrates destinations only. In **Details**, show **Last successful check** and **Last deposit** for the selected relay. Keep the option label in the regular foreground. Use the [themed accent](../Implementation-review-2026-12-22.md#switches-and-selections) for the selected checkmark and the information note, and `switchOn` for the enabled track with a white thumb.
 
 - [Automatic](../MagHop-iPadOS.html?screen=relay) starts with **Prefer MagHop inboxes** on. Show the switch only here. Select **MagHop inbox** when eligible and show its full propagation address `68adfe8c7327a97e2db941af5e0a128c` in details. Use ordinary ranking if it is unavailable or the switch is off.
+- [Another relay in use](../MagHop-iPadOS.html?screen=relay-fallback) keeps Automatic and the preference on. Show the actual relay at the top. Under the switch, say “MagHop is using another relay for now. It will switch to the MagHop inbox when it’s available.” Remove the hint when the preferred inbox takes over or the preference is turned off.
 - [Manual](../MagHop-iPadOS.html?screen=relay-manual) uses only the confirmed relay.
 - [Off](../MagHop-iPadOS.html?screen=relay-off) forgets the manual relay. The next Manual selection opens the picker. Stop new deposits and all relay checks, including previous-relay collection. If a handoff completed, wait for that relay’s answer. Resume other pending sends directly and clear stale relay warnings. Already stored messages stay on the relay.
 
@@ -135,6 +136,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 62 screens and 248 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 63 screens and 252 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

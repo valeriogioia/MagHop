@@ -49,9 +49,13 @@ enum MacLayout {
     static let messageMaximum: CGFloat = 540
     /// The widest photo in a message.
     static let photoMaximum: CGFloat = 310
-    /// The gap between a message and its Reply and More, shown under the pointer.
+    /// The gap between a bubble and its Reply and More, shown under the pointer.
     static let hoverActionsGap: CGFloat = 5
-    /// The room beside the widest message for Reply and More (58 pt) and their gap.
+    /// How far below the bubble's top Reply and More start.
+    static let hoverActionsTop: CGFloat = 4
+    /// The diameter of Reply and of More, which touch each other.
+    static let hoverActionSize: CGFloat = 28
+    /// The room beside the widest message for Reply and More (56 pt) and their gap.
     static let hoverActionsRoom: CGFloat = 64
     /// The inspector's width.
     static let inspector: CGFloat = 282
@@ -65,6 +69,20 @@ enum MacLayout {
     static let settingsSidebar: CGFloat = 202
     /// A chat row's minimum height.
     static let chatRowMinimum: CGFloat = 63
+
+    /// The top leading corner of Reply and More: beside the painted bubble, whatever stands below
+    /// it, with the nearest one `hoverActionsGap` outside its edge.
+    ///
+    /// - Parameters:
+    ///   - bubble: The frame of the bubble.
+    ///   - count: How many of the two are offered.
+    ///   - leading: Whether they stand on the leading side: our messages.
+    static func hoverActionsOrigin(bubble: CGRect, count: Int, leading: Bool) -> CGPoint {
+        CGPoint(
+            x: leading ? bubble.minX - hoverActionsGap - CGFloat(count) * hoverActionSize : bubble.maxX + hoverActionsGap,
+            y: bubble.minY + hoverActionsTop
+        )
+    }
 
     /// The avatar diameter of a chat row: 40 pt in Pop, 36 pt in Glass.
     static func rowAvatar(pop: Bool) -> CGFloat {
@@ -108,40 +126,6 @@ final class MacListScroll {
     var geometry = Geometry()
 }
 
-/// Gives the chats list its ideal 310 pt width the first time the window opens. The split view
-/// starts a new window at the list's minimum and then remembers the width the user chooses
-/// (separately from the collapsed state); this only sets the first width, never a remembered one.
-struct MacInitialSidebarWidth: NSViewRepresentable {
-    /// The defaults key under which the split view remembers its column frames.
-    static let autosaveKey = "NSSplitView Subview Frames main, SidebarNavigationSplitView"
-
-    /// A placeholder view that finds the window's split view once it is in a window.
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        guard UserDefaults.standard.object(forKey: Self.autosaveKey) == nil else { return view }
-        DispatchQueue.main.async { [weak view] in
-            guard let root = view?.window?.contentView, let split = Self.splitView(in: root) else { return }
-            split.setPosition(MacLayout.sidebarIdeal, ofDividerAt: 0)
-        }
-        return view
-    }
-
-    /// Nothing changes later.
-    func updateNSView(_ nsView: NSView, context: Context) {}
-
-    /// The first split view under `view`, depth first.
-    private static func splitView(in view: NSView) -> NSSplitView? {
-        if let split = view as? NSSplitView {
-            return split
-        }
-        for subview in view.subviews {
-            if let split = splitView(in: subview) {
-                return split
-            }
-        }
-        return nil
-    }
-}
 /// The paired fills of the Mac's selection and primary actions (design/macos/README.md,
 /// Surface and selection; UI-review-2026-12-21.md, 16-17), with white text on each.
 enum MacFill {

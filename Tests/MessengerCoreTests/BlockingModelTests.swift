@@ -236,6 +236,20 @@ struct BlockingModelTests {
         #expect(reopened.messages(with: Self.peer).isEmpty)
     }
 
+    @Test("Delete chat also stops a message a relay holds: its direct copies go on until then")
+    func deleteChatStopsStored() async throws {
+        let harness = try await Harness()
+        #expect(await harness.model.send("Hello", to: Self.peer))
+        let id = try #require(harness.model.messages(with: Self.peer).last?.id)
+        harness.model.handle(.outbound(id: id, status: .storedForDelivery(at: Date(), node: Data(repeating: 7, count: 16))))
+        guard case .storedForDelivery? = harness.model.messages(with: Self.peer).last?.delivery else {
+            Issue.record("Not stored")
+            return
+        }
+        _ = await harness.model.deleteChat(with: Self.peer)
+        #expect(harness.engine.calls.contains(.stopSending(id)))
+    }
+
     @Test("Delete chat removes the row from Chats, across a relaunch, and the next message starts a fresh chat")
     func deleteChatRemovesRow() async throws {
         let harness = try await Harness()

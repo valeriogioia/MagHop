@@ -133,7 +133,10 @@ struct EngineTests {
         for connection in 1 ... 3 {
             #expect(await eventually { events.connectedCount == connection && node.connections == connection })
             if connection == 3 {
-                clock.advance(by: configuration.stableConnectionDuration)
+                // In steps below 5 s: one jump would count as a suspension, which skips the delay.
+                for _ in 0 ..< 10 {
+                    await clock.step(by: configuration.stableConnectionDuration / 10)
+                }
             }
             node.dropClient()
             #expect(await eventually { retryTimes(events).count == connection })

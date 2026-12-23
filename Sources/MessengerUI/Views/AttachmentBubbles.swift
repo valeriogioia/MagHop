@@ -104,7 +104,10 @@ struct AttachmentBubbleContent: View {
             if !attachments.isEmpty, attachments.allSatisfy(\.isRemoved) {
                 Label("Attachments removed", systemImage: "paperclip")
                     .font(.subheadline)
-                    .foregroundStyle(outgoing ? (colors.isPop ? colors.outgoingSecondary : Color.white.opacity(0.85)) : Color.secondary)
+                    .magHopSupportingText(
+                        otherwise: outgoing ? (colors.isPop ? colors.outgoingSecondary : Color.white.opacity(0.85)) : Color.secondary,
+                        isTinted: outgoing
+                    )
                     .padding(.horizontal, 10)
                     .padding(.top, 8)
             } else {
@@ -260,6 +263,8 @@ struct OutgoingTransferLine: View {
     let state: OutboundTransferState
     /// The text of an interrupted transfer (`DeliveryReceipt.interruptionText`).
     let interruptionText: String?
+    /// The sentence that ends it (`DeliveryReceipt.nextStep`).
+    var nextStep: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -270,19 +275,46 @@ struct OutgoingTransferLine: View {
                     .tint(MagHopThemedStyle.accent)
                 Text("Sending \(AttachmentSizeText.item(progress.completed)) of \(AttachmentSizeText.item(progress.total))")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .magHopSupportingText()
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: 290, alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Sending \(AttachmentSizeText.item(progress.completed)) of \(AttachmentSizeText.item(progress.total))")
         case .interrupted:
-            Text(interruptionText ?? "Transfer interrupted.")
+            RetryNoteText(text: interruptionText ?? "Transfer interrupted.", nextStep: nextStep)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
-                .fixedSize(horizontal: false, vertical: true)
+                .magHopSupportingText()
         }
+    }
+}
+
+/// The note under one of our messages: on one line when it fits, else with the whole sentence
+/// about what happens next on a line of its own (`mvp-retryWait`). Each sentence wraps when it is
+/// wider than the line by itself, as at accessibility sizes.
+struct RetryNoteText: View {
+    /// The whole note.
+    let text: String
+    /// The sentence that ends it (`DeliveryReceipt.nextStep`); nil keeps the note one paragraph.
+    let nextStep: String?
+
+    /// The note, aligned with the trailing edge of the message.
+    var body: some View {
+        Group {
+            if let lines = RetryNoteLines(text, nextStep: nextStep) {
+                ViewThatFits(in: .horizontal) {
+                    Text(text)
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(lines.reason)
+                        Text(lines.next)
+                    }
+                }
+            } else {
+                Text(text)
+            }
+        }
+        .multilineTextAlignment(.trailing)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -307,7 +339,7 @@ struct InboundTransferCard: View {
                             .font(.body.weight(.semibold))
                         Text(AttachmentSizeText.amount(total))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .magHopSupportingText()
                     }
                     Spacer(minLength: 0)
                 }
@@ -330,7 +362,7 @@ struct InboundTransferCard: View {
         switch transfer.state {
         case .receiving(let progress): return progress.total
         case .refused(let size, _): return size
-        case .interrupted, .completed: return 0
+        case .interrupted, .cancelled, .completed: return 0
         }
     }
 
@@ -344,12 +376,12 @@ struct InboundTransferCard: View {
                 .frame(maxWidth: 290)
             Text("Downloading \(AttachmentSizeText.item(progress.completed)) of \(AttachmentSizeText.amount(progress.total))")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .magHopSupportingText()
         case .refused(_, let limit):
             failure(title: "Attachment too large", text: "This device accepts messages up to \(AttachmentSizeText.item(limit)).")
         case .interrupted:
             failure(title: "Download interrupted", text: "The transfer ended before the file arrived.")
-        case .completed:
+        case .cancelled, .completed:
             EmptyView()
         }
     }
@@ -362,7 +394,7 @@ struct InboundTransferCard: View {
                 .foregroundStyle(MagHopTone.badText)
             Text(text)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .magHopSupportingText()
                 .fixedSize(horizontal: false, vertical: true)
             Button("Ask to resend", action: askToResend)
                 .font(.body.weight(.semibold))

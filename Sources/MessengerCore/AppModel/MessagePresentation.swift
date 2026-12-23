@@ -7,8 +7,9 @@ import Foundation
 /// The receipt shown under an outgoing message: one state, with an icon and a short text, and
 /// for offline delivery an optional note below it and a Try again action.
 ///
-/// Queued means stored locally, Waiting for path means discovery is in progress, Sent means
-/// handed off to the network, Stored for delivery means a relay accepted the message, Delivered
+/// Queued means stored locally with nothing under way, Trying to reach Maya… means the engine
+/// looks for the recipient's path or opens a link now, Waiting for path and Waiting for link mean
+/// it waits between two attempts, Sent means handed off to the network, Stored for delivery means a relay accepted the message, Delivered
 /// means a delivery proof from the recipient was received. A failure shows
 /// `Not delivered: <reason>` with a short reason; a failure of offline delivery shows
 /// `Not delivered` or `Storage unconfirmed` with the reason in the note.
@@ -17,8 +18,12 @@ public struct DeliveryReceipt: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         /// Stored locally, waiting for the connection.
         case queued
-        /// Looking for a path to the recipient.
+        /// A direct attempt runs: looking for a path to the recipient, or opening a link.
+        case reaching
+        /// Between two attempts, without a path to the recipient.
         case waitingForPath
+        /// Waiting for one of the engine's links to become free.
+        case waitingForLink
         /// A link transfer of the message is under way; not every part went out yet.
         case sending
         /// Handed off to the network.
@@ -58,6 +63,11 @@ public struct DeliveryReceipt: Equatable, Sendable {
     /// before it completed and that is still being tried; nil otherwise.
     public private(set) var interruptionText: String?
 
+    /// The sentence about what happens next that ends `interruptionText` or else `note`, for
+    /// example "Next attempt at 10:14."; nil when neither has one. A line too narrow for both
+    /// sentences starts a new one with it (see `RetryNoteLines`).
+    public private(set) var nextStep: String?
+
     /// How long a message tries before its receipt shows until when it keeps trying.
     public static let longWaitThreshold: TimeInterval = 3600
 
@@ -66,7 +76,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
     ///
     /// - Parameters:
     ///   - message: The outbound message.
-    ///   - recipientName: The recipient's name, for the note of a stored message.
+    ///   - recipientName: The recipient's name, for a direct attempt and the note of a stored
+    ///     message; nil when it has none.
     ///   - now: The current time.
     ///   - calendar: The calendar and time zone of the deadline.
     ///   - locale: The locale of the deadline.
@@ -76,7 +87,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
     ///     (`MessengerModel.visibleOutboundTransfer(for:)`): while it shows progress of a direct
     ///     transfer, the receipt reads "Sending", never Queued or Sent.
     ///   - attempt: What the engine does next for the message
-    ///     (`MessengerModel.attemptState(for:)`), told under an interrupted transfer or a failed
+    ///     (`MessengerModel.attemptState(for:)`): a direct attempt it reports as running takes the
+    ///     place of the stored state; the rest is told under an interrupted transfer or a failed
     ///     attempt.
     public init(
         message: StoredMessage,
@@ -97,11 +109,16 @@ public struct DeliveryReceipt: Equatable, Sendable {
         let next = OutboundRetryText.next(attempt, now: now, calendar: calendar, locale: locale)
         // The line of an interrupted transfer tells what happens next: the note leaves it out.
         let isInterrupted = visibleTransfer == .interrupted
-        self.init(
-            state, recipientName: recipientName, chosenRelayName: chosenRelayName, retryText: isInterrupted ? nil : next
-        )
+        if let live = Self.liveAttempt(attempt, state: state, recipientName: recipientName) {
+            self.init(kind: live.kind, text: live.text, note: nil, canRetry: false)
+        } else {
+            self.init(
+                state, recipientName: recipientName, chosenRelayName: chosenRelayName, retryText: isInterrupted ? nil : next
+            )
+        }
         if isInterrupted {
             interruptionText = "Transfer interrupted. \(next)"
+            nextStep = next
         }
         if (message.delivery ?? .queued).isInProgress, kind != .sent,
            now.timeIntervalSince(message.retryWindowStart) >= Self.longWaitThreshold, now < message.retryDeadline {
@@ -116,6 +133,44 @@ public struct DeliveryReceipt: Equatable, Sendable {
         self.text = text
         self.note = note
         self.canRetry = canRetry
+    }
+
+    /// The kind and text of a message whose stored `state` says less than what the engine reported
+    /// it does now; nil when the stored state tells it.
+    ///
+    /// Without a connection nothing is under way, so a message that waited for a path is Queued; so
+    /// is one whose path was found and whose stamp is being computed. A message that already went
+    /// out stays Sent.
+    private static func liveAttempt(
+        _ attempt: OutboundAttemptState?, state: DeliveryState, recipientName: String?
+    ) -> (kind: Kind, text: String)? {
+        guard state.isStoppable else { return nil }
+        switch attempt {
+        case .reachingRecipient?:
+            return (.reaching, reachingText(recipientName))
+        case .waitingForLink?:
+            return (.waitingForLink, "Waiting for link")
+        case .waitingForConnection? where state == .waitingForPath, .trying? where state == .waitingForPath:
+            return (.queued, "Queued")
+        case .waitingForConnection?, .trying?, .scheduled?, nil:
+            return nil
+        }
+    }
+
+    /// "Trying to reach Maya…", or "Trying to reach the recipient…" without a name.
+    ///
+    /// - Parameter name: The recipient's name as the conversation shows it, already free of control
+    ///   characters. A right-to-left name is isolated, so the words around it keep their order.
+    static func reachingText(_ name: String?) -> String {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmed.isEmpty else { return "Trying to reach the recipient…" }
+        let isRightToLeft = trimmed.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFE, 0x10800...0x10FFF, 0x1E800...0x1EFFF: true
+            default: false
+            }
+        }
+        return "Trying to reach \(isRightToLeft ? "\u{2068}\(trimmed)\u{2069}" : trimmed)…"
     }
 
     /// Whether a direct transfer in progress reads "Sending" over `state`: the states before
@@ -190,12 +245,14 @@ public struct DeliveryReceipt: Equatable, Sendable {
             text = "Not delivered: Sending stopped."
         }
         self.note = note
+        nextStep = retryText.flatMap { next in note?.hasSuffix(" " + next) == true ? next : nil }
         canRetry = state.isRetryable
     }
 
-    /// The receipt, its note, the interruption, and the deadline as one text for VoiceOver.
+    /// The receipt, its note, the interruption, and the deadline as one text for VoiceOver, without
+    /// the ellipsis of a step under way: "Trying to reach Maya".
     public var spokenText: String {
-        [text, note, interruptionText, deadlineText].compactMap { $0 }.reduce("") { spoken, part in
+        [text.hasSuffix("…") ? String(text.dropLast()) : text, note, interruptionText, deadlineText].compactMap { $0 }.reduce("") { spoken, part in
             guard !spoken.isEmpty else { return part }
             return spoken + (spoken.hasSuffix(".") ? " " : ". ") + part
         }
@@ -617,6 +674,8 @@ public struct OutboundMessageInfo: Equatable, Sendable {
     public let sent: String
     /// The Status row: the receipt text, for example "Waiting for path".
     public let status: String
+    /// The state of the Status row, which selects its symbol and color.
+    public let statusKind: DeliveryReceipt.Kind
     /// The Trying until row, while the message is still trying; nil otherwise.
     public let tryingUntil: String?
     /// The Last attempt row, while the message is still trying: a time, "No attempts yet", or
@@ -654,6 +713,9 @@ public struct OutboundMessageInfo: Equatable, Sendable {
     ///   - receiptSupport: Whether the recipient was seen to support delivery receipts.
     ///   - receiptsAvailableSince: When this device first had delivery receipts.
     ///   - attempt: What the engine does next for the message, when it said so.
+    ///   - recipientName: The recipient's name, for the status of a direct attempt.
+    ///   - transfer: The transfer line shown under the message, so that the status is that of its
+    ///     receipt.
     public init(
         message: StoredMessage,
         now: Date,
@@ -662,7 +724,9 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         relayName: String? = nil,
         receiptSupport: ReceiptSupport = .notSeenYet,
         receiptsAvailableSince: Date? = nil,
-        attempt: OutboundAttemptState? = nil
+        attempt: OutboundAttemptState? = nil,
+        recipientName: String? = nil,
+        transfer: OutboundTransferState? = nil
     ) {
         let state = message.delivery ?? .queued
         if case .scheduled(let date)? = attempt, state.isInProgress, now < message.retryDeadline {
@@ -671,7 +735,12 @@ public struct OutboundMessageInfo: Equatable, Sendable {
             nextAttempt = nil
         }
         sent = MessageInfo.describeRelative(message.date, now: now, calendar: calendar, locale: locale)
-        status = DeliveryReceipt(state).text
+        let receipt = DeliveryReceipt(
+            message: message, recipientName: recipientName, now: now, calendar: calendar, locale: locale, transfer: transfer,
+            attempt: attempt
+        )
+        status = receipt.text
+        statusKind = receipt.kind
         route = OutboundRouteText.text(for: message)
         confirmation = OutboundConfirmationInfo(
             message: message, now: now, calendar: calendar, locale: locale, relayName: relayName, receiptSupport: receiptSupport,
@@ -699,6 +768,26 @@ public struct OutboundMessageInfo: Equatable, Sendable {
     }
 }
 
+/// The two sentences of a retry note for a line too narrow for both: the reason, then the whole
+/// sentence about what happens next, whose time stays with its preposition.
+public struct RetryNoteLines: Equatable, Sendable {
+    /// Why the attempt failed: "Alice couldn’t be reached directly."
+    public let reason: String
+    /// What happens next, with a no-break space before the time: "Next attempt at 21:50."
+    public let next: String
+
+    /// Splits `text` before `nextStep`; nil when the text does not end with it, or is nothing else.
+    ///
+    /// - Parameters:
+    ///   - text: The note, for example `DeliveryReceipt.note`.
+    ///   - nextStep: The sentence that ends it (`DeliveryReceipt.nextStep`).
+    public init?(_ text: String, nextStep: String?) {
+        guard let nextStep, !nextStep.isEmpty, text.hasSuffix(" " + nextStep) else { return nil }
+        reason = String(text.dropLast(nextStep.count + 1))
+        next = nextStep.replacingOccurrences(of: " at ", with: " at\u{00A0}")
+    }
+}
+
 /// What happens next to a message whose latest attempt failed, from what the engine reported.
 public enum OutboundRetryText {
     /// Said when the engine reported no attempt and no time: never a guess.
@@ -714,7 +803,7 @@ public enum OutboundRetryText {
     ///   - locale: The locale of the time.
     public static func next(_ attempt: OutboundAttemptState?, now: Date, calendar: Calendar, locale: Locale) -> String {
         switch attempt {
-        case .trying?:
+        case .trying?, .reachingRecipient?:
             return "Trying again now…"
         case .scheduled(let date)? where calendar.isDate(date, inSameDayAs: now):
             return "Next attempt at \(ConversationLateness.time(date, calendar: calendar, locale: locale))."
@@ -723,7 +812,7 @@ public enum OutboundRetryText {
             return "Next attempt \(day.lowercasedFirstLetter)."
         case .waitingForConnection?:
             return "Waiting for a connection to the server."
-        case nil:
+        case .waitingForLink?, nil:
             return whileOpen
         }
     }

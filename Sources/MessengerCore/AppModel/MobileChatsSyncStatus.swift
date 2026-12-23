@@ -13,7 +13,7 @@ import Foundation
 /// form, the result of an automatic check that brought messages, and a failure that keeps its
 /// place while the next check runs, so that the chats do not move twice for every retry.
 public struct MobileChatsSyncStatus: Equatable, Sendable {
-    /// The complete status, also what VoiceOver reads: "Connected, checking for messages…".
+    /// The complete status: "Connected, checking for messages…".
     public var label: String
     /// The status without "Connected", for a line too narrow for `label`: the green dot beside
     /// it says the rest. The same as `label` when nothing is checked.
@@ -21,7 +21,8 @@ public struct MobileChatsSyncStatus: Equatable, Sendable {
     /// Changes with the phase or the transport but not with the count: a new value fades the
     /// text, a new count replaces it in place.
     public var fadeKey: String
-    /// The filled share of the ring in the refresh button, 0 to 1, or nil for its icon.
+    /// The filled share of the ring, 0 to 1: how much of the message now arriving is here, in
+    /// bytes (see `ChatsSyncStatus.progress`). Nil while that is unknown.
     public var progress: Double?
     /// Whether relays are used at all; without them there is no refresh button.
     public var usesRelays: Bool
@@ -35,6 +36,12 @@ public struct MobileChatsSyncStatus: Equatable, Sendable {
     public var result: String?
     /// When the status must be made again although no state changed; nil when it need not be.
     public var nextChange: Date?
+
+    /// The complete status for VoiceOver, on focus: "Connected, receiving 0 of 1, current transfer
+    /// 42 percent".
+    public var spokenLabel: String {
+        ChatsSyncStatus.spoken(label, progress: progress)
+    }
 
     /// The status at `now`.
     ///
