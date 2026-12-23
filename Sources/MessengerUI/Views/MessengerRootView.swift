@@ -515,7 +515,7 @@ struct HomeView: View {
     }
 
     /// The iPhone Duo screens for an arrangement: Chats beside the conversation, or the stack.
-    /// Seated still shows the stack, until the thread and the composer have their own halves.
+    /// Seated shows the stack too; the conversation divides itself at the fold (`duoSeating`).
     ///
     /// All of them are one view with the conversation in one place (`keptConversation`), so
     /// opening, closing and folding the device never build it again.

@@ -142,6 +142,11 @@ struct ChatView: View {
     @Environment(\.windowLayout) private var windowLayout
     /// Whether the app runs on iPhone Duo, which has a toolbar of its own.
     @Environment(\.isDuo) private var isDuo
+    /// The halves of a seated iPhone Duo with their free space; nil in every other pose and on
+    /// every other device.
+    @Environment(\.duoSeating) private var duoSeating
+    /// The height of the composer, or of the footer in its place, on a seated iPhone Duo.
+    @ViewState private var composerHeight: CGFloat = 0
     /// Shows or hides Chats beside the conversation on iPad; nil in the stack and on iPhone.
     @Environment(\.toggleSidebar) private var toggleSidebar
     /// Where VoiceOver focus goes back after the contact details closed beside the conversation.
@@ -220,6 +225,8 @@ struct ChatView: View {
         let rows = RowContext(
             peer: peer, now: now, firstOfDay: firstOfDay, deliveredLater: deliveredLater, isReadOnly: safety.isReadOnly
         )
+        let lowerHalf = self.lowerHalf
+        let lowerMessage = self.lowerMessage(in: messages)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
@@ -240,7 +247,8 @@ struct ChatView: View {
                         )
                         .padding(.top, 40)
                     }
-                    ForEach(messages) { message in
+                    // Seated, iPhone Duo shows the latest message below the fold instead.
+                    ForEach(lowerMessage == nil ? messages : messages.dropLast()) { message in
                         rowHeading(for: message, in: rows)
                         messageRow(message, in: rows)
                         .equatable()
@@ -253,7 +261,9 @@ struct ChatView: View {
                         }
                         #endif
                     }
-                    transferCards
+                    if lowerMessage == nil {
+                        transferCards
+                    }
                     // The end of the conversation.
                     Color.clear
                         .frame(height: 1)
@@ -385,6 +395,10 @@ struct ChatView: View {
                     scrollToBottom(proxy, animated: true)
                 }
             }
+            .onChange(of: lowerMessage?.id) { _, latest in
+                // Below the fold it is on screen, wherever the thread is.
+                if let latest { pendingNew.removeAll { $0 == latest } }
+            }
             .onChange(of: messages) { _, updated in
                 receive(updated, proxy: proxy)
                 announceDeliveryChanges(in: updated)
@@ -417,12 +431,33 @@ struct ChatView: View {
             .accessibilityHidden(true)
         }
         .safeAreaInset(edge: .bottom) {
-            if safety.isReadOnly {
-                BlockedFooter(name: title) {
-                    safetyRequest = .unblock(destination)
+            VStack(spacing: 0) {
+                if let lowerHalf {
+                    lowerThread(lowerMessage, in: rows, half: lowerHalf)
                 }
-            } else {
-                composer
+                // In one place of the view tree in every pose, so a move across the fold keeps
+                // the draft, the selection and the keyboard.
+                Group {
+                    if safety.isReadOnly {
+                        BlockedFooter(name: title) {
+                            safetyRequest = .unblock(destination)
+                        }
+                    } else {
+                        composer
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { [isSeated = duoSeating != nil] proxy in
+                    isSeated ? proxy.size.height : 0
+                } action: { height in
+                    composerHeight = height
+                }
+            }
+            .frame(height: lowerHalf?.height, alignment: .top)
+            .background {
+                if lowerHalf != nil {
+                    // The rest of the lower half is the page, which also stops taps on the thread.
+                    MagHopSurface.background.ignoresSafeArea(edges: [.horizontal, .bottom])
+                }
             }
         }
         .safetyPresentations(model: model, request: $safetyRequest, report: $reportStart)
@@ -1053,6 +1088,54 @@ struct ChatView: View {
         }
     }
 
+    /// The lower half of a seated iPhone Duo while the composer stands there; nil while it ends
+    /// the thread above the fold, in every other pose and on every other device.
+    private var lowerHalf: DuoSeating.LowerHalf? {
+        // Not measured yet, it is at least as tall as its buttons.
+        duoSeating?.lowerHalf(composer: max(composerHeight, MagHopStyle.minimumTarget))
+    }
+
+    /// The latest message when a seated iPhone Duo shows it below the fold, out of the thread, so
+    /// that it never shows twice; nil when the thread has them all.
+    private func lowerMessage(in messages: [StoredMessage]) -> StoredMessage? {
+        guard let lowerHalf, lowerHalf.latestHeight > 0 else { return nil }
+        return messages.last
+    }
+
+    /// The empty strip of the fold, then the latest message above the composer, with the files on
+    /// their way here. A message taller than the space scrolls in it.
+    @ViewBuilder
+    private func lowerThread(_ message: StoredMessage?, in rows: RowContext, half: DuoSeating.LowerHalf) -> some View {
+        Color.clear
+            .frame(height: half.fold)
+            .accessibilityHidden(true)
+        if let message {
+            DuoLatestMessage(maximumHeight: half.latestHeight) {
+                VStack(spacing: 10) {
+                    rowHeading(for: message, in: rows)
+                    messageRow(message, in: rows)
+                        .equatable()
+                    transferCards
+                }
+                .frame(maxWidth: ConversationLayout.readingWidth)
+                .padding(.horizontal, ConversationLayout.sideMargin(for: windowLayout))
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+                .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
+            }
+            .id(message.id)
+        }
+    }
+
+    /// Whether a scroll id is in the lower half of a seated iPhone Duo: the latest message, its
+    /// day chip, the unread divider above it, or a file on its way here.
+    private func isInLowerHalf(_ id: AnyHashable) -> Bool {
+        guard let latest = lowerMessage(in: model.messages(with: destination)) else { return false }
+        return id == AnyHashable(latest.id) || id == Self.dayID(latest.id)
+            || (id == AnyHashable(Self.unreadID) && latest.id == unread.firstID)
+            || (model.inboundTransfers[destination] ?? []).contains { id == AnyHashable($0.id) }
+    }
+
     /// The tray, then the composer bar, or the voice note recorder in its place.
     @ViewBuilder
     private var composer: some View {
@@ -1409,7 +1492,12 @@ struct ChatView: View {
     /// starts in a conversation.
     private func scroll(_ proxy: ScrollViewProxy, to id: AnyHashable, anchor: UnitPoint) {
         guard !contentFits else { return }
-        proxy.scrollTo(id, anchor: anchor)
+        if isInLowerHalf(id) {
+            // Already on screen below the fold; the thread shows what comes right before it.
+            proxy.scrollTo(AnyHashable(Self.bottomID), anchor: .bottom)
+        } else {
+            proxy.scrollTo(id, anchor: anchor)
+        }
     }
 
     /// Scrolls to the end of the conversation, below the latest message and transfer card.
@@ -1591,7 +1679,9 @@ struct ChatView: View {
             // In conversation order, so the live count goes first to the topmost new message,
             // also when one delivered later sits above those already waiting.
             // A message whose place is already on screen was seen at once.
-            let waiting = Set(pendingNew).union(fresh).filter { !visibleRows.ids.contains(AnyHashable($0)) }
+            let waiting = Set(pendingNew).union(fresh).filter {
+                !visibleRows.ids.contains(AnyHashable($0)) && !isInLowerHalf(AnyHashable($0))
+            }
             pendingNew = updated.map(\.id).filter { waiting.contains($0) }
             AccessibilityNotification.Announcement(ConversationUnread.newMessagesTitle(fresh.count)).post()
         }

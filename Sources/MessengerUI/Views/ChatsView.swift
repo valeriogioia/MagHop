@@ -64,6 +64,7 @@ struct ChatsView: View {
     @Environment(\.windowLayout) private var windowLayout
     /// Whether the app runs on iPhone Duo.
     @Environment(\.isDuo) private var isDuo
+    @Environment(\.isDuoCover) private var isDuoCover
     /// Whether the system puts bars at the side of the display (the closed iPhone Duo).
     @Environment(\.hasVerticalBar) private var hasVerticalBar
     @Environment(\.usesSideSurface) private var usesSideSurface
@@ -240,9 +241,9 @@ struct ChatsView: View {
     }
 
     /// Whether the refresh button is beside the filters: in the split window of the iPad and
-    /// always on iPhone Duo.
+    /// on the inner display of iPhone Duo. The cover display checks by pulling the chats down.
     private var showsRefreshButton: Bool {
-        (isDuo || windowLayout?.isSplit == true) && model.usesRelays
+        ((isDuo && !isDuoCover) || windowLayout?.isSplit == true) && model.usesRelays
     }
 
     /// The Refresh messages VoiceOver action, offered while connected.

@@ -52,6 +52,7 @@ struct ChatsConnectionButton: View {
     @ScaledMetric(relativeTo: .subheadline) private var padSize: CGFloat = 14
     @ScaledMetric(relativeTo: .subheadline) private var duoSize: CGFloat = 16
     @Environment(\.isDuo) private var isDuo
+    @Environment(\.isDuoCover) private var isDuoCover
     @Environment(\.magHopTheme) private var theme
     @Environment(\.windowLayout) private var windowLayout
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -65,8 +66,8 @@ struct ChatsConnectionButton: View {
                     Circle()
                         .fill(Self.tone(of: model.connectionPhase.summary).color)
                         .frame(width: isDuo ? 9 : 7, height: isDuo ? 9 : 7)
-                    // iPhone Duo has the refresh button in every pose, which shows the ring.
-                    let progress = isDuo || windowLayout?.isSplit == true ? nil : status.progress
+                    // The refresh button of the inner display of iPhone Duo shows the ring.
+                    let progress = (isDuo && !isDuoCover) || windowLayout?.isSplit == true ? nil : status.progress
                     ViewThatFits(in: .horizontal) {
                         line(status.label, progress: progress)
                         line(status.shortLabel, progress: progress)

@@ -8,6 +8,10 @@ On iPhone Duo, opening the device shows **Chats** beside the conversation you we
 closing it keeps that conversation on the cover display. Partly folded like a book, the two
 columns meet at the fold. Other iPhones and the Mac are unchanged.
 
+Half open on a table, the conversation stays above the fold, and the latest message and the field to
+write in are below it. While you type, both move above the keyboard. The actions of a message always
+open above the fold.
+
 Opening, closing or folding the device keeps your place in the conversation, the count of new
 messages, what you were typing and its selection, the reply, the attachments, a voice recording or
 playback, and the search. It never sends anything, and messages you can't see stay unread. Going

@@ -209,6 +209,8 @@ struct MessageMenuOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.conversationColors) private var colors
+    /// The halves of a seated iPhone Duo; nil in every other pose and on every other device.
+    @Environment(\.duoSeating) private var duoSeating
     @AccessibilityFocusState private var barFocused: Bool
 
     /// The dimmed background and the column; on the Mac, a context menu beside the bubble.
@@ -229,7 +231,9 @@ struct MessageMenuOverlay: View {
             let origin = proxy.frame(in: .global).origin
             let alignment: HorizontalAlignment = request.isOutgoing ? .trailing : .leading
             let desired = request.frame.minY - origin.y - barHeight
-            let maxY = max(8, proxy.size.height - columnHeight - 8)
+            // Seated, the whole menu stays above the fold, also for the message below it.
+            let height = min(proxy.size.height, duoSeating?.seats.above.maxY ?? .infinity)
+            let maxY = max(8, height - columnHeight - 8)
             let y = min(max(desired, 8), maxY)
             ZStack(alignment: .topLeading) {
                 Rectangle()
@@ -250,7 +254,7 @@ struct MessageMenuOverlay: View {
                         .accessibilityHidden(true)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { previewHeight = $0 }
                     // At large text sizes the actions scroll when they do not fit.
-                    let available = max(MagHopStyle.minimumTarget * 2, proxy.size.height - barHeight - previewHeight - 32)
+                    let available = max(MagHopStyle.minimumTarget * 2, height - barHeight - previewHeight - 32)
                     if menuHeight > available {
                         ScrollView {
                             measuredMenu

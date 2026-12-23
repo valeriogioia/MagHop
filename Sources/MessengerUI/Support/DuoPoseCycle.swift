@@ -52,6 +52,8 @@ struct DuoPoseCycle<Content: View>: View {
         GeometryReader { proxy in
             content(arrangement)
                 .environment(\.duoArrangement, arrangement)
+                .environment(\.duoSeating, arrangement.seating(in: pose.measurements))
+                .environment(\.isDuoCover, pose.measurements.fold == nil)
                 .environment(\.isDuo, true)
                 .frame(width: size.width, height: size.height)
                 .scaleEffect(min(proxy.size.width / size.width, proxy.size.height / size.height, 1))

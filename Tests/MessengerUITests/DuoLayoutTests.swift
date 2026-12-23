@@ -75,8 +75,43 @@ struct DuoLayoutTests {
         var open = measured(669, 951, fold: fold)
         let closed = DuoArrangement.resolve(open, isAccessibilitySize: false)
         open.available.size.height = 600
-        open.keyboard = CGRect(x: 0, y: 600, width: 669, height: 351)
         #expect(DuoArrangement.resolve(open, isAccessibilitySize: false) == closed)
+    }
+
+    /// The lower half holds the latest message and the composer until the keyboard takes it: iOS
+    /// then ends the free space at the fold, or at the bar of a hardware keyboard.
+    @Test func lowerHalfFollowsTheFreeSpace() throws {
+        let seats = DuoSeats(above: CGRect(x: 0, y: -82, width: 669, height: 455.5), below: CGRect(x: 0, y: 413.5, width: 669, height: 455.5))
+        let closed = try #require(DuoSeating(seats: seats, availableEnd: 835).lowerHalf(composer: 64))
+        #expect(closed == .init(fold: 40, height: 461.5, latestHeight: 357.5))
+        let typing = DuoSeating(seats: seats, availableEnd: 373.67)
+        #expect(typing.lowerHalf(composer: 64) == nil)
+        #expect(typing.lowerHalf(composer: 0) == nil)
+        #expect(DuoSeating(seats: seats, availableEnd: 424).lowerHalf(composer: 64) == nil)
+        let bar = try #require(DuoSeating(seats: seats, availableEnd: 798).lowerHalf(composer: 64))
+        #expect(bar.height == 424.5)
+        #expect(bar.latestHeight == 320.5)
+    }
+
+    /// A composer that leaves too little above it keeps the latest message in the thread, and one
+    /// that does not fit stands above the fold.
+    @Test func tallComposerInTheLowerHalf() throws {
+        let seats = DuoSeats(above: CGRect(x: 0, y: 0, width: 669, height: 455), below: CGRect(x: 0, y: 495, width: 669, height: 456))
+        let seating = DuoSeating(seats: seats, availableEnd: 917)
+        #expect(try #require(seating.lowerHalf(composer: 302)).latestHeight == 120)
+        #expect(try #require(seating.lowerHalf(composer: 303)).latestHeight == 0)
+        #expect(seating.lowerHalf(composer: 423) == nil)
+    }
+
+    /// Only the seated arrangement has halves.
+    @Test func seatingOnlyWhenSeated() {
+        let fold = DuoMeasurements.Fold(frame: CGRect(x: 0, y: 455, width: 669, height: 41), isActive: true)
+        let seated = measured(669, 951, fold: fold)
+        #expect(DuoArrangement.resolve(seated, isAccessibilitySize: false).seating(in: seated)?.availableEnd == 951)
+        let cover = measured(466, 678)
+        #expect(DuoArrangement.resolve(cover, isAccessibilitySize: false).seating(in: cover) == nil)
+        let flat = measured(951, 669)
+        #expect(DuoArrangement.resolve(flat, isAccessibilitySize: false).seating(in: flat) == nil)
     }
 
     /// Opened upright and flat, and half of the display in Split View, use one column.
