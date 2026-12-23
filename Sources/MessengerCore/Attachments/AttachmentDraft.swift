@@ -6,7 +6,8 @@ import Foundation
 import RNSKit
 
 /// The attachments of a message being written: at most one photo, named files, and at most
-/// one voice note, with the caption kept by the composer (`mvp-attachments-*` boards).
+/// one voice note, with the caption kept by the composer (`mvp-attachments-*` boards). A video
+/// takes the place of the photo and the voice note (`mvp-video-compose-*` boards).
 ///
 /// Every size the composer shows comes from here, computed from the exact bytes that would be
 /// sent: the photo at each quality, the files unchanged, and the total of the complete packed
@@ -65,6 +66,9 @@ public struct AttachmentDraft: Equatable, Sendable {
         case photo
         /// The current voice note would be replaced (a message carries one voice note).
         case voiceNote
+        /// The current video would be replaced (a message carries one video, without an inline
+        /// photo or a voice note).
+        case video
     }
 
     /// The photo, if any.
@@ -73,6 +77,9 @@ public struct AttachmentDraft: Equatable, Sendable {
     public private(set) var files: [File] = []
     /// The voice note, if any.
     public private(set) var voice: Voice?
+    /// The video, if any. `MessengerModel` keeps and prepares it and puts it here (see
+    /// `MessengerModel+Videos`).
+    public internal(set) var video: VideoDraft?
 
     /// Most files in one message.
     public static let maximumFiles = 10
@@ -80,14 +87,26 @@ public struct AttachmentDraft: Equatable, Sendable {
     /// Creates an empty draft.
     public init() {}
 
+    /// The same draft with `video` as its video.
+    public func with(video: VideoDraft?) -> AttachmentDraft {
+        var draft = self
+        draft.video = video
+        return draft
+    }
+
     /// Whether nothing is attached.
     public var isEmpty: Bool {
-        photo == nil && files.isEmpty && voice == nil
+        photo == nil && files.isEmpty && voice == nil && video == nil
+    }
+
+    /// Whether everything attached is ready to be sent: a video must be prepared first.
+    public var isReady: Bool {
+        video == nil || video?.prepared != nil
     }
 
     /// Number of attached items.
     public var count: Int {
-        (photo == nil ? 0 : 1) + files.count + (voice == nil ? 0 : 1)
+        (photo == nil ? 0 : 1) + files.count + (voice == nil ? 0 : 1) + (video == nil ? 0 : 1)
     }
 
     /// "1 attachment", "3 attachments".
@@ -97,17 +116,22 @@ public struct AttachmentDraft: Equatable, Sendable {
 
     /// What adding a photo would replace.
     public var photoReplacement: Replacement {
-        photo == nil ? .none : .photo
+        video != nil ? .video : photo == nil ? .none : .photo
     }
 
     /// What adding a voice note would replace.
     public var voiceReplacement: Replacement {
-        voice == nil ? .none : .voiceNote
+        video != nil ? .video : voice == nil ? .none : .voiceNote
     }
 
-    /// Whether another file can be added.
+    /// What adding a video would replace, each asked for on its own.
+    public var videoReplacements: [Replacement] {
+        (photo == nil ? [] : [.photo]) + (voice == nil ? [] : [.voiceNote]) + (video == nil ? [] : [.video])
+    }
+
+    /// Whether another file can be added. The video travels as a named file too.
     public var canAddFile: Bool {
-        files.count < Self.maximumFiles
+        files.count + (video == nil ? 0 : 1) < Self.maximumFiles
     }
 
     /// Sets the photo at Small, replacing any earlier one (confirm with `photoReplacement`
@@ -181,6 +205,9 @@ public struct AttachmentDraft: Equatable, Sendable {
         if voice == sent.voice {
             voice = nil
         }
+        if video?.id == sent.video?.id {
+            video = nil
+        }
     }
 
     /// Takes the photo of `encoded`, a copy of this draft whose photo was encoded at another
@@ -211,7 +238,7 @@ public struct AttachmentDraft: Equatable, Sendable {
     public var outgoing: OutgoingAttachments {
         OutgoingAttachments(
             fields: fields(), photoQuality: photo?.quality, photoName: photo?.displayName, voiceDuration: voice?.duration,
-            voiceTrimmedLead: voice?.trimmedLead
+            voiceTrimmedLead: voice?.trimmedLead, video: video?.prepared
         )
     }
 
@@ -219,7 +246,9 @@ public struct AttachmentDraft: Equatable, Sendable {
     /// with the delivery receipt marker when `carriesReceiptMarker` is true.
     public func total(caption: String, photoQuality quality: PhotoQuality? = nil, carriesReceiptMarker: Bool = false) -> Int {
         MessageSizing.packedLength(
-            content: caption, attachments: fields(photoQuality: quality), carriesReceiptMarker: carriesReceiptMarker
+            content: caption, attachments: fields(photoQuality: quality),
+            unloadedFiles: video?.prepared.map { [.init(name: $0.name, size: $0.facts.size)] } ?? [],
+            carriesReceiptMarker: carriesReceiptMarker
         )
     }
 
@@ -238,7 +267,8 @@ public struct AttachmentDraft: Equatable, Sendable {
             smallTotal = nil
         }
         return AttachmentLimitDecision(
-            total: total(caption: caption, carriesReceiptMarker: carriesReceiptMarker), smallTotal: smallTotal, relay: relay
+            total: total(caption: caption, carriesReceiptMarker: carriesReceiptMarker), smallTotal: smallTotal, relay: relay,
+            videoQuality: video?.quality
         )
     }
 
