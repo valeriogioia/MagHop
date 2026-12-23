@@ -93,7 +93,7 @@ Don't repeat words from the name or the subtitle ("MagHop", "chats", "private" a
 > 2. Enter any public name.
 > 3. On "Connect to a server", enter host [PUBLIC SERVER HOST] and port [PORT], then Continue. The status under "Chats" changes to Connected.
 > 4. Tap the plus button, Add contact, Enter LXMF address, and paste [DEMO CONTACT ADDRESS], our test contact. Send it a message: it answers within a minute.
-> 5. Settings → Show my code shows your own address as a QR code. Settings → Privacy holds App Lock (PIN and Face ID), Notification previews and Blocked contacts.
+> 5. Settings → Show my code shows your own address as a QR code. Settings → Privacy holds App Lock (PIN and Face ID), Notification previews, Blocked contacts and Remove photo metadata.
 > 6. To see offline delivery, send a message to a contact that is not connected: the receipt changes to "Stored for delivery" when a relay holds it. Settings → Offline delivery shows the relay in use.
 > 7. To report or block, open a chat, tap the contact's name at the top, then Report or Block.
 >

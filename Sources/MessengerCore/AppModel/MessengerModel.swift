@@ -231,6 +231,9 @@ public final class MessengerModel {
     @ObservationIgnored var videoWork = VideoWork()
     /// What checks and prepares videos; nil treats them as plain files.
     @ObservationIgnored public var videoTools: VideoTools?
+    /// The conversations whose photo is being encoded again as part of a send, so that a second
+    /// press of Send does not send it twice.
+    @ObservationIgnored var photoSendsInPreparation: Set<Data> = []
     /// The reply target of each conversation's draft, by message id, kept while the app runs
     /// (see `MessengerModel+Replies`).
     public internal(set) var replyTargets: [Data: UUID] = [:]

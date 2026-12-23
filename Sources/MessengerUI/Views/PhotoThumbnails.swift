@@ -66,12 +66,7 @@ enum PhotoDecoder {
         await Task.detached(priority: .userInitiated) {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
                   CGImageSourceGetCount(source) > 0,
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                      kCGImageSourceCreateThumbnailFromImageAlways: true,
-                      kCGImageSourceCreateThumbnailWithTransform: true,
-                      kCGImageSourceShouldCacheImmediately: true,
-                      kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixelSize),
-                  ] as CFDictionary)
+                  let image = UprightImage.make(from: source, maximumPixelSize: maxPixelSize)
             else { return nil }
             return DecodedPhoto(image: image)
         }.value
@@ -148,11 +143,7 @@ enum QuoteThumbnailCache {
         if let cached = images[attachment.id] { return cached }
         guard attachment.usability == .ready, let bytes = data(),
               let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-              let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 120,
-              ] as CFDictionary) else { return nil }
+              let cgImage = UprightImage.make(from: source, maximumPixelSize: 120) else { return nil }
         if images.count > 64 { images.removeAll() }
         let image = Image(decorative: cgImage, scale: 1)
         images[attachment.id] = image

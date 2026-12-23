@@ -70,6 +70,9 @@ struct FileInspectionTests {
         check("share.inetloc", .script, .script)
         check("setup.pkg", .installer, .installer)
         check("disk.dmg", .installer, .installer)
+        for ext in ["dmgpart", "udif", "img", "IMG", "iso", "cdr", "dvdr", "toast", "sparseimage", "asif", "sparsebundle", "backupbundle", "mpkg", "xip"] {
+            check("disk.\(ext)", .installer, .installer)
+        }
         check("Lodge.mobileconfig", .profile, .profile)
         // Letters that look like a space do not reach the name of the opened copy.
         check("Setup.terminal\u{3164}", .script, .script)

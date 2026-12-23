@@ -23,6 +23,8 @@ public struct AttachmentDraft: Equatable, Sendable {
         public var quality: PhotoQuality
         /// The encoding at each quality computed so far.
         public var encodings: [PhotoQuality: EncodedPhoto]
+        /// Whether the encodings leave out the metadata of the source (Remove photo metadata).
+        public var removesMetadata = false
 
         /// The encoding sent at the selected quality.
         public var selected: EncodedPhoto? {
@@ -135,17 +137,36 @@ public struct AttachmentDraft: Equatable, Sendable {
     }
 
     /// Sets the photo at Small, replacing any earlier one (confirm with `photoReplacement`
-    /// first). Throws when the bytes are not a readable image.
-    public mutating func setPhoto(_ source: Data, name: String?) throws(PhotoEncoder.EncodeError) {
-        let small = try PhotoEncoder.encode(source, quality: .small)
-        photo = Photo(sourceName: name ?? "Photo", source: source, quality: .small, encodings: [.small: small])
+    /// first), with or without its metadata. Throws when the bytes are not a readable image.
+    public mutating func setPhoto(_ source: Data, name: String?, removingMetadata: Bool = false) throws(PhotoEncoder.EncodeError) {
+        let small = try PhotoEncoder.encode(source, quality: .small, removingMetadata: removingMetadata)
+        photo = Photo(
+            sourceName: name ?? "Photo", source: source, quality: .small, encodings: [.small: small], removesMetadata: removingMetadata
+        )
+    }
+
+    /// The draft with its photo encoded again, off the main thread, to follow Remove photo
+    /// metadata as it is now; nil when the photo cannot be encoded that way.
+    @concurrent
+    public func settingPhotoMetadata(removed: Bool) async -> AttachmentDraft? {
+        guard var current = photo, current.removesMetadata != removed else { return self }
+        current.removesMetadata = removed
+        for quality in Array(current.encodings.keys) {
+            guard let encoded = try? PhotoEncoder.encode(current.source, quality: quality, removingMetadata: removed) else { return nil }
+            current.encodings[quality] = encoded
+        }
+        var updated = self
+        updated.photo = current
+        return updated
     }
 
     /// Selects a photo quality, encoding it when needed.
     public mutating func setPhotoQuality(_ quality: PhotoQuality) throws(PhotoEncoder.EncodeError) {
         guard var current = photo else { return }
         if current.encodings[quality] == nil {
-            current.encodings[quality] = try PhotoEncoder.encode(current.source, quality: quality)
+            current.encodings[quality] = try PhotoEncoder.encode(
+                current.source, quality: quality, removingMetadata: current.removesMetadata
+            )
         }
         current.quality = quality
         photo = current
@@ -155,7 +176,9 @@ public struct AttachmentDraft: Equatable, Sendable {
     public mutating func encodeAllQualities() {
         guard var current = photo else { return }
         for quality in PhotoQuality.allCases where current.encodings[quality] == nil {
-            current.encodings[quality] = try? PhotoEncoder.encode(current.source, quality: quality)
+            current.encodings[quality] = try? PhotoEncoder.encode(
+                current.source, quality: quality, removingMetadata: current.removesMetadata
+            )
         }
         photo = current
     }
@@ -211,8 +234,8 @@ public struct AttachmentDraft: Equatable, Sendable {
     }
 
     /// Takes the photo of `encoded`, a copy of this draft whose photo was encoded at another
-    /// quality, and keeps the files and the voice note as they are now. Returns false, without
-    /// a change, when this draft has no photo or another one.
+    /// quality or with another metadata choice, and keeps the files and the voice note as they
+    /// are now. Returns false, without a change, when this draft has no photo or another one.
     @discardableResult
     public mutating func takePhotoQuality(from encoded: AttachmentDraft) -> Bool {
         guard let updated = encoded.photo, updated.source == photo?.source else { return false }

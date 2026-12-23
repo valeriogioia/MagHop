@@ -4,6 +4,7 @@
 
 #if os(macOS)
 import AppKit
+import MessengerCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -239,10 +240,20 @@ final class ComposerNSTextView: NSTextView {
         pasteAsPlainText(sender)
     }
 
-    /// The bytes of the first image on the pasteboard, as PNG or as the original file data.
+    /// The bytes of the image on the pasteboard as they are, so that a photo keeps its metadata:
+    /// a copied image file first, whose other representations may be its icon, then the
+    /// preferred representation; else a PNG of the image, for formats ImageIO does not read.
     static func imageData(in pasteboard: NSPasteboard) -> Data? {
-        if let png = pasteboard.data(forType: .png) {
-            return png
+        let imageFiles: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier],
+        ]
+        if let file = pasteboard.readObjects(forClasses: [NSURL.self], options: imageFiles)?.first as? URL,
+           let data = try? Data(contentsOf: file), PastedImage.isReadable(data) {
+            return data
+        }
+        if let type = PastedImage.preferredType(among: pasteboard.types?.map(\.rawValue) ?? []),
+           let data = pasteboard.data(forType: NSPasteboard.PasteboardType(type)), PastedImage.isReadable(data) {
+            return data
         }
         guard let image = NSImage(pasteboard: pasteboard), let tiff = image.tiffRepresentation,
               let bitmap = NSBitmapImageRep(data: tiff) else { return nil }

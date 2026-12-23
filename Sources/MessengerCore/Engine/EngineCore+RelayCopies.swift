@@ -17,6 +17,8 @@ struct RelayCopyState: Sendable {
         var linkID: Data?
         /// The packet or resource hash the link events name.
         var transfer: Data?
+        /// When the upload, or the search for its stamp, started.
+        let startedAt: Date
     }
 
     /// The waiting copies, the one on its way included.
@@ -151,7 +153,7 @@ extension EngineCore {
     /// The copy is saved with it, so the work is done once.
     private func stampRelayCopy(_ copy: RelayCopy, for node: Data, cost: Double) {
         log(String(format: "MESSAGE %@: copy for the MagHop inbox gets a stamp of cost %.1f", copy.id.uuidString, cost))
-        relayCopies.active = RelayCopyState.Active(id: copy.id, node: node)
+        relayCopies.active = RelayCopyState.Active(id: copy.id, node: node, startedAt: now())
         let transientID = copy.transientID
         relayCopies.stampTask = Task { [weak self] in
             let stamp = try? await LXMFPropagationStamp.generate(transientID: transientID, cost: cost, priority: .utility).stamp
@@ -193,7 +195,7 @@ extension EngineCore {
             }
             link.lastActivity = time
             links[linkID] = link
-            relayCopies.active = RelayCopyState.Active(id: copy.id, node: node, linkID: linkID, transfer: transfer)
+            relayCopies.active = RelayCopyState.Active(id: copy.id, node: node, linkID: linkID, transfer: transfer, startedAt: time)
             log("MESSAGE >  \(copy.id) deposit on \(node.hex) as a copy, \(container.count) B,"
                 + " transient ID \(copy.transientID.hex)")
             process(output, linkID: linkID)
@@ -238,10 +240,17 @@ extension EngineCore {
 
     /// Lets a copy wait for the next time the inbox answers, or drops it after
     /// `maximumRelayCopyAttempts`. The inbox may hold it already: the same bytes are one message there.
+    /// An upload that a suspension of the device interrupted is no attempt.
     private func relayCopyFailed(_ id: UUID, reason: String) {
+        let time = now()
+        let wasInterrupted = relayCopies.active.map { $0.id == id && wasSuspended(since: $0.startedAt, at: time) } ?? false
         relayCopies.active = nil
-        relayCopies.nextAt = now().addingTimeInterval(configuration.relayCopyRetryDelay)
+        relayCopies.nextAt = time.addingTimeInterval(configuration.relayCopyRetryDelay)
         guard var copy = relayCopies.waiting[id] else { return }
+        if wasInterrupted {
+            log("MESSAGE \(id): copy for the MagHop inbox interrupted by a suspension (\(reason))")
+            return
+        }
         copy.failures += 1
         guard copy.failures < configuration.maximumRelayCopyAttempts else {
             dropRelayCopies([id], reason: "\(copy.failures) attempts, the last one: \(reason)")

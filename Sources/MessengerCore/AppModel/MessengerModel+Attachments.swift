@@ -21,6 +21,41 @@ extension MessengerModel {
     public func setAttachmentDraft(_ draft: AttachmentDraft, for destination: Data) {
         let draft = draft.with(video: nil)
         attachmentDrafts[destination] = draft.isEmpty ? nil : draft
+        followPhotoMetadataSetting(in: destination)
+    }
+
+    /// Settings → Privacy → Remove photo metadata.
+    public var removesPhotoMetadata: Bool {
+        settings.removesPhotoMetadata
+    }
+
+    /// Turns Remove photo metadata on or off. It applies to every photo sent from now on, also
+    /// one already in a draft, whose sizes are computed again; messages already sent keep their
+    /// photo as it is, through their retries.
+    public func setRemovesPhotoMetadata(_ enabled: Bool) {
+        guard settings.removesPhotoMetadata != enabled else { return }
+        var updated = settings
+        updated.removesPhotoMetadata = enabled
+        settings = updated
+        store.updateSettings(updated)
+        saveNow()
+        for destination in Array(attachmentDrafts.keys) {
+            followPhotoMetadataSetting(in: destination)
+        }
+    }
+
+    /// Encodes the photo of a conversation's draft again when it does not follow Remove photo
+    /// metadata, so that the sizes shown are those that would be sent. `send` checks it again.
+    private func followPhotoMetadataSetting(in destination: Data) {
+        let removed = settings.removesPhotoMetadata
+        guard let draft = attachmentDrafts[destination], let photo = draft.photo, photo.removesMetadata != removed else { return }
+        Task {
+            guard let encoded = await draft.settingPhotoMetadata(removed: removed),
+                  var current = attachmentDrafts[destination], current.photo == photo else { return }
+            // What was added to the draft meanwhile stays; a newer choice is followed next.
+            current.takePhotoQuality(from: encoded)
+            setAttachmentDraft(current, for: destination)
+        }
     }
 
     /// The largest message with attachments the engine sends.
@@ -76,8 +111,20 @@ extension MessengerModel {
     @discardableResult
     public func send(_ text: String, attachments draft: AttachmentDraft, sendDirectly: Bool, to destination: Data) async
         -> AttachmentSendResult {
+        var draft = draft
         guard !draft.isEmpty else {
             return await send(text, to: destination) ? .sent : .refused
+        }
+        guard !photoSendsInPreparation.contains(destination) else { return .refused }
+        // The setting as it is now decides, also for a photo chosen before it changed.
+        while let photo = draft.photo, photo.removesMetadata != settings.removesPhotoMetadata {
+            photoSendsInPreparation.insert(destination)
+            defer { photoSendsInPreparation.remove(destination) }
+            guard let encoded = await draft.settingPhotoMetadata(removed: settings.removesPhotoMetadata) else {
+                storageError = "Could not prepare the photo. Choose another quality or photo."
+                return .storageFailed
+            }
+            draft = encoded
         }
         let caption = MessageDraft(text: text, limit: maximumContentLength)
         guard !caption.isTooLong, draft.isReady, destination.count == 16, !isBlocked(destination) else { return .refused }
@@ -183,7 +230,7 @@ extension MessengerModel {
                 }
             }
         }
-        attachmentDrafts[message.peer] = AttachmentDraft.restoring(records, fields: fields)
+        setAttachmentDraft(AttachmentDraft.restoring(records, fields: fields), for: message.peer)
         setDraft(message.text, for: message.peer)
         return true
     }
