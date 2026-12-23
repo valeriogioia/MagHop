@@ -107,12 +107,17 @@ struct ChatsConnectionButton: View {
         }
     }
 
-    /// The text of the status, and after it the ring while the progress is known.
+    /// The text of the status, and after it the ring while the progress is known. The cover
+    /// display of iPhone Duo keeps the place of the ring also without it (design/duo/README.md,
+    /// Inbox activity), so the text never changes its room when a transfer starts.
     private func line(_ text: String, progress: Double?) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: isDuoCover ? 7 : 5) {
             Text(text)
             if let progress {
                 ChatsSyncRing(progress: progress, diameter: 17)
+            } else if isDuoCover {
+                Color.clear
+                    .frame(width: 17, height: 17)
             }
         }
     }

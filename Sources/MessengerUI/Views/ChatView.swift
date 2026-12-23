@@ -421,10 +421,13 @@ struct ChatView: View {
             // Pop's header: cobalt in Light, graphite in Dark, under the status and navigation
             // bars; clear in Glass, which keeps the system bar.
             GeometryReader { proxy in
+                // On iPhone Duo also over the bars beside the conversation, whose upper end would
+                // show the system's bar.
+                let beside = isDuo ? proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing : 0
                 Rectangle()
                     .fill(colors.header)
-                    .frame(height: proxy.safeAreaInsets.top)
-                    .offset(y: -proxy.safeAreaInsets.top)
+                    .frame(width: proxy.size.width + beside, height: proxy.safeAreaInsets.top)
+                    .offset(x: isDuo ? -proxy.safeAreaInsets.leading : 0, y: -proxy.safeAreaInsets.top)
             }
             .frame(height: 0)
             .allowsHitTesting(false)

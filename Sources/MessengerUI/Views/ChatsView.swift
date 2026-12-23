@@ -593,8 +593,11 @@ struct ChatsView: View {
             }
         } label: {
             if hasBarItems {
-                Label("New chat or add contact", systemImage: "plus")
-                    .foregroundStyle(pop ? palette.inkOnLime : .white)
+                Label {
+                    Text("New chat or add contact")
+                } icon: {
+                    barPlus(fill: plusFill, symbol: pop ? palette.inkOnLime : .white)
+                }
             } else {
                 Image(systemName: "plus")
                     .font(.system(size: 22, weight: pop ? .bold : .semibold))
@@ -606,9 +609,28 @@ struct ChatsView: View {
         }
         .menuOrder(.fixed)
         .menuIndicator(.hidden)
-        .modifier(HeaderButtonStyle(barTint: hasBarItems ? plusFill : nil, isProminent: true))
+        .modifier(HeaderButtonStyle(barTint: hasBarItems ? plusFill : nil))
         .accessibilityLabel("New chat or add contact")
         .accessibilityFocused($isPlusFocused)
+    }
+
+    /// The plus on its disc for the system's bar, as a picture with its own colors: the bar
+    /// paints symbols in the tint alone, and lime on a light bar is hard to see.
+    private func barPlus(fill: Color, symbol: Color) -> Image {
+        #if os(iOS)
+        let side = MagHopStyle.minimumTarget
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+            UIColor(fill).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: side, height: side))
+            let weight = UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)
+            guard let plus = UIImage(systemName: "plus", withConfiguration: weight)?
+                .withTintColor(UIColor(symbol), renderingMode: .alwaysOriginal) else { return }
+            plus.draw(at: CGPoint(x: (side - plus.size.width) / 2, y: (side - plus.size.height) / 2))
+        }
+        return Image(uiImage: picture.withRenderingMode(.alwaysOriginal))
+        #else
+        return Image(systemName: "plus")
+        #endif
     }
 
     /// The fill of the plus: Pop's lime, Glass's blue.
@@ -885,7 +907,9 @@ private struct ChatsBar<Plus: View, Settings: View>: ViewModifier {
             .navigationBarTitleDisplayMode(showsItems ? .inline : .automatic)
             .toolbar {
                 if showsItems {
+                    // Its picture is the whole button.
                     ToolbarItem(placement: .primaryAction, content: plus)
+                        .sharedBackgroundVisibility(.hidden)
                     ToolbarSpacer(.fixed, placement: .primaryAction)
                     ToolbarItem(placement: .primaryAction, content: settings)
                 }
@@ -897,21 +921,16 @@ private struct ChatsBar<Plus: View, Settings: View>: ViewModifier {
 }
 
 /// The style of the plus and Settings: plain in the header, where they draw their own circle, and
-/// the system's in its bar, with the plus as the prominent action.
+/// the system's in its bar.
 private struct HeaderButtonStyle: ViewModifier {
     /// The tint in the system's bar; nil in the header.
     let barTint: Color?
-    var isProminent = false
 
     /// The button in its style.
     @ViewBuilder
     func body(content: Content) -> some View {
         if let barTint {
-            if isProminent {
-                content.buttonStyle(.glassProminent).tint(barTint)
-            } else {
-                content.tint(barTint)
-            }
+            content.tint(barTint)
         } else {
             content.buttonStyle(.plain)
         }
