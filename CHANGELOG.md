@@ -78,6 +78,26 @@ could receive it after all. Your other messages go on over the same connection. 
 receiving the file with MagHop, it disappears from their conversation; a file cut off by a lost
 connection still shows **Download interrupted**, with **Ask to resend**.
 
+### Open a file from its details
+
+Tap a file to see **File details**: its name, what kind of file it really is, its size, who sent it
+and when. From there you can now **Open** it, save it or share it, in a chat and in **Shared in
+chat**. Text, PDF and audio still show right there.
+
+- On iPhone and iPad, **Open** shows the file in Quick Look. On the Mac it opens in the default app,
+  and Space shows it in Quick Look.
+- MagHop asks **Open this file?** before it first opens a file from someone who is not in your
+  contacts, and before it opens a script, an app, an installer or a configuration profile from
+  anyone. It looks at the content as well as the name. It asks again if the file changes, and it
+  shows no preview of a file from someone you do not know until you agree.
+- MagHop never runs or installs a file. On the Mac, every file it opens, saves or shares keeps the
+  mark that makes macOS check it first.
+- A message with several files now has one **Files…** entry in its menu instead of two for each file.
+  It lists them in order, also when two have the same name.
+- When a file is no longer on the device, its details say so, and neither the menu nor VoiceOver
+  offers to save or share it.
+- The name under an audio player opens its details.
+
 ### Messages to a sleeping device reach the relay sooner
 
 When a contact does not answer, for example because their iPhone is locked, MagHop now gives the

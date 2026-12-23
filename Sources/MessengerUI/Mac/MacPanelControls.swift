@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
-#if os(macOS)
 import SwiftUI
 
 /// The buttons of the Mac panels and rows (`.mac-btn` in `design/macos/desktop.css`): a
-/// 31 pt capsule with 13 pt semibold text and 15 pt insets. `main` is the primary action
+/// 31 pt capsule with 13 pt semibold text and 15 pt insets. The iPad panels use the same
+/// buttons at 44 pt with text that follows the text size (design/ipad/tablet.css). `main` is the primary action
 /// fill, `plain` the surface with a hairline, `link` accent text without a fill, `danger` the
 /// red fill of a destructive confirmation (`.pref-danger` in `design/macos/prefs.css`).
 struct MacPanelButtonStyle: ButtonStyle {
@@ -35,7 +35,7 @@ struct MacPanelButtonStyle: ButtonStyle {
     /// The capsule or the text, dimmed while pressed or disabled.
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: kind == .chip ? 11 : 13, weight: .semibold))
+            .font(font)
             .lineLimit(1)
             .foregroundStyle(foreground)
             .padding(.horizontal, horizontalInset)
@@ -70,13 +70,26 @@ struct MacPanelButtonStyle: ButtonStyle {
         }
     }
 
+    /// The label's font.
+    private var font: Font {
+        #if os(macOS)
+        .system(size: kind == .chip ? 11 : 13, weight: .semibold)
+        #else
+        .subheadline.weight(.semibold)
+        #endif
+    }
+
     /// The least height of the button.
     private var minimumHeight: CGFloat {
+        #if os(iOS)
+        return MagHopStyle.minimumTarget
+        #else
         switch kind {
         case .link, .dangerLink: 24
         case .chip: 23
         case .main, .plain, .danger: 31
         }
+        #endif
     }
 
     /// The label color of the kind.
@@ -92,6 +105,14 @@ struct MacPanelButtonStyle: ButtonStyle {
     }
 }
 
+extension ButtonStyle where Self == MacPanelButtonStyle {
+    /// A Mac or iPad panel button of `kind`.
+    static func macPanel(_ kind: MacPanelButtonStyle.Kind) -> MacPanelButtonStyle {
+        MacPanelButtonStyle(kind: kind)
+    }
+}
+
+#if os(macOS)
 /// A Mac panel (`.pref-panel` in design/macos/prefs.css, the `deleteIdentity`,
 /// `chat-backup-confirm` and Profile panels of design/macos/prefs.js): a 404 pt sheet on the
 /// group surface with 21 pt insets, the 18 pt bold title, the content, and the actions on the
@@ -162,13 +183,6 @@ extension View {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .strokeBorder(isInvalid ? AnyShapeStyle(MagHopStyle.error) : AnyShapeStyle(MagHopThemedStyle.groupStroke), lineWidth: 1)
             }
-    }
-}
-
-extension ButtonStyle where Self == MacPanelButtonStyle {
-    /// A Mac panel button of `kind`.
-    static func macPanel(_ kind: MacPanelButtonStyle.Kind) -> MacPanelButtonStyle {
-        MacPanelButtonStyle(kind: kind)
     }
 }
 #endif
