@@ -1,0 +1,206 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import AVFoundation
+import Darwin
+import Foundation
+
+/// Copies, compresses and shortens videos on this device. See TECHNICAL.md, "Videos".
+///
+/// Every chosen video has a folder of its own in the working directory, with the working copy
+/// and what was prepared from it:
+///
+///     <directory>/<source id>/source.mov
+///     <directory>/<source id>/<uuid>.mov
+public struct VideoPreparer: VideoPreparing {
+    /// The working directory.
+    private let directory: URL
+    /// The check of the copies and results.
+    private let inspector = VideoInspector()
+
+    /// The working directory of the app, inside its temporary files.
+    public static var defaultDirectory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("VideoPreparation", isDirectory: true)
+    }
+
+    /// Creates a preparer.
+    ///
+    /// - Parameter directory: A folder for the working files only; `removeLeftovers()` empties it.
+    public init(directory: URL = VideoPreparer.defaultDirectory) {
+        self.directory = directory
+    }
+
+    // MARK: - Working copies
+
+    public func importVideo(from url: URL, name: String) async throws -> VideoSource {
+        try Task.checkCancellation()
+        let original = url.resolvingSymlinksInPath()
+        guard let values = try? original.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), values.isRegularFile == true,
+              let size = values.fileSize, size > 0 else { throw VideoPreparationError.unreadable }
+        // Read before the copy: another kind of file is not copied at all.
+        guard let movie = try? MovieFile(contentsOf: original), movie.hasVideo else {
+            throw await inspector.inspect(original, name: name) == .notVideo ? VideoPreparationError.unreadable : .unsupported
+        }
+        let id = UUID()
+        let folder = folder(of: id)
+        do {
+            try createProtected(folder)
+            let copy = folder.appendingPathComponent("source." + Self.fileExtension(of: movie.container))
+            try Self.copy(original, to: copy, size: size)
+            try protect(copy)
+            let verdict = await inspector.inspect(copy, name: name)
+            try Task.checkCancellation()
+            guard let facts = verdict.facts else {
+                throw verdict == .notVideo ? VideoPreparationError.unreadable : .unsupported
+            }
+            return VideoSource(id: id, url: copy, name: Self.safeName(name, container: movie.container), facts: facts)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw Self.failure(error)
+        }
+    }
+
+    public func prepare(
+        _ request: VideoPreparationRequest, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> PreparedVideo {
+        try Task.checkCancellation()
+        let source = request.source
+        let range = Self.selection(request.range, of: source.facts.duration)
+        let unchanged = PreparedVideo(request: request, url: source.url, name: source.name, facts: source.facts)
+        if request.quality == .original, range == nil {
+            return unchanged
+        }
+        let target = folder(of: source.id).appendingPathComponent(UUID().uuidString + "." + source.url.pathExtension)
+        let reporter = VideoProgress(progress)
+        defer { reporter.close() }
+        do {
+            let transcoding = VideoTranscoding(source: source.url, range: range, quality: request.quality, target: target)
+            let sourceFits = try await transcoding.fitsUnchanged()
+            if sourceFits, try await transcoding.isSmallEnough(source.facts) { return unchanged }
+            try await transcoding.run(reporter)
+            try Task.checkCancellation()
+            try protect(target)
+            guard let facts = await inspector.inspect(target, name: source.name).facts else { throw VideoPreparationError.failed }
+            try Task.checkCancellation()
+            if sourceFits, facts.size >= source.facts.size {
+                // Compressing it again did not help.
+                try? FileManager.default.removeItem(at: target)
+                return unchanged
+            }
+            return PreparedVideo(request: request, url: target, name: source.name, facts: facts)
+        } catch {
+            try? FileManager.default.removeItem(at: target)
+            throw Self.failure(error)
+        }
+    }
+
+    public func discard(_ source: VideoSource) async {
+        try? FileManager.default.removeItem(at: folder(of: source.id))
+    }
+
+    public func removeLeftovers() async {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    // MARK: - Files
+
+    /// The folder with everything about one chosen video.
+    private func folder(of id: UUID) -> URL {
+        directory.appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    /// Creates a folder whose files are protected like the stored attachments.
+    private func createProtected(_ folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try protect(folder)
+    }
+
+    /// Protects a file, or a folder and the files that are created in it later. A cloned file
+    /// keeps the protection of its original, so each file is set too.
+    private func protect(_ url: URL) throws {
+        #if os(iOS)
+        try FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path
+        )
+        #endif
+    }
+
+    /// Copies a file: at once by sharing its blocks when the volume can, otherwise in parts, so
+    /// that it can be cancelled.
+    private static func copy(_ url: URL, to copy: URL, size: Int) throws {
+        if clonefile(url.path, copy.path, 0) == 0 { return }
+        let values = try copy.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        if let free = values.volumeAvailableCapacity, free < size { throw VideoPreparationError.noSpace }
+        let input = try FileHandle(forReadingFrom: url)
+        defer { try? input.close() }
+        guard FileManager.default.createFile(atPath: copy.path, contents: nil) else { throw VideoPreparationError.failed }
+        let output = try FileHandle(forWritingTo: copy)
+        defer { try? output.close() }
+        while true {
+            try Task.checkCancellation()
+            let isDone = try autoreleasepool {
+                guard let part = try input.read(upToCount: 4 << 20), !part.isEmpty else { return true }
+                try output.write(contentsOf: part)
+                return false
+            }
+            if isDone { return }
+        }
+    }
+
+    // MARK: - Names and values
+
+    /// The extension of the files of a container.
+    private static func fileExtension(of container: MovieFile.Container) -> String {
+        container == .quickTime ? "mov" : "mp4"
+    }
+
+    /// A name to show and send: the given one without folders, control characters or line breaks,
+    /// at most 200 bytes, with an extension that fits the container.
+    static func safeName(_ name: String, container: MovieFile.Container) -> String {
+        let fitting = container == .quickTime ? ["mov", "qt"] : ["mp4", "m4v", "3gp", "3gpp", "3g2", "mpg4"]
+        let plain = FileNameText.plain(name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_"))
+        let given = (plain as NSString).pathExtension
+        let keepsExtension = fitting.contains(given.lowercased())
+        let pathExtension = keepsExtension ? given : fileExtension(of: container)
+        var stem = VideoInspector().isCandidate(name: plain) ? (plain as NSString).deletingPathExtension : plain
+        while stem.hasPrefix(".") || stem.hasPrefix(" ") { stem.removeFirst() }
+        while stem.utf8.count > 195 { stem.removeLast() }
+        return (stem.isEmpty ? "Video" : stem) + "." + pathExtension
+    }
+
+    /// The selected part inside a video of `duration` seconds, or nil when it is all of it.
+    static func selection(_ range: VideoRange?, of duration: Double?) -> VideoRange? {
+        guard let range, range.start.isFinite, range.end.isFinite else { return nil }
+        let end = min(range.end, duration ?? range.end)
+        let start = min(max(0, range.start), max(0, end - 0.1))
+        if start < 0.001, let duration, end > duration - 0.001 { return nil }
+        return VideoRange(start: start, end: max(end, start + 0.1))
+    }
+
+    /// The errors of a session that iOS stopped, as in AVError.h: session interrupted, media
+    /// services reset, decoder or encoder taken by another app, operation interrupted. Some of
+    /// their names do not exist on the Mac.
+    private static let interruptions: Set<Int> = [-11_818, -11_819, -11_839, -11_840, -11_847]
+
+    /// The error to report for any error of the system.
+    static func failure(_ error: any Error) -> any Error {
+        if error is CancellationError || Task.isCancelled { return CancellationError() }
+        if error is VideoPreparationError { return error }
+        if error is MovieFile.Failure { return VideoPreparationError.unreadable }
+        var current: NSError? = error as NSError
+        for _ in 0 ..< 8 {
+            guard let cause = current else { break }
+            switch (cause.domain, cause.code) {
+            case (AVFoundationErrorDomain, AVError.Code.diskFull.rawValue), (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError),
+                 (NSPOSIXErrorDomain, Int(ENOSPC)), (NSPOSIXErrorDomain, Int(EDQUOT)):
+                return VideoPreparationError.noSpace
+            case (AVFoundationErrorDomain, let code) where interruptions.contains(code):
+                return VideoPreparationError.interrupted
+            default:
+                current = cause.userInfo[NSUnderlyingErrorKey] as? NSError
+            }
+        }
+        return VideoPreparationError.failed
+    }
+}

@@ -196,16 +196,18 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
         exceedsTypicalDirectLimit || exceedsRelayLimit || exceedsSendLimit
     }
 
-    /// The notice title: "Over the 256 KB relay limit", "Over 1 MB" or "Too large to send".
+    /// The notice title: "Over the 256 KB relay limit", "Over 1 MB" or "Too large to send"; with
+    /// a video "Large message" or "Message too large".
     public var noticeTitle: String {
-        if exceedsSendLimit { return "Too large to send" }
+        if exceedsSendLimit { return videoQuality == nil ? "Too large to send" : "Message too large" }
         if exceedsRelayLimit, let limit = relayLimitKilobytes { return "Over the \(AttachmentSizeText.limit(kilobytes: limit)) relay limit" }
         if exceedsRelayLimit { return "Over the relay limit" }
-        return "Over 1 MB"
+        return videoQuality == nil ? "Over 1 MB" : "Large message"
     }
 
     /// The notice text.
     public var noticeDetail: String {
+        if let videoQuality { return videoNoticeDetail(videoQuality) }
         if exceedsSendLimit {
             return "Messages can be up to \(AttachmentSizeText.amount(Self.maximumMessageSize)). Remove an item or send files in separate messages."
         }
@@ -219,8 +221,36 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
         return lines.joined(separator: " ")
     }
 
+    /// The notice text of a message with a video at `quality`.
+    private func videoNoticeDetail(_ quality: PhotoQuality) -> String {
+        if exceedsSendLimit {
+            return (quality == .small ? "Shorten" : "Choose Small, shorten")
+                + " the video or remove a file to stay within \(AttachmentSizeText.amount(Self.maximumMessageSize))."
+        }
+        var lines: [String] = []
+        if exceedsTypicalDirectLimit { lines.append("MagHop 0.1.0 accepts up to 1 MB.") }
+        if needsDirectConfirmation { lines.append("Send directly when a link is available.") }
+        return lines.joined(separator: " ")
+    }
+
+    /// The body of the Send directly? confirmation of a message with a video.
+    private var videoConfirmationText: String {
+        var text = AttachmentSizeText.amount(total)
+        if exceedsRelayLimit {
+            text += " is over the " + (relayLimitKilobytes.map { AttachmentSizeText.limit(kilobytes: $0) + " " } ?? "") + "relay limit."
+        } else {
+            text += " total."
+        }
+        text += " This message will wait for a direct link."
+        if exceedsTypicalDirectLimit {
+            text += "\n\nMagHop 0.1.0 accepts messages up to 1 MB. This message may not arrive."
+        }
+        return text
+    }
+
     /// The body of the Send directly? confirmation.
     public func confirmationText(window hours: Int = 24) -> String {
+        if videoQuality != nil { return videoConfirmationText }
         var text = "\(AttachmentSizeText.amount(total)) total."
         if exceedsTypicalDirectLimit {
             text += " Messages over 1 MB may be refused with default settings."

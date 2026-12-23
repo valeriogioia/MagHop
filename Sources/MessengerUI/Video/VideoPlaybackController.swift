@@ -161,13 +161,7 @@ final class VideoPlaybackController {
         start = playback.range?.start ?? 0
         duration = playback.duration ?? 0
         // The file was checked by its content. It may point to nothing outside itself.
-        var options: [String: Any] = [
-            AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue,
-        ]
-        if let type = UTType(filenameExtension: (playback.name as NSString).pathExtension)?.preferredMIMEType {
-            options[AVURLAssetOverrideMIMETypeKey] = type
-        }
-        let asset = AVURLAsset(url: playback.url, options: options)
+        let asset = VideoInspector.asset(for: playback.url)
         let item = AVPlayerItem(asset: asset)
         if let end = playback.range?.end {
             item.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 600)
