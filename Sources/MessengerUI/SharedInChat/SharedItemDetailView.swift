@@ -119,8 +119,11 @@ struct SharedItemDetailView: View {
         switch item.category {
         case .files:
             if let attachment = item.attachment, let message = message(of: item) {
-                FilePreviewContent(model: model, message: message, attachment: attachment)
-                    .safeAreaInset(edge: .bottom) { footer(item) }
+                SharedFileDetails(model: model, message: message, attachment: attachment) {
+                    VoiceNotePlayer.shared.stop()
+                    showInChat(item.id.messageID)
+                }
+                .id(attachment.id)
             }
         case .photos:
             photo(item)

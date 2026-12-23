@@ -73,8 +73,10 @@ struct SendQueueTests {
             try? await Task.sleep(for: .milliseconds(5))
             queue.add(short)
         }
-        #expect(await queue.nextBatch()?.first?.raw == short.raw)
-        var parts = 2
+        let passed = await queue.nextBatch()
+        #expect(passed?.first?.raw == short.raw)
+        // On a busy machine the short packet may come late enough to leave together with the third part.
+        var parts = 2 + (passed?.filter { $0.bulkLink != nil }.count ?? 0)
         while parts < 6 { parts += await queue.nextBatch()?.filter { $0.bulkLink != nil }.count ?? 6 }
         // Six parts at 130 kB/s take 0.74 s, less the 0.2 s they may run ahead. A busy machine
         // measures a lower rate and only takes longer.

@@ -66,6 +66,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         case restoreMessagesAwaitingKey([Data])
         /// `forgetMessagesAwaitingKey(from:)`.
         case forgetMessagesAwaitingKey(Set<Data>)
+        /// `restoreRelayCopies(_:)`, with the ids of the messages.
+        case restoreRelayCopies([UUID])
     }
 
     /// How the mock answers `lookUpPath(for:)` for a destination (`setPathLookup(_:for:)`).

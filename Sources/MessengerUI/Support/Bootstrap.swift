@@ -170,6 +170,12 @@ enum MessengerBootstrap {
             // Maya Chen's photos, files, voice notes and links (Shared in chat boards).
             DemoSharedItems.seed(store, now: Date())
             SharedScreenshot.seedEmpty(store, now: Date())
+            FileScreenshot.action = SharedScreenshot(screen: options.screen)?.fileAction
+            try store.flush()
+        }
+        if options.useMockEngine, let screenshot = FileScreenshot(screen: options.screen) {
+            // One message with files from Maya Chen or Alex Rivera (File details boards).
+            screenshot.seed(store, now: Date())
             try store.flush()
         }
         if options.useMockEngine, let story = DemoPathStory(screen: options.screen), story.hasHistory {
@@ -235,6 +241,10 @@ enum MessengerBootstrap {
             DemoActivity.seed(activity, server: store.settings.servers.primary)
         }
         referenceScreenshot?.prepare(model)
+        if options.useMockEngine {
+            SharedScreenshot(screen: options.screen)?.prepare(model)
+            FileScreenshot(screen: options.screen)?.prepare(model)
+        }
         #endif
         if let draft = options.draft, let destination = options.openChat {
             model.setDraft(draft, for: destination)

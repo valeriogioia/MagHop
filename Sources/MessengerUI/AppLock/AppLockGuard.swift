@@ -233,6 +233,8 @@ struct AppLockGuard: ViewModifier {
             .onChange(of: shield, initial: true) { _, shield in
                 // Sheets are windows of their own on the Mac: cover them too.
                 MacSheetCover.update(covered: shield != .none, scene: sceneID)
+                // So is a file in Quick Look, which a cover cannot follow: it closes.
+                if shield == .lockScreen || (shield == .cover && !NSApp.isActive) { MacQuickLook.close() }
                 // The PIN takes the keyboard while locked: give each window its focus back.
                 if shield == .none {
                     MacFocusMemory.restore()
