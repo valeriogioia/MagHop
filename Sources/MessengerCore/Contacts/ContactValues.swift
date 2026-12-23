@@ -234,16 +234,29 @@ public enum ContactFormatting {
     }
 
     /// The metadata line of a row in New chat and Find by name (`mvp-status-contacts-*`): the
-    /// compact address and the network activity tier, for example `aa3c…8217 · Active`. It
-    /// stays on its own line below the personal status and never carries a status time.
+    /// compact address and how long ago the peer was last heard, for example
+    /// `aa3c…8217 · 45 min ago`. It stays on its own line below the personal status and never
+    /// carries a status time.
     ///
     /// - Parameters:
     ///   - destination: The peer's destination.
     ///   - lastHeard: When the peer was last heard, if ever.
     ///   - now: The current time.
     public static func candidateLine(_ destination: Data, lastHeard: Date?, now: Date) -> String {
-        let activity = ContactActivity(isLinkOpen: false, lastHeard: lastHeard, now: now)
-        return "\(compactAddress(destination)) · \(activity.text(now: now))"
+        "\(compactAddress(destination)) · \(elapsed(since: lastHeard, now: now))"
+    }
+
+    /// The time since the last announce or message of a peer: "Just now", "45 min ago", "3 h ago",
+    /// "2 d ago", or "Not heard yet" when none is known. The two-hour Active tier belongs to the
+    /// conversation header and contact details (`ContactActivity`).
+    public static func elapsed(since lastHeard: Date?, now: Date) -> String {
+        lastHeard == nil ? "Not heard yet" : lastAnnounce(lastHeard, now: now)
+    }
+
+    /// `elapsed(since:now:)` for VoiceOver, which reads it without its row: "heard 45 min ago".
+    public static func spokenElapsed(since lastHeard: Date?, now: Date) -> String {
+        let text = elapsed(since: lastHeard, now: now)
+        return lastHeard == nil ? text : "heard \(text.lowercasedFirstLetter)"
     }
 
     /// The label of a destination without a name, for example `Unnamed · 18ce`.

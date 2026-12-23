@@ -669,7 +669,7 @@ public final class MessengerModel {
     }
 
     /// The newest inbound-message observation of a contact, cached per loaded conversation.
-    private func lastInboundObservation(_ destination: Data) -> Date? {
+    func lastInboundObservation(_ destination: Data) -> Date? {
         if let cached = inboundEvidence[destination] {
             return cached
         }

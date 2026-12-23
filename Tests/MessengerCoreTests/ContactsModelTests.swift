@@ -209,6 +209,36 @@ struct ContactsModelTests {
         #expect(found.first?.subtitle(now: Self.now) == "05050505…5050505 · Never heard")
     }
 
+    @Test("New chat rows count from the last announce or valid message, and only the group keeps the 30 minutes")
+    func newChatElapsed() throws {
+        let quiet = Fixture.destination(0x02)
+        let writing = Fixture.destination(0x03)
+        let saved = Fixture.destination(0x04)
+        let harness = try Harness(peers: [
+            Self.heard(quiet, "Eli", minutesAgo: 45),
+            Self.heard(writing, "Noor", minutesAgo: 45),
+            Self.heard(saved, "Zed", minutesAgo: 45),
+        ])
+        harness.contacts.save(saved)
+        harness.messenger.handle(.received(Fixture.inbound(Fixture.hash(1), from: writing, at: Self.now.addingTimeInterval(-600))))
+        harness.messenger.handle(.received(Fixture.inbound(Fixture.hash(2), from: saved, at: Self.now.addingTimeInterval(-300))))
+        harness.messenger.handle(.received(Fixture.inbound(
+            Fixture.hash(3), from: quiet, at: Self.now.addingTimeInterval(-60), signature: .invalid
+        )))
+        /// The time shown in the rows of `candidates`.
+        func times(_ candidates: [ContactCandidate]) -> [String] {
+            candidates.map { ContactFormatting.elapsed(since: $0.lastHeard, now: Self.now) }
+        }
+        let sections = harness.contacts.newChatSections(matching: "", now: Self.now)
+        #expect(sections.active.map(\.destination) == [writing])
+        #expect(times(sections.active) == ["10 min ago"])
+        #expect(sections.earlier.map(\.destination) == [quiet])
+        #expect(times(sections.earlier) == ["45 min ago"])
+        #expect(times(sections.saved) == ["5 min ago"])
+        // The header still reads Active for two hours.
+        #expect(harness.messenger.activity(of: quiet, now: Self.now) == .active)
+    }
+
     @Test("New chat groups saved contacts, active peers, and peers heard earlier")
     func newChatGrouping() throws {
         let saved = Fixture.destination(0x01)

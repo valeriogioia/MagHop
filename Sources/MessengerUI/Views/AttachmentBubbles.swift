@@ -260,6 +260,8 @@ struct OutgoingTransferLine: View {
     let state: OutboundTransferState
     /// The text of an interrupted transfer (`DeliveryReceipt.interruptionText`).
     let interruptionText: String?
+    /// The sentence that ends it (`DeliveryReceipt.nextStep`).
+    var nextStep: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -277,12 +279,39 @@ struct OutgoingTransferLine: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Sending \(AttachmentSizeText.item(progress.completed)) of \(AttachmentSizeText.item(progress.total))")
         case .interrupted:
-            Text(interruptionText ?? "Transfer interrupted.")
+            RetryNoteText(text: interruptionText ?? "Transfer interrupted.", nextStep: nextStep)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
-                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// The note under one of our messages: on one line when it fits, else with the whole sentence
+/// about what happens next on a line of its own (`mvp-retryWait`). Each sentence wraps when it is
+/// wider than the line by itself, as at accessibility sizes.
+struct RetryNoteText: View {
+    /// The whole note.
+    let text: String
+    /// The sentence that ends it (`DeliveryReceipt.nextStep`); nil keeps the note one paragraph.
+    let nextStep: String?
+
+    /// The note, aligned with the trailing edge of the message.
+    var body: some View {
+        Group {
+            if let lines = RetryNoteLines(text, nextStep: nextStep) {
+                ViewThatFits(in: .horizontal) {
+                    Text(text)
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(lines.reason)
+                        Text(lines.next)
+                    }
+                }
+            } else {
+                Text(text)
+            }
+        }
+        .multilineTextAlignment(.trailing)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
