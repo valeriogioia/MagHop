@@ -67,7 +67,9 @@ struct FileInspectionTests {
         check("run.command", .shellScript, .script)
         check("tool.py", .script, .script)
         check("site.webloc", .script, .script)
-        check("share.inetloc", .script, .script)
+        for ext in ["inetloc", "ftploc", "afploc", "mailloc", "vncloc", "fileloc", "url", "lnk", "shortcut"] {
+            check("share.\(ext)", .script, .script)
+        }
         check("setup.pkg", .installer, .installer)
         check("disk.dmg", .installer, .installer)
         for ext in ["dmgpart", "udif", "img", "IMG", "iso", "cdr", "dvdr", "toast", "sparseimage", "asif", "sparsebundle", "backupbundle", "mpkg", "xip"] {
@@ -142,6 +144,11 @@ struct FileInspectionTests {
         #expect(FileNameText.plain("a\u{0}b\u{7}.txt") == "a_b_.txt")
         #expect(FileNameText.plain("👩‍🚀 plan.txt") == "👩‍🚀 plan.txt")
         #expect(FileNameText.isolated("x.app") == "\u{2068}x.app\u{2069}")
+        // A title may wrap before the extension; nothing else changes.
+        #expect(FileNameText.wrapping("Trail map.pdf") == "\u{2068}Trail map\u{200B}.pdf\u{2069}")
+        #expect(FileNameText.wrapping("a.tar\u{202E}.gz") == "\u{2068}a.tar_\u{200B}.gz\u{2069}")
+        #expect(FileNameText.wrapping(".profile") == "\u{2068}.profile\u{2069}")
+        #expect(FileNameText.wrapping("notes") == "\u{2068}notes\u{2069}" && FileNameText.wrapping("a.") == "\u{2068}a.\u{2069}")
         // A closing mark in the name cannot end the isolation.
         #expect(FileNameText.isolated("x\u{2069}y") == "\u{2068}x_y\u{2069}")
         let long = String(repeating: "long ", count: 60) + "end.docx"

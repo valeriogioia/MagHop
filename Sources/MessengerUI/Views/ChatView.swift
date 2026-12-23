@@ -2759,7 +2759,9 @@ struct MessageRow: View {
         let lines = dynamicTypeSize.isAccessibilitySize ? 2 : 4
         let hidden = SignatureNotice(message) == .invalid && !isRevealed
         let outgoing = message.direction == .outbound
-        return BubbleColumn {
+        let files = hidden ? [] : LiftedFilesPreview.files(of: message.attachments ?? [])
+        let width = dynamicTypeSize.isAccessibilitySize ? 420 : ConversationLayout.bubbleWidth(for: windowLayout)
+        return BubbleColumn(maximumWidth: files.isEmpty ? nil : width, fillsWidth: !files.isEmpty) {
             VStack(alignment: .leading, spacing: 4) {
                 if hidden {
                     Label(SignatureNotice.invalid.title ?? "", systemImage: "exclamationmark.triangle")
@@ -2791,31 +2793,42 @@ struct MessageRow: View {
                         .padding(.horizontal, -14)
                         .padding(.top, -10)
                     }
+                    if !files.isEmpty {
+                        LiftedFilesPreview(files: files, isOutgoing: outgoing, lines: lines)
+                    }
                     if !message.visibleText.isEmpty {
-                        Text(message.visibleText)
-                            .lineLimit(lines)
-                            .truncationMode(.tail)
-                    } else if previewVoiceNote == nil, audioFiles.isEmpty {
+                        // At accessibility sizes the files leave no room for their caption.
+                        if files.isEmpty || !dynamicTypeSize.isAccessibilitySize {
+                            Text(message.visibleText)
+                                .lineLimit(lines)
+                                .truncationMode(.tail)
+                        }
+                    } else if previewVoiceNote == nil, audioFiles.isEmpty, files.isEmpty {
                         // No caption: a short label ("Photo") instead of an empty row.
                         Text(message.hasAttachments ? PhotoCaption.summary(of: message) : "")
                             .lineLimit(lines)
                             .truncationMode(.tail)
                     }
                 }
-                if outgoing {
-                    receiptText(receipt)
-                        .font(ConversationType.secondary)
-                        .foregroundStyle(colors.outgoingSecondary)
-                } else {
-                    Text(MessageInfo.timeLabel(for: message, time: time))
-                        .font(ConversationType.secondary)
-                        .magHopSupportingText()
+                Group {
+                    if outgoing {
+                        (files.isEmpty ? receiptText(receipt) : Text("\(LiftedFilesPreview.size(of: files)) · \(receiptText(receipt))"))
+                            .foregroundStyle(colors.outgoingSecondary)
+                    } else {
+                        let arrival = MessageInfo.timeLabel(for: message, time: time)
+                        Text(files.isEmpty ? arrival : "\(LiftedFilesPreview.size(of: files)) · \(arrival)")
+                            .magHopSupportingText()
+                    }
                 }
+                .font(ConversationType.secondary)
+                .frame(maxWidth: files.isEmpty ? nil : .infinity, alignment: .trailing)
             }
             .foregroundStyle(outgoing ? colors.outgoingText : colors.incomingText)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
+        // The largest text gives way to the actions of the menu first.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .fixedSize(horizontal: false, vertical: true)
         .background(outgoing ? colors.outgoingFill : colors.incomingFill, in: BubbleShape(outgoing: outgoing, isPop: colors.isPop))
         .overlay {
@@ -2824,7 +2837,7 @@ struct MessageRow: View {
                     .strokeBorder(colors.incomingEdge, lineWidth: colors.incomingEdgeWidth)
             }
         }
-        .frame(maxWidth: ConversationLayout.bubbleWidth(for: windowLayout), alignment: outgoing ? .trailing : .leading)
+        .frame(maxWidth: width, alignment: outgoing ? .trailing : .leading)
         .environment(\.magHopTheme, theme)
         .environment(\.colorScheme, colorScheme)
     }
