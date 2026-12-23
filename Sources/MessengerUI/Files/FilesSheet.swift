@@ -30,7 +30,7 @@ struct FilesSheet: View {
             FilesPhoneSheet(model: model, presentation: presentation, close: { dismiss() })
         } else {
             FilesPanel(model: model, presentation: presentation, close: { dismiss() })
-                .presentationSizing(.fitted)
+                .filePanelSizing()
         }
     }
 }
@@ -148,7 +148,7 @@ private struct FilesPhoneSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Button("Close", systemImage: "xmark", action: close)
             }
         }
@@ -179,14 +179,15 @@ struct FileDetailsScreen: View {
         ScrollView {
             VStack(spacing: 22) {
                 summary
+                // At the largest text sizes the rows would push the notice below the actions.
+                if typeSize.isAccessibilitySize { notice }
                 RowGroup {
                     fact("From", systemImage: "bubble.left", value: FileNameText.isolated(opener.sender))
                     Divider().padding(.leading, 16)
                     fact(isOutgoing ? "Sent" : "Received", systemImage: "clock", value: Self.day(opener.message.date))
                 }
-                if let notice = opener.state.notice {
-                    FileNotice(title: notice.title, text: notice.text)
-                } else {
+                if !typeSize.isAccessibilitySize { notice }
+                if opener.state.notice == nil {
                     FileInlinePreview(opener: opener) {
                         if opener.state != .loading {
                             Text(FileDetailsText.noPreview)
@@ -212,6 +213,14 @@ struct FileDetailsScreen: View {
         .modifier(AttachmentExporter(model: opener.model, request: $export, noticeInset: 130))
         .onChange(of: opener.state) { _, state in
             if state == .failed { isShareFocused = true }
+        }
+    }
+
+    /// What happened to the file, if anything did.
+    @ViewBuilder
+    private var notice: some View {
+        if let notice = opener.state.notice {
+            FileNotice(title: notice.title, text: notice.text)
         }
     }
 
@@ -298,7 +307,8 @@ struct FileDetailsScreen: View {
             .padding(.horizontal, 24)
             .padding(.top, 8)
             .padding(.bottom, 8)
-            .background(MagHopSurface.background.ignoresSafeArea())
+            .frame(maxWidth: .infinity)
+            .background(MagHopSurface.background, ignoresSafeAreaEdges: .bottom)
         }
     }
 

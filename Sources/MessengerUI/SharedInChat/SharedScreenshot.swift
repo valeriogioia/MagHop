@@ -56,7 +56,7 @@ enum SharedScreenshot: String, CaseIterable {
     /// What the file does once it was read.
     var fileAction: FileScreenshot.Action? {
         switch self {
-        case .warning: .open
+        case .warning: .quickLook
         case .opening: .hold
         case .failed: .fail
         default: nil

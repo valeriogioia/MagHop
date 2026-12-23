@@ -527,6 +527,9 @@ struct AttachmentPresenter: ViewModifier {
             // Photos are fitted to the whole window, measured once here (RM-084).
             .modifier(PhotoFitBoundsReader())
             .onChange(of: request?.message) { _, _ in handle() }
+            #if DEBUG
+            .task(id: messages.count) { await openFilesForScreenshot() }
+            #endif
             .onAppear { openViewerForScreenshot() }
             .onChange(of: messages) { _, _ in openViewerForScreenshot() }
             .onChange(of: request?.request) { _, _ in handle() }
@@ -574,18 +577,19 @@ struct AttachmentPresenter: ViewModifier {
         }
     }
 
-    /// Opens the viewer over the latest photo once, for `--screen photo-viewer`, or File details
-    /// and the Files list for `--screen file-*` and `files-*`.
+    #if DEBUG
+    /// Opens File details or the Files list once, for `--screen file-*` and `files-*`: only from
+    /// a conversation that is still on screen after a second.
+    private func openFilesForScreenshot() async {
+        guard FileScreenshot.requested != nil else { return }
+        try? await Task.sleep(for: .seconds(1))
+        guard !Task.isCancelled, let sheet = FileScreenshot.takeSheet(messages) else { return }
+        files = sheet
+    }
+    #endif
+
+    /// Opens the viewer over the latest photo once, for `--screen photo-viewer`.
     private func openViewerForScreenshot() {
-        #if DEBUG
-        if let sheet = FileScreenshot.takeSheet(messages) {
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(1))
-                files = sheet
-            }
-            return
-        }
-        #endif
         guard PhotoViewerScreenshot.isRequested else { return }
         for message in messages.reversed() {
             guard let photo = message.attachments?.first(where: { $0.kind == .image && !$0.isRemoved && $0.usability == .ready }) else {

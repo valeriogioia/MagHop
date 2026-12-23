@@ -88,10 +88,15 @@ final class FileOpener {
         await decidePreview(copy)
         if state == .loading { state = .ready }
         #if DEBUG
-        if let action = FileScreenshot.action {
+        if FileScreenshot.action != nil {
+            // The view can be replaced while the Mac window sets up: act in the one that stays.
+            try? await Task.sleep(for: .seconds(1))
+        }
+        if !Task.isCancelled, let action = FileScreenshot.action {
             FileScreenshot.action = nil
             switch action {
-            case .open: open(.quickLook)
+            case .quickLook: open(.quickLook)
+            case .open: open(.primary)
             case .hold: state = .opening
             case .fail: state = .failed
             }
@@ -133,6 +138,7 @@ final class FileOpener {
             work = nil
             guard let copy else {
                 state = .missing
+                announceNotice()
                 return
             }
             inspection = copy.inspection
@@ -195,14 +201,18 @@ final class FileOpener {
             } else {
                 AttachmentExport.release(file)
                 state = .failed
-                if let notice = state.spokenNotice {
-                    // The focus moves to Share… at the same time and must not cut it off.
-                    var text = AttributedString(notice)
-                    text.accessibilitySpeechAnnouncementPriority = .high
-                    AccessibilityNotification.Announcement(text).post()
-                }
+                announceNotice()
             }
         }
+    }
+
+    /// Reads the notice of the state once. The focus moves at the same time, to Share… after a
+    /// failure, and must not cut it off.
+    private func announceNotice() {
+        guard let notice = state.spokenNotice else { return }
+        var text = AttributedString(notice)
+        text.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(text).post()
     }
 
     /// Asks the system to show `file`. Returns false when it has nothing that opens it.

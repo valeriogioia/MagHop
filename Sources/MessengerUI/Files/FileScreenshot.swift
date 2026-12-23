@@ -29,6 +29,8 @@ enum FileScreenshot: String, CaseIterable {
     case opening = "file-opening"
     /// Quick Look over File details.
     case viewer = "file-viewer"
+    /// Open pressed on a text file: Quick Look, or the default app on the Mac.
+    case open = "file-open"
     /// Couldn’t open this file.
     case failed = "file-failed"
     /// File no longer on this device.
@@ -48,6 +50,8 @@ enum FileScreenshot: String, CaseIterable {
 
     /// What a file does once it was read, instead of waiting for the user.
     enum Action {
+        /// Ask for Quick Look: Open on iPhone and iPad, Space on the Mac.
+        case quickLook
         /// Press Open.
         case open
         /// Stay at Opening….
@@ -80,7 +84,7 @@ enum FileScreenshot: String, CaseIterable {
         switch self {
         case .details, .warningSender, .opening, .viewer, .missing, .menu: [.plan]
         case .preview: [.map]
-        case .text: [.notes]
+        case .text, .open: [.notes]
         case .audio: [.recording]
         case .warningScript: [.script]
         case .warningBoth: [.profile]
@@ -95,7 +99,8 @@ enum FileScreenshot: String, CaseIterable {
         DemoFiles.seed(store, samples: samples, from: peer, missing: self == .missing || self == .listMissing, now: now)
         Self.requested = self
         switch self {
-        case .warningSender, .warningScript, .warningBoth, .viewer: Self.action = .open
+        case .warningSender, .warningScript, .warningBoth, .viewer: Self.action = .quickLook
+        case .open: Self.action = .open
         case .opening: Self.action = .hold
         case .failed: Self.action = .fail
         default: break

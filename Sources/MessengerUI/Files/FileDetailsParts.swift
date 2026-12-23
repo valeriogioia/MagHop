@@ -18,6 +18,38 @@ struct FileOpenerHost: ViewModifier {
         content
             .task(id: opener.attachment.id) { await opener.load() }
             .quickLookPreview($opener.quickLookFile)
+            #if os(iOS)
+            .modifier(FileQuestionAlert(opener: opener))
+            #endif
+            .onDisappear {
+                opener.cancel()
+                VoiceNotePlayer.shared.stop(key: AudioFileBubbleContent.key(for: opener.attachment))
+                #if os(macOS)
+                opener.quickLookFile = nil
+                #endif
+            }
+    }
+}
+
+#if os(iOS)
+/// "Open this file?" in a system alert on iPhone, with Cancel as its default button.
+private struct FileQuestionAlert: ViewModifier {
+    let opener: FileOpener
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+
+    /// The app's accent.
+    private var accent: Color {
+        theme == .pop ? theme.palette(for: scheme).accent : MagHopStyle.accent
+    }
+
+    /// The screen under the alert. The system fills the default button with the UIKit tint, which
+    /// is the accent of the asset catalog, and would draw its label in the SwiftUI tint on top:
+    /// so the alert gets the accent as its UIKit tint and no SwiftUI tint, and the screen keeps
+    /// its own.
+    func body(content: Content) -> some View {
+        content
+            .tint(accent)
             .alert(
                 FileOpenQuestion.title,
                 isPresented: Binding(
@@ -32,15 +64,13 @@ struct FileOpenerHost: ViewModifier {
             } message: { question in
                 Text(verbatim: question.message)
             }
-            .onDisappear {
-                opener.cancel()
-                VoiceNotePlayer.shared.stop(key: AudioFileBubbleContent.key(for: opener.attachment))
-                #if os(macOS)
-                opener.quickLookFile = nil
-                #endif
+            .tint(nil)
+            .onChange(of: accent, initial: true) {
+                UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = UIColor(accent)
             }
     }
 }
+#endif
 
 extension View {
     /// Space for Quick Look on the Mac: the file has the keyboard focus when it appears, and a
@@ -251,7 +281,9 @@ struct FilePanel<Content: View, Actions: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(height: min(max(contentHeight, 80), maximumHeight))
+        // Before the first measure the ideal height, so that a sheet opens at its final size.
+        .frame(height: contentHeight > 0 ? min(contentHeight, maximumHeight) : nil)
+        .frame(maxHeight: maximumHeight)
     }
 
     /// The way back and the actions.
@@ -274,6 +306,19 @@ struct FilePanel<Content: View, Actions: View>: View {
 }
 
 extension View {
+    /// Sizes the sheet of a panel to its content: on the Mac a plain sheet follows the content
+    /// as it grows, which `.fitted` does not. On iPad the content keeps its own height, so that
+    /// the sheet follows it both ways, and nothing lighter shows around it meanwhile.
+    func filePanelSizing() -> some View {
+        #if os(macOS)
+        self
+        #else
+        fixedSize(horizontal: false, vertical: true)
+            .presentationSizing(.fitted)
+            .presentationBackground(MagHopSurface.background)
+        #endif
+    }
+
     /// Runs `action` for Escape while the view is on screen.
     func onEscape(perform action: @escaping () -> Void) -> some View {
         background {

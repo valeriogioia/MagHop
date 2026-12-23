@@ -2204,16 +2204,16 @@ struct MessageRow: View {
         .onChange(of: requestsMenu) { _, requested in
             if requested { presentMenu() }
         }
+        #if DEBUG
+        .task {
+            // `--screen file-menu` and `files-menu`.
+            guard FileScreenshot.requested != nil else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled, FileScreenshot.takeMenu(message) { presentMenu() }
+        }
+        #endif
         .onAppear {
             if requestsMenu { presentMenu() }
-            #if DEBUG
-            if FileScreenshot.takeMenu(message) {
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(1.2))
-                    presentMenu()
-                }
-            }
-            #endif
             if VoiceMenuScreenshot.isRequested, exportableVoiceNote != nil {
                 VoiceMenuScreenshot.isRequested = false
                 Task { @MainActor in

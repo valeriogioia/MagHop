@@ -169,11 +169,16 @@ struct AudioFileBubbleContent: View {
             Button(action: openFile) {
                 nameLine(large: large)
                     #if os(iOS)
+                    // A 44 pt target that reaches into the bubble's bottom inset.
+                    .padding(.top, 6)
+                    .padding(.bottom, 12)
                     .frame(minHeight: MagHopStyle.minimumTarget)
+                    .contentShape(Rectangle())
+                    .padding(.bottom, -10)
                     #else
                     .frame(minHeight: 24)
-                    #endif
                     .contentShape(Rectangle())
+                    #endif
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the file details")

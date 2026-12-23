@@ -14,6 +14,7 @@ struct SharedFileDetails: View {
     @ViewState private var opener: FileOpener
     @ViewState private var export: AttachmentExportRequest?
     @AccessibilityFocusState private var isShareFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Creates the details of `attachment`.
     init(model: MessengerModel, message: StoredMessage, attachment: StoredAttachment, showInChat: @escaping () -> Void) {
@@ -40,6 +41,8 @@ struct SharedFileDetails: View {
                 .padding(.horizontal, 17)
                 .padding(.top, 8)
                 .padding(.bottom, 8)
+                .frame(maxWidth: .infinity)
+                .background(MagHopSurface.background, ignoresSafeAreaEdges: .bottom)
         }
         .toolbar {
             if hasActions {
@@ -51,19 +54,49 @@ struct SharedFileDetails: View {
         }
         .modifier(FileOpenerHost(opener: opener))
         .modifier(AttachmentExporter(model: opener.model, request: $export, noticeInset: 130))
+        #if os(macOS)
         .sheet(isPresented: Binding(
-            get: { !MagHopDevice.isPhone && opener.question != nil },
+            get: { opener.question != nil },
             set: { if !$0 { opener.declineQuestion() } }
         )) {
             if let question = opener.question {
                 FileQuestionPanel(opener: opener, question: question)
-                    .presentationSizing(.fitted)
             }
         }
+        #else
+        .disabled(asksInPlace)
+        .accessibilityHidden(asksInPlace)
+        .overlay { questionCard }
+        #endif
         .onChange(of: opener.state) { _, state in
             if state == .failed { isShareFocused = true }
         }
     }
+
+    #if os(iOS)
+    /// Whether the question is a card over this screen: on iPad, where this screen is a sheet
+    /// already and a second one over it does not reliably take the height of its content.
+    private var asksInPlace: Bool { !MagHopDevice.isPhone && opener.question != nil }
+
+    /// The question on iPad, over the dimmed file. iPhone asks in an alert.
+    @ViewBuilder
+    private var questionCard: some View {
+        if asksInPlace, let question = opener.question {
+            ZStack {
+                Color.black.opacity(0.25)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+                FileQuestionPanel(opener: opener, question: question)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .frame(maxWidth: 506)
+                    .padding(20)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+        }
+    }
+    #endif
 
     /// Whether the footer holds file actions rather than Show in chat.
     private var hasActions: Bool {
@@ -80,19 +113,9 @@ struct SharedFileDetails: View {
         VStack(alignment: .leading, spacing: 16) {
             if let notice = opener.state.notice {
                 header
-                VStack(spacing: 8) {
-                    Text(notice.title)
-                        .font(.title3.bold())
-                    Text(notice.text)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 28)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(opener.state.spokenNotice ?? "")
+                EmptyStateView(systemImage: "exclamationmark.triangle", title: notice.title, message: notice.text)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(opener.state.spokenNotice ?? "")
             } else if opener.state == .opening {
                 header
                 Text(FileDetailsText.opening)
@@ -202,8 +225,11 @@ struct SharedFileDetails: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(.headline)
-                .lineLimit(1)
+                // One line where it fits: a row that is too narrow stacks the buttons first.
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)
+                .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, minHeight: MagHopStyle.actionHeight)
                 .background(MagHopThemedStyle.infoFill, in: Capsule())
                 .contentShape(Capsule())
