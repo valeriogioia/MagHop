@@ -22,20 +22,31 @@ went to the relay, as before.
 
 ### Messages arrive as soon as your contact is back
 
-A message sent while a contact was just away, for example while they reopened MagHop, could wait
-for its next attempt although the contact was there again. MagHop now sends it again as soon as it
-hears the contact's new announce.
+A text sent while a contact is away for a moment, for example because their iPhone put MagHop in the
+background, now arrives about a second after they open MagHop again. MagHop repeats a short text every
+2 seconds for the first minute, and every 5 seconds until 5 minutes while no relay has it. It used to
+wait for its next attempt, up to 30 seconds later. The contact sees the message once.
 
-@@NUMBERS@@
-
-- This also works when the usual three attempts are used up, and for a message a relay just took.
-  The contact sees the message once.
+- MagHop only does this with a contact whose answers were fast the last times, so a route with a slow
+  radio link keeps its usual attempts. Photos, files and long texts are not repeated.
+- When several texts wait for a contact, only the oldest is repeated. The others follow as soon as
+  the contact answers. MagHop repeats texts to five contacts at a time at most.
+- MagHop also sends a waiting message again as soon as it hears a new announce of the contact, even
+  when the usual three attempts are used up.
 - When a contact left one of your servers and you share another one, the second attempt goes through
   that one after 5 seconds instead of 30.
 - A photo, file or long text that closing MagHop interrupted goes on as soon as the server finds the
   contact, instead of a minute after its last attempt.
-- If you open MagHop within a minute of the last check for messages, the next check runs when that
-  minute is over. It used to be left out, and came up to 5 minutes later.
+- When you come back to MagHop, it checks your relay for messages sooner: 15 seconds after the last
+  check are enough, instead of a minute. A check that comes too soon is no longer left out, but runs
+  when that time is over.
+
+In a test with a local server, a text to a contact who was away for 5 seconds arrived 0.9 to 2.2
+seconds after they were back, instead of 24 to 25. After 20 seconds away it took 0.1 to 1.2 seconds
+instead of 8 to 11, and after 45 seconds less than 0.1 instead of 5 to 14 (4 texts each). With a
+relay, after 20 seconds away, it took 0.8 to 2.0 seconds instead of 4 to 11. The price is more small
+packets while the contact is away: 11 (2.5 KB) in 20 seconds instead of 2, and 23 (5 KB) in 45
+seconds instead of 3. A text to a contact who changed servers arrived after 6 seconds instead of 31.
 
 ### See what happens to a message while it is being sent
 
