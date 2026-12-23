@@ -527,7 +527,7 @@ struct OfflinePresentationTests {
     @Test("Every board scenario is reachable by name")
     func scenarioNames() {
         let names = [
-            "off-direct", "off-prepare", "off-upload", "off-stored", "off-proof", "off-no-relay", "off-unconfirmed",
+            "off-queued", "off-direct", "off-waiting-path", "off-prepare", "off-upload", "off-stored", "off-proof", "off-no-relay", "off-unconfirmed",
             "off-declined", "off-check", "off-batch", "off-done", "off-updated", "off-sync-none", "off-sync-fail",
             "off-late", "off-info", "off-received", "off-overnight", "off-route", "off-auto-route", "off-no-route", "composer",
         ]

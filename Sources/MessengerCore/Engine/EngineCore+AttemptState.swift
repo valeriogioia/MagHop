@@ -12,20 +12,47 @@ extension EngineCore {
     func attemptState(of message: OutboundMessage) -> OutboundAttemptState? {
         guard running, isConnected else { return .waitingForConnection }
         switch message.phase {
+        case .linking:
+            return isOpeningLink(to: message.destination) ? .reachingRecipient : .waitingForLink
+        case .waitingForPath where isSearchingPath(to: message.destination):
+            return .reachingRecipient
         case .retryWait(let next), .waitingForPath(let next):
             // At its deadline the message fails instead of being tried again.
             guard message.hasRetryWindow, next < message.deadline else { return nil }
             return .scheduled(at: next)
-        case .queued, .preparing, .sending, .awaitingProof, .linking, .directSending, .depositPreparing, .depositing:
+        case .queued, .preparing, .sending, .awaitingProof, .directSending, .depositPreparing, .depositing:
             return .trying
         }
     }
 
+    /// Whether a link to a contact is being opened now: its request is being prepared or waits for
+    /// the answer, or the path that chooses its server is being looked for. False while a message
+    /// only waits for one of the engine's links to close.
+    func isOpeningLink(to destination: Data) -> Bool {
+        let purpose = OutboundLinkPurpose.delivery(destination)
+        return openingLinks[purpose] != nil || linkPathWaits[purpose] != nil
+            || links.values.contains { $0.purpose == purpose && $0.initiator.state == .pending }
+    }
+
+    /// Whether the answer to a path request for a destination is still due: the engine asked for it
+    /// less than `pathTimeout` ago. A new connection forgets the requests of the earlier ones.
+    func isSearchingPath(to destination: Data) -> Bool {
+        pathRequests[destination].map { now().timeIntervalSince($0) < configuration.pathTimeout } ?? false
+    }
+
     /// Reports what the engine does next for a message, once per change.
+    ///
+    /// A direct attempt that ends with the message going to a relay is followed by the next status
+    /// (`.preparing` or `.sendingToRelay`): the deposit of a fast preparation, which has no status
+    /// of its own, is not reported as a step between them.
     func reportAttemptState(_ id: UUID) {
         guard let message = outbound[id] else { return }
         let state = attemptState(of: message)
         guard state != message.reportedAttempt else { return }
+        if state == .trying, message.reportedAttempt == .reachingRecipient, case .depositPreparing = message.phase,
+           preparingReports[id] != nil {
+            return
+        }
         outbound[id]?.reportedAttempt = state
         emit(.outboundSchedule(id: id, state))
     }

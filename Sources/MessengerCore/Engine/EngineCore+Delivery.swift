@@ -99,6 +99,10 @@ extension EngineCore {
             }
             noteAttempt(id)
             process(sent.output, linkID: linkID)
+            // The link is open, so the attempt to reach the recipient ended. The progress comes
+            // first: the message goes from that attempt to Sending with nothing between them.
+            reportTransferProgress()
+            reportAttemptState(id)
         } catch {
             directAttemptFailed(id, reason: "the message could not be sent on the link: \(error)")
         }
@@ -325,6 +329,7 @@ extension EngineCore {
         preparingReports[id] = nil
         guard case .depositPreparing? = outbound[id]?.phase else { return }
         emit(.outbound(id: id, status: .preparing))
+        reportAttemptState(id)
     }
 
     /// Resumes a message once its deposit is ready.

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### See what happens to a message while it is being sent
+
+A message no longer says **Queued** while MagHop is already looking for the recipient. It now says
+**Trying to reach Maya…**, with an antenna, for as long as MagHop looks for a path or opens a direct
+connection, and **Trying to reach the recipient…** when the contact has no name. **Queued** is kept
+for a message with which nothing happens yet, for example without a connection, and **Waiting for
+path** for the time between two attempts. When MagHop already has as many connections open as it
+may, the message says **Waiting for link**. Message info shows the same status. **Sending to
+relay…** now has a paper plane. The 24 hours a message is tried for and **Stop sending** are as
+before.
+
 ### No false relay problem after your device sleeps
 
 When your iPhone, iPad or Mac slept while MagHop was connecting to a relay, the relay could show as

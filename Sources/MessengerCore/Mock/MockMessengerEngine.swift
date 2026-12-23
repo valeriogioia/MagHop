@@ -688,8 +688,11 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
                     content: "I’ll be there by noon.", signature: .valid, route: .direct, requestsDeliveryReceipt: true
                 )))
             }
-            later(0.5) { $0.emit(.outbound(id: id, status: .waitingForPath)) }
-            later(1.5) { $0.emit(.outbound(id: id, status: .sendingToRelay(node: node))) }
+            later(0.5) { $0.emit(.outboundSchedule(id: id, .reachingRecipient)) }
+            later(1.5) { engine in
+                engine.emit(.outbound(id: id, status: .sendingToRelay(node: node)))
+                engine.emit(.outboundSchedule(id: id, .trying))
+            }
             later(2.3) { $0.emit(.outbound(id: id, status: .storedForDelivery(at: Date(), node: node))) }
             if receipts == .confirmed {
                 later(4.0) { engine in
@@ -704,9 +707,16 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
             playRetry(story, id: id)
             return
         }
-        later(0.5) { $0.emit(.outbound(id: id, status: .waitingForPath)) }
+        guard scenario != .offQueued else { return }
+        later(0.5) { $0.emit(.outboundSchedule(id: id, .reachingRecipient)) }
         switch scenario {
         case .offDirect:
+            return
+        case .offWaitingPath:
+            later(1.5) { engine in
+                engine.emit(.outbound(id: id, status: .waitingForPath))
+                engine.emit(.outboundSchedule(id: id, .scheduled(at: Date().addingTimeInterval(4 * 60))))
+            }
             return
         case .offNoRelay:
             later(1.5) { $0.emit(.outbound(id: id, status: .relayFailed(.noRelay))) }
@@ -714,7 +724,10 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         default:
             break
         }
-        later(1.5) { $0.emit(.outbound(id: id, status: .preparing)) }
+        later(1.5) { engine in
+            engine.emit(.outbound(id: id, status: .preparing))
+            engine.emit(.outboundSchedule(id: id, .trying))
+        }
         guard scenario != .offPrepare else { return }
         later(2.3) { $0.emit(.outbound(id: id, status: .sendingToRelay(node: node))) }
         switch scenario {
@@ -903,8 +916,12 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Never connects: iOS denies local network access.
     case localNetworkDenied = "denied"
 
-    /// Sending: the direct attempt stays at Waiting for path.
+    /// Sending: nothing happens yet (Queued).
+    case offQueued = "off-queued"
+    /// Sending: the direct attempt keeps running (Trying to reach Alice…).
     case offDirect = "off-direct"
+    /// Sending: the direct attempt ended without a path; the next one is four minutes away.
+    case offWaitingPath = "off-waiting-path"
     /// Sending: the anti-spam stamp is still being prepared after a second.
     case offPrepare = "off-prepare"
     /// Sending: the message is being uploaded to the relay.
@@ -1029,7 +1046,7 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Whether the scenario sends `DemoNetwork.offlineOutgoing` to Alice and plays its delivery.
     public var sendsOfflineMessage: Bool {
         switch self {
-        case .offDirect, .offPrepare, .offUpload, .offStored, .offProof, .offNoRelay, .offUnconfirmed, .offDeclined,
+        case .offQueued, .offDirect, .offWaitingPath, .offPrepare, .offUpload, .offStored, .offProof, .offNoRelay, .offUnconfirmed, .offDeclined,
              .offReceipt, .offReceiptPending, .offReceiptUnknown, .offReceiptOff,
              .offInterruptedNow, .offInterruptedWait, .offInterruptedOffline, .offInterruptedInfo, .offRetryWait:
             return true

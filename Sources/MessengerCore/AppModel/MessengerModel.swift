@@ -2236,7 +2236,8 @@ public final class MessengerModel {
         notifier
     }
 
-    /// The name a reaction alert shows for `peer`, as for message alerts.
+    /// The name a reaction alert shows for `peer`, as for message alerts, and the status of a direct
+    /// attempt in Message info; nil when it has none.
     func reactionSenderName(_ peer: Data) -> String? {
         notificationSenderName?(peer) ?? self.peer(peer).trimmedName
     }

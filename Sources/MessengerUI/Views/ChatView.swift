@@ -2051,8 +2051,8 @@ private struct NewMessagesButton: View {
 /// over a preview of the bubble limited to four lines (two at accessibility sizes); the same
 /// actions are VoiceOver custom actions of the message.
 ///
-/// Ours trail in a solid blue bubble with one receipt below (icon and text: Queued, Waiting for
-/// path, Sent, Delivered, Preparing for offline delivery…, Sending to relay…, Stored for
+/// Ours trail in a solid blue bubble with one receipt below (icon and text: Queued, Trying to
+/// reach Maya…, Waiting for path, Waiting for link, Sent, Delivered, Preparing for offline delivery…, Sending to relay…, Stored for
 /// delivery, Storage unconfirmed, or Not delivered), the note of offline delivery, and, when the
 /// failure can be retried, Try again and a trash button on the next line
 /// (`mvp-failed-message-*`). Received messages lead in a card; a pending signature keeps
@@ -2943,10 +2943,15 @@ struct MessageRow: View {
         if let showInfo {
             Button(action: showInfo) { label }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Message info, \(outgoing ? (receipt?.spokenText ?? time) : spokenTime)")
+                .accessibilityLabel(outgoing ? spokenTiming : "Message info, \(spokenTime)")
         } else {
             label
         }
+    }
+
+    /// The timing button of ours for VoiceOver: "09:42, Trying to reach Maya, Message info".
+    private var spokenTiming: String {
+        [time, receipt?.spokenText, "Message info"].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// The text of `voiceTimingButton(stacked:outgoing:)`.
@@ -3205,13 +3210,14 @@ struct MessageRow: View {
     static func symbol(for kind: DeliveryReceipt.Kind) -> String {
         switch kind {
         case .queued: "clock"
-        case .waitingForPath: "hourglass"
+        case .reaching: "antenna.radiowaves.left.and.right"
+        case .waitingForPath, .waitingForLink: "hourglass"
         case .sending: "arrow.up.circle"
         case .sent: "checkmark"
         case .delivered: "checkmark.circle"
         case .failed: "exclamationmark.triangle"
         case .preparing: "clock"
-        case .sendingToRelay: "square.and.arrow.up"
+        case .sendingToRelay: "paperplane"
         case .stored: "tray"
         case .unconfirmed: "clock"
         case .retrying: "clock"

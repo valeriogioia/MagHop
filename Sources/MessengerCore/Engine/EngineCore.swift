@@ -2011,15 +2011,20 @@ actor EngineCore {
         }
         let firstWait = configuration.pathRequestRetryTimes.first ?? configuration.pathTimeout
         outbound[id]?.phase = .waitingForPath(deadline: now().addingTimeInterval(firstWait))
+        // One path request per message and connection; without an announce the message asks
+        // again later (`askPathAgain`) while its window is open, and fails otherwise.
+        let asks = message.pathRequestConnection != current
+        if asks {
+            outbound[id]?.pathRequestConnection = current
+            requestPath(for: message.destination)
+        }
+        // The search is reported before the status, which would show for a moment without it.
+        reportAttemptState(id)
         if !message.waitingReported {
             outbound[id]?.waitingReported = true
             emit(.outbound(id: id, status: .waitingForPath))
         }
-        // One path request per message and connection; without an announce the message asks
-        // again later (`askPathAgain`) while its window is open, and fails otherwise.
-        if message.pathRequestConnection != current {
-            outbound[id]?.pathRequestConnection = current
-            requestPath(for: message.destination)
+        if asks {
             noteAttempt(id)
         }
     }
