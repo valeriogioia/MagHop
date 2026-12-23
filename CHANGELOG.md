@@ -34,7 +34,11 @@ and refuse an address that is already in your list.
   compatible relay otherwise. With the switch off, it chooses from all compatible relays. When
   another relay is found first after connecting, the MagHop inbox is still checked as soon as it is
   found, also during a background refresh. The switch is also on after an update from 0.1.0, so
-  with Automatic your offline messages may move to the MagHop inbox.
+  with Automatic your offline messages may move to the MagHop inbox. If the inbox does not answer,
+  MagHop uses another relay and tries it again after about 1 minute, then 2, then every 4 to 5, and
+  sooner when the connection comes back. A check you ask for always tries it first. A server that
+  connects later than the others no longer counts as a failure of the inbox. Until the inbox
+  answers a check, messages go to the other relay.
 - **Manual** is what **Specific relay** was. A relay you had chosen stays chosen.
 
 The choice belongs to the identity on this device, and the switch keeps its value in every mode.

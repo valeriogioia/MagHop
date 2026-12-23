@@ -148,6 +148,7 @@ public struct LinkInitiator: Sendable {
     ///   - mtu: The MTU to ask for.
     ///   - establishmentTimeout: Seconds to wait for the proof; by default 6 s for the first hop plus 6 s per hop.
     ///   - configuration: Limits and policies for the link's traffic.
+    ///   - clock: The clock of the times the caller passes to `tick` and `receive`.
     public static func open(
         destinationHash: Data,
         destinationPublicKey: Data,
@@ -156,7 +157,8 @@ public struct LinkInitiator: Sendable {
         hops: Int = 1,
         mtu: Int = LinkRequest.defaultMTU,
         establishmentTimeout: TimeInterval? = nil,
-        configuration: LinkTransfers.Configuration = LinkTransfers.Configuration()
+        configuration: LinkTransfers.Configuration = LinkTransfers.Configuration(),
+        clock: @Sendable () -> Date = { Date() }
     ) async throws -> LinkInitiator {
         let cost = linkCost ?? Stamp.defaultLinkRequestCost
         guard cost.isFinite, cost >= 0, cost <= Stamp.linkCostCap else { throw Error.invalidLinkCost(cost) }
@@ -182,7 +184,7 @@ public struct LinkInitiator: Sendable {
             mtu: mtu,
             establishmentTimeout: establishmentTimeout,
             configuration: configuration,
-            at: Date()
+            at: clock()
         )
     }
 

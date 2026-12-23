@@ -210,7 +210,9 @@ extension EngineCore {
                 }
                 return
             }
-            if let retryAt = relaySelector.nextRetry(relays.values.map(\.candidate), now: time, failures: relayFailures) {
+            if let retryAt = relaySelector.nextRetry(
+                relays.values.map(\.candidate), now: time, failures: relayFailures, preferred: preferredRelay
+            ) {
                 log("INBOX every propagation node is backing off after failures; next check at \(clock.string(from: retryAt))")
                 reportSyncUnreachable(retryAt: retryAt)
             } else {
@@ -247,16 +249,17 @@ extension EngineCore {
         openInboxLink()
     }
 
-    /// The nodes an inbox check tries, in order: the selected node first, then the ranking. With
-    /// a specific relay, that relay alone once it is known, and only after its back-off for an
-    /// automatic check.
+    /// The nodes an inbox check tries, in order: the selected node first, then the ranking. The
+    /// preferred relay comes before the selected one, so a check the user asks for tries it first
+    /// even while it backs off and another relay is in use. With a specific relay, that relay
+    /// alone once it is known, and only after its back-off for an automatic check.
     ///
     /// - Parameter ignoringBackoff: Whether nodes backing off after failures are included, for
     ///   a check the user asked for.
     func inboxSyncOrder(ignoringBackoff: Bool) -> [Data] {
         if let chosen = chosenRelay {
             guard relays[chosen] != nil else { return [] }
-            if !ignoringBackoff, let end = relayFailures.backoffEnd(of: chosen, configuration: configuration.relaySelection),
+            if !ignoringBackoff, let end = relayBackoffEnd(of: chosen),
                end > now() {
                 return []
             }
@@ -268,7 +271,7 @@ extension EngineCore {
             preferred: preferredRelay
         ).map(\.destinationHash)
         var order = ranked
-        if let selected = selectedRelay, let index = order.firstIndex(of: selected) {
+        if order.first != preferredRelay, let selected = selectedRelay, let index = order.firstIndex(of: selected) {
             order.remove(at: index)
             order.insert(selected, at: 0)
         }
@@ -282,6 +285,9 @@ extension EngineCore {
                 inboxNodeFailed(run.node, reason: "the node is no longer known")
             }
             return
+        }
+        if run.node == preferredRelay {
+            preferredInboxAttemptedAt = now()
         }
         switch ensureLink(
             .relay(run.node), publicKey: relay.announce.publicKey, linkCost: relay.linkCost,
@@ -333,8 +339,9 @@ extension EngineCore {
         updateRelaySelection()
         syncRetryNodes = Set(run.tried)
         // A missing path backs off like an unanswered handshake; a new route retries earlier.
-        let retryAt = relaySelector.nextRetry(relays.values.map(\.candidate), now: time, failures: relayFailures)
-            ?? time.addingTimeInterval(configuration.relaySelection.failureBackoff)
+        let retryAt = relaySelector.nextRetry(
+            relays.values.map(\.candidate), now: time, failures: relayFailures, preferred: preferredRelay
+        ) ?? time.addingTimeInterval(configuration.relaySelection.failureBackoff)
         log("INBOX failed: no propagation node answered; next check at \(clock.string(from: retryAt))")
         reportSyncUnreachable(retryAt: retryAt)
         continueInboxChecks(after: run)
@@ -361,7 +368,7 @@ extension EngineCore {
             emit(.inboxSync(.failed(.noRelay)))
             return
         }
-        let retryAt = relayFailures.backoffEnd(of: chosen, configuration: configuration.relaySelection)
+        let retryAt = relayBackoffEnd(of: chosen)
             ?? time.addingTimeInterval(configuration.relaySelection.failureBackoff)
         log("INBOX chosen relay \(chosen.hex) is backing off after failures; next check at \(clock.string(from: retryAt))")
         reportSyncUnreachable(retryAt: retryAt)

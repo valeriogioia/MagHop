@@ -43,7 +43,9 @@ import Foundation
 /// **Preferred node.** The caller may name one destination that comes first whenever it is
 /// eligible, before the ranking and without hysteresis. While it is not (never heard, too
 /// expensive, too small for the message, backing off), the rule above applies to the others,
-/// and it takes over again as soon as it is eligible.
+/// and it takes over again as soon as it is eligible. Its back-off is shorter
+/// (`Configuration.preferredFailureBackoff`), and the caller may replace it with a time of its
+/// own (`FailureLog.setRetryTime`), for example when the connection comes back.
 ///
 /// **Fallback.** When a deposit or a sync fails, record it in the `FailureLog`
 /// and select again: the failed node backs off (`Configuration.failureBackoff`,
@@ -94,6 +96,20 @@ public struct PropagationNodeSelector: Sendable, Equatable {
         public var failureBackoff: TimeInterval = 5 * 60
         /// Longest a node is avoided after consecutive failures.
         public var maximumFailureBackoff: TimeInterval = 60 * 60
+        /// How long the preferred node is avoided after its first failure. Short, since a relay
+        /// that restarts is back within a minute, and longer than the 45 s in which transport
+        /// nodes ignore a repeated path request.
+        public var preferredFailureBackoff: TimeInterval = 60
+        /// Longest the preferred node is avoided after consecutive failures, before the spread:
+        /// at most 5 minutes with it, the interval of the periodic inbox check, so a node that
+        /// stays away is not tried much more often than an ordinary check would.
+        public var preferredMaximumFailureBackoff: TimeInterval = 4 * 60
+        /// Largest part of the preferred node's back-off added to it, so that the many apps that
+        /// share the node do not all come back at the same moment after it restarts.
+        public var preferredBackoffSpread: Double = 0.25
+        /// This app's share of `preferredBackoffSpread`, from 0 to 1. The caller sets it to a value
+        /// that differs from app to app and stays the same in one.
+        public var preferredBackoffShare: Double = 0
 
         /// Creates the default configuration.
         public init() {}
@@ -111,6 +127,8 @@ public struct PropagationNodeSelector: Sendable, Equatable {
 
         /// Entries by destination hash.
         public private(set) var entries: [Data: Entry] = [:]
+        /// Times set with `setRetryTime`, by destination hash.
+        public private(set) var retryTimes: [Data: Date] = [:]
 
         /// Creates an empty log.
         public init() {}
@@ -122,6 +140,20 @@ public struct PropagationNodeSelector: Sendable, Equatable {
             entry.count = min(entry.count + 1, 64)
             entry.last = max(entry.last, time)
             entries[key] = entry
+            retryTimes[key] = nil
+        }
+
+        /// Sets when the node may be tried again while it is the preferred one, in place of the
+        /// end of its back-off, until its next failure or success. The failures stay counted. It
+        /// also keeps a node without failures away until then.
+        public mutating func setRetryTime(of destinationHash: Data, to time: Date) {
+            retryTimes[Data(destinationHash)] = time
+        }
+
+        /// Whether the node failed, or was kept away with `setRetryTime`, and did not succeed since.
+        public func isUnproven(_ destinationHash: Data) -> Bool {
+            let key = Data(destinationHash)
+            return entries[key] != nil || retryTimes[key] != nil
         }
 
         /// Puts back a node's failures saved by an earlier run, unless this log already holds
@@ -136,13 +168,26 @@ public struct PropagationNodeSelector: Sendable, Equatable {
         /// Records a success: the node's failures are forgotten.
         public mutating func recordSuccess(of destinationHash: Data) {
             entries[Data(destinationHash)] = nil
+            retryTimes[Data(destinationHash)] = nil
         }
 
-        /// The end of the node's back-off, or nil when it has no failures.
-        public func backoffEnd(of destinationHash: Data, configuration: Configuration) -> Date? {
+        /// The end of the node's back-off, or nil when it has no failures. It follows from the
+        /// count and the time of the failures, so a log saved under other parameters follows the
+        /// current ones.
+        ///
+        /// - Parameter preferred: Destination hash of the preferred node, which has a rule of its own.
+        public func backoffEnd(of destinationHash: Data, configuration: Configuration, preferred: Data? = nil) -> Date? {
+            let isPreferred = preferred == destinationHash
+            if isPreferred, let time = retryTimes[Data(destinationHash)] { return time }
             guard let entry = entries[Data(destinationHash)], entry.count > 0 else { return nil }
-            let doublings = Double(min(entry.count - 1, 30))
-            let delay = min(configuration.failureBackoff * pow(2, doublings), configuration.maximumFailureBackoff)
+            let doublings = pow(2, Double(min(entry.count - 1, 30)))
+            let delay: TimeInterval
+            if isPreferred {
+                let spread = 1 + max(configuration.preferredBackoffSpread, 0) * min(max(configuration.preferredBackoffShare, 0), 1)
+                delay = min(configuration.preferredFailureBackoff * doublings, configuration.preferredMaximumFailureBackoff) * spread
+            } else {
+                delay = min(configuration.failureBackoff * doublings, configuration.maximumFailureBackoff)
+            }
             return entry.last.addingTimeInterval(max(delay, 0))
         }
     }
@@ -174,7 +219,10 @@ public struct PropagationNodeSelector: Sendable, Equatable {
         preferred: Data? = nil
     ) -> [Candidate] {
         var order = latest(candidates)
-            .filter { isEligible($0, now: now, messageSize: messageSize) && !isBackingOff($0, now: now, failures: failures) }
+            .filter {
+                isEligible($0, now: now, messageSize: messageSize)
+                    && !isBackingOff($0, now: now, failures: failures, preferred: preferred)
+            }
             .sorted { rankKey($0, now: now) < rankKey($1, now: now) }
         if let preferred, let index = order.firstIndex(where: { $0.destinationHash == preferred }) {
             order.insert(order.remove(at: index), at: 0)
@@ -211,10 +259,12 @@ public struct PropagationNodeSelector: Sendable, Equatable {
 
     /// When the first node that is eligible but backing off becomes available,
     /// or nil when no node is backing off.
-    public func nextRetry(_ candidates: [Candidate], now: Date, messageSize: Int? = nil, failures: FailureLog) -> Date? {
+    public func nextRetry(
+        _ candidates: [Candidate], now: Date, messageSize: Int? = nil, failures: FailureLog, preferred: Data? = nil
+    ) -> Date? {
         latest(candidates)
             .filter { isEligible($0, now: now, messageSize: messageSize) }
-            .compactMap { failures.backoffEnd(of: $0.destinationHash, configuration: configuration) }
+            .compactMap { failures.backoffEnd(of: $0.destinationHash, configuration: configuration, preferred: preferred) }
             .filter { $0 > now }
             .min()
     }
@@ -235,8 +285,10 @@ public struct PropagationNodeSelector: Sendable, Equatable {
     }
 
     /// True when the node is backing off after a failure.
-    private func isBackingOff(_ candidate: Candidate, now: Date, failures: FailureLog) -> Bool {
-        guard let end = failures.backoffEnd(of: candidate.destinationHash, configuration: configuration) else { return false }
+    private func isBackingOff(_ candidate: Candidate, now: Date, failures: FailureLog, preferred: Data?) -> Bool {
+        guard let end = failures.backoffEnd(
+            of: candidate.destinationHash, configuration: configuration, preferred: preferred
+        ) else { return false }
         return now < end
     }
 

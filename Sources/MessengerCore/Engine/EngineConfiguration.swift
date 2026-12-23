@@ -265,6 +265,14 @@ public struct EngineConfiguration: Sendable, Equatable {
 
     /// How propagation nodes are chosen. The stamp cost cap (26) was approved for phones.
     public var relaySelection = PropagationNodeSelector.Configuration()
+    /// Shortest time between two tries of the preferred relay when its back-off is cut short
+    /// because the connection came back, in seconds, counted from its latest failure or check. It
+    /// is the time in which transport nodes ignore a repeated path request (`pathRequestGate`), and
+    /// bounds what a flapping connection can cause.
+    public var preferredRelayRetryInterval: TimeInterval = 45
+    /// Seconds between a change of the network and that early try while a server is still
+    /// connected: the old connection may be about to end, and the next connect then tries at once.
+    public var networkChangeSettleTime: TimeInterval = 5
     /// Lowest cost a message left on a propagation node is stamped for, even when the node asks
     /// for less. The stamp stays with the message when nodes sync, and a node at LXMF's default
     /// cost (22.5, flexibility 3) accepts only stamps worth at least 19.5.
