@@ -18,10 +18,11 @@ public enum VideoLimits {
     public static let maximumSide = 8192
     /// The most pixels in a frame.
     public static let maximumPixels = 8192 * 4320
-    /// The seconds a check may take.
-    static let inspectionTime: Double = 10
+    /// The seconds a check may take. A good file needs less than one, but far more on a device
+    /// that is busy, and it must not be taken for a bad one then.
+    static let inspectionTime: Double = 20
     /// The seconds a poster may take.
-    static let posterTime: Double = 8
+    static let posterTime: Double = 15
     /// The largest side of a poster in pixels.
     static let maximumPosterSide = 2048
 }

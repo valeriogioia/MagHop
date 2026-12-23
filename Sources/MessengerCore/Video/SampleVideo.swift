@@ -8,7 +8,7 @@ import CoreGraphics
 import Foundation
 
 /// Writes small sample movies for the tests and the demo mode: a drawn landscape with a moving
-/// sun, a soft tone, and the metadata a camera would add. Nothing in them is a real recording.
+/// sun, a soft tone that rises every half second, and the metadata a camera would add. Nothing in them is a real recording.
 public enum SampleVideo {
     /// A caption and when it shows.
     public struct Caption: Equatable, Sendable {
@@ -285,6 +285,12 @@ public enum SampleVideo {
 
     // MARK: - Sound
 
+    /// The pitch in hertz at a time: every half second has its own, so that a test can tell which
+    /// part of a sample it hears.
+    static func pitch(at seconds: Double) -> Double {
+        300 + 100 * (seconds * 2).rounded(.down)
+    }
+
     /// Appends a soft tone.
     private static func appendAudio(to receiver: sending AVAssetWriterInput.SampleBufferReceiver?, options: Options) async throws {
         guard let receiver else { return }
@@ -308,7 +314,7 @@ public enum SampleVideo {
             var data = Data(capacity: count * 2)
             for index in position ..< position + count {
                 let seconds = Double(index) / Double(rate)
-                let value = Int16(3000 * sin(2 * .pi * 330 * seconds) * (0.6 + 0.4 * sin(2 * .pi * 0.5 * seconds)))
+                let value = Int16(3000 * sin(2 * .pi * pitch(at: seconds) * seconds))
                 withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
             }
             let block = try blockBuffer(data)

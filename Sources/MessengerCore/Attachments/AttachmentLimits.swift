@@ -66,9 +66,10 @@ public enum MessageSizing {
             content: content, title: title, attachments: fields, reply: reply, carriesReceiptMarker: carriesReceiptMarker
         )
         return unloadedFiles.reduce(base) { total, file in
+            guard total < Int.max - 5 else { return Int.max }
             // An empty binary value is packed in 2 bytes; a longer one needs a longer header.
             let header = file.size <= 0xFF ? 2 : file.size <= 0xFFFF ? 3 : 5
-            let (sum, overflow) = total.addingReportingOverflow(max(0, file.size) + header - 2)
+            let (sum, overflow) = max(0, file.size).addingReportingOverflow(total + header - 2)
             return overflow ? Int.max : sum
         }
     }
