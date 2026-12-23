@@ -5,6 +5,10 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// Receives the files of a paste that holds a video.
+typealias ComposerVideoPaste = @MainActor ([URL]) -> Void
 
 /// The Mac message editor (design/macos/README.md, Composer): an AppKit text view, so input
 /// methods, the responder chain, undo and precise selection behave natively.
@@ -25,6 +29,8 @@ struct MacComposerField: NSViewRepresentable {
     let send: () -> Void
     /// Receives the bytes of a pasted image; nil pastes text only.
     var pasteImage: ((Data) -> Void)?
+    /// Receives the files of a paste that holds a video.
+    var pasteVideo: ComposerVideoPaste?
 
     /// The line height of the 15 pt body text.
     private static let font = NSFont.systemFont(ofSize: 15)
@@ -73,6 +79,7 @@ struct MacComposerField: NSViewRepresentable {
         guard let textView = scrollView.documentView as? ComposerNSTextView else { return }
         textView.onSend = send
         textView.onPasteImage = pasteImage
+        textView.onPasteVideo = pasteVideo
         if textView.string != text, !textView.hasMarkedText() {
             textView.string = text
             textView.needsDisplay = true
@@ -211,12 +218,20 @@ final class ComposerNSTextView: NSTextView {
     var onSend: (() -> Void)?
     /// Receives a pasted image.
     var onPasteImage: ((Data) -> Void)?
+    /// Receives the files of a paste that holds a video.
+    var onPasteVideo: ComposerVideoPaste?
     /// The text drawn while empty.
     var placeholder = ""
 
     /// Pastes an image as an attachment when the pasteboard holds one and no text; else text.
     override func paste(_ sender: Any?) {
         let pasteboard = NSPasteboard.general
+        if let onPasteVideo,
+           let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           files.contains(where: { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .movie) == true }) {
+            onPasteVideo(files)
+            return
+        }
         if let onPasteImage, pasteboard.string(forType: .string) == nil, let data = Self.imageData(in: pasteboard) {
             onPasteImage(data)
             return

@@ -647,13 +647,15 @@ struct AttachFlowModifier: ViewModifier {
     var isReadOnly = false
     /// The model that keeps every conversation's draft. On the Mac, files that finish loading
     /// after another chat was opened go to `peer`'s stored draft through it (audit 05).
-    var model: MessengerModel?
+    let model: MessengerModel
 
     @State private var photoItem: PhotosPickerItem?
     /// The source to open once the menu sheet is gone.
     @State private var nextSource: AttachSource?
     /// Whether one replacement was accepted and the next is about to be asked for.
     @State private var isAskingNext = false
+    /// The draft's video open in the player.
+    @State private var preview: VideoPlayback?
     #if os(macOS)
     /// Whether this conversation is still on screen, for files that finish loading late.
     @State private var presence = AttachPresence()
@@ -672,6 +674,13 @@ struct AttachFlowModifier: ViewModifier {
                     nextSource = source
                     flow.showsMenu = false
                 }
+            }
+            .videoPlayer($preview, model: model)
+            .modifier(VideoTrimPresenter(isPresented: $flow.isTrimming, model: model, peer: peer))
+            .onChange(of: flow.showsVideoPreview) { _, isShown in
+                guard isShown else { return }
+                flow.showsVideoPreview = false
+                preview = video.flatMap { VideoPlayback($0) }
             }
             // The current encoding: another one would convert a video, and change it, before it is here.
             .photosPicker(
@@ -817,7 +826,7 @@ struct AttachFlowModifier: ViewModifier {
 
     /// The video of the draft, which the model keeps.
     private var video: VideoDraft? {
-        model?.videoDraft(for: peer)
+        model.videoDraft(for: peer)
     }
 
     /// Takes a chosen video, after asking about each item it replaces.
@@ -885,10 +894,6 @@ struct AttachFlowModifier: ViewModifier {
     /// Makes a chosen video the draft's. The photo and the voice note it replaces go only once it
     /// could be read; a file that is no video joins as a file.
     private func setVideo(_ chosen: ChosenVideo) async {
-        guard let model else {
-            chosen.discard()
-            return
-        }
         switch await model.addVideo(name: chosen.name, to: peer, load: chosen.load) {
         case .added:
             draft.removePhoto()
@@ -965,7 +970,7 @@ struct AttachFlowModifier: ViewModifier {
             result = merged
         }
         draft = result
-        model?.removeVideo(for: peer)
+        model.removeVideo(for: peer)
         if let size = result.photo?.selected?.data.count {
             AccessibilityNotification.Announcement("Photo added, Small, \(AttachmentSizeText.item(size)).").post()
         }
@@ -979,7 +984,7 @@ struct AttachFlowModifier: ViewModifier {
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            if model?.isVideoCandidate(name: url.lastPathComponent) == true {
+            if model.isVideoCandidate(name: url.lastPathComponent) {
                 if videoTaken {
                     flow.problem = Self.oneVideo
                 } else if let picked = try? PickedVideo(copying: url) {
@@ -1018,7 +1023,7 @@ extension AttachFlowModifier {
     /// The first video becomes the draft's video, asking before it replaces something; a second
     /// one and the photos beside it are named and left out.
     func addChosenFiles(_ chosen: [URL]) async {
-        let candidates = chosen.filter { model?.isVideoCandidate(name: $0.lastPathComponent) == true }
+        let candidates = chosen.filter { model.isVideoCandidate(name: $0.lastPathComponent) }
         var urls = chosen.filter { !candidates.contains($0) }
         if let first = candidates.first {
             let kept = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) != true }
@@ -1106,10 +1111,6 @@ extension AttachFlowModifier {
 
     /// Makes a dropped or chosen video the video of `peer`'s draft, or a file when it is no video.
     private func addChosenVideo(_ picked: PickedVideo) async {
-        guard let model else {
-            picked.discard()
-            return
-        }
         switch await model.addVideo(name: picked.name, to: peer, load: { picked }) {
         case .added, .superseded:
             break
@@ -1129,7 +1130,7 @@ extension AttachFlowModifier {
     /// The stored draft of `peer`, the chat the files were dropped on; the composer's own
     /// draft when no model is given.
     private var storedDraft: AttachmentDraft {
-        model?.attachmentDraft(for: peer) ?? draft
+        model.attachmentDraft(for: peer)
     }
 
     /// Writes `updated` as the draft of `peer`, and into the composer while it still shows it.
@@ -1137,7 +1138,7 @@ extension AttachFlowModifier {
         if presence.isPresent {
             draft = updated.with(video: nil)
         }
-        model?.setAttachmentDraft(updated, for: peer)
+        model.setAttachmentDraft(updated, for: peer)
     }
 }
 

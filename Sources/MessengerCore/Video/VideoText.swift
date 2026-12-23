@@ -81,6 +81,15 @@ public enum VideoText {
     public static let removed = "Video removed from this device"
     /// Shown when the local copy was already missing.
     public static let missing = "Video no longer on this device"
+    /// Opens the ways to save a video: the sheet on iPhone and iPad, the panel on the Mac.
+    public static var saveAction: String {
+        #if os(macOS)
+        "Save…"
+        #else
+        "Save video"
+        #endif
+    }
+
     /// The question before Remove.
     public static let removeTitle = "Remove video from this device?"
 

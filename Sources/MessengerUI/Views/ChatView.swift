@@ -68,7 +68,7 @@ struct ChatView: View {
     @ViewState private var showsDeletedNotice = false
     /// Hides "Message deleted." after a moment; replaced by each new deletion.
     @ViewState private var noticeTask: Task<Void, Never>?
-    /// The photo, files and voice note of the draft.
+    /// The photo, files and voice note of the draft. Its video is the model's (`wholeDraft`).
     @ViewState private var attachments: AttachmentDraft
     /// The attach menu, pickers, recorder and confirmations.
     @ViewState private var attach = AttachFlow()
@@ -182,7 +182,7 @@ struct ChatView: View {
         _composerDraft = ViewState(initialValue: ComposerDraft(text: model.draft(for: destination)) { [model] text in
             model.setDraft(text, for: destination)
         })
-        _attachments = ViewState(initialValue: model.attachmentDraft(for: destination))
+        _attachments = ViewState(initialValue: model.attachmentDraft(for: destination).with(video: nil))
         _presentation = ViewState(initialValue: ChatPeerPresentation(model: model, destination: destination))
         // Captured here, before `openConversation` marks the conversation read on appear.
         let messages = model.messages(with: destination)
@@ -976,6 +976,23 @@ struct ChatView: View {
         }
     }
 
+    /// The draft with its video, which the model keeps.
+    private var wholeDraft: AttachmentDraft {
+        attachments.with(video: model.videoDraft(for: destination))
+    }
+
+    /// What the tray asks for the draft's video.
+    private var videoActions: VideoDraftActions {
+        VideoDraftActions(
+            setQuality: { model.setVideoQuality($0, for: destination) },
+            shorten: { attach.isTrimming = true },
+            preview: { attach.showsVideoPreview = true },
+            remove: { model.removeVideo(for: destination) },
+            cancel: { model.cancelVideoPreparation(for: destination) },
+            prepare: { model.restartVideoPreparation(for: destination) }
+        )
+    }
+
     /// The tray, then the composer bar, or the voice note recorder in its place.
     @ViewBuilder
     private var composer: some View {
@@ -983,11 +1000,15 @@ struct ChatView: View {
             // The one-time opening pause suggestion (RM-086), outside the transcript.
             VoicePauseSuggestionCard()
                 .background(MagHopSurface.background)
-            if !attachments.isEmpty {
+            let whole = wholeDraft
+            if !whole.isEmpty {
                 ComposerDraftReader(draft: composerDraft) { caption in
                     AttachmentTray(
                         draft: $attachments,
-                        decision: model.limitDecision(caption: caption, draft: attachments),
+                        video: whole.video.map { ($0, videoActions) },
+                        model: model,
+                        destination: destination,
+                        decision: model.limitDecision(caption: caption, draft: whole),
                         setQuality: setPhotoQuality,
                         sendDirectly: { send(sendDirectly: false, confirmFirst: true) }
                     )
@@ -997,7 +1018,11 @@ struct ChatView: View {
             if attach.isRecording, let recorder = VoiceNoteSlots.recorder {
                 recorder(destination) { note in
                     attach.isRecording = false
-                    if let note { attach.add(voice: note, to: &attachments) }
+                    if let note {
+                        // It takes the place of a video, which was asked for before the recording.
+                        model.removeVideo(for: destination)
+                        attach.add(voice: note, to: &attachments)
+                    }
                     #if os(macOS)
                     // Back to the composer with the keyboard, the note in the review tray.
                     inputFocused = true
@@ -1034,12 +1059,25 @@ struct ChatView: View {
                     send: { send(sendDirectly: false) },
                     attach: { openAttach() },
                     record: recordAction,
-                    hasAttachments: !attachments.isEmpty,
+                    hasAttachments: !whole.isEmpty,
+                    isWaiting: !whole.isReady,
                     pasteImage: { data in attach.paste(data) },
+                    pasteVideo: pasteVideo,
                     maximumLargeLines: target == nil ? 3 : 2
                 )
             }
         }
+    }
+
+    /// Takes a video pasted into the field: a copy on iPhone and iPad, its file on the Mac.
+    private var pasteVideo: ComposerVideoPaste {
+        #if os(macOS)
+        { urls in attach.droppedFiles = urls }
+        #else
+        { picked in
+            if let picked { attach.pickedVideo = picked } else { attach.problem = "This video could not be read." }
+        }
+        #endif
     }
 
     /// The composer's mic on the Mac (`chat` board): records a voice note in the composer's
@@ -1074,27 +1112,28 @@ struct ChatView: View {
     private func editMessage(_ id: UUID) {
         guard model.editMessage(messageID: id) else { return }
         draft = model.draft(for: destination)
-        attachments = model.attachmentDraft(for: destination)
+        attachments = model.attachmentDraft(for: destination).with(video: nil)
         inputFocused = true
     }
 
     /// Sends the draft with its attachments. A message no known relay limit allows for asks
     /// Send directly? first; `sendDirectly` is the confirmed choice.
     private func send(sendDirectly: Bool, confirmFirst: Bool = false) {
-        guard !attachments.isEmpty else {
+        let pending = wholeDraft
+        guard !pending.isEmpty else {
             send()
             return
         }
+        guard pending.isReady else { return }
         let state = MessageDraft(text: draft, limit: model.maximumContentLength)
         guard !state.isTooLong else { return }
-        let decision = model.limitDecision(caption: draft, draft: attachments)
+        let decision = model.limitDecision(caption: draft, draft: pending)
         if confirmFirst || (decision.needsDirectConfirmation && !sendDirectly) {
             guard decision.needsDirectConfirmation else { return }
             attach.directConfirmation = DirectConfirmation(decision: decision)
             return
         }
         let text = draft
-        let pending = attachments
         Task {
             switch await model.send(text, attachments: pending, sendDirectly: sendDirectly, to: destination) {
             case .sent:
@@ -1245,7 +1284,12 @@ struct ChatView: View {
     /// its source. Never copied into the reply.
     private func photoThumbnail(of id: UUID) -> Image? {
         guard let original = model.message(id, with: destination),
-              let photo = original.attachments?.first(where: { $0.kind == .image && !$0.isRemoved }) else { return nil }
+              let photo = original.attachments?.first(where: { ($0.kind == .image || $0.video == .playable) && !$0.isRemoved }) else { return nil }
+        if photo.isVideo {
+            return QuoteThumbnailCache.image(photo) {
+                model.posterURL(photo, of: original).flatMap { try? Data(contentsOf: $0) }
+            }
+        }
         return QuoteThumbnailCache.image(photo, data: { model.attachmentData(photo, of: original) })
     }
 
@@ -1501,8 +1545,12 @@ struct ComposerBar: View {
     var record: (() -> Void)?
     /// Whether the draft has attachments, so that Send works with no text.
     var hasAttachments = false
+    /// Whether Send waits for the video of the draft; the text can be edited meanwhile.
+    var isWaiting = false
     /// Receives the bytes of an image pasted into the field (iOS); nil pastes text only.
     var pasteImage: ((Data) -> Void)?
+    /// Receives a video pasted into the field; nil pastes text only.
+    var pasteVideo: ComposerVideoPaste?
     /// The most lines the field grows to at accessibility sizes: fewer under a reply strip, so
     /// the editor and Cancel reply stay reachable.
     var maximumLargeLines = 3
@@ -1584,7 +1632,7 @@ struct ComposerBar: View {
                     // Send back, disabled while the draft is invalid (Mac kit).
                     recordButton(record)
                 } else {
-                    sendButton(enabled: state.canSend || (hasAttachments && !state.isTooLong))
+                    sendButton(enabled: canSend(state))
                 }
             }
         }
@@ -1607,14 +1655,19 @@ struct ComposerBar: View {
     @ViewBuilder
     private func input(maximumLines: Int) -> some View {
         #if os(iOS)
-        ComposerTextView(text: $composerDraft.text, isFocused: $focused, maximumLines: maximumLines, pasteImage: pasteImage)
+        ComposerTextView(text: $composerDraft.text, isFocused: $focused, maximumLines: maximumLines, pasteImage: pasteImage, pasteVideo: pasteVideo)
         #else
         // Return sends when Send would, Shift-Return breaks the line (MacComposerField).
         MacComposerField(text: $composerDraft.text, focused: focused, maximumLines: maximumLines, send: {
             let state = MessageDraft(text: composerDraft.text, limit: limit)
-            if state.canSend || (hasAttachments && !state.isTooLong) { send() }
-        }, pasteImage: pasteImage)
+            if canSend(state) { send() }
+        }, pasteImage: pasteImage, pasteVideo: pasteVideo)
         #endif
+    }
+
+    /// Whether Send works: there is something to send, not too long and ready.
+    private func canSend(_ state: MessageDraft) -> Bool {
+        !isWaiting && (state.canSend || (hasAttachments && !state.isTooLong))
     }
 
     /// "Remove N characters", in the error color.
@@ -2167,10 +2220,15 @@ struct MessageRow: View {
                     .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
             } else {
                 Group {
-                    switch SignatureNotice(message) {
-                    case .none: incoming
-                    case .pending, .unavailable: pending.reportsFrame(to: frameBox)
-                    case .invalid: invalid.reportsFrame(to: frameBox)
+                    let notice = SignatureNotice(message)
+                    if message.isCheckingAttachment, notice != .invalid {
+                        CheckingAttachmentCard(size: (message.attachments ?? []).reduce(0) { $0 + $1.size }).reportsFrame(to: frameBox)
+                    } else {
+                        switch notice {
+                        case .none: received
+                        case .pending, .unavailable: pending.reportsFrame(to: frameBox)
+                        case .invalid: invalid.reportsFrame(to: frameBox)
+                        }
                     }
                 }
                 #if os(macOS)
@@ -2322,7 +2380,7 @@ struct MessageRow: View {
             items.append(MessageMenuItem(title: "Reply", systemImage: "arrowshape.turn.up.left", action: reply))
         }
         // Save to Files and Share… of a voice note or of files, grouped above Message info (RM-085).
-        let exports = voiceNoteExportItems + fileExportItems
+        let exports = voiceNoteExportItems + videoExportItems + fileExportItems
         var exportIndex: Int?
         // Copy transcript and Hide transcript follow the caption's Copy, else Reply (RM-088).
         var transcriptItems = transcriptMenuItems
@@ -2392,6 +2450,21 @@ struct MessageRow: View {
     private var fileChoice: FileExport.MenuChoice {
         guard let model, openAttachment != nil else { return .nothing }
         return FileExport.menuChoice(FileExport.files(of: message)) { model.hasLocalCopy($0, of: message) }
+    }
+
+    /// Save video (Save… on the Mac) and Share… of a video whose copy is here.
+    private var videoExportItems: [MessageMenuItem] {
+        guard let openAttachment, let video else { return [] }
+        if case .gone = video.content { return [] }
+        let attachment = video.attachment
+        return [
+            MessageMenuItem(key: "save-\(attachment.id)", title: VideoText.saveAction, systemImage: "square.and.arrow.down") {
+                openAttachment(.chooseVideoExport(attachment))
+            },
+            MessageMenuItem(key: "share-\(attachment.id)", title: FileDetailsText.share, systemImage: "square.and.arrow.up") {
+                openAttachment(.shareVideo(attachment))
+            },
+        ]
     }
 
     /// Save to Files (Save… on the Mac) and Share… of the one file, or Files… for the list.
@@ -2747,7 +2820,10 @@ struct MessageRow: View {
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             if receipt?.canRetry == true, retry != nil || delete != nil {
                 recoveryActions
+            } else {
+                stopSendingButton
             }
+            unsupportedVideoActions
         }
     }
 
@@ -2827,11 +2903,12 @@ struct MessageRow: View {
     /// "Photo, 92 KB. File Trail notes.txt, 2.4 KB", for VoiceOver.
     private var attachmentSummary: String? {
         guard let attachments = message.attachments, !attachments.isEmpty else { return nil }
-        if attachments.allSatisfy(\.isRemoved) { return "Attachments removed" }
+        if message.video == nil, attachments.allSatisfy(\.isRemoved) { return "Attachments removed" }
         return attachments.map { attachment in
             let size = AttachmentSizeText.item(attachment.size)
             switch attachment.kind {
             case .image: return "Photo, \(size)"
+            case .file where attachment.isVideo: return videoSummary(attachment, size: size)
             case .file: return "File \(attachment.name), \(size)"
             case .audio:
                 // "Voice note, 23 seconds. Transcript: …" with the visible transcript (RM-088).
@@ -2842,6 +2919,69 @@ struct MessageRow: View {
                 return "Voice note, \(length)\(size)"
             }
         }.joined(separator: ". ")
+    }
+
+    /// "Video, 18 seconds, 3.8 MB", or why the video cannot be watched, for VoiceOver.
+    private func videoSummary(_ attachment: StoredAttachment, size: String) -> String {
+        guard let model else { return "" }
+        switch VideoBubble.content(attachment, of: message, model: model) {
+        case .playable: return VideoText.spokenSummary(duration: attachment.duration) + ", " + size
+        case .unsupported: return "\(attachment.name), \(size). \(VideoText.unsupported)"
+        case .gone(let reason): return reason
+        }
+    }
+
+    /// The video of the message with what shows of it.
+    private var video: (attachment: StoredAttachment, content: VideoBubble.Content)? {
+        guard let model, let video = message.video, SignatureNotice(message) == .none else { return nil }
+        return (video, VideoBubble.content(video, of: message, model: model))
+    }
+
+    /// Save to Files and Share… below the bubble of a video this device cannot play, on iPhone.
+    @ViewBuilder
+    private var unsupportedVideoActions: some View {
+        if let openAttachment, let video, case .unsupported = video.content, !VideoNoticeRow.isWide(windowLayout) {
+            VideoExportActions(attachment: video.attachment, tint: colors.accent, request: openAttachment)
+                .padding(.leading, message.direction == .outbound ? 0 : 4)
+        }
+    }
+
+    /// Play or Pause, the player, and Save and Share… of a video, for VoiceOver.
+    @ViewBuilder
+    private var videoAccessibilityActions: some View {
+        if let openAttachment, let video {
+            switch video.content {
+            case .playable(let playback, _):
+                let controller = VideoPlaybackController.shared
+                let isPlaying = controller.isPlaying && controller.shows(playback.id, on: .inline)
+                Button(isPlaying ? "Pause" : VideoText.play(duration: playback.duration, muted: controller.isMuted)) {
+                    controller.load(playback, on: .inline)
+                    controller.toggle()
+                }
+                Button(VideoTransportBar.expandLabel) { openAttachment(.viewVideo(video.attachment)) }
+            case .unsupported:
+                Button(AttachmentSaveText.save) { openAttachment(.saveVideo(video.attachment)) }
+                Button(FileDetailsText.share) { openAttachment(.shareVideo(video.attachment)) }
+            case .gone:
+                EmptyView()
+            }
+        }
+    }
+
+    /// Stop sending, in sight below our video while it is on its way.
+    @ViewBuilder
+    private var stopSendingButton: some View {
+        if message.video != nil, let stopSending, actions.contains(.stopSending) {
+            Button(action: stopSending) {
+                Text(MessageAction.stopSending.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.accent)
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: .top)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     /// The attachments, then the title and text when there are any.
@@ -2881,7 +3021,7 @@ struct MessageRow: View {
     private var bubbleKind: AttachmentBubbleKind? {
         guard let model else { return nil }
         return AttachmentBubbleKind.of(
-            message, showsPhoto: { AttachmentBubbleContent.photoGeometry($0, of: message, model: model) != nil },
+            message, showsPhoto: { showsPicture($0) },
             verdict: { AudioFileVerdicts.shared.verdicts[$0] }
         )
     }
@@ -2891,16 +3031,25 @@ struct MessageRow: View {
     /// corners of a text message (`.bundle`).
     private var framesPhoto: Bool {
         ConversationLayout.framesPhotos(in: windowLayout) && bubbleKind != .bundle
-            && message.attachments?.contains { $0.kind == .image && !$0.isRemoved } == true
+            && message.attachments?.contains { ($0.kind == .image || ($0.isVideo && showsPicture($0))) && !$0.isRemoved } == true
+    }
+
+    /// Whether the bubble draws an attachment as a picture: a photo that can be shown or a video
+    /// that can be played.
+    private func showsPicture(_ attachment: StoredAttachment) -> Bool {
+        guard let model else { return false }
+        if attachment.isVideo {
+            if case .playable = VideoBubble.content(attachment, of: message, model: model) { return true }
+            return false
+        }
+        return attachment.kind == .image && AttachmentBubbleContent.photoGeometry(attachment, of: message, model: model) != nil
     }
 
     /// A photo without a caption or files, also under a quote: its 4 pt inset runs all round, with
     /// no strip below (RM-084). A photo that cannot be shown is a file row, which keeps the strip.
     private var isPictureOnly: Bool {
         guard let attachments = message.attachments, !attachments.isEmpty, !hasCaption else { return false }
-        return attachments.allSatisfy { attachment in
-            attachment.kind == .image && model.map { AttachmentBubbleContent.photoGeometry(attachment, of: message, model: $0) != nil } == true
-        }
+        return attachments.allSatisfy(showsPicture)
     }
 
     /// Whether the bubble shows text: always without attachments, else when a caption remains
@@ -3062,6 +3211,14 @@ struct MessageRow: View {
         }
     }
 
+    /// The received message, with what follows the bubble of a video that does not play.
+    private var received: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            incoming
+            unsupportedVideoActions
+        }
+    }
+
     /// The time line of a signature card: a button that opens Message info for a late message.
     @ViewBuilder
     private func cardTime(_ text: Text) -> some View {
@@ -3200,6 +3357,7 @@ struct MessageRow: View {
         ForEach(actions, id: \.self) { action in
             Button(action.title) { perform(action) }
         }
+        videoAccessibilityActions
         transcriptAccessibilityActions
         if let note = exportableVoiceNote, let openAttachment {
             ForEach(VoiceNoteExport.Action.allCases, id: \.self) { action in

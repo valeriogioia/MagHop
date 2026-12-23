@@ -40,6 +40,14 @@ struct AttachmentDocument: FileDocument {
 enum AttachmentRequest: Equatable {
     /// Open the photo full screen.
     case viewPhoto(StoredAttachment)
+    /// Open a video in the player.
+    case viewVideo(StoredAttachment)
+    /// Ask where to save a copy of a video.
+    case chooseVideoExport(StoredAttachment)
+    /// Save a copy of a video with the Files exporter.
+    case saveVideo(StoredAttachment)
+    /// Share a copy of a video with the share sheet.
+    case shareVideo(StoredAttachment)
     /// Open File details of a file.
     case preview(StoredAttachment)
     /// Save a copy with the Files exporter.
@@ -69,7 +77,7 @@ struct AttachmentBubbleContent: View {
         let attachments = message.attachments ?? []
         let colors = ConversationColors(theme: theme, scheme: colorScheme)
         BubbleColumn(spacing: kind == .bundle ? 0 : 6) {
-            if !attachments.isEmpty, attachments.allSatisfy(\.isRemoved) {
+            if !attachments.isEmpty, message.video == nil, attachments.allSatisfy(\.isRemoved) {
                 Label("Attachments removed", systemImage: "paperclip")
                     .font(.subheadline)
                     .magHopSupportingText(
@@ -91,6 +99,8 @@ struct AttachmentBubbleContent: View {
                     switch attachment.kind {
                     case .image:
                         photo(attachment)
+                    case .file where attachment.isVideo:
+                        VideoBubble(model: model, message: message, attachment: attachment, outgoing: outgoing, request: request)
                     case .file:
                         if AudioFileValidator.isCandidate(attachment) {
                             // Verified audio plays inline; anything else stays a file row.
@@ -127,7 +137,7 @@ struct AttachmentBubbleContent: View {
         }
         .padding(kind?.contentInsets ?? EdgeInsets())
         // A photo stays centered when a caption makes its bubble wider.
-        .layoutValue(key: BubbleColumnCentered.self, value: attachments.contains { $0.kind == .image && !$0.isRemoved })
+        .layoutValue(key: BubbleColumnCentered.self, value: attachments.contains { ($0.kind == .image || $0.video == .playable) && !$0.isRemoved })
     }
 
     /// The upright size of a photo the bubble can show; nil when it is damaged, removed or
@@ -382,26 +392,56 @@ struct AttachmentInfoSection: View {
     let message: StoredMessage
     @State private var confirmsRemoval = false
     @State private var voiceExport: VoiceNoteExportRequest?
+    @State private var videoExport: VideoExportRequest?
+    @State private var confirmsVideoRemoval = false
+    @State private var poster: Image?
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let attachments = message.attachments ?? []
-        let total = message.encodedSize.map { " · \(AttachmentSizeText.amount($0)) total" } ?? ""
+        if message.isCheckingAttachment {
+            checking
+        } else {
+            items
+        }
+    }
+
+    /// What is known before the check of an attachment ends: its size.
+    private var checking: some View {
         VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: "Attachments")
+            RowGroup {
+                CardRow(
+                    systemImage: "paperclip", title: VideoText.checking,
+                    subtitle: AttachmentSizeText.item((message.attachments ?? []).reduce(0) { $0 + $1.size })
+                )
+            }
+        }
+    }
+
+    /// Every item, where the copies are, and what can be done with them.
+    private var items: some View {
+        let attachments = message.attachments ?? []
+        let video = message.video.flatMap { model.hasLocalCopy($0, of: message) ? $0 : nil }
+        let total = message.encodedSize.map { " · \(AttachmentSizeText.amount($0)) total" } ?? ""
+        return VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Attachments\(total)")
             RowGroup {
                 ForEach(Array(attachments.enumerated()), id: \.element.id) { index, attachment in
                     if index > 0 {
                         Divider().padding(.leading, 56)
                     }
-                    CardRow(
-                        systemImage: symbol(attachment),
-                        title: attachment.kind == .audio ? "Voice note" : PhotoCaption.displayName(of: attachment, in: message),
-                        subtitle: attachment.isRemoved
-                            ? "\(AttachmentSizeText.item(attachment.size)) · Removed from this device"
-                            : detail(attachment)
-                    )
+                    if attachment.isVideo, attachment.id == video?.id {
+                        videoRow(attachment)
+                    } else {
+                        CardRow(
+                            systemImage: symbol(attachment),
+                            title: attachment.kind == .audio ? "Voice note" : PhotoCaption.displayName(of: attachment, in: message),
+                            subtitle: attachment.isRemoved
+                                ? "\(AttachmentSizeText.item(attachment.size)) · Removed from this device"
+                                : detail(attachment)
+                        )
+                    }
                     // Transcribed on this device and the actual language, also when hidden (RM-088).
                     if attachment.kind == .audio, !attachment.isRemoved,
                        let transcript = model.voiceTranscription.transcript(messageID: message.id, attachmentID: attachment.id) {
@@ -425,12 +465,24 @@ struct AttachmentInfoSection: View {
                     }
                 }
             }
-            Text(voiceTrimNotice ?? "Saved privately in MagHop on this device. Exported copies are stored separately.")
+            Text(video != nil ? "Saved in MagHop on this device." : voiceTrimNotice ?? "Saved privately in MagHop on this device. Exported copies are stored separately.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
-            if message.hasLocalAttachments {
+            if let video {
+                MagHopPrimaryButton(title: VideoText.saveAction) {
+                    videoExport = VideoExportRequest(message: message, attachment: video, action: .choose)
+                }
+                .padding(.top, 8)
+                Button("Remove video…") { confirmsVideoRemoval = true }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(MagHopTone.badText)
+                    .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget)
+                    .buttonStyle(.plain)
+            }
+            // A message whose only copy is the video has Remove video… alone.
+            if message.hasLocalAttachments, video == nil || attachments.contains(where: { !$0.isVideo && !$0.isRemoved }) {
                 Button("Remove attachments…") { confirmsRemoval = true }
                     .font(.body.weight(.semibold))
                     .foregroundStyle(MagHopTone.badText)
@@ -440,6 +492,22 @@ struct AttachmentInfoSection: View {
             }
         }
         .modifier(VoiceNoteExporter(model: model, request: $voiceExport))
+        .modifier(VideoExporter(model: model, request: $videoExport))
+        .alert(VideoText.removeTitle, isPresented: $confirmsVideoRemoval, presenting: video) { video in
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) {
+                VideoPlaybackController.shared.stop(video.id)
+                PhotoThumbnailCache.purge([video.id])
+                model.removeVideo(video, of: message)
+            }
+        } message: { video in
+            Text(VideoText.removeMessage(size: video.size))
+        }
+        .task {
+            guard let video = message.video, let url = model.posterURL(video, of: message),
+                  let decoded = await PhotoDecoder.decode(url, maxPixelSize: 240) else { return }
+            poster = Image(decorative: decoded.image, scale: 1)
+        }
         .task {
             // The opening silence of a received note is measured from its decoded audio.
             guard message.direction == .inbound, let audio = voiceNote else { return }
@@ -455,6 +523,25 @@ struct AttachmentInfoSection: View {
             Text("Free up \(AttachmentSizeText.amount(model.localAttachmentBytes(of: message))) on this device."
                 + " The message and any exported copies will stay.")
         }
+    }
+
+    /// The video with its still picture, name, length and size.
+    private func videoRow(_ video: StoredAttachment) -> some View {
+        HStack(spacing: 12) {
+            VideoTile(poster: poster)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(FileNameText.isolated(video.name))
+                    .font(.body.weight(.semibold))
+                Text(VideoText.detail(duration: video.duration, size: video.size))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(video.name), \(VideoText.spokenSummary(duration: video.duration)), \(AttachmentSizeText.item(video.size))")
     }
 
     /// The playable voice note of the message, if any.
@@ -521,9 +608,13 @@ struct AttachmentPresenter: ViewModifier {
     @State private var voiceExport: VoiceNoteExportRequest?
     @State private var export: AttachmentExportRequest?
     @State private var viewing: (message: StoredMessage, attachment: StoredAttachment)?
+    @State private var playing: VideoPlayback?
+    @State private var videoExport: VideoExportRequest?
 
     func body(content: Content) -> some View {
         content
+            .videoPlayer($playing, model: model)
+            .modifier(VideoExporter(model: model, request: $videoExport))
             // Photos are fitted to the whole window, measured once here (RM-084).
             .modifier(PhotoFitBoundsReader())
             .onChange(of: request?.message) { _, _ in handle() }
@@ -564,6 +655,14 @@ struct AttachmentPresenter: ViewModifier {
         switch pending.request {
         case .viewPhoto(let attachment):
             viewing = (message, attachment)
+        case .viewVideo(let attachment):
+            playing = VideoPlayback(attachment, of: message, model: model)
+        case .chooseVideoExport(let attachment):
+            videoExport = VideoExportRequest(message: message, attachment: attachment, action: .choose)
+        case .saveVideo(let attachment):
+            videoExport = VideoExportRequest(message: message, attachment: attachment, action: .files)
+        case .shareVideo(let attachment):
+            videoExport = VideoExportRequest(message: message, attachment: attachment, action: .share)
         case .preview(let attachment):
             files = FilesPresentation(message: message, attachment: attachment)
         case .chooseFile:
@@ -613,8 +712,38 @@ enum PhotoViewerScreenshot {
     static var isRequested = false
 }
 
-/// Saves a photo to the library with add-only access.
+/// Saves a photo or a video to the library with add-only access.
 enum PhotoLibrarySaver {
+    /// How saving a video ended.
+    enum VideoResult {
+        /// It is in the library.
+        case saved
+        /// The person does not allow adding to the library.
+        case denied
+        /// The library did not take it.
+        case failed
+    }
+
+    /// Asks for add-only access when needed and saves the file unchanged, with its name.
+    static func saveVideo(_ url: URL, name: String) async -> VideoResult {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { return .denied }
+        // The library tells the format from the extension, which the stored file does not have.
+        let safeName = AttachmentExport.fileName(name)
+        guard let copy = try? PickedVideo(copying: url, name: safeName) else { return .failed }
+        defer { copy.discard() }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let options = PHAssetResourceCreationOptions()
+                options.originalFilename = safeName
+                PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: copy.url, options: options)
+            }
+            return .saved
+        } catch {
+            return .failed
+        }
+    }
+
     /// Asks for add-only access when needed and saves. Returns whether it was saved.
     static func save(_ data: Data) async -> Bool {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)

@@ -148,7 +148,10 @@ struct MacRouteView: View {
         case .relayDetail(let destination):
             RelayDetailView(model: model, destination: destination, navigation: relayNavigation)
         case .sharedInChat(let destination, let category):
-            SharedInChatView(model: model, destination: destination, category: category)
+            SharedInChatView(model: model, destination: destination, category: category) { messageID in
+                MacAppState.shared.showMessage(messageID, in: destination)
+                closePresentation()
+            }
         case .sharedItem(let destination, let item):
             // Show in chat opens the conversation in the main window at the exact message, and
             // closes the collection (audit 10).

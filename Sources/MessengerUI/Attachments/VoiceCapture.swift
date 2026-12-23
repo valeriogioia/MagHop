@@ -87,6 +87,7 @@ final class VoiceCapture {
     /// Starts capturing from the microphone. On failure it releases whatever it set up and
     /// throws, so the recorder can show its failure message.
     func start() throws {
+        VideoPlaybackController.shared.pause()
         #if DEBUG
         if Self.simulatedAccess != nil {
             startSimulation()
