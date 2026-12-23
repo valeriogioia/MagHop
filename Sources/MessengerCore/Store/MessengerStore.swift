@@ -98,6 +98,13 @@ public final class MessengerStore {
     var awaitingKeyWrites: Set<Data> = []
     /// Forgotten messages whose files are not deleted yet.
     var awaitingKeyDeletes: Set<Data> = []
+    /// The copies that wait for the MagHop inbox, by message, saved in `relay-copies/` (see
+    /// `MessengerStore+RelayCopies`).
+    var relayCopyRecords: [UUID: RelayCopy] = [:]
+    /// Copies not written yet.
+    var relayCopyWrites: Set<UUID> = []
+    /// Forgotten copies whose files are not deleted yet.
+    var relayCopyDeletes: Set<UUID> = []
     /// How many times `heard.json` was written or removed by this store, so tests can check
     /// that announces are written in batches.
     public internal(set) var heardPeersWrites = 0
@@ -176,6 +183,7 @@ public final class MessengerStore {
 
         loadConversations()
         loadAwaitingKey(now: Date())
+        loadRelayCopies(now: Date())
     }
 
     /// The default directory of the store: `Application Support/<name>`.
@@ -584,6 +592,8 @@ public final class MessengerStore {
         conversations[destination] = messages
         dirtyConversations.remove(destination)
         outboundIndex.removeValue(forKey: id)
+        removeRelayCopies([id])
+        try? flushRelayCopies()
         // Reactions to a deleted message are discarded with it.
         if let hash = removed.outboundHash {
             discardReactions(to: hash, with: destination)
@@ -622,6 +632,8 @@ public final class MessengerStore {
         // Messages of the chat that wait for the sender's key go with it, files included.
         removeMessagesAwaitingKey(from: destination)
         try? flushAwaitingKey()
+        removeRelayCopies(messages.map(\.id))
+        try? flushRelayCopies()
         if var peer = peersByDestination[destination], peer.lastMessageAt != nil || peer.unreadCount != 0 {
             peer.lastMessageAt = nil
             peer.unreadCount = 0
@@ -754,6 +766,7 @@ public final class MessengerStore {
             || statusesDirty || reactionsDirty
             || heardPeersDirty || relayChoiceDirty || !dirtyConversations.isEmpty
             || !awaitingKeyWrites.isEmpty || !awaitingKeyDeletes.isEmpty
+            || !relayCopyWrites.isEmpty || !relayCopyDeletes.isEmpty
     }
 
     /// Writes every changed file. Files that fail stay marked as changed, so a later
@@ -826,6 +839,7 @@ public final class MessengerStore {
             heardPeersDirty = false
         }
         _ = attempt { try flushAwaitingKey() }
+        _ = attempt { try flushRelayCopies() }
         for destination in dirtyConversations {
             let saved = attempt {
                 try writeConversation(conversations[destination] ?? [], for: destination)

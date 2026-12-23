@@ -415,7 +415,13 @@ extension EngineCore {
         relayFailures.recordSuccess(of: node)
         reportRelayActivity(node, .depositAccepted)
         outbound[id]?.storedOn = node
+        let stored = outbound[id]
         retire(id, status: .storedForDelivery(at: now(), node: node))
+        // After the report, so that the app knows the message as stored when it saves the copy.
+        if let stored {
+            dropRelayCopies([id], reason: "stored again")
+            keepRelayCopy(of: stored, storedOn: node)
+        }
     }
 
     /// Handles a deposit that left but was never confirmed. Inside the retry window the same
@@ -621,6 +627,7 @@ extension EngineCore {
 
     /// Handles the signal a node sends before it tears down a link whose deposit it refused.
     func depositRejected(on linkID: Data, node: Data, code: LXMFPropagationSync.ErrorCode) {
+        relayCopyRejected(on: linkID, code: code)
         for id in outboundOrder {
             guard let message = outbound[id], case .depositing = message.phase, message.depositLink == linkID else { continue }
             depositDeclined(id, node: node, reason: "error \(code)")

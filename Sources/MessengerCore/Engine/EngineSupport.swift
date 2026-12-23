@@ -342,6 +342,9 @@ struct OutboundMessage: Sendable {
     /// The user confirmed that the message goes directly only: it is never deposited on a
     /// relay, and waits for a link to the recipient until its deadline.
     var directOnly = false
+    /// Whether a message that had to go to another relay is also left on the MagHop inbox
+    /// (`keepRelayCopy`): chat messages only, not receipts, reactions, profile or status messages.
+    var leavesRelayCopy = false
     /// The latest transfer progress reported for the resource in flight, if any.
     var reportedProgress: TransferProgress?
 

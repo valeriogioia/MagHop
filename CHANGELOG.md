@@ -54,6 +54,17 @@ failed until something else refreshed the route. MagHop now asks for a new route
 does not answer, and tries that relay once more when the route arrives. Meanwhile your messages and
 the check go on with the next relay, so nothing waits longer when the relay is really away.
 
+### A message left on another relay also reaches the MagHop inbox
+
+When the MagHop inbox was away for a moment, MagHop left your message on another relay. The app of
+the person you wrote to checks the MagHop inbox first, and no other relay while it answers, so the
+message could wait there unseen. With **Prefer MagHop inboxes** on, MagHop now leaves the same
+message on the MagHop inbox too as soon as it answers again, within 7 days and also after you
+reopened MagHop, unless the message was delivered or deleted meanwhile. The person sees it once.
+
+- Messages above 256 KB, such as large files, are not sent a second time.
+- A relay you chose yourself under **Manual** keeps the only copy.
+
 ### Another relay is tried when one does not take a message
 
 When a relay did not take a message and the only other relay had failed shortly before, MagHop waited

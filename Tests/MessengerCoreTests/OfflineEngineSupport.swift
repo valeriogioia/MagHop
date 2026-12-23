@@ -50,11 +50,13 @@ enum RelayFactory {
     }
 
     /// A relay's announce as the node delivers it: HEADER_2 through the node, with `hops` hops.
-    static func announce(_ identity: Identity, stamp: Data, name: String, hops: UInt8 = 1, transferLimit: Int64 = 256) throws -> Data {
+    static func announce(
+        _ identity: Identity, stamp: Data, name: String, hops: UInt8 = 1, stampCost: Double = RelayKeys.stampCost, transferLimit: Int64 = 256
+    ) throws -> Data {
         let raw = try AnnounceBuilder.build(
             identity: identity,
             fullName: KnownAspect.lxmfPropagation.rawValue,
-            appData: try appData(name: name, transferLimit: transferLimit),
+            appData: try appData(name: name, stampCost: stampCost, transferLimit: transferLimit),
             stamp: stamp,
             linkCost: EngineConfiguration.lxmfDeliveryLinkCost
         )

@@ -281,6 +281,8 @@ actor EngineCore {
     var countedRelayPathRequests: [Data: Date] = [:]
     /// The latest tick and the links started again after a suspension (`noteSuspension`).
     var suspension = SuspensionState()
+    /// The messages still to be left on the MagHop inbox (`EngineCore+RelayCopies`).
+    var relayCopies = RelayCopyState()
 
     // MARK: Relays and inbox checks
 
@@ -665,6 +667,8 @@ actor EngineCore {
     func stop() async {
         let wasRunning = running
         running = false
+        // Its link closes with the run; that is no failed attempt.
+        endActiveRelayCopy()
         // Where each message stands before the connections close (which gives back the
         // transmissions of the lost connection), so that `resume` goes on from there.
         let standing = outbound.mapValues { (phase: $0.phase, transmissions: $0.transmissions) }
@@ -705,6 +709,7 @@ actor EngineCore {
         runNumber += 1
         stampTask?.cancel()
         stampTask = nil
+        endActiveRelayCopy()
         for task in preparationTasks.values {
             task.cancel()
         }
@@ -847,6 +852,7 @@ actor EngineCore {
             id: id, destination: Data(destination), message: message, windowStart: windowStart, deadline: deadline
         )
         entry.directOnly = directOnly
+        entry.leavesRelayCopy = true
         entry.userRetry = retired[id] != nil
         if let wait = resumeWait(lastAttemptAt: pacedFrom, since: Date(timeIntervalSince1970: timestamp)) {
             entry.lastAttemptAt = pacedFrom
@@ -980,11 +986,13 @@ actor EngineCore {
 
     /// Stops every further attempt for a message. It is kept aside, so that proofs of its
     /// earlier transmissions still count and a retry reuses its stamps and deposits. What is
-    /// being uploaded of it stops.
+    /// being uploaded of it stops, and so does the copy a stored message still has to leave on the
+    /// MagHop inbox.
     func stopSending(id: UUID) {
         // Also those of a message a relay stored: a receipt confirmed it, or it was deleted.
         directAttempts.copies[id] = nil
         directAttempts.repeats[id] = nil
+        dropRelayCopies([id], reason: "no longer needed")
         guard let message = outbound[id] else { return }
         log("MESSAGE \(id) stopped by the user")
         finish(id, keep: true)
@@ -1602,6 +1610,7 @@ actor EngineCore {
         pathRequests = pathRequests.filter { time.timeIntervalSince($0.value) < max(configuration.pathTimeout, configuration.pathRequestGate) }
         tickSyncRetry(at: time)
         tickPeriodicInboxCheck(at: time)
+        tickRelayCopies(at: time)
         pruneDirectAttempts(at: time)
         sendDirectCopies(at: time)
         sendRepeats(at: time)
@@ -2769,6 +2778,7 @@ actor EngineCore {
         directAttempts.copies[entry.id] = nil
         directAttempts.repeats[entry.id] = nil
         log("PROOF <  late proof: message \(entry.id) delivered")
+        dropRelayCopies([entry.id], reason: "delivered")
         // Sent again meanwhile (Try again): nothing more to do.
         finish(entry.id)
         emit(.outbound(id: entry.id, status: .delivered(at: time)))

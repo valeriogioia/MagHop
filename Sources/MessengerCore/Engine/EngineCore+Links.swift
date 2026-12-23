@@ -351,6 +351,7 @@ extension EngineCore {
     func isInUse(_ linkID: Data) -> Bool {
         guard let link = links[linkID] else { return false }
         if let run = inboxSync, link.purpose == .relay(run.node) { return true }
+        if relayCopies.active?.linkID == linkID { return true }
         return outboundOrder.contains { id in
             guard let message = outbound[id] else { return false }
             switch message.phase {
@@ -561,6 +562,9 @@ extension EngineCore {
     func linkFailed(
         _ purpose: OutboundLinkPurpose, linkID: Data?, established: Bool, reason: String, recordFailure: Bool = true
     ) {
+        if let linkID {
+            relayCopyLinkClosed(linkID)
+        }
         // A link that does not open even with small packets: their size was not the problem.
         if !established { defaultMTUDestinations[purpose.destination] = nil }
         // Count one failure even when an inbox check and several deposits share the link.
@@ -649,6 +653,7 @@ extension EngineCore {
     /// Applies the outcome of a packet or resource we sent on a link to its message. As LXMF
     /// does, a deposit without a confirmation closes its link: the retry opens a new one.
     func transferOutcome(_ event: LinkTransfers.Event, linkID: Data) {
+        if relayCopyOutcome(event, linkID: linkID) { return }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
             if case .directSending(let used) = message.phase, used == linkID, let transfer = message.directTransfer,
