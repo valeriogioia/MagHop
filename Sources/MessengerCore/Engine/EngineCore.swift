@@ -1613,23 +1613,39 @@ actor EngineCore {
     /// A server whose node would block the announce for its rate gets it when the node
     /// accepts one again. Every server gets the same announce (one random hash), so a peer
     /// that hears it through two nodes sees one announce.
+    ///
+    /// An announce that is due on one server goes out on the other connected ones too, as the
+    /// same packet: on one alone it would be newer than what the others have, and they would
+    /// send what is for us through that server, although we are connected to them. The others
+    /// then follow its schedule, so that the servers do not announce in turns.
     func sendAnnounceIfReady() {
         guard !announceWanted.isEmpty, let stamp = announceStampValue else { return }
         let time = now()
         let ready = onlineInterfaces.filter { id in
             announceWanted.contains(id) && (announceNotBefore[id].map { time >= $0 } ?? true)
         }
-        guard !ready.isEmpty else { return }
+        guard let due = ready.first else { return }
+        // Servers that got the latest announce moments ago, when that one is sent again below.
+        let served = recentAnnounce.flatMap { recent in
+            isReusable(recent.builtAt, name: recent.displayName, at: time) && recent.sentOn.isDisjoint(with: ready)
+                ? recent.sentOn : nil
+        } ?? []
+        let others = onlineInterfaces.filter { id in
+            !ready.contains(id) && !served.contains(id) && router.announceRates.allows(ownDestination, on: id, at: time)
+        }
         let shared = InterfaceRouter.sharedAnnounceInterface
-        let records = Dictionary(uniqueKeysWithValues: (ready + [shared]).compactMap { id in
+        let records = Dictionary(uniqueKeysWithValues: (ready + others + [shared]).compactMap { id in
             router.announceRates.record(for: ownDestination, on: id).map { (id, $0) }
         })
-        let plan = router.takeAnnounce(for: ownDestination, on: ready, at: time)
+        let plan = router.takeAnnounce(for: ownDestination, on: ready + others, at: time)
         for id in plan.send {
+            if others.contains(id) {
+                announceSchedules[id] = announceSchedules[due]
+            }
             announceWanted.remove(id)
             announceNotBefore[id] = nil
         }
-        for (id, date) in plan.deferred {
+        for (id, date) in plan.deferred where ready.contains(id) {
             announceNotBefore[id] = date
             log("ANNOUNCE held for the node's rate limit until \(clock.string(from: date))")
         }
@@ -1638,8 +1654,7 @@ actor EngineCore {
         let previousEmission = latestAnnounceEmission
         do {
             let packet: Data
-            if let recent = recentAnnounce, recent.displayName == displayName,
-               time.timeIntervalSince(recent.builtAt) >= 0, time.timeIntervalSince(recent.builtAt) < Self.announceReuseWindow,
+            if let recent = recentAnnounce, isReusable(recent.builtAt, name: recent.displayName, at: time),
                recent.sentOn.isDisjoint(with: plan.send) {
                 // The same announce as on the other servers moments ago.
                 packet = recent.packet
@@ -1667,6 +1682,12 @@ actor EngineCore {
         } catch {
             log("ANNOUNCE cannot be built: \(error)")
         }
+    }
+
+    /// Whether an announce built at `builtAt` with the display name `name` still serves for more
+    /// servers at `time` (see `announceReuseWindow`).
+    func isReusable(_ builtAt: Date, name: String, at time: Date) -> Bool {
+        name == displayName && (0 ..< Self.announceReuseWindow).contains(time.timeIntervalSince(builtAt))
     }
 
     /// The key of a server in `ownAnnounceTimes`; nil when it is no longer in the list.

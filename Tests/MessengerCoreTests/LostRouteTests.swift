@@ -282,13 +282,46 @@ struct LostRouteTests {
         await engine.updateServers(servers)
         #expect(await eventually { announces(all[1], pathResponses: true).count == 1 })
         for _ in 0 ..< 3 { await clock.step(by: 1) }
-        #expect(await eventually { ordinary() == 2 })
+        let perServer: @Sendable () -> [Int] = { all.map { announces($0, pathResponses: false).count } }
+        #expect(await eventually { perServer() == [2, 1] })
         await clock.pass(20)
-        #expect(ordinary() == 2, "one announce for the added server")
+        #expect(perServer() == [2, 1], "one announce for the added server, on both")
         let settled = await engine.currentPacing()
         #expect(try #require(settled.pathEmission) < #require(settled.announceEmission))
         await engine.stop()
         all.forEach { $0.stop() }
+    }
+
+    @Test("An announce due on one server goes out on all connected ones, as one packet, counted once")
+    func announceGoesToAllServers() async throws {
+        // Server 1 announced a minute ago; server 2 never did, so only that one is due.
+        let harness = try await RouteHarness.start(lostRouteConfiguration(), servers: 2) { engine, servers, time in
+            var pacing = announcedAMinuteAgo(servers, time)
+            pacing.announces[EnginePacing.key(for: servers[1].endpoint)] = nil
+            await engine.restorePacing(pacing)
+        }
+        let nodes = harness.nodes
+        #expect(await eventually { nodes.allSatisfy { announces($0, pathResponses: true).count == 1 } })
+        for _ in 0 ..< 3 { await harness.clock.step(by: 1) }
+        #expect(await eventually { nodes.allSatisfy { announces($0, pathResponses: false).count == 1 } })
+        let sent = nodes.map { node in
+            node.packets.map(\.raw).last { (try? Packet(raw: $0)).map { $0.packetType == .announce && $0.context != AnnounceBuilder.pathResponseContext } ?? false }
+        }
+        #expect(sent[0] != nil && sent[0] == sent[1], "the same signed packet")
+        let pacing = await harness.engine.currentPacing()
+        #expect(Set(pacing.announces.values).count == 1)
+        let shared = try #require(pacing.announceRates?.record(for: ownDestination, on: InterfaceRouter.sharedAnnounceInterface))
+        #expect(shared.violations == 0, "one announce in the shared budget")
+
+        // Both follow one schedule from now on: one announce each at the end of the interval.
+        harness.clock.advance(by: 890)
+        for _ in 0 ..< 3 { await harness.clock.step(by: 1) }
+        #expect(nodes.allSatisfy { announces($0, pathResponses: false).count == 1 }, "server 1 does not announce by its old schedule")
+        for _ in 0 ..< 12 { await harness.clock.step(by: 1) }
+        #expect(await eventually { nodes.allSatisfy { announces($0, pathResponses: false).count >= 2 } })
+        for _ in 0 ..< 5 { await harness.clock.step(by: 1) }
+        #expect(nodes.allSatisfy { announces($0, pathResponses: false).count == 2 })
+        await harness.stop()
     }
 
     @Test("An announce that could not be written gives back its time and its budget")
