@@ -2394,7 +2394,7 @@ struct MessageRow: View {
         guard let model, let openAttachment else { return [] }
         let namesFile = (message.attachments ?? []).count > 1
         return exportableFiles.filter { model.hasLocalCopy($0, of: message) }.flatMap { file in
-            let name = FileExport.shortName(file.name)
+            let name = file.name
             return [
                 MessageMenuItem(
                     key: "save-\(file.id)", title: namesFile ? AttachmentSaveText.spoken(name) : AttachmentSaveText.save, systemImage: "folder"
