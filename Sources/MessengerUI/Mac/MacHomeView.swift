@@ -262,10 +262,12 @@ struct MacHomeView: View {
                 },
                 openSettings: openSettings
             )
+            .toolbar(removing: .sidebarToggle)
+            // Last: a toolbar modifier around it hides the width from the split view, which then
+            // allows 140 pt.
             .navigationSplitViewColumnWidth(
                 min: MacLayout.sidebarMinimum, ideal: MacLayout.sidebarIdeal, max: MacLayout.sidebarMaximum
             )
-            .toolbar(removing: .sidebarToggle)
         } detail: {
             detail(overlaysInspector: overlaysInspector)
                 .frame(minWidth: narrow ? 0 : MacLayout.conversationMinimum)
