@@ -177,6 +177,8 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
 
 ### Mac: windows, messages and keyboard
 
+- A message longer than about five lines no longer makes MagHop quit while you write or paste it,
+  and with always-visible scroll bars the message field keeps the height of its text.
 - In a Mac conversation the message field, the attachments and the reply above it, the voice
   recorder and Search in chat line up with the messages at every window width: one centered
   column of up to 820 pt, with side margins that grow with the window. The attachments and the
