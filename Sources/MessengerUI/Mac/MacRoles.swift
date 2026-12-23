@@ -126,40 +126,6 @@ final class MacListScroll {
     var geometry = Geometry()
 }
 
-/// Gives the chats list its ideal 310 pt width the first time the window opens. The split view
-/// starts a new window at the list's minimum and then remembers the width the user chooses
-/// (separately from the collapsed state); this only sets the first width, never a remembered one.
-struct MacInitialSidebarWidth: NSViewRepresentable {
-    /// The defaults key under which the split view remembers its column frames.
-    static let autosaveKey = "NSSplitView Subview Frames main, SidebarNavigationSplitView"
-
-    /// A placeholder view that finds the window's split view once it is in a window.
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        guard UserDefaults.standard.object(forKey: Self.autosaveKey) == nil else { return view }
-        DispatchQueue.main.async { [weak view] in
-            guard let root = view?.window?.contentView, let split = Self.splitView(in: root) else { return }
-            split.setPosition(MacLayout.sidebarIdeal, ofDividerAt: 0)
-        }
-        return view
-    }
-
-    /// Nothing changes later.
-    func updateNSView(_ nsView: NSView, context: Context) {}
-
-    /// The first split view under `view`, depth first.
-    private static func splitView(in view: NSView) -> NSSplitView? {
-        if let split = view as? NSSplitView {
-            return split
-        }
-        for subview in view.subviews {
-            if let split = splitView(in: subview) {
-                return split
-            }
-        }
-        return nil
-    }
-}
 /// The paired fills of the Mac's selection and primary actions (design/macos/README.md,
 /// Surface and selection; UI-review-2026-12-21.md, 16-17), with white text on each.
 enum MacFill {
