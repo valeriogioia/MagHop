@@ -21,39 +21,80 @@ public enum PhotoEncoder {
     public enum EncodeError: Error, Equatable, Sendable {
         /// The bytes are not an image ImageIO can read.
         case unreadable
-        /// The image could not be written as JPEG.
+        /// The image could not be written, or its metadata could not be removed.
         case encodingFailed
     }
 
     /// Encodes `source` at `quality`. Small and Medium are re-encoded as JPEG, scaled down to
-    /// the quality's longest side and turned upright; they carry no metadata (no location).
-    /// Original keeps the source bytes and their format unchanged.
-    public static func encode(_ source: Data, quality: PhotoQuality) throws(EncodeError) -> EncodedPhoto {
+    /// the quality's longest side and turned upright; they keep the date, place, camera and
+    /// other metadata of the source (`PhotoMetadata.carried`). Original keeps the source bytes
+    /// and their format unchanged.
+    ///
+    /// With `removingMetadata` no quality carries any of it: Original is a clean copy
+    /// (`PhotoMetadata.cleaned`), and a photo that cannot be cleaned throws.
+    public static func encode(
+        _ source: Data, quality: PhotoQuality, removingMetadata: Bool = false
+    ) throws(EncodeError) -> EncodedPhoto {
         guard let image = CGImageSourceCreateWithData(source as CFData, nil), CGImageSourceGetCount(image) > 0 else {
             throw .unreadable
         }
         guard let maximum = quality.maximumPixelSize else {
+            if removingMetadata {
+                guard let cleaned = PhotoMetadata.cleaned(source, source: image) else { throw .encodingFailed }
+                return cleaned
+            }
             return EncodedPhoto(data: source, format: format(of: image) ?? "jpg")
         }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maximum,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        guard let scaled = CGImageSourceCreateThumbnailAtIndex(image, 0, options as CFDictionary) else { throw .unreadable }
+        guard let scaled = UprightImage.make(from: image, maximumPixelSize: maximum) else { throw .unreadable }
+        let compression: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality.compressionQuality]
+        let metadata = removingMetadata ? nil : PhotoMetadata.carried(from: image, width: scaled.width, height: scaled.height)
+        // Metadata that cannot be written must not cost the photo.
+        guard let data = write(scaled, as: .jpeg, metadata: metadata, options: compression)
+            ?? write(scaled, as: .jpeg, metadata: nil, options: compression) else { throw .encodingFailed }
+        return EncodedPhoto(data: data, format: "jpg")
+    }
+
+    /// `image` written as `type` with `metadata`, if any; nil when ImageIO cannot write it.
+    static func write(_ image: CGImage, as type: UTType, metadata: CGImageMetadata?, options: [CFString: Any] = [:]) -> Data? {
         let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else {
-            throw .encodingFailed
+        guard let destination = CGImageDestinationCreateWithData(output, type.identifier as CFString, 1, nil) else { return nil }
+        if let metadata {
+            CGImageDestinationAddImageAndMetadata(destination, image, metadata, options as CFDictionary)
+        } else {
+            CGImageDestinationAddImage(destination, image, options as CFDictionary)
         }
-        CGImageDestinationAddImage(destination, scaled, [kCGImageDestinationLossyCompressionQuality: quality.compressionQuality] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { throw .encodingFailed }
-        return EncodedPhoto(data: output as Data, format: "jpg")
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
+    }
+
+    /// A photo just taken with the camera as JPEG, with the properties the camera reported for
+    /// it (date, camera and exposure), which the image alone does not carry. `orientation` is the
+    /// EXIF orientation of `image`. The maker's private notes are left out.
+    public static func cameraPhoto(_ image: CGImage, orientation: Int, properties: [String: Any]) -> Data? {
+        var written = properties
+        written[kCGImagePropertyMakerAppleDictionary as String] = nil
+        written[kCGImagePropertyOrientation as String] = orientation
+        var tiff = written[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
+        tiff[kCGImagePropertyTIFFOrientation as String] = orientation
+        written[kCGImagePropertyTIFFDictionary as String] = tiff
+        var exif = written[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
+        exif[kCGImagePropertyExifPixelXDimension as String] = image.width
+        exif[kCGImagePropertyExifPixelYDimension as String] = image.height
+        written[kCGImagePropertyExifDictionary as String] = exif
+        written[kCGImageDestinationLossyCompressionQuality as String] = 0.92
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, written as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
 
     /// The format of an image source as a lowercase extension, or nil when unknown.
     static func format(of source: CGImageSource) -> String? {
         guard let identifier = CGImageSourceGetType(source) as String?, let type = UTType(identifier) else { return nil }
+        return format(of: type)
+    }
+
+    /// The format of an image type as a lowercase extension, or nil when unknown.
+    static func format(of type: UTType) -> String? {
         let ext = type.preferredFilenameExtension?.lowercased()
         return ext == "jpeg" ? "jpg" : ext
     }

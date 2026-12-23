@@ -27,6 +27,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Settings → Privacy → Send delivery receipts. On by default and reciprocal: when off, the
     /// app neither sends delivery receipts nor asks for them on new messages.
     public var sendsDeliveryReceipts = true
+    /// Settings → Privacy → Remove photo metadata. Off by default: photos sent in chats keep the
+    /// date, place and camera details of their source.
+    public var removesPhotoMetadata = false
 
     /// The node the engine connects to: the address of the primary server (the first enabled
     /// one, see `ServerList.primary`). Setting it changes that server's address.
@@ -78,6 +81,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// earlier versions, still written so that an earlier version keeps working.
     private enum CodingKeys: String, CodingKey {
         case servers, endpoint, nodeName, displayName, connectionEnabled, localNetworkRationaleShown, sendsDeliveryReceipts, serverOrder
+        case removesPhotoMetadata
     }
 
     /// Decodes saved settings; values missing from files written by earlier versions take
@@ -98,6 +102,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         connectionEnabled = try container.decodeIfPresent(Bool.self, forKey: .connectionEnabled) ?? defaults.connectionEnabled
         localNetworkRationaleShown = try container.decodeIfPresent(Bool.self, forKey: .localNetworkRationaleShown) ?? false
         sendsDeliveryReceipts = try container.decodeIfPresent(Bool.self, forKey: .sendsDeliveryReceipts) ?? true
+        removesPhotoMetadata = try container.decodeIfPresent(Bool.self, forKey: .removesPhotoMetadata) ?? false
         // Display only: an unreadable order must not cost the user the settings.
         serverOrder = (try? container.decodeIfPresent(ServerDisplayOrder.self, forKey: .serverOrder)) ?? ServerDisplayOrder()
         serverOrder.reconcile(with: servers)
@@ -113,6 +118,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try container.encode(connectionEnabled, forKey: .connectionEnabled)
         try container.encode(localNetworkRationaleShown, forKey: .localNetworkRationaleShown)
         try container.encode(sendsDeliveryReceipts, forKey: .sendsDeliveryReceipts)
+        try container.encode(removesPhotoMetadata, forKey: .removesPhotoMetadata)
         try container.encode(serverOrder, forKey: .serverOrder)
     }
 

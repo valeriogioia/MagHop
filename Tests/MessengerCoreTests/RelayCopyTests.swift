@@ -470,6 +470,38 @@ struct RelayCopyEngineTests {
         await harness.finish()
     }
 
+    @Test("A suspension during the upload is no attempt: the copy is left when the device is back")
+    func suspendedUpload() async throws {
+        let harness = try await CopyHarness.start(configure: { configuration in
+            configuration.maximumRelayCopyAttempts = 1
+            configuration.relayCopyRetryDelay = 5
+        })
+        let south = StoreAgent(node: harness.node, identity: RelayKeys.south, clock: harness.clock)
+        try await harness.announce(RelayKeys.south, stamp: RelayKeys.southStamp)
+        #expect(await eventually(timeout: 15) { harness.finishedChecks >= 1 })
+        south.setAway(true)
+        let (sealed, _) = try sealedForEngine("Interrupted", timestamp: 1_800_000_000)
+        let stamp = try await LXMFPropagationStamp.generate(transientID: RNSHash.full(sealed), cost: RelayKeys.stampCost).stamp
+        let copy = RelayCopy(id: UUID(), recipient: Data(sealed.prefix(16)), storedAt: harness.clock.now(), stamped: sealed + stamp)
+        await harness.engine.restoreRelayCopies([copy])
+        let core = harness.engine.core
+        for _ in 0 ..< 30 where await core.relayCopies.active == nil {
+            await harness.clock.pass(1)
+        }
+        try #require(await core.relayCopies.active?.linkID != nil)
+        // Asleep for longer than the inbox has to confirm the copy.
+        await harness.clock.step(by: 60)
+        await harness.clock.pass(3)
+        #expect(await core.relayCopies.active == nil)
+        #expect(await core.relayCopies.waiting[copy.id]?.failures == 0)
+        #expect(harness.removed.isEmpty)
+        south.setAway(false)
+        await harness.engine.checkForMessages()
+        #expect(await harness.clock.advance(upTo: 120) { harness.removed == [copy.id] })
+        #expect(south.deposits.map(\.stamped) == [copy.stamped])
+        await harness.finish()
+    }
+
     @Test("A recipient that collected the first copy does not download the second, also after a relaunch")
     func recipientDownloadsOnce() async throws {
         let (sealed, hash) = try sealedForEngine("Only once, please", timestamp: 1_800_000_000)
