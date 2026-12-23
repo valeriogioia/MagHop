@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Another relay is tried when one does not take a message
+
+When a relay did not take a message and the only other relay had failed shortly before, MagHop waited
+a minute instead of trying that other relay at once.
+
 ## 0.2.0 - 2026-12-23
 
 ### Connects at once to the MagHop server

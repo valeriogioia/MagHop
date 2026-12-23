@@ -31,6 +31,18 @@ extension EngineCore {
         return true
     }
 
+    /// Lets only `node` back off, as after a check that got no answer.
+    func backOffOnlyForTest(_ node: Data) {
+        for other in relays.keys { relayFailures.recordSuccess(of: other) }
+        relayFailures.recordFailure(of: node, at: now())
+    }
+
+    /// The node the message's deposit is being prepared for.
+    func preparingNodeForTest(_ id: UUID) -> Data? {
+        guard case .depositPreparing(let node)? = outbound[id]?.phase else { return nil }
+        return node
+    }
+
     /// Whether the message's current attempt leaves `node` out.
     func leavesOutForTest(_ id: UUID, node: Data) -> Bool {
         outbound[id]?.unreachableNodes.contains(node) ?? false
@@ -105,6 +117,28 @@ struct DepositPreparationTests {
             #expect(events.outbound(id).last == expected)
             #expect(await engine.core.leavesOutForTest(id, node: north))
         }
+        await engine.stop()
+        node.stop()
+    }
+
+    /// One relay backs off after a failed check, the other does not take the message.
+    @Test("A relay that backs off is still tried when the only other one does not take the message")
+    func backingOffRelayComesLast() async throws {
+        let (engine, node, events, clock) = try await start()
+        node.send(try RelayFactory.announce(RelayKeys.south, stamp: RelayKeys.southStamp, name: "South Valley", hops: 4))
+        #expect(await eventually { events.relaysHeard.count == 2 })
+        let id = UUID()
+        await engine.send(id: id, to: PeerFactory.destination, content: longText, sentAt: clock.now())
+        var first: Data?
+        for _ in 0 ..< 120 where first == nil {
+            first = await engine.core.preparingNodeForTest(id)
+            if first == nil { await clock.pass(1) }
+        }
+        let refused = try #require(first)
+        let other = refused == north ? south : north
+        await engine.core.backOffOnlyForTest(other)
+        #expect(await engine.core.refuseDepositForTest(id) == refused)
+        #expect(await engine.core.preparingNodeForTest(id) == other, "\(events.outbound(id))")
         await engine.stop()
         node.stop()
     }
