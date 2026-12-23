@@ -662,6 +662,7 @@ actor EngineCore {
             }
         }
         directAttempts.copies = [:]
+        directAttempts.repeats = [:]
         endInboxSync(failure: .interrupted, resumable: true)
         if wasRunning {
             log("Stopped")
@@ -788,6 +789,7 @@ actor EngineCore {
             }
             earlier.directSince = nil
             earlier.directSentAt = nil
+            earlier.firstCopyAt = nil
             earlier.preparingAhead = nil
             earlier.unreachableNodes = []
             earlier.userRetry = true
@@ -826,6 +828,10 @@ actor EngineCore {
             entry.lastAttemptAt = pacedFrom
             entry.phase = .retryWait(until: min(wait, deadline))
             entry.resumesOnRoute = true
+        }
+        if pacedFrom != nil {
+            // Repeated before the relaunch: that time does not start again.
+            entry.firstCopyAt = Date(timeIntervalSince1970: timestamp)
         }
         outbound[id] = entry
         outboundOrder.append(id)
@@ -915,6 +921,9 @@ actor EngineCore {
         }
         outbound[id] = earlier
         outboundOrder.append(id)
+        if case .awaitingProof = earlier.phase {
+            noteTextSent(id, at: now())
+        }
         if case .waitingForPath = earlier.phase {
             emit(.outbound(id: id, status: .waitingForPath))
         }
@@ -950,6 +959,7 @@ actor EngineCore {
     func stopSending(id: UUID) {
         // Also those of a message a relay stored: a receipt confirmed it, or it was deleted.
         directAttempts.copies[id] = nil
+        directAttempts.repeats[id] = nil
         guard outbound[id] != nil else { return }
         log("MESSAGE \(id) stopped by the user")
         finish(id, keep: true)
@@ -1270,7 +1280,8 @@ actor EngineCore {
             hostAddresses: Dictionary(uniqueKeysWithValues: addresses.map { ($0.key, $0.value) }),
             announceRates: rates.records.isEmpty ? nil : rates,
             inboxResumeWanted: inboxResumeWanted,
-            downloadedTransientIDs: downloadedTransientIDs.mostRecent(EnginePacing.maximumDownloadedTransientIDs)
+            downloadedTransientIDs: downloadedTransientIDs.mostRecent(EnginePacing.maximumDownloadedTransientIDs),
+            answerTimes: savedAnswerTimes()
         )
     }
 
@@ -1342,6 +1353,7 @@ actor EngineCore {
         if pacing.inboxResumeWanted {
             inboxResumeWanted = true
         }
+        restoreAnswerTimes(pacing.answerTimes, at: time)
         // Oldest first, so that the most recent stay the most recent; what this run downloaded
         // already is newer and stays in front.
         let known = downloadedTransientIDs.recentFirst
@@ -1537,6 +1549,7 @@ actor EngineCore {
         tickPeriodicInboxCheck(at: time)
         pruneDirectAttempts(at: time)
         sendDirectCopies(at: time)
+        sendRepeats(at: time)
         for id in outboundOrder {
             continueOverLink(id)
             if goToRelayIfDue(id, at: time) { continue }
@@ -2162,6 +2175,9 @@ actor EngineCore {
                 supportsPersonalStatus: Self.supportsPersonalStatus(message),
                 reply: InboundReply(LXMFReply.parse(fields: message.fields))
             )))
+            if route != .propagated, signature == .valid {
+                contactIsThere(message.sourceHash, at: time)
+            }
             return true
         }
     }
@@ -2570,6 +2586,7 @@ actor EngineCore {
         if let packetHash = message.packetHashes.last {
             noteCopy(packetHash, to: message.destination, at: time)
         }
+        noteTextSent(id, at: time)
         noteOutboundRoute(id, .opportunistic)
         if !message.sentReported {
             outbound[id]?.sentReported = true
@@ -2587,7 +2604,7 @@ actor EngineCore {
         case .validImplicit, .validExplicit:
             log("PROOF <  message \(id) delivered (\(verdict))")
             router.markPathResponsive(message.destination, at: time)
-            noteAnswer(packetHash, from: message.destination, at: time)
+            let answerTime = noteAnswer(packetHash, from: message.destination, at: time)
             let uploading = message.stage == .relay && !isDepositHandedOver(message)
             finish(id)
             if uploading {
@@ -2595,6 +2612,7 @@ actor EngineCore {
                 cancelDeposit(message.depositTransfer, on: message.depositLink)
             }
             emit(.outbound(id: id, status: .delivered(at: time)))
+            contactIsThere(message.destination, answerTime: answerTime, at: time)
         default:
             log("PROOF <  for message \(id) refused: \(verdict)")
         }
@@ -2634,6 +2652,7 @@ actor EngineCore {
         outboundOrder.removeAll { $0 == id }
         if !keep || message.storedOn == nil {
             directAttempts.copies[id] = nil
+            directAttempts.repeats[id] = nil
         }
         for hash in message.packetHashes {
             let key = Data(hash.prefix(RNSHash.truncatedLength))
@@ -2643,11 +2662,12 @@ actor EngineCore {
                 lateProofOrder.append(key)
             }
         }
-        if lateProofOrder.count > 256 {
-            for key in lateProofOrder.prefix(lateProofOrder.count - 256) {
+        // A repeated text has up to 80 copies.
+        if lateProofOrder.count > 1024 {
+            for key in lateProofOrder.prefix(lateProofOrder.count - 1024) {
                 lateProofs[key] = nil
             }
-            lateProofOrder.removeFirst(lateProofOrder.count - 256)
+            lateProofOrder.removeFirst(lateProofOrder.count - 1024)
         }
         preparationTasks.removeValue(forKey: id)?.cancel()
         preparingReports.removeValue(forKey: id)?.cancel()
@@ -2672,13 +2692,18 @@ actor EngineCore {
         guard let entry = lateProofs[packet.destinationHash] else { return }
         let verdict = PacketProof.validate(packet, packetHash: entry.packetHash, signerPublicKey: entry.publicKey)
         guard verdict == .validImplicit || verdict == .validExplicit else { return }
-        noteAnswer(entry.packetHash, from: outbound[entry.id]?.destination ?? retired[entry.id]?.destination, at: time)
+        let destination = outbound[entry.id]?.destination ?? retired[entry.id]?.destination
+        let answerTime = noteAnswer(entry.packetHash, from: destination, at: time)
         lateProofs = lateProofs.filter { $0.value.id != entry.id }
         directAttempts.copies[entry.id] = nil
+        directAttempts.repeats[entry.id] = nil
         log("PROOF <  late proof: message \(entry.id) delivered")
         // Sent again meanwhile (Try again): nothing more to do.
         finish(entry.id)
         emit(.outbound(id: entry.id, status: .delivered(at: time)))
+        if let destination {
+            contactIsThere(destination, answerTime: answerTime, at: time)
+        }
     }
 
     // MARK: - Events and log

@@ -265,6 +265,9 @@ struct OutboundMessage: Sendable {
     /// Whether the message was resumed and waits for its retry delay, which a known route to the
     /// recipient ends (`EngineCore.lookForRouteToResume`).
     var resumesOnRoute = false
+    /// When the first copy of the message left, or when it was sent for a message handed back after
+    /// a relaunch: its repeats end by this time (`EngineCore+Repeats`). Nil before the first copy.
+    var firstCopyAt: Date?
     /// Whether `.sent` was reported.
     var sentReported = false
     /// The message stamp, once generated for `stampCost`.

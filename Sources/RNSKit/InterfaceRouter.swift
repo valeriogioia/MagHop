@@ -288,6 +288,11 @@ public struct InterfaceRouter: Sendable {
         return bestRoute(to: destination, except: entry.interface) != nil
     }
 
+    /// Whether a route was heard on the present connection of an interface that is online.
+    public func isCurrent(_ route: HeardRoute, on interface: InterfaceID) -> Bool {
+        isOnline(interface) && route.connection == connectionNumber(of: interface)
+    }
+
     /// The registered interfaces, in registration order.
     public var interfaces: [InterfaceID] {
         interfaceStates.sorted { $0.value.order < $1.value.order }.map(\.key)

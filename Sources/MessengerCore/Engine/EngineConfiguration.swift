@@ -96,6 +96,20 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var maximumAnnounceRetries = 5
     /// Seconds over which `maximumAnnounceRetries` counts.
     public var announceRetryWindow: TimeInterval = 600
+    /// Seconds between two copies of a text without an answer in the first `repeatDuration` after it
+    /// was sent (see `EngineCore+Repeats`), so that a contact that comes back has it within about 2 s.
+    /// Zero turns all repeats off.
+    public var repeatInterval: TimeInterval = 2
+    /// How long a text is repeated that often, also when a relay has it.
+    public var repeatDuration: TimeInterval = 60
+    /// Seconds between two copies after that, while no relay has the text.
+    public var slowRepeatInterval: TimeInterval = 5
+    /// When the repeats end, in seconds after the text was sent.
+    public var slowRepeatDuration: TimeInterval = 300
+    /// Contacts whose texts are repeated at the same time.
+    public var maximumRepeatedContacts = 5
+    /// The slowest answer, in seconds, on a route on which texts are repeated.
+    public var repeatMaximumAnswerTime: TimeInterval = 1
     /// Seconds to wait for a new announce of the recipient when every
     /// transmission of a message used a route from an earlier connection and
     /// none was proved: the node probably restarted and forgot the path, so

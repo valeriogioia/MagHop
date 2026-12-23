@@ -12,7 +12,7 @@ private func pathRequestsForPeer(_ node: FakeNode) -> Int {
     node.parsed(.data).filter { PathRequest(data: $0.packet.data)?.destinationHash == PeerFactory.destination }.count
 }
 
-private extension WaitHarness {
+extension WaitHarness {
     /// Sends an announce of the recipient, made `age` seconds ago, and waits until the engine took it.
     func announcePeer(age: TimeInterval = 0) async throws {
         let raw = PeerFactory.relayed(try PeerFactory.announce(emitted: clock.now().addingTimeInterval(-age)))
@@ -24,6 +24,12 @@ private extension WaitHarness {
     /// Moves the clock by `seconds` in steps of 1 s without waiting for more than the engine's tick.
     func pass(_ seconds: Int) async {
         for _ in 0 ..< seconds { await clock.step() }
+    }
+
+    /// Counts the copies once those of the last step of the clock have arrived.
+    func settledCopies() async -> Int {
+        try? await Task.sleep(for: .milliseconds(300))
+        return copies.count
     }
 
     /// Sends a message and waits until its first copy left.
