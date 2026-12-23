@@ -140,7 +140,16 @@
   const relayMode=()=>N.relayOff?'Off':N.relay?'Manual':'Automatic';
   const relayPage=()=>N.relayOff?'relay-off':'relay';
   // The fixture can model unavailability without changing the saved preference.
-  const preferredAvailable=()=>M.state.magHopInboxAvailable!==false;
+  const preferredAvailable=()=>!N.fallback&&M.state.magHopInboxAvailable!==false;
+  /** Reset the example on gallery navigation only. In-app navigation keeps user choices. */
+  function previewRelay(id){
+    N.fallback=id==='relay-fallback';
+    if(N.fallback||id==='relay'){
+      N.relayOff=false;
+      N.preferMagHop=true;
+      N.relay=N.previous=N.next=null;
+    }
+  }
   const automaticRelay=()=>N.preferMagHop&&preferredAvailable()?magHopInbox:relays[0];
   const currentRelay=()=>N.relayOff?null:N.relay||automaticRelay();
   /** Disclose the exact propagation address without losing the selection controls. */
@@ -164,7 +173,7 @@
   function inboxPreference(){
     const help=!N.preferMagHop?'MagHop can use any compatible relay.':preferredAvailable()?
       'Try MagHop inboxes first. If none are available, use another compatible relay.':
-      'The MagHop inbox is unavailable. MagHop is using another compatible relay.';
+      'MagHop is using another relay for now. It will switch to the MagHop inbox when it’s available.';
     return stack(b('preferMagHop','<span class="net-meta"><strong>Prefer MagHop inboxes</strong><small id="net-inbox-hint">'+help+'</small></span>'+
       '<span class="net-inbox-switch" aria-hidden="true"></span>','row',
       'role="switch" aria-label="Prefer MagHop inboxes" aria-describedby="net-inbox-hint" aria-checked="'+N.preferMagHop+'"'));
@@ -280,7 +289,7 @@
       case 'server-order':
       case 'connection':case 'retry':return connection();
       case 'activity':case 'diagnostics':return activity();
-      case 'relay':case 'relay-off':case 'relay-manual':return relay();
+      case 'relay':case 'relay-fallback':case 'relay-off':case 'relay-manual':return relay();
       default:return onboarding(page);
     }
   }
@@ -497,5 +506,5 @@
     const button=document.querySelector('.net-window [data-net-default]');
     if(button){event.preventDefault();button.click()}
   });
-  window.network={html,click,input:read,discard,currentRelay,relayEnabled:()=>!N.relayOff};
+  window.network={html,click,input:read,discard,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
 })();

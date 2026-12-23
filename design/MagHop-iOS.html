@@ -646,6 +646,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv-field {display:block;margin:16px 0}
 .mv input,.mv textarea {display:block;color:var(--rt-ink);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:11px 14px;min-height:48px;width:100%;outline-offset:-2px}
 .mv textarea {resize:none}
+.mv input:is([data-mv-field="address"],[data-rl-input],[data-bc-input]) {font:1em/1.35 var(--rt-mono);font-variant-ligatures:none;letter-spacing:0;white-space:nowrap;overflow-wrap:normal;hyphens:none}
 .mv input::placeholder,.mv textarea::placeholder {color:var(--sub)}
 .mv-foot {flex:none;padding:9px 24px 24px;display:grid;gap:7px}
 .mv-main,.mv-quiet {min-height:49px;border:0;border-radius:26px;padding:10px 15px;font-weight:650!important}
@@ -869,6 +870,8 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv .off-problem p {font:inherit;margin:5px 0 3px;color:var(--rt-body)}
 .off-recovery {display:flex;align-items:center;justify-content:space-between;gap:8px}
 .off-recovery small {font-size:.94em}
+.mv .off-recovery button:disabled {background:transparent;color:var(--sub)!important}
+.mv .off-recovery button:first-child {min-width:9ch;text-align:start}
 .off-recovery button {color:var(--link)!important;background:transparent;border:0;padding:5px 2px}
 .off-trailing {display:grid;justify-items:end;align-self:stretch;align-content:center;gap:4px;min-width:36px;font-size:.78em;color:var(--sub)}
 .off-trailing b {background:var(--out);border-radius:20px;min-width:22px;text-align:center;padding:2px 6px;color:white;font-variant-numeric:tabular-nums}
@@ -1007,7 +1010,9 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv.ax .ctx-popup {width:100%}
 .mv.ax .ctx-snippet {-webkit-line-clamp:2}
 .mv.ax .ctx-command {min-height:55px}
-.mv .ctx-still {margin-top:4px;font-size:.81em;color:var(--sub)}
+.mv .ctx-still,.mv .ctx-schedule {margin-top:4px;font-size:.81em;color:var(--sub)}
+.mv .ctx-schedule {overflow-wrap:anywhere}
+.mv .ctx-schedule span {display:inline-block;max-width:100%;text-wrap:balance}
 .ctx-info {z-index:6;position:absolute;inset:0;display:flex;flex-direction:column;color:var(--rt-ink);background:var(--rt-canvas);border-radius:inherit}
 .ctx-info .mv-body {padding-top:12px}
 .ctx-info .off-excerpt {margin-top:12px}
@@ -1141,7 +1146,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 <style>
 /* The inbox has one header and a single scrollable list in both appearances. */
 .mv.phone.inbox{--inbox-fill:#ffffffac;--inbox-chip:#e6e9f1;--inbox-selected:#dce7ff;--inbox-selected-ink:#124fba;--inbox-blue:#075bed;--inbox-menu:#f9faffef;--inbox-edge:#d6dae5;background:linear-gradient(145deg,#f3f4fa,#f8f9fc);color:#14161b}
-[data-theme=dark] .mv.phone.inbox{--inbox-fill:#252833;--inbox-chip:#282b35;--inbox-selected:#264d86;--inbox-selected-ink:#edf4ff;--inbox-blue:#0961ef;--inbox-menu:#282b32ef;--inbox-edge:#424651;background:linear-gradient(145deg,#111319,#0d1016);color:#f5f6fa}
+[data-theme=dark] .mv.phone.inbox{--inbox-fill:#252833;--inbox-chip:#282b35;--inbox-selected:#264d86;--inbox-selected-ink:#fff;--inbox-blue:#0961ef;--inbox-menu:#282b32ef;--inbox-edge:#424651;background:linear-gradient(145deg,#111319,#0d1016);color:#f5f6fa}
 .inbox .mv-nav{position:relative;z-index:2;align-items:flex-start;padding:12px 18px 0;gap:6px}
 .inbox .inbox-heading{flex:1;min-width:0;container:chat-heading / inline-size}
 .inbox .mv-title{font-size:1.8em;line-height:1.1;letter-spacing:-.032em;margin:0;font-weight:700}
@@ -2346,7 +2351,6 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .rl-notice{background:var(--warn-bg);color:var(--warn);padding:11px 13px;border-radius:17px;font-size:.88em;line-height:1.35}
 .rl-notice p{margin:3px 0 0}
 .rl-phone .mv-field{margin:16px 0 4px}
-.rl-phone textarea[data-rl-input]{font:1em/1.45 var(--rt-mono);overflow-wrap:anywhere;resize:none;min-height:86px}
 .rl-phone textarea[aria-invalid=true]{border-color:var(--danger)}
 .rl-phone [data-rl-error]{margin:6px 4px 14px}
 .rl-phone .rl-keep .toggle{flex:none;margin-left:auto}
@@ -2754,7 +2758,6 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .bc-phone .bc-tag .glyph{width:16px;height:16px}
 .bc-phone button.bc-match:disabled{background:transparent;color:var(--sub)}
 .bc-phone .mv-field{margin:24px 0 6px}
-.bc-phone textarea[data-bc-input]{font:1em/1.45 var(--rt-mono);overflow-wrap:anywhere;letter-spacing:0}
 .bc-phone textarea[aria-invalid="true"]{border-color:var(--danger)}
 .bc-phone .bc-error{font-size:.86em;line-height:1.35;margin:6px 2px}
 .bc-phone .bc-error:empty{display:none}
@@ -2836,6 +2839,8 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
     <div class="ds-split">
       <section><h3>Color roles</h3><div id="ds-appearance"></div><p class="ds-note">These values follow both choices. Keep status colors separate and pair each one with a label. <a id="ap-open" href="?sheet=mvp-theme-preview" target="_blank" rel="noopener">Compare three screens ↗</a></p>
         <dl id="ds-colors" class="ds-swatches"></dl>
+        <p class="ds-note"><strong>Secondary text on light surfaces.</strong> Use opaque #525562 in Pop and #475970 in Glass for chat previews, timestamps, neutral receipts, row subtitles, field labels, placeholders and supporting notes. Glass uses #526174 for the standard helper swatch outside these MVP rows. Keep disabled controls, colored states, links and text on outgoing bubbles in their own roles.</p>
+        <p class="ds-note"><strong>Glass Dark filters.</strong> Use white text on #264D86 for the selected All or Unread chip. Keep #80AEFF as the interactive accent on dark surfaces.</p>
       </section>
       <section><h3>Theme &amp; materials</h3><p class="ds-note"><strong>Pop</strong> pairs bold titles with solid surfaces. Use cobalt for the selected filter and lime for the add button and unread counts. <strong>Glass</strong> uses cool surfaces, a fine highlight and a blue primary action.</p>
         <figure class="ds-material">
@@ -2847,6 +2852,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
     </div>
     <div class="ds-split ds-rule">
       <section><h3>Type scale</h3><p class="ds-note">Use SF Pro and scale with Dynamic Type. Pop uses heavy, tightly spaced titles and a 43 pt Chats heading. Glass uses bold titles and a 31 pt Chats heading. Keep the same body scale and touch targets in both.</p>
+        <p class="ds-note"><strong>Editable addresses.</strong> Use one horizontally scrolling line of SF Mono at the current body size. Follow the caret, preserve all digits and disable automatic hyphenation, correction and capitalization. In read-only views wrap the full address without inserted characters.</p>
         <div class="ds-type"><div><strong>Choose your PIN</strong><code>35 pt · title</code></div><div><b>Connect to a server</b><code>17 pt · body</code></div><div><small>Use Wi-Fi or mobile data.</small><code>14 pt · helper</code></div><div><samp>3e02b5a1…46d0be89</samp><code>SF Mono · address</code></div></div>
       </section>
       <section><h3>Layout &amp; shape</h3><p class="ds-note">The reference frame is 390 × 844 pt. Keep the content flexible and anchor actions above the bottom safe area.</p>
@@ -3669,8 +3675,8 @@ const mvpBoards = [
     ['chats','Chats','Place the title, Settings gear and plus on one line. Use lime with black for Pop and blue with white for Glass. One button below Chats shows the connection and any inbox activity. Tap for Connection or hold for Announce now.','Inbox|Pull down to check for offline messages. Keep Search chats, All, Unread and the first visible row in place throughout a check. Try “north” to find a matching message. Keep peer counts in Connection.','csBoth,pullStart,chatMenu,blChats,blStranger,offCheck,largeSync,online,thread,settings'],
     ['chatMenu','Plus menu','Tap the plus for New chat or Add contact. Anchor the two actions below the button, in that order.','Interaction|Use a native Menu. Give the plus the accessible name “New chat or add contact”. Dismiss with a tap outside or Escape. Returning from either destination restores focus to the plus.','new,add,chats'],
     ['empty','No chats','Offer a single obvious way to start the first conversation.','Empty vs filtered|Pull down even with no chats. An empty inbox offers New chat. An empty search or Unread filter retains its controls and offers a reset.','new,idCard,zero'],
-    ['new','New chat','Search all peers by name or address. Try Nina or ccbf17d to find peers outside the first 50 in each group.','Rows|Saved contacts stay uncapped. Sort each heard group by recency and show its first 50 matches. Select a destination to reopen its existing thread.','peerActiveCap,peerEarlierCap,peerNameMatch,peerAddressMatch,bcNew,address,thread'],
-    ['address','Enter address','Accept a pasted 32-digit hexadecimal LXMF destination, with or without a known announce.','Validation|Trim outer whitespace and normalize case. Reject nonhex, wrong length and your own address. Preserve invalid input. Allow writing to an unheard destination.','thread,contact']]],
+    ['new','New chat','Search all peers by name or address. Try Nina or ccbf17d to find peers outside the first 50 in each group.','Rows|Use elapsed time in each peer row, including “45 min ago” under Heard earlier. Only the section heading uses Active here. Keep the two-hour Active label for conversation headers and contact details. Saved contacts stay uncapped. Sort each heard group by recency and show its first 50 matches. Select a destination to reopen its existing thread.','peerActiveCap,peerEarlierCap,peerNameMatch,peerAddressMatch,bcNew,address,thread'],
+    ['address','Enter address','Accept a pasted 32-digit hexadecimal LXMF destination, with or without a known announce.','Validation|Scroll the editable address horizontally at body size. Trim outer whitespace and normalize case. Reject nonhex, wrong length and your own address. Preserve invalid input. Allow writing to an unheard destination.','thread,contact']]],
   ['mvp-chat-search','Search in Chats',[
     ['csBoth','Chats and messages','Search names, safe previews and visible message text. Try “north” in Search chats. Keep matching conversations first, then Messages.','Results|Use the conversation avatar, name, an excerpt and the message time. Highlight the match. Prefix a sent excerpt with You. Search only this identity on this device. Exclude transcripts, hidden text and invalid signatures.','csJump,csOnly,csNone,csLarge,chats'],
     ['csOnly','Messages only','When only older messages match, lead with Messages. Omit empty sections. Unread limits both sections to conversations with unread messages.','Ordering|Use one row per message, newest arrival first. Show enough words around the first match to recognize it. Search ignores case and diacritics.','csJump,csBoth,csNone'],
@@ -3768,7 +3774,8 @@ mvpBoards.push(
     ['offUploadFail','Upload interrupted','The app could not confirm that the selected relay accepted the message. Keep the local copy.','Action|Describe the missing confirmation without claiming the relay discarded the message. Retry the same message inside the active window. Stop sending prevents future attempts. A late acceptance still updates its receipt.','offStore,offStored'],
     ['offRejected','Deposit refused','An explicit node rejection belongs to the individual outgoing message. Leave the thread and composer usable.','Action|Show the reason in plain English. Only Automatic can select another eligible relay and prepare a fresh stamp. Stop sending ends the window. Try again becomes available after stop or expiry.','offStore,offRoute'],
     ['offSyncNone','No relay for sync','Chats can remain connected for direct messaging even when no eligible relay is available for downloads.','Recovery|Keep cached chats available. In Automatic, Try again reruns discovery. In Manual, name the selected relay and retry only that address.','rlInbox,offCheck,offNoRoute'],
-    ['offRelayWait','Relay not responding','A known relay did not answer the inbox check. Keep direct chats available when connected.','Feedback|Show the next automatic check from the relay scheduler. Try again requests one inbox check. In Manual, name the relay and offer Offline delivery. Preserve cached items.','rlInbox,offCheck,offSyncNone,offSyncFail'],
+    ['offRelayWait','Relay not responding','A known relay did not answer the inbox check. Keep direct chats available when connected.','Feedback|Show the next automatic check from the relay scheduler. Try again requests one inbox check. In Manual, name the relay and offer Offline delivery. Preserve cached items.','offRetry,rlInbox,offSyncNone,offSyncFail'],
+    ['offRetry','Checking again','Keep the previous failure and its reason in place until the inbox responds. Change Try again to a disabled Checking… in the same slot. Use the existing connection button for progress.','Recovery|Keep cached chats usable. Join concurrent pulls to the same check. On failure update the notice in place and restore Try again. Clear the notice once on success. Hide it while disconnected or when offline delivery is off.','offRelayWait,offSyncFail,offDone'],
     ['offSyncFail','Download interrupted','Show a recoverable sync error in Chats. A failed download does not change outgoing delivery receipts.','Partial batch|Persist completed items before acknowledging them. Retry requests the missing items, preserves unread counts and keeps cached chats usable.','offCheck,offRoute']]],
   ['mvp-offline-arrival','Arrival order',[
     ['arDates','Across days','Today includes everything received today. Keep a late message below the conversation already on this device. Tap its time to compare the dates.','Local calendar|Show Sent yesterday or the original month and day. Arrived uses the time on this device. Never move a row when a date label changes.','offInfo,arBurst,largeArrival,urLate'],
@@ -3796,7 +3803,7 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-draft'),0,
   ['menuHidden','Hidden message','Show only the invalid-signature warning in the preview. Show message is the explicit reveal action.','Privacy|Keep the body out of Copy, Message info, the preview and accessibility output until the user reveals this message.','menuRevealed,signature'],
   ['menuRevealed','Revealed message','After Show message, keep Invalid signature visible beside the revealed text. Offer Copy, Hide message and Message info.','Scope|Reveal one message in this conversation. Hide message restores the protected preview and removes Copy. Leaving the conversation resets the reveal.','menuHidden,menuPending']]],
  ['mvp-retry-window','24-hour retry window',[
-  ['retryWait','Still waiting','Keep Waiting for path in its usual secondary color. After one elapsed hour, add Trying until with the local deadline.','Timing|Persist the deadline across launches. Attempts run while the app is open. An early route lookup failure does not exhaust the window.','retryInfo,menuActive'],
+  ['retryWait','Still waiting','Show the reason in secondary text. Keep “Next attempt at 20:14.” together when it wraps, with the time attached to “at”. Allow the clause to wrap at large sizes.','Timing|Use the recipient’s name or “The recipient”. Show the local time only while scheduled. Add the day across midnight. After an hour show Trying until separately. Keep the 24-hour deadline across launches. Attempts run while the app is open.','retryInfo,menuActive'],
   ['retryInfo','Attempt details','Show the original send time, current delivery state, last actual attempt and the current deadline.','Activity|Show Next attempt directly below Last attempt only while scheduled. Use No attempts yet before the first attempt. Keep the foreground-only explanation here.','retryWait,retryStopped'],
   ['retryStopped','Stopped by sender','Use a neutral stop icon and the receipt Not delivered: Sending stopped. Group Try again and the trash button directly below the receipt.','Scope|Stop future work on this message. A later confirmed acceptance or delivery proof still takes precedence.','retryRestarted,menuFailed'],
   ['retryExpired','Window expired','When 24 hours elapse, show a warning icon and the actual failure reason. A never-announced contact can read Not delivered: No path to the recipient after 24 hours.','Resume|On returning after the deadline, expire the window before scheduling another attempt. Try again starts a new window.','menuFailed,retryRestarted'],
@@ -4328,7 +4335,7 @@ const rlBoards=[
   ['rlSwitch','Confirm choice','Show the new destination before committing. Explain strict selection and the temporary exception for collecting old mail.','Decision|Only the chosen relay gets new deposits. Let the owner disable collection from the previous relay before saving. Cancel keeps the existing choice intact.','rlMoved,rlPinned,rlPending'],
   ['rlPinned','Manual','Show the selected relay, the last successful inbox check and the last deposit result. Tap Manual to choose another relay.','Manual|Keep the confirmed destination across launches. Never fall back to another relay on failure. Hide Prefer MagHop inboxes. Direct messaging still works. Back from review preserves the existing mode.','rlList,rlQuiet,rlAutomatic,rlOff,rlMoved']]],
  ['mvp-offline-address','Enter a relay address',[
-  ['rlAddress','Enter address','Paste or type the 32 hexadecimal digits of an LXMF propagation destination. Scan a relay QR code as an alternative.','Validation|Trim outer whitespace and accept either hex case. No clipboard access on entry. Reject malformed or known contact addresses. Shape alone cannot confirm a relay.','rlScan,rlInvalid,rlReview'],
+  ['rlAddress','Enter address','Paste or type the 32 hexadecimal digits of an LXMF propagation destination. Scan a relay QR code as an alternative.','Validation|Use one scrolling line at body size. Trim outer whitespace and accept either hex case. No clipboard access on entry. Reject malformed or known contact addresses. Shape alone cannot confirm a relay.','rlScan,rlInvalid,rlReview'],
   ['rlScan','Scan code','Ask for camera access only on Scan QR code. This browser example simulates detection without accessing the camera.','Recovery|Use the same validation for pasted and scanned data. On denial, offer Open Settings and Enter address instead. Never select a relay from a scan alone.','rlReview,rlInvalid,rlAddress'],
   ['rlInvalid','Invalid address','Keep the failed input available for correction. Show an inline reason and associate it with the address field.','No network request|An invalid address never changes the current choice. If the destination matches a known relay, show its existing details.','rlAddress,rlScan,rlReview'],
   ['rlReview','Unknown relay','Confirm the exact address even when the relay has never been heard. There is no inferred name, size, stamp cost or availability.','Path discovery|After confirmation request a path through connected servers. If disconnected, wait for a server. An announce or path alone cannot confirm successful collection.','rlPending,rlList'],
@@ -4343,7 +4350,7 @@ const rlBoards=[
   ['rlEnd','End early','Let the owner stop checking the previous relay at any time. State that waiting messages remain there.','Confirm|Stop only future checks from this transition. Do not remove any message or change the current selection.','rlPinned,rlMoved'],
   ['rlAutomatic','Return to Automatic','Leave Manual only after confirmation. Automatic uses the saved inbox preference and may select the same address again.','Transition|If Automatic selects the same address, avoid duplicate checks. Changing the mode never relocates stored messages.','rlAuto,rlAny,rlNone,rlMoved'],
   ['rlAny','Automatic without preference','Switch off Prefer MagHop inboxes to rank all compatible relays normally. This example selects North Ridge. MagHop inboxes remain eligible.','Selection|Reevaluate on each change. Turning the switch back on selects 68adfe8c7327a97e2db941af5e0a128c when available. Keep focus on the switch. Announce the resulting relay only when it changes. Preserve historical receipts.','rlAuto,rlFallback,rlList,rlOff'],
-  ['rlFallback','Automatic fallback','The preferred MagHop inbox is unavailable. Leave the switch on and show the compatible relay in use.','Fallback|Select another eligible relay using ordinary ranking. If none qualify, show No relay available. Only Automatic may fall back. Keep the original destination on past deposits.','rlAuto,rlAny,rlNone,rlQuiet'],
+  ['rlFallback','Automatic fallback','Another relay is in use. Keep the preference on and switch back when the MagHop inbox becomes available.','Fallback|Select another eligible relay using ordinary ranking. If none qualify, show No relay available. Only Automatic may fall back. Keep the original destination on past deposits.','rlAuto,rlAny,rlNone,rlQuiet'],
   ['rlNone','No relays heard','Keep manual entry available even before the first relay appears. Leave Automatic selected until another choice is confirmed.','Recovery|Refresh when an announce arrives. Direct conversations and the server connection are independent of this list.','rlAddress,rlList,offSyncNone']]],
  ['mvp-offline-context','Relay in context',[
   ['rlSend','Waiting to send','Show the chosen relay on the affected message. Network trouble alone never ends its 24-hour retry window.','Actions|Keep Stop sending in the long-press menu. Review the chosen relay from the message without creating a duplicate.','rlQuiet,retryInfo,rlInfo,offNoNode'],
@@ -4452,7 +4459,7 @@ const bcBoards=[
   ['bcUnblock','Unblock contact','Ask once before allowing future messages and calls. Acknowledge the result locally and return to the same conversation, contact or list.','Privacy|Reapply current sharing choices. Do not recover dropped messages, send retrospective receipts or immediately republish private data.','bcEmpty,blChat,blContact'],
   ['bcEmpty','No blocked contacts','Keep the list accessible when empty. Offer the same address action before a person has ever messaged you.','After the last removal|Stay on this screen. Move focus to the empty heading and announce the change once.','bcAdd,brPrivacy']]],
  ['mvp-blocked-address','Block by address',[
-  ['bcAdd','Paste address','Paste a complete LXMF destination. No contact, prior chat, lookup or connection is required.','Input|Read the clipboard only at the user’s request. Allow manual entry and system Paste. Continue opens a review, without changing the block list.','bcInvalid,bcConfirm'],
+  ['bcAdd','Paste address','Paste a complete LXMF destination. No contact, prior chat, lookup or connection is required.','Input|Use one scrolling line at body size. Read the clipboard only at the user’s request. Allow manual entry and system Paste. Continue opens a review, without changing the block list.','bcInvalid,bcConfirm'],
   ['bcInvalid','Invalid address','Keep the original input editable. Accept exactly 32 hexadecimal digits after trimming outer whitespace. Compare in lowercase.','Validation|Reject the current identity and existing blocks separately. Explain the issue next to the field. Never truncate an oversized paste into a valid address.','bcAdd,bcConfirm'],
   ['bcConfirm','Confirm address','Show the full destination, including for a saved contact. Block this address only after explicit confirmation. Cancel preserves the draft.','On confirmation|Apply the local restriction immediately. Return to the updated list and announce the result. Do not add a contact or create a conversation.','bcList,bcContacts']]],
  ['mvp-blocked-pickers','Blocked contacts in pickers',[
@@ -5270,6 +5277,7 @@ const offlineCopy={
 const syncCopy={
  rlInbox:{label:'Relay not responding',note:'Home Relay didn’t answer. Next check at 09:49. You can still chat directly.',icon:'time',retry:true},
  offCheck:{busy:true},
+ offRetry:{busy:true},
  largeSync:{busy:true},
  offBatch:{busy:true,progress:8,total:12},
  offDone:{label:'12 new messages in 3 chats',icon:'relayDown',complete:true},
@@ -5333,6 +5341,8 @@ function offlineThread(screen,snapshot){
 }
 /** A failed inbox check has a recovery action separate from the connection button. */
 function inboxProblem(screen,snapshot=false){
+ const busy=screen==='offRetry';
+ if(busy)screen='offRelayWait';
  const item={...syncCopy[screen]};
  if(!item.retry)return '';
  const chosen=snapshot?screen==='rlInbox':rlLive.mode==='manual'&&['rlInbox','offSyncNone','offRelayWait','offSyncFail'].includes(screen);
@@ -5341,9 +5351,10 @@ function inboxProblem(screen,snapshot=false){
   item.label=screen==='offSyncFail'?item.label:'Relay not responding';
   item.note=rlName(rlLive.current)+(screen==='offSyncFail'?' stopped responding. Saved messages are safe on this device.':' didn’t answer. Next check at 09:49. You can still chat directly.');
  }
+ const retry='<button type="button" '+(chosen?'data-rl="retry"':'data-mv="retrySync"')+(busy?' disabled>Checking…':'>Try again')+'</button>';
  return '<div class="off-sync off-problem"><div class="off-sync-line" role="group" tabindex="-1" aria-label="'+h(item.label)+'">'+
  '<span aria-hidden="true">'+icon(item.icon)+'</span><span>'+h(item.label)+'</span></div>'+
- '<p>'+h(item.note)+'</p><div class="off-recovery">'+(chosen?'<button type="button" data-rl="retry">Try again</button><button type="button" data-rl="open">Offline delivery</button>':'<button type="button" data-mv="retrySync" aria-label="Try checking for messages again">Try again</button>')+'</div></div>';
+ '<p>'+h(item.note)+'</p><div class="off-recovery">'+retry+(chosen?'<button type="button" data-rl="open">Offline delivery</button>':'')+'</div></div>';
 }
 /** Connection and Settings both open the same relay overview. */
 function offlineRelaySection(unavailable,disconnected,snapshot){
@@ -5605,7 +5616,7 @@ function bindInboxRefresh(stage,demo){
   demo.insertAdjacentHTML('beforebegin','<button type="button" class="utility" data-mv="refreshMessages">Refresh messages</button>');
  let drag=null;
  function start(point,target){
-  if(list.scrollTop>0||target.closest('input,textarea,[data-rl],[data-mv="retrySync"]'))return;
+  if(slot.querySelector('.off-recovery button:disabled')||list.scrollTop>0||target.closest('input,textarea,[data-rl],[data-mv="retrySync"]'))return;
   if((refreshManual&&(refreshPhase==='offCheck'||refreshPhase==='waiting'))||$('#mock [aria-expanded="true"]'))return;
   drag={x:point.clientX,y:point.clientY,scale:list.getBoundingClientRect().width/list.offsetWidth};
  }
@@ -5616,8 +5627,8 @@ function bindInboxRefresh(stage,demo){
    if(Math.max(Math.abs(dx),Math.abs(dy))<7)return;
    if(dy<=Math.abs(dx)||list.scrollTop>0||!event.cancelable){drag=null;return}
    if(event.pointerId!=null)list.setPointerCapture(event.pointerId);
-   drag.saved=slot.innerHTML;
-   slot.innerHTML=pullCue();
+   if(!slot.querySelector('.off-problem'))slot.replaceChildren();
+   slot.insertAdjacentHTML('afterbegin',pullCue());
    drag.cue=slot.firstElementChild;
    list.classList.add('pulling');
   }
@@ -5629,7 +5640,7 @@ function bindInboxRefresh(stage,demo){
   drag=null;
   if(!gesture?.cue)return;
   list.classList.remove('pulling');
-  slot.innerHTML=refreshPhase===null?gesture.saved:'';
+  gesture.cue.remove();
   if(!cancelled&&gesture.ready)requestRefresh();
   else if(isPullFrame(stage))showRefreshPhase('');
  }
@@ -5978,7 +5989,7 @@ function drConfirm(stage){
  }
  status.classList.remove('bad');status.innerHTML=icon('proved')+'Delivered';
  el.setAttribute('aria-label',['You',m.text,ctxHourText(m.sent),'Delivered'].join('. '));
- for(const node of el.querySelectorAll('.ctx-recovery,.ctx-still,.review-error'))node.remove();
+ for(const node of el.querySelectorAll('.ctx-recovery,.ctx-still,.ctx-schedule,.review-error'))node.remove();
  if(animate)status.animate([{opacity:0},{opacity:1}],{duration:160,easing:'ease-out'});
  if(view){
   ctxShow(el,view==='confirm'?'info':view);
@@ -6078,6 +6089,7 @@ function ctxRecord(key,kind,text,options={}){
 }
 function ctxPeer(screen){
  if(drScenes[screen])return drUnknownFrames.has(screen)?inboxExamples[2].p:rhMaya;
+ if(['retryWait','retryInfo'].includes(screen))return mvPeers[0];
  if(screen.startsWith('retry')||screen==='menuFailed')return mvUnheard;
  return screen.startsWith('menu')&&['valid','unchecked','unverified','hidden','revealed'].includes(ctxSamples[screen][0])?offlinePeers[2]:mvPeers[0];
 }
@@ -6105,6 +6117,14 @@ function ctxSignatureNotice(kind,text,time,author,example=false,covered=false){
   '<strong>'+icon(ctxIcons[kind])+h(notice.title)+'</strong><span>'+h(text)+'</span>'+
   '<div class="mv-receipt">'+time+' · '+h(notice.detail)+'</div></div>';
 }
+const ctxScheduled=(m,now)=>m.kind==='waiting'&&m.scheduled>now&&m.scheduled<m.start+ctxDay;
+function ctxSchedule(m){
+ const now=ctxTime(m);
+ if(!ctxScheduled(m,now))return '';
+ const at=ctxDate(m.scheduled,now).replace(/^Today /,'').replace(/^Tomorrow /,'tomorrow ');
+ const reason=(m.sender||'The recipient')+' couldn’t be reached directly.';
+ return '<div class="ctx-schedule">'+h(reason)+' <span>Next attempt '+h(at).replace('at ','at&nbsp;')+'.</span></div>';
+}
 function ctxMessage(m,covered=false){
  if(m.removed)return '';
  if(m.stamp)return arBubble(m.sender,m.text,m.stamp,m.key,m.route).replace('class="mv-message','tabindex="0" aria-haspopup="menu" class="ctx-source mv-message');
@@ -6116,6 +6136,7 @@ function ctxMessage(m,covered=false){
  return '<div class="mv-message ctx-source '+(incoming?'in':'out')+(covered?' ctx-covered':'')+'" data-context-source tabindex="0" role="group" aria-haspopup="menu" aria-label="'+h(accessible)+'"'+(m.deleteFailed?' aria-description="Couldn’t delete the message."':'')+'>'+
  (invalid?'<div class="mv-warning invalid"><strong class="bad">'+icon('caution')+' Invalid signature</strong><span>'+h(ctxExposed(m))+'</span><button type="button" class="mv-textbtn" data-ctx="'+(m.kind==='hidden'?'show':'hide')+'">'+(m.kind==='hidden'?'Show message':'Hide message')+'</button></div>':'<div class="mv-bub"'+grouped+'>'+h(m.text)+'</div>')+
  '<div class="mv-receipt"'+grouped+'>'+time+(invalid?'':' · '+ctxStatus(m))+'</div>'+
+ ctxSchedule(m)+
  (ctxActive.has(m.kind)&&ctxTime(m)-m.start>=ctxHour?'<div class="ctx-still">'+h(ctxUntil(m))+'</div>':'')+
  (ctxCanDelete(m)?ctxRecovery()+(m.deleteFailed?reviewError('Couldn’t delete the message.'):''):'')+'</div>';
 }
@@ -6401,7 +6422,7 @@ function ctxInfoHTML(m){
  let details=row(incoming?'Signature':'Status',ctxReceipt(m),ctxIcons[m.kind]);
  if(trying){
   details+=row('Trying until',ctxDate(m.start+ctxDay,now),'time')+row('Last attempt',m.last==null?(m.kind==='queued'?'No attempts yet':'Unavailable'):ctxDate(m.last,now),'retryCycle');
-  if(m.kind==='waiting'&&m.scheduled>now&&m.scheduled<m.start+ctxDay)details+=row('Next attempt',ctxDate(m.scheduled,now),'time');
+  if(ctxScheduled(m,now))details+=row('Next attempt',ctxDate(m.scheduled,now),'time').replace('class="mv-row','data-next-attempt class="mv-row');
  }else if(m.kind==='expired')details+=row('Retry window ended',ctxDate(m.start+ctxDay,now),'time');
  details+=row('Route',m.route||(trying?'Pending':'Not recorded'),m.route==='Offline delivery'?'relayTray':'nodes');
  const content=m.stamp?arInfo(m.sender,m.text,m.stamp,m.route,m.route==='Offline delivery'?'North Ridge':''):
@@ -6535,7 +6556,12 @@ function ctxCheck(){
    if(view)ctxClose(false);
    m.changed=true;const source=ctxReplace(el,m);if(view)ctxShow(source,view);
   }else{
-   const untilHour=m.start+ctxHour-ctxTime(m);
+   const now=ctxTime(m),untilHour=m.start+ctxHour-now;
+   if(ctxScheduled(m,now))next=Math.min(next,m.scheduled-now);
+   else if(el.querySelector('.ctx-schedule')){
+    el.querySelector('.ctx-schedule').remove();
+    if(ctxOpen?.source===el)ctxOpen.layer.querySelector('[data-next-attempt]')?.remove();
+   }
    if(el.hasAttribute('data-context-source')&&untilHour<=0&&!el.querySelector('.ctx-still')){
     const note=document.createElement('div');note.className='ctx-still';note.textContent=ctxUntil(m);el.append(note);
    }
@@ -7281,7 +7307,7 @@ function rlMode(v){
  if(v.mode==='off')return modes+mvHint('Direct messages still work. MagHop won’t check relays or store new messages on them. Messages already on a relay stay there.');
  if(v.mode==='manual')return modes+mvHint('New offline messages use only this relay.');
  const hint=!v.preferMagHop?'MagHop chooses from all compatible relays, including MagHop inboxes.':
-  v.magHopUnavailable?'The MagHop inbox is unavailable. MagHop is using another compatible relay.':
+  v.magHopUnavailable?'MagHop is using another relay for now. It will switch to the MagHop inbox when it’s available.':
   'Try MagHop inboxes first. If none are available, use another compatible relay.';
  return modes+'<div class="rl-prefer">'+mvCard('<button type="button" class="mv-row" role="switch" aria-checked="'+v.preferMagHop+'" '+rlAct('prefer')+'aria-description="'+h(hint)+'">'+
   mvText('Prefer MagHop inboxes')+'<i class="toggle '+(v.preferMagHop?'on':'')+'" aria-hidden="true"></i></button>')+mvHint(hint)+'</div>';
@@ -7349,7 +7375,7 @@ function rlKeepText(keep){
 function rlEntry(v,f){
  const errorID='rl-error-'+f;
  return mvTitle('Relay address','Enter the relay’s LXMF propagation address. Contact and server addresses won’t work.')+
-  '<label class="mv-field"><span>Relay address</span><textarea rows="2" dir="ltr" autocapitalize="none" spellcheck="false" autocorrect="off" data-rl-input aria-describedby="'+errorID+'" aria-invalid="'+Boolean(v.error)+'" placeholder="32 hexadecimal digits">'+h(v.input)+'</textarea></label>'+
+  '<label class="mv-field"><span>Relay address</span><input type="text" dir="ltr" autocapitalize="none" spellcheck="false" autocorrect="off" autocomplete="off" data-rl-input aria-describedby="'+errorID+'" aria-invalid="'+Boolean(v.error)+'" placeholder="32 hexadecimal digits" value="'+h(v.input)+'"></label>'+
   '<p class="mv-hint bad" id="'+errorID+'" data-rl-error role="alert">'+h(v.error)+'</p>'+
   mvCard(mvRow('Paste address','','copy',rlAct('paste'))+mvRow('Scan QR code','','qr',rlAct('scan')))+
   mvHint('You’ll review the address before changing your relay.');
@@ -7460,8 +7486,8 @@ function rlRetry(b){
  if(v.busy||!v.current||v.mode==='off')return;
  v.busy=true;b.disabled=true;
  const row=b.closest('.inbox')?.querySelector('.mv-statusrow');
+ b.textContent='Checking…';
  if(row)updateInboxStatus(row,'offCheck');
- else b.textContent='Checking…';
  rlTimer=setTimeout(()=>{
   if(!b.isConnected||v!==rlLive){v.busy=false;return}
   v.busy=false;
@@ -12018,7 +12044,7 @@ function bcScreen(f,snapshot=false){
   const val=snapshot?(f==='bcAdd'?'':f==='bcInvalid'?bcSample.slice(0,28):bcSample):bcDraft;
   const error=snapshot?(f==='bcInvalid'?mvAddressError(val):''):bcError(val);
   body=mvTitle('Block by address','Enter the LXMF address you want to block on this device.')+
-   '<label class="mv-field"><span>LXMF address</span><textarea rows="2" dir="ltr" spellcheck="false" autocapitalize="none" autocorrect="off" autocomplete="off" data-bc-input aria-invalid="'+!!error+'" placeholder="32 hexadecimal digits">'+h(val)+'</textarea></label>'+
+   '<label class="mv-field"><span>LXMF address</span><input type="text" dir="ltr" spellcheck="false" autocapitalize="none" autocorrect="off" autocomplete="off" data-bc-input aria-invalid="'+!!error+'" placeholder="32 hexadecimal digits" value="'+h(val)+'"></label>'+
    '<div class="bc-error bad" data-bc-error role="status">'+h(error)+'</div><button type="button" class="bc-link" data-mv="bcPaste">Paste address</button>'+
    mvHint('You can block an address even if you’ve never exchanged messages.');
   foot=mvButton('Continue',mvAct('bcReview'),false,!!error||!bcNormalize(val));
@@ -12334,7 +12360,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   else foot=mvButton(off?'Connect':'Open chats',off?mvAct('retry'):mvGo(screen==='offNoRoute'?'offSyncNone':screen==='offRoute'?'offCheck':screen==='zero'?'empty':'chats'));
   break;
  }
- case 'rlInbox':case 'offCheck':case 'largeSync':case 'offBatch':case 'offDone':case 'offUpdated':case 'offSyncNone':case 'offSyncFail':case 'offRelayWait':case 'chats':case 'empty':{
+ case 'rlInbox':case 'offCheck':case 'largeSync':case 'offBatch':case 'offDone':case 'offUpdated':case 'offSyncNone':case 'offSyncFail':case 'offRelayWait':case 'offRetry':case 'chats':case 'empty':{
   back=false;const mapped=chatPhases[frame];
   let phase=mapped;
   if(!snapshot&&['chPaused','chMixed'].includes(frame)){
@@ -12342,7 +12368,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
    const label=routes.some(row=>row.phase==='Connected')?'Connected':routes.some(row=>['Connecting','Waiting to retry'].includes(row.phase))?'Reconnecting':'Disconnected';
    phase=[label,serverTone(label),mapped[2]];
   }
-  const connected=phase?phase[0]==='Connected':inboxOffline||isPullFrame(frame)||snapshot||s.connected,empty=screen==='empty',f=snapshot?'All':s.filter;
+  const connected=phase?phase[0]==='Connected':snapshot||s.connected,empty=screen==='empty',f=snapshot?'All':s.filter;
   kind='inbox-body';
   const open=frame==='chatMenu'&&(snapshot||!dismissedChatMenu);
   trailing=mvNavButton('gear','Open Settings',mvGo('settings'))+
@@ -12384,7 +12410,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   foot=mvButton('Open Settings',mvAct('osSettings'));break;
  case 'address':case 'addAddress':{
   const value=snapshot?(screen==='addAddress'?mvUnheard.addr:''):addr;
-  body=mvHero('atSign')+mvTitle('Enter LXMF address','Paste or type the 32 hexadecimal characters from their LXMF address.')+mvField('LXMF address','address',value,'32 hexadecimal digits','class="mv-code" autocapitalize="none" spellcheck="false" aria-describedby="address-feedback"')+'<p class="mv-hint" id="address-feedback" aria-live="polite">'+h(mvAddressError(value))+'</p>';
+  body=mvHero('atSign')+mvTitle('Enter LXMF address','Paste or type the 32 hexadecimal characters from their LXMF address.')+mvField('LXMF address','address',value,'32 hexadecimal digits','type="text" dir="ltr" autocapitalize="none" spellcheck="false" autocorrect="off" autocomplete="off" aria-describedby="address-feedback"')+'<p class="mv-hint" id="address-feedback" aria-live="polite">'+h(mvAddressError(value))+'</p>';
   foot=mvButton(screen==='address'?'Open chat':'Review contact',mvAct('useAddress'),false,!value.trim()||!!mvAddressError(value));break;
  }
  case 'review':{
@@ -12851,14 +12877,18 @@ document.addEventListener('click',async e=>{
  case 'showOriginal':showOriginal(b);break;
  case 'refreshMessages':requestRefresh();break;
  case 'retrySync':{
-  if(rlLive.mode==='off')break;
-  b.disabled=true;
-  offlineTransition('offCheck','Checking for messages.',b);
+  const row=b.closest('.inbox')?.querySelector('.mv-statusrow');
+  if(b.disabled||!row||!s.connected||rlLive.mode==='off')break;
+  // Retain the actual rows, error and scroll anchor through both phases.
+  b.disabled=true;b.textContent='Checking…';
+  updateInboxStatus(row,'offCheck');
+  mvSay('Checking for messages.');
+  const finish=()=>{if(b.isConnected)offlineTransition('offDone', '',document.activeElement===document.body?b:document.activeElement)};
   offlineRetryTimer=setTimeout(()=>{
-   if(active!==mid('offCheck'))return;
-   if(offlineStep('offCheck')[1]==='offDone'){offlineTransition('offDone');return}
-   offlineTransition('offBatch');
-   offlineRetryTimer=setTimeout(()=>{if(active===mid('offBatch'))offlineTransition('offDone')},1400);
+   if(!b.isConnected)return;
+   if(offlineStep('offCheck')?.[1]==='offDone'){finish();return}
+   updateInboxStatus(row,'offBatch');
+   offlineRetryTimer=setTimeout(finish,1400);
   },1200);
   break;
  }
@@ -13224,7 +13254,7 @@ const libraryTagGroups={
  'activity-log':'rlLog',relay:'alRelay alExplain alTimeout rhRelay rhNoRelay rhInfoRelay maStored drStored drReceipt drPending',
  arrival:'urLate offDone rhInfoRelay',offline:'urDay urLate idOffline idOfflineFirst anOffline alRelay alTimeout maStored drStored',
  reactions:'maVIn maVOut maVUnsupported maLargeVoice maQuote maLargePhoto thread menuValid menuDelivered menuStored blMessage',reply:'arReply maQuote thread menuValid menuDelivered menuStored blMessage',refresh:'chats empty offUpdated offCheck offBatch',sync:'rlInbox rlQuiet offSyncFail offSyncNone offRelayWait alRelay alTimeout',
- inbox:'chats largeSync rlInbox rlAuto rlAny rlFallback rlOff rlPinned rlQuiet rlList rlNone',retry:'retry rlQuiet rlInbox rlSend offRelayWait offSyncFail',
+ inbox:'chats largeSync rlInbox rlAuto rlAny rlFallback rlOff rlPinned rlQuiet rlList rlNone',retry:'retry rlQuiet rlInbox rlSend offRelayWait offRetry offSyncFail',
  delivery:'delivery maStored maDelivered rlInfo rlSend',signature:'signature signatureInfo menuValid menuPending menuHidden menuRevealed'
 };
 // Include familiar headings when the compact tab uses a shorter name.
@@ -13240,7 +13270,7 @@ const libraryNames={
  new:'New chat',chats:'Chat list',dpRoute:'Delivery path details',dpRelayDetail:'Recorded relay details',dpLarge:'Delivery path at large text',rxQuick:'React to a message',rxPicker:'Emoji picker',rxPeople:'View reactions',replyCompose:'Reply to a specific message',replyOriginal:'Back to reply',pullStart:'Pull to refresh chats',pullCheck:'Refresh messages',chatMenu:'New chat Add contact',thread:'Chat',contact:'Contact details',
  cbOff:'Include chats in device backups',cbOn:'iCloud and computer backups',cbConfirm:'Keep chats out of backups',cbDetails:'How backups work',
  idCard:['My contact card','Contact card'],idManage:'Delete identity',bkStart:['Back up identity','Backup'],
- alLatest:'Activity log',rlAuto:['Offline delivery','Relay selection Automatic','Prefer MagHop inboxes','68adfe8c7327a97e2db941af5e0a128c'],rlAny:['Automatic without preference','Prefer MagHop inboxes off'],rlFallback:'MagHop inbox unavailable automatic fallback',rlOff:'Offline delivery off direct messages only',rlList:'Choose a relay',rlPinned:'Manual relay selection',
+ alLatest:'Activity log',rlAuto:['Offline delivery','Relay selection Automatic','Prefer MagHop inboxes','68adfe8c7327a97e2db941af5e0a128c'],rlAny:['Automatic without preference','Prefer MagHop inboxes off'],rlFallback:'MagHop inbox using another relay automatic fallback',rlOff:'Offline delivery off direct messages only',rlList:'Choose a relay',rlPinned:'Manual relay selection',
  rlQuiet:'Relay not responding',rlInbox:'Relay not responding',rlAddress:'Relay address',rlInfo:'Message info',
  npFull:'Notification previews',lkCover:'When you switch apps · App switcher',lkPrivacy:'Privacy App Lock',lkCreate:'Create PIN',lkFace:'Unlock with Face ID',ikSource:'Import identity',
  rFile:'Restore from backup',scan:'Scan QR code',address:'Enter LXMF address',addAddress:'Enter LXMF address',
