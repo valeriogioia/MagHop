@@ -742,29 +742,17 @@ struct RelayAddressView: View {
                 .foregroundStyle(.secondary)
                 .padding(.leading, 4)
                 .accessibilityHidden(true)
-            TextField("Relay address", text: $text, prompt: Text("32 hexadecimal digits"), axis: .vertical)
-                .font(.system(.body, design: .monospaced))
-                .lineLimit(2 ... 4)
-                .autocorrectionDisabled()
-                .relayAddressKeyboard()
-                .focused($focused)
-                .environment(\.layoutDirection, .leftToRight)
-                .onChange(of: text) { _, newValue in
-                    error = nil
-                    // The field wraps, so Return inserts a line break: treat it as Review.
-                    guard newValue.contains(where: \.isNewline) else { return }
-                    text = newValue.filter { !$0.isNewline }
-                    review()
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(error == nil ? Color.secondary.opacity(0.18) : MagHopStyle.error, lineWidth: 1)
-                }
-                .accessibilityLabel("Relay address")
-                .accessibilityHint(error ?? "32 hexadecimal digits")
+            AddressTextField(
+                label: "Relay address", text: $text, focus: $focused, hint: error ?? AddressTextField.prompt, submit: review
+            )
+            .onChange(of: text) { error = nil }
+            .padding(.horizontal, 16)
+            .frame(minHeight: MagHopStyle.fieldHeight)
+            .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(error == nil ? Color.secondary.opacity(0.18) : MagHopStyle.error, lineWidth: 1)
+            }
             if let error {
                 Text(error)
                     .font(.footnote)
@@ -1186,19 +1174,5 @@ private extension String {
     /// The text with its first letter in lower case ("Tomorrow at 09:41" → "tomorrow at 09:41").
     var lowercasedFirst: String {
         prefix(1).lowercased() + dropFirst()
-    }
-}
-
-private extension View {
-    /// An ASCII keyboard without capitalization, for hexadecimal entry on iOS.
-    @ViewBuilder
-    func relayAddressKeyboard() -> some View {
-        #if os(iOS)
-        self
-            .keyboardType(.asciiCapable)
-            .textInputAutocapitalization(.never)
-        #else
-        self
-        #endif
     }
 }

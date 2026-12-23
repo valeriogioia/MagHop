@@ -93,6 +93,9 @@ Search, filters, chats and scroll position keep their place.
 
 ### Smaller fixes on iPhone and iPad
 
+- In **Add contact**, **Block by address** and **Relay address**, the address you type or paste stays
+  on one line that scrolls sideways with the cursor, so no hyphen or line break shows inside it. An
+  address copied with line breaks is pasted as one.
 - Text you type or items you add while a message with attachments is being sent stay in the
   composer for the next message, and a file added while a photo quality is prepared stays too.
 - On devices with Touch ID, the lock screen says **Touch ID is unavailable** instead of naming
