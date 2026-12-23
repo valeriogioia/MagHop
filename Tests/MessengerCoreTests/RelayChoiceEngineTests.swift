@@ -1137,7 +1137,8 @@ struct PreferredRelayRetryTests {
         #expect(await eventually { harness.pathRequests(for: south) == 1 && harness.startedChecks == 1 })
         try await harness.announceRelay(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", hops: 1)
         // No answer: the check goes on with the other relay, and the inbox gets no failure.
-        clock.advance(by: 6)
+        // Second by second: one jump of 6 s would be a suspension.
+        await clock.pass(6)
         #expect(await eventually(timeout: 15) { other.lists == 1 && harness.relayInUse == north })
         #expect(await harness.failures(of: south) == 0)
         clock.advance(by: 23)
@@ -1158,7 +1159,7 @@ struct PreferredRelayRetryTests {
             // missing path is a failure like any other.
             clock.advance(by: 17)
             #expect(await eventually(timeout: 15) { harness.startedChecks == 2 })
-            clock.advance(by: 6)
+            await clock.pass(6)
             #expect(await harness.waitForFailures(1, of: south))
             #expect(harness.relayInUse == north)
         }
