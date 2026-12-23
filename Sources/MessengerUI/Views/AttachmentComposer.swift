@@ -1331,18 +1331,10 @@ enum DraftEncoding {
         return try? PickedVideo(copying: url)
     }
 
-    /// A photo of the library in a format every device shows: HEIC becomes JPEG with its
-    /// metadata, as the photo picker did itself before it also offered videos.
+    /// A photo of the library in a format every device shows, converted off the main thread.
     @concurrent
     static func compatiblePhoto(_ data: Data) async -> Data {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source) as String?,
-              UTType(type)?.conforms(to: .heif) == true || UTType(type)?.conforms(to: .heic) == true else { return data }
-        let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return data }
-        CGImageDestinationAddImageFromSource(
-            destination, source, CGImageSourceGetPrimaryImageIndex(source), [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary
-        )
-        return CGImageDestinationFinalize(destination) ? output as Data : data
+        PhotoEncoder.compatiblePhoto(data)
     }
 
     /// The photo source for pasted image bytes (`PastedImage.photoSource`); nil when they are

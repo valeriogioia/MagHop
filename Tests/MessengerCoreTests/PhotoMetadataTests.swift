@@ -197,6 +197,54 @@ struct PhotoMetadataTests {
         }
     }
 
+    @Test("A HEIC of the library becomes a JPEG with all its metadata, the right way up", arguments: 1 ... 8)
+    func compatiblePhoto(orientation: Int) throws {
+        let source = try MetadataSamples.photo(.heic, properties: MetadataSamples.properties(orientation: orientation))
+        let converted = PhotoEncoder.compatiblePhoto(source)
+        #expect(CGImageSourceGetType(try MetadataSamples.source(converted)) as String? == UTType.jpeg.identifier)
+        #expect(try MetadataSamples.looksTheSame(source, converted))
+
+        // The option off, at Original: every value of the source is still there, with its value.
+        let kept = try PhotoEncoder.encode(converted, quality: .original).data
+        #expect(kept == converted)
+        let (before, after) = try (MetadataSamples.read(source), MetadataSamples.read(kept))
+        #expect(after[kCGImagePropertyProfileName] as? String == "Display P3")
+        for side in [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight, kCGImagePropertyOrientation] {
+            #expect(after[side] as? Int == before[side] as? Int, "\(side)")
+        }
+        for dictionary in [
+            kCGImagePropertyExifDictionary, kCGImagePropertyGPSDictionary, kCGImagePropertyTIFFDictionary, kCGImagePropertyIPTCDictionary,
+            kCGImagePropertyMakerAppleDictionary,
+        ] {
+            let (old, new) = try (MetadataSamples.read(source, dictionary), MetadataSamples.read(kept, dictionary))
+            #expect(!old.isEmpty, "\(dictionary)")
+            for (key, value) in old where !Self.describesTheFile.contains(key as String) {
+                #expect((new[key] as? NSObject) == (value as? NSObject), "\(dictionary) \(key)")
+            }
+        }
+
+        // The option on: nothing is left at any quality, and the photo looks the same.
+        for quality in PhotoQuality.allCases {
+            let clean = try PhotoEncoder.encode(converted, quality: quality, removingMetadata: true).data
+            try MetadataSamples.expectClean(clean, "\(orientation) \(quality)")
+            #expect(try MetadataSamples.looksTheSame(source, clean), "\(orientation) \(quality)")
+            #expect(try MetadataSamples.read(clean)[kCGImagePropertyProfileName] as? String == "Display P3", "\(orientation) \(quality)")
+        }
+    }
+
+    /// Values about how a file stores the picture, not about the photo: they differ by format.
+    private static let describesTheFile: Set<String> = [
+        kCGImagePropertyTIFFTileWidth as String, kCGImagePropertyTIFFTileLength as String,
+    ]
+
+    @Test("Photos of other formats are not converted, and damaged bytes stay as they are", arguments: [UTType.jpeg, .png, .tiff])
+    func compatiblePhotoKeepsOthers(type: UTType) throws {
+        let source = try MetadataSamples.photo(type)
+        #expect(PhotoEncoder.compatiblePhoto(source) == source)
+        let damaged = try MetadataSamples.photo(.heic).prefix(300)
+        #expect(PhotoEncoder.compatiblePhoto(Data(damaged)) == Data(damaged))
+    }
+
     @Test("A cleaned JPEG keeps its compressed pixels and loses comments, unknown segments and appended images")
     func jpegIsLossless() throws {
         let source = try MetadataSamples.photo(.jpeg)
