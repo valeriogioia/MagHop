@@ -294,6 +294,60 @@ struct OwnServerTests {
         node.stop()
     }
 
+    @Test("A connection that ended while the app was away is replaced at once; a later one waits for the backoff",
+          arguments: [true, false])
+    func endedWhileAway(own: Bool) async throws {
+        let node = try FakeNode()
+        let port = try await node.start()
+        let clock = ManualClock(start: Date())
+        var configuration = loopback(own: own)
+        configuration.reconnectInitialDelay = 5
+        configuration.reconnectJitter = 0
+        let engine = LXMFMessengerEngine(
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: clock.now
+        )
+        let events = EventLog(engine.events())
+        await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Own", knownPeers: [])
+        #expect(await eventually { events.connection.last == .connected })
+        clock.advance(by: 60)
+        await engine.setPublicHubAccess(.closed)
+        clock.advance(by: 15)
+        await engine.setPublicHubAccess(.afterDelay)
+        clock.advance(by: 1)
+        node.dropClient()
+        if own {
+            #expect(await eventually(timeout: 3) { node.connections == 2 }, "no backoff of 5 s")
+            #expect(await eventually { events.connection.last == .connected })
+            node.dropClient()
+        }
+        // Another public hub, and the next connection of ours: the backoff holds.
+        let before = node.connections
+        try await Task.sleep(for: .seconds(2))
+        #expect(node.connections == before)
+        await engine.stop()
+        node.stop()
+    }
+
+    @Test("A Mac that slept with the app in front reconnects at once too")
+    func endedDuringSleep() async throws {
+        let node = try FakeNode()
+        let port = try await node.start()
+        let clock = ManualClock(start: Date())
+        var configuration = loopback(own: true)
+        configuration.reconnectInitialDelay = 30
+        let engine = LXMFMessengerEngine(
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: clock.now
+        )
+        let events = EventLog(engine.events())
+        await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Own", knownPeers: [])
+        #expect(await eventually { events.connection.last == .connected })
+        clock.advance(by: 600)
+        node.dropClient()
+        #expect(await eventually(timeout: 5) { node.connections == 2 }, "no backoff of 30 s")
+        await engine.stop()
+        node.stop()
+    }
+
     @Test("Returns to the foreground and network changes do not cut the wait short; Retry now does")
     func waitHolds() async throws {
         let node = try FakeNode()

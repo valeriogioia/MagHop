@@ -9,6 +9,8 @@ import RNSKit
 struct SuspensionState: Sendable {
     /// The time of the latest tick, or of the start of the run before its first one.
     var lastTick: Date?
+    /// When the latest suspension ended, as far as the ticks noticed.
+    var resumedAt: Date?
     /// New starts granted to a link, or to the wait for its path, since it last opened or failed.
     var restarts: [OutboundLinkPurpose: Int] = [:]
 }
@@ -29,6 +31,9 @@ extension EngineCore {
     /// Seconds between two ticks from which the time between them counts as a suspension: well
     /// above what a busy device delays a tick, and below the shortest timeout of a link (12 s).
     static let suspensionGap: TimeInterval = 5
+    /// Seconds after a return within which the end of an older connection is put down to the time
+    /// away: the system reports a dead socket at the first read or write.
+    static let awayGrace: TimeInterval = 10
     /// Most new starts in a row for one link.
     static let maximumRestarts = 3
 
@@ -41,6 +46,7 @@ extension EngineCore {
         forgetSettledRestarts()
         let limit = max(Self.suspensionGap, 3 * configuration.tickInterval)
         guard let previous, time.timeIntervalSince(previous) >= limit else { return }
+        suspension.resumedAt = time
         log(String(format: "SUSPENDED for %.0f s", time.timeIntervalSince(previous)))
         for (linkID, link) in links where link.initiator.state == .pending {
             // A link requested after the gap, before this tick, was not interrupted.
@@ -53,6 +59,25 @@ extension EngineCore {
             linkPathWaits[purpose] = time.addingTimeInterval(max(0, configuration.linkPathWait))
             requestPath(for: node)
         }
+    }
+
+    /// Whether a connection that just ended was opened before the app was last away (suspended, or
+    /// in the background) and ended within `awayGrace` of its return: the socket died meanwhile,
+    /// and the engine only learns it now, so the reconnect needs no backoff. A connection opened
+    /// after the return never counts, so this skips one backoff per return.
+    ///
+    /// Only in the foreground, and not for a public hub other than our own servers, whose pace
+    /// stays as it is.
+    func endedWhileAway(connectedAt: Date, endpoint: NodeEndpoint) -> Bool {
+        guard publicHubAccess == .afterDelay,
+              scope(of: endpoint) == .local || configuration.isOwnServer(host: endpoint.host) else { return false }
+        let time = now()
+        var returns = [foregroundVisitStart, suspension.resumedAt].compactMap { $0 }
+        if let last = suspension.lastTick, time.timeIntervalSince(last) >= max(Self.suspensionGap, 3 * configuration.tickInterval) {
+            // The socket reported its end before the first tick after the suspension.
+            returns.append(time)
+        }
+        return returns.contains { connectedAt < $0 && time.timeIntervalSince($0) <= Self.awayGrace }
     }
 
     /// Replaces the links that expired while opening across a suspension by new ones, before
