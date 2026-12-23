@@ -103,7 +103,7 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// How long a text is repeated that often, also when a relay has it.
     public var repeatDuration: TimeInterval = 60
     /// Seconds between two copies after that, while no relay has the text.
-    public var slowRepeatInterval: TimeInterval = 5
+    public var slowRepeatInterval: TimeInterval = 3
     /// When the repeats end, in seconds after the text was sent.
     public var slowRepeatDuration: TimeInterval = 300
     /// Contacts whose texts are repeated at the same time.

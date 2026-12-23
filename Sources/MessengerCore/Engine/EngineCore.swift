@@ -2733,7 +2733,7 @@ actor EngineCore {
                 lateProofOrder.append(key)
             }
         }
-        // A repeated text has up to 80 copies.
+        // A repeated text has up to about 110 copies, or twice as many on two servers.
         if lateProofOrder.count > 1024 {
             for key in lateProofOrder.prefix(lateProofOrder.count - 1024) {
                 lateProofs[key] = nil
