@@ -278,7 +278,7 @@ extension MessengerModel {
             return progress.total <= Self.profileTransferLimit
         case .refused(let size, _):
             return size <= Self.profileTransferLimit
-        case .interrupted, .completed:
+        case .interrupted, .cancelled, .completed:
             return true
         }
     }

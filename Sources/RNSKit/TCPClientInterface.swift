@@ -76,7 +76,8 @@ public final class TCPClientInterface: @unchecked Sendable {
     public enum SendError: Error, Sendable, Equatable {
         /// The bytes are not a Reticulum packet: they are empty or too short to parse.
         case invalidPacket
-        /// The packet is longer than `maximumPacketLength`. Carries its length.
+        /// The packet is longer than `maximumPacketLength`, or than the Reticulum MTU when it
+        /// does not belong to a link. Carries its length.
         case packetTooLarge(Int)
         /// The connection is not established yet.
         case notConnected
@@ -98,9 +99,10 @@ public final class TCPClientInterface: @unchecked Sendable {
     public static let defaultKeepaliveInterval: TimeInterval = 30
     /// Shortest and longest accepted time between two keepalive frames, in seconds.
     public static let keepaliveIntervalRange: ClosedRange<TimeInterval> = 0.01 ... 86400
-    /// Longest packet that `send(packet:)` accepts: the Reticulum MTU, in bytes,
-    /// before framing.
-    public static let maximumPacketLength = 500
+    /// Longest packet of a link that `send(packet:)` accepts, in bytes, before framing: the
+    /// largest link MTU MagHop agrees to. Any other packet is at most `LinkRequest.defaultMTU`
+    /// bytes long, the MTU of Reticulum.
+    public static let maximumPacketLength = LinkRequest.maximumMTU
     /// Maximum number of undelivered events. When the consumer falls this far
     /// behind, new events are dropped. Reticulum tolerates a dropped frame like
     /// packet loss, and the stream still finishes when the connection ends.
@@ -362,24 +364,61 @@ public final class TCPClientInterface: @unchecked Sendable {
     ///   Reticulum packet and be at most `maximumPacketLength` bytes long.
     /// - Throws: `SendError`.
     public func send(packet: Data) async throws {
+        try await write(try Self.frame(packet), packets: 1)
+    }
+
+    /// Writes several already-built Reticulum packets with one write, in order, each in a
+    /// frame of its own. Like `send(packet:)`, it writes them once and returns when the system
+    /// has taken them.
+    ///
+    /// - Parameter packets: The raw packets, without framing.
+    /// - Returns: For each packet, why it was not written, or nil when it was. A packet that is
+    ///   not valid does not hold back the others.
+    public func send(packets: [Data]) async -> [SendError?] {
+        var results: [SendError?] = []
+        var frames = Data()
+        for packet in packets {
+            do {
+                frames.append(try Self.frame(packet))
+                results.append(nil)
+            } catch {
+                results.append(error)
+            }
+        }
+        let valid = results.filter { $0 == nil }.count
+        guard valid > 0 else { return results }
+        do {
+            try await write(frames, packets: valid)
+            return results
+        } catch {
+            let failure = error as? SendError ?? .failed("\(error)")
+            return results.map { $0 ?? failure }
+        }
+    }
+
+    /// Checks a packet and wraps it in an HDLC frame.
+    private static func frame(_ packet: Data) throws(SendError) -> Data {
         let bytes = Data(packet)
-        guard bytes.count <= Self.maximumPacketLength else {
-            throw SendError.packetTooLarge(bytes.count)
+        guard bytes.count <= maximumPacketLength else { throw .packetTooLarge(bytes.count) }
+        guard let parsed = try? Packet(raw: bytes) else { throw .invalidPacket }
+        guard bytes.count <= LinkRequest.defaultMTU || parsed.destinationType == .link else {
+            throw .packetTooLarge(bytes.count)
         }
-        guard (try? Packet(raw: bytes)) != nil else {
-            throw SendError.invalidPacket
-        }
-        let frame = HDLC.frame(bytes)
+        return HDLC.frame(bytes)
+    }
+
+    /// Hands framed packets to the queue and waits until they have left.
+    private func write(_ frames: Data, packets: Int) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             queue.async {
-                self.write(frame, continuation: continuation)
+                self.write(frames, packets: packets, continuation: continuation)
             }
         }
     }
 
-    /// Writes one framed packet and resumes `continuation` when it has left or
+    /// Writes framed packets and resumes `continuation` when they have left or
     /// failed. Runs on the queue.
-    private func write(_ frame: Data, continuation: CheckedContinuation<Void, any Error>) {
+    private func write(_ frame: Data, packets: Int, continuation: CheckedContinuation<Void, any Error>) {
         guard !finished else {
             continuation.resume(throwing: SendError.closed)
             return
@@ -398,7 +437,7 @@ public final class TCPClientInterface: @unchecked Sendable {
             }
             self.counters.withLock { statistics in
                 statistics.bytesSent += frame.count
-                statistics.packetsSent += 1
+                statistics.packetsSent += packets
             }
             continuation.resume()
         })
@@ -438,6 +477,10 @@ public final class TCPClientInterface: @unchecked Sendable {
         tcp.keepaliveInterval = 2
         tcp.keepaliveCount = 12
         tcp.connectionTimeout = Int(Self.connectTimeout)
+        // As the reference sets TCP_NODELAY: with Nagle's algorithm the last bytes of a round of
+        // resource parts can wait until the node acknowledged the bytes before them.
+        // `send(packets:)` joins packets instead.
+        tcp.noDelay = true
         let parameters = NWParameters(tls: nil, tcp: tcp)
 
         let connection = NWConnection(host: NWEndpoint.Host(trimmedHost), port: endpointPort, using: parameters)
@@ -549,8 +592,8 @@ public final class TCPClientInterface: @unchecked Sendable {
     /// Writes one empty HDLC frame (`7E 7E`) to the node. Runs on the queue.
     ///
     /// It takes no argument on purpose: the bytes are a fixed constant. The
-    /// only other place that writes to the connection is `write(_:continuation:)`,
-    /// reached only through `send(packet:)`. A keepalive is
+    /// only other place that writes to the connection is `write(_:packets:continuation:)`,
+    /// reached only through `send(packet:)` and `send(packets:)`. A keepalive is
     /// skipped while the previous one has not left yet, so nothing piles up
     /// when the node stops reading.
     private func sendKeepalive() {

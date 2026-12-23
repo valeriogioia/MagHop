@@ -179,8 +179,9 @@ struct PeerTable: Sendable {
 /// One message the app asked the engine to send, and where it stands.
 ///
 /// A message first goes the direct way: one opportunistic packet when it fits and the
-/// recipient is known, otherwise over a link to the recipient (DIRECT). When the direct
-/// attempts are used up, it goes to the relay stage: it is deposited on a propagation node.
+/// recipient is known, otherwise over a link to the recipient (DIRECT). Without an answer in
+/// time, or when the direct attempts are used up, it goes to the relay stage: it is deposited on a
+/// propagation node, while the direct attempts left go on (`EngineCore+DirectAttempts`).
 struct OutboundMessage: Sendable {
     /// Where the message stands.
     enum Phase: Sendable, Equatable {
@@ -253,12 +254,24 @@ struct OutboundMessage: Sendable {
     var stamp: Data?
     /// The stamp cost `stamp` was generated for.
     var stampCost: Double?
+    /// When the present direct attempts started: the first copy or link request that left. The
+    /// wait for a relay counts from it (`EngineCore.goToRelayIfDue`). Nil when none runs.
+    var directSince: Date?
+    /// When the latest copy was written.
+    var directSentAt: Date?
+    /// The relay a deposit is, or was, prepared for while the message still waits for its
+    /// recipient (`EngineCore.prepareDepositAhead`).
+    var preparingAhead: Data?
     /// Packet hashes of every transmission: a proof of any of them is a delivery.
     var packetHashes: [Data] = []
     /// Public key of the recipient the packets were encrypted for: it signs the proof.
     var recipientPublicKey: Data?
     /// Links opened to the recipient for this message that failed to deliver it.
     var directLinkAttempts = 0
+    /// How often an open link took the message back from the relay stage
+    /// (`EngineCore.continueOverLink`): bounded, so that a link that opens but does not deliver
+    /// cannot keep the message from a relay.
+    var linkTakeBacks = 0
     /// The delivery over a link in progress.
     var directTransfer: LXMFDirectTransfer?
     /// Propagation nodes left out of the current relay attempt: they could not be reached, or did
@@ -344,6 +357,9 @@ struct OutboundMessage: Sendable {
             phase = .queued
         }
         transmissions = 0
+        directSince = nil
+        directSentAt = nil
+        preparingAhead = nil
         directLinkAttempts = 0
         waitedForFreshRoute = false
         awaitsNewRoute = false
@@ -540,4 +556,19 @@ struct OutgoingPacket: Sendable {
     let raw: Data
     /// What it is.
     let purpose: OutgoingPurpose
+    /// The link whose resource the packet is a part or a hashmap update of, or nil. Such
+    /// packets let the others pass (see `SendQueue`).
+    let bulkLink: Data?
+
+    /// Creates a packet and finds out whether it belongs to the parts of a resource.
+    init(raw: Data, purpose: OutgoingPurpose) {
+        self.raw = raw
+        self.purpose = purpose
+        if case .link = purpose, let packet = try? Packet(raw: raw), packet.packetType == .data, packet.destinationType == .link,
+           packet.context == LinkPacket.Context.resource || packet.context == LinkPacket.Context.resourceHashmapUpdate {
+            bulkLink = packet.destinationHash
+        } else {
+            bulkLink = nil
+        }
+    }
 }

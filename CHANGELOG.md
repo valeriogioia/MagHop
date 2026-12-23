@@ -27,6 +27,98 @@ reopened MagHop, unless the message was delivered or deleted meanwhile. The pers
 - Messages above 256 KB, such as large files, are not sent a second time.
 - A relay you chose yourself under **Manual** keeps the only copy.
 
+### Another relay is tried when one does not take a message
+
+When a relay did not take a message and the only other relay had failed shortly before, MagHop waited
+a minute instead of trying that other relay at once.
+
+### Stop sending also stops a file on its way
+
+**Stop sending** now ends the upload of a file, a photo or a voice note at once, both to a contact
+and to a relay. Before, the rest of it still went out, held up the next messages, and the contact
+could receive it after all. Your other messages go on over the same connection. If the contact is
+receiving the file with MagHop, it disappears from their conversation; a file cut off by a lost
+connection still shows **Download interrupted**, with **Ask to resend**.
+
+### Messages to a sleeping device reach the relay sooner
+
+When a contact does not answer, for example because their iPhone is locked, MagHop now gives the
+message to a relay after about 10 seconds instead of 90, so it waits there when they come back.
+MagHop keeps trying directly at the same time, as often as before, and the contact sees the message
+once even if both copies arrive.
+
+- On a route with many hops, or to a contact whose answers take longer, MagHop waits longer.
+- For 2 minutes after a contact did not answer, the next messages to them wait about 4 seconds. The
+  first answer ends that.
+- A message that is stored on a relay can still arrive directly, and then says **Delivered**.
+- Nothing changes with offline delivery off, for a message you send directly only, or without a
+  relay that can take it.
+
+In a test with a local server and relay, a text to a sleeping recipient was stored after 11 seconds;
+before, it took 91. With a recipient that answered after 0.2, 2 or 6 seconds, none of 30 messages
+went to the relay, as before.
+
+### See what happens to a message while it is being sent
+
+A message no longer says **Queued** while MagHop is already looking for the recipient. It now says
+**Trying to reach Maya…**, with an antenna, for as long as MagHop looks for a path or opens a direct
+connection, and **Trying to reach the recipient…** when the contact has no name. **Queued** is kept
+for a message with which nothing happens yet, for example without a connection, and **Waiting for
+path** for the time between two attempts. When MagHop already has as many connections open as it
+may, the message says **Waiting for link**. Message info shows the same status. **Sending to
+relay…** now has a paper plane. The 24 hours a message is tried for and **Stop sending** are as
+before.
+
+### See how much of a large message has arrived
+
+While a large message arrives from a relay, a ring now shows how much of it is here, although the
+count still says **receiving 0 of 1**. On iPhone it follows the count under **Chats**; on iPad and
+Mac it is in the refresh button, as before. It starts again with each message, and goes away when
+the progress is not known. It used to follow the number of messages too, so it could stand still.
+VoiceOver reads the percent when you select the status, and stays silent while it changes.
+
+### Large files transfer much faster
+
+Files, photos and long voice notes now travel several times faster through servers that can carry
+larger packets, both to a contact and to and from your relay. When a server, a node on the way or
+the other app cannot, MagHop uses the small packets of before. Short messages still get through in
+a moment while a file is on its way.
+
+Measured on a remote Mac against the reference implementation (RNS 1.6.2, LXMF 1.3.2) with a
+16 MB file, 80 ms of round trip (`netrate transfer`):
+
+| | before | now (3 runs) |
+|---|---|---|
+| to the relay | 53.2 s, 301 KB/s | 9.9 to 10.2 s, 1,570 to 1,612 KB/s |
+| to a contact | 54.2 s, 295 KB/s | 10.3 to 10.7 s, 1,499 to 1,548 KB/s |
+| from the relay | 54.0 s, 296 KB/s | 7.2 to 7.5 s, 2,120 to 2,223 KB/s |
+| from a contact | 53.2 s, 301 KB/s | 7.0 to 7.3 s, 2,201 to 2,290 KB/s |
+
+On a connection limited to 1 Mbit/s, with a short message every 2 s in each direction meanwhile:
+
+| | before | now |
+|---|---|---|
+| to a contact | 184.3 s, first minute 80 KB/s, then 90 KB/s | 136.5 s, first minute 115 KB/s, then 119 KB/s |
+| proof of a short message, median / longest | 0.19 s / 0.39 s | 0.30 s / 0.41 s |
+| from a contact | 182.0 s, first minute 83 KB/s, then 90 KB/s | 154.1 s, first minute 99 KB/s, then 107 KB/s |
+| proof of a short message, median / longest | 0.19 s / 0.38 s | 0.29 s / 0.61 s |
+
+At 256 kbit/s (3 MB file) the file is about 6 to 14 % faster; the slowest proof of a short message
+took 1.7 s, against 1.2 s before.
+
+## 0.2.0 - 2026-12-23
+
+### Connects at once to the MagHop server
+
+When you opened MagHop, or came back to it, it could wait up to 20 seconds on purpose before
+connecting to **Prometheus One**, to protect your network address. That wait is made for other public
+servers, which block an address for hours after a few short connections. MagHop now connects at once
+to every server under `maghop.app`, also when you close and open it several times within a few
+minutes. In a test with a local server and one earlier short connection, the time from opening
+MagHop to the connection went from 20.0 to 0.02 seconds. Only when 6 connections in a short
+time were cut within seconds does MagHop wait for a minute or two. Other public servers work as
+before.
+
 ### Messages reach you right after you open MagHop
 
 After you closed and opened MagHop, or your device slept, the server could forget how to reach
@@ -202,6 +294,10 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
 
 ### Mac: windows, messages and keyboard
 
+- A message longer than about five lines no longer makes MagHop quit while you write or paste it,
+  and with always-visible scroll bars the message field keeps the height of its text.
+- The chat list on the Mac opens 310 pt wide and stays between 260 and 400 pt, so names are no
+  longer cut on a new installation. Dragging its edge far to the left hides it.
 - In a Mac conversation the message field, the attachments and the reply above it, the voice
   recorder and Search in chat line up with the messages at every window width: one centered
   column of up to 820 pt, with side margins that grow with the window. The attachments and the

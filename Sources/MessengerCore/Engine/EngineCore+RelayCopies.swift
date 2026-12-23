@@ -85,13 +85,13 @@ extension EngineCore {
         }
     }
 
-    /// Drops copies that are not needed any more. A running upload is not recalled, but its outcome
-    /// is ignored.
+    /// Drops copies that are not needed any more, and stops the upload of one on its way.
     func dropRelayCopies(_ ids: [UUID], reason: String) {
         let dropped = ids.filter { relayCopies.waiting.removeValue(forKey: $0) != nil }
         guard !dropped.isEmpty else { return }
         if let active = relayCopies.active, dropped.contains(active.id) {
             endActiveRelayCopy()
+            cancelDeposit(active.transfer, on: active.linkID)
         }
         for id in dropped {
             log("MESSAGE \(id): copy for the MagHop inbox dropped (\(reason))")
@@ -213,6 +213,7 @@ extension EngineCore {
             relayCopies.nextAt = now().addingTimeInterval(.random(in: configuration.relayCopySpacing))
             emit(.relayCopies(RelayCopiesChange(removed: [active.id])))
         case .resourceFailed(let hash, true, .rejected) where hash == transfer:
+            relayCopies.active = nil
             dropRelayCopies([active.id], reason: "the MagHop inbox refused it")
         case .packetTimedOut(let hash) where hash == transfer, .resourceFailed(let hash, true, _) where hash == transfer:
             relayCopyFailed(active.id, reason: "no confirmation from the MagHop inbox")

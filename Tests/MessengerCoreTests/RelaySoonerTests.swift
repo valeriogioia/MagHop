@@ -1,0 +1,531 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+@testable import MessengerCore
+import RNSKit
+import Testing
+
+/// A text too long for one packet: it goes over a link.
+private let longText = String(repeating: "Field notes from the ridge. ", count: 60)
+
+/// An engine with the app's timings on a manual clock, connected to a fake node that plays the
+/// recipient and a relay. The clock moves in steps of 1 s, so times have that precision.
+private struct WaitHarness {
+    let engine: LXMFMessengerEngine
+    let node: FakeNode
+    let port: UInt16
+    let events: EventLog
+    let clock: ManualClock
+    let relay: LinkAgent
+    static let north = RelayFactory.destination(RelayKeys.north)
+
+    /// Starts them with the recipient and, unless told otherwise, the relay heard.
+    ///
+    /// - Parameters:
+    ///   - hops: Hops to the recipient.
+    ///   - relayMode: How the relay answers.
+    ///   - hearsRelay: Whether the relay announced itself.
+    ///   - change: Changes the configuration.
+    static func start(
+        hops: Int = 2, relayMode: LinkAgent.Mode = .answer, hearsRelay: Bool = true,
+        _ change: (inout EngineConfiguration) -> Void = { _ in }
+    ) async throws -> WaitHarness {
+        let app = EngineConfiguration()
+        var configuration = testConfiguration()
+        configuration.relayDelay = app.relayDelay
+        configuration.silentContactDuration = app.silentContactDuration
+        configuration.proofTimeout = app.proofTimeout
+        configuration.pathTimeout = app.pathTimeout
+        configuration.pathRequestRetryTimes = app.pathRequestRetryTimes
+        configuration.pathRequestBackoff = app.pathRequestBackoff
+        configuration.pathRequestGate = app.pathRequestGate
+        configuration.deliveryWindow = app.deliveryWindow
+        change(&configuration)
+        let clock = ManualClock(start: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)))
+        let node = try FakeNode()
+        let port = try await node.start()
+        var logHandler: (@Sendable (String) -> Void)?
+        if ProcessInfo.processInfo.environment["ENGINE_TEST_LOG"] != nil {
+            logHandler = { line in print("LOG \(line)") }
+        }
+        let engine = LXMFMessengerEngine(
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: clock.now,
+            logHandler: logHandler
+        )
+        let events = EventLog(engine.events())
+        await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Wait", knownPeers: [])
+        #expect(await eventually { events.connectedCount >= 1 && node.connections >= 1 })
+        let relay = LinkAgent(node: node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue, mode: relayMode)
+        var announce = PeerFactory.relayed(try PeerFactory.announce(emitted: clock.now()))
+        announce[1] = UInt8(hops - 1)
+        node.send(announce)
+        #expect(await eventually { !events.peers.isEmpty })
+        if hearsRelay {
+            node.send(try RelayFactory.announce(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge"))
+            #expect(await eventually { !events.relaysHeard.isEmpty })
+        }
+        return WaitHarness(engine: engine, node: node, port: port, events: events, clock: clock, relay: relay)
+    }
+
+    /// Sends a message now.
+    @discardableResult
+    func send(_ text: String = "Are you there?", directOnly: Bool = false) async -> UUID {
+        let id = UUID()
+        await engine.send(
+            id: id, to: PeerFactory.destination, content: text, attachments: LXMFAttachmentFields(), directOnly: directOnly,
+            sentAt: clock.now(), retryUntil: nil
+        )
+        return id
+    }
+
+    /// Moves the clock until `condition` and returns the seconds it took, or nil after `limit`.
+    func seconds(upTo limit: TimeInterval = 120, until condition: @Sendable () -> Bool) async -> TimeInterval? {
+        let start = clock.now()
+        guard await clock.advance(upTo: limit, until: condition) else { return nil }
+        return clock.now().timeIntervalSince(start)
+    }
+
+    /// Sends a message, leaves it unanswered, and returns the seconds until a relay stored it.
+    func secondsToStorage(_ text: String = "Are you there?") async -> TimeInterval? {
+        let id = await send(text)
+        return await seconds { events.outbound(id).contains(where: isStored) }
+    }
+
+    /// The direct copies the node saw.
+    var copies: [Packet] { messagesToPeer(node) }
+
+    /// The deposits the relay received.
+    var deposits: Int { relay.data.count + relay.resources.count }
+
+    /// The link requests to the recipient.
+    var linksToPeer: Int {
+        node.parsed(.linkRequest).filter { $0.packet.destinationHash == PeerFactory.destination }.count
+    }
+
+    /// Answers one copy with the recipient's proof.
+    func prove(_ packet: Packet) throws {
+        node.send(try #require(PacketProof.packet(provingPacketHash: packet.packetHash, identity: TestKeys.peer)))
+    }
+
+    /// Sends a message whose first copy is proved `delay` seconds after it left.
+    func sendAnswered(after delay: TimeInterval) async throws -> UUID {
+        let before = copies.count
+        let id = await send()
+        #expect(await eventually { events.outbound(id).contains(where: isSent) && copies.count == before + 1 })
+        for _ in 0 ..< Int(delay) { await clock.step() }
+        if delay != delay.rounded(.down) { await clock.step(by: delay - delay.rounded(.down)) }
+        try prove(try #require(copies.last))
+        #expect(await eventually { events.outbound(id).contains(where: isDelivered) })
+        return id
+    }
+
+    /// Stops the engine and the node.
+    func finish() async {
+        relay.stop()
+        await engine.stop()
+        node.stop()
+    }
+}
+
+/// When a message goes to a relay, and what goes on beside it.
+@Suite("A relay after about 10 seconds", .serialized)
+struct RelaySoonerTests {
+    @Test("A sleeping recipient: one copy, the relay after 10 s, the other copies at 30 and 60 s, then nothing")
+    func sleepingRecipient() async throws {
+        let harness = try await WaitHarness.start()
+        let id = await harness.send()
+        let taken = try #require(await harness.seconds { harness.events.outbound(id).contains(where: isStored) })
+        #expect(taken >= 10 && taken <= 13, "\(taken)")
+        #expect(harness.copies.count == 1)
+        // The first copy left at 0 s, the wait ended at `taken`.
+        let second = try #require(await harness.seconds { harness.copies.count == 2 })
+        #expect((29 ... 32).contains(taken + second), "\(taken + second)")
+        let third = try #require(await harness.seconds { harness.copies.count == 3 })
+        #expect((29 ... 32).contains(third), "\(third)")
+        await harness.clock.pass(100)
+        #expect(harness.copies.count == 3)
+        #expect(harness.deposits == 1)
+        // The recipient got the last copy after all, and an earlier one: delivered once, for good.
+        try harness.prove(harness.copies[2])
+        try harness.prove(harness.copies[0])
+        #expect(await eventually { harness.events.outbound(id).last.map(isDelivered) == true })
+        await harness.clock.pass(5)
+        #expect(harness.events.outbound(id).filter(isDelivered).count == 1)
+        #expect(harness.events.outbound(id).last.map(isDelivered) == true)
+        await harness.finish()
+    }
+
+    @Test("A recipient that answers in time costs the relay nothing", arguments: [0.2, 2, 6])
+    func answersInTime(delay: TimeInterval) async throws {
+        let harness = try await WaitHarness.start()
+        let id = try await harness.sendAnswered(after: delay)
+        await harness.clock.pass(40)
+        #expect(harness.copies.count == 1)
+        // The inbox checks have their own link to the relay.
+        #expect(harness.deposits == 0)
+        #expect(harness.events.outbound(id).allSatisfy { $0 == .queued || isSent($0) || isDelivered($0) })
+        #expect(await harness.engine.core.preparationTasks.isEmpty)
+        await harness.finish()
+    }
+
+    @Test("The deposit is prepared 3 s before the wait ends, not earlier, and a proof stops that work")
+    func preparation() async throws {
+        // A stamp nobody finds in time.
+        let harness = try await WaitHarness.start { $0.minimumRelayStampCost = 60 }
+        let id = await harness.send()
+        #expect(await eventually { harness.events.outbound(id).contains(where: isSent) })
+        for _ in 0 ..< 6 { await harness.clock.step() }
+        #expect(await harness.engine.core.preparationTasks.isEmpty)
+        for _ in 0 ..< 2 { await harness.clock.step() }
+        #expect(await harness.engine.core.preparationTasks[id] != nil)
+        // Nothing of it shows while the recipient may still answer.
+        #expect(harness.events.outbound(id).last.map(isSent) == true)
+        try harness.prove(try #require(harness.copies.first))
+        #expect(await eventually { harness.events.outbound(id).last.map(isDelivered) == true })
+        #expect(await harness.engine.core.preparationTasks.isEmpty)
+        await harness.finish()
+    }
+
+    @Test("Off during the wait stops the preparation, and the message makes its full direct attempts")
+    func offDuringTheWait() async throws {
+        let harness = try await WaitHarness.start { $0.minimumRelayStampCost = 60 }
+        let id = await harness.send()
+        #expect(await eventually { harness.events.outbound(id).contains(where: isSent) })
+        for _ in 0 ..< 8 { await harness.clock.step() }
+        #expect(await harness.engine.core.preparationTasks[id] != nil)
+        await harness.engine.setRelayChoice(.off, previous: nil)
+        #expect(await harness.engine.core.preparationTasks.isEmpty)
+        #expect(await harness.seconds { harness.copies.count == 3 } != nil)
+        #expect(harness.events.outbound(id).allSatisfy { $0 == .queued || isSent($0) })
+        await harness.finish()
+    }
+
+    @Test("A proof while the relay does not answer ends the message, its deposit and its copies")
+    func proofBesideTheRelay() async throws {
+        let harness = try await WaitHarness.start(relayMode: .silent)
+        let id = await harness.send()
+        #expect(await harness.seconds { harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north)) } != nil)
+        try harness.prove(try #require(harness.copies.first))
+        #expect(await eventually { harness.events.outbound(id).last.map(isDelivered) == true })
+        await harness.clock.pass(70)
+        #expect(harness.events.outbound(id).last.map(isDelivered) == true)
+        #expect(harness.copies.count == 1)
+        await harness.finish()
+    }
+
+    @Test("Stop sending, which a delivery receipt causes too, ends the copies of a stored message")
+    func stopAfterStorage() async throws {
+        let harness = try await WaitHarness.start()
+        let id = await harness.send()
+        #expect(await harness.seconds { harness.events.outbound(id).contains(where: isStored) } != nil)
+        await harness.engine.stopSending(id: id)
+        await harness.clock.pass(70)
+        #expect(harness.copies.count == 1)
+        await harness.finish()
+    }
+
+    @Test("A new route found after the second copy brings the third one forward, once, also when stored")
+    func newRouteAfterStorage() async throws {
+        let harness = try await WaitHarness.start()
+        let id = await harness.send()
+        #expect(await harness.seconds { harness.events.outbound(id).contains(where: isStored) } != nil)
+        #expect(await harness.seconds { harness.copies.count == 2 } != nil)
+        let node = harness.node
+        #expect(await eventually { node.parsed(.data).contains {
+            PathRequest(data: $0.packet.data)?.destinationHash == PeerFactory.destination
+        } })
+        // Two new announces, as from two servers of the node: one retransmission.
+        for _ in 0 ..< 2 {
+            node.send(PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now())))
+            await harness.clock.step()
+        }
+        let third = try #require(await harness.seconds { harness.copies.count == 3 })
+        #expect(third <= 6, "\(third)")
+        await harness.clock.pass(70)
+        #expect(harness.copies.count == 3)
+        #expect(harness.deposits == 1)
+        await harness.finish()
+    }
+
+    @Test("A longer route waits longer, until its answers are measured")
+    func routeLength() async throws {
+        let harness = try await WaitHarness.start(hops: 6) { $0.silentContactDuration = 0 }
+        let core = harness.engine.core
+        let peer = PeerFactory.destination
+        #expect(await core.relayDelay(for: peer) == 22)
+        let taken = try #require(await harness.secondsToStorage())
+        #expect(taken >= 22 && taken <= 25, "\(taken)")
+        // Fast answers prove that the hops are no slow ones.
+        _ = try await harness.sendAnswered(after: 1)
+        #expect(await core.relayDelay(for: peer) == 22)
+        _ = try await harness.sendAnswered(after: 1)
+        #expect(await core.relayDelay(for: peer) == 10)
+        await harness.finish()
+    }
+
+    @Test("A route measured as slow gets twice its fastest answer; one late proof changes nothing")
+    func slowRoute() async throws {
+        let harness = try await WaitHarness.start { $0.silentContactDuration = 0 }
+        let core = harness.engine.core
+        let peer = PeerFactory.destination
+        // A phone that woke up after 9 s.
+        _ = try await harness.sendAnswered(after: 9)
+        #expect(await core.relayDelay(for: peer) == 10)
+        _ = try await harness.sendAnswered(after: 8)
+        #expect(await core.relayDelay(for: peer) == 16)
+        // An answer after 14 s is in time now.
+        _ = try await harness.sendAnswered(after: 14)
+        #expect(harness.deposits == 0)
+        // One fast answer is enough to wait 10 s again.
+        _ = try await harness.sendAnswered(after: 1)
+        #expect(await core.relayDelay(for: peer) == 10)
+        await harness.finish()
+    }
+
+    @Test("After an unanswered message the next ones wait 4 s; a proof or 2 minutes end that")
+    func silentContact() async throws {
+        let harness = try await WaitHarness.start()
+        let core = harness.engine.core
+        let peer = PeerFactory.destination
+        let first = try #require(await harness.secondsToStorage())
+        #expect(first >= 10, "\(first)")
+        let second = try #require(await harness.secondsToStorage())
+        #expect(second >= 4 && second <= 7, "\(second)")
+        _ = try await harness.sendAnswered(after: 1)
+        #expect(await core.relayDelay(for: peer) == 10)
+        _ = await harness.secondsToStorage()
+        #expect(await core.relayDelay(for: peer) == 4)
+        await harness.clock.pass(121)
+        #expect(await core.relayDelay(for: peer) == 10)
+        await harness.finish()
+    }
+
+    @Test("Ten messages to a sleeping contact: one deposit each over one link, at most three copies each")
+    func noStorm() async throws {
+        let harness = try await WaitHarness.start()
+        // The link of the inbox check that follows the connect.
+        #expect(await harness.seconds { harness.relay.linkRequests == 1 } != nil)
+        var ids: [UUID] = []
+        for number in 0 ..< 10 { ids.append(await harness.send("Message \(number)")) }
+        let sent = ids
+        #expect(await harness.seconds { sent.allSatisfy { harness.events.outbound($0).contains(where: isStored) } } != nil)
+        #expect(harness.copies.count == 10)
+        #expect(harness.relay.linkRequests <= 2)
+        await harness.clock.pass(120)
+        #expect(harness.copies.count == 30)
+        #expect(harness.deposits == 10)
+        await harness.finish()
+    }
+
+    @Test("Without a relay that may take the message, all three copies come first", arguments: ["off", "direct only", "none", "never heard"])
+    func directWay(relays: String) async throws {
+        let harness = try await WaitHarness.start(hearsRelay: relays != "none")
+        if relays == "off" { await harness.engine.setRelayChoice(.off, previous: nil) }
+        if relays == "never heard" { await harness.engine.setRelayChoice(.specific(Data(repeating: 0x3D, count: 16)), previous: nil) }
+        let id = await harness.send(directOnly: relays == "direct only")
+        let start = harness.clock.now()
+        #expect(await harness.seconds { harness.copies.count == 3 } != nil)
+        let elapsed = harness.clock.now().timeIntervalSince(start)
+        #expect((59 ... 64).contains(elapsed), "\(elapsed)")
+        #expect(harness.events.outbound(id).allSatisfy { $0 == .queued || isSent($0) }, "\(harness.events.outbound(id))")
+        await harness.clock.pass(45)
+        #expect(!harness.events.outbound(id).contains { isStored($0) || $0 == .sendingToRelay(node: WaitHarness.north) })
+        #expect(harness.deposits == 0)
+        await harness.finish()
+    }
+
+    @Test("The time the device was suspended is not time without an answer")
+    func suspension() async throws {
+        let harness = try await WaitHarness.start()
+        let id = await harness.send()
+        #expect(await eventually { harness.events.outbound(id).contains(where: isSent) })
+        for _ in 0 ..< 3 { await harness.clock.step() }
+        await harness.clock.step(by: 20)
+        #expect(harness.events.outbound(id).last.map(isSent) == true)
+        let rest = try #require(await harness.seconds { harness.events.outbound(id).contains(where: isStored) })
+        #expect(rest >= 6 && rest <= 10, "\(rest)")
+        await harness.finish()
+    }
+
+    @Test("A message resumed after a stop is sent directly again before it goes to a relay")
+    func resumed() async throws {
+        let harness = try await WaitHarness.start()
+        let id = UUID()
+        let sentAt = harness.clock.now()
+        await harness.engine.send(id: id, to: PeerFactory.destination, content: "Back soon", sentAt: sentAt, retryUntil: nil)
+        #expect(await eventually { harness.events.outbound(id).contains(where: isSent) })
+        for _ in 0 ..< 5 { await harness.clock.step() }
+        await harness.engine.stop()
+        for _ in 0 ..< 15 { harness.clock.advance(by: 1) }
+        await harness.engine.start(
+            endpoint: NodeEndpoint(host: "127.0.0.1", port: harness.port), displayName: "Wait", knownPeers: []
+        )
+        #expect(await eventually { harness.node.connections == 2 })
+        await harness.engine.resume(
+            id: id, to: PeerFactory.destination, content: "Back soon", sentAt: sentAt, retryUntil: nil, lastAttemptAt: sentAt
+        )
+        // The path to the relay on the new connection.
+        harness.node.send(try RelayFactory.announce(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge"))
+        #expect(await harness.seconds { harness.copies.count == 2 } != nil)
+        #expect(!harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north)))
+        #expect(await harness.seconds(upTo: 20) { harness.events.outbound(id).contains(where: isStored) } != nil)
+        await harness.finish()
+    }
+
+    // MARK: Messages over a link
+
+    @Test("A long message goes to the relay when the link is not answered, and is not sent again after that")
+    func longMessage() async throws {
+        let harness = try await WaitHarness.start()
+        let taken = try #require(await harness.secondsToStorage(longText))
+        #expect(taken >= 10 && taken <= 14, "\(taken)")
+        await harness.clock.pass(60)
+        #expect(harness.linksToPeer == 1)
+        #expect(harness.deposits == 1)
+        await harness.finish()
+    }
+
+    @Test("A recipient whose large packets were lost is no silent one: its next link has the full wait")
+    func largePacketsLost() async throws {
+        let harness = try await WaitHarness.start()
+        harness.node.send(try PeerFactory.serverPresentation())
+        let core = harness.engine.core
+        for _ in 0 ..< 500 where await core.tunnelServerInfo.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            maximumMTU: LinkRequest.maximumMTU, largestPacket: LinkRequest.defaultMTU
+        )
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "",
+            attachments: LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: Data(repeating: 7, count: 60_000))]),
+            directOnly: false, sentAt: harness.clock.now(), retryUntil: nil
+        )
+        #expect(await eventually { harness.node.packets.contains { $0.raw.count > LinkRequest.defaultMTU } })
+        // From now on the recipient does not answer.
+        peer.stop()
+        #expect(await harness.seconds { harness.linksToPeer == 2 } != nil)
+        let wait = try #require(await harness.seconds {
+            harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north))
+        })
+        #expect(wait >= 9 && wait <= 14, "\(wait)")
+        await harness.finish()
+    }
+
+    @Test("A link that opens before the deposit left takes the long message, and nothing goes to the relay")
+    func linkBeforeDeposit() async throws {
+        let harness = try await WaitHarness.start(relayMode: .silent)
+        let id = await harness.send(longText)
+        #expect(await harness.seconds { harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north)) } != nil)
+        #expect(harness.linksToPeer == 1)
+        // The recipient wakes up and answers the second link, tried beside the relay.
+        let peer = LinkAgent(node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue)
+        #expect(await harness.seconds { harness.events.outbound(id).contains(where: isDelivered) } != nil)
+        #expect(harness.linksToPeer == 2)
+        #expect(peer.resources.count == 1)
+        #expect(harness.deposits == 0)
+        await harness.clock.pass(30)
+        #expect(harness.events.outbound(id).last.map(isDelivered) == true)
+        peer.stop()
+        await harness.finish()
+    }
+
+    @Test("A link that opens but cannot deliver takes the message back from the relay only twice")
+    func linkWithoutDelivery() async throws {
+        let harness = try await WaitHarness.start(relayMode: .silent)
+        let id = await harness.send(longText)
+        #expect(await harness.seconds { harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north)) } != nil)
+        await harness.engine.core.exhaustLinkTakeBacks(id)
+        let peer = LinkAgent(node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue)
+        await harness.clock.pass(12)
+        #expect(harness.linksToPeer == 2)
+        #expect(peer.resources.isEmpty)
+        #expect(!harness.events.outbound(id).contains(where: isDelivered))
+        #expect(await harness.engine.core.outbound[id]?.stage == .relay)
+        peer.stop()
+        await harness.finish()
+    }
+}
+
+extension EngineCore {
+    /// Puts a message in the state it has after links that opened took it back in vain.
+    fileprivate func exhaustLinkTakeBacks(_ id: UUID) {
+        outbound[id]?.linkTakeBacks = max(1, configuration.directLinkAttempts)
+    }
+}
+
+/// The recipient of a message that came both directly and through a relay.
+@Suite("Both copies of a message arrive", .serialized)
+struct BothCopiesTests {
+    /// The peer's message to the engine as LXMF bytes.
+    private func packed(_ fields: LXMFAttachmentFields) throws -> LXMFMessage.Packed {
+        try LXMFMessage(
+            destinationHash: TestKeys.engine.destinationHash(for: .lxmfDelivery), sourceHash: PeerFactory.destination,
+            timestamp: 1_796_900_000, content: "Twice", fields: fields.pairs
+        ).pack(signer: TestKeys.peer)
+    }
+
+    /// Fields with a photo and a file.
+    private let attachments = LXMFAttachmentFields(
+        image: .init(format: "jpg", data: AttachmentSamples.jpeg(width: 60, height: 40)),
+        files: [.init(name: "Trail notes.txt", data: Data("Bring a lamp".utf8))]
+    )
+
+    @Test("The engine reports it once, in either order, also with attachments", arguments: [false, true], [false, true])
+    func engine(relayFirst: Bool, withAttachments: Bool) async throws {
+        let engine = LXMFMessengerEngine(identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: testConfiguration())
+        let events = EventLog(engine.events())
+        let message = try packed(withAttachments ? attachments : LXMFAttachmentFields())
+        let direct: DeliveryRoute = withAttachments ? .direct : .opportunistic
+        let link = Data(repeating: 7, count: 16)
+        for (index, route) in (relayFirst ? [.propagated, direct] : [direct, .propagated]).enumerated() {
+            let reported = await engine.core.deliver(message.bytes, linkID: link, linkIdentity: nil, route: route, at: Date())
+            #expect(reported == (index == 0))
+        }
+        #expect(await eventually { events.received.count == 1 })
+        #expect(events.received.first?.messageHash == message.hash)
+        #expect(events.received.first?.route == (relayFirst ? .propagated : direct))
+    }
+
+    @MainActor
+    @Test("The app keeps, counts and notifies it once, also when the second copy comes after a relaunch", arguments: [false, true], [false, true])
+    func app(relayFirst: Bool, withAttachments: Bool) async throws {
+        let directory = try TemporaryDirectory()
+        let peer = Fixture.destination(1)
+        let routes: [DeliveryRoute] = relayFirst ? [.propagated, .direct] : [.direct, .propagated]
+        /// One copy as the engine reports it.
+        func copy(_ route: DeliveryRoute) -> InboundMessage {
+            InboundMessage(
+                messageHash: Fixture.hash(1), source: peer, sentAt: Date(), receivedAt: Date(), title: "", content: "Twice",
+                signature: .valid, route: route, attachments: withAttachments ? attachments : LXMFAttachmentFields()
+            )
+        }
+        let engine = MockMessengerEngine(ownDestination: Fixture.destination(0x99))
+        do {
+            let store = try MessengerStore(directory: directory.url)
+            let model = MessengerModel(engine: engine, store: store)
+            let notifier = RecordingNotifier()
+            model.enableNotifications(notifier)
+            model.handle(.received(copy(routes[0])))
+            model.handle(.received(copy(routes[1])))
+            await expectEventually { notifier.delivered.count == 1 }
+            #expect(store.messages(with: peer).count == 1)
+            #expect(notifier.badges.last == 1)
+            try store.flush()
+        }
+        // A new engine has no memory of the first copy: the store has.
+        let store = try MessengerStore(directory: directory.url)
+        let model = MessengerModel(engine: engine, store: store)
+        let notifier = RecordingNotifier()
+        model.enableNotifications(notifier)
+        #expect(notifier.badges == [1])
+        model.handle(.received(copy(routes[1])))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(store.messages(with: peer).count == 1)
+        #expect(store.messages(with: peer).first?.attachments?.count == (withAttachments ? 2 : nil))
+        #expect(notifier.delivered.isEmpty)
+        #expect(notifier.badges == [1])
+    }
+}

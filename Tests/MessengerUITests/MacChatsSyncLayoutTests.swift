@@ -83,7 +83,7 @@ struct MacChatsSyncLayoutTests {
         var labels: [String] = []
         var shown = idle
         let phases: [(String, InboxSyncState)] = [
-            ("checking", .checking), ("receiving", .downloading(completed: 4, total: 7)),
+            ("checking", .checking), ("receiving", .transferring(completed: 4, total: 7, batch: 1, fraction: 0.42)),
             ("done", .finished(at: Date(), downloaded: 0)), ("failed", .relayUnreachable(retryAt: Date().addingTimeInterval(480))),
         ]
         for (name, state) in phases {

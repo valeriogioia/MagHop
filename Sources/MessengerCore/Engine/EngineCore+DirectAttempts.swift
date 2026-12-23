@@ -1,0 +1,329 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import RNSKit
+
+/// What the engine keeps to decide how long a message waits for its recipient, and the direct
+/// copies that go on next to a relay. In memory only.
+struct DirectAttemptState: Sendable {
+    /// How fast a contact answered lately, on one route.
+    struct AnswerTimes: Sendable {
+        /// The server the route goes through.
+        let interface: InterfaceID
+        /// The length of the route.
+        let hops: Int
+        /// Seconds from a copy to its proof, the latest last.
+        var times: [TimeInterval] = []
+    }
+
+    /// The copies of a message in one packet that still go straight to its recipient while a
+    /// relay takes or holds the message.
+    struct Copies: Sendable {
+        /// The message, kept here because a stored message drops its content.
+        let message: LXMFMessage
+        /// The recipient's `lxmf.delivery` destination hash.
+        let destination: Data
+        /// The message stamp.
+        let stamp: Data?
+        /// The cost `stamp` was generated for.
+        let stampCost: Double?
+        /// The copies that went out, those before the relay included.
+        var sent: Int
+        /// When the next one goes.
+        var next: Date
+        /// Whether the latest one used a route heard on a live connection.
+        var usedFreshRoute: Bool
+        /// Whether a path request went out with the second one, so that a new route brings the
+        /// next one forward (`OutboundMessage.awaitsNewRoute`).
+        var awaitsNewRoute: Bool
+    }
+
+    /// Most contacts whose answer times are kept.
+    static let maximumContacts = 256
+    /// Most answer times kept for a contact.
+    static let maximumTimes = 4
+
+    /// Answer times by destination.
+    var answers: [Data: AnswerTimes] = [:]
+    /// When each copy left and to whom, by truncated packet hash, while its proof still measures
+    /// the route.
+    var copyTimes: [Data: (destination: Data, sentAt: Date)] = [:]
+    /// Contacts that left a message unanswered, and until when that shortens the wait of the next.
+    var silentUntil: [Data: Date] = [:]
+    /// Direct copies still to send, by message.
+    var copies: [UUID: Copies] = [:]
+}
+
+/// Direct delivery next to a relay.
+///
+/// A message goes straight to its recipient first. Without an answer within `relayDelay(for:)`,
+/// about 10 s on ordinary routes, it goes to a relay, and the direct way goes on beside it:
+///
+/// - A message in one packet keeps the copies it has left (`maximumTransmissions`), at their usual
+///   times (`proofTimeout` apart), also once a relay stored it: a recipient that is there but lost
+///   the first packet gets it then, not at its next inbox check.
+/// - A longer message takes a link that opens while nothing of its deposit has left. After that it
+///   is not sent a second time.
+///
+/// The recipient recognizes both copies by the message hash. Without a relay that may take the
+/// message, nothing changes: every direct attempt is made first.
+extension EngineCore {
+    // MARK: The wait
+
+    /// Seconds a message to `destination` waits for an answer before it goes to a relay.
+    ///
+    /// Twice the measured time of an answer when there is one, otherwise a time that grows with
+    /// the hops above `relayDelayHops`; never less than `relayDelay`, or than
+    /// `silentContactRelayDelay` right after the contact left another message unanswered. The
+    /// number of hops does not tell a slow radio from the internet: only a measurement does.
+    func relayDelay(for destination: Data) -> TimeInterval {
+        let time = now()
+        let hops = router.path(to: destination, at: time)?.hops ?? peers.entry(for: destination)?.recipient.pathHops ?? 1
+        let ordinary = max(configuration.relayDelay, 0)
+        let isSilent = directAttempts.silentUntil[destination].map { time < $0 } ?? false
+        let shortest = isSilent ? min(max(configuration.silentContactRelayDelay, 0), ordinary) : ordinary
+        if let measured = answerTime(of: destination) {
+            return max(shortest, 2 * measured)
+        }
+        let extraHops = max(0, hops - configuration.relayDelayHops)
+        return extraHops == 0 ? shortest : ordinary + Double(extraHops) * max(configuration.relayDelayPerHop, 0)
+    }
+
+    /// How long an answer from `destination` takes on its present route: the round trip of a link
+    /// open to it, or its fastest recent proof. Nil while unknown.
+    ///
+    /// The fastest, and only from two proofs on: a phone that wakes up proves a message late, which
+    /// says nothing about the route.
+    func answerTime(of destination: Data) -> TimeInterval? {
+        if let link = links.values.first(where: { $0.purpose == .delivery(destination) && $0.initiator.isActive }),
+           let rtt = link.initiator.rtt {
+            return rtt
+        }
+        guard let answers = directAttempts.answers[destination], answers.times.count > 1,
+              let path = router.path(to: destination, at: now()),
+              path.interface == answers.interface, path.hops == answers.hops else { return nil }
+        return answers.times.min()
+    }
+
+    /// Remembers when a copy left, to measure its proof.
+    func noteCopy(_ packetHash: Data, to destination: Data, at time: Date) {
+        directAttempts.copyTimes[Data(packetHash.prefix(RNSHash.truncatedLength))] = (destination, time)
+    }
+
+    /// Takes a valid proof of a copy: the contact is there, and the time since that copy measures
+    /// the route.
+    func noteAnswer(_ packetHash: Data, from destination: Data?, at time: Date) {
+        if let destination {
+            directAttempts.silentUntil[destination] = nil
+        }
+        guard let copy = directAttempts.copyTimes.removeValue(forKey: Data(packetHash.prefix(RNSHash.truncatedLength))),
+              let path = router.path(to: copy.destination, at: time) else { return }
+        var answers = directAttempts.answers[copy.destination]
+            ?? DirectAttemptState.AnswerTimes(interface: path.interface, hops: path.hops)
+        if answers.interface != path.interface || answers.hops != path.hops {
+            answers = DirectAttemptState.AnswerTimes(interface: path.interface, hops: path.hops)
+        }
+        answers.times.append(max(0, time.timeIntervalSince(copy.sentAt)))
+        answers.times = answers.times.suffix(DirectAttemptState.maximumTimes)
+        if directAttempts.answers[copy.destination] == nil, directAttempts.answers.count >= DirectAttemptState.maximumContacts,
+           let any = directAttempts.answers.keys.first {
+            directAttempts.answers[any] = nil
+        }
+        directAttempts.answers[copy.destination] = answers
+    }
+
+    /// Forgets the copies too old to measure anything and the contacts no longer silent.
+    func pruneDirectAttempts(at time: Date) {
+        let longest = configuration.proofTimeout * Double(max(1, configuration.maximumTransmissions))
+        directAttempts.copyTimes = directAttempts.copyTimes.filter { time.timeIntervalSince($0.value.sentAt) < longest }
+        directAttempts.silentUntil = directAttempts.silentUntil.filter { time < $0.value }
+    }
+
+    // MARK: From the direct way to a relay
+
+    /// Whether a relay may take the message now. Off, a message that goes directly only, no known
+    /// relay, and a size no relay accepts keep the message on the direct way.
+    func mayUseRelay(_ message: OutboundMessage) -> Bool {
+        hasRelayCandidates && relayExcluded(message) == nil
+    }
+
+    /// Sends a message to a relay when its recipient did not answer in time, and prepares the
+    /// deposit shortly before. Returns whether the message went to a relay.
+    func goToRelayIfDue(_ id: UUID, at time: Date) -> Bool {
+        guard isConnected, running, let message = outbound[id], message.stage == .direct else { return false }
+        let latest: Date
+        switch message.phase {
+        case .awaitingProof:
+            guard let sentAt = message.directSentAt else { return false }
+            latest = sentAt
+        case .linking:
+            // Nothing was asked yet while the message waits for a path or for its turn.
+            guard let link = links.values.first(where: {
+                $0.purpose == .delivery(message.destination) && $0.initiator.state == .pending
+            }) else { return false }
+            latest = link.initiator.requestedAt
+        default:
+            return false
+        }
+        let since = message.directSince ?? latest
+        if message.directSince == nil {
+            outbound[id]?.directSince = since
+        }
+        let delay = relayDelay(for: message.destination)
+        // A copy or a link request that just left has a moment too, for example on a new route.
+        let due = max(since.addingTimeInterval(delay), latest.addingTimeInterval(min(configuration.freshRouteGrace, delay)))
+        guard time >= due.addingTimeInterval(-max(configuration.relayPreparationLead, 0)), mayUseRelay(message) else { return false }
+        guard time >= due else {
+            prepareDepositAhead(id)
+            return false
+        }
+        if case .linking = message.phase {
+            outbound[id]?.directLinkAttempts += 1
+        }
+        directAttempts.silentUntil[message.destination] = time.addingTimeInterval(max(configuration.silentContactDuration, 0))
+        goToRelay(id, reason: String(format: "no answer from the recipient within %.0f s", time.timeIntervalSince(since)))
+        return true
+    }
+
+    /// Prepares the deposit of a message that still waits for its recipient, once, so that it can
+    /// leave when the wait ends. A proof meanwhile stops the work (`finish`).
+    func prepareDepositAhead(_ id: UUID) {
+        guard let message = outbound[id], message.preparingAhead == nil, preparationTasks[id] == nil,
+              let recipient = peers.entry(for: message.destination)?.recipient,
+              recipient.stampCost == nil || (message.stamp != nil && message.stampCost == recipient.stampCost),
+              let node = chooseRelay(for: message), message.deposits[node] == nil else { return }
+        outbound[id]?.preparingAhead = node
+        startDepositPreparation(id, node: node, recipient: recipient)
+    }
+
+    /// Stops the work started by `prepareDepositAhead` while the message is on the direct way.
+    func cancelPreparationAhead(_ id: UUID) {
+        guard let message = outbound[id], message.preparingAhead != nil else { return }
+        outbound[id]?.preparingAhead = nil
+        if message.phase != .preparing {
+            preparationTasks.removeValue(forKey: id)?.cancel()
+        }
+    }
+
+    // MARK: Beside a relay
+
+    /// Keeps the copies a message has left when it goes to a relay before they were used up.
+    func keepDirectCopies(of message: OutboundMessage) {
+        guard case .awaitingProof(let next) = message.phase, message.transmissions < configuration.maximumTransmissions else { return }
+        directAttempts.copies[message.id] = DirectAttemptState.Copies(
+            message: message.message, destination: message.destination, stamp: message.stamp, stampCost: message.stampCost,
+            sent: message.transmissions, next: next, usedFreshRoute: message.transmittedOnFreshRoute,
+            awaitsNewRoute: message.awaitsNewRoute
+        )
+    }
+
+    /// Sends the direct copies that are due. They change nothing in what the relay does with the
+    /// message, and end with a proof, a receipt, Stop sending, or the last copy.
+    func sendDirectCopies(at time: Date) {
+        guard isConnected, running else { return }
+        for (id, copies) in directAttempts.copies where time >= copies.next {
+            router.markPathUnresponsive(copies.destination)
+            guard copies.sent < configuration.maximumTransmissions, !refusedSources.refuses(source: copies.destination),
+                  let peer = peers.entry(for: copies.destination),
+                  peer.recipient.stampCost == nil || peer.recipient.stampCost == copies.stampCost else {
+                directAttempts.copies[id] = nil
+                continue
+            }
+            let (recipient, interfaces) = routed(peer.recipient)
+            guard let built = try? LXMFOpportunisticDelivery.build(
+                message: copies.message, signer: identity, recipient: recipient,
+                stamp: recipient.stampCost == nil ? nil : copies.stamp
+            ) else {
+                directAttempts.copies[id] = nil
+                continue
+            }
+            let number = copies.sent + 1
+            guard enqueue(built.packet, purpose: .message(id, transmission: number), on: interfaces) else { continue }
+            directAttempts.copies[id]?.sent = number
+            directAttempts.copies[id]?.next = time.addingTimeInterval(configuration.proofTimeout)
+            directAttempts.copies[id]?.usedFreshRoute = isLiveConnection(peer.heardOnConnection)
+            if number == 2 {
+                // As for a message without a relay: the recipient's connection may have changed.
+                directAttempts.copies[id]?.awaitsNewRoute = requestPath(for: copies.destination)
+            }
+            noteCopy(built.packetHash, to: copies.destination, at: time)
+            log("\(outboundLogPrefix(id))\(id) transmission \(number) to \(copies.destination.hex), \(built.packet.count) B,"
+                + " beside the relay, message \(built.packed.hash.hex), packet \(built.packetHash.hex)")
+            let key = Data(built.packetHash.prefix(RNSHash.truncatedLength))
+            if outbound[id] != nil {
+                outbound[id]?.packetHashes.append(built.packetHash)
+                outbound[id]?.recipientPublicKey = recipient.publicKey
+                proofIndex[key] = id
+            } else {
+                lateProofs[key] = (id, built.packetHash, recipient.publicKey)
+                lateProofOrder.append(key)
+            }
+        }
+    }
+
+    /// Brings forward the next copy to a contact heard again on this connection, once: when the
+    /// latest one used a route the node may have forgotten, or when a path request went out for it
+    /// and the announce is new (`isNew`), as `routeRefreshed` does for a message without a relay.
+    func refreshDirectCopies(to destination: Data, isNew: Bool) {
+        let next = now().addingTimeInterval(configuration.freshRouteGrace)
+        for (id, copies) in directAttempts.copies
+            where copies.destination == destination && (!copies.usedFreshRoute || (copies.awaitsNewRoute && isNew)) {
+            directAttempts.copies[id]?.next = min(copies.next, next)
+            directAttempts.copies[id]?.usedFreshRoute = true
+            directAttempts.copies[id]?.awaitsNewRoute = false
+        }
+    }
+
+    /// Takes a long message back from the relay stage when a link to its recipient is open and
+    /// nothing of the deposit has left, and opens the links it has left meanwhile.
+    func continueOverLink(_ id: UUID) {
+        guard isConnected, running, let message = outbound[id], message.stage == .relay, !message.depositUnconfirmed else { return }
+        switch message.phase {
+        case .depositPreparing, .retryWait: break
+        case .depositing where message.depositTransfer == nil: break
+        default: return
+        }
+        let limit = max(1, configuration.directLinkAttempts)
+        guard message.directLinkAttempts <= limit, !fitsOnePacket(message),
+              let peer = peers.entry(for: message.destination) else { return }
+        let purpose = OutboundLinkPurpose.delivery(message.destination)
+        if links.values.contains(where: { $0.purpose == purpose && $0.initiator.isActive }) {
+            guard message.linkTakeBacks < limit else { return }
+            log("MESSAGE \(id): a link to the recipient opened before the deposit left; going directly")
+            takePreparation(of: message)?.cancel()
+            outbound[id]?.returnToDirect()
+            outbound[id]?.linkTakeBacks += 1
+            // The attempt of the open link is not spent yet: it counts if its delivery fails.
+            outbound[id]?.directLinkAttempts = max(0, message.directLinkAttempts - 1)
+            emit(.outbound(id: id, status: .queued))
+            advance(id)
+            return
+        }
+        // Never at the cost of another link, and only where it needs no search for a server.
+        guard message.directLinkAttempts < limit, !isOpeningLink(to: message.destination),
+              links.count + openingLinks.count < configuration.maximumOutboundLinks else { return }
+        if case .unknown = router.route(to: message.destination, at: now()), onlineInterfaces.count > 1 { return }
+        outbound[id]?.directLinkAttempts += 1
+        _ = ensureLink(
+            purpose, publicKey: peer.recipient.publicKey, linkCost: peer.linkCost,
+            nextHop: peer.recipient.nextHop, hops: peer.recipient.pathHops
+        )
+    }
+
+    /// Stops the rest of a deposit, or of a message to its recipient, that is still being uploaded,
+    /// and tells the other end. The link stays open: other messages use it. The message must have
+    /// left it already, so that the end of the transfer changes nothing.
+    func cancelDeposit(_ transfer: Data?, on linkID: Data?) {
+        guard let transfer, let linkID, var link = links[linkID], link.initiator.isActive else { return }
+        let isSending = link.initiator.transfers?.outgoingResources.first == transfer
+        let output = link.initiator.cancelResource(transfer, at: now())
+        links[linkID] = link
+        if isSending {
+            // A link sends one resource at a time: the parts that still wait are all of this one.
+            connections[link.interface]?.queue.dropParts(of: linkID)
+        }
+        process(output, linkID: linkID)
+    }
+}

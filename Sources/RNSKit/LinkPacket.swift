@@ -159,6 +159,15 @@ public struct LinkRequest: Sendable, Equatable {
     public static let modeAES256CBC: UInt8 = 0x01
     /// Default MTU of Reticulum (`RNS.Reticulum.MTU`).
     public static let defaultMTU = 500
+    /// Largest MTU MagHop asks for or confirms: what the reference `TCPClientInterface` and
+    /// `TCPServerInterface` use at their default bitrate of 10 Mbit/s
+    /// (`RNS.Interfaces.Interface.optimise_mtu`). A peer may signal up to `mtuMask` (2 MiB);
+    /// this bounds the packets and the receive buffers whatever it signals. A round of
+    /// `ResourceTransfer.maximumWindowFast` parts then holds at most about 1.2 MB.
+    public static let maximumMTU = 16384
+    /// Smallest MTU accepted from a peer, the minimum the reference documents for
+    /// `RNS.Reticulum.MTU`. Far below it a segment would need hundreds of thousands of parts.
+    public static let minimumMTU = 219
 
     /// Hash of the destination the request is for.
     public let destinationHash: Data

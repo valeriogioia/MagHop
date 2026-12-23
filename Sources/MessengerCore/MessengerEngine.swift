@@ -249,7 +249,13 @@ public enum RelayFailure: String, Codable, Equatable, Sendable {
 
 /// What the engine does next for a message it is still trying to deliver.
 public enum OutboundAttemptState: Equatable, Sendable {
-    /// An attempt is under way: a link is opening, or the message is being prepared or sent.
+    /// A direct attempt is under way: the engine asked the network for the recipient's path and
+    /// its answer is still due, or a link to the recipient is opening. Reported when that work
+    /// starts, and replaced by another state when it ends.
+    case reachingRecipient
+    /// Every link the engine may open is in use: the message waits for one to close.
+    case waitingForLink
+    /// Another step is under way: the message is being prepared, sent, or left on a relay.
     case trying
     /// The next attempt starts at this time, or earlier when the recipient or a relay is heard.
     case scheduled(at: Date)

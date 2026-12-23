@@ -32,16 +32,38 @@ extension EngineCore {
     /// Most new starts in a row for one link.
     static let maximumRestarts = 3
 
+    /// Seconds without a tick that count as a suspension.
+    private var suspensionLimit: TimeInterval { max(Self.suspensionGap, 3 * configuration.tickInterval) }
+
+    /// Whether the device was suspended since the previous tick. A connection that ends before the
+    /// next one ended with the suspension.
+    func sleptSinceLastTick(at time: Date) -> Bool {
+        suspension.lastTick.map { time.timeIntervalSince($0) >= suspensionLimit } ?? false
+    }
+
     /// Notices a suspension since the previous tick, or since the run started, and marks what it
     /// interrupted: the links that were opening, a list of messages on its way, and the waits
     /// for a path to a relay, which start again.
     func noteSuspension(at time: Date) {
         let previous = suspension.lastTick
+        let wasSuspended = sleptSinceLastTick(at: time)
         suspension.lastTick = time
         forgetSettledRestarts()
-        let limit = max(Self.suspensionGap, 3 * configuration.tickInterval)
-        guard let previous, time.timeIntervalSince(previous) >= limit else { return }
+        guard let previous, wasSuspended else { return }
+        let limit = suspensionLimit
         log(String(format: "SUSPENDED for %.0f s", time.timeIntervalSince(previous)))
+        // The time asleep is no time a recipient left a message unanswered.
+        for id in outboundOrder {
+            guard let since = outbound[id]?.directSince else { continue }
+            outbound[id]?.directSince = since.addingTimeInterval(max(0, time.timeIntervalSince(max(previous, since))))
+        }
+        // Nor is it time in which large packets did not arrive.
+        for linkID in Array(links.keys) {
+            links[linkID]?.initiator.noteSuspension()
+        }
+        for id in Array(responders.keys) {
+            responders[id]?.noteSuspension()
+        }
         for (linkID, link) in links where link.initiator.state == .pending {
             // A link requested after the gap, before this tick, was not interrupted.
             guard time.timeIntervalSince(link.initiator.requestedAt) >= limit else { continue }

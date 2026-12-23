@@ -130,6 +130,17 @@ enum PeerFactory {
     /// The peer's `lxmf.delivery` destination hash.
     static var destination: Data { TestKeys.peer.destinationHash(for: .lxmfDelivery) }
 
+    /// What a server answers to the engine's tunnel synthesis: its own, signed by its transport
+    /// identity. By default the one of a reference node.
+    static func serverPresentation(implementation: String = "RNS", version: String = "1.6.2") throws -> Data {
+        let ext = try TunnelSynthesis.extensionPayload(
+            implementation: implementation, version: version, transport: true, destinationCost: 23.5, pathRequestCost: 15.8
+        )
+        return try TunnelSynthesis(
+            identity: Identity(), interfaceHash: TunnelSynthesis.interfaceHash(host: "server", port: 4242), extensionPayload: ext
+        ).packet()
+    }
+
     /// A fresh announce of the peer as it leaves the peer: HEADER_1, zero hops.
     static func announce(name: String = "Peer", emitted: Date = Date(), stampCost: Double? = nil) throws -> Data {
         try LXMFDeliveryAnnounce.prepare(
@@ -447,6 +458,10 @@ func testConfiguration() -> EngineConfiguration {
     // announces go without it, and it has its own tests (`LostRouteTests`).
     configuration.presentsPathOnConnect = false
     configuration.proofTimeout = 0.6
+    // Every direct attempt comes before a relay, as the tests of the relay stage expect; the wait
+    // for the recipient has its own tests.
+    configuration.relayDelay = 3600
+    configuration.silentContactDuration = 0
     configuration.pathTimeout = 1.5
     configuration.pathRequestRetryTimes = [1.5, 3 * 1.5]
     configuration.pathRequestBackoff = 4 * 1.5

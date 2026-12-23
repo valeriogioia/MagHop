@@ -28,7 +28,7 @@ actor EngineCore {
         /// The TCP interface.
         let interface: TCPClientInterface
         /// The input of the ordered send queue.
-        let queue: AsyncStream<OutgoingPacket>.Continuation
+        let queue: SendQueue
         /// The task that writes the queue to the interface.
         let sender: Task<Void, Never>
         /// When the connection became ready, by the engine clock.
@@ -233,6 +233,8 @@ actor EngineCore {
     var reportedAwaitingKey: Set<Data> = []
     /// The route each message waiting for its sender's key came by, by message hash.
     var awaitingKeyRoutes: [Data: DeliveryRoute] = [:]
+    /// Answer times, silent contacts and direct copies (see `EngineCore+DirectAttempts`).
+    var directAttempts = DirectAttemptState()
     var preparationTasks: [UUID: Task<Void, Never>] = [:]
     /// Messages that ended (stored, failed) recently, kept so that a retry by the app reuses
     /// their prepared deposits and never sends a stored message again.
@@ -265,6 +267,12 @@ actor EngineCore {
     var openingLinks: [OutboundLinkPurpose: OpeningLink] = [:]
     /// Pending path discovery for links. All users of a relay share one deadline.
     var linkPathWaits: [OutboundLinkPurpose: Date] = [:]
+    /// Destinations whose links use the default MTU until a time, because large packets to them
+    /// were lost (`largePacketsLost`).
+    var defaultMTUDestinations: [Data: Date] = [:]
+    /// Until when the links peers open through a server get the default MTU, kept between
+    /// connections (`LinkResponder.defaultMTUUntil`).
+    var responderDefaultMTU: [InterfaceID: Date] = [:]
     /// The path request (by the time it was asked for, as in `pathRequests`) whose relay path
     /// wait last expired and was counted as a relay failure, by relay
     /// (`isFirstExpiryOfPathRequest(to:)`).
@@ -416,10 +424,18 @@ actor EngineCore {
         LinkResponder(
             identity: identity,
             linkCost: configuration.linkCost,
+            maximumMTU: LinkRequest.defaultMTU,
             rejectResources: false,
             maximumResourceSize: configuration.maximumIncomingResourceSize,
             largeResourceBudget: configuration.maximumLargeIncomingBytes
         )
+    }
+
+    /// The largest MTU of a link through a server that presented itself as `info`: the default
+    /// one until it has, and for an implementation not known to handle more.
+    static func linkMTU(through info: TunnelSynthesis.Info?, configuration: EngineConfiguration) -> Int {
+        guard let info, info.handlesLargeLinkMTU else { return LinkRequest.defaultMTU }
+        return max(LinkRequest.defaultMTU, min(configuration.maximumLinkMTU, LinkRequest.maximumMTU))
     }
 
     /// Whether `stamp` is a destination stamp of the `lxmf.delivery`
@@ -604,8 +620,11 @@ actor EngineCore {
             current.queue.finish()
             current.interface.stop()
             announceWritten(on: interface, connection: current.number, failed: true)
-            dropLinks(onConnection: current.number)
+            dropLinks(onConnection: current.number, lost: false)
             requeueAfterConnectionLoss(current.number)
+        }
+        if let responder = responders[interface] {
+            responderDefaultMTU[interface] = responder.defaultMTUUntil
         }
         responders[interface] = nil
         announceSchedules[interface] = nil
@@ -617,6 +636,7 @@ actor EngineCore {
         settledLostServers.remove(interface)
         if forget {
             router.removeInterface(interface)
+            responderDefaultMTU[interface] = nil
             announceNotBefore[interface] = nil
             statuses[interface] = nil
             if let id = Self.serverID(interface) {
@@ -663,6 +683,7 @@ actor EngineCore {
                 fail(id, reason: "The messenger was stopped before the message was delivered")
             }
         }
+        directAttempts.copies = [:]
         endInboxSync(failure: .interrupted, resumable: true)
         if wasRunning {
             log("Stopped")
@@ -788,6 +809,9 @@ actor EngineCore {
             } else {
                 earlier.stage = earlier.stage == .relay || earlier.directLinkAttempts > 0 ? .relay : .direct
             }
+            earlier.directSince = nil
+            earlier.directSentAt = nil
+            earlier.preparingAhead = nil
             earlier.unreachableNodes = []
             earlier.userRetry = true
             earlier.relayReported = false
@@ -877,6 +901,11 @@ actor EngineCore {
         let standing = earlier.paused ?? (phase: .queued, transmissions: earlier.transmissions)
         earlier.paused = nil
         earlier.userRetry = false
+        // The wait for a relay starts with the next copy: an answer to an earlier one may have
+        // come while the engine was stopped.
+        earlier.directSince = nil
+        earlier.directSentAt = nil
+        earlier.preparingAhead = nil
         if let retryUntil {
             earlier.deadline = retryUntil
         }
@@ -937,13 +966,21 @@ actor EngineCore {
     }
 
     /// Stops every further attempt for a message. It is kept aside, so that proofs of its
-    /// earlier transmissions still count and a retry reuses its stamps and deposits.
-    /// The copy a stored message still has to leave on the MagHop inbox is dropped too.
+    /// earlier transmissions still count and a retry reuses its stamps and deposits. What is
+    /// being uploaded of it stops, and so does the copy a stored message still has to leave on the
+    /// MagHop inbox.
     func stopSending(id: UUID) {
+        // Also those of a message a relay stored: a receipt confirmed it, or it was deleted.
+        directAttempts.copies[id] = nil
         dropRelayCopies([id], reason: "no longer needed")
-        guard outbound[id] != nil else { return }
+        guard let message = outbound[id] else { return }
         log("MESSAGE \(id) stopped by the user")
         finish(id, keep: true)
+        if case .directSending(let linkID) = message.phase {
+            cancelDeposit(message.directTransfer?.transferID, on: linkID)
+        } else {
+            cancelDeposit(message.depositTransfer, on: message.depositLink)
+        }
     }
 
     // MARK: - Connection
@@ -1074,16 +1111,11 @@ actor EngineCore {
     /// announce schedule, then resumes the messages that wait for a connection.
     func didConnect(interface: TCPClientInterface, number: Int, server: ServerEndpoint) {
         let id = Self.interfaceID(server)
-        let (queue, input) = AsyncStream<OutgoingPacket>.makeStream()
+        let queue = SendQueue()
         let sender = Task { [weak self] in
-            for await packet in queue {
-                var failure: (any Error)?
-                do {
-                    try await interface.send(packet: packet.raw)
-                } catch {
-                    failure = error
-                }
-                await self?.didWrite(packet, on: id, connection: number, error: failure)
+            while let batch = await queue.nextBatch() {
+                let failures = await interface.send(packets: batch.map(\.raw))
+                await self?.didWrite(batch, on: id, connection: number, errors: failures)
             }
         }
         let connectedAt = now()
@@ -1096,7 +1128,7 @@ actor EngineCore {
         serverLostAt[id] = nil
         settledLostServers.remove(id)
         connections[id] = Connection(
-            number: number, server: id, interface: interface, queue: input, sender: sender,
+            number: number, server: id, interface: interface, queue: queue, sender: sender,
             connectedAt: connectedAt, wallConnectedAt: Date(),
             tunnelInterfaceHash: TunnelSynthesis.interfaceHash(host: server.endpoint.host, port: server.endpoint.port)
         )
@@ -1112,6 +1144,7 @@ actor EngineCore {
         pathRequests = [:]
         var responder = Self.makeResponder(identity: identity, configuration: configuration)
         responder.refusedSources = refusedSources
+        responder.defaultMTUUntil = responderDefaultMTU[id]
         responders[id] = responder
         announceSchedules[id] = AnnounceSchedule(
             interval: configuration.announceInterval > 0 ? configuration.announceInterval : nil,
@@ -1359,11 +1392,18 @@ actor EngineCore {
         connections[id] = nil
         serverLostAt[id] = now()
         router.interfaceDisconnected(id)
+        // What the links peers open through this server learned about large packets outlives the
+        // connection, and so does a connection that ended on the first of them, unless a
+        // suspension ended it.
+        let wasSuspended = sleptSinceLastTick(at: now())
+        responderDefaultMTU[id] = responders[id].flatMap {
+            $0.awaitsLargePackets && !wasSuspended ? now().addingTimeInterval(LinkResponder.defaultMTUPeriod) : $0.defaultMTUUntil
+        }
         responders[id] = nil
         announceSchedules[id] = nil
         announceWanted.remove(id)
         announceWritten(on: id, connection: number, failed: true)
-        dropLinks(onConnection: number)
+        dropLinks(onConnection: number, lost: !wasSuspended)
         requeueAfterConnectionLoss(number)
     }
 
@@ -1382,6 +1422,7 @@ actor EngineCore {
                 guard message.transmissionConnection == number else { continue }
                 outbound[id]?.transmissions = max(0, message.transmissions - 1)
                 outbound[id]?.phase = .queued
+                outbound[id]?.directSince = nil
             case .waitingForPath, .linking:
                 guard connections.isEmpty else { continue }
                 outbound[id]?.phase = .queued
@@ -1416,7 +1457,7 @@ actor EngineCore {
             announceWritten(on: id, connection: current.number, failed: true)
         }
         if !closing.isEmpty {
-            dropLinks(onConnection: nil)
+            dropLinks(onConnection: nil, lost: false)
             for current in closing.values {
                 requeueAfterConnectionLoss(current.number)
             }
@@ -1437,11 +1478,20 @@ actor EngineCore {
         var queued = false
         for id in interfaces {
             guard let connection = connections[id] else { continue }
-            if case .enqueued = connection.queue.yield(OutgoingPacket(raw: raw, purpose: purpose)) {
+            if connection.queue.add(OutgoingPacket(raw: raw, purpose: purpose)) {
                 queued = true
             }
         }
         return queued
+    }
+
+    /// Reacts to the packets of one write having been written, or not.
+    func didWrite(
+        _ packets: [OutgoingPacket], on server: InterfaceID, connection number: Int, errors: [TCPClientInterface.SendError?]
+    ) {
+        for (packet, error) in zip(packets, errors) {
+            didWrite(packet, on: server, connection: number, error: error)
+        }
     }
 
     /// Reacts to a packet having been written, or not.
@@ -1526,7 +1576,11 @@ actor EngineCore {
         tickSyncRetry(at: time)
         tickPeriodicInboxCheck(at: time)
         tickRelayCopies(at: time)
+        pruneDirectAttempts(at: time)
+        sendDirectCopies(at: time)
         for id in outboundOrder {
+            continueOverLink(id)
+            if goToRelayIfDue(id, at: time) { continue }
             guard let message = outbound[id] else { continue }
             if message.hasRetryWindow, time >= message.deadline {
                 switch message.phase {
@@ -1565,6 +1619,7 @@ actor EngineCore {
                     log("MESSAGE \(id): no proof on the old route; waiting for the recipient to announce again")
                     outbound[id]?.waitedForFreshRoute = true
                     outbound[id]?.transmissions = 0
+                    outbound[id]?.directSince = nil
                     outbound[id]?.phase = .waitingForPath(deadline: time.addingTimeInterval(configuration.staleRouteWait))
                     emit(.outbound(id: id, status: .waitingForPath))
                 } else if message.transmissions >= configuration.maximumTransmissions {
@@ -1901,6 +1956,7 @@ actor EngineCore {
     /// proof before it, when the announce is new (`isNew`): the same announce
     /// from the node's cache says nothing about the recipient.
     func routeRefreshed(_ destination: Data, isNew: Bool) {
+        refreshDirectCopies(to: destination, isNew: isNew)
         for id in outboundOrder {
             guard let message = outbound[id], message.destination == destination else { continue }
             switch message.phase {
@@ -2162,6 +2218,9 @@ actor EngineCore {
                 }
             case .resourceFailed(let hash, _, let reason):
                 log("LINK \(transfer.linkID.hex): resource \(hash.hex) failed: \(reason)")
+            case .largePacketsLost:
+                log("LINK \(transfer.linkID.hex): no large packet got through; links from peers use packets of"
+                    + " \(LinkRequest.defaultMTU) B for \(Int(LinkResponder.defaultMTUPeriod)) s")
             case .dropped(let reason) where reason == "resource from a refused source":
                 logBlockedDrop("link resource", source: nil)
             default:
@@ -2241,15 +2300,20 @@ actor EngineCore {
         }
         let firstWait = configuration.pathRequestRetryTimes.first ?? configuration.pathTimeout
         outbound[id]?.phase = .waitingForPath(deadline: now().addingTimeInterval(firstWait))
+        // One path request per message and connection; without an announce the message asks
+        // again later (`askPathAgain`) while its window is open, and fails otherwise.
+        let asks = message.pathRequestConnection != current
+        if asks {
+            outbound[id]?.pathRequestConnection = current
+            requestPath(for: message.destination)
+        }
+        // The search is reported before the status, which would show for a moment without it.
+        reportAttemptState(id)
         if !message.waitingReported {
             outbound[id]?.waitingReported = true
             emit(.outbound(id: id, status: .waitingForPath))
         }
-        // One path request per message and connection; without an announce the message asks
-        // again later (`askPathAgain`) while its window is open, and fails otherwise.
-        if message.pathRequestConnection != current {
-            outbound[id]?.pathRequestConnection = current
-            requestPath(for: message.destination)
+        if asks {
             noteAttempt(id)
         }
     }
@@ -2444,6 +2508,7 @@ actor EngineCore {
             fail(id, reason: "The message cannot be prepared: \(error)")
             return
         }
+        cancelPreparationAhead(id)
         outbound[id]?.phase = .preparing
         log(String(format: "MESSAGE %@: generating a stamp of cost %.2f", id.uuidString, cost))
         preparationTasks[id] = Task { [weak self] in
@@ -2487,6 +2552,11 @@ actor EngineCore {
             }
         }
         outbound[id]?.phase = .awaitingProof(deadline: time.addingTimeInterval(configuration.proofTimeout))
+        outbound[id]?.directSince = message.directSince ?? time
+        outbound[id]?.directSentAt = time
+        if let packetHash = message.packetHashes.last {
+            noteCopy(packetHash, to: message.destination, at: time)
+        }
         noteOutboundRoute(id, .opportunistic)
         if !message.sentReported {
             outbound[id]?.sentReported = true
@@ -2504,7 +2574,13 @@ actor EngineCore {
         case .validImplicit, .validExplicit:
             log("PROOF <  message \(id) delivered (\(verdict))")
             router.markPathResponsive(message.destination, at: time)
+            noteAnswer(packetHash, from: message.destination, at: time)
+            let uploading = message.stage == .relay && !isDepositHandedOver(message)
             finish(id)
+            if uploading {
+                // The recipient has it: the rest of the upload is not needed.
+                cancelDeposit(message.depositTransfer, on: message.depositLink)
+            }
             emit(.outbound(id: id, status: .delivered(at: time)))
         default:
             log("PROOF <  for message \(id) refused: \(verdict)")
@@ -2543,6 +2619,9 @@ actor EngineCore {
     func finish(_ id: UUID, keep: Bool = false) {
         guard let message = outbound.removeValue(forKey: id) else { return }
         outboundOrder.removeAll { $0 == id }
+        if !keep || message.storedOn == nil {
+            directAttempts.copies[id] = nil
+        }
         for hash in message.packetHashes {
             let key = Data(hash.prefix(RNSHash.truncatedLength))
             proofIndex[key] = nil
@@ -2580,9 +2659,13 @@ actor EngineCore {
         guard let entry = lateProofs[packet.destinationHash] else { return }
         let verdict = PacketProof.validate(packet, packetHash: entry.packetHash, signerPublicKey: entry.publicKey)
         guard verdict == .validImplicit || verdict == .validExplicit else { return }
+        noteAnswer(entry.packetHash, from: outbound[entry.id]?.destination ?? retired[entry.id]?.destination, at: time)
         lateProofs = lateProofs.filter { $0.value.id != entry.id }
+        directAttempts.copies[entry.id] = nil
         log("PROOF <  late proof: message \(entry.id) delivered")
         dropRelayCopies([entry.id], reason: "delivered")
+        // Sent again meanwhile (Try again): nothing more to do.
+        finish(entry.id)
         emit(.outbound(id: entry.id, status: .delivered(at: time)))
     }
 

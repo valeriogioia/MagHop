@@ -372,7 +372,12 @@ public struct LinkInitiator: Sendable {
                 return
             }
             let mtu = LinkPacket.mtu(fromSignalling: bytes) ?? LinkRequest.defaultMTU
-            confirmedMTU = mtu
+            guard mtu == 0 || mtu >= LinkRequest.minimumMTU else {
+                output.events.append(.dropped("link proof with an MTU of \(mtu)"))
+                return
+            }
+            // A zero MTU counts as none, as in the reference.
+            confirmedMTU = mtu == 0 ? nil : mtu
             signalling = LinkPacket.signallingBytes(mtu: mtu, mode: mode)
         }
         let peerKey = data.slice(64, IdentityEncryption.x25519KeyLength)
@@ -457,6 +462,10 @@ public struct LinkInitiator: Sendable {
             self.transfers = transfers
             output.events += result.events.map { .transfer($0) }
             output.packets += result.packets
+            if result.closeLink {
+                output.packets.append(closePacket())
+                closeLocally(.initiatorClosed, into: &output)
+            }
         }
         return finish(output, at: now)
     }
@@ -579,6 +588,17 @@ public struct LinkInitiator: Sendable {
     /// (`LinkTransfers.Configuration.largeResourceBudget`), for an owner that shares one over several links.
     public mutating func setLargeResourceBudget(_ budget: Int) {
         transfers?.configuration.largeResourceBudget = max(0, budget)
+    }
+
+    /// Tells the link that packets of its resources still wait to be written to the interface
+    /// (see `LinkTransfers.noteSendBacklog`).
+    public mutating func noteSendBacklog(at now: Date = Date()) {
+        transfers?.noteSendBacklog(at: now)
+    }
+
+    /// Tells the link that the device was suspended (see `LinkTransfers.noteSuspension`).
+    public mutating func noteSuspension() {
+        transfers?.noteSuspension()
     }
 
     /// Cancels a resource in either direction.

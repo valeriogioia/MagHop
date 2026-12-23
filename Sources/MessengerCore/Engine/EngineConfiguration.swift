@@ -68,6 +68,24 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var proofTimeout: TimeInterval = 30
     /// Transmissions of one message before it fails: the first plus the retransmissions.
     public var maximumTransmissions = 3
+    /// Seconds a message waits for an answer from its recipient before it goes to a relay, on
+    /// ordinary routes. Its other direct attempts go on beside the relay; without a relay that may
+    /// take it they all come first. See `EngineCore.relayDelay(for:)`.
+    public var relayDelay: TimeInterval = 10
+    /// Hops up to which `relayDelay` is enough on a route whose answers were not measured yet: two
+    /// contacts on one server are 2 hops apart, on servers connected over the internet 3 or 4.
+    public var relayDelayHops = 4
+    /// Seconds added for each further hop: what Reticulum allows per hop
+    /// (`RNS.Reticulum.DEFAULT_PER_HOP_TIMEOUT`).
+    public var relayDelayPerHop: TimeInterval = 6
+    /// The wait, instead of `relayDelay`, for a contact that just left a message unanswered.
+    public var silentContactRelayDelay: TimeInterval = 4
+    /// Seconds that shorter wait applies after an unanswered message. A proof ends it. Zero turns
+    /// it off.
+    public var silentContactDuration: TimeInterval = 120
+    /// Seconds before the end of the wait at which the deposit is prepared: its proof of work can
+    /// take a few seconds, and is wasted on a message that is confirmed directly.
+    public var relayPreparationLead: TimeInterval = 3
     /// Seconds a proof is still awaited after the recipient announced again on
     /// the current connection, when the transmission used a route from an
     /// earlier connection. Then the message is sent again on the fresh route.
@@ -212,6 +230,24 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var visitHistoryLength = 20
     /// Below this many remembered stays every visit counts as quick (a factor of 1).
     public var visitHistoryMinimum = 5
+    /// The domain of the servers we run ourselves. Every host name below it, on any port, connects
+    /// without the delay and the limits of public hubs (see `EngineCore+OwnServers`).
+    ///
+    /// This is the only place that names them, and it is a promise: every Reticulum server with a
+    /// name below this domain must allow at least 30 short connections from one address
+    /// (`fast_flapping_grace` of 30 or more) and block for 10 minutes at most
+    /// (`fast_flapping_block_time` of 10 or less).
+    public var ownServerDomain = "maghop.app"
+    /// Short sessions on one of our servers after which the next socket waits
+    /// (`shortSessionPauseInitial`, doubled up to `ownServerPauseMaximum`). High enough for several
+    /// restarts within minutes. Zero turns the wait off.
+    public var ownServerShortSessionLimit = 6
+    /// The longest wait of one of our servers after short sessions. Short on purpose: who gets
+    /// there is most likely a user who quits and opens the app again because something fails.
+    public var ownServerPauseMaximum: TimeInterval = 120
+    /// The time without a new short session after which one is forgotten: the server forgets an
+    /// address 10 minutes after its latest one.
+    public var ownServerForgetInterval: TimeInterval = 600
     /// Whether the engine watches the network path (`NWPathMonitor`) and gives paused servers
     /// one careful attempt when it changes (see `EngineCore+PauseWaivers`).
     public var monitorsNetworkPath = true
@@ -254,6 +290,17 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var linkIdleTimeout: TimeInterval = 600
     /// Seconds to wait for the proof of a link we open; nil for the reference's 6 s plus 6 s per hop.
     public var linkEstablishmentTimeout: TimeInterval?
+    /// Largest MTU to ask for on the links the engine opens, and to confirm on the links peers
+    /// open, from `LinkRequest.defaultMTU` (which turns larger packets off) to
+    /// `LinkRequest.maximumMTU`. Only links through a server known to handle it go above the
+    /// default (`TunnelSynthesis.Info.handlesLargeLinkMTU`), and every node on the way can lower it.
+    public var maximumLinkMTU = LinkRequest.maximumMTU
+    /// Seconds a destination gets links with the default MTU after large packets to it were
+    /// lost (`LinkTransfers.Event.largePacketsLost`).
+    public var defaultMTUPeriod: TimeInterval = 3600
+    /// Seconds the first large packets of a link may take to show that they arrive
+    /// (`LinkTransfers.Configuration.largePacketTimeout`).
+    public var largePacketTimeout: TimeInterval = 8
     /// Largest message received, attachments included, in bytes: on a link, or from a
     /// propagation node. The app shows it when it refuses a larger one. LXMF's default delivery
     /// limit is 1000 KB, so other clients may refuse what this one accepts.
@@ -365,6 +412,20 @@ public struct EngineConfiguration: Sendable, Equatable {
 
     /// Creates the default configuration.
     public init() {}
+
+    /// A host name in lowercase, without the trailing dot of a fully qualified name.
+    static func normalizedName(_ host: String) -> String {
+        let name = host.lowercased()
+        return name.hasSuffix(".") ? String(name.dropLast()) : name
+    }
+
+    /// Whether `host` is the name of one of our servers: a name below `ownServerDomain`, by whole
+    /// labels. The name alone counts, never the address it resolves to.
+    public func isOwnServer(host: String) -> Bool {
+        let name = Self.normalizedName(host)
+        let suffix = "." + ownServerDomain
+        return !ownServerDomain.isEmpty && name.hasSuffix(suffix) && name.count > suffix.count
+    }
 
     /// The environment variable that lets a simulator build connect to public hubs.
     public static let allowPublicHubsVariable = "RETICULUM_ALLOW_PUBLIC_HUBS"

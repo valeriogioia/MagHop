@@ -22,6 +22,16 @@ base64, comma-separated), a forwarding proxy also plays a busy hub: it streams t
 announces to each new client at --replay-rate per second, and answers every path request for
 one of them with its announce, as a hub that knows the path does.
 
+A forwarding proxy can also stand in for a distant server: --delay S holds every chunk back S
+seconds in each direction (0.04 gives about 80 ms of round trip), and --rate B lets at most B
+bytes per second through in each direction. The order and the content do not change. With a
+rate, the proxy itself holds at most 64 kB more than what is on its way, like the buffer of a
+router; the rest waits in the sockets.
+
+--max-frame N drops every frame longer than N bytes in both directions without a word, as a
+node does that passes a large link MTU on but cannot carry it. --break-frame N closes the
+connection on such a frame instead, as a node that restarts on it does.
+
 Only the Python standard library is used. Everything stays on 127.0.0.1.
 """
 
@@ -30,6 +40,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import socket
 import time
 
 FLAG = 0x7E
@@ -133,6 +144,38 @@ class Deframer:
         return frames
 
 
+class DelayLine:
+    """Writes chunks to a stream after a fixed delay and at a limited rate, in order."""
+
+    def __init__(self, sink, delay, rate):
+        self.sink = sink
+        self.delay = delay
+        self.rate = rate
+        self.free_at = 0.0
+        self.queued = 0
+
+    async def send(self, data):
+        """Passes a chunk on, now or later. Waits while too much is held back."""
+        if not self.delay and not self.rate:
+            self.sink.write(data)
+            await self.sink.drain()
+            return
+        loop = asyncio.get_running_loop()
+        start = max(loop.time(), self.free_at)
+        self.free_at = start + (len(data) / self.rate if self.rate else 0)
+        self.queued += len(data)
+        loop.call_at(self.free_at + self.delay, self.write, data)
+        limit = 65536 + int(self.rate * self.delay) if self.rate else 4 << 20
+        while self.queued > limit:
+            await asyncio.sleep(0.005)
+
+    def write(self, data):
+        """Writes a chunk whose time has come."""
+        self.queued -= len(data)
+        if not self.sink.is_closing():
+            self.sink.write(data)
+
+
 class Log:
     """Appends one JSON object per line, flushed at once."""
 
@@ -156,6 +199,10 @@ async def main():
     parser.add_argument("--close-after", type=float)
     parser.add_argument("--cut-after", type=float,
                         help="forwarding mode: the proxy closes each session after this many seconds, as a server that drops clients")
+    parser.add_argument("--delay", type=float, default=0, help="forwarding mode: seconds each chunk is held back, in each direction")
+    parser.add_argument("--rate", type=float, help="forwarding mode: bytes per second let through, in each direction")
+    parser.add_argument("--max-frame", type=int, help="forwarding mode: drop frames longer than this many bytes")
+    parser.add_argument("--break-frame", type=int, help="forwarding mode: close the session on a frame longer than this many bytes")
     parser.add_argument("--log", required=True)
     parser.add_argument("--replay")
     parser.add_argument("--replay-rate", type=float, default=5)
@@ -221,17 +268,28 @@ async def main():
         ended = {"first": None}
 
         async def pump(source, sink, client_side):
+            line = DelayLine(sink, args.delay, args.rate)
+            sieve = Deframer() if args.max_frame or args.break_frame else None
             try:
                 while True:
-                    data = await source.read(65536)
+                    # With a rate, small chunks: each is held back for as long as it takes to pass.
+                    data = await source.read(4096 if args.rate else 65536)
                     if not data:
                         break
                     if client_side:
                         note_client_bytes(data)
                     else:
                         totals["down"] += len(data)
-                    sink.write(data)
-                    await sink.drain()
+                    if sieve:
+                        frames = sieve.feed(data)
+                        if args.break_frame and any(len(frame) > args.break_frame for frame in frames):
+                            cut()
+                            break
+                        kept = [frame for frame in frames if not args.max_frame or len(frame) <= args.max_frame]
+                        data = b"".join(hdlc(frame) for frame in kept if frame)
+                        if not data:
+                            continue
+                    await line.send(data)
             except (ConnectionError, OSError):
                 pass
             finally:
@@ -262,7 +320,13 @@ async def main():
         log.write(ev="close", conn=number, by=ended["first"] or "either", duration=round(time.time() - opened, 4),
                   up=totals["up"], down=totals["down"])
 
-    server = await asyncio.start_server(handle, "127.0.0.1", args.listen)
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if args.rate:
+        # Set before listening, so that the sockets of the clients inherit it.
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+    listener.bind(("127.0.0.1", args.listen))
+    server = await asyncio.start_server(handle, sock=listener)
     log.write(ev="listening", port=args.listen,
               mode="forward" if args.upstream is not None else "close %.3f s" % args.close_after)
     async with server:

@@ -35,7 +35,7 @@ enum RelayFactory {
         identity.destinationHash(fullName: KnownAspect.lxmfPropagation.rawValue)
     }
 
-    /// The application data of an enabled LXMF 1.3.2 node.
+    /// The application data of an enabled LXMF 1.3.2 node that takes messages up to `transferLimit` kB.
     static func appData(name: String, stampCost: Double = RelayKeys.stampCost, transferLimit: Int64 = 256) throws -> Data {
         let costs: MsgPackValue = .array([.double(stampCost), .int(0), .int(16)])
         let metadata: MsgPackValue = .map([
@@ -78,6 +78,14 @@ final class LinkAgent: @unchecked Sendable {
         case silent
     }
 
+    /// Whether the agent stops reading in the middle of a resource.
+    private enum Pause {
+        case off
+        /// It stops at the next resource part.
+        case atNextPart
+        case paused
+    }
+
     /// What the agent saw.
     struct Seen: Sendable {
         var events: [LinkResponder.Event] = []
@@ -91,6 +99,8 @@ final class LinkAgent: @unchecked Sendable {
         var seen = Seen()
         var mode: Mode
         var deadLinks: Set<Data> = []
+        var largestPacket: Int
+        var pause = Pause.off
         var onData: (@Sendable (Data, Data, inout LinkResponder) -> [Data])?
     }
 
@@ -109,6 +119,8 @@ final class LinkAgent: @unchecked Sendable {
     ///   - fullName: The destination's full name.
     ///   - mode: How it answers.
     ///   - proveData: Whether data packets on its links are proved.
+    ///   - maximumMTU: The largest link MTU it confirms.
+    ///   - largestPacket: Longer packets never reach it, as behind a node that cannot carry them.
     ///   - onData: Called for each data packet on a link with the link id and the plaintext;
     ///     returns raw packets to send back.
     init(
@@ -117,15 +129,18 @@ final class LinkAgent: @unchecked Sendable {
         fullName: String,
         mode: Mode = .answer,
         proveData: Bool = true,
+        maximumMTU: Int = LinkRequest.defaultMTU,
+        largestPacket: Int = .max,
         onData: (@Sendable (Data, Data, inout LinkResponder) -> [Data])? = nil
     ) {
         self.node = node
         let responder = LinkResponder(
-            identity: identity, fullName: fullName, linkCost: 0, proveDataPackets: proveData, rejectResources: false
+            identity: identity, fullName: fullName, linkCost: 0, maximumMTU: maximumMTU, proveDataPackets: proveData,
+            rejectResources: false
         )
         destinationHash = responder.destinationHash
         // Only what the engine sends from now on concerns this agent.
-        state = OSAllocatedUnfairLock(initialState: State(responder: responder, cursor: node.packets.count, mode: mode, onData: onData))
+        state = OSAllocatedUnfairLock(initialState: State(responder: responder, cursor: node.packets.count, mode: mode, largestPacket: largestPacket, onData: onData))
         task = Task { [weak self] in
             while !Task.isCancelled {
                 self?.pump()
@@ -146,6 +161,22 @@ final class LinkAgent: @unchecked Sendable {
     /// What the agent saw so far.
     var seen: Seen {
         state.withLock { $0.seen }
+    }
+
+    /// Stops reading at the next resource part, so that the resource stays half sent until
+    /// `resume()`.
+    func pauseAtNextPart() {
+        state.withLock { $0.pause = .atNextPart }
+    }
+
+    /// Whether the agent reached the part at which it stops reading.
+    var isPaused: Bool {
+        state.withLock { $0.pause == .paused }
+    }
+
+    /// Reads on, from the part at which it stopped.
+    func resume() {
+        state.withLock { $0.pause = .off }
     }
 
     /// The link requests the engine sent to this destination.
@@ -202,10 +233,17 @@ final class LinkAgent: @unchecked Sendable {
         let packets = node.packets
         let outgoing: [Data] = state.withLock { state in
             var outgoing: [Data] = []
+            guard state.pause != .paused else { return outgoing }
             let start = min(state.cursor, packets.count)
             state.cursor = packets.count
-            for received in packets[start...] {
+            for (index, received) in packets[start...].enumerated() {
                 guard let packet = try? Packet(raw: LinkAgent.lastHop(received.raw)), state.responder.isAddressed(packet) else { continue }
+                if state.pause == .atNextPart, packet.context == LinkPacket.Context.resource {
+                    state.pause = .paused
+                    state.cursor = start + index
+                    break
+                }
+                guard received.raw.count <= state.largestPacket else { continue }
                 guard state.mode == .answer, !state.deadLinks.contains(packet.destinationHash) else { continue }
                 let output = state.responder.receive(packet)
                 state.seen.events += output.events
@@ -233,13 +271,14 @@ final class InitiatorAgent: @unchecked Sendable {
     private let state: OSAllocatedUnfairLock<(initiator: LinkInitiator, cursor: Int, events: [LinkInitiator.Event])>
     private var task: Task<Void, Never>?
 
-    /// Starts a link to the engine and keeps reading the engine's answers.
-    init(node: FakeNode) async throws {
+    /// Starts a link to the engine that asks for `mtu`, and keeps reading the engine's answers.
+    init(node: FakeNode, mtu: Int = LinkRequest.defaultMTU) async throws {
         self.node = node
         let initiator = try await LinkInitiator.open(
             destinationHash: TestKeys.engine.destinationHash(for: .lxmfDelivery),
             destinationPublicKey: TestKeys.engine.publicKey,
-            linkCost: EngineConfiguration.lxmfDeliveryLinkCost
+            linkCost: EngineConfiguration.lxmfDeliveryLinkCost,
+            mtu: mtu
         )
         state = OSAllocatedUnfairLock(initialState: (initiator, node.packets.count, []))
         node.send(initiator.requestPacket)
@@ -265,6 +304,11 @@ final class InitiatorAgent: @unchecked Sendable {
         state.withLock { $0.initiator.linkID }
     }
 
+    /// The MTU of the link, nil until it is established.
+    var mtu: Int? {
+        state.withLock { $0.initiator.mtu }
+    }
+
     /// Whether the link is established.
     var isActive: Bool {
         state.withLock { $0.initiator.isActive }
@@ -275,12 +319,24 @@ final class InitiatorAgent: @unchecked Sendable {
         state.withLock { $0.events }
     }
 
-    /// Sends `data` as a resource on the link.
-    func sendResource(_ data: Data) throws {
-        let packets = try state.withLock { state in
-            try state.initiator.sendResource(data).output.packets
+    /// Sends `data` as a resource on the link and returns its hash.
+    @discardableResult
+    func sendResource(_ data: Data) throws -> Data {
+        let sent = try state.withLock { state in
+            try state.initiator.sendResource(data)
         }
-        packets.forEach(node.send)
+        sent.output.packets.forEach(node.send)
+        return sent.hash
+    }
+
+    /// Cancels a resource and tells the engine, as a sender that stops it does.
+    func cancelResource(_ hash: Data) {
+        state.withLock { $0.initiator.cancelResource(hash).packets }.forEach(node.send)
+    }
+
+    /// Closes the link with LINKCLOSE.
+    func close() {
+        state.withLock { $0.initiator.close().packets }.forEach(node.send)
     }
 
     /// Identifies on the link as the peer.

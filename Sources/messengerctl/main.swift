@@ -244,6 +244,8 @@ func describe(_ event: MessengerEvent) -> String {
     case .outboundSchedule(let id, let state):
         let next: String
         switch state {
+        case .reachingRecipient?: next = "now, reaching the recipient"
+        case .waitingForLink?: next = "when a link is free"
         case .trying?: next = "now"
         case .scheduled(let at)?: next = String(format: "in %.0f s", at.timeIntervalSinceNow)
         case .waitingForConnection?: next = "when connected"
@@ -280,6 +282,8 @@ func describe(_ event: MessengerEvent) -> String {
             return "INBOUND TRANSFER \(transfer.id.prefix(8).hex) from \(sender) REFUSED: \(size) B over the \(limit) B limit"
         case .interrupted:
             return "INBOUND TRANSFER \(transfer.id.prefix(8).hex) from \(sender) interrupted"
+        case .cancelled:
+            return "INBOUND TRANSFER \(transfer.id.prefix(8).hex) from \(sender) cancelled by the sender"
         case .completed:
             return "INBOUND TRANSFER \(transfer.id.prefix(8).hex) from \(sender) completed"
         }

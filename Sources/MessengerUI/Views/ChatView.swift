@@ -2051,8 +2051,8 @@ private struct NewMessagesButton: View {
 /// over a preview of the bubble limited to four lines (two at accessibility sizes); the same
 /// actions are VoiceOver custom actions of the message.
 ///
-/// Ours trail in a solid blue bubble with one receipt below (icon and text: Queued, Waiting for
-/// path, Sent, Delivered, Preparing for offline delivery…, Sending to relay…, Stored for
+/// Ours trail in a solid blue bubble with one receipt below (icon and text: Queued, Trying to
+/// reach Maya…, Waiting for path, Waiting for link, Sent, Delivered, Preparing for offline delivery…, Sending to relay…, Stored for
 /// delivery, Storage unconfirmed, or Not delivered), the note of offline delivery, and, when the
 /// failure can be retried, Try again and a trash button on the next line
 /// (`mvp-failed-message-*`). Received messages lead in a card; a pending signature keeps
@@ -2690,15 +2690,20 @@ struct MessageRow: View {
                         // The receipt sits in the voice note's footer; no duplicate outside.
                         Color.clear.frame(width: 0, height: 0)
                     } else {
-                        receiptText(receipt)
-                            .font(ConversationType.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .magHopSupportingText(otherwise: Color.secondary)
-                            .multilineTextAlignment(.trailing)
-                            // Stored for delivery → Delivered crossfades the icon and label for
-                            // 160 ms; with Reduce Motion the label changes at once.
-                            .contentTransition(.opacity)
-                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: receipt?.kind)
+                        // Stored for delivery → Delivered crossfades the icon and label for
+                        // 160 ms; with Reduce Motion the label changes at once. Each label keeps its
+                        // own place at the trailing edge: a content transition would draw the old one
+                        // from the leading edge of the new one, past the bubble or jumping away.
+                        ZStack(alignment: .topTrailing) {
+                            receiptText(receipt)
+                                .font(ConversationType.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .magHopSupportingText(otherwise: Color.secondary)
+                                .multilineTextAlignment(.trailing)
+                                .id(receipt?.kind)
+                                .transition(.opacity)
+                        }
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: receipt?.kind)
                     }
                     chip
                 }
@@ -2943,10 +2948,15 @@ struct MessageRow: View {
         if let showInfo {
             Button(action: showInfo) { label }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Message info, \(outgoing ? (receipt?.spokenText ?? time) : spokenTime)")
+                .accessibilityLabel(outgoing ? spokenTiming : "Message info, \(spokenTime)")
         } else {
             label
         }
+    }
+
+    /// The timing button of ours for VoiceOver: "09:42, Trying to reach Maya, Message info".
+    private var spokenTiming: String {
+        [time, receipt?.spokenText, "Message info"].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// The text of `voiceTimingButton(stacked:outgoing:)`.
@@ -3205,13 +3215,14 @@ struct MessageRow: View {
     static func symbol(for kind: DeliveryReceipt.Kind) -> String {
         switch kind {
         case .queued: "clock"
-        case .waitingForPath: "hourglass"
+        case .reaching: "antenna.radiowaves.left.and.right"
+        case .waitingForPath, .waitingForLink: "hourglass"
         case .sending: "arrow.up.circle"
         case .sent: "checkmark"
         case .delivered: "checkmark.circle"
         case .failed: "exclamationmark.triangle"
         case .preparing: "clock"
-        case .sendingToRelay: "square.and.arrow.up"
+        case .sendingToRelay: "paperplane"
         case .stored: "tray"
         case .unconfirmed: "clock"
         case .retrying: "clock"

@@ -31,6 +31,39 @@ extension EngineCore {
         return true
     }
 
+    /// Lets only `node` back off, as after a check that got no answer.
+    func backOffOnlyForTest(_ node: Data) {
+        for other in relays.keys { relayFailures.recordSuccess(of: other) }
+        relayFailures.recordFailure(of: node, at: now())
+    }
+
+    /// Forgets that relays did not answer, and selects among them anew.
+    func forgetRelayFailuresForTest() {
+        for node in relays.keys {
+            relayFailures.recordSuccess(of: node)
+            relays[node]?.routeFailure = nil
+            relays[node]?.routeRetry = nil
+        }
+        updateRelaySelection(afresh: true)
+    }
+
+    /// The node the message's deposit is being prepared for.
+    func preparingNodeForTest(_ id: UUID) -> Data? {
+        guard case .depositPreparing(let node)? = outbound[id]?.phase else { return nil }
+        return node
+    }
+
+    /// The node the message's deposit goes to now.
+    func depositingNodeForTest(_ id: UUID) -> Data? {
+        guard case .depositing(let node)? = outbound[id]?.phase else { return nil }
+        return node
+    }
+
+    /// Whether the relay did not answer its last link and no new path to it came since.
+    func awaitsRelayRouteForTest(_ node: Data) -> Bool {
+        relays[node]?.routeFailure != nil
+    }
+
     /// Whether the message's current attempt leaves `node` out.
     func leavesOutForTest(_ id: UUID, node: Data) -> Bool {
         outbound[id]?.unreachableNodes.contains(node) ?? false
@@ -105,6 +138,67 @@ struct DepositPreparationTests {
             #expect(events.outbound(id).last == expected)
             #expect(await engine.core.leavesOutForTest(id, node: north))
         }
+        await engine.stop()
+        node.stop()
+    }
+
+    /// One relay backs off after a failed check, the other does not take the message.
+    @Test("A relay that backs off is still tried when the only other one does not take the message")
+    func backingOffRelayComesLast() async throws {
+        let (engine, node, events, clock) = try await start()
+        node.send(try RelayFactory.announce(RelayKeys.south, stamp: RelayKeys.southStamp, name: "South Valley", hops: 4))
+        #expect(await eventually { events.relaysHeard.count == 2 })
+        let id = UUID()
+        await engine.send(id: id, to: PeerFactory.destination, content: longText, sentAt: clock.now())
+        var first: Data?
+        for _ in 0 ..< 120 where first == nil {
+            first = await engine.core.preparingNodeForTest(id)
+            if first == nil { await clock.pass(1) }
+        }
+        let refused = try #require(first)
+        let other = refused == north ? south : north
+        await engine.core.backOffOnlyForTest(other)
+        #expect(await engine.core.refuseDepositForTest(id) == refused)
+        #expect(await engine.core.preparingNodeForTest(id) == other, "\(events.outbound(id))")
+        await engine.stop()
+        node.stop()
+    }
+
+    /// The nearer relay does not answer its link; its path comes again while the deposit for the
+    /// other one is stamped. Its own back-off is over then, and it is the selected one again.
+    @Test("A deposit under way for the next relay goes there, although the first one has a path again")
+    func pathAnswerWhilePreparing() async throws {
+        let (engine, node, events, clock) = try await start()
+        node.send(try RelayFactory.announce(RelayKeys.south, stamp: RelayKeys.southStamp, name: "South Valley", hops: 4))
+        #expect(await eventually { events.relaysHeard.count == 2 })
+        let id = UUID()
+        await engine.send(id: id, to: PeerFactory.destination, content: longText, sentAt: clock.now())
+        var first: Data?
+        for _ in 0 ..< 120 where first == nil {
+            // The checks of both fail meanwhile; the nearer one is to come first.
+            await engine.core.forgetRelayFailuresForTest()
+            await clock.pass(1)
+            first = await engine.core.preparingNodeForTest(id)
+        }
+        try #require(first == north)
+        #expect(try await engine.core.finishDepositForTest(id, node: north))
+        #expect(await eventually { events.outbound(id).last == .sendingToRelay(node: north) })
+        for _ in 0 ..< 40 {
+            if await engine.core.preparingNodeForTest(id) == south { break }
+            await clock.pass(1)
+        }
+        try #require(await engine.core.preparingNodeForTest(id) == south)
+        try #require(await engine.core.awaitsRelayRouteForTest(north))
+        var answer = try RelayFactory.announce(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge")
+        answer[34] = AnnounceBuilder.pathResponseContext
+        node.send(answer)
+        for _ in 0 ..< 100 {
+            if await !engine.core.awaitsRelayRouteForTest(north) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(await !engine.core.awaitsRelayRouteForTest(north))
+        #expect(try await engine.core.finishDepositForTest(id, node: south))
+        #expect(await engine.core.depositingNodeForTest(id) == south, "\(events.outbound(id))")
         await engine.stop()
         node.stop()
     }
