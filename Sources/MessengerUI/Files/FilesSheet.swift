@@ -308,7 +308,9 @@ struct FileDetailsScreen: View {
             .padding(.top, 8)
             .padding(.bottom, 8)
             .frame(maxWidth: .infinity)
-            .background(MagHopSurface.background, ignoresSafeAreaEdges: .bottom)
+            // Down to the edge of the screen by itself: extending into the safe area got lost when
+            // the state changed, and the content showed below the actions.
+            .background { Rectangle().fill(MagHopSurface.background).padding(.bottom, -80) }
         }
     }
 
