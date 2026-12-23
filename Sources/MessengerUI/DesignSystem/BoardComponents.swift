@@ -474,7 +474,7 @@ struct MagHopFilterChip: View {
                         .monospacedDigit()
                 }
             }
-            .foregroundStyle(foreground(pop: pop, palette: palette, isFilled: fill != nil))
+            .magHopSupportingText(otherwise: foreground(pop: pop, palette: palette, isFilled: fill != nil), isTinted: pop || isSelected)
             .padding(.horizontal, pop ? 17 : 14)
             .frame(minWidth: pop ? 74 : nil, minHeight: 36)
             .background(background(pop: pop, palette: palette, selectedFill: fill), in: Capsule())

@@ -104,7 +104,10 @@ struct AttachmentBubbleContent: View {
             if !attachments.isEmpty, attachments.allSatisfy(\.isRemoved) {
                 Label("Attachments removed", systemImage: "paperclip")
                     .font(.subheadline)
-                    .foregroundStyle(outgoing ? (colors.isPop ? colors.outgoingSecondary : Color.white.opacity(0.85)) : Color.secondary)
+                    .magHopSupportingText(
+                        otherwise: outgoing ? (colors.isPop ? colors.outgoingSecondary : Color.white.opacity(0.85)) : Color.secondary,
+                        isTinted: outgoing
+                    )
                     .padding(.horizontal, 10)
                     .padding(.top, 8)
             } else {
@@ -272,7 +275,7 @@ struct OutgoingTransferLine: View {
                     .tint(MagHopThemedStyle.accent)
                 Text("Sending \(AttachmentSizeText.item(progress.completed)) of \(AttachmentSizeText.item(progress.total))")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .magHopSupportingText()
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: 290, alignment: .leading)
@@ -281,7 +284,7 @@ struct OutgoingTransferLine: View {
         case .interrupted:
             RetryNoteText(text: interruptionText ?? "Transfer interrupted.", nextStep: nextStep)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .magHopSupportingText()
         }
     }
 }
@@ -336,7 +339,7 @@ struct InboundTransferCard: View {
                             .font(.body.weight(.semibold))
                         Text(AttachmentSizeText.amount(total))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .magHopSupportingText()
                     }
                     Spacer(minLength: 0)
                 }
@@ -373,7 +376,7 @@ struct InboundTransferCard: View {
                 .frame(maxWidth: 290)
             Text("Downloading \(AttachmentSizeText.item(progress.completed)) of \(AttachmentSizeText.amount(progress.total))")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .magHopSupportingText()
         case .refused(_, let limit):
             failure(title: "Attachment too large", text: "This device accepts messages up to \(AttachmentSizeText.item(limit)).")
         case .interrupted:
@@ -391,7 +394,7 @@ struct InboundTransferCard: View {
                 .foregroundStyle(MagHopTone.badText)
             Text(text)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .magHopSupportingText()
                 .fixedSize(horizontal: false, vertical: true)
             Button("Ask to resend", action: askToResend)
                 .font(.body.weight(.semibold))

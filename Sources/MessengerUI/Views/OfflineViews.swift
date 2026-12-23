@@ -43,7 +43,7 @@ struct InboxSyncLineView: View {
                 if let last = line.lastUpdated {
                     Text("Last updated at \(last.formatted(date: .omitted, time: .shortened))")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

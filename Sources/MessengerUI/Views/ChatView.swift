@@ -1951,7 +1951,7 @@ private struct DayChip: View {
         let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Text(text)
             .font(.footnote.weight(.medium))
-            .foregroundStyle(.secondary)
+            .magHopSupportingText()
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
             .background(colors.chipFill, in: Capsule())
@@ -2571,7 +2571,7 @@ struct MessageRow: View {
                 } else {
                     Text(MessageInfo.timeLabel(for: message, time: time))
                         .font(ConversationType.secondary)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                 }
             }
             .foregroundStyle(outgoing ? colors.outgoingText : colors.incomingText)
@@ -2693,7 +2693,7 @@ struct MessageRow: View {
                         receiptText(receipt)
                             .font(ConversationType.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .foregroundStyle(Color.secondary)
+                            .magHopSupportingText(otherwise: Color.secondary)
                             .multilineTextAlignment(.trailing)
                             // Stored for delivery → Delivered crossfades the icon and label for
                             // 160 ms; with Reduce Motion the label changes at once.
@@ -2706,7 +2706,7 @@ struct MessageRow: View {
                 if let note = receipt?.note {
                     RetryNoteText(text: note, nextStep: receipt?.nextStep)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .padding(.top, 2)
                 }
                 if let transfer, receipt?.kind != .failed {
@@ -2715,7 +2715,7 @@ struct MessageRow: View {
                 if isTooLarge {
                     Text("Lower the quality or send fewer files.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
@@ -2723,7 +2723,7 @@ struct MessageRow: View {
                 if let deadline = receipt?.deadlineText {
                     Text(deadline)
                         .font(ConversationType.secondary)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -2773,7 +2773,7 @@ struct MessageRow: View {
                 } label: {
                     Image(systemName: "trash")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .padding(.top, 1)
                         .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: .top)
                         .contentShape(Rectangle())
@@ -2936,7 +2936,7 @@ struct MessageRow: View {
     private func voiceTimingButton(stacked: Bool, outgoing: Bool) -> some View {
         let label = voiceTimingText(stacked: stacked, outgoing: outgoing)
             .font(.footnote)
-            .foregroundStyle(outgoing ? colors.outgoingSecondary : Color.secondary)
+            .magHopSupportingText(otherwise: outgoing ? colors.outgoingSecondary : Color.secondary, isTinted: outgoing)
             .multilineTextAlignment(.trailing)
             .frame(minHeight: VoiceNoteFooter.minimumHeight, alignment: .trailing)
             .contentShape(Rectangle())
@@ -3008,7 +3008,7 @@ struct MessageRow: View {
                     Button(action: showInfo) {
                         incomingTimeText
                             .font(ConversationType.secondary)
-                            .foregroundStyle(.secondary)
+                            .magHopSupportingText()
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -3017,7 +3017,7 @@ struct MessageRow: View {
                 } else {
                     incomingTimeText
                         .font(ConversationType.secondary)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .padding(.leading, 4)
                 }
                 chip
@@ -3086,8 +3086,8 @@ struct MessageRow: View {
             cardTime(
                 (detail.map { Text("\(incomingTimeText) · \($0)") } ?? incomingTimeText)
                     .font(ConversationType.secondary)
-                    .foregroundStyle(.secondary)
             )
+            .magHopSupportingText()
             .padding(.top, 2)
             .accessibilityHidden(!opensInfo)
         }
@@ -3125,7 +3125,7 @@ struct MessageRow: View {
                 if !opensInfo {
                     incomingTimeText
                         .font(ConversationType.secondary)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -3136,7 +3136,8 @@ struct MessageRow: View {
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             if opensInfo {
-                cardTime(incomingTimeText.font(ConversationType.secondary).foregroundStyle(.secondary))
+                cardTime(incomingTimeText.font(ConversationType.secondary))
+                    .magHopSupportingText()
             }
         }
         .padding(.horizontal, 14)

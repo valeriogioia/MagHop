@@ -36,7 +36,7 @@ struct ComposerTextView: View {
             if text.isEmpty {
                 Text("Message")
                     .font(.body)
-                    .foregroundStyle(Color(uiColor: .placeholderText))
+                    .magHopSupportingText(otherwise: Color(uiColor: .placeholderText))
                     .lineLimit(1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
