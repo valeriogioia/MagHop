@@ -104,11 +104,22 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var repeatDuration: TimeInterval = 60
     /// Seconds between two copies after that, while no relay has the text.
     public var slowRepeatInterval: TimeInterval = 3
+    /// Seconds after the text was sent from which the copies are `lateRepeatInterval` apart.
+    public var lateRepeatStart: TimeInterval = 150
+    /// Seconds between two copies from then on.
+    public var lateRepeatInterval: TimeInterval = 10
     /// When the repeats end, in seconds after the text was sent.
     public var slowRepeatDuration: TimeInterval = 300
-    /// Contacts whose texts are repeated at the same time.
+    /// When a text gets an extra copy on a route on which the contact never answered, in seconds after
+    /// the first copy. Such a route may lead over a slow radio, so there are no other repeats on it. Both
+    /// come before a relay usually has the text (`relayDelay`), or soon after: the contact finds it there.
+    public var extraCopyTimes: [TimeInterval] = [5, 12]
+    /// Contacts to which texts or link requests are repeated at the same time.
     public var maximumRepeatedContacts = 5
-    /// The slowest answer, in seconds, on a route on which texts are repeated.
+    /// Most packets for one message until its repeats end: every copy of a text on every server, or
+    /// every link request.
+    public var maximumMessagePackets = 120
+    /// The slowest answer, in seconds, on a route on which texts and link requests are repeated.
     public var repeatMaximumAnswerTime: TimeInterval = 1
     /// Seconds to wait for a new announce of the recipient when every
     /// transmission of a message used a route from an earlier connection and

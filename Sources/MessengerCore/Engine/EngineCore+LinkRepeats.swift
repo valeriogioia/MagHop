@@ -11,6 +11,8 @@ struct RepeatedLinkRequest: Sendable {
     let since: Date
     /// When the first request on the present route left.
     var routeSince: Date
+    /// The servers that the repeats may use.
+    var servers = RepeatServers()
     /// The requests replaced by a later one, by link ID. A proof that comes late still opens its link.
     var earlier: [Data: OutboundLink] = [:]
 }
@@ -20,11 +22,14 @@ struct RepeatedLinkRequest: Sendable {
 /// A contact that comes back tells the sender nothing (see `EngineCore+Repeats`), and two waits of the
 /// reference then hold a message back: a link request sent while the contact was away is lost, and its
 /// proof is awaited for 6 s and 6 s more per hop; and a link from before the absence is used until
-/// five offers of the message went unanswered. So, only on a route on which the contact answered within
-/// `repeatMaximumAnswerTime`:
+/// five offers of the message went unanswered. So, only on a route on which the contact itself answered
+/// within `repeatMaximumAnswerTime`:
 ///
-/// - A link request without an answer is repeated as often as a text is. Each repeat asks for a new
-///   link, because nodes drop a packet they saw before; the earlier requests can still be answered.
+/// - A link request without an answer is repeated as often as a text is, within the same limits: the
+///   contacts are the same five for both, and a message causes `maximumMessagePackets` requests at
+///   most. Each repeat asks for a new link, because nodes drop a packet they saw before; the earlier
+///   requests can still be answered. While a text to the contact is repeated, its link requests are
+///   not: the answer to the text brings a new one at once (`contactIsThere`).
 /// - A link that was open before the message is closed when nothing at all came back on it for
 ///   `silentLinkTimeout` after the message, or ten round trips. Any packet of the contact, such as a
 ///   request for a part or the answer to a keepalive, keeps the link, so no running transfer is cut.
@@ -38,10 +43,10 @@ extension EngineCore {
     func repeatLinkRequests(at time: Date) {
         let waiting = Set(outbound.values.filter { $0.phase == .linking }.map(\.destination))
         directAttempts.linkRequests = directAttempts.linkRequests.filter { waiting.contains($0.key) }
-        guard isConnected, running, configuration.repeatInterval > 0 else { return }
+        guard isConnected, running, configuration.repeatInterval > 0, !waiting.isEmpty else { return }
+        let contacts = repeatedContacts(at: time).subtracting(textsToRepeat(at: time).map(\.text.destination))
         for (linkID, link) in links {
             guard case .delivery(let destination) = link.purpose, link.initiator.state == .pending, waiting.contains(destination),
-                  let answer = fastRoutes(to: destination, at: time).map(\.answer).max(),
                   let peer = peers.entry(for: destination),
                   links.keys.filter({ isInUse($0) }).count + openingLinks.count < max(1, configuration.maximumOutboundLinks) else { continue }
             let requestedAt = link.initiator.requestedAt
@@ -49,16 +54,31 @@ extension EngineCore {
             for id in messages.filter({ $0.value.firstCopyAt == nil }).keys {
                 outbound[id]?.firstCopyAt = requestedAt
             }
-            let age = time.timeIntervalSince(messages.values.map { $0.firstCopyAt ?? requestedAt }.max() ?? requestedAt)
+            guard contacts.contains(destination),
+                  // The latest message sets the pace and the end.
+                  let latest = messages.values.max(by: { ($0.firstCopyAt ?? requestedAt) < ($1.firstCopyAt ?? requestedAt) }),
+                  latest.linkRequests + 1 < configuration.maximumMessagePackets else { continue }
+            let age = time.timeIntervalSince(latest.firstCopyAt ?? requestedAt)
             guard age >= 0, age < configuration.slowRepeatDuration else { continue }
-            let pace = age < configuration.repeatDuration ? configuration.repeatInterval : configuration.slowRepeatInterval
-            guard time.timeIntervalSince(requestedAt) >= max(pace, 10 * answer) else { continue }
+            let request = directAttempts.linkRequests[destination]
+            var servers = request?.servers ?? RepeatServers()
+            servers.note(link.interface)
+            let isMoving = movesRequest(to: destination, since: request?.routeSince ?? requestedAt, servers: servers,
+                                        timeout: link.initiator.establishmentTimeout, at: time)
+            // The next request takes the present route, whatever route this one took.
+            let present = router.path(to: destination, at: time)?.interface
+            let route = isMoving ? router.otherRoute(to: destination) : present
+            let answer = route.flatMap { servers.allows($0) ? fastRoute(to: destination, through: $0, at: time) : nil }?.answer
+            // A move after the ordinary time goes to any route, as the ordinary attempt would.
+            guard isMoving || answer != nil, present.flatMap({ fastRoute(to: destination, through: $0, at: time) }) != nil,
+                  time.timeIntervalSince(requestedAt) >= repeatGap(at: age, answer: answer ?? 0) else { continue }
             setAsideRequest(linkID, to: destination, at: time)
-            // As for a text: the contact may have left the server its path goes through.
-            let routeSince = directAttempts.linkRequests[destination]?.routeSince ?? requestedAt
-            if time.timeIntervalSince(routeSince) >= configuration.freshRouteGrace, router.hasOtherRoute(to: destination) {
+            if isMoving {
                 router.markPathUnresponsive(destination)
                 directAttempts.linkRequests[destination]?.routeSince = time
+            }
+            for id in messages.keys {
+                outbound[id]?.linkRequests += 1
             }
             log("LINK \(linkID.hex) to \(destination.hex) has no answer yet; asking again")
             _ = ensureLink(
@@ -66,6 +86,17 @@ extension EngineCore {
                 nextHop: peer.recipient.nextHop, hops: peer.recipient.pathHops
             )
         }
+    }
+
+    /// Whether the next link request to a contact goes through another server, because the contact may
+    /// have left the one its path goes through: after `freshRouteGrace` when the contact answered fast
+    /// there too and at most two servers are used, otherwise after the ordinary time for an answer.
+    func movesRequest(to destination: Data, since: Date, servers: RepeatServers, timeout: TimeInterval, at time: Date) -> Bool {
+        guard let other = router.otherRoute(to: destination) else { return false }
+        let waited = time.timeIntervalSince(since)
+        if waited >= timeout { return true }
+        return waited >= configuration.freshRouteGrace && servers.allows(other)
+            && fastRoute(to: destination, through: other, at: time) != nil
     }
 
     /// Takes a link request without an answer out of `links`, so that another one can leave. Its proof
@@ -78,6 +109,7 @@ extension EngineCore {
             time < $0.value.initiator.requestedAt.addingTimeInterval($0.value.initiator.establishmentTimeout)
         }
         request.earlier[linkID] = link
+        request.servers.note(link.interface)
         directAttempts.linkRequests[destination] = request
     }
 
