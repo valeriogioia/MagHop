@@ -40,7 +40,7 @@ extension EngineCore {
         directAttempts.linkRequests = directAttempts.linkRequests.filter { waiting.contains($0.key) }
         guard isConnected, running, configuration.repeatInterval > 0 else { return }
         for (linkID, link) in links {
-            guard case .delivery(let destination) = link.purpose, link.initiator.state == .pending, waiting.contains(destination),
+            guard case .delivery(let destination) = link.purpose, link.initiator.state == .pending, !link.isChosen, waiting.contains(destination),
                   let answer = fastRoutes(to: destination, at: time).map(\.answer).max(),
                   let peer = peers.entry(for: destination),
                   links.keys.filter({ isInUse($0) }).count + openingLinks.count < max(1, configuration.maximumOutboundLinks) else { continue }

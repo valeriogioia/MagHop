@@ -428,6 +428,8 @@ struct LinkRoute: Equatable, Sendable {
 /// A key stamp search and the route it will use.
 struct OpeningLink: Sendable {
     let route: LinkRoute
+    /// Whether the route was chosen for a file (`EngineCore+TransferRates`).
+    let isChosen: Bool
     let task: Task<Void, Never>
 }
 
@@ -447,6 +449,8 @@ struct OutboundLink: Sendable {
     var identified = false
     /// Whether the device was suspended while the link was opening (`noteSuspension`).
     var wasSuspended = false
+    /// Whether its route was chosen for a file, instead of the ordinary one (`EngineCore+TransferRates`).
+    var isChosen = false
 }
 
 /// The reason a new path can make an early retry useful.
