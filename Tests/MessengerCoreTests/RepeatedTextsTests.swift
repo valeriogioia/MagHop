@@ -19,10 +19,10 @@ private extension WaitHarness {
     }
 
     /// Starts with a recipient that answered after `answer` seconds, if at all, on a route of 2 hops,
-    /// and is then heard on one of `hops`, with the app's repeats on such routes.
+    /// and is then heard on one of `hops`, with the app's extra copies on such routes.
     static func moved(answer: TimeInterval?, to hops: Int, relays: Bool = false) async throws -> WaitHarness {
         let harness = try await WaitHarness.start(hearsRelay: relays) {
-            $0.carefulRepeatInterval = EngineConfiguration().carefulRepeatInterval
+            $0.extraCopyTimes = EngineConfiguration().extraCopyTimes
         }
         if !relays { await harness.engine.setRelayChoice(.off, previous: nil) }
         if let answer {
@@ -54,9 +54,88 @@ private extension EngineCore {
         let since = now().addingTimeInterval(-age)
         directAttempts.repeats[id] = RepeatedText(
             message: LXMFMessage(destinationHash: destination, sourceHash: ownDestination, timestamp: 0, content: "Hi"),
-            destination: destination, stamp: nil, stampCost: nil, since: since, sentAt: since, newRouteAt: since
+            destination: destination, stamp: nil, stampCost: nil, since: since, sentAt: since
         )
         return id
+    }
+}
+
+/// An engine on two servers that both heard the recipient. The recipient answered fast through the
+/// first one; its present path goes through the second one, which may lead over a radio.
+struct TwoRoutes {
+    let route: RouteHarness
+
+    /// Starts it with an answer through the second server after `slowAnswer` seconds, or with none.
+    static func start(slowAnswer: TimeInterval?) async throws -> TwoRoutes {
+        var configuration = testConfiguration()
+        configuration.proofTimeout = 30
+        let app = EngineConfiguration()
+        configuration.extraCopyTimes = app.extraCopyTimes
+        configuration.deliveryWindow = app.deliveryWindow
+        configuration.pathTimeout = app.pathTimeout
+        configuration.pathRequestRetryTimes = app.pathRequestRetryTimes
+        configuration.pathRequestBackoff = app.pathRequestBackoff
+        configuration.pathRequestGate = app.pathRequestGate
+        let harness = TwoRoutes(route: try await RouteHarness.start(configuration, servers: 2))
+        await harness.route.engine.setRelayChoice(.off, previous: nil)
+        if let slowAnswer {
+            try await harness.hear(on: 1)
+            try await harness.measure(1, slowAnswer)
+        }
+        try await harness.hear(on: 0)
+        try await harness.measure(0, 0.1)
+        try await harness.hear(on: 1)
+        for node in harness.route.nodes { node.forgetPackets() }
+        return harness
+    }
+
+    /// Announces the recipient on one server, later than before: its path goes there.
+    func hear(on server: Int) async throws {
+        await route.clock.pass(2)
+        route.nodes[server].send(PeerFactory.relayed(try PeerFactory.announce(emitted: route.clock.now())))
+        for _ in 0 ..< 400 where await presentServer() != server { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(await presentServer() == server)
+    }
+
+    /// Sends a text that the recipient proves after `seconds` through `server`.
+    private func measure(_ server: Int, _ seconds: TimeInterval) async throws {
+        let before = texts(server), done = route.events.all.filter(Self.isDone).count, sent = sentTexts
+        await send("Measure")
+        // Sent, too: only then the engine knows when the copy left.
+        #expect(await eventually { texts(server) == before + 1 && sentTexts == sent + 1 })
+        await route.clock.step(by: seconds)
+        let copy = messagesToPeer(route.nodes[server])[before]
+        route.nodes[server].send(try #require(PacketProof.packet(provingPacketHash: copy.packetHash, identity: TestKeys.peer)))
+        #expect(await eventually { route.events.all.filter(Self.isDone).count == done + 1 })
+    }
+
+    /// How many messages the engine reported as sent.
+    private var sentTexts: Int {
+        route.events.all.filter { if case .outbound(_, let status) = $0 { isSent(status) } else { false } }.count
+    }
+
+    /// Whether an event reports a delivery.
+    private static func isDone(_ event: MessengerEvent) -> Bool {
+        if case .outbound(_, let status) = event { isDelivered(status) } else { false }
+    }
+
+    /// Sends a message to the recipient.
+    func send(_ text: String) async {
+        await route.engine.send(id: UUID(), to: PeerFactory.destination, content: text, sentAt: route.clock.now(), retryUntil: nil)
+    }
+
+    /// The server the path to the recipient goes through.
+    func presentServer() async -> Int? {
+        let interface = await route.engine.core.router.path(to: PeerFactory.destination, at: route.clock.now())?.interface
+        return route.servers.firstIndex { EngineCore.interfaceID($0) == interface }
+    }
+
+    /// The copies of texts a server got.
+    func texts(_ server: Int) -> Int { messagesToPeer(route.nodes[server]).count }
+
+    /// The link requests to the recipient a server got.
+    func links(_ server: Int) -> Int {
+        route.nodes[server].parsed(.linkRequest).filter { $0.packet.destinationHash == PeerFactory.destination }.count
     }
 }
 
@@ -78,7 +157,7 @@ struct RepeatedTextsTests {
         await harness.finish()
     }
 
-    @Test("A contact that never answers, as one that blocks us: at most 120 copies in 5 minutes, then only the ordinary ones")
+    @Test("A contact that never answers, as one that blocks us: about 80 copies in 5 minutes, then only the ordinary ones")
     func neverAnswers() async throws {
         let harness = try await WaitHarness.measured()
         _ = await harness.sendFirstCopy()
@@ -87,7 +166,7 @@ struct RepeatedTextsTests {
         #expect((27 ... 33).contains(first), "\(first)")
         await harness.pass(244)
         let all = harness.copies.count - 1
-        #expect((85 ... 120).contains(all), "\(all)")
+        #expect((65 ... 85).contains(all), "\(all)")
         await harness.pass(120)
         #expect(harness.copies.count - 1 <= all + 6, "\(harness.copies.count - 1 - all)")
         await harness.finish()
@@ -131,99 +210,129 @@ struct RepeatedTextsTests {
         await between.finish()
     }
 
-    // MARK: Routes without an answer yet
+    // MARK: Routes without a fast answer
 
-    @Test("After a change of the route, a contact that answered fast before gets a copy every 3 s", arguments: [1, 3])
-    func movedContact(hops: Int) async throws {
-        let harness = try await WaitHarness.moved(answer: 0.1, to: hops)
+    @Test("On a route without an answer: two extra copies, after 5 and 12 s, also after a fast answer on another",
+          arguments: [(nil, 2), (0.1, 3), (0.1, 1)])
+    func extraCopies(answer: TimeInterval?, hops: Int) async throws {
+        let harness = try await WaitHarness.moved(answer: answer, to: hops)
         let before = harness.copies.count
         let id = await harness.sendFirstCopy()
+        await harness.pass(3)
+        #expect(await harness.settledCopies() == before + 1)
+        await harness.pass(4)
+        #expect(await harness.settledCopies() == before + 2)
         await harness.pass(20)
-        let copies = await harness.settledCopies() - before
-        #expect((6 ... 8).contains(copies), "\(copies)")
+        #expect(await harness.settledCopies() == before + 3)
+        await harness.pass(280)
+        let all = await harness.settledCopies() - before
+        #expect(all <= 8, "with the ordinary ones: \(all)")
         try harness.prove(try #require(harness.copies.last))
         #expect(await eventually { harness.isDone(id) })
         #expect(harness.events.outbound(id).filter(isDelivered).count == 1)
         await harness.finish()
     }
 
-    @Test("Once a relay has the text, a new route gets few more copies")
-    func movedContactWithRelay() async throws {
-        let harness = try await WaitHarness.moved(answer: 0.1, to: 3, relays: true)
-        let id = await harness.sendFirstCopy()
-        #expect(await harness.seconds { harness.events.outbound(id).contains(where: isStored) } != nil)
-        let stored = await harness.settledCopies()
-        await harness.pass(100)
-        let more = await harness.settledCopies() - stored
-        // One or two repeats and the ordinary copies at 30 and 60 s.
-        #expect(more <= 5, "\(more)")
-        await harness.finish()
-    }
-
-    @Test("A contact that never answered, or only much nearer, gets a careful series", arguments: [(nil, 2), (0.1, 6)])
-    func carefulSeries(answer: TimeInterval?, hops: Int) async throws {
-        let harness = try await WaitHarness.moved(answer: answer, to: hops)
-        let before = harness.copies.count
-        _ = await harness.sendFirstCopy()
-        await harness.pass(27)
-        let first = await harness.settledCopies() - before
-        #expect((4 ... 5).contains(first), "after 2, 4, 8 and 16 s: \(first)")
-        await harness.pass(275)
-        let all = await harness.settledCopies() - before
-        #expect(all <= 11, "with the three ordinary ones: \(all)")
-        await harness.finish()
-    }
-
-    @Test("A contact that only ever answered slowly gets no repeats on a new route")
-    func slowContactMoves() async throws {
-        let harness = try await WaitHarness.moved(answer: 3, to: 3)
-        let before = harness.copies.count
-        _ = await harness.sendFirstCopy()
-        await harness.pass(27)
-        #expect(await harness.settledCopies() == before + 1)
-        await harness.finish()
-    }
-
-    @Test("A slow answer on the new route ends the frequent repeats, also when later copies had left")
-    func newRouteIsSlow() async throws {
+    @Test("A fast answer on the new route starts the quick repeats there, a slow one ends the extra copies", arguments: [0.1, 3])
+    func firstAnswer(after seconds: TimeInterval) async throws {
         let harness = try await WaitHarness.moved(answer: 0.1, to: 3)
-        let before = harness.copies.count
-        let first = await harness.sendFirstCopy()
-        await harness.pass(7)
-        #expect(await harness.settledCopies() >= before + 3)
-        try harness.prove(harness.copies[before])
-        #expect(await eventually { harness.isDone(first) })
-        let answered = await harness.settledCopies()
+        let sent = harness.copies.count
+        let id = await harness.sendFirstCopy()
+        await harness.clock.step(by: seconds)
+        try harness.prove(harness.copies[sent])
+        #expect(await eventually { harness.isDone(id) })
+        await harness.pass(1)
+        let before = await harness.settledCopies()
         _ = await harness.sendFirstCopy()
-        await harness.pass(27)
-        #expect(await harness.settledCopies() == answered + 1)
+        await harness.pass(20)
+        let copies = await harness.settledCopies() - before
+        #expect(seconds < 1 ? (9 ... 12).contains(copies) : copies == 1, "\(copies)")
         await harness.finish()
     }
 
-    @Test("A fast answer counts for a new route for 7 days", arguments: [1, 10])
-    func hintExpires(days: Int) async throws {
+    @Test("A phone that wakes up and proves several copies at once does not make the route a slow one")
+    func provedTogether() async throws {
+        let harness = try await WaitHarness.moved(answer: nil, to: 2)
+        let id = await harness.sendFirstCopy()
+        await harness.pass(6)
+        #expect(await harness.settledCopies() == 2)
+        for copy in harness.copies { try harness.prove(copy) }
+        #expect(await eventually { harness.isDone(id) })
+        await harness.pass(1)
+        let route = try #require(await harness.engine.core.answerRoute(to: PeerFactory.destination, at: harness.clock.now()))
+        #expect(await harness.engine.core.directAttempts.answers[PeerFactory.destination]?.fastest(on: route, of: 1) == nil)
+        await harness.finish()
+    }
+
+    @Test("A radio next to a fast server gets no repeats of a text, whether its answers were slow or never came", arguments: [true, false])
+    func radioNextToFastServer(isMeasured: Bool) async throws {
+        let harness = try await TwoRoutes.start(slowAnswer: isMeasured ? 3 : nil)
+        #expect(await harness.presentServer() == 1)
+        await harness.send("Hi")
+        #expect(await eventually { harness.texts(1) == 1 })
+        await harness.route.clock.pass(3)
+        #expect(harness.texts(1) == 1)
+        #expect(harness.texts(0) >= 1)
+        await harness.route.clock.pass(22)
+        #expect((9 ... 13).contains(harness.texts(0)), "\(harness.texts(0))")
+        #expect(harness.texts(1) == 1, "\(harness.texts(1))")
+        await harness.route.stop()
+    }
+
+    @Test("Nobody answers for 5 minutes on two fast servers: at most 120 packets for a text, 120 for a long one",
+          arguments: [["Hi"], [textOverALink], ["Hi", textOverALink]])
+    func worstCase(texts: [String]) async throws {
+        let harness = try await TwoRoutes.start(slowAnswer: 0.1)
+        for text in texts { await harness.send(text) }
+        await harness.route.clock.pass(60)
+        // Both servers have the text in the first minute, one of them afterwards.
+        if texts[0] == "Hi" { #expect((25 ... 33).contains(harness.texts(0)) && (25 ... 33).contains(harness.texts(1))) }
+        await harness.route.clock.pass(242)
+        let copies = harness.texts(0) + harness.texts(1), links = harness.links(0) + harness.links(1)
+        print("PACKETS for \(texts.count == 2 ? "both" : texts == ["Hi"] ? "a text" : "a long text"): \(copies) copies, \(links) link requests")
+        #expect(copies <= 120, "\(copies)")
+        #expect(links <= 120, "\(links)")
+        // The link requests rest while a text to the same contact is repeated.
+        #expect(copies + links <= 140, "\(copies + links)")
+        await harness.route.stop()
+    }
+
+    @Test("A damaged state file changes nothing and crashes nothing")
+    func damagedState() async throws {
         var configuration = testConfiguration()
-        configuration.proofTimeout = 300
-        configuration.carefulRepeatInterval = 2
-        let harness = try await RouteHarness.start(configuration) { engine, _, time in
-            await engine.restorePacing(EnginePacing(
-                identity: TestKeys.engine.destinationHash(for: .lxmfDelivery),
-                answerTimes: [.init(
-                    destination: PeerFactory.destination, server: "elsewhere:1", hops: 2, seconds: 0.2,
-                    day: Int(time.timeIntervalSince1970 / 86_400) - days
-                )]
-            ))
+        configuration.proofTimeout = 30
+        let harness = try await RouteHarness.start(configuration) { engine, servers, time in
+            let key = EnginePacing.key(for: servers[0].endpoint)
+            let node = Data(repeating: 1, count: 16)
+            for (number, date) in [(Int.max, 1e300), (Int.min, -1e300)] {
+                let date = Date(timeIntervalSince1970: date)
+                var pacing = EnginePacing(identity: TestKeys.engine.destinationHash(for: .lxmfDelivery))
+                pacing.announces = [key: date]
+                pacing.pathResponses = [key: date]
+                pacing.announceEmission = date
+                pacing.pathEmission = date
+                pacing.relayBackoffs = [.init(node: node, failures: number, lastFailure: date)]
+                pacing.lastAutomaticInboxCheck = date
+                pacing.shortSessions = ["127.0.0.1": .init(count: number, last: date)]
+                pacing.hostAddresses = ["127.0.0.1": "127.0.0.1"]
+                var rate = AnnounceRateRecord(lastAccepted: date, blockedUntil: Date(timeIntervalSince1970: -1e300))
+                rate.violations = number
+                var rates = AnnounceRateTable()
+                rates.restore(rate, for: TestKeys.engine.destinationHash(for: .lxmfDelivery), on: EngineCore.interfaceID(servers[0]))
+                pacing.announceRates = rates
+                pacing.downloadedTransientIDs = [Data()]
+                pacing.answerTimes = [number, 256, -1].map { .init(destination: PeerFactory.destination, server: key, hops: $0, seconds: 0.1) }
+                    + [.infinity, -.infinity, .nan, 1e300, -1].map { .init(destination: PeerFactory.destination, server: key, hops: 2, seconds: $0) }
+                await engine.restorePacing(pacing)
+            }
         }
-        let node = harness.node
-        var announce = PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now()))
-        announce[1] = 2
-        node.send(announce)
+        #expect(await harness.engine.core.directAttempts.answers.isEmpty)
+        harness.node.send(PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now())))
         #expect(await eventually { !harness.events.peers.isEmpty })
         await harness.engine.send(id: UUID(), to: PeerFactory.destination, content: "Hi", sentAt: harness.clock.now(), retryUntil: nil)
-        #expect(await eventually { messagesToPeer(node).count == 1 })
-        await harness.clock.pass(25)
-        let copies = messagesToPeer(node).count
-        #expect(days < 7 ? (7 ... 10).contains(copies) : (4 ... 5).contains(copies), "\(copies)")
+        #expect(await eventually { messagesToPeer(harness.node).count == 1 })
+        await harness.clock.pass(20)
+        #expect(messagesToPeer(harness.node).count == 1)
         await harness.stop()
     }
 
@@ -288,6 +397,13 @@ struct RepeatedTextsTests {
         let chosen = await core.textsToRepeat(at: harness.clock.now()).map(\.id)
         #expect(Set(chosen) == Set(oldest.suffix(5)))
         #expect(chosen.count == 5)
+        // A contact that waits for a link takes one of the five places.
+        await harness.send(textOverALink)
+        #expect(await eventually { harness.linksToPeer == 1 })
+        let contacts = await core.repeatedContacts(at: harness.clock.now())
+        #expect(contacts.count == 5)
+        #expect(contacts.contains(PeerFactory.destination))
+        #expect(await core.textsToRepeat(at: harness.clock.now()).count == 4)
         await harness.finish()
     }
 

@@ -269,6 +269,8 @@ struct OutboundMessage: Sendable {
     /// for a message handed back after a relaunch: its repeats end by this time (`EngineCore+Repeats`,
     /// `EngineCore+LinkRepeats`). Nil before that.
     var firstCopyAt: Date?
+    /// The repeated link requests while the message waited for a link (`EngineCore+LinkRepeats`).
+    var linkRequests = 0
     /// Whether `.sent` was reported.
     var sentReported = false
     /// The message stamp, once generated for `stampCost`.

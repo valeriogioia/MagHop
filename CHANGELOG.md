@@ -13,19 +13,22 @@ to the app; before, 1.0 to 1.2 seconds. The same applies to a server on your loc
 
 A text sent while a contact is away for a moment, for example because their iPhone put MagHop in the
 background, now arrives about a second after they open MagHop again. MagHop repeats a short text every
-2 seconds for the first minute, and every 3 seconds until 5 minutes while no relay has it. It used to
-wait for its next attempt, up to 30 seconds later. The contact sees the message once.
+2 seconds for the first minute, and while no relay has it, every 3 seconds until 2.5 minutes and every
+10 seconds until 5 minutes. It used to wait for its next attempt, up to 30 seconds later. The contact
+sees the message once.
 
-- This also works when the contact just changed networks, for example when they leave home. MagHop then
-  repeats the text every 3 seconds for a minute, or until a relay has it.
-- A contact who never answered before gets only a few more attempts, and one who always answered slowly
-  gets none, so a slow radio link stays free.
+- MagHop does this only on a route on which this contact answered within a second before. A route with
+  slow answers keeps its usual attempts, so a slow radio link stays free.
+- When the contact just changed networks, for example when they leave home, MagHop does not know yet
+  whether the new route is fast. It then sends a short text only twice more, after 5 and 12 seconds.
+  From the first fast answer on, it repeats as usual there too.
+- One message causes at most 120 packets, on two servers at most.
 - A photo, file or long text needs a direct connection first. MagHop now asks for that connection as
-  often as it repeats a short text, instead of waiting up to 18 seconds for an answer. A connection
-  from before the absence is given up after 1 or 2 seconds without a sign of life. A transfer that is
-  running is never cut.
+  often as it repeats a short text, and on the same routes, instead of waiting up to 18 seconds for an
+  answer. On a new route it asks once and waits. A connection from before the absence is given up
+  after 1 or 2 seconds without a sign of life. A transfer that is running is never cut.
 - When several texts wait for a contact, only the oldest is repeated. The others follow as soon as
-  the contact answers. MagHop repeats texts to five contacts at a time at most.
+  the contact answers. MagHop does this for five contacts at a time at most.
 - MagHop also sends a waiting message again as soon as it hears a new announce of the contact, even
   when the usual three attempts are used up.
 - When a contact left one of your servers and you share another one, the second attempt goes through
@@ -46,10 +49,9 @@ small packets while the contact is away, instead of 2 or 3: 11 (2.5 KB) in 20 se
 45 seconds, and without a relay 48 (11 KB) in 2 minutes. A text to a contact who changed servers
 arrived after 6 seconds instead of 31.
 
-When the contact had just changed networks and was then away for 5, 20 or 45 seconds, a text arrived
-0.7 to 3.4 seconds after they were back (2.0 on average), instead of up to 25 (15 on average), in 9
-tests each without a relay. The price is 3 packets instead of 2 for 5 seconds away, 7 or 8 instead of
-2 for 20 seconds, and 15 or 16 (3.6 KB) instead of 3 for 45 seconds.
+When the contact had just changed networks and was then away for 5 seconds, a text arrived 0.2 to 6.5
+seconds after they were back, instead of 25 (3 texts each, without a relay). After 20 seconds away it
+still takes about 10 seconds, as before.
 
 A text of 2,000 characters, without a relay, arrived in under 2 seconds in every case (3 texts each).
 Sent while the contact was away for 3 seconds, it used to arrive 6 to 16 seconds after they were back.

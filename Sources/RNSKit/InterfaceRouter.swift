@@ -284,8 +284,13 @@ public struct InterfaceRouter: Sendable {
     /// Whether another online interface than the one of its path heard `destination` on its current
     /// connection, so that `markPathUnresponsive` would move the path there.
     public func hasOtherRoute(to destination: Data) -> Bool {
-        guard let entry = paths.entries[destination] else { return false }
-        return bestRoute(to: destination, except: entry.interface) != nil
+        otherRoute(to: destination) != nil
+    }
+
+    /// The interface to which `markPathUnresponsive` would move the path to `destination`, or nil.
+    public func otherRoute(to destination: Data) -> InterfaceID? {
+        guard let entry = paths.entries[destination] else { return nil }
+        return bestRoute(to: destination, except: entry.interface)
     }
 
     /// Whether a route was heard on the present connection of an interface that is online.

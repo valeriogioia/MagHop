@@ -100,42 +100,51 @@ struct RepeatedLinksTests {
         await harness.finish()
     }
 
-    @Test("When another server heard the recipient too, the requests go through it after 5 s")
+    @Test("Through another server on which the recipient answered fast too, the requests go after 5 s")
     func otherServer() async throws {
-        var configuration = testConfiguration()
-        configuration.proofTimeout = 30
-        let harness = try await RouteHarness.start(configuration, servers: 2)
-        let nodes = harness.nodes
-        let announce = PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now()))
-        for node in nodes { node.send(announce) }
-        #expect(await eventually {
-            harness.events.all.filter { if case .heard = $0 { true } else { false } }.count == 2
-        })
-        await harness.engine.send(id: UUID(), to: PeerFactory.destination, content: "Hi", sentAt: harness.clock.now(), retryUntil: nil)
-        #expect(await eventually { nodes.contains { !messagesToPeer($0).isEmpty } })
-        let used = try #require(nodes.firstIndex { !messagesToPeer($0).isEmpty })
-        let copy = try #require(messagesToPeer(nodes[used]).first)
-        nodes[used].send(try #require(PacketProof.packet(provingPacketHash: copy.packetHash, identity: TestKeys.peer)))
-        #expect(await eventually { harness.events.all.contains { if case .outbound(_, let status) = $0 { isDelivered(status) } else { false } } })
-        /// The link requests to the recipient that a server got.
-        @Sendable func requests(_ node: FakeNode) -> Int {
-            node.parsed(.linkRequest).filter { $0.packet.destinationHash == PeerFactory.destination }.count
-        }
-        await harness.engine.send(id: UUID(), to: PeerFactory.destination, content: textOverALink, sentAt: harness.clock.now(), retryUntil: nil)
-        #expect(await eventually { requests(nodes[used]) == 1 })
-        await harness.clock.pass(3)
-        #expect(requests(nodes[1 - used]) == 0)
-        #expect(await harness.clock.advance(upTo: 6) { requests(nodes[1 - used]) >= 1 })
-        await harness.stop()
+        let harness = try await TwoRoutes.start(slowAnswer: 0.1)
+        await harness.send(textOverALink)
+        #expect(await eventually { harness.links(1) == 1 })
+        await harness.route.clock.pass(3)
+        #expect(harness.links(0) == 0)
+        #expect(await harness.route.clock.advance(upTo: 6) { harness.links(0) >= 1 })
+        await harness.route.stop()
     }
 
-    @Test("A contact that never answers: at most 120 requests in 5 minutes, and later attempts repeat nothing")
+    @Test("A radio next to a fast server gets no repeated link requests, whether its answers were slow or never came",
+          arguments: [true, false])
+    func radioNextToFastServer(isMeasured: Bool) async throws {
+        let harness = try await TwoRoutes.start(slowAnswer: isMeasured ? 3 : nil)
+        await harness.send(textOverALink)
+        #expect(await eventually { harness.links(1) == 1 })
+        await harness.route.clock.pass(12)
+        #expect(harness.links(1) == 1)
+        #expect(harness.links(0) == 0)
+        await harness.route.stop()
+    }
+
+    @Test("From a fast server the requests move to a radio only after the ordinary time, with one request")
+    func movesToRadio() async throws {
+        let harness = try await TwoRoutes.start(slowAnswer: nil)
+        try await harness.hear(on: 0)
+        await harness.send(textOverALink)
+        #expect(await eventually { harness.links(0) == 1 })
+        await harness.route.clock.pass(12)
+        #expect((5 ... 7).contains(harness.links(0)), "\(harness.links(0))")
+        #expect(harness.links(1) == 0)
+        #expect(await harness.route.clock.advance(upTo: 12) { harness.links(1) == 1 })
+        await harness.route.clock.pass(10)
+        #expect(harness.links(1) == 1)
+        await harness.route.stop()
+    }
+
+    @Test("A contact that never answers: about 80 requests in 5 minutes, and later attempts repeat nothing")
     func neverAnswers() async throws {
         let harness = try await WaitHarness.measured()
         await harness.send(textOverALink)
         await harness.pass(302)
         let all = harness.linksToPeer
-        #expect((85 ... 120).contains(all), "\(all)")
+        #expect((60 ... 85).contains(all), "\(all)")
         await harness.pass(300)
         #expect(harness.linksToPeer <= all + 10, "\(harness.linksToPeer - all)")
         await harness.finish()
