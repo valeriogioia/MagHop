@@ -50,6 +50,16 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     /// When the engine last sent the identity's announce on each server, by `key(for:)` of the
     /// server's address.
     public var announces: [String: Date]
+    /// When the engine last sent each server its path as a path response, by `key(for:)`: that
+    /// server then leads to us itself, whatever announce came through another one before.
+    public var pathResponses: [String: Date]
+    /// The emission time in our latest ordinary announce, which can be earlier than the times in
+    /// `announces` (one announce may go to several servers) or later (the clock went back). Nil
+    /// when it is not known.
+    public var announceEmission: Date?
+    /// The emission time in the latest path response at a connect that was given a time of its
+    /// own, as with a single server in the list; nil when none was.
+    public var pathEmission: Date?
     /// Propagation nodes backing off after failures.
     public var relayBackoffs: [RelayBackoff]
     /// When the engine last started a check for messages by itself.
@@ -76,6 +86,9 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     public init(
         identity: Data,
         announces: [String: Date] = [:],
+        pathResponses: [String: Date] = [:],
+        announceEmission: Date? = nil,
+        pathEmission: Date? = nil,
         relayBackoffs: [RelayBackoff] = [],
         lastAutomaticInboxCheck: Date? = nil,
         shortSessions: [String: ShortSessions] = [:],
@@ -86,6 +99,9 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     ) {
         self.identity = identity
         self.announces = announces
+        self.pathResponses = pathResponses
+        self.announceEmission = announceEmission
+        self.pathEmission = pathEmission
         self.relayBackoffs = relayBackoffs
         self.lastAutomaticInboxCheck = lastAutomaticInboxCheck
         self.shortSessions = shortSessions
@@ -97,11 +113,12 @@ public struct EnginePacing: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case identity, announces, relayBackoffs, lastAutomaticInboxCheck, shortSessions, hostAddresses, announceRates
-        case inboxResumeWanted, downloadedTransientIDs
+        case inboxResumeWanted, downloadedTransientIDs, pathResponses, announceEmission, pathEmission
     }
 
     /// Decodes the state; files written before `shortSessions`, `hostAddresses`,
-    /// `announceRates`, `inboxResumeWanted`, or `downloadedTransientIDs` existed have none.
+    /// `announceRates`, `inboxResumeWanted`, `downloadedTransientIDs`, `pathResponses`,
+    /// `announceEmission`, or `pathEmission` existed have none.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         identity = try container.decode(Data.self, forKey: .identity)
@@ -113,6 +130,9 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         announceRates = try container.decodeIfPresent(AnnounceRateTable.self, forKey: .announceRates)
         inboxResumeWanted = try container.decodeIfPresent(Bool.self, forKey: .inboxResumeWanted) ?? false
         downloadedTransientIDs = try container.decodeIfPresent([Data].self, forKey: .downloadedTransientIDs) ?? []
+        pathResponses = try container.decodeIfPresent([String: Date].self, forKey: .pathResponses) ?? [:]
+        announceEmission = try container.decodeIfPresent(Date.self, forKey: .announceEmission)
+        pathEmission = try container.decodeIfPresent(Date.self, forKey: .pathEmission)
     }
 
     /// The key of a server's host in `shortSessions`: a backbone blocks an address on every
@@ -131,7 +151,7 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         "\(endpoint.host.lowercased()):\(endpoint.port)"
     }
 
-    /// Most servers kept in `announces`; the oldest are dropped first.
+    /// Most servers kept in `announces` and in `pathResponses`; the oldest are dropped first.
     static let maximumAnnounceRecords = 32
     /// Most propagation nodes kept in `relayBackoffs`; the oldest failures are dropped first.
     static let maximumRelayRecords = 64
