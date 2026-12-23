@@ -129,7 +129,8 @@ private struct ActivePeerChoicePresentation: ViewModifier {
         }
         #else
         return anchor.popover(isPresented: isPresented, attachmentAnchor: .rect(.rect(row))) {
-            popoverContent(width: 310)
+            // The largest text needs the room to keep its words whole.
+            popoverContent(width: dynamicTypeSize.isAccessibilitySize ? 460 : 310)
         }
         #endif
     }

@@ -81,7 +81,7 @@ struct ActivePeerChoiceView: View {
             case .confirmUnblock: confirmation
             }
         }
-        .frame(maxWidth: isPhone ? .infinity : 340)
+        .frame(maxWidth: isPhone || dynamicTypeSize.isAccessibilitySize ? .infinity : 340)
     }
 
     /// The step drawn: on iPhone an alert confirms Unblock over the choice.
@@ -354,6 +354,8 @@ struct ActivePeerChoiceView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: isMac ? 29 : 44, height: isMac ? 29 : 44)
                 .background(MagHopThemedStyle.mutedFill, in: Circle())
+                // Large text scrolls under the button.
+                .background(MagHopSurface.group, in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
