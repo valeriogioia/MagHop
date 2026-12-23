@@ -184,6 +184,7 @@ struct AttachmentTray: View {
     let sendDirectly: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.windowLayout) private var windowLayout
 
     var body: some View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
@@ -248,10 +249,18 @@ struct AttachmentTray: View {
                     .accessibilityElement(children: .combine)
                     if decision.showsNotice {
                         LimitNotice(
-                            decision: decision, useSmall: { video.map { $0.actions.setQuality(.small) } ?? setQuality(.small) },
+                            decision: decision,
+                            useSmall: { video.map { $0.actions.setQuality(.small) } ?? setQuality(.small) },
                             sendDirectly: sendDirectly
                         )
                     }
+                }
+                if video != nil, VideoNoticeRow.isWide(windowLayout), !isLarge {
+                    Text(VideoText.keepsMetadata)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
                 }
             }
             .conversationMargins(besideAttach: true)
@@ -677,6 +686,16 @@ struct AttachFlowModifier: ViewModifier {
             }
             .videoPlayer($preview, model: model)
             .modifier(VideoTrimPresenter(isPresented: $flow.isTrimming, model: model, peer: peer))
+            #if DEBUG
+            .task {
+                // `--screen video-trim`: Shorten opens once the clip was copied.
+                guard VideoScreenshot.requested == .trim else { return }
+                while !Task.isCancelled, model.videoDraft(for: peer)?.source == nil { try? await Task.sleep(for: .milliseconds(200)) }
+                guard !Task.isCancelled else { return }
+                VideoScreenshot.requested = nil
+                flow.isTrimming = true
+            }
+            #endif
             .onChange(of: flow.showsVideoPreview) { _, isShown in
                 guard isShown else { return }
                 flow.showsVideoPreview = false

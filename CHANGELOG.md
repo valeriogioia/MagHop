@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Videos in chats
+
+You can now send a video in a chat, with sound. Choose it from Photos or Files, record it with the
+camera, or drop or paste it on iPad and Mac.
+
+- Before sending you see the length and the size. You can shorten the video, choose Small, Medium or
+  Original, and cancel while MagHop prepares it.
+- MagHop makes the video smaller on your device and keeps its metadata, including the date and the
+  location if they were recorded.
+- A message carries one video, and at most 25 MB with everything in it. A relay may take less, and so
+  may the contact's app or an older MagHop version. Other LXMF apps receive the video as a file.
+- The sound plays when you press Play, never by itself. A video plays in the bubble or on the whole
+  screen. On the Mac it opens in its own window.
+- MagHop checks a received video before it shows anything about it. One that your device cannot play
+  can still be saved and shared.
+- Photos in Shared in chat is now Media, with All, Photos and Videos.
+- Message info shows the video, with Save and Remove video….
+
 ### Back online faster after a pause
 
 When your device had closed the connection while MagHop was in the background or asleep, MagHop

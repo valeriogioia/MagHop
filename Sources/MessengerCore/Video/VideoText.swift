@@ -65,6 +65,8 @@ public enum VideoText {
 
     /// What the file carries along, beside Shorten.
     public static let includesMetadata = "Includes original metadata"
+    /// The same under the tray of iPad and Mac.
+    public static let keepsMetadata = "Videos keep their original metadata, including date and location."
     /// The same before an export.
     public static let exportMetadata = "The file keeps its metadata, including the date and location if recorded."
     /// Shown after Cancel.

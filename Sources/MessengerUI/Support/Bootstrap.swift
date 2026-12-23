@@ -176,6 +176,11 @@ enum MessengerBootstrap {
             screenshot.seed(store, now: Date())
             try store.flush()
         }
+        if options.useMockEngine, VideoScreenshot(screen: options.screen) != nil {
+            // Maya Chen's conversation of the video boards.
+            DemoVideos.seed(store, now: Date())
+            try store.flush()
+        }
         if options.useMockEngine, let story = DemoPathStory(screen: options.screen), story.hasHistory {
             // Three recorded deliveries to Alice, for Recent deliveries (RM-082).
             DemoPathStory.seedDeliveries(store, now: Date())
@@ -230,6 +235,7 @@ enum MessengerBootstrap {
         #else
         model.reportSubmitter = HTTPSReportSubmitter(identity: identity)
         #endif
+        model.videoTools = VideoTools(inspector: VideoInspector(), preparer: VideoPreparer())
         activity.attach(model)
         // A voice note that can't be played logs its audio mode, size and reason.
         VoiceNotePlayer.shared.report = { [weak activity] line in activity?.record(line: line) }
@@ -242,6 +248,7 @@ enum MessengerBootstrap {
         if options.useMockEngine {
             SharedScreenshot(screen: options.screen)?.prepare(model)
             FileScreenshot(screen: options.screen)?.prepare(model)
+            VideoScreenshot(screen: options.screen)?.prepare(model)
         }
         #endif
         if let draft = options.draft, let destination = options.openChat {

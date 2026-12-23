@@ -620,6 +620,7 @@ struct AttachmentPresenter: ViewModifier {
             .onChange(of: request?.message) { _, _ in handle() }
             #if DEBUG
             .task(id: messages.count) { await openFilesForScreenshot() }
+            .task { await openVideoForScreenshot() }
             #endif
             .onAppear { openViewerForScreenshot() }
             .onChange(of: messages) { _, _ in openViewerForScreenshot() }
@@ -677,6 +678,23 @@ struct AttachmentPresenter: ViewModifier {
     }
 
     #if DEBUG
+    /// Plays the video, or opens the player or the ways to save it, once, for `--screen video-*`.
+    private func openVideoForScreenshot() async {
+        guard let screen = VideoScreenshot.requested, [.inline, .player, .save].contains(screen),
+              let (message, video) = await VideoScreenshot.video(in: model) else { return }
+        try? await Task.sleep(for: .seconds(1))
+        guard !Task.isCancelled, VideoScreenshot.requested == screen else { return }
+        VideoScreenshot.requested = nil
+        switch screen {
+        case .player: playing = VideoPlayback(video, of: message, model: model)
+        case .save: videoExport = VideoExportRequest(message: message, attachment: video, action: .choose)
+        default:
+            guard let playback = VideoPlayback(video, of: message, model: model) else { return }
+            VideoPlaybackController.shared.load(playback, on: .inline)
+            VideoPlaybackController.shared.play()
+        }
+    }
+
     /// Opens File details or the Files list once, for `--screen file-*` and `files-*`: only from
     /// a conversation that is still on screen after a second.
     private func openFilesForScreenshot() async {

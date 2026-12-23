@@ -78,35 +78,86 @@ struct QualityChoice: View {
 }
 
 /// The video in the tray: its still picture, name, length and final size, the quality, and
-/// Shorten.
+/// Shorten. On iPad and Mac all of it is one row.
 struct VideoDraftRow: View {
     let draft: VideoDraft
     let actions: VideoDraftActions
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.windowLayout) private var windowLayout
 
     var body: some View {
+        if VideoNoticeRow.isWide(windowLayout), !dynamicTypeSize.isAccessibilitySize {
+            wideRow
+        } else {
+            stacked
+        }
+    }
+
+    /// The preview button, the quality menu, Shorten and Remove side by side.
+    private var wideRow: some View {
+        HStack(spacing: 12) {
+            previewButton
+            Picker("Quality", selection: Binding(get: { draft.quality }, set: { actions.setQuality($0) })) {
+                ForEach(PhotoQuality.allCases, id: \.self) { quality in
+                    Text(quality.title).tag(quality)
+                }
+            }
+            .pickerStyle(.menu)
+            .fixedSize()
+            .frame(minHeight: MagHopStyle.minimumTarget)
+            .accessibilityLabel("Video quality")
+            shortenButton(showsSymbol: false)
+            TrayRemoveButton(label: "Remove video", action: actions.remove)
+        }
+        .padding(.leading, 12)
+        .padding(.vertical, 10)
+    }
+
+    /// The still picture with the name, the length and the size; opens the preview.
+    private var previewButton: some View {
+        Button(action: actions.preview) {
+            HStack(spacing: 12) {
+                VideoTile(poster: draft.poster.flatMap(AttachmentTray.thumbnail))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(FileNameText.isolated(draft.name))
+                        .font(.body.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(draft.source == nil)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// Opens Shorten video; not before the length is known.
+    private func shortenButton(showsSymbol: Bool) -> some View {
+        Button(action: actions.shorten) {
+            Group {
+                if showsSymbol { Label("Shorten", systemImage: "scissors") } else { Text("Shorten") }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(MagHopThemedStyle.accent)
+            .frame(minHeight: MagHopStyle.minimumTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(draft.source?.facts.duration == nil)
+        .accessibilityLabel("Shorten video")
+    }
+
+    /// The rows of iPhone, and of every device at large text.
+    private var stacked: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button(action: actions.preview) {
-                    HStack(spacing: 12) {
-                        VideoTile(poster: draft.poster.flatMap(AttachmentTray.thumbnail))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(FileNameText.isolated(draft.name))
-                                .font(.body.weight(.semibold))
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(detail)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(draft.source == nil)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(spokenLabel)
-                .accessibilityAddTraits(.isButton)
+                previewButton
                 TrayRemoveButton(label: "Remove video", action: actions.remove)
             }
             .padding(.leading, 12)
@@ -116,16 +167,7 @@ struct VideoDraftRow: View {
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                Button(action: actions.shorten) {
-                    Label("Shorten", systemImage: "scissors")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(MagHopThemedStyle.accent)
-                        .frame(minHeight: MagHopStyle.minimumTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(draft.source?.facts.duration == nil)
-                .accessibilityLabel("Shorten video")
+                shortenButton(showsSymbol: true)
                 if !dynamicTypeSize.isAccessibilitySize {
                     Spacer(minLength: 0)
                 }
