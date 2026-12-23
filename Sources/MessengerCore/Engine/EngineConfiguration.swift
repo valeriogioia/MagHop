@@ -312,6 +312,9 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Seconds an outbound link may stay unused before the engine closes it. Ten minutes, so
     /// a conversation with pauses between replies reuses its link instead of opening a new one.
     public var linkIdleTimeout: TimeInterval = 600
+    /// Seconds after which a link from before a message is given up when nothing came back on it since
+    /// the message left, or ten round trips when that is longer (see `EngineCore+LinkRepeats`).
+    public var silentLinkTimeout: TimeInterval = 1
     /// Seconds to wait for the proof of a link we open; nil for the reference's 6 s plus 6 s per hop.
     public var linkEstablishmentTimeout: TimeInterval?
     /// Largest MTU to ask for on the links the engine opens, and to confirm on the links peers

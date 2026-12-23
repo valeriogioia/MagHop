@@ -220,7 +220,7 @@ extension EngineCore {
               // Not a link beside a relay: a message there may have no attempt left for another one.
               outbound.values.contains(where: { $0.destination == destination && $0.phase == .linking }) else { return }
         // As the reference does with a link whose proof never came, nothing is sent.
-        links[linkID] = nil
+        setAsideRequest(linkID, to: destination, at: time)
         log("LINK \(linkID.hex) to \(destination.hex) had no answer; opening a new one on the new announce")
         resumePathWaiters(for: destination)
     }
@@ -282,7 +282,7 @@ extension EngineCore {
 
     /// Whether a packet is addressed to one of our outbound links.
     func isOutboundLinkPacket(_ packet: Packet) -> Bool {
-        links[packet.destinationHash]?.initiator.isAddressed(packet) ?? false
+        (links[packet.destinationHash] ?? earlierRequest(packet.destinationHash))?.initiator.isAddressed(packet) ?? false
     }
 
     /// Bytes of the large resources arriving now (`ResourceTransfer.largeSize`), over every
@@ -308,7 +308,10 @@ extension EngineCore {
     /// Hands a packet to its outbound link, when it came from the link's server.
     func receiveOnLink(_ packet: Packet, from interface: InterfaceID, at time: Date) {
         let linkID = packet.destinationHash
-        guard var link = links[linkID] else { return }
+        guard var link = links[linkID] else {
+            receiveOnEarlierRequest(packet, from: interface, at: time)
+            return
+        }
         guard link.interface == interface else {
             log("LINK \(linkID.hex): packet received through another server dropped")
             return
@@ -344,6 +347,8 @@ extension EngineCore {
                 closeLink(linkID, reason: "idle")
             }
         }
+        closeSilentLinks(at: time)
+        repeatLinkRequests(at: time)
         resumeLinkWaiters()
     }
 
@@ -459,6 +464,10 @@ extension EngineCore {
             switch event {
             case .established(let rtt, let mtu):
                 log(String(format: "LINK %@ to %@ established, rtt %.3f s, mtu %d", linkID.hex, purpose.destination.hex, rtt, mtu))
+                if case .delivery(let destination) = purpose {
+                    directAttempts.linkRequests[destination] = nil
+                    noteLinkAnswer(rtt, from: destination, on: link.route)
+                }
                 linkEstablished(linkID, purpose: purpose)
             case .stale:
                 log("LINK \(linkID.hex) stale")
@@ -575,6 +584,9 @@ extension EngineCore {
         // heard the contact, if any.
         if case .delivery(let destination) = purpose, !established, running {
             router.markPathUnresponsive(destination)
+        }
+        if case .delivery(let destination) = purpose, !established {
+            directAttempts.linkRequests[destination] = nil
         }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }

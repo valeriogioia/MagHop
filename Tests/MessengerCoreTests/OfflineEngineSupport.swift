@@ -101,6 +101,7 @@ final class LinkAgent: @unchecked Sendable {
         var deadLinks: Set<Data> = []
         var largestPacket: Int
         var pause = Pause.off
+        var losesParts = false
         var onData: (@Sendable (Data, Data, inout LinkResponder) -> [Data])?
     }
 
@@ -207,6 +208,11 @@ final class LinkAgent: @unchecked Sendable {
         }
     }
 
+    /// Loses the parts of every resource from now on: the agent asks for them and gets none.
+    func losesParts() {
+        state.withLock { $0.losesParts = true }
+    }
+
     /// The links `events` report as established.
     private static func openLinks(_ events: [LinkResponder.Event]) -> Set<Data> {
         Set(events.compactMap { if case .established(let linkID, _) = $0 { return linkID } else { return nil } })
@@ -245,6 +251,7 @@ final class LinkAgent: @unchecked Sendable {
                 }
                 guard received.raw.count <= state.largestPacket else { continue }
                 guard state.mode == .answer, !state.deadLinks.contains(packet.destinationHash) else { continue }
+                if state.losesParts, packet.context == LinkPacket.Context.resource { continue }
                 let output = state.responder.receive(packet)
                 state.seen.events += output.events
                 state.seen.transfers += output.transfers

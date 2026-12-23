@@ -155,6 +155,7 @@ extension EngineCore {
         for (id, _) in waiting.sorted(by: { ($0.value.since, $0.key.uuidString) < ($1.value.since, $1.key.uuidString) }) {
             repeatText(id, on: [], at: time)
         }
+        replaceUnansweredLink(to: destination, at: time)
         for id in outboundOrder {
             guard let message = outbound[id], message.destination == destination, case .retryWait = message.phase,
                   waiting[id] == nil, !message.depositUnconfirmed, isWithinWindow(message) else { continue }

@@ -691,6 +691,7 @@ actor EngineCore {
         }
         directAttempts.copies = [:]
         directAttempts.repeats = [:]
+        directAttempts.linkRequests = [:]
         endInboxSync(failure: .interrupted, resumable: true)
         if wasRunning {
             log("Stopped")
