@@ -347,8 +347,23 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Seconds after a connect during which an inbox check waits for a propagation node to be
     /// heard before it reports that none is available.
     public var relayDiscoveryWait: TimeInterval = 20
-    /// Seconds to wait for the answer to a `/get` request.
+    /// Seconds to wait for the answer to a `/get` request for messages.
     public var syncRequestTimeout: TimeInterval = 45
+    /// Seconds to wait for the list of our messages, or nil (the default) to follow the round
+    /// trip of the link (see `listTimeout(roundTrip:)`).
+    public var inboxListTimeout: TimeInterval?
+    /// Longest wait for the list of our messages, whatever the round trip of the link.
+    public var maximumInboxListTimeout: TimeInterval = 120
+
+    /// How long an inbox check waits for the list on a link with this round-trip time: what the
+    /// reference client waits for the answer to a request (`RNS.Link.request`), six round trips
+    /// plus 11.25 s for the relay to answer. That is about 12 s over the internet and a minute
+    /// on a radio route with a round trip of 8 s, at most `maximumInboxListTimeout`.
+    func listTimeout(roundTrip: TimeInterval?) -> TimeInterval {
+        if let inboxListTimeout { return inboxListTimeout }
+        let measured = roundTrip.map { $0.isFinite ? max(0, $0) : 0 } ?? 0
+        return min(maximumInboxListTimeout, measured * LinkSession.trafficTimeoutFactor + ResourceTransfer.responseMaxGraceTime * 1.125)
+    }
     /// Most messages asked for in one download request.
     public var syncBatchSize = 10
     /// Kilobytes a propagation node may put in one download response (the third element of

@@ -378,6 +378,7 @@ private struct ResumeHarness: Sendable {
         configuration.linkEstablishmentTimeout = 86_400
         configuration.relayDiscoveryWait = 0.5
         configuration.syncRequestTimeout = 30
+        configuration.inboxListTimeout = 30
         configure(&configuration)
         let clock = ManualClock(start: Date())
         let node = try FakeNode()
@@ -471,20 +472,34 @@ struct InboxResumeEngineTests {
         await harness.finish()
     }
 
-    @Test("Requests that get no answer while connected resume at once, three times at most")
-    func resumesBounded() async throws {
+    @Test("A list that never comes while connected ends the check, without a new one at once")
+    func missingListEndsCheck() async throws {
         let harness = try await ResumeHarness.start { configuration in
-            configuration.syncRequestTimeout = 0.5
+            configuration.inboxListTimeout = 0.5
         }
         let agent = LinkAgent(node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
         try harness.announceNorth()
-        // The first check, then three resumed ones, each cut off by an unanswered request.
-        #expect(await harness.clock.advance(upTo: 30) { harness.interruptions >= 4 })
+        #expect(await harness.clock.advance(upTo: 30) {
+            harness.events.inboxSync.contains { if case .relayUnreachable = $0 { true } else { false } }
+        })
         await harness.clock.pass(10)
-        #expect(harness.checks == 4)
-        #expect(harness.interruptions == 4)
+        #expect(harness.checks == 1)
+        #expect(harness.interruptions == 0)
         #expect(await harness.engine.currentPacing().inboxResumeWanted == false)
         agent.stop()
         await harness.finish()
+    }
+
+    @Test("The wait for the list follows the round trip of the link, up to two minutes")
+    func listTimeout() {
+        var configuration = EngineConfiguration()
+        #expect(configuration.listTimeout(roundTrip: nil) == 11.25)
+        #expect(abs(configuration.listTimeout(roundTrip: 0.15) - 12.15) < 0.001)
+        #expect(abs(configuration.listTimeout(roundTrip: 8) - 59.25) < 0.001)
+        #expect(configuration.listTimeout(roundTrip: 300) == 120)
+        #expect(configuration.listTimeout(roundTrip: .infinity) == 11.25)
+        #expect(configuration.listTimeout(roundTrip: -4) == 11.25)
+        configuration.inboxListTimeout = 3
+        #expect(configuration.listTimeout(roundTrip: 8) == 3)
     }
 }

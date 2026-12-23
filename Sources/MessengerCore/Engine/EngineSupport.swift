@@ -432,6 +432,15 @@ enum RelayRouteFailure: Sendable {
     case unanswered(LinkRoute)
 }
 
+/// The second try of a relay after a handshake went unanswered (`relayLinkUnanswered`).
+enum RelayRouteRetry: Equatable, Sendable {
+    /// A path request left because of the failure; its answer allows one more link at once.
+    case asked
+    /// The answer came at `since`. When the next link fails too, the relay backs off again with
+    /// the same number of failures.
+    case granted(failures: Int, since: Date)
+}
+
 /// A propagation node as the engine keeps it.
 struct RelayEntry: Sendable {
     /// What the node announced.
@@ -445,6 +454,8 @@ struct RelayEntry: Sendable {
 
     /// Set only for path discovery and unanswered handshakes, never for a refused deposit.
     var routeFailure: RelayRouteFailure?
+    /// The second try after an unanswered handshake, while its path is asked for or it runs.
+    var routeRetry: RelayRouteRetry?
 
     /// The node as a candidate of the selector.
     var candidate: PropagationNodeSelector.Candidate {
@@ -499,6 +510,11 @@ struct InboxSyncRun: Sendable {
     var transferReportedAt: Date?
     /// The fraction of `transferResource` last reported.
     var transferReported = 0.0
+    /// When the list in flight was asked for.
+    var listRequestedAt: Date?
+    /// Whether the app was suspended while the list was on its way: a missing answer then says
+    /// nothing about the node.
+    var listWasSuspended = false
     /// Whether the user asked for this check.
     let userInitiated: Bool
     /// Whether this is a quiet check of the previous relay during its collection window

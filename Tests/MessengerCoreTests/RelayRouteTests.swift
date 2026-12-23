@@ -442,4 +442,113 @@ struct RelayRouteTests {
         #expect(client.events.inboxSync.filter { $0 == .checking }.count == 1)
         await client.stop()
     }
+
+    // MARK: - A second try on a path asked for after the failure
+
+    /// Starts a session whose first relay link expired after its path request left the gate, so
+    /// that the engine could ask for the path again.
+    ///
+    /// - Parameter prepare: What the test does before the relay's path arrives.
+    private func unansweredLink(
+        _ saved: Data, clock: ManualClock, prepare: (RelaySession) async -> Void = { _ in }
+    ) async throws -> RelaySession {
+        let client = try await RelaySession.start(saved, handshake: 50, clock: clock)
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
+        await prepare(client)
+        client.node.send(saved)
+        try #require(await eventually(timeout: 60) { client.links.count == 1 })
+        #expect(await clock.advance(upTo: 60) { client.failed && client.requests == 2 })
+        #expect(client.links.count == 1)
+        #expect(await client.engine.currentPacing().relayBackoffs.first?.failures == 1)
+        return client
+    }
+
+    /// The server had lost the relay and finds it again while it answers our path request: the
+    /// route is the one we held.
+    @Test("The answer to the path request after a failed handshake allows one more link on the same route")
+    func answeredPathRequest() async throws {
+        let saved = try savedRelay()
+        let clock = ManualClock()
+        var sent: UUID?
+        let client = try await unansweredLink(saved, clock: clock) { client in
+            let id = await client.send("After the relay restarted")
+            // Its copies get no proof: it shares the link of the check.
+            #expect(await clock.advance(upTo: 8) {
+                client.events.outbound(id).contains(.sendingToRelay(node: client.destination))
+            })
+            sent = id
+        }
+        let id = try #require(sent)
+        #expect(await eventually(timeout: 15) { client.events.outbound(id).contains(.retrying(.unreachable)) })
+        // A broadcast repeated on that route is no answer.
+        client.node.send(saved)
+        await clock.pass(3)
+        #expect(client.links.count == 1)
+        let relay = LinkAgent(node: client.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue)
+        defer { relay.stop() }
+        client.node.send(pathResponse(saved, via: TestKeys.nodeTransportID, hops: 2))
+        try #require(await eventually(timeout: 60) { client.events.outbound(id).contains(where: isStored) })
+        #expect(client.links.map(\.transportID) == [TestKeys.nodeTransportID, TestKeys.nodeTransportID])
+        #expect(client.requests == 2)
+        #expect(client.events.inboxSync.filter { $0 == .checking }.count == 2)
+        #expect(await client.engine.currentPacing().relayBackoffs.isEmpty)
+        await client.stop()
+    }
+
+    /// A server answers from its cache although the relay is away.
+    @Test("A second link that fails too is no second failure, and nothing more goes out before the back-off ends")
+    func secondLinkFails() async throws {
+        let saved = try savedRelay()
+        let clock = ManualClock()
+        let client = try await unansweredLink(saved, clock: clock)
+        let answer = pathResponse(saved, via: TestKeys.nodeTransportID, hops: 2)
+        client.node.send(answer)
+        try #require(await eventually(timeout: 60) { client.links.count == 2 })
+        client.node.send(answer)
+        #expect(await clock.advance(upTo: 60) {
+            client.events.inboxSync.filter { if case .relayUnreachable = $0 { true } else { false } }.count == 2
+        })
+        let failed = clock.now()
+        client.node.send(answer)
+        await clock.pass(5)
+        let backoff = try #require(await client.engine.currentPacing().relayBackoffs.first)
+        #expect(backoff.failures == 1)
+        #expect(abs(backoff.lastFailure.timeIntervalSince(failed)) < 5)
+        for _ in 0 ..< 60 { await clock.step(by: 4) }
+        #expect(client.links.count == 2)
+        #expect(client.requests == 2)
+        // After the back-off of the first failure the relay is tried again, and fails again.
+        #expect(await clock.advance(upTo: 120) { client.links.count == 3 })
+        #expect(await clock.advance(upTo: 60) { client.requests == 3 })
+        #expect(await client.engine.currentPacing().relayBackoffs.first?.failures == 2)
+        await client.stop()
+    }
+
+    @Test("Without an answer to the path request the relay backs off as before")
+    func unansweredPathRequest() async throws {
+        let clock = ManualClock()
+        let client = try await unansweredLink(try savedRelay(), clock: clock)
+        for _ in 0 ..< 60 { await clock.step(by: 4) }
+        #expect(client.links.count == 1)
+        #expect(client.requests == 2)
+        #expect(await client.engine.currentPacing().relayBackoffs.first?.failures == 1)
+        await client.stop()
+    }
+
+    @Test("Within the path request gate nothing is asked, and no answer allows another link")
+    func gatedPathRequest() async throws {
+        let saved = try savedRelay()
+        let clock = ManualClock()
+        let client = try await RelaySession.start(saved, handshake: 10, clock: clock)
+        try #require(await eventually(timeout: 60) { client.requests == 1 })
+        client.node.send(saved)
+        try #require(await eventually(timeout: 60) { client.links.count == 1 })
+        #expect(await clock.advance(upTo: 20) { client.failed })
+        client.node.send(pathResponse(saved, via: TestKeys.nodeTransportID, hops: 2))
+        await clock.pass(5)
+        #expect(client.requests == 1)
+        #expect(client.links.count == 1)
+        #expect(await client.engine.currentPacing().relayBackoffs.first?.failures == 1)
+        await client.stop()
+    }
 }

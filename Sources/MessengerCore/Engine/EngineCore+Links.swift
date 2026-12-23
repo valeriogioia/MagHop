@@ -102,8 +102,15 @@ extension EngineCore {
     }
 
     /// Adopts a newly learned path without interrupting an established link or resending
-    /// a deposit that could already be on the relay.
-    func refreshRelayRoute(_ node: Data, at time: Date) {
+    /// a deposit that could already be on the relay. A relay that failed is tried again at once
+    /// on a new route, and once on the same route when the path answers our own request.
+    ///
+    /// - Parameters:
+    ///   - node: The relay.
+    ///   - time: The current time.
+    ///   - isPathResponse: Whether the path came as the answer to a path request, not as a
+    ///     broadcast.
+    func refreshRelayRoute(_ node: Data, at time: Date, isPathResponse: Bool) {
         guard router.hasFreshPath(to: node, at: time), let path = router.path(to: node, at: time),
               let connection = connections[path.interface] else { return }
         let route = LinkRoute(interface: path.interface, connection: connection.number, nextHop: path.nextHop, hops: path.hops)
@@ -121,13 +128,22 @@ extension EngineCore {
         }
 
         guard let failure = relays[node]?.routeFailure else { return }
+        let asked = relays[node]?.routeRetry == .asked
         switch failure {
         case .unanswered(let previous):
-            // A repeated broadcast on the failed route cannot waive the relay backoff.
-            guard previous.interface != route.interface || previous.nextHop != route.nextHop else { return }
+            // A repeated broadcast on the failed route cannot waive the relay backoff. The answer
+            // to the request sent after the failure can, once: a server that had lost the relay
+            // finds it again while it answers.
+            guard previous.interface != route.interface || previous.nextHop != route.nextHop
+                    || (asked && isPathResponse) else { return }
         case .missing:
             // Any current path ends a missing one: it comes from a path response or an announce.
             break
+        }
+        if asked {
+            let failures = relayFailures.entries[node]?.count ?? 1
+            relays[node]?.routeRetry = .granted(failures: failures, since: time)
+            log("RELAY \(node.hex) has a path again; trying it once more")
         }
         if node == preferredRelay {
             // Tried again at once, but still to be proven: its check runs, and deposits wait for
@@ -143,13 +159,52 @@ extension EngineCore {
             tickSyncRetry(at: time)
             startInboxSyncIfWanted()
         }
+        if asked {
+            // What went on to another relay comes back to this one only if that one fails too.
+            inboxSync?.tried.removeAll { $0 == node }
+        }
         for id in outboundOrder {
-            guard let message = outbound[id], case .retryWait = message.phase,
-                  message.stage == .relay, message.lastRelayFailure == .unreachable,
+            guard let message = outbound[id] else { continue }
+            guard case .retryWait = message.phase else {
+                if asked { outbound[id]?.unreachableNodes.removeAll { $0 == node } }
+                continue
+            }
+            guard message.stage == .relay, message.lastRelayFailure == .unreachable,
                   message.unreachableNodes.contains(node), !message.depositUnconfirmed,
                   isWithinWindow(message) else { continue }
             retryNow(id, direct: false)
         }
+    }
+
+    /// Handles a relay link whose handshake went unanswered: asks for a new path to the relay,
+    /// which gets one more try when the answer comes (`refreshRelayRoute`). Nothing waits for it:
+    /// the inbox check and the deposits go on to the next relay at once.
+    ///
+    /// A server can lose a relay that restarted, or keep an old route to it, while we still hold
+    /// the path; it drops our link requests until someone asks for the path. Within
+    /// `pathRequestGate` of an earlier request nothing is asked: that answer is still recent.
+    ///
+    /// - Parameters:
+    ///   - node: The relay.
+    ///   - link: The link that closed.
+    /// - Returns: Whether this counts as a new failure. The second try does not: the relay backs
+    ///   off again from now, as long as after the first one, and no path is asked for, so a relay
+    ///   gets at most two link requests before each back-off.
+    func relayLinkUnanswered(_ node: Data, link: OutboundLink) -> Bool {
+        let retry = relays[node]?.routeRetry
+        relays[node]?.routeFailure = .unanswered(link.route)
+        relays[node]?.routeRetry = nil
+        if case .granted(let failures, let since) = retry,
+           link.initiator.requestedAt.timeIntervalSince(since) < configuration.pathRequestGate {
+            log("RELAY \(node.hex) did not answer on the new path either")
+            relayFailures.recordSuccess(of: node)
+            relayFailures.restore(node, count: failures, last: now())
+            return false
+        }
+        if chosenRelay == nil || chosenRelay == node, requestPath(for: node) {
+            relays[node]?.routeRetry = .asked
+        }
+        return true
     }
 
     /// Uses only a path learned on a live connection for a relay. Direct links can fall
@@ -390,11 +445,13 @@ extension EngineCore {
                 log("LINK \(linkID.hex) stale")
             case .closed(let reason):
                 let wasActive = link.initiator.activatedAt != nil
-                if !wasActive, case .relay(let node) = purpose {
-                    relays[node]?.routeFailure = .unanswered(link.route)
-                }
                 log("LINK \(linkID.hex) to \(purpose.destination.hex) closed: \(reason)")
-                linkFailed(purpose, linkID: linkID, established: wasActive, reason: "the link closed (\(reason))")
+                var isNewFailure = true
+                if !wasActive, case .relay(let node) = purpose {
+                    isNewFailure = relayLinkUnanswered(node, link: link)
+                }
+                linkFailed(purpose, linkID: linkID, established: wasActive, reason: "the link closed (\(reason))",
+                           recordFailure: isNewFailure)
             case .transfer(let transfer):
                 links[linkID]?.lastActivity = now()
                 linkTransfer(transfer, linkID: linkID, purpose: purpose)
@@ -441,7 +498,10 @@ extension EngineCore {
 
     /// Resumes the work that waited for a link.
     func linkEstablished(_ linkID: Data, purpose: OutboundLinkPurpose) {
-        if case .relay(let node) = purpose { relays[node]?.routeFailure = nil }
+        if case .relay(let node) = purpose {
+            relays[node]?.routeFailure = nil
+            relays[node]?.routeRetry = nil
+        }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
             switch (message.phase, purpose) {
@@ -466,7 +526,8 @@ extension EngineCore {
     ///   - established: Whether the link had been established.
     ///   - reason: Why, for the log.
     ///   - recordFailure: Whether a relay link that never opened counts as a relay failure;
-    ///     false when the failure was already counted (`isFirstExpiryOfPathRequest(to:)`).
+    ///     false when the failure was already counted (`isFirstExpiryOfPathRequest(to:)`,
+    ///     `relayLinkUnanswered(_:link:)`).
     ///
     /// Work that waits for a link fails only with a link that never opened: when an established
     /// one closes, it waits for another link, which is still to come (a message that just left
@@ -546,7 +607,7 @@ extension EngineCore {
         case .response(let requestID, let response, _):
             inboxResponse(requestID: requestID, response: response, linkID: linkID)
         case .requestFailed(let requestID, let failure):
-            inboxRequestFailed(requestID: requestID, failure: failure)
+            inboxRequestFailed(requestID: requestID, failure: failure, linkID: linkID)
         case .packetDelivered, .packetTimedOut, .resourceSent, .resourceFailed:
             transferOutcome(event, linkID: linkID)
         case .resourceOffered(let advertisement, let accepted):
