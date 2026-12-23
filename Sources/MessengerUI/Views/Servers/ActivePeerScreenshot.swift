@@ -56,6 +56,15 @@ enum ActivePeerScreenshot: String, CaseIterable {
         }
     }
 
+    /// The state of that person once `prepare(_:)` ran.
+    private var expectedState: ActivePeerState {
+        switch self {
+        case .saved: .saved
+        case .blocked, .unblock: .blocked
+        default: .new
+        }
+    }
+
     /// Saves Maya and blocks Kai.
     @MainActor
     static func prepare(_ model: MessengerModel) async {
@@ -75,7 +84,7 @@ enum ActivePeerScreenshot: String, CaseIterable {
             try? await Task.sleep(for: .milliseconds(250))
             let servers = ServersModel(model: model)
             row = peers.contacts.activePeerRows(servers.activePeers(now: Date())) { servers.lastHeard($0) }
-                .first { $0.destination == destination && ($0.state != .new || self != .blocked && self != .unblock) }
+                .first { $0.destination == destination && $0.state == expectedState }
         }
         try? await Task.sleep(for: .seconds(1))
         guard let row else { return }
