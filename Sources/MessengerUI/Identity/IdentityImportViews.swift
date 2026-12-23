@@ -236,7 +236,7 @@ struct SettingsStepScreen<Content: View>: View {
             leading: leading,
             secondary: quiet.first,
             tertiary: quiet.count > 1 ? quiet[1] : nil,
-            secondaryTint: otherIsDestructive ? MagHopTone.badText : MagHopStyle.accent,
+            secondaryTint: otherIsDestructive ? MagHopTone.badText : nil,
             action: primary?.action ?? {},
             content: content
         )
@@ -752,6 +752,7 @@ struct ImportIdentitySteps: View {
                         } label: {
                             Image(systemName: "chevron.left")
                         }
+                        .backArrowTint()
                         .accessibilityLabel("Back")
                     }
                 }

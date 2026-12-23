@@ -650,7 +650,8 @@ struct ChatView: View {
                 peer: peer,
                 title: title,
                 openContact: openContact,
-                accessibilityFocus: $accessibilityFocus
+                accessibilityFocus: $accessibilityFocus,
+                avatarScheme: colorScheme
             )
         }
         if Self.hasVoiceNotes(messages) {
@@ -691,7 +692,8 @@ struct ChatView: View {
                 peer: peer,
                 title: title,
                 openContact: openContact,
-                accessibilityFocus: $accessibilityFocus
+                accessibilityFocus: $accessibilityFocus,
+                avatarScheme: colorScheme
             )
             .fixedSize()
         }
@@ -3258,6 +3260,9 @@ private struct ChatHeader: View {
     let title: String
     let openContact: (() -> Void)?
     var accessibilityFocus: AccessibilityFocusState<ChatFocus?>.Binding
+    /// The scheme of the app for the avatar, which has the tones of its Chats row: Pop's bar is
+    /// dark in both schemes. Nil on the Mac, which keeps the original tones.
+    var avatarScheme: ColorScheme? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.magHopTheme) private var theme
@@ -3274,7 +3279,13 @@ private struct ChatHeader: View {
             openContact?()
         } label: {
             HStack(spacing: 10) {
-                LinkedPeerAvatar(peer: peer, size: windowLayout == nil ? 38 : 44, isLinkOpen: isLinkOpen)
+                LinkedPeerAvatar(
+                    peer: peer,
+                    size: windowLayout == nil ? 38 : 44,
+                    isLinkOpen: isLinkOpen,
+                    tones: avatarScheme == nil ? nil : .chats,
+                    tonesScheme: avatarScheme
+                )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(ConversationType.headerName(pop: colors.isPop))
