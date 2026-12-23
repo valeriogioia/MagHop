@@ -33,7 +33,7 @@ private func lostRouteConfiguration() -> EngineConfiguration {
 }
 
 /// An engine on a manual clock with one fake node for each of its servers.
-private struct RouteHarness {
+struct RouteHarness {
     let clock: ManualClock
     let nodes: [FakeNode]
     let servers: [ServerEndpoint]

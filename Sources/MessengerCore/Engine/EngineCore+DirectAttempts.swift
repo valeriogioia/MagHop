@@ -8,14 +8,41 @@ import RNSKit
 /// What the engine keeps to decide how long a message waits for its recipient, and the direct
 /// copies that go on next to a relay. In memory only.
 struct DirectAttemptState: Sendable {
-    /// How fast a contact answered lately, on one route.
-    struct AnswerTimes: Sendable {
-        /// The server the route goes through.
-        let interface: InterfaceID
-        /// The length of the route.
+    /// A route to a contact, as far as the time of its answers depends on it.
+    struct Route: Hashable, Sendable {
+        /// The server it goes through (`EnginePacing.key(for:)`).
+        let server: String
+        /// Its length.
         let hops: Int
+    }
+
+    /// How fast a contact answered lately, by route.
+    struct AnswerTimes: Sendable {
         /// Seconds from a copy to its proof, the latest last.
-        var times: [TimeInterval] = []
+        private(set) var times: [Route: [TimeInterval]] = [:]
+        /// When the latest answer came.
+        private(set) var latest: Date
+
+        /// Creates an empty record.
+        init(at time: Date) {
+            latest = time
+        }
+
+        /// Adds an answer that took `seconds`. The oldest route makes room for a new one, in no
+        /// particular order: a contact has few.
+        mutating func add(_ seconds: TimeInterval, on route: Route, at time: Date) {
+            if times[route] == nil, times.count >= DirectAttemptState.maximumRoutes, let any = times.keys.first {
+                times[any] = nil
+            }
+            times[route] = ((times[route] ?? []) + [max(0, seconds)]).suffix(DirectAttemptState.maximumTimes)
+            latest = max(latest, time)
+        }
+
+        /// The fastest answer on a route, or nil with fewer than `count`.
+        func fastest(on route: Route, of count: Int) -> TimeInterval? {
+            guard let known = times[route], known.count >= count else { return nil }
+            return known.min()
+        }
     }
 
     /// The copies of a message in one packet that still go straight to its recipient while a
@@ -38,12 +65,20 @@ struct DirectAttemptState: Sendable {
         /// Whether a path request went out with the second one, so that a new route brings the
         /// next one forward (`OutboundMessage.awaitsNewRoute`).
         var awaitsNewRoute: Bool
+        /// When the latest one left.
+        var sentAt: Date
+        /// Whether `next` comes from a new announce: that copy goes although the others are used up.
+        var onAnnounce: Bool
+        /// Whether the copies were used up, and their route marked as failed, before the relay's turn.
+        let wereUsedUp: Bool
     }
 
     /// Most contacts whose answer times are kept.
     static let maximumContacts = 256
     /// Most answer times kept for a contact.
     static let maximumTimes = 4
+    /// Most routes whose answer times are kept for a contact.
+    static let maximumRoutes = 4
 
     /// Answer times by destination.
     var answers: [Data: AnswerTimes] = [:]
@@ -54,6 +89,10 @@ struct DirectAttemptState: Sendable {
     var silentUntil: [Data: Date] = [:]
     /// Direct copies still to send, by message.
     var copies: [UUID: Copies] = [:]
+    /// The texts without an answer, by message (`EngineCore+Repeats`).
+    var repeats: [UUID: RepeatedText] = [:]
+    /// When announces made waiting messages try again, by contact.
+    var announceRetries: [Data: [Date]] = [:]
 }
 
 /// Direct delivery next to a relay.
@@ -101,10 +140,14 @@ extension EngineCore {
            let rtt = link.initiator.rtt {
             return rtt
         }
-        guard let answers = directAttempts.answers[destination], answers.times.count > 1,
-              let path = router.path(to: destination, at: now()),
-              path.interface == answers.interface, path.hops == answers.hops else { return nil }
-        return answers.times.min()
+        guard let route = answerRoute(to: destination, at: now()) else { return nil }
+        return directAttempts.answers[destination]?.fastest(on: route, of: 2)
+    }
+
+    /// The present route to a contact, for its answer times.
+    func answerRoute(to destination: Data, at time: Date) -> DirectAttemptState.Route? {
+        guard let path = router.path(to: destination, at: time), let server = announceKey(of: path.interface) else { return nil }
+        return DirectAttemptState.Route(server: server, hops: path.hops)
     }
 
     /// Remembers when a copy left, to measure its proof.
@@ -113,25 +156,54 @@ extension EngineCore {
     }
 
     /// Takes a valid proof of a copy: the contact is there, and the time since that copy measures
-    /// the route.
-    func noteAnswer(_ packetHash: Data, from destination: Data?, at time: Date) {
+    /// the route. Unless a later copy left before the proof came: the contact may have proved the
+    /// earlier one only now, long after it reached the device. Returns that time when it is known.
+    @discardableResult
+    func noteAnswer(_ packetHash: Data, from destination: Data?, at time: Date) -> TimeInterval? {
         if let destination {
             directAttempts.silentUntil[destination] = nil
         }
-        guard let copy = directAttempts.copyTimes.removeValue(forKey: Data(packetHash.prefix(RNSHash.truncatedLength))),
-              let path = router.path(to: copy.destination, at: time) else { return }
+        guard let copy = directAttempts.copyTimes.removeValue(forKey: Data(packetHash.prefix(RNSHash.truncatedLength))) else { return nil }
+        let taken = max(0, time.timeIntervalSince(copy.sentAt))
+        guard let route = answerRoute(to: copy.destination, at: time),
+              !directAttempts.copyTimes.values.contains(where: { $0.destination == copy.destination && $0.sentAt > copy.sentAt }) else { return taken }
         var answers = directAttempts.answers[copy.destination]
-            ?? DirectAttemptState.AnswerTimes(interface: path.interface, hops: path.hops)
-        if answers.interface != path.interface || answers.hops != path.hops {
-            answers = DirectAttemptState.AnswerTimes(interface: path.interface, hops: path.hops)
-        }
-        answers.times.append(max(0, time.timeIntervalSince(copy.sentAt)))
-        answers.times = answers.times.suffix(DirectAttemptState.maximumTimes)
+            ?? DirectAttemptState.AnswerTimes(at: time)
+        answers.add(taken, on: route, at: time)
         if directAttempts.answers[copy.destination] == nil, directAttempts.answers.count >= DirectAttemptState.maximumContacts,
-           let any = directAttempts.answers.keys.first {
-            directAttempts.answers[any] = nil
+           let oldest = directAttempts.answers.min(by: { $0.value.latest < $1.value.latest })?.key {
+            directAttempts.answers[oldest] = nil
         }
         directAttempts.answers[copy.destination] = answers
+        emitPacingIfChanged()
+        return taken
+    }
+
+    /// The answers fast enough for repeats, for the next launch. Rounded, so that not every proof
+    /// writes the file again.
+    func savedAnswerTimes() -> [EnginePacing.AnswerTime] {
+        let recent = directAttempts.answers.sorted { ($0.value.latest, $0.key.hex) > ($1.value.latest, $1.key.hex) }
+        let records = recent.flatMap { destination, answers in
+            answers.times.compactMap { route, times -> EnginePacing.AnswerTime? in
+                guard let fastest = times.min(), fastest <= configuration.repeatMaximumAnswerTime else { return nil }
+                return EnginePacing.AnswerTime(
+                    destination: destination, server: route.server, hops: route.hops, seconds: max(0.2, (fastest * 5).rounded(.up) / 5)
+                )
+            }
+        }
+        return records.prefix(EnginePacing.maximumAnswerTimes)
+            .sorted { ($0.destination.hex, $0.server, $0.hops) < ($1.destination.hex, $1.server, $1.hops) }
+    }
+
+    /// Takes back the answers of an earlier launch, for contacts that did not answer in this one.
+    func restoreAnswerTimes(_ records: [EnginePacing.AnswerTime], at time: Date) {
+        let known = Set(directAttempts.answers.keys)
+        for record in records.prefix(EnginePacing.maximumAnswerTimes)
+            where record.destination.count == RNSHash.truncatedLength && !known.contains(record.destination)
+            && record.seconds.isFinite && record.seconds >= 0 && record.server.utf8.count <= 300 {
+            directAttempts.answers[record.destination, default: DirectAttemptState.AnswerTimes(at: time)]
+                .add(record.seconds, on: DirectAttemptState.Route(server: record.server, hops: record.hops), at: time)
+        }
     }
 
     /// Forgets the copies too old to measure anything and the contacts no longer silent.
@@ -139,6 +211,66 @@ extension EngineCore {
         let longest = configuration.proofTimeout * Double(max(1, configuration.maximumTransmissions))
         directAttempts.copyTimes = directAttempts.copyTimes.filter { time.timeIntervalSince($0.value.sentAt) < longest }
         directAttempts.silentUntil = directAttempts.silentUntil.filter { time < $0.value }
+        directAttempts.announceRetries = directAttempts.announceRetries.filter {
+            $0.value.contains { countsAsAnnounceRetry($0, at: time) }
+        }
+    }
+
+    // MARK: A new announce
+
+    /// Seconds a copy has for its proof before a new announce of the contact sends another one:
+    /// `freshRouteGrace`, or twice the fastest answer measured lately when that is shorter, but 1 s
+    /// at least. Without it, an announce that comes just before a proof would cost a copy.
+    func proofGrace(for destination: Data) -> TimeInterval {
+        let longest = max(configuration.freshRouteGrace, 0)
+        // On any route: the copy that waits may have taken another one than the present.
+        guard let fastest = directAttempts.answers[destination]?.times.values.filter({ $0.count > 1 }).compactMap({ $0.min() }).min() else {
+            return longest
+        }
+        return min(longest, max(1, 2 * fastest))
+    }
+
+    /// Whether an earlier announce retry still counts at `time`. One in the future (the clock was
+    /// set back) does not.
+    private func countsAsAnnounceRetry(_ earlier: Date, at time: Date) -> Bool {
+        let age = time.timeIntervalSince(earlier)
+        return age >= 0 && age < configuration.announceRetryWindow
+    }
+
+    /// Takes one of the retries that announces of a contact may cause. Returns false when they are
+    /// used up for now (`maximumAnnounceRetries`).
+    func takeAnnounceRetry(for destination: Data) -> Bool {
+        let time = now()
+        let recent = (directAttempts.announceRetries[destination] ?? []).filter { countsAsAnnounceRetry($0, at: time) }
+        guard recent.count < configuration.maximumAnnounceRetries else {
+            log("ANNOUNCE of \(destination.hex) sends nothing again: \(recent.count) did lately")
+            return false
+        }
+        directAttempts.announceRetries[destination] = recent + [time]
+        return true
+    }
+
+    /// Whether an announce with this news may send something to the contact again: a message or a
+    /// copy that waits for an answer, or a message that waits for its next attempt.
+    func mayRetry(on news: RouteNews, to destination: Data) -> Bool {
+        if news.isNewer, directAttempts.copies.values.contains(where: { $0.destination == destination }) { return true }
+        return outbound.values.contains { message in
+            guard message.destination == destination else { return false }
+            switch message.phase {
+            case .awaitingProof, .linking: return news.isNewer
+            case .retryWait: return news.isNewer || news.changesRoute || news.isFirstHere
+            default: return false
+            }
+        }
+    }
+
+    /// Seconds the copy that just left waits for its proof. After the first one that is
+    /// `freshRouteGrace`, or half of a longer wait for the relay, when another server heard the
+    /// recipient too: it may have left the server its path goes through, and the next copy goes
+    /// through the other one.
+    func proofWait(after transmission: Int, to destination: Data) -> TimeInterval {
+        guard transmission == 1, router.hasOtherRoute(to: destination) else { return configuration.proofTimeout }
+        return min(configuration.proofTimeout, max(configuration.freshRouteGrace, relayDelay(for: destination) / 2))
     }
 
     // MARK: From the direct way to a relay
@@ -209,13 +341,18 @@ extension EngineCore {
 
     // MARK: Beside a relay
 
-    /// Keeps the copies a message has left when it goes to a relay before they were used up.
+    /// Keeps the copies a message has left when it goes to a relay. When they are used up, a new
+    /// announce of the recipient within `proofTimeout` still sends one.
     func keepDirectCopies(of message: OutboundMessage) {
-        guard case .awaitingProof(let next) = message.phase, message.transmissions < configuration.maximumTransmissions else { return }
+        guard case .awaitingProof(let deadline) = message.phase else { return }
+        let time = now()
+        let usedUp = message.transmissions >= configuration.maximumTransmissions && !message.retriesOnAnnounce
+        let next = usedUp ? max(deadline, time.addingTimeInterval(configuration.proofTimeout)) : deadline
         directAttempts.copies[message.id] = DirectAttemptState.Copies(
             message: message.message, destination: message.destination, stamp: message.stamp, stampCost: message.stampCost,
             sent: message.transmissions, next: next, usedFreshRoute: message.transmittedOnFreshRoute,
-            awaitsNewRoute: message.awaitsNewRoute
+            awaitsNewRoute: message.awaitsNewRoute, sentAt: message.directSentAt ?? time,
+            onAnnounce: message.retriesOnAnnounce, wereUsedUp: usedUp
         )
     }
 
@@ -224,55 +361,54 @@ extension EngineCore {
     func sendDirectCopies(at time: Date) {
         guard isConnected, running else { return }
         for (id, copies) in directAttempts.copies where time >= copies.next {
-            router.markPathUnresponsive(copies.destination)
-            guard copies.sent < configuration.maximumTransmissions, !refusedSources.refuses(source: copies.destination),
+            if !copies.onAnnounce, !copies.wereUsedUp {
+                router.markPathUnresponsive(copies.destination)
+            }
+            guard copies.onAnnounce || copies.sent < configuration.maximumTransmissions, !refusedSources.refuses(source: copies.destination),
                   let peer = peers.entry(for: copies.destination),
                   peer.recipient.stampCost == nil || peer.recipient.stampCost == copies.stampCost else {
                 directAttempts.copies[id] = nil
                 continue
             }
             let (recipient, interfaces) = routed(peer.recipient)
-            guard let built = try? LXMFOpportunisticDelivery.build(
-                message: copies.message, signer: identity, recipient: recipient,
-                stamp: recipient.stampCost == nil ? nil : copies.stamp
-            ) else {
-                directAttempts.copies[id] = nil
-                continue
-            }
             let number = copies.sent + 1
-            guard enqueue(built.packet, purpose: .message(id, transmission: number), on: interfaces) else { continue }
+            guard sendCopy(
+                of: copies.message, stamp: copies.stamp, id: id, to: recipient, on: interfaces, at: time,
+                what: "transmission \(number) beside the relay"
+            ) else { continue }
+            noteTextSent(id, at: time)
             directAttempts.copies[id]?.sent = number
             directAttempts.copies[id]?.next = time.addingTimeInterval(configuration.proofTimeout)
             directAttempts.copies[id]?.usedFreshRoute = isLiveConnection(peer.heardOnConnection)
-            if number == 2 {
+            directAttempts.copies[id]?.sentAt = time
+            directAttempts.copies[id]?.onAnnounce = false
+            directAttempts.copies[id]?.awaitsNewRoute = false
+            if number == 2, !copies.onAnnounce {
                 // As for a message without a relay: the recipient's connection may have changed.
                 directAttempts.copies[id]?.awaitsNewRoute = requestPath(for: copies.destination)
-            }
-            noteCopy(built.packetHash, to: copies.destination, at: time)
-            log("\(outboundLogPrefix(id))\(id) transmission \(number) to \(copies.destination.hex), \(built.packet.count) B,"
-                + " beside the relay, message \(built.packed.hash.hex), packet \(built.packetHash.hex)")
-            let key = Data(built.packetHash.prefix(RNSHash.truncatedLength))
-            if outbound[id] != nil {
-                outbound[id]?.packetHashes.append(built.packetHash)
-                outbound[id]?.recipientPublicKey = recipient.publicKey
-                proofIndex[key] = id
-            } else {
-                lateProofs[key] = (id, built.packetHash, recipient.publicKey)
-                lateProofOrder.append(key)
             }
         }
     }
 
-    /// Brings forward the next copy to a contact heard again on this connection, once: when the
-    /// latest one used a route the node may have forgotten, or when a path request went out for it
-    /// and the announce is new (`isNew`), as `routeRefreshed` does for a message without a relay.
-    func refreshDirectCopies(to destination: Data, isNew: Bool) {
-        let next = now().addingTimeInterval(configuration.freshRouteGrace)
-        for (id, copies) in directAttempts.copies
-            where copies.destination == destination && (!copies.usedFreshRoute || (copies.awaitsNewRoute && isNew)) {
-            directAttempts.copies[id]?.next = min(copies.next, next)
-            directAttempts.copies[id]?.usedFreshRoute = true
-            directAttempts.copies[id]?.awaitsNewRoute = false
+    /// Brings forward the next copy to a contact heard again, as `routeRefreshed` does for a message
+    /// without a relay.
+    ///
+    /// - Parameter retries: Whether the announce is new and may send one more copy of everything.
+    func refreshDirectCopies(to destination: Data, news: RouteNews, retries: Bool) {
+        let time = now()
+        for (id, copies) in directAttempts.copies where copies.destination == destination {
+            if retries {
+                let next = max(time, copies.sentAt.addingTimeInterval(proofGrace(for: destination)))
+                directAttempts.copies[id]?.next = min(copies.next, next)
+                directAttempts.copies[id]?.onAnnounce = true
+            } else if !copies.usedFreshRoute || (copies.awaitsNewRoute && news.changesRoute) {
+                directAttempts.copies[id]?.next = min(copies.next, time.addingTimeInterval(configuration.freshRouteGrace))
+                directAttempts.copies[id]?.usedFreshRoute = true
+                directAttempts.copies[id]?.awaitsNewRoute = false
+            }
+        }
+        if retries {
+            sendDirectCopies(at: time)
         }
     }
 

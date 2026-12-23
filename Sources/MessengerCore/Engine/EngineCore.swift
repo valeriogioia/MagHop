@@ -315,6 +315,10 @@ actor EngineCore {
     var chosenRelayLookup = ChosenRelayLookup()
     /// When the latest automatic check started.
     var lastAutomaticSync: Date?
+    /// When the last connected server was lost; nil while one is connected, and before the first.
+    var disconnectedAt: Date?
+    /// When the engine was last back after an absence (`EngineConfiguration.returnSyncInterval`).
+    var returnedAt: Date?
     /// Whether an inbox check was interrupted with messages left to download or not listed
     /// yet; saved with the pacing state, so it survives a stop and a relaunch. Cleared when a
     /// check completes.
@@ -680,6 +684,7 @@ actor EngineCore {
             }
         }
         directAttempts.copies = [:]
+        directAttempts.repeats = [:]
         endInboxSync(failure: .interrupted, resumable: true)
         if wasRunning {
             log("Stopped")
@@ -806,6 +811,7 @@ actor EngineCore {
             }
             earlier.directSince = nil
             earlier.directSentAt = nil
+            earlier.firstCopyAt = nil
             earlier.preparingAhead = nil
             earlier.unreachableNodes = []
             earlier.userRetry = true
@@ -843,6 +849,11 @@ actor EngineCore {
         if let wait = resumeWait(lastAttemptAt: pacedFrom, since: Date(timeIntervalSince1970: timestamp)) {
             entry.lastAttemptAt = pacedFrom
             entry.phase = .retryWait(until: min(wait, deadline))
+            entry.resumesOnRoute = true
+        }
+        if pacedFrom != nil {
+            // Repeated before the relaunch: that time does not start again.
+            entry.firstCopyAt = Date(timeIntervalSince1970: timestamp)
         }
         outbound[id] = entry
         outboundOrder.append(id)
@@ -862,7 +873,8 @@ actor EngineCore {
     ///   `resumeWait`), or starts at once when it was never attempted.
     ///
     /// The recipient's announce or a propagation node that appears ends the wait early, as for
-    /// any message waiting to retry.
+    /// any message waiting to retry. For a message too long for one packet the engine asks for the
+    /// recipient's path, so that the answer ends it (`lookForRouteToResume`).
     func resume(
         id: UUID, to destination: Data, content: String, sentAt: Date, retryUntil: Date?, lastAttemptAt: Date?,
         attachments: LXMFAttachmentFields = LXMFAttachmentFields(), directOnly: Bool = false, reply: OutgoingReply? = nil
@@ -922,6 +934,8 @@ actor EngineCore {
         default:
             earlier.phase = resumeWait(lastAttemptAt: earlier.lastAttemptAt, since: earlier.windowStart)
                 .map { .retryWait(until: min($0, earlier.deadline)) } ?? .queued
+            // A deposit that may be stored already is not sent directly as well.
+            earlier.resumesOnRoute = !earlier.depositUnconfirmed
         }
         if relaysAreOff, earlier.stage == .relay {
             // Relay selection turned Off while the message was set aside.
@@ -929,6 +943,9 @@ actor EngineCore {
         }
         outbound[id] = earlier
         outboundOrder.append(id)
+        if case .awaitingProof = earlier.phase {
+            noteTextSent(id, at: now())
+        }
         if case .waitingForPath = earlier.phase {
             emit(.outbound(id: id, status: .waitingForPath))
         }
@@ -965,6 +982,7 @@ actor EngineCore {
     func stopSending(id: UUID) {
         // Also those of a message a relay stored: a receipt confirmed it, or it was deleted.
         directAttempts.copies[id] = nil
+        directAttempts.repeats[id] = nil
         guard let message = outbound[id] else { return }
         log("MESSAGE \(id) stopped by the user")
         finish(id, keep: true)
@@ -1114,6 +1132,10 @@ actor EngineCore {
         let first = connections.isEmpty
         if first {
             connectedSince = connectedAt
+            if disconnectedAt.map({ connectedAt.timeIntervalSince($0) >= configuration.returnAbsence }) ?? true {
+                returnedAt = connectedAt
+            }
+            disconnectedAt = nil
             // The time without any connection does not count (`isLost`).
             settledLostServers = []
         }
@@ -1286,7 +1308,8 @@ actor EngineCore {
             hostAddresses: Dictionary(uniqueKeysWithValues: addresses.map { ($0.key, $0.value) }),
             announceRates: rates.records.isEmpty ? nil : rates,
             inboxResumeWanted: inboxResumeWanted,
-            downloadedTransientIDs: downloadedTransientIDs.mostRecent(EnginePacing.maximumDownloadedTransientIDs)
+            downloadedTransientIDs: downloadedTransientIDs.mostRecent(EnginePacing.maximumDownloadedTransientIDs),
+            answerTimes: savedAnswerTimes()
         )
     }
 
@@ -1358,6 +1381,7 @@ actor EngineCore {
         if pacing.inboxResumeWanted {
             inboxResumeWanted = true
         }
+        restoreAnswerTimes(pacing.answerTimes, at: time)
         // Oldest first, so that the most recent stay the most recent; what this run downloaded
         // already is newer and stays in front.
         let known = downloadedTransientIDs.recentFirst
@@ -1406,7 +1430,10 @@ actor EngineCore {
     /// that restarted has lost both the packet and the path request. While another
     /// server is still connected, messages waiting for a path keep waiting there.
     func requeueAfterConnectionLoss(_ number: Int) {
-        if connections.isEmpty { linkPathWaits.removeAll() }
+        if connections.isEmpty {
+            linkPathWaits.removeAll()
+            disconnectedAt = disconnectedAt ?? now()
+        }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
             switch message.phase {
@@ -1569,6 +1596,7 @@ actor EngineCore {
         tickPeriodicInboxCheck(at: time)
         pruneDirectAttempts(at: time)
         sendDirectCopies(at: time)
+        sendRepeats(at: time)
         for id in outboundOrder {
             continueOverLink(id)
             if goToRelayIfDue(id, at: time) { continue }
@@ -1597,6 +1625,8 @@ actor EngineCore {
                     // Without the recipient's key the message cannot be sealed for a relay either.
                     fail(id, reason: String(format: "The recipient was not found: no announce within %.0f s", configuration.pathTimeout))
                 }
+            case .awaitingProof(let deadline) where time >= deadline && message.retriesOnAnnounce:
+                sendAgainOnAnnounce(id)
             case .awaitingProof(let deadline) where time >= deadline:
                 router.markPathUnresponsive(message.destination)
                 if message.transmissions >= configuration.maximumTransmissions, hasRelayCandidates {
@@ -1617,7 +1647,7 @@ actor EngineCore {
                     goToRelay(id, reason: "no delivery confirmation after \(message.transmissions) attempts")
                 } else {
                     outbound[id]?.phase = .queued
-                    log("MESSAGE \(id): no proof within \(configuration.proofTimeout) s, sending again")
+                    log("MESSAGE \(id): no proof in time, sending again")
                     if message.transmissions == 1 {
                         // The route may be gone although it looks fresh: the recipient's own
                         // connection may have changed. The node looks for it, or asks it.
@@ -1879,6 +1909,7 @@ actor EngineCore {
             heardOnConnection: seeded ? 0 : (interface.flatMap { connections[$0]?.number } ?? 0),
             linkCost: announce.destinationStamp?.linkCost
         )
+        let known = peers.entry(for: announce.destinationHash)
         let (remembered, updates) = receiver.remember(announce, at: time)
         if remembered {
             senderKeyArrived(announce.destinationHash)
@@ -1895,7 +1926,11 @@ actor EngineCore {
         // anything it sends back on the verdict (a photo request, a receipt) finds the route.
         report(updates)
         if !seeded {
-            routeRefreshed(announce.destinationHash, isNew: isNew || pathChanged)
+            let isLater = known?.emittedAt.map { earlier in emittedAt.map { $0 > earlier } ?? false } ?? true
+            routeRefreshed(announce.destinationHash, news: RouteNews(
+                isNewer: isNew && isLater, changesRoute: isNew || pathChanged,
+                isFirstHere: !(known.map { isLiveConnection($0.heardOnConnection) } ?? false)
+            ))
         }
         return true
     }
@@ -1940,30 +1975,52 @@ actor EngineCore {
         }
     }
 
-    /// Resumes the messages to a destination whose announce was just heard on
-    /// the current connection: those waiting for a path, and those whose
-    /// latest transmission used a route from before this connection (it was
-    /// probably dropped by a node that had forgotten the path), or got no
-    /// proof before it, when the announce is new (`isNew`): the same announce
-    /// from the node's cache says nothing about the recipient.
-    func routeRefreshed(_ destination: Data, isNew: Bool) {
-        refreshDirectCopies(to: destination, isNew: isNew)
+    /// Resumes the messages to a destination whose announce was just heard on a live connection:
+    ///
+    /// - those waiting for a path;
+    /// - those waiting for their next attempt, unless the announce only repeats a known one;
+    /// - those waiting for an answer, when the recipient made the announce after the last one known
+    ///   (`RouteNews.isNewer`): it is there now, and what was sent before may be lost. They go again
+    ///   at once, but not before the latest copy had `proofGrace` for its proof, also when their
+    ///   transmissions are used up. A link request without an answer is replaced in the same way;
+    /// - those whose latest transmission used a route from before this connection (it was probably
+    ///   dropped by a node that had forgotten the path), or that asked for a new route and got one:
+    ///   once, after `freshRouteGrace`.
+    ///
+    /// One announce sends at most one copy of a message. `takeAnnounceRetry` limits how many
+    /// announces do.
+    func routeRefreshed(_ destination: Data, news: RouteNews) {
+        let retries = mayRetry(on: news, to: destination) && takeAnnounceRetry(for: destination)
+        refreshDirectCopies(to: destination, news: news, retries: retries && news.isNewer)
+        let time = now()
+        if retries, news.isNewer {
+            replaceUnansweredLink(to: destination, at: time)
+        }
         for id in outboundOrder {
             guard let message = outbound[id], message.destination == destination else { continue }
             switch message.phase {
             case .waitingForPath:
                 outbound[id]?.phase = .queued
                 advance(id)
-            case .retryWait:
+            case .retryWait where retries:
                 // The recipient is back: try the direct way again at once.
                 retryNow(id, direct: true)
-            case .awaitingProof(let deadline) where (!message.transmittedOnFreshRoute || (message.awaitsNewRoute && isNew))
+            case .awaitingProof(let deadline) where retries && news.isNewer:
+                let retry = max(time, (message.directSentAt ?? time).addingTimeInterval(proofGrace(for: destination)))
+                log("MESSAGE \(id): the recipient announced again; without a proof, sending again"
+                    + (retry > time ? " at \(clock.string(from: retry))" : " now"))
+                outbound[id]?.retriesOnAnnounce = true
+                outbound[id]?.phase = .awaitingProof(deadline: min(deadline, retry))
+                if retry <= time {
+                    sendAgainOnAnnounce(id)
+                }
+            case .awaitingProof(let deadline) where (!message.transmittedOnFreshRoute || (message.awaitsNewRoute && news.changesRoute))
                 && message.transmissions < configuration.maximumTransmissions:
                 // The node may well have known the path: give the proof a few
                 // seconds, then send again on the fresh route instead of
                 // waiting for the whole proof timeout.
-                let retry = min(deadline, now().addingTimeInterval(configuration.freshRouteGrace))
-                log("MESSAGE \(id): the recipient announced again; without a proof by then, sending again on the fresh route")
+                let retry = min(deadline, time.addingTimeInterval(configuration.freshRouteGrace))
+                log("MESSAGE \(id): the recipient was heard again; without a proof by then, sending again on the fresh route")
                 outbound[id]?.transmittedOnFreshRoute = true
                 outbound[id]?.awaitsNewRoute = false
                 outbound[id]?.phase = .awaitingProof(deadline: retry)
@@ -1971,6 +2028,32 @@ actor EngineCore {
                 break
             }
         }
+    }
+
+    /// Sends a message again because its recipient made a new announce. The route is the new one,
+    /// so it is neither marked as failed nor asked for.
+    func sendAgainOnAnnounce(_ id: UUID) {
+        guard outbound[id] != nil else { return }
+        outbound[id]?.retriesOnAnnounce = false
+        outbound[id]?.awaitsNewRoute = false
+        outbound[id]?.phase = .queued
+        advance(id)
+    }
+
+    /// Asks once per connection for the path to the recipient of a long message (a photo, a file)
+    /// that was resumed and waits for its retry delay. The answer, or an announce, ends the wait
+    /// (`routeRefreshed`); without a route the delay stays, so that opening the app again and again
+    /// opens no links to contacts that are away.
+    func lookForRouteToResume(_ id: UUID) {
+        guard let message = outbound[id], message.resumesOnRoute, case .retryWait = message.phase, !fitsOnePacket(message),
+              let peer = peers.entry(for: message.destination) else { return }
+        if isLiveConnection(peer.heardOnConnection) {
+            retryNow(id, direct: true)
+            return
+        }
+        guard message.pathRequestConnection != transportEpoch else { return }
+        outbound[id]?.pathRequestConnection = transportEpoch
+        requestPath(for: message.destination)
     }
 
     // MARK: - Receiving
@@ -2139,6 +2222,9 @@ actor EngineCore {
                 supportsPersonalStatus: Self.supportsPersonalStatus(message),
                 reply: InboundReply(LXMFReply.parse(fields: message.fields))
             )))
+            if route != .propagated, signature == .valid {
+                contactIsThere(message.sourceHash, at: time)
+            }
             return true
         }
     }
@@ -2246,6 +2332,7 @@ actor EngineCore {
         switch message.phase {
         case .preparing, .sending, .awaitingProof, .waitingForPath, .linking, .directSending, .depositPreparing, .depositing,
              .retryWait:
+            lookForRouteToResume(id)
             return
         case .queued:
             break
@@ -2351,7 +2438,9 @@ actor EngineCore {
         var sent = false
         for id in interfaces {
             guard let connection = connections[id] else { continue }
-            let wait = takePathRequestSlot(on: id, connection: connection, at: time)
+            // The check for messages after a connect waits for nothing else.
+            let isUrgent = inboxSync?.node == destination
+            let wait = takePathRequestSlot(on: id, connection: connection, at: time, isUrgent: isUrgent)
             if wait <= 0 {
                 if enqueue(packet, purpose: .pathRequest(destination), on: [id]) {
                     sent = true
@@ -2377,8 +2466,10 @@ actor EngineCore {
     /// stops searching on our behalf for a while. The engine spaces them by
     /// `pathRequestSpacing` and sends none in the first `pathRequestConnectDelay` of a
     /// connection, when the queued messages would otherwise ask all at once.
-    func takePathRequestSlot(on id: InterfaceID, connection: Connection, at time: Date) -> TimeInterval {
-        let earliest = connection.connectedAt.addingTimeInterval(configuration.pathRequestConnectDelay)
+    ///
+    /// - Parameter isUrgent: Whether the request leaves without that delay, still spaced from others.
+    func takePathRequestSlot(on id: InterfaceID, connection: Connection, at time: Date, isUrgent: Bool = false) -> TimeInterval {
+        let earliest = connection.connectedAt.addingTimeInterval(isUrgent ? 0 : configuration.pathRequestConnectDelay)
         let booked = pathRequestSlots[id].flatMap { $0.connection == connection.number ? $0.next : nil }
         let slot = max(time, earliest, booked ?? time)
         pathRequestSlots[id] = (connection.number, slot.addingTimeInterval(configuration.pathRequestSpacing))
@@ -2542,12 +2633,14 @@ actor EngineCore {
                 log("\(outboundLogPrefix(id))\(id) write failed (\(error)); counted as sent")
             }
         }
-        outbound[id]?.phase = .awaitingProof(deadline: time.addingTimeInterval(configuration.proofTimeout))
+        let wait = proofWait(after: transmission, to: message.destination)
+        outbound[id]?.phase = .awaitingProof(deadline: time.addingTimeInterval(wait))
         outbound[id]?.directSince = message.directSince ?? time
         outbound[id]?.directSentAt = time
         if let packetHash = message.packetHashes.last {
             noteCopy(packetHash, to: message.destination, at: time)
         }
+        noteTextSent(id, at: time)
         noteOutboundRoute(id, .opportunistic)
         if !message.sentReported {
             outbound[id]?.sentReported = true
@@ -2565,7 +2658,7 @@ actor EngineCore {
         case .validImplicit, .validExplicit:
             log("PROOF <  message \(id) delivered (\(verdict))")
             router.markPathResponsive(message.destination, at: time)
-            noteAnswer(packetHash, from: message.destination, at: time)
+            let answerTime = noteAnswer(packetHash, from: message.destination, at: time)
             let uploading = message.stage == .relay && !isDepositHandedOver(message)
             finish(id)
             if uploading {
@@ -2573,6 +2666,7 @@ actor EngineCore {
                 cancelDeposit(message.depositTransfer, on: message.depositLink)
             }
             emit(.outbound(id: id, status: .delivered(at: time)))
+            contactIsThere(message.destination, answerTime: answerTime, at: time)
         default:
             log("PROOF <  for message \(id) refused: \(verdict)")
         }
@@ -2612,6 +2706,7 @@ actor EngineCore {
         outboundOrder.removeAll { $0 == id }
         if !keep || message.storedOn == nil {
             directAttempts.copies[id] = nil
+            directAttempts.repeats[id] = nil
         }
         for hash in message.packetHashes {
             let key = Data(hash.prefix(RNSHash.truncatedLength))
@@ -2621,11 +2716,12 @@ actor EngineCore {
                 lateProofOrder.append(key)
             }
         }
-        if lateProofOrder.count > 256 {
-            for key in lateProofOrder.prefix(lateProofOrder.count - 256) {
+        // A repeated text has up to 80 copies.
+        if lateProofOrder.count > 1024 {
+            for key in lateProofOrder.prefix(lateProofOrder.count - 1024) {
                 lateProofs[key] = nil
             }
-            lateProofOrder.removeFirst(lateProofOrder.count - 256)
+            lateProofOrder.removeFirst(lateProofOrder.count - 1024)
         }
         preparationTasks.removeValue(forKey: id)?.cancel()
         preparingReports.removeValue(forKey: id)?.cancel()
@@ -2650,13 +2746,18 @@ actor EngineCore {
         guard let entry = lateProofs[packet.destinationHash] else { return }
         let verdict = PacketProof.validate(packet, packetHash: entry.packetHash, signerPublicKey: entry.publicKey)
         guard verdict == .validImplicit || verdict == .validExplicit else { return }
-        noteAnswer(entry.packetHash, from: outbound[entry.id]?.destination ?? retired[entry.id]?.destination, at: time)
+        let destination = outbound[entry.id]?.destination ?? retired[entry.id]?.destination
+        let answerTime = noteAnswer(entry.packetHash, from: destination, at: time)
         lateProofs = lateProofs.filter { $0.value.id != entry.id }
         directAttempts.copies[entry.id] = nil
+        directAttempts.repeats[entry.id] = nil
         log("PROOF <  late proof: message \(entry.id) delivered")
         // Sent again meanwhile (Try again): nothing more to do.
         finish(entry.id)
         emit(.outbound(id: entry.id, status: .delivered(at: time)))
+        if let destination {
+            contactIsThere(destination, answerTime: answerTime, at: time)
+        }
     }
 
     // MARK: - Events and log
