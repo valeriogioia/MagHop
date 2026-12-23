@@ -43,13 +43,18 @@ struct MacComposerField: NSViewRepresentable {
         textView.textContainerInset = NSSize(width: 0, height: 4)
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
+        // The text view is as tall as its text, however long, so that all of it can be scrolled to.
+        textView.textContainer?.size.height = .greatestFiniteMagnitude
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
         textView.placeholder = placeholder
         textView.setAccessibilityLabel("Message")
         let scrollView = ComposerScrollView()
-        scrollView.needsScroller = { [coordinator = context.coordinator, unowned textView] width in
+        scrollView.needsScroller = { [coordinator = context.coordinator, weak textView] width in
+            // The window may lay out the scroll view once more while it is taken down.
+            guard let textView else { return false }
             let measurement = coordinator.measurement
             return measurement.height(of: textView.string, font: Self.font, width: width)
                 > measurement.lineHeight(of: Self.font) * CGFloat(coordinator.parent.maximumLines)

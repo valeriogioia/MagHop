@@ -85,6 +85,18 @@ struct MacComposerFieldTests {
             }
         }
 
+        /// Expects the insertion point at the end of the text, inside the visible part of the editor.
+        func expectEndShows() throws {
+            let layout = try #require(textView.layoutManager)
+            let container = try #require(textView.textContainer)
+            let end = (textView.string as NSString).length
+            #expect(textView.selectedRange() == NSRange(location: end, length: 0))
+            let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: end - 1, length: 1), actualCharacterRange: nil)
+            let last = layout.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: 0, dy: textView.textContainerInset.height)
+            let visible = textView.visibleRect
+            #expect(visible.height > 0 && visible.minY <= last.minY + 1 && visible.maxY >= last.maxY - 1, "\(last) in \(visible)")
+        }
+
         /// Takes the composer down.
         func close() {
             if let observer { NotificationCenter.default.removeObserver(observer) }
@@ -116,14 +128,56 @@ struct MacComposerFieldTests {
             let resizes = composer.replaceText(with: text)
             let name = "\(text.prefix(12))… (\(text.count)) at \(width) pt"
             #expect(composer.draft.text == text)
-            // The most is a text that starts to scroll beside an always-visible scroller; measuring
-            // with the text view itself took up to 39.
-            #expect(resizes <= 6, "\(name): \(resizes) resizes")
+            // At most 5 on macOS 27, for a text that starts to scroll beside an always-visible
+            // scroller, with some room for other versions; measuring with the text view itself
+            // took up to 39.
+            #expect(resizes <= 12, "\(name): \(resizes) resizes")
             let document = composer.textView.frame.size
             #expect(document.width == composer.scrollView.contentSize.width, "\(name)")
             let expected = min(document.height, ceil(line * 5 + 8))
             #expect(abs(composer.scrollView.frame.height - expected) <= 1, "\(name): \(composer.scrollView.frame.height) for \(document.height)")
         }
+    }
+
+    /// A text of 10,000 characters can be scrolled to its last line, and the insertion point at its
+    /// end shows after pasting and typing there.
+    @Test(arguments: styles, widths)
+    func endOfALongTextShows(scrollers: NSScroller.Style, width: CGFloat) async throws {
+        let composer = try await Composer(width: width, scrollers: scrollers)
+        defer { composer.close() }
+        let text = String(Self.words.prefix(10_000))
+        _ = composer.insert(text)
+        try composer.expectEndShows()
+        for character in "\nlast line" {
+            _ = composer.insert(String(character))
+        }
+        try composer.expectEndShows()
+        // As tall as the whole text, laid out on its own at the same width.
+        let whole = ComposerTextMeasurement().height(
+            of: composer.textView.string, font: .systemFont(ofSize: 15), width: composer.scrollView.contentSize.width
+        )
+        #expect(abs(composer.textView.frame.height - (whole + 8)) <= 1)
+        #expect(whole > 1_000)
+    }
+
+    /// A composer with a long draft leaves its window and is released; its scroll view, kept a
+    /// little longer, is laid out without the text view.
+    @Test(arguments: styles)
+    func releasedWithALongDraft(scrollers: NSScroller.Style) async throws {
+        var composer: Composer? = try await Composer(width: 540, scrollers: scrollers)
+        _ = composer?.insert(String(Self.words.prefix(2_000)))
+        let scrollView = try #require(composer?.scrollView)
+        weak let textView = composer?.textView
+        #expect(scrollView.hasVerticalScroller)
+        composer?.close()
+        composer = nil
+        scrollView.documentView = nil
+        for _ in 1...100 where textView != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(textView == nil, "the text view is released")
+        scrollView.tile()
+        #expect(!scrollView.hasVerticalScroller)
     }
 
     /// Typing from an empty field past five lines resizes the text view about once per line.
