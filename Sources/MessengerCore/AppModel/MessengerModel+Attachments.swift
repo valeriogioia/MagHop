@@ -328,7 +328,7 @@ extension MessengerModel {
         var list = inboundTransfers[sender] ?? []
         let existing = list.firstIndex { $0.id == transfer.id }
         switch transfer.state {
-        case .completed:
+        case .completed, .cancelled:
             if let existing { list.remove(at: existing) }
         case .receiving, .refused, .interrupted:
             if case .refused = transfer.state { announce("Attachment too large") }

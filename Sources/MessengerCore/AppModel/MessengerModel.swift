@@ -672,7 +672,7 @@ public final class MessengerModel {
     }
 
     /// The newest inbound-message observation of a contact, cached per loaded conversation.
-    private func lastInboundObservation(_ destination: Data) -> Date? {
+    func lastInboundObservation(_ destination: Data) -> Date? {
         if let cached = inboundEvidence[destination] {
             return cached
         }
@@ -1572,6 +1572,9 @@ public final class MessengerModel {
             for peer in ended {
                 reloadConversation(peer)
             }
+        case .relayCopies(let change):
+            store.applyRelayCopiesChange(change, at: now())
+            saveNow()
         case .pacing(let pacing):
             guard pacing.identity == engine.ownDestination else { return }
             let announced = pacing.lastAnnounce != lastOwnAnnounceAt
@@ -1584,13 +1587,6 @@ public final class MessengerModel {
                 scheduleSave()
             }
         }
-    }
-
-    /// The share of the progress bar shown so far in the running check, or nil before its
-    /// first download report.
-    private var inboxDownloadFill: Double? {
-        if case .downloading(_, _, let fill) = inboxSync { return fill }
-        return nil
     }
 
     /// Applies a step of the inbox check: progress, then one summary of what was saved.
@@ -1628,14 +1624,11 @@ public final class MessengerModel {
                 inboxSync = .lookingForRelay(since: now(), until: until)
             }
         case .downloading(let completed, let total):
-            let fill = InboxDownloadFill.next(previous: inboxDownloadFill, completed: completed, total: total)
-            inboxSync = .downloading(completed: completed, total: total, fill: fill)
-        case .transferring(let completed, let total, let batch, let fraction):
-            // The count stays per message; only the bar moves with the batch in flight.
-            let fill = InboxDownloadFill.next(
-                previous: inboxDownloadFill, completed: completed, total: total, batch: batch, fraction: fraction
-            )
-            inboxSync = .downloading(completed: completed, total: total, fill: fill)
+            // Between two transfers nothing is known of the next one.
+            inboxSync = .downloading(completed: completed, total: total)
+        case .transferring(let completed, let total, _, let fraction):
+            // The count stays per message; only the ring moves with the transfer in flight.
+            inboxSync = .downloading(completed: completed, total: total, transfer: fraction)
         case .finished(let at, _):
             // Count what the store saved, after its duplicate check, not what the engine sent.
             let messages = syncBatch.values.reduce(0, +)
@@ -1788,6 +1781,13 @@ public final class MessengerModel {
             let saved = store.messagesAwaitingKey(at: now())
             if !saved.isEmpty {
                 await engine.restoreMessagesAwaitingKey(saved)
+            }
+        }
+        if !areRelayCopiesRestored, let engine = engine as? any RelayCopyPersisting {
+            areRelayCopiesRestored = true
+            let saved = store.relayCopies(at: now())
+            if !saved.isEmpty {
+                await engine.restoreRelayCopies(saved)
             }
         }
         await prepareReceiptsForStart()
@@ -2017,6 +2017,9 @@ public final class MessengerModel {
     /// Whether the saved messages waiting for their sender's key went back to the engine
     /// in this launch (`SenderKeyWaitPersisting`).
     @ObservationIgnored private var isAwaitingKeyRestored = false
+    /// Whether the saved copies for the MagHop inbox went back to the engine in this launch
+    /// (`RelayCopyPersisting`).
+    @ObservationIgnored private var areRelayCopiesRestored = false
     /// Hashes of messages received from a propagation node and not yet confirmed written to
     /// the engine (`InboxStorageConfirming`): confirmed after the next successful write.
     @ObservationIgnored private var unconfirmedInbox: [Data] = []
@@ -2239,7 +2242,8 @@ public final class MessengerModel {
         notifier
     }
 
-    /// The name a reaction alert shows for `peer`, as for message alerts.
+    /// The name a reaction alert shows for `peer`, as for message alerts, and the status of a direct
+    /// attempt in Message info; nil when it has none.
     func reactionSenderName(_ peer: Data) -> String? {
         notificationSenderName?(peer) ?? self.peer(peer).trimmedName
     }

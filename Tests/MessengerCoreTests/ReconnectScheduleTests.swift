@@ -218,7 +218,8 @@ struct ReconnectScheduleTests {
         refusing.stop()
     }
 
-    @Test("A session that spans a suspension is long: no short session, no refusal, the first delay")
+    // Changed with the reconnect at the return: no delay (it was the first one, 1 s).
+    @Test("A session that spans a suspension is long: no short session, no refusal, no delay")
     func suspensionIsNoFailure() async throws {
         let node = try FakeNode()
         let port = try await node.start()
@@ -238,7 +239,7 @@ struct ReconnectScheduleTests {
         node.dropClient()
         #expect(await eventually { !waits(events, server: server.id).isEmpty })
         let wait = try #require(waits(events, server: server.id).first)
-        #expect(abs(wait.retryAt.timeIntervalSince(clock.now()) - 1) < 1e-6)
+        #expect(abs(wait.retryAt.timeIntervalSince(clock.now())) < 1e-6)
         #expect(!ConnectionStatus.isRefusedReason(wait.reason))
         #expect(!ConnectionStatus.isPausedReason(wait.reason))
         let shortSessions = events.all.compactMap { event -> Int? in

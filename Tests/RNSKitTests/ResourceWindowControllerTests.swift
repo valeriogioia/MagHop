@@ -46,6 +46,34 @@ struct ResourceWindowControllerTests {
         #expect(roundDuration < ResourceWindowController.targetRoundDuration * 1.6)
     }
 
+    @Test("Large parts keep the rounds of a slow connection short, and still fill a fast one")
+    func largeParts() {
+        let partSize = LinkPacket.resourcePartSize(mtu: LinkRequest.maximumMTU)
+        /// The window after 40 rounds at `rate` bytes per second.
+        func settled(rate: Double, rtt: TimeInterval, from window: Int? = nil) -> Int {
+            var controller = ResourceWindowController(partSize: partSize, linkRTT: rtt, initialWindow: window)
+            for _ in 0 ..< 40 {
+                let bytes = controller.window * partSize
+                controller.recordRTT(rtt)
+                controller.recordCompletedRound(bytes: bytes, duration: rtt + Double(bytes) / rate)
+            }
+            return controller.window
+        }
+        #expect(settled(rate: 20_000_000, rtt: 0.08) == ResourceTransfer.maximumWindowFast)
+        // 1 Mbit/s: about half a second of data, also after a window that was far too large.
+        for start in [nil, ResourceTransfer.maximumWindowFast] {
+            let window = settled(rate: 125_000, rtt: 0.08, from: start)
+            let seconds = Double(window * partSize) / 125_000
+            #expect((0.3 ... 0.8).contains(seconds), "\(window) parts, \(seconds) s")
+        }
+        // Slower still: never more bytes than the largest window of small parts.
+        let slow = settled(rate: 10_000, rtt: 0.08)
+        #expect(slow == ResourceTransfer.minimumWindow)
+        #expect(slow * partSize <= ResourceTransfer.maximumWindowFast * self.partSize)
+        // A long round trip does not hold the window down.
+        #expect(settled(rate: 2_000_000, rtt: 0.6) >= 60)
+    }
+
     @Test("A loss halves the window, ends slow start, and growth becomes additive")
     func shrinkOnLoss() {
         var controller = ResourceWindowController(partSize: partSize, linkRTT: 0.05, initialWindow: 40, initialThroughput: 1_000_000)

@@ -462,6 +462,12 @@ struct AttachmentModelTests {
         #expect(model.inboundTransfers[Self.peer]?.count == 1)
         model.handle(.inboundTransfer(InboundTransfer(id: id, sender: Self.peer, state: .interrupted)))
         #expect(model.inboundTransfers[Self.peer]?.first?.state == .interrupted)
+        // One the sender stopped leaves the conversation at once.
+        let stopped = Data(repeating: 0xAC, count: 32)
+        model.handle(.inboundTransfer(InboundTransfer(id: stopped, sender: Self.peer, state: .receiving(.init(completed: 0, total: 418_300)))))
+        #expect(model.inboundTransfers[Self.peer]?.count == 2)
+        model.handle(.inboundTransfer(InboundTransfer(id: stopped, sender: Self.peer, state: .cancelled)))
+        #expect(model.inboundTransfers[Self.peer]?.map(\.id) == [id])
         model.askToResend(id, from: Self.peer)
         #expect(model.inboundTransfers[Self.peer] == nil)
         #expect(model.draft(for: Self.peer) == MessengerModel.resendRequest(limit: "25 MB"))

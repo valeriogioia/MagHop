@@ -71,6 +71,33 @@ struct OfflinePresentationTests {
         #expect(receipt(.sent(at: sent), transfer: .interrupted, attempt: .trying).interruptionText == nil)
     }
 
+    @Test("A retry note splits before the sentence about what happens next, whose time keeps its preposition")
+    func retryNoteLines() throws {
+        let now = Self.time(23, 50)
+        /// The receipt of a message to Alice in `state` at 23:50.
+        func receipt(_ state: DeliveryState, transfer: OutboundTransferState? = nil, _ attempt: OutboundAttemptState?) -> DeliveryReceipt {
+            DeliveryReceipt(message: Self.outgoing(sent: Self.time(23, 48), state: state), recipientName: "Alice", now: now, calendar: Self.utc,
+                            locale: Locale(identifier: "en_GB"), transfer: transfer, attempt: attempt)
+        }
+        let today = receipt(.retrying(.recipientUnreachable), .scheduled(at: Self.time(23, 54)))
+        #expect(today.note == "Alice couldn’t be reached directly. Next attempt at 23:54.")
+        let lines = try #require(RetryNoteLines(today.note ?? "", nextStep: today.nextStep))
+        #expect(lines.reason == "Alice couldn’t be reached directly.")
+        #expect(lines.next == "Next attempt at\u{00A0}23:54.")
+        // Across midnight the day is part of the sentence.
+        let tomorrow = receipt(.retrying(.recipientUnreachable), .scheduled(at: Self.time(0, 4).addingTimeInterval(24 * 3600)))
+        #expect(RetryNoteLines(tomorrow.note ?? "", nextStep: tomorrow.nextStep)?.next.hasPrefix("Next attempt tomorrow at\u{00A0}") == true)
+        // An interrupted transfer tells it in its own line; the note is then one sentence.
+        let interrupted = receipt(.retrying(.unreachable), transfer: .interrupted, .trying)
+        #expect(RetryNoteLines(interrupted.interruptionText ?? "", nextStep: interrupted.nextStep)
+            == RetryNoteLines("Transfer interrupted. Trying again now…", nextStep: "Trying again now…"))
+        #expect(RetryNoteLines(interrupted.note ?? "", nextStep: interrupted.nextStep) == nil)
+        // Notes without a next step stay one paragraph.
+        for state in [DeliveryState.storedForDelivery(at: now), .relayFailed(.unreachable), .queued] {
+            #expect(receipt(state, nil).nextStep == nil)
+        }
+    }
+
     @Test("Message info shows the next attempt only while one is scheduled")
     func nextAttemptRow() {
         let locale = Locale(identifier: "en_GB")
@@ -500,7 +527,7 @@ struct OfflinePresentationTests {
     @Test("Every board scenario is reachable by name")
     func scenarioNames() {
         let names = [
-            "off-direct", "off-prepare", "off-upload", "off-stored", "off-proof", "off-no-relay", "off-unconfirmed",
+            "off-queued", "off-direct", "off-direct-long", "off-quick", "off-waiting-path", "off-waiting-link", "off-prepare", "off-upload", "off-stored", "off-proof", "off-no-relay", "off-unconfirmed",
             "off-declined", "off-check", "off-batch", "off-done", "off-updated", "off-sync-none", "off-sync-fail",
             "off-late", "off-info", "off-received", "off-overnight", "off-route", "off-auto-route", "off-no-route", "composer",
         ]

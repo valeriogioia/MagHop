@@ -889,6 +889,8 @@ struct HomeView: View {
             return [.chat(DemoReferences.maya)]
         case let screen? where options.useMockEngine && SharedScreenshot(screen: screen) != nil:
             return SharedScreenshot(screen: screen)?.path(model: model) ?? []
+        case let screen? where options.useMockEngine && FileScreenshot(screen: screen) != nil:
+            return FileScreenshot(screen: screen).map { [.chat($0.peer)] } ?? []
         #endif
         case "connection", "server-order-connection": return [.connection]
         case "servers", "server-order": return [.settings, .servers]

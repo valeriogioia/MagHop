@@ -64,11 +64,11 @@ final class ManualClock: Sendable {
         }
     }
 
-    /// Moves the clock by 1 s and waits until the engine read it again, so that the clock cannot
-    /// run ahead of an engine on a loaded machine.
-    private func step() async {
+    /// Moves the clock by `seconds` and waits until the engine read it again, so that the clock
+    /// cannot run ahead of an engine on a loaded machine. Steps under 5 s are no suspension.
+    func step(by seconds: TimeInterval = 1) async {
         let reads = current.withLock { state in
-            state.time = state.time.addingTimeInterval(1)
+            state.time = state.time.addingTimeInterval(seconds)
             return state.reads
         }
         _ = await eventually(timeout: 5) { current.withLock { $0.reads } >= reads + 2 }
@@ -129,6 +129,17 @@ enum TestKeys {
 enum PeerFactory {
     /// The peer's `lxmf.delivery` destination hash.
     static var destination: Data { TestKeys.peer.destinationHash(for: .lxmfDelivery) }
+
+    /// What a server answers to the engine's tunnel synthesis: its own, signed by its transport
+    /// identity. By default the one of a reference node.
+    static func serverPresentation(implementation: String = "RNS", version: String = "1.6.2") throws -> Data {
+        let ext = try TunnelSynthesis.extensionPayload(
+            implementation: implementation, version: version, transport: true, destinationCost: 23.5, pathRequestCost: 15.8
+        )
+        return try TunnelSynthesis(
+            identity: Identity(), interfaceHash: TunnelSynthesis.interfaceHash(host: "server", port: 4242), extensionPayload: ext
+        ).packet()
+    }
 
     /// A fresh announce of the peer as it leaves the peer: HEADER_1, zero hops.
     static func announce(name: String = "Peer", emitted: Date = Date(), stampCost: Double? = nil) throws -> Data {
@@ -443,7 +454,14 @@ func testConfiguration() -> EngineConfiguration {
     // Every connect announces at once, as the tests of single connections expect; the gap
     // after a recent announce has its own tests.
     configuration.reconnectAnnounceGap = 0
+    // The path response at each connect is an announce packet too: the tests that count the
+    // announces go without it, and it has its own tests (`LostRouteTests`).
+    configuration.presentsPathOnConnect = false
     configuration.proofTimeout = 0.6
+    // Every direct attempt comes before a relay, as the tests of the relay stage expect; the wait
+    // for the recipient has its own tests.
+    configuration.relayDelay = 3600
+    configuration.silentContactDuration = 0
     configuration.pathTimeout = 1.5
     configuration.pathRequestRetryTimes = [1.5, 3 * 1.5]
     configuration.pathRequestBackoff = 4 * 1.5

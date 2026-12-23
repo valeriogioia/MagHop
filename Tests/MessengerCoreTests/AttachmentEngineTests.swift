@@ -3,7 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
-import MessengerCore
+@testable import MessengerCore
 import RNSKit
 import Testing
 
@@ -37,6 +37,17 @@ private struct AttachmentHarness {
         await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Attachment test", knownPeers: [])
         #expect(await eventually { events.connectedCount >= 1 && node.connections >= 1 })
         return AttachmentHarness(node: node, engine: engine, events: events)
+    }
+
+    /// Lets the node present itself to the engine as a server of `implementation`.
+    func presentServer(_ implementation: String, _ version: String) async throws {
+        node.send(try PeerFactory.serverPresentation(implementation: implementation, version: version))
+        let core = engine.core
+        for _ in 0 ..< 500 {
+            if await !core.tunnelServerInfo.isEmpty { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("the engine did not take the server's presentation")
     }
 
     /// Delivers the peer's announce to the engine.
@@ -119,6 +130,163 @@ struct AttachmentEngineTests {
         await harness.finish()
     }
 
+    @Test("Large packets are asked for and confirmed only through a server known to carry them", arguments: [
+        ("RNS", "1.6.2", LinkRequest.maximumMTU), ("microReticulum", "1.6.2", LinkRequest.defaultMTU),
+        ("RNS", "1.5.0", LinkRequest.defaultMTU), ("", "", LinkRequest.defaultMTU),
+    ])
+    func largePacketsNeedAKnownServer(implementation: String, version: String, expected: Int) async throws {
+        let harness = try await AttachmentHarness.start { $0.linkEstablishmentTimeout = 30 }
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            maximumMTU: LinkRequest.maximumMTU
+        )
+        // The last case is a server that never presents itself.
+        if !implementation.isEmpty { try await harness.presentServer(implementation, version) }
+        try await harness.announcePeer()
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "",
+            attachments: LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(60_000, seed: 8))]),
+            directOnly: true, sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 60) { harness.events.outbound(id).contains(where: isDelivered) })
+        #expect(peer.linkRequests == 1)
+        // What our link request asked for.
+        let request = try #require(harness.node.parsed(.linkRequest).first?.packet)
+        #expect(try LinkRequest(packet: request).requestedMTU == expected)
+        let longest = harness.node.packets.map(\.raw.count).max() ?? 0
+        #expect(expected == LinkRequest.defaultMTU ? longest <= expected : longest > LinkRequest.defaultMTU)
+        // What a peer that asks for the largest one gets.
+        let initiator = try await InitiatorAgent(node: harness.node, mtu: LinkRequest.maximumMTU)
+        #expect(await eventually(timeout: 30) { initiator.isActive })
+        #expect(initiator.mtu == expected)
+        initiator.stop()
+        await harness.finish()
+    }
+
+    @Test("When large packets never arrive, the message goes again in small ones at once, with no failed attempt",
+          arguments: [LinkRequest.maximumMTU, LinkRequest.defaultMTU])
+    func largePacketsLost(largestPacket: Int) async throws {
+        let harness = try await AttachmentHarness.start {
+            $0.linkEstablishmentTimeout = 30
+            $0.largePacketTimeout = 1
+        }
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            maximumMTU: LinkRequest.maximumMTU, largestPacket: largestPacket
+        )
+        try await harness.presentServer("RNS", "1.6.2")
+        try await harness.announcePeer()
+        let fields = LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(200_000, seed: 7))])
+        let sentAt = Date()
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "", attachments: fields, directOnly: true,
+            sentAt: sentAt, retryUntil: sentAt.addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 60) { harness.events.outbound(id).contains(where: isDelivered) })
+        let message = try LXMFMessage.unpack(try #require(peer.resources.first).data)
+        #expect(LXMFMessage.attachments(of: message).fields == fields)
+        #expect(peer.resources.count == 1)
+        // One link when large packets arrive, a second one with small packets when they do not.
+        let lost = largestPacket == LinkRequest.defaultMTU
+        #expect(peer.linkRequests == (lost ? 2 : 1))
+        #expect(!harness.events.outbound(id).contains { if case .retrying = $0 { true } else { false } })
+        let remembered = await harness.engine.core.defaultMTUDestinations[PeerFactory.destination] != nil
+        #expect(remembered == lost)
+        await harness.finish()
+    }
+
+    @Test("On a slow connection the bar of large parts moves with what leaves, and Sent waits for the last part")
+    func progressOfWaitingParts() async throws {
+        let harness = try await AttachmentHarness.start { $0.linkEstablishmentTimeout = 30 }
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            maximumMTU: LinkRequest.maximumMTU
+        )
+        try await harness.presentServer("RNS", "1.6.2")
+        try await harness.announcePeer()
+        // About 20 kB/s, so that the four parts the peer asks for at once leave one by one.
+        try await harness.engine.core.slowDownLargeParts()
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "",
+            attachments: LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(60_000, seed: 9))]),
+            directOnly: true, sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+        )
+        #expect(await eventually(timeout: 60) { harness.events.outbound(id).contains(where: isDelivered) })
+        #expect(peer.resources.count == 1)
+        let completed = harness.events.transfers(id).compactMap { state -> Int? in
+            if case .progress(let value) = state { value.completed } else { nil }
+        }
+        // Without the parts that wait, the bar would go from 0 to its end in one step.
+        #expect(Set(completed).count >= 4, "\(completed)")
+        #expect(completed == completed.sorted())
+        #expect(completed.last.map { $0 >= 60_000 } == true)
+        await harness.finish()
+    }
+
+    @Test("Stop sending ends the upload of a file, and the next message goes on over the same link", arguments: [false, true])
+    func stopSendingEndsTheUpload(throughRelay: Bool) async throws {
+        let harness = try await AttachmentHarness.start {
+            $0.linkEstablishmentTimeout = 2
+            $0.directLinkAttempts = 1
+            // The receiver pauses below, which must not look like lost large packets.
+            $0.largePacketTimeout = 60
+        }
+        // A recipient that does not answer sends both messages to the relay.
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            mode: throughRelay ? .silent : .answer, maximumMTU: LinkRequest.maximumMTU
+        )
+        let relay = LinkAgent(
+            node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue,
+            maximumMTU: LinkRequest.maximumMTU
+        )
+        try await harness.presentServer("RNS", "1.6.2")
+        try await harness.announcePeer()
+        if throughRelay {
+            harness.node.send(try RelayFactory.announce(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge", transferLimit: 1000))
+            #expect(await eventually { !harness.events.relaysHeard.isEmpty })
+        }
+        /// Sends a file of `size` bytes to the peer.
+        func sendFile(_ id: UUID, size: Int) async {
+            await harness.engine.send(
+                id: id, to: PeerFactory.destination, content: "",
+                attachments: LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(size, seed: 10))]),
+                directOnly: !throughRelay, sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+            )
+        }
+        let (stopped, next) = (UUID(), UUID())
+        let receiver = throughRelay ? relay : peer
+        receiver.pauseAtNextPart()
+        await sendFile(stopped, size: 900_000)
+        #expect(await eventually(timeout: 30) { receiver.isPaused })
+        // The next file waits behind the first one, on the same link.
+        await sendFile(next, size: 20_000)
+        #expect(await harness.engine.core.waitsOnLink(next))
+        #expect(receiver.resources.isEmpty)
+        let links = receiver.linkRequests
+        await harness.engine.stopSending(id: stopped)
+        receiver.resume()
+
+        // A link sends one file at a time: the next one leaves only once the first is gone.
+        #expect(await eventually(timeout: 10) {
+            harness.events.outbound(next).contains { throughRelay ? isStored($0) : isDelivered($0) }
+        })
+        #expect(receiver.resources.count == 1)
+        #expect(receiver.resources.first.map { $0.data.count < 30_000 } == true)
+        // The receiver was told, so it keeps nothing of the first file.
+        #expect(receiver.seen.transfers.contains {
+            if case .resourceFailed(_, false, .cancelledBySender) = $0.event { true } else { false }
+        })
+        #expect(receiver.linkRequests == links, "the link stays open")
+        // Nothing of the stopped message is reported as an outcome.
+        #expect(!harness.events.outbound(stopped).contains { isStored($0) || isDelivered($0) || $0 == .storageUnconfirmed(node: relay.destinationHash) })
+        #expect(!harness.events.transfers(next).contains(.interrupted))
+        await harness.finish()
+    }
+
     @Test("A message sent directly only never goes to a relay, and waits for a link inside its window")
     func directOnlySkipsRelay() async throws {
         let harness = try await AttachmentHarness.start { $0.retryInterval = 30 }
@@ -170,6 +338,27 @@ struct AttachmentEngineTests {
         await harness.finish()
     }
 
+    @Test("A file whose sender stops it leaves nothing to show, while one cut off stays as interrupted", arguments: [false, true])
+    func inboundCancelled(bySender: Bool) async throws {
+        let harness = try await AttachmentHarness.start()
+        try await harness.announcePeer()
+        let agent = try await InitiatorAgent(node: harness.node)
+        #expect(await eventually { agent.isActive })
+        try agent.identify()
+        try await Task.sleep(for: .milliseconds(200))
+        // Of several segments, and far from complete when it stops.
+        let hash = try agent.sendResource(Data(repeating: 5, count: 9_000_000))
+        #expect(await eventually(timeout: 10) { !harness.events.inboundTransfers.isEmpty })
+        #expect(harness.events.inboundTransfers.first?.sender == PeerFactory.destination)
+        if bySender { agent.cancelResource(hash) } else { agent.close() }
+        #expect(await eventually(timeout: 10) {
+            harness.events.inboundTransfers.last?.state == (bySender ? .cancelled : .interrupted)
+        })
+        #expect(harness.events.inboundTransfers.last?.id == harness.events.inboundTransfers.first?.id)
+        #expect(harness.events.received.isEmpty)
+        await harness.finish()
+    }
+
     @Test("A resource above the local limit is refused, and the refusal names the sender and the limit")
     func inboundTooLarge() async throws {
         let harness = try await AttachmentHarness.start { $0.maximumIncomingResourceSize = 20_000 }
@@ -187,5 +376,37 @@ struct AttachmentEngineTests {
         })
         #expect(harness.events.received.isEmpty)
         await harness.finish()
+    }
+}
+
+extension EngineCore {
+    /// Waits until a message was handed to a link that is still sending an earlier one.
+    fileprivate func waitsOnLink(_ id: UUID) async -> Bool {
+        for _ in 0 ..< 1_500 {
+            if let message = outbound[id] {
+                let transfer: (Data?, Data?) = if case .directSending(let linkID) = message.phase {
+                    (message.directTransfer?.transferID, linkID)
+                } else {
+                    (message.depositTransfer, message.depositLink)
+                }
+                if let hash = transfer.0, let resources = transfer.1.flatMap({ links[$0]?.initiator.transfers?.outgoingResources }) {
+                    return resources.count == 2 && resources.last == hash
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
+    /// Makes the send queue of the only connection measure a slow round of large parts.
+    fileprivate func slowDownLargeParts() async throws {
+        let queue = try #require(connections.values.first?.queue)
+        let link = Data(repeating: 0x5A, count: 16)
+        let part = LinkPacket.build(
+            destination: link, packetType: .data, context: LinkPacket.Context.resource, payload: Data(repeating: 1, count: 5_000)
+        )
+        queue.add(OutgoingPacket(raw: part, purpose: .link("RESOURCE PART")))
+        try await Task.sleep(for: .milliseconds(250))
+        queue.noteAnswer(on: link, rtt: 0)
     }
 }

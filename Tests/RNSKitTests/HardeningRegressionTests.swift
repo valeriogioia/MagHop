@@ -215,11 +215,11 @@ struct HardeningTCPBufferTests {
         let port = try await node.start()
         defer { node.stop() }
 
-        // 24 frames of 512 KiB: 12 MiB, half again the byte limit but far fewer frames
-        // than the count limit, which used to let all of them wait in memory. (No more than
-        // that: deframing is slow in a debug build on a loaded machine.)
-        let frameLength = 512 * 1024
-        let frameCount = 24
+        // 768 frames of the greatest length, 16 KiB: 12 MiB, half again the byte limit but
+        // fewer frames than the count limit, which used to let all of them wait in memory. (No
+        // more than that: deframing is slow in a debug build on a loaded machine.)
+        let frameLength = HDLC.Deframer.maxFrameLength
+        let frameCount = 768
         var generator = SeededGenerator(seed: 41)
         var framed = Data()
         for _ in 0 ..< frameCount {

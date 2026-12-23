@@ -13,7 +13,7 @@ Usage, from the repository root:
 The vectors cover the destination (responder) side of a Reticulum link, as an
 LXMF delivery destination sees it:
 
-- link requests (with and without MTU signalling, as HEADER_1 and HEADER_2),
+- link requests (with and without MTU signalling, also of a larger MTU, as HEADER_1 and HEADER_2),
   their link ids and key stamp values, one with a key stamp that is too weak;
 - the responder's ephemeral key, the shared secret and the derived link key
   (RNS.Link.handshake), and the link proof the reference sends (RNS.Link.prove);
@@ -196,6 +196,7 @@ def link_vectors(capture):
         ("signalled_mtu_500", True, 500, True),
         ("no_signalling", True, None, True),
         ("weak_stamp", False, 500, False),
+        ("signalled_mtu_16384", True, 16384, True),
     ]
     main_link = None
     for name, want_valid, mtu, accepted in cases:

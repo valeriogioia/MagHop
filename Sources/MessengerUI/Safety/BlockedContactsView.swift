@@ -293,6 +293,10 @@ struct BlockByAddressView: View {
                 ReportHint(Self.hint)
             }
         }
+        // The reason is spoken on its own, never as part of the address.
+        .onChange(of: error) { _, reason in
+            if let reason { AccessibilityNotification.Announcement(reason).post() }
+        }
         .task {
             if confirmsAtOnce, case .success(let destination) = model.validateBlockAddress(text) {
                 try? await Task.sleep(nanoseconds: 600_000_000)
@@ -326,22 +330,13 @@ struct BlockByAddressView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 4)
-            TextField("LXMF address", text: $text, prompt: Text("32 hexadecimal digits"), axis: .vertical)
-                .font(.system(.body, design: .monospaced))
-                .lineLimit(2...4)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
-                .focused($focused)
+            AddressTextField(label: "LXMF address", text: $text, focus: $focused, hint: error ?? "")
                 .padding(14)
                 .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(error == nil ? AnyShapeStyle(MagHopThemedStyle.groupStroke) : AnyShapeStyle(MagHopTone.badText), lineWidth: 1)
                 }
-                .accessibilityLabel("LXMF address")
-                .accessibilityValue(error.map { "\(text). \($0)" } ?? text)
             if let error {
                 ReportError(error)
             }

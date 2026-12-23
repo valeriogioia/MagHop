@@ -222,6 +222,9 @@ struct MacHomeView: View {
         if options.useMockEngine, ReferenceScreenshot(screen: options.screen) != nil {
             return DemoReferences.maya
         }
+        if options.useMockEngine, let files = FileScreenshot(screen: options.screen) {
+            return files.peer
+        }
         #endif
         if !options.resetData, let destination = Data(hex: savedConversation), destination.count == 16 {
             return destination
@@ -262,16 +265,17 @@ struct MacHomeView: View {
                 },
                 openSettings: openSettings
             )
+            .toolbar(removing: .sidebarToggle)
+            // Last: a toolbar modifier around it hides the width from the split view, which then
+            // allows 140 pt.
             .navigationSplitViewColumnWidth(
                 min: MacLayout.sidebarMinimum, ideal: MacLayout.sidebarIdeal, max: MacLayout.sidebarMaximum
             )
-            .toolbar(removing: .sidebarToggle)
         } detail: {
             detail(overlaysInspector: overlaysInspector)
                 .frame(minWidth: narrow ? 0 : MacLayout.conversationMinimum)
         }
         .navigationSplitViewStyle(.balanced)
-        .background(MacInitialSidebarWidth())
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .environment(\.macLeadingInset, sidebarShown ? 0 : 84)

@@ -28,8 +28,10 @@ public enum HDLC {
 
     /// Rebuilds frames from a TCP stream that arrives in chunks of arbitrary size.
     public struct Deframer: Sendable {
-        /// The frame in progress is discarded when it grows beyond this size.
-        public static let maxFrameLength = 1 << 20
+        /// The frame in progress is discarded when it grows beyond this size: no packet is
+        /// longer than the largest link MTU MagHop agrees to, and the reference drops frames
+        /// above the MTU of the interface as well (`TCPInterface.check_frame_len`).
+        public static let maxFrameLength = LinkRequest.maximumMTU
 
         /// Number of empty frames received so far: two flags with nothing
         /// between them (`7E 7E`), where the first flag did not close a frame.

@@ -67,9 +67,10 @@ function avatar(name,size=38,live=false){
 const presentation=window.MagHopPresentation;
 const catalog=window.PadScenes;
 const screens=Object.assign({},...Object.values(catalog)),ids=Object.keys(screens);
-const person=(name,address,last,unread,heard,...messages)=>({name,address,last,unread,heard,messages,draft:'',reply:null,files:[]});
+// Sample last-heard times are independent of the last message and the chat header tier.
+const person=(name,address,last,unread,heard,elapsed='Not heard yet',...messages)=>({name,address,last,unread,heard,elapsed,messages,draft:'',reply:null,files:[]});
 const msg=(text,time,delivery='',type='text',extra={})=>({text,time,delivery,type,...extra});
-const maya=person('Maya Chen','ee1475a82264881531d6b3ecfe264670','09:42',0,'Connected',
+const maya=person('Maya Chen','ee1475a82264881531d6b3ecfe264670','09:42',0,'Connected','Just now',
  msg('Did you make the early train?','08:12','Delivered','text',{early:true}),
  msg('Just! I’m at the trailhead now.','08:53','','text',{early:true}),
  msg('Send a photo when you reach the top.','08:55','Delivered','text',{early:true}),
@@ -79,22 +80,22 @@ const maya=person('Maya Chen','ee1475a82264881531d6b3ecfe264670','09:42',0,'Conn
  msg('Wow. Which trail did you take?','09:40','Delivered'),
  msg('Voice note','09:42','','voice'));
 const people=[maya,
- person('Luca Rossi','755fdabc7a4c21defceecdf3acbb63a8','09:31',2,'Active',msg('Did you get the map?','08:41','Delivered'),msg('Got it, thanks!','09:30'),msg('See you by the lake.','09:31')),
- person('Noor Ali','95e368c2b85653cf7eb787bf8cddf00e','09:17',0,'Active',msg('The blue trail is open.','09:11'),msg('I’ll take that one.','09:17','Stored for delivery')),
- person('Eli Brooks','21c45d3883d3cc96d2102278c1ffa8dc','08:54',1,'Active',msg('Can you send a copy?','08:05','Delivered'),msg('Trail map.pdf','08:54','','file')),
- person('Sofia García','b8d5c660c870a602d49651f68540c62b','Yesterday',0,'Heard recently',msg('Have a good trip!','18:41')),
- person('Kai Nakamura','b21600c2380982ae61f18882d54f3b26','Yesterday',0,'Heard recently',msg('There’s a bakery by the lake.','17:20'),msg('I’ll bring coffee ☕️','17:22','Delivered')),
- person('Ada Wilson','4aed60d8955a6bf470424240b6f4f641','Monday',0,'Last heard 3 days ago',msg('How’s your connection?','17:30','Delivered'),msg('Back in range now.','18:00')),
- person('North Ridge','7045e12ee765282b1e3ccdc0b0c0001e','Sunday',0,'Last heard 4 days ago',msg('Cedar trail is clear.','08:42'))];
-const pending=person('Sam Rivera','dc51b65b3933622bed4062907a6ef1af','09:42',0,'Last heard 1 day ago',
+ person('Luca Rossi','755fdabc7a4c21defceecdf3acbb63a8','09:31',2,'Active','11 min ago',msg('Did you get the map?','08:41','Delivered'),msg('Got it, thanks!','09:30'),msg('See you by the lake.','09:31')),
+ person('Noor Ali','95e368c2b85653cf7eb787bf8cddf00e','09:17',0,'Active','25 min ago',msg('The blue trail is open.','09:11'),msg('I’ll take that one.','09:17','Stored for delivery')),
+ person('Eli Brooks','21c45d3883d3cc96d2102278c1ffa8dc','08:54',1,'Active','45 min ago',msg('Can you send a copy?','08:05','Delivered'),msg('Trail map.pdf','08:54','','file')),
+ person('Sofia García','b8d5c660c870a602d49651f68540c62b','Yesterday',0,'Heard recently','15 hr ago',msg('Have a good trip!','18:41')),
+ person('Kai Nakamura','b21600c2380982ae61f18882d54f3b26','Yesterday',0,'Heard recently','16 hr ago',msg('There’s a bakery by the lake.','17:20'),msg('I’ll bring coffee ☕️','17:22','Delivered')),
+ person('Ada Wilson','4aed60d8955a6bf470424240b6f4f641','Monday',0,'Last heard 3 days ago','3 days ago',msg('How’s your connection?','17:30','Delivered'),msg('Back in range now.','18:00')),
+ person('North Ridge','7045e12ee765282b1e3ccdc0b0c0001e','Sunday',0,'Last heard 4 days ago','4 days ago',msg('Cedar trail is clear.','08:42'))];
+const pending=person('Sam Rivera','dc51b65b3933622bed4062907a6ef1af','09:42',0,'Last heard 1 day ago','1 day ago',
  msg('Change of plans.','08:52','Delivered'),msg('Is the cabin still open?','09:01','Not delivered','text',{reason:'Sending stopped.'}),msg('I’ll leave a map at the gate.','09:30','Stored for delivery'),msg('Let me know when you get there.','09:42','Waiting for path'));
-const filesChat=person('Eli Brooks','21c45d3883d3cc96d2102278c1ffa8dc','09:42',0,'Active',
+const filesChat=person('Eli Brooks','21c45d3883d3cc96d2102278c1ffa8dc','09:42',0,'Active','Just now',
  msg('Here’s the updated trail map.','09:32'),msg('Trail map.pdf','09:33','','file'),msg('Any changes to the route?','09:39','Delivered'),msg('Directions.m4a','09:42','','music'));
-const warningChat=person('West Ridge','888f31143ea4494ea61b332ddd325917','09:42',0,'Not heard yet',
+const warningChat=person('West Ridge','888f31143ea4494ea61b332ddd325917','09:42',0,'Not heard yet','Not heard yet',
  msg('The cabin is by the lake.','09:26','','unverified'),
  msg('Message from my second device.','09:34','','unchecked'),
  msg('Message with invalid signature','09:42','','invalid'));
-const extraPeers=[person('Alice Scott','9670d501c0c83ccdb25f2c02811382e3','',0,'Active'),person('Hill station','81ca32cbd74d08fbb1d45ef1762385a2','',0,'Heard recently')];
+const extraPeers=[person('Alice Scott','9670d501c0c83ccdb25f2c02811382e3','',0,'Active','8 min ago'),person('Hill station','81ca32cbd74d08fbb1d45ef1762385a2','',0,'Heard recently','3 hr ago')];
 // Old bookmarks for the retired local network step open the custom form.
 const start=query.get('screen')==='lan'?'setup':query.get('screen')||'chat';
 const state={theme:query.get('theme')==='glass'?'glass':'pop',scheme:['dark','light'].includes(query.get('scheme'))?query.get('scheme'):'system',screen:'chat',name:'Alex Morgan',connected:true};
@@ -277,7 +278,7 @@ function thread(){
 const selection=()=>people.concat(extraPeers.filter(p=>!people.includes(p)));
 function results(term=''){
  const matchPeople=selection().filter(p=>match(p.name+' '+p.address,term));
- return matchPeople.map(p=>`<button class="mh-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36)}${ContactStatus.candidate(p,heard(p),prefs.isBlocked(p.name))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
+ return matchPeople.map(p=>`<button class="mh-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36)}${ContactStatus.candidate(p,s.screen==='new'?p.elapsed:heard(p),prefs.isBlocked(p.name))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
 }
 const frame=(title,body,foot='',cls='')=>`<section class="mh-panel ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="panel-top">${traffic()}<strong>${esc(title)}</strong></div><div class="mh-scroll">${body}</div>${foot?'<div class="panel-foot">'+foot+'</div>':''}</section>`;
 const cancel=btn('close','Cancel');
@@ -428,6 +429,7 @@ function go(id,fixture=false){
  if(isNet()&&!(id in catalog.Network)&&!(id in catalog['First run']))network.discard?.();
  if(id==='locked'||fixture||id==='photo')audio.pause();
  if(fixture){
+ network.previewRelay(id);
  resetSync();
  if(people.includes(filesChat))people.splice(people.indexOf(filesChat),1);
  if(people.includes(warningChat))people.splice(people.indexOf(warningChat),1);

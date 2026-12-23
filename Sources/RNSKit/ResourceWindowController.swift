@@ -36,6 +36,13 @@ import Foundation
 /// sender searches for requested parts; the window itself never goes below
 /// `ResourceTransfer.minimumWindow`.
 ///
+/// With parts longer than those of a default link, a window at the protocol
+/// maximum holds more than a megabyte, and everything else on a slow
+/// connection waits behind it. The rounds of such parts aim for only
+/// `largePartRoundDuration` plus two round trips, and the window comes back
+/// down to the ceiling, to as little as `ResourceTransfer.minimumWindow`,
+/// about as many bytes as the largest window of small parts.
+///
 /// The timeout for a request is the expected delivery time of its parts
 /// (smoothed RTT, plus four mean deviations, plus the outstanding bytes at
 /// the estimated throughput), times a safety factor (larger before the
@@ -52,6 +59,8 @@ public struct ResourceWindowController: Sendable, Equatable {
     public static let throughputGain = 1.0 / 4
     /// Duration of a round that the window aims for, in seconds.
     public static let targetRoundDuration: TimeInterval = 2.5
+    /// The same for parts longer than those of a default link, in seconds, plus two round trips.
+    public static let largePartRoundDuration: TimeInterval = 0.5
     /// Throughput assumed for timeouts when nothing is known yet, in bytes per second (1 kbit/s).
     public static let fallbackThroughput = 125.0
     /// Safety factor of the timeout before the first RTT sample.
@@ -78,6 +87,10 @@ public struct ResourceWindowController: Sendable, Equatable {
 
     /// Size of one part, in bytes.
     private let partSize: Int
+    /// The RTT of the link when the transfer started, in seconds.
+    private let linkRTT: TimeInterval
+    /// Whether the parts are longer than those of a default link.
+    private var hasLargeParts: Bool { partSize > LinkPacket.resourcePartSize(mtu: LinkRequest.defaultMTU) }
 
     /// Creates a controller for one transfer.
     ///
@@ -88,6 +101,7 @@ public struct ResourceWindowController: Sendable, Equatable {
     ///   - initialThroughput: The throughput to start from, in bytes per second, if known.
     public init(partSize: Int, linkRTT: TimeInterval, initialWindow: Int? = nil, initialThroughput: Double? = nil) {
         self.partSize = max(1, partSize)
+        self.linkRTT = max(0, linkRTT)
         smoothedRTT = max(0, linkRTT)
         rttDeviation = max(0, linkRTT) / 2
         window = Self.clamp(initialWindow ?? ResourceTransfer.initialWindow,
@@ -100,9 +114,12 @@ public struct ResourceWindowController: Sendable, Equatable {
     /// Largest window the current throughput estimate allows.
     public var ceiling: Int {
         guard let throughput else { return max(window, ResourceTransfer.initialWindow) }
-        let parts = throughput * Self.targetRoundDuration / Double(partSize)
+        let target = hasLargeParts
+            ? Self.largePartRoundDuration + 2 * min(linkRTT, smoothedRTT) : Self.targetRoundDuration
+        let parts = throughput * target / Double(partSize)
         let bounded = min(parts, Double(ResourceTransfer.maximumWindowFast))
-        return Self.clamp(Int(bounded), ResourceTransfer.initialWindow, ResourceTransfer.maximumWindowFast)
+        let lowest = hasLargeParts ? ResourceTransfer.minimumWindow : ResourceTransfer.initialWindow
+        return Self.clamp(Int(bounded), lowest, ResourceTransfer.maximumWindowFast)
     }
 
     /// Takes one RTT sample: the delay from a request to the first part answering it.
@@ -137,7 +154,7 @@ public struct ResourceWindowController: Sendable, Equatable {
             }
         }
         let step = inSlowStart ? max(1, window / 4) : 1
-        window = min(window + step, max(ceiling, window))
+        window = min(window + step, hasLargeParts ? ceiling : max(ceiling, window))
     }
 
     /// Takes a loss: the parts of the last request did not all arrive in time.

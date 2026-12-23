@@ -43,7 +43,7 @@ struct InboxSyncLineView: View {
                 if let last = line.lastUpdated {
                     Text("Last updated at \(last.formatted(date: .omitted, time: .shortened))")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -221,7 +221,6 @@ struct MessageInfoView: View {
     /// messages.
     @ViewBuilder
     private func outboundDetails(_ message: StoredMessage, info: OutboundMessageInfo) -> some View {
-        let receipt = DeliveryReceipt(message.delivery ?? .queued)
         VStack(alignment: .leading, spacing: 4) {
             Text("You")
                 .font(.body.weight(.semibold))
@@ -260,10 +259,10 @@ struct MessageInfoView: View {
             RowGroup {
                 if confirmation.showsStatus {
                     CardRow(
-                        systemImage: MessageRow.symbol(for: receipt.kind),
+                        systemImage: MessageRow.symbol(for: info.statusKind),
                         title: "Status",
                         subtitle: info.status,
-                        tint: receipt.kind == .failed ? MagHopTone.badText : nil
+                        tint: info.statusKind == .failed ? MagHopTone.badText : nil
                     )
                     Divider().padding(.leading, 56)
                 }
