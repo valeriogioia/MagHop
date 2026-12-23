@@ -215,6 +215,9 @@ struct ChatView: View {
         let firstOfDay = ConversationDays.firstOfDay(in: messages)
         let deliveredLater = ConversationLateness.deliveredLater(in: messages)
         let safety = model.conversationSafety(with: destination)
+        let rows = RowContext(
+            peer: peer, now: now, firstOfDay: firstOfDay, deliveredLater: deliveredLater, isReadOnly: safety.isReadOnly
+        )
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
@@ -236,57 +239,8 @@ struct ChatView: View {
                         .padding(.top, 40)
                     }
                     ForEach(messages) { message in
-                        // A day left without messages by a deletion loses its chip.
-                        if firstOfDay.contains(message.id) {
-                            DayChip(text: Formatting.dayChip(message.orderingTime, now: now))
-                                .padding(.vertical, 4)
-                                .id(Self.dayID(message.id))
-                        }
-                        if message.id == unread.firstID {
-                            UnreadDivider(count: unread.count)
-                                .padding(.vertical, 4)
-                                .id(AnyHashable(Self.unreadID))
-                                .accessibilityFocused($accessibilityFocus, equals: .unreadDivider)
-                        }
-                        let quote = model.replyQuote(for: message)
-                        MessageRow(
-                            message: message,
-                            senderName: Formatting.peerName(peer),
-                            recipientName: peer.trimmedName,
-                            now: now,
-                            isRevealed: revealed.contains(message.id),
-                            toggleReveal: { toggleReveal(message.id) },
-                            retry: { retry(message.id) },
-                            stopSending: { stopSending(message.id) },
-                            showInfo: unlessMenuJustOpened(infoAction(for: message.id)),
-                            delete: { origin in requestDeletion(message.id, from: origin) },
-                            accessibilityFocus: $accessibilityFocus,
-                            model: model,
-                            transfer: model.visibleOutboundTransfer(for: message),
-                            attempt: model.attemptState(for: message),
-                            openAttachment: { request in
-                                guard !menuJustOpened else { return }
-                                attachmentRequest = (message.id, request)
-                            },
-                            editMessage: { editMessage(message.id) },
-                            unreadAtOpen: unread.isInterleaved && unread.contains(message.id),
-                            reportMessage: message.direction == .inbound
-                                ? { reportStart = ReportStart(destination: destination, message: message.id) } : nil,
-                            deliveredLater: deliveredLater.contains(message.id),
-                            replyQuote: quote,
-                            quoteAuthorName: quote.map(quoteAuthorName) ?? "",
-                            quoteThumbnail: quoteThumbnail(quote),
-                            reply: model.canReference(message) ? { selectReply(message.id) } : nil,
-                            showOriginal: originalAction(for: message, quote: quote),
-                            isHighlighted: highlighted == message.id,
-                            reactions: model.reactions(for: message),
-                            canReact: model.canReact(to: message),
-                            openMenu: { request in openMenu(request) },
-                            viewReactions: { reactionsTarget = MessageTarget(id: message.id) },
-                            retryReaction: safety.isReadOnly ? nil : { retryReaction(message.id) },
-                            dismissReactionFailure: { model.dismissReactionFailure(for: message) },
-                            requestsMenu: menuTrigger == message.id
-                        )
+                        rowHeading(for: message, in: rows)
+                        messageRow(message, in: rows)
                         .equatable()
                         .id(AnyHashable(message.id))
                         #if os(macOS)
@@ -296,14 +250,7 @@ struct ChatView: View {
                         }
                         #endif
                     }
-                    ForEach(model.inboundTransfers[destination] ?? [], id: \.id) { transfer in
-                        InboundTransferCard(transfer: transfer) {
-                            model.askToResend(transfer.id, from: destination)
-                            draft = model.draft(for: destination)
-                            inputFocused = true
-                        }
-                        .id(AnyHashable(transfer.id))
-                    }
+                    transferCards
                     // The end of the conversation.
                     Color.clear
                         .frame(height: 1)
@@ -973,6 +920,87 @@ struct ChatView: View {
     private func stopSending(_ id: UUID) {
         Task {
             await model.stopSending(messageID: id)
+        }
+    }
+
+    /// What every row of the conversation shares.
+    private struct RowContext {
+        let peer: StoredPeer
+        let now: Date
+        let firstOfDay: Set<UUID>
+        let deliveredLater: Set<UUID>
+        let isReadOnly: Bool
+    }
+
+    /// The day chip and the unread divider above a message, where they belong.
+    @ViewBuilder
+    private func rowHeading(for message: StoredMessage, in rows: RowContext) -> some View {
+        // A day left without messages by a deletion loses its chip.
+        if rows.firstOfDay.contains(message.id) {
+            DayChip(text: Formatting.dayChip(message.orderingTime, now: rows.now))
+                .padding(.vertical, 4)
+                .id(Self.dayID(message.id))
+        }
+        if message.id == unread.firstID {
+            UnreadDivider(count: unread.count)
+                .padding(.vertical, 4)
+                .id(AnyHashable(Self.unreadID))
+                .accessibilityFocused($accessibilityFocus, equals: .unreadDivider)
+        }
+    }
+
+    /// The row of a message.
+    private func messageRow(_ message: StoredMessage, in rows: RowContext) -> MessageRow {
+        let quote = model.replyQuote(for: message)
+        return MessageRow(
+            message: message,
+            senderName: Formatting.peerName(rows.peer),
+            recipientName: rows.peer.trimmedName,
+            now: rows.now,
+            isRevealed: revealed.contains(message.id),
+            toggleReveal: { toggleReveal(message.id) },
+            retry: { retry(message.id) },
+            stopSending: { stopSending(message.id) },
+            showInfo: unlessMenuJustOpened(infoAction(for: message.id)),
+            delete: { origin in requestDeletion(message.id, from: origin) },
+            accessibilityFocus: $accessibilityFocus,
+            model: model,
+            transfer: model.visibleOutboundTransfer(for: message),
+            attempt: model.attemptState(for: message),
+            openAttachment: { request in
+                guard !menuJustOpened else { return }
+                attachmentRequest = (message.id, request)
+            },
+            editMessage: { editMessage(message.id) },
+            unreadAtOpen: unread.isInterleaved && unread.contains(message.id),
+            reportMessage: message.direction == .inbound
+                ? { reportStart = ReportStart(destination: destination, message: message.id) } : nil,
+            deliveredLater: rows.deliveredLater.contains(message.id),
+            replyQuote: quote,
+            quoteAuthorName: quote.map(quoteAuthorName) ?? "",
+            quoteThumbnail: quoteThumbnail(quote),
+            reply: model.canReference(message) ? { selectReply(message.id) } : nil,
+            showOriginal: originalAction(for: message, quote: quote),
+            isHighlighted: highlighted == message.id,
+            reactions: model.reactions(for: message),
+            canReact: model.canReact(to: message),
+            openMenu: { request in openMenu(request) },
+            viewReactions: { reactionsTarget = MessageTarget(id: message.id) },
+            retryReaction: rows.isReadOnly ? nil : { retryReaction(message.id) },
+            dismissReactionFailure: { model.dismissReactionFailure(for: message) },
+            requestsMenu: menuTrigger == message.id
+        )
+    }
+
+    /// The cards of the files on their way here, after the messages.
+    private var transferCards: some View {
+        ForEach(model.inboundTransfers[destination] ?? [], id: \.id) { transfer in
+            InboundTransferCard(transfer: transfer) {
+                model.askToResend(transfer.id, from: destination)
+                draft = model.draft(for: destination)
+                inputFocused = true
+            }
+            .id(AnyHashable(transfer.id))
         }
     }
 
