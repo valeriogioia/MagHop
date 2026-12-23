@@ -46,12 +46,25 @@ extension MagHopPalette {
             headerText = ink
             lime = action
             inkOnLime = actionText
-            filterSelected = accent
+            // Dark: a deep fill under white text; `accent` there is for links only.
+            filterSelected = dark ? color(0x264D86) : accent
             filterSelectedText = color(0xFFFFFF)
             unreadBadge = accent
             unreadBadgeText = color(0xFFFFFF)
             chatsTitle = ink
         }
+    }
+}
+
+/// The device behind the few color roles that the design sets apart for iPhone.
+enum MagHopDevice {
+    /// Whether the app runs on iPhone; false on iPad and Mac.
+    @MainActor static var isPhone: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
     }
 }
 

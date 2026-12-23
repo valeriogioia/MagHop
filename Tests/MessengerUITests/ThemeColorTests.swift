@@ -7,7 +7,8 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// The switch and selection colors of design/Implementation-review-2026-12-22.md. On the main
+/// The switch and selection colors of design/Implementation-review-2026-12-22.md, and the filter
+/// of design/Implementation-review-2026-12-23.md. On the main
 /// actor: AppKit resolves its dynamic colors there.
 @MainActor
 @Suite("Theme colors")
@@ -83,5 +84,23 @@ struct ThemeColorTests {
     func glassFill() {
         let environment = environment(Self.rows[3])
         #expect(rgb(MagHopThemedStyle.accentFill.resolve(in: environment), in: environment) == rgb(MagHopStyle.accent, in: environment))
+    }
+
+    @Test("The selected filter in Dark: white on a deep fill, one for iPhone and one for iPad and Mac")
+    func darkFilter() throws {
+        let environment = environment(Self.rows[3])
+        let text = rgb(MagHopTheme.glass.palette(for: .dark).filterSelectedText, in: environment)
+        #expect(text == 0xFFFFFF)
+        for (isPhone, fill) in [(true, UInt32(0x264D86)), (false, 0x22559C)] {
+            let color = try #require(MagHopFilterChip.selectedFill(theme: .glass, scheme: .dark, isPhone: isPhone))
+            #expect(rgb(color, in: environment) == fill)
+            #expect(contrast(text, fill) >= 4.5)
+        }
+        // Pop keeps its cobalt, and Glass Light its outlined chip.
+        for scheme in [ColorScheme.light, .dark] {
+            let color = try #require(MagHopFilterChip.selectedFill(theme: .pop, scheme: scheme, isPhone: true))
+            #expect(rgb(color, in: environment) == 0x0A32E5)
+        }
+        #expect(MagHopFilterChip.selectedFill(theme: .glass, scheme: .light, isPhone: true) == nil)
     }
 }

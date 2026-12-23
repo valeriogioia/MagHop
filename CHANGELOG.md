@@ -86,6 +86,7 @@ Search, filters, chats and scroll position keep their place.
 - The selected choice in **Offline delivery** and **Transcription language** keeps its name in the
   normal text color, with a checkmark in the accent color. In Glass Dark, checkmarks, links and
   notes use a lighter blue that is easier to read.
+- In Glass Dark, the selected filter in Chats, **All** or **Unread**, is white on a deep blue.
 - The note under a message that is still being tried mentions a relay only when one was tried.
   Otherwise it says, for example, **Maya couldn’t be reached directly. Next attempt at 10:14.**
 - The short hint that servers can be reordered counts as seen only once it has played to its end.
