@@ -58,6 +58,11 @@ public struct DeliveryReceipt: Equatable, Sendable {
     /// before it completed and that is still being tried; nil otherwise.
     public private(set) var interruptionText: String?
 
+    /// The sentence about what happens next that ends `interruptionText` or else `note`, for
+    /// example "Next attempt at 10:14."; nil when neither has one. A line too narrow for both
+    /// sentences starts a new one with it (see `RetryNoteLines`).
+    public private(set) var nextStep: String?
+
     /// How long a message tries before its receipt shows until when it keeps trying.
     public static let longWaitThreshold: TimeInterval = 3600
 
@@ -102,6 +107,7 @@ public struct DeliveryReceipt: Equatable, Sendable {
         )
         if isInterrupted {
             interruptionText = "Transfer interrupted. \(next)"
+            nextStep = next
         }
         if (message.delivery ?? .queued).isInProgress, kind != .sent,
            now.timeIntervalSince(message.retryWindowStart) >= Self.longWaitThreshold, now < message.retryDeadline {
@@ -190,6 +196,7 @@ public struct DeliveryReceipt: Equatable, Sendable {
             text = "Not delivered: Sending stopped."
         }
         self.note = note
+        nextStep = retryText.flatMap { next in note?.hasSuffix(" " + next) == true ? next : nil }
         canRetry = state.isRetryable
     }
 
@@ -696,6 +703,26 @@ public struct OutboundMessageInfo: Equatable, Sendable {
                 windowEnded = nil
             }
         }
+    }
+}
+
+/// The two sentences of a retry note for a line too narrow for both: the reason, then the whole
+/// sentence about what happens next, whose time stays with its preposition.
+public struct RetryNoteLines: Equatable, Sendable {
+    /// Why the attempt failed: "Alice couldn’t be reached directly."
+    public let reason: String
+    /// What happens next, with a no-break space before the time: "Next attempt at 21:50."
+    public let next: String
+
+    /// Splits `text` before `nextStep`; nil when the text does not end with it, or is nothing else.
+    ///
+    /// - Parameters:
+    ///   - text: The note, for example `DeliveryReceipt.note`.
+    ///   - nextStep: The sentence that ends it (`DeliveryReceipt.nextStep`).
+    public init?(_ text: String, nextStep: String?) {
+        guard let nextStep, !nextStep.isEmpty, text.hasSuffix(" " + nextStep) else { return nil }
+        reason = String(text.dropLast(nextStep.count + 1))
+        next = nextStep.replacingOccurrences(of: " at ", with: " at\u{00A0}")
     }
 }
 

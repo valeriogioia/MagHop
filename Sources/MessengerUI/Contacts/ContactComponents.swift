@@ -296,18 +296,19 @@ struct CandidateRow: View {
             : ContactFormatting.shortAddress(candidate.destination)
     }
 
-    /// The second line: the 4…4 address and the network activity tier, without a status time.
+    /// The second line: the 4…4 address and the time since the peer was last heard, without a
+    /// status time.
     private var subtitle: String {
         ContactFormatting.candidateLine(candidate.destination, lastHeard: candidate.lastHeard, now: now)
     }
 
-    /// Name, status with its source, address ending, network activity, and saved state for
+    /// Name, status with its source, address ending, last time heard, and saved state for
     /// VoiceOver.
     private var accessibilityText: Text {
         let name = candidate.name ?? "Unnamed"
         let note = status.map { ", \($0.accessibilityDescription)" } ?? ""
         let ending = Text(verbatim: String(candidate.destination.hex.suffix(4))).speechSpellsOutCharacters()
-        let heard = ContactActivity(isLinkOpen: false, lastHeard: candidate.lastHeard, now: now).accessibilityText(now: now)
+        let heard = ContactFormatting.spokenElapsed(since: candidate.lastHeard, now: now)
         let saved = candidate.isSaved ? ", saved contact" : ""
         if candidate.isBlocked {
             return Text("\(Text(verbatim: name)), blocked, address ending \(ending)\(saved)")

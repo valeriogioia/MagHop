@@ -76,7 +76,17 @@ Search, filters, chats and scroll position keep their place.
   notes use a lighter blue that is easier to read.
 - The note under a message that is still being tried mentions a relay only when one was tried.
   Otherwise it says, for example, **Maya couldn’t be reached directly. Next attempt at 10:14.**
+- When that note is too long for one line, **Next attempt at 10:14.** moves to the next line as a
+  whole, instead of leaving the time alone there.
 - The short hint that servers can be reordered counts as seen only once it has played to its end.
+
+### New chat shows when a peer was last heard
+
+On iPhone, iPad and Mac, each row of **New chat** and of the search by name shows the time since
+the peer's last announce or message, such as **45 min ago**, **Just now** or **Not heard yet**,
+instead of **Active**. A peer who wrote to you in the last 30 minutes is now under **Active** also
+when its last announce is older. The header of a chat and contact details still say **Active** for
+two hours.
 
 ### Smaller fixes on iPhone and iPad
 
@@ -182,8 +192,9 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
 - VoiceOver on the Mac says Save voice note and Saves a copy, without Files.
 - A message's actions open as a menu beside the bubble, with the quick reactions on top,
   without dimming the chat or lifting the message. Reply and More show while the pointer is
-  over a message, beside its bubble and never on it, Shift-F10 opens the menu of the focused
-  message, and the arrow keys, Return and Esc work in it.
+  over a message or the keyboard focus is on it, right beside its bubble also when the receipt
+  below is wider or the message has a reaction, Shift-F10 opens the menu of the focused message,
+  and the arrow keys, Return and Esc work in it.
 - Search Chats is one list: the arrow keys move from the chats into the message results and
   open each at its message, also twice in a row or in the open chat, and Return never opens
   a result of words you already replaced.
@@ -215,7 +226,7 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
 
 - New chat is one 440 × 560 pt panel with a single title: a search for a name or an LXMF
   address, one scrolling Contacts and known peers list (saved contacts, then peers heard
-  recently and earlier) with the personal note, short address and activity, and Show my code
+  recently and earlier) with the personal note, short address and time last heard, and Show my code
   and Add contact in the footer. A complete address that isn't listed opens its chat from the
   first row, and Return opens the first result.
 

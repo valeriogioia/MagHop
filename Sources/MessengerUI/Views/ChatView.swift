@@ -1752,10 +1752,31 @@ final class FrameBox {
 
 extension View {
     /// Keeps this view's frame in the window in `box`.
+    /// On the Mac, Reply and More hang from it too.
     func reportsFrame(to box: FrameBox) -> some View {
         onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.frame = $0 }
+            #if os(macOS)
+            .anchorPreference(key: MacBubbleBounds.self, value: .bounds) { $0 }
+            #endif
     }
 }
+
+#if os(macOS)
+extension EnvironmentValues {
+    /// Whether every message shows its Reply and More without the pointer or the keyboard focus.
+    @Entry var alwaysShowsMessageActions = false
+}
+
+/// The bounds of the painted bubble of a message, without its time line, receipt and reaction.
+private struct MacBubbleBounds: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+
+    /// Keeps the first: a row has one bubble.
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+#endif
 
 /// A message that a sheet is about.
 struct MessageTarget: Identifiable, Equatable {
@@ -2137,7 +2158,8 @@ struct MessageRow: View {
                     // Secondary click or Control-click; no primary hold, so a press selects
                     // text and opens items at once (audit 08).
                     .onMacSecondaryClick { presentMenu() }
-                    .overlay(alignment: .topLeading) { macHoverActions(leading: true) }
+                    .overlayPreferenceValue(MacBubbleBounds.self) { macHoverActions(leading: true, bubble: $0) }
+                    .transformPreference(MacBubbleBounds.self) { $0 = nil }
                     .frame(maxWidth: MacLayout.messageMaximum, alignment: .trailing)
                     #else
                     .simultaneousGesture(longPress)
@@ -2153,7 +2175,8 @@ struct MessageRow: View {
                 }
                 #if os(macOS)
                 .onMacSecondaryClick { presentMenu() }
-                .overlay(alignment: .topTrailing) { macHoverActions(leading: false) }
+                .overlayPreferenceValue(MacBubbleBounds.self) { macHoverActions(leading: false, bubble: $0) }
+                .transformPreference(MacBubbleBounds.self) { $0 = nil }
                 .frame(maxWidth: MacLayout.messageMaximum, alignment: .leading)
                 #else
                 .simultaneousGesture(longPress)
@@ -2163,11 +2186,13 @@ struct MessageRow: View {
             }
         }
         #if os(macOS)
-        // Reply and More show while the pointer is over the row; with keyboard navigation the
-        // message takes focus and Shift-F10 opens its actions (audit 08).
+        // Reply and More show while the pointer is over the row, which spans the gap beside the
+        // bubble too; with keyboard navigation the message takes focus, which shows them for the
+        // next Tab, and Shift-F10 opens its actions (audit 08).
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .focusable(interactions: .activate)
+        .focused($macFocus, equals: .message)
         .onKeyPress(phases: .down) { press in
             guard press.key.character == Character(UnicodeScalar(NSF10FunctionKey)!),
                   press.modifiers.contains(.shift), openMenu != nil else { return .ignored }
@@ -2198,44 +2223,60 @@ struct MessageRow: View {
     /// Whether the pointer is over the message's row, which shows Reply and More.
     @ViewState private var isHovered = false
 
-    /// Reply and More beside the message while the pointer is over its row, outside the bubble
-    /// on the side of the conversation's middle (`.context-btns` of the Mac boards). VoiceOver
-    /// reaches the same actions on the message itself.
+    /// What has the keyboard focus in the row.
+    private enum MacFocus: Hashable {
+        /// The message itself, and its Reply and More.
+        case message, reply, more
+    }
+
+    /// The part of the row with the keyboard focus, which also shows Reply and More.
+    @FocusState private var macFocus: MacFocus?
+
+    /// Whether Reply and More always show, for tests, which have no pointer.
+    @Environment(\.alwaysShowsMessageActions) private var alwaysShowsActions
+
+    /// Reply and More beside the message while the pointer is over its row or the keyboard focus
+    /// is in it, outside the bubble on the side of the conversation's middle (`.context-btns` of
+    /// the Mac boards). VoiceOver reaches the same actions on the message itself.
     ///
-    /// They hang from a point on the message's top edge, so they never cover it nor change the
-    /// size of the row.
+    /// They hang from the painted bubble (`MacLayout.hoverActionsOrigin`), so a wider receipt, a
+    /// note or a reaction does not move them, and they do not change the size of the row.
+    ///
+    /// - Parameters:
+    ///   - leading: Whether they are on the leading side: our messages.
+    ///   - bubble: The bounds of the painted bubble.
     @ViewBuilder
-    private func macHoverActions(leading: Bool) -> some View {
-        if isHovered, openMenu != nil || reply != nil {
-            Color.clear
-                .frame(width: 0, height: 0)
-                .overlay(alignment: leading ? .topTrailing : .topLeading) {
-                    HStack(spacing: 2) {
-                        if let reply {
-                            hoverButton("arrowshape.turn.up.left", help: "Reply", action: reply)
-                        }
-                        if openMenu != nil {
-                            hoverButton("ellipsis", help: "More", action: presentMenu)
-                        }
+    private func macHoverActions(leading: Bool, bubble: Anchor<CGRect>?) -> some View {
+        if isHovered || macFocus != nil || alwaysShowsActions, openMenu != nil || reply != nil, let bubble {
+            GeometryReader { proxy in
+                let count = (reply == nil ? 0 : 1) + (openMenu == nil ? 0 : 1)
+                let origin = MacLayout.hoverActionsOrigin(bubble: proxy[bubble], count: count, leading: leading)
+                HStack(spacing: 0) {
+                    if let reply {
+                        hoverButton("arrowshape.turn.up.left", help: "Reply", action: reply)
+                            .focused($macFocus, equals: .reply)
                     }
-                    .padding(2)
-                    .background(MagHopSurface.group, in: Capsule())
-                    .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
-                    .fixedSize()
-                    .padding(leading ? .trailing : .leading, MacLayout.hoverActionsGap)
-                    .padding(.top, 4)
+                    if openMenu != nil {
+                        hoverButton("ellipsis", help: "More", action: presentMenu)
+                            .focused($macFocus, equals: .more)
+                    }
                 }
-                .accessibilityHidden(true)
+                .fixedSize()
+                .offset(x: origin.x, y: origin.y)
+            }
+            .accessibilityHidden(true)
         }
     }
 
-    /// One 26 pt round button of the hover actions.
+    /// One 28 pt round button of the hover actions.
     private func hoverButton(_ systemImage: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 26, height: 26)
+                .frame(width: MacLayout.hoverActionSize, height: MacLayout.hoverActionSize)
+                .background(MagHopSurface.group, in: Circle())
+                .overlay { Circle().strokeBorder(colors.hairline, lineWidth: 1) }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -2658,15 +2699,13 @@ struct MessageRow: View {
                 }
                 reactionFailureLine
                 if let note = receipt?.note {
-                    Text(note)
+                    RetryNoteText(text: note, nextStep: receipt?.nextStep)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
                 }
                 if let transfer, receipt?.kind != .failed {
-                    OutgoingTransferLine(state: transfer, interruptionText: receipt?.interruptionText)
+                    OutgoingTransferLine(state: transfer, interruptionText: receipt?.interruptionText, nextStep: receipt?.nextStep)
                 }
                 if isTooLarge {
                     Text("Lower the quality or send fewer files.")
