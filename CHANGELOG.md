@@ -51,6 +51,9 @@ attempts in 92 seconds failed.
 - When the first attempt of a text gets no answer, MagHop also asks the network for a new route.
 - After you change server, MagHop announces on the new one at once, within the usual limit, so that
   contacts on other servers find you there too.
+- With several servers, MagHop announces on all of them at once. When one of them stays out of reach
+  for about 30 seconds, for example because you left home, MagHop announces again on the others, so
+  that messages no longer go to the server you lost.
 - An announce that could not be sent because the connection was gone no longer counts as sent.
 
 ### No false relay problem after your device sleeps
@@ -211,6 +214,10 @@ Messages). Closing the window keeps MagHop receiving, and it reconnects after th
 
 ### Mac: windows, messages and keyboard
 
+- A message longer than about five lines no longer makes MagHop quit while you write or paste it,
+  and with always-visible scroll bars the message field keeps the height of its text.
+- The chat list on the Mac opens 310 pt wide and stays between 260 and 400 pt, so names are no
+  longer cut on a new installation. Dragging its edge far to the left hides it.
 - In a Mac conversation the message field, the attachments and the reply above it, the voice
   recorder and Search in chat line up with the messages at every window width: one centered
   column of up to 820 pt, with side margins that grow with the window. The attachments and the
