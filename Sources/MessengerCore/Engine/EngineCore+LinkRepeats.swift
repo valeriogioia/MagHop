@@ -11,8 +11,8 @@ struct RepeatedLinkRequest: Sendable {
     let since: Date
     /// When the first request on the present route left.
     var routeSince: Date
-    /// The servers the requests went to: repeats use two at most.
-    var servers: Set<InterfaceID> = []
+    /// The servers that the repeats may use.
+    var servers = RepeatServers()
     /// The requests replaced by a later one, by link ID. A proof that comes late still opens its link.
     var earlier: [Data: OutboundLink] = [:]
 }
@@ -61,13 +61,14 @@ extension EngineCore {
             let age = time.timeIntervalSince(latest.firstCopyAt ?? requestedAt)
             guard age >= 0, age < configuration.slowRepeatDuration else { continue }
             let request = directAttempts.linkRequests[destination]
-            let isMoving = movesRequest(to: destination, since: request?.routeSince ?? requestedAt,
-                                        servers: (request?.servers ?? []).union([link.interface]),
+            var servers = request?.servers ?? RepeatServers()
+            servers.note(link.interface)
+            let isMoving = movesRequest(to: destination, since: request?.routeSince ?? requestedAt, servers: servers,
                                         timeout: link.initiator.establishmentTimeout, at: time)
             // The next request takes the present route, whatever route this one took.
             let present = router.path(to: destination, at: time)?.interface
             let route = isMoving ? router.otherRoute(to: destination) : present
-            let answer = route.flatMap { fastRoute(to: destination, through: $0, at: time) }?.answer
+            let answer = route.flatMap { servers.allows($0) ? fastRoute(to: destination, through: $0, at: time) : nil }?.answer
             // A move after the ordinary time goes to any route, as the ordinary attempt would.
             guard isMoving || answer != nil, present.flatMap({ fastRoute(to: destination, through: $0, at: time) }) != nil,
                   time.timeIntervalSince(requestedAt) >= repeatGap(at: age, answer: answer ?? 0) else { continue }
@@ -90,11 +91,11 @@ extension EngineCore {
     /// Whether the next link request to a contact goes through another server, because the contact may
     /// have left the one its path goes through: after `freshRouteGrace` when the contact answered fast
     /// there too and at most two servers are used, otherwise after the ordinary time for an answer.
-    func movesRequest(to destination: Data, since: Date, servers: Set<InterfaceID>, timeout: TimeInterval, at time: Date) -> Bool {
+    func movesRequest(to destination: Data, since: Date, servers: RepeatServers, timeout: TimeInterval, at time: Date) -> Bool {
         guard let other = router.otherRoute(to: destination) else { return false }
         let waited = time.timeIntervalSince(since)
         if waited >= timeout { return true }
-        return waited >= configuration.freshRouteGrace && (servers.contains(other) || servers.count < 2)
+        return waited >= configuration.freshRouteGrace && servers.allows(other)
             && fastRoute(to: destination, through: other, at: time) != nil
     }
 
@@ -108,7 +109,7 @@ extension EngineCore {
             time < $0.value.initiator.requestedAt.addingTimeInterval($0.value.initiator.establishmentTimeout)
         }
         request.earlier[linkID] = link
-        request.servers.insert(link.interface)
+        request.servers.note(link.interface)
         directAttempts.linkRequests[destination] = request
     }
 

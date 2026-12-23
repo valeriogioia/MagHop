@@ -5,6 +5,23 @@
 import Foundation
 import RNSKit
 
+/// The servers that the repeats of a message may use: the first two that carried it.
+struct RepeatServers: Sendable {
+    /// The first two servers that carried the message.
+    private var used: Set<InterfaceID> = []
+
+    /// Whether a repeat may go through a server.
+    func allows(_ server: InterfaceID) -> Bool {
+        used.contains(server) || used.count < 2
+    }
+
+    /// Remembers that the message went through a server. A third one, to which an ordinary
+    /// transmission followed the contact, changes nothing.
+    mutating func note(_ server: InterfaceID) {
+        if used.count < 2 { used.insert(server) }
+    }
+}
+
 /// A text without an answer, kept so that it can be repeated until its recipient is back.
 struct RepeatedText: Sendable {
     /// The message, kept here because a stored message drops its content.
@@ -21,8 +38,8 @@ struct RepeatedText: Sendable {
     var sentAt: Date
     /// Every copy of it that left, on every server: the limit is `maximumMessagePackets`.
     var packets = 0
-    /// The servers its copies went to: repeats use two at most.
-    var servers: Set<InterfaceID> = []
+    /// The servers that its repeats and extra copies may use.
+    var servers = RepeatServers()
     /// The times of `extraCopyTimes` that are over.
     var extraCopies = 0
 }
@@ -50,7 +67,8 @@ struct RepeatedText: Sendable {
 ///   nothing about this one.
 /// - On a route on which the contact never answered: only the copies of `extraCopyTimes`. On a route
 ///   with slow answers only: none.
-/// - Through two servers at most, and one after `repeatDuration`.
+/// - Through two servers at most, and one after `repeatDuration`. Only an ordinary transmission, and
+///   the copy for a contact that just answered (`contactIsThere`), follow the contact to a third one.
 /// - At most `maximumMessagePackets` packets for a text, the ordinary transmissions included.
 /// - Only while a server is connected. The time goes on without one, and across a stop or a relaunch.
 ///
@@ -62,7 +80,7 @@ extension EngineCore {
             if let text = directAttempts.repeats[id] {
                 directAttempts.repeats[id]?.packets += 1
                 if let server = router.path(to: text.destination, at: time)?.interface {
-                    directAttempts.repeats[id]?.servers.insert(server)
+                    directAttempts.repeats[id]?.servers.note(server)
                 }
             }
         }
@@ -150,20 +168,23 @@ extension EngineCore {
     func repeatRoutes(for text: RepeatedText, at time: Date) -> [(route: LinkRoute, answer: TimeInterval)] {
         var servers = text.servers
         let routes = fastRoutes(to: text.destination, at: time).filter {
-            guard servers.contains($0.route.interface) || servers.count < 2 else { return false }
-            servers.insert($0.route.interface)
+            guard servers.allows($0.route.interface) else { return false }
+            servers.note($0.route.interface)
             return true
         }
         return Array(routes.prefix(time.timeIntervalSince(text.since) < configuration.repeatDuration ? 2 : 1))
     }
 
     /// Sends one of the few extra copies of a text when its present route has no answer yet: the
-    /// contact may have just changed its network. One of them at most after a pause of the sender.
+    /// contact may have just changed its network. One of them at most after a pause of the sender,
+    /// and none through a third server.
     func sendExtraCopy(_ id: UUID, _ text: RepeatedText, at time: Date) {
         let age = time.timeIntervalSince(text.since)
         let due = configuration.extraCopyTimes.filter { $0 <= age }.count
         guard due > text.extraCopies, age < configuration.repeatDuration,
               time.timeIntervalSince(text.sentAt) >= configuration.repeatInterval,
+              let server = router.path(to: text.destination, at: time)?.interface,
+              text.servers.allows(server),
               let route = answerRoute(to: text.destination, at: time),
               directAttempts.answers[text.destination]?.fastest(on: route, of: 1) == nil else { return }
         directAttempts.repeats[id]?.extraCopies = due
@@ -204,7 +225,7 @@ extension EngineCore {
         }
         for (recipient, interfaces) in ways {
             _ = sendCopy(of: text.message, stamp: text.stamp, id: id, to: recipient, on: interfaces, at: time, what: "repeat \(text.packets)")
-            directAttempts.repeats[id]?.servers.formUnion(interfaces)
+            for server in interfaces { directAttempts.repeats[id]?.servers.note(server) }
         }
         directAttempts.repeats[id]?.packets += ways.reduce(0) { $0 + $1.interfaces.count }
         directAttempts.repeats[id]?.sentAt = time

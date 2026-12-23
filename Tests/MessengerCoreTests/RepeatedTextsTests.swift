@@ -66,7 +66,8 @@ struct TwoRoutes {
     let route: RouteHarness
 
     /// Starts it with an answer through the second server after `slowAnswer` seconds, or with none.
-    static func start(slowAnswer: TimeInterval?) async throws -> TwoRoutes {
+    /// With `isFastOnFirst` false there is no answer through the first one either.
+    static func start(slowAnswer: TimeInterval?, isFastOnFirst: Bool = true, servers: Int = 2) async throws -> TwoRoutes {
         var configuration = testConfiguration()
         configuration.proofTimeout = 30
         let app = EngineConfiguration()
@@ -76,14 +77,14 @@ struct TwoRoutes {
         configuration.pathRequestRetryTimes = app.pathRequestRetryTimes
         configuration.pathRequestBackoff = app.pathRequestBackoff
         configuration.pathRequestGate = app.pathRequestGate
-        let harness = TwoRoutes(route: try await RouteHarness.start(configuration, servers: 2))
+        let harness = TwoRoutes(route: try await RouteHarness.start(configuration, servers: servers))
         await harness.route.engine.setRelayChoice(.off, previous: nil)
         if let slowAnswer {
             try await harness.hear(on: 1)
             try await harness.measure(1, slowAnswer)
         }
         try await harness.hear(on: 0)
-        try await harness.measure(0, 0.1)
+        if isFastOnFirst { try await harness.measure(0, 0.1) }
         try await harness.hear(on: 1)
         for node in harness.route.nodes { node.forgetPackets() }
         return harness
@@ -98,7 +99,7 @@ struct TwoRoutes {
     }
 
     /// Sends a text that the recipient proves after `seconds` through `server`.
-    private func measure(_ server: Int, _ seconds: TimeInterval) async throws {
+    func measure(_ server: Int, _ seconds: TimeInterval) async throws {
         let before = texts(server), done = route.events.all.filter(Self.isDone).count, sent = sentTexts
         await send("Measure")
         // Sent, too: only then the engine knows when the copy left.
@@ -107,6 +108,15 @@ struct TwoRoutes {
         let copy = messagesToPeer(route.nodes[server])[before]
         route.nodes[server].send(try #require(PacketProof.packet(provingPacketHash: copy.packetHash, identity: TestKeys.peer)))
         #expect(await eventually { route.events.all.filter(Self.isDone).count == done + 1 })
+    }
+
+    /// Moves the clock by `seconds` in steps of 1 s, and lets the engine finish what each step
+    /// started (see `ManualClock.settle`).
+    func pass(_ seconds: Int) async {
+        for _ in 0 ..< seconds {
+            await route.clock.step()
+            await route.clock.settle(route.engine, nodes: route.nodes)
+        }
     }
 
     /// How many messages the engine reported as sent.
@@ -270,12 +280,29 @@ struct RepeatedTextsTests {
         #expect(await harness.presentServer() == 1)
         await harness.send("Hi")
         #expect(await eventually { harness.texts(1) == 1 })
-        await harness.route.clock.pass(3)
+        await harness.pass(3)
         #expect(harness.texts(1) == 1)
         #expect(harness.texts(0) >= 1)
-        await harness.route.clock.pass(22)
+        await harness.pass(22)
         #expect((9 ... 13).contains(harness.texts(0)), "\(harness.texts(0))")
         #expect(harness.texts(1) == 1, "\(harness.texts(1))")
+        await harness.route.stop()
+    }
+
+    @Test("An extra copy never goes through a third server, only the ordinary ones follow the contact there")
+    func thirdServer() async throws {
+        let harness = try await TwoRoutes.start(slowAnswer: nil, isFastOnFirst: false, servers: 3)
+        await harness.send("Hi")
+        #expect(await eventually { harness.texts(1) == 1 })
+        try await harness.hear(on: 0)
+        await harness.pass(4)
+        // The new announce brings an ordinary copy, and 5 s are over.
+        #expect(await eventually { harness.texts(0) == 2 })
+        try await harness.hear(on: 2)
+        // The last ordinary copy goes there, but not the extra one after 12 s.
+        await harness.pass(24)
+        #expect(await eventually { harness.texts(2) >= 1 })
+        #expect(harness.texts(2) == 1, "\(harness.texts(2))")
         await harness.route.stop()
     }
 
@@ -284,10 +311,10 @@ struct RepeatedTextsTests {
     func worstCase(texts: [String]) async throws {
         let harness = try await TwoRoutes.start(slowAnswer: 0.1)
         for text in texts { await harness.send(text) }
-        await harness.route.clock.pass(60)
+        await harness.pass(60)
         // Both servers have the text in the first minute, one of them afterwards.
         if texts[0] == "Hi" { #expect((25 ... 33).contains(harness.texts(0)) && (25 ... 33).contains(harness.texts(1))) }
-        await harness.route.clock.pass(242)
+        await harness.pass(242)
         let copies = harness.texts(0) + harness.texts(1), links = harness.links(0) + harness.links(1)
         print("PACKETS for \(texts.count == 2 ? "both" : texts == ["Hi"] ? "a text" : "a long text"): \(copies) copies, \(links) link requests")
         #expect(copies <= 120, "\(copies)")
