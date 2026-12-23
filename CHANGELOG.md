@@ -56,6 +56,19 @@ Mac it is in the refresh button, as before. It starts again with each message, a
 the progress is not known. It used to follow the number of messages too, so it could stand still.
 VoiceOver reads the percent when you select the status, and stays silent while it changes.
 
+## 0.2.0 - 2026-12-23
+
+### Connects at once to the MagHop server
+
+When you opened MagHop, or came back to it, it could wait up to 20 seconds on purpose before
+connecting to **Prometheus One**, to protect your network address. That wait is made for other public
+servers, which block an address for hours after a few short connections. MagHop now connects at once
+to every server under `maghop.app`, also when you close and open it several times within a few
+minutes. In a test with a local server and one earlier short connection, the time from opening
+MagHop to the connection went from 20.0 to 0.02 seconds. Only when 6 connections in a short
+time were cut within seconds does MagHop wait for a minute or two. Other public servers work as
+before.
+
 ### Messages reach you right after you open MagHop
 
 After you closed and opened MagHop, or your device slept, the server could forget how to reach

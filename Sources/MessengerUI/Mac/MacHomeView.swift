@@ -273,7 +273,6 @@ struct MacHomeView: View {
                 .frame(minWidth: narrow ? 0 : MacLayout.conversationMinimum)
         }
         .navigationSplitViewStyle(.balanced)
-        .background(MacInitialSidebarWidth())
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .environment(\.macLeadingInset, sidebarShown ? 0 : 84)
