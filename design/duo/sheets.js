@@ -52,7 +52,7 @@
         '<p>Theme</p>'+choice('theme:pop','Pop',null,state.theme==='pop')+choice('theme:glass','Glass',null,state.theme==='glass')+
         '<p>Appearance</p>'+choice('mode:light','Light',null,state.scheme==='light')+choice('mode:dark','Dark',null,state.scheme==='dark'));
       case 'qr':return present('My code',`<strong>Alex Morgan</strong>${qr}<button data-option="copy" aria-label="Copy LXMF address"><code>${selfAddress}</code></button><p>Anyone with this address can message you.</p>`);
-      case 'connection':return present('Connection','<p>Connected to Prometheus One</p><p>1.maghop.app · Port 4242</p><p>Offline delivery · Automatic</p>'+choice('sync','Check for messages','refresh'));
+      case 'connection':return D.peers.begin();
       case 'info':return present('Contact info',`<strong>${esc(person.name)}</strong><p style="text-align:center">${person.live?'Connected':'Last heard · '+esc(person.time)}</p>`+
         choice('search','Search in chat','search')+(D.video.readyClip()?choice('media','Shared in chat','grid'):'')+(person.id==='maya'?choice('photo','View shared photo','photo'):''));
       case 'more':return present('More',choice('mute',person.muted?'Unmute':'Mute')+

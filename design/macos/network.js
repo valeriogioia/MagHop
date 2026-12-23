@@ -3,8 +3,8 @@
   const N = {
     page:'', sub:'', name:'', serverChoice:'prometheus', host:'', port:'4242', serverName:'', pending:null, chosen:'',
     servers:[
-      {label:'North station',host:'relay.north.example',port:'4242',peers:14,status:'Connected'},
-      {label:'Community hub',host:'hub.community.example',port:'4242',peers:7,status:'Waiting to retry'}
+      {label:'North station',host:'relay.north.example',port:'4242',peers:4,status:'Connected'},
+      {label:'Community hub',host:'hub.community.example',port:'4242',peers:4,status:'Waiting to retry'}
     ],
     selected:0, waiting:false, manual:'', relay:null, relayOff:false, preferMagHop:true, next:null, previous:null,
     log:[], query:'', category:'All categories', problems:false, contacts:false, anon:true, copy:false, event:0, offset:0
@@ -107,7 +107,8 @@
     const s=current(),retry=ready()&&s.status==='Waiting to retry',on=ready()&&s.status==='Connected';
     return win('Server details',face('server',e(s.label),endpoint(s),status(s))+
       (retry?note('<b>The server keeps closing the connection.</b><br>Next attempt at 09:49.',true):'')+
-      head('Network')+stack(row('','contacts','Active peers','',on?String(s.peers):'—')+row('','clock','Last announce received','',on?'09:41':'None yet'))+
+      head('Network')+stack((on&&s.peers?'':row('','contacts','Active peers','',on?'0':'—'))+row('','clock','Last announce received','',on?'09:41':'None yet'))+
+      (on&&s.peers?WidePeers.rows():'')+
       foot((N.servers.length>1?b('remove','Remove server…','link net-danger'):'')+b('edit','Edit server','quiet')+
       (on?b('toggle','Disconnect','quiet'):b('toggle',N.waiting?'Connecting…':retry?'Retry now':'Connect','btn',N.waiting?'disabled':''))),b('overview','All servers'));
   }
@@ -134,6 +135,7 @@
     const info=servers.length?(N.servers.length===1?'1 server connected':servers.length+' of '+N.servers.length+' servers connected'):'Connect to announce.';
     return win('Connection',face('network',online?'Connected':'Disconnected',info,b('announce',N.announcing?'Announce requested.':'Announce now','quiet',!online||N.announcing?'disabled':''))+
       head('Servers')+serverList(online)+
+      (servers.some(s=>s.peers)?WidePeers.rows():'')+
       head('Delivery and diagnostics')+stack(row('screen:'+relayPage(),'message','Offline delivery','',relayMode())+row('screen:activity','log','Activity log',N.log.length?'2 warnings in the last hour':''))+
       foot(b('all',online?(N.servers.length>1?'Disconnect all':'Disconnect'):'Connect','quiet')+b('close','Done','btn')));
   }
@@ -274,6 +276,7 @@
         N.relayOff=true;
         N.relay=N.previous=N.next=null;
       }
+      if(WidePeers.isSample(page)){N.selected=0;N.sub='detail'}
       if(page==='retry'){N.selected=Math.max(0,N.servers.findIndex(row=>row.status==='Waiting to retry'))}
       if(page!=='import')M.state.replaceIdentity=false;
       if(page==='diagnostics'){N.anon=true;N.copy=false}
@@ -285,6 +288,7 @@
       if(page==='setup')N.serverChoice='custom';
       if(page!=='lan')N.pending=null;
     }
+    if(WidePeers.isSample(page))return connection();
     switch(page){
       case 'server-order':
       case 'connection':case 'retry':return connection();

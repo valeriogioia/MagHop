@@ -1,0 +1,65 @@
+/* The footer participates in layout. Its shape never masks the last scrollable action. */
+.mv .ap-server{padding:9px 20px max(16px,env(safe-area-inset-bottom));scroll-padding-bottom:16px}
+.mv .ap-server+.mv-foot{padding:9px 20px max(24px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.mv .ap-server .mv-section{margin-top:14px}
+.mv .ap-server .mv-row{padding-block:7px;min-height:47px}
+.mv .ap-server .mv-state{margin:0 0 11px 1px}
+.mv .ap-server .mv-row[data-go="mvp-svRemove"]{color:var(--danger)}
+.mv .ap-server .mv-row[data-go="mvp-svRemove"]>.glyph{color:inherit}
+.mv .ap-server .mv-row[data-go="mvp-svRemove"] .mv-tail{display:none}
+.mv .ap-row{gap:10px;padding-block:8px;min-height:54px}
+.mv .ap-row .mv-ava{width:37px;height:37px;font-size:14px}
+.mv .ap-row .mv-txt small{margin-top:2px;font-variant-numeric:tabular-nums}
+.mv .ap-row[data-peer=unnamed] small{font-size:.77em}
+.mv .ap-marker{color:var(--sub)}
+.mv .ap-marker .glyph{width:18px;height:18px}
+.mv .ap-row:is(.pressed,:active){background:var(--tint)}
+.mv .ap-row:is(:focus-visible,.focused){outline:3px solid var(--link);outline-offset:-4px;border-radius:17px}
+.mv .ap-cover{position:absolute;inset:0;display:flex;align-items:flex-end;z-index:16;background:#09152f62}
+.mv .ap-sheet{display:flex;flex-direction:column;position:relative;width:100%;max-height:92%;background:var(--panel);color:var(--rt-ink);border-radius:29px 29px 0 0;border:1px solid var(--line);border-bottom:0;box-shadow:0 -4px 24px #121e3420}
+.mv .ap-top{position:relative;height:45px;flex:none}
+.mv .ap-top .id-grip{margin-top:9px}
+.mv .ap-top .mv-circle{position:absolute;right:13px;top:10px;background:var(--panel)}
+.mv .ap-top [data-ap=cancel]{right:auto;left:13px}
+.mv .ap-scroll{overflow:auto;min-height:0;padding:0 21px max(25px,env(safe-area-inset-bottom));scrollbar-width:thin}
+.mv .ap-sheet h3{margin:0 0 3px;text-align:center;font-size:1.39em;line-height:1.12;letter-spacing:-.035em;font-weight:var(--rt-title-weight);overflow-wrap:anywhere}
+.mv .ap-identity{text-align:center}
+.mv .ap-identity .mv-ava{margin:0 auto 10px;width:62px;height:62px;font-size:23px}
+.mv .ap-identity p{font-size:.9em;color:var(--sub);margin:3px auto 0}
+.mv .ap-local,.mv .ap-block{display:inline-flex;align-items:center;gap:4px;font-size:.86em;font-weight:600;color:var(--sub)}
+.mv .ap-block .glyph{width:1em;height:1em}
+.mv .ap-address{border:1px solid var(--line);border-radius:17px;padding:13px 15px;margin-top:18px;text-align:left}
+.mv .ap-address span{display:block;color:var(--sub);font-size:.81em;font-weight:560}
+.mv .ap-address .mv-code{display:block;font-size:.88em;font-weight:540;line-height:1.4;margin-top:4px}
+.mv .ap-sheet .mv-hint{margin:10px 6px 0;line-height:1.34}
+.mv .ap-sheet .mv-callout{margin-top:10px}
+.mv .ap-actions{display:grid;gap:4px;margin-top:18px}
+.mv .ap-actions .mv-quiet:only-child{background:var(--tint)}
+.mv .ap-cover.ap-confirm{align-items:center;justify-content:center}
+.mv .ap-confirm .id-alert{width:322px;max-width:92%;max-height:84%;overflow:auto}
+.mv .ap-confirm .ap-address{margin:11px 18px;font-size:.95em;text-align:center;padding:0;border:0}
+.mv .ap-confirm [data-ap=cancel]{font-weight:730!important}
+.mv .ap-confirm [data-ap=confirm]{font-weight:500!important}
+.mv .ap-success{display:flex;align-items:center;justify-content:space-between;position:absolute;top:46px;left:73px;right:68px;padding:0 2px 0 12px;border-radius:21px;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 20px #0002;z-index:5}
+.mv .ap-success strong{font-size:15px}.mv .ap-success .mv-quiet{font-size:15px;min-height:44px}
+.mv .ap-banner{align-self:center}
+.mv:has(.ap-server[data-ap-stage^=apLarge]){font-size:53px}
+.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-sheet{max-height:93%}
+.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-top{height:60px}
+.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-sheet h3{font-size:1.04em}
+.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-address .mv-code{font-size:.74em}
+.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-address span,.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-sheet .mv-hint{font-size:.72em}
+.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-actions button{min-height:80px;white-space:normal;line-height:1.1;overflow-wrap:anywhere;border-radius:30px}
+.mv .ap-server[data-ap-stage^=apLarge] .mv-title{font-size:1.1em}
+.mv .ap-server[data-ap-stage^=apLarge] .mv-row{padding-block:16px}
+.mv .ap-server[data-ap-stage^=apLarge] .ap-row{display:grid;grid-template-columns:1fr auto;gap:7px}
+.mv .ap-server[data-ap-stage^=apLarge] .ap-row .mv-ava{width:56px;height:56px;font-size:21px}
+.mv .ap-server[data-ap-stage^=apLarge] .ap-row .mv-txt{grid-column:1;grid-row:2}
+.mv .ap-server[data-ap-stage^=apLarge] .ap-row .mv-tail{grid-column:2;grid-row:2}
+.mv .ap-server[data-ap-stage^=apLarge] .ap-marker{grid-column:2;grid-row:1}
+.mv .ap-server[data-ap-stage^=apLarge] .mv-row .mv-txt strong{font-size:.94em}
+.mv .ap-server[data-ap-stage^=apLarge]+.mv-foot button{font-size:.88em;border-radius:32px;overflow-wrap:anywhere}
+.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-scroll{padding-bottom:max(62px,env(safe-area-inset-bottom))}
+.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-identity p{text-wrap:balance}
+.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-address span{font-size:.67em}
+.mv .ap-confirm .id-alert-actions button{border-radius:0}

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="duo/list.css">
 <link rel="stylesheet" href="duo/thread.css">
 <link rel="stylesheet" href="duo/video.css">
+<link rel="stylesheet" href="duo/peers.css">
 </head>
 <body>
 <header id="duo-reference">
@@ -36,6 +37,7 @@
     <div id="duo-screen" data-screen="open">
       <section id="duo-list" aria-label="Chats"></section>
       <section id="duo-thread" aria-label="Conversation"></section>
+      <section id="duo-peers" aria-label="Active peers" hidden></section>
       <div id="duo-system" aria-hidden="true">
         <i></i><time>9:42</time>
         <div>
@@ -62,5 +64,7 @@
 <script src="duo/thread.js"></script>
 <script src="duo/sheets.js"></script>
 <script src="duo/video.js"></script>
+<script src="shared/active-peers.js"></script>
+<script src="duo/peers.js"></script>
 <script>Duo.start()</script>
 </body></html>

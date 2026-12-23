@@ -14,6 +14,25 @@ This is the proposed desktop experience for macOS 26. Keep the product’s one-t
 4. Open [Appearance](../MagHop-macOS.html?screen=appearance) and switch themes and schemes independently. Try [the narrow window](../MagHop-macOS.html?screen=compact) and [Glass with details](../MagHop-macOS.html?screen=contact&theme=glass&scheme=dark).
 5. Choose [Connection](../MagHop-macOS.html?screen=connection), inspect a paused server and try a different relay. Filter [Activity log](../MagHop-macOS.html?screen=activity) by **Contacts only**, search for Maya and review a sample export.
 
+## Active peers · 0.3.0
+
+[Server](../MagHop-macOS.html?screen=peer-server) · [Connection](../MagHop-macOS.html?screen=connection) · [Pressed](../MagHop-macOS.html?screen=peer-pressed) · [Keyboard focus](../MagHop-macOS.html?screen=peer-focused)
+
+Click the row or use a secondary click to open a popover anchored to that person. Use the same actions and order from either list. Give the entire 44 pt row a single target with an avatar, name, last-heard time and trailing chevron. Show **In contacts** with a checked person for saved addresses and **Blocked** with a slash for blocked ones. Keep both meanings in the accessibility label when space is tight. Highlight the row during a press and while its popover is open. Use a separate accent outline for keyboard focus. Include the 30-minute boundary, then age the row out. Show a short address for unnamed and same-name rows. Blocked status takes priority over a saved badge. Keep the 30-minute threshold independent of direct-link status.
+
+| Peer | Actions |
+| --- | --- |
+| [New](../MagHop-macOS.html?screen=peer-new) | **Message** opens the conversation with **Add contact** available. **Add contact** goes to review. |
+| [Saved](../MagHop-macOS.html?screen=peer-saved) | **Message** or **Contact details** for this exact address. Reuse the contact inspector. |
+| [Blocked](../MagHop-macOS.html?screen=peer-blocked) | Only **Unblock…**. [Confirm](../MagHop-macOS.html?screen=peer-unblock) with **Unblock Kai Brooks?**, the full address, **You’ll be able to exchange messages and calls again.** and **Cancel** first. After **Unblock**, restore the person without starting a chat. |
+| [Unnamed](../MagHop-macOS.html?screen=peer-unnamed) | Show **Unnamed** and a short address in the row. **Message** or **Add contact** still work. Leave the local name blank in review. |
+
+Keep **Last heard 5 min ago**, the full selectable **LXMF address** and **Names and photos aren’t verified. Check the address.** visible before choosing. Use the address as the selection key. A live reorder, a duplicate name or an expired row must never retarget the popover. Detach it if the row disappears. [After disconnection](../MagHop-macOS.html?screen=peer-stale), retain the last observation, allow local edits and show **Messages will wait for a connection.** Keep a sent message queued if all routes are disconnected. If the window cannot fit the popover beside the row, keep all actions in the same window and allow the content to scroll.
+
+[Review contact](../MagHop-macOS.html?screen=peer-review) shows an editable **Contact name**. Prefill only a real name and disable **Save contact** while it is blank. Explain **Saved on this device. They won’t be notified.** Save locally and restore the originating list, reading position and focus. [Contact saved](../MagHop-macOS.html?screen=peer-added) offers **Message** without changing screens automatically.
+
+Use Tab and Shift-Tab for controls, ↑ and ↓ between rows, Return or Space to open, and Shift-F10 for the same actions. Escape cancels the top step. Restore focus by address, falling back to the section heading if that address has left. Use the screen heading if disconnection removes the section. VoiceOver groups each row, for example “Maya Chen, In contacts, Last heard 11 min ago, Address ending in 4 6 7 0, button.” Hint “Show actions.” Offer the same eligible actions directly. In the popover read the full address in groups, preserve the unbroken value for copying, then read the warning and actions. Speak **Contact saved** once. Leave live sorting silent.
+
 ## Personal status
 
 In the [inspector](../MagHop-macOS.html?screen=contact) or narrow overlay, center the full note directly below the name. Leave 6 pt before the secondary line. A lock with **Shared privately** or a globe with **Public** identifies the source. Keep the contact’s network activity separate. Let both labels wrap. VoiceOver reads the name, note, source and reachability in that order. Omit the receipt and announcement time from the note and speech.
@@ -34,7 +53,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 91 named states and 364 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 102 named states and 408 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |

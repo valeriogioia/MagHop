@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 98 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 109 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -9,6 +9,25 @@
 Open the HTML files from a checkout. The gallery filters by feature and text. **Compare** shows Pop and Glass side by side in either appearance. The prototype starts in Pop with the system appearance. Choose a scene in the middle of the toolbar. Change the preview size to keep the current conversation and try another layout. The expand control removes the frame and uses the browser window. Press Escape to return after closing any open sheets.
 
 The [iOS reference](../MagHop-iOS.html) defines the product behavior, language and palette. This tablet reference extends the same app to resizable windows. It uses local fixtures and the existing design assets. It runs without a server or a checkout of another design branch.
+
+## Active peers · 0.3.0
+
+[Server](../MagHop-iPadOS.html?screen=peer-server) · [Connection](../MagHop-iPadOS.html?screen=connection) · [Pressed](../MagHop-iPadOS.html?screen=peer-pressed) · [Keyboard focus](../MagHop-iPadOS.html?screen=peer-focused)
+
+Tap, touch and hold, or use a secondary click to open a popover anchored to that person. Use the same actions and order from either list. Give the entire 52 pt (44 pt minimum) row a single target with an avatar, name, last-heard time and trailing chevron. Show **In contacts** with a checked person for saved addresses and **Blocked** with a slash for blocked ones. Keep both meanings in the accessibility label when space is tight. Highlight the row during a press and while its popover is open. Use a separate accent outline for keyboard focus. Include the 30-minute boundary, then age the row out. Show a short address for unnamed and same-name rows. Blocked status takes priority over a saved badge. Keep the 30-minute threshold independent of direct-link status.
+
+| Peer | Actions |
+| --- | --- |
+| [New](../MagHop-iPadOS.html?screen=peer-new) | **Message** opens the conversation with **Add contact** available. **Add contact** goes to review. |
+| [Saved](../MagHop-iPadOS.html?screen=peer-saved) | **Message** or **Contact details** for this exact address. Reuse the contact inspector. |
+| [Blocked](../MagHop-iPadOS.html?screen=peer-blocked) | Only **Unblock…**. [Confirm](../MagHop-iPadOS.html?screen=peer-unblock) with **Unblock Kai Brooks?**, the full address, **You’ll be able to exchange messages and calls again.** and **Cancel** first. After **Unblock**, restore the person without starting a chat. |
+| [Unnamed](../MagHop-iPadOS.html?screen=peer-unnamed) | Show **Unnamed** and a short address in the row. **Message** or **Add contact** still work. Leave the local name blank in review. |
+
+Keep **Last heard 5 min ago**, the full selectable **LXMF address** and **Names and photos aren’t verified. Check the address.** visible before choosing. Use the address as the selection key. A live reorder, a duplicate name or an expired row must never retarget the popover. Detach it if the row disappears. [After disconnection](../MagHop-iPadOS.html?screen=peer-stale), retain the last observation, allow local edits and show **Messages will wait for a connection.** Keep a sent message queued if all routes are disconnected. In compact windows present a sheet with the same actions. Leave enough room above the software keyboard to edit the name.
+
+[Review contact](../MagHop-iPadOS.html?screen=peer-review) shows an editable **Contact name**. Prefill only a real name and disable **Save contact** while it is blank. Explain **Saved on this device. They won’t be notified.** Save locally and restore the originating list, reading position and focus. [Contact saved](../MagHop-iPadOS.html?screen=peer-added) offers **Message** without changing screens automatically.
+
+Use Tab and Shift-Tab for controls, ↑ and ↓ between rows, Return or Space to open, and Shift-F10 for the same actions. Escape cancels the top step. Restore focus by address, falling back to the section heading if that address has left. Use the screen heading if disconnection removes the section. VoiceOver groups each row, for example “Maya Chen, In contacts, Last heard 11 min ago, Address ending in 4 6 7 0, button.” Hint “Show actions.” Offer the same eligible actions directly. In the popover read the full address in groups, preserve the unbroken value for copying, then read the warning and actions. Speak **Contact saved** once. Leave live sorting silent.
 
 ## Personal status
 
@@ -184,6 +203,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 98 screens and 392 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 109 screens and 436 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

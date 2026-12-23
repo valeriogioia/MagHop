@@ -55,10 +55,12 @@ const btn=(a,t,c='')=>`<button class="mh-btn ${c}" data-act="${a}">${t}</button>
 const opt=(a,k,t,detail='',cls='')=>`<button class="mh-choice ${cls}" data-act="${a}">${icon(k,17)}<span>${t}</span>${detail?'<small>'+detail+'</small>':''}</button>`;
 const mark=`<svg class="rays" aria-hidden="true" viewBox="0 0 24 23" width="18" height="19"><path d="M3 13 6 3M9 15l8-10m-3 15 8-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>`;
 const avatarColors=[['#dce4ff','#203785'],['#e6dcfc','#433360'],['#bde6fe','#094084'],['#ffe1cd','#963f16'],['#ddff29','#101114'],['#ffe1ef','#7a2c54'],['#d4f1de','#226445']];
-function avatar(name,size=38,live=false){
+function avatar(name,size=38,live=false,address){
  const text=String(name||'?'),initials=text.split(/\s+/).slice(0,2).map(p=>Array.from(p)[0]||'').join('').toUpperCase();
  const [bg,ink]=avatarColors[text===state.name?4:Math.abs([...text].reduce((n,c)=>n+c.charCodeAt(0),0))%7];
- const left=text==='Maya Chen',right=text===state.name&&state.photo||text==='Luca Rossi'&&!state.photo;
+ // Never give an unrelated peer a portrait because of a matching name.
+ const left=address?address===maya.address:text==='Maya Chen';
+ const right=address?address===luca.address&&!state.photo:text===state.name&&state.photo||text==='Luca Rossi'&&!state.photo;
  return `<span class="av" aria-hidden="true" style="--av:${size}px;--avbg:${bg};--avink:${ink}">${left||right?'<img alt="" src="ipad/shared/portrait.jpg" style="object-position:'+(left?'left':'right')+' center;clip-path:circle(50%);scale:'+(text===s.name?s.photoScale||1:1)+'">':esc(initials)}${live?'<i class="live"></i>':''}</span>`;
 }
 
@@ -79,8 +81,8 @@ const maya=person('Maya Chen','ee1475a82264881531d6b3ecfe264670','09:42',0,'Conn
  msg('Found the cabin. Worth the climb!','09:38','','photo',{emoji:'❤️'}),
  msg('Wow. Which trail did you take?','09:40','Delivered'),
  msg('Voice note','09:42','','voice'));
-const people=[maya,
- person('Luca Rossi','755fdabc7a4c21defceecdf3acbb63a8','09:31',2,'Active','11 min ago',msg('Did you get the map?','08:41','Delivered'),msg('Got it, thanks!','09:30'),msg('See you by the lake.','09:31')),
+const luca=person('Luca Rossi','755fdabc7a4c21defceecdf3acbb63a8','09:31',2,'Active','11 min ago',msg('Did you get the map?','08:41','Delivered'),msg('Got it, thanks!','09:30'),msg('See you by the lake.','09:31'));
+const people=[maya,luca,
  person('Noor Ali','95e368c2b85653cf7eb787bf8cddf00e','09:17',0,'Active','25 min ago',msg('The blue trail is open.','09:11'),msg('I’ll take that one.','09:17','Stored for delivery')),
  person('Eli Brooks','21c45d3883d3cc96d2102278c1ffa8dc','08:54',1,'Active','45 min ago',msg('Can you send a copy?','08:05','Delivered'),msg('Trail map.pdf','08:54','','file')),
  person('Sofia García','b8d5c660c870a602d49651f68540c62b','Yesterday',0,'Heard recently','15 hr ago',msg('Have a good trip!','18:41')),
@@ -139,7 +141,7 @@ function highlight(str){
 const searchField=(key,hint,v='')=>`<label class="mh-field">${icon('search',16)}<input type="search" id="${key}" placeholder="${hint}" aria-label="${hint}" autocomplete="off" value="${esc(v)}"><button data-act="clear:${key}" aria-label="Clear search" ${v?'':'hidden'}>${icon('close',14)}</button></label>`;
 function row(p,hit){
  const m=hit||p.messages.at(-1),at=people.indexOf(p),status=prefs.isBlocked(p.name)?'Blocked':(live(p)?'Connected · ':'')+(m?.type==='photo'&&!m?.text?'Photo':m?.text||'Start a chat');
- return `<button class="mh-row ${p===current&&!hit&&!blank?'active':''}" data-act="pick:${at}:${hit?p.messages.indexOf(hit):-1}">${avatar(p.name,s.theme==='pop'?40:36,live(p))}
+ return `<button class="mh-row ${p===current&&!hit&&!blank?'active':''}" data-act="pick:${at}:${hit?p.messages.indexOf(hit):-1}">${avatar(p.name,s.theme==='pop'?40:36,live(p),p.address)}
  <span class="item-copy"><span class="item-top"><strong class="clip">${highlight(p.name)}</strong><time>${esc(hit?hit.time:p.last)}</time></span>
  <span class="snippet">${!live(p)&&m?.type==='file'?icon('file',14):!live(p)&&m?.delivery?(m.delivery==='Trying'?WideFiles.waves:icon(m.delivery==='Delivered'?'done':'clock',13)):''}<span class="clip">${highlight(hit?hit.text:status)}</span>${!hit&&p.unread?'<b>'+p.unread+'</b>':''}</span></span></button>`;
 }
@@ -268,7 +270,7 @@ function fileTray(){
 function inspector(){
  const p=current,blocked=prefs.isBlocked(p.name);
  return `<aside class="mh-inspect" aria-label="Contact details"><div class="ins-title">Contact details${ib('inspector','close','Close contact details')}</div>
- <div class="ins-top">${avatar(p.name,82,live(p))}<h2>${esc(p.name)}</h2>${ContactStatus.header(p,heard(p),blocked)}</div>
+ <div class="ins-top">${avatar(p.name,82,live(p),p.address)}<h2>${esc(p.name)}</h2>${ContactStatus.header(p,heard(p),blocked)}</div>
  ${blocked?'':ChatLibrary.entry({name:p.name,hasItems:p===maya})}
  <div class="mini-heading">LXMF address</div><button data-act="address" class="mh-address"><code>${p.address.slice(0,16)}<br>${p.address.slice(16)}</code>${icon('copy',17)}</button>
  ${blocked?btn('screen:blocked','Manage blocked contacts','link'):`<div class="mini-heading">Network</div><div class="ins-data">
@@ -282,15 +284,15 @@ function thread(){
  const nav=`<div class="mh-top inline-tools">${traffic(true)}${ib('toggle','sidebar','Show sidebar · ⌃⌘S')}</div>`;
  if(blank)return `<section class="mh-thread">${nav}<div class="empty"><img src="mockups/mvp-app-icon.png" alt=""><h2>Start a conversation</h2><p>Choose someone you know or share your code.</p>${btn('screen:new','New chat','main')}${btn('screen:card','Show my code','link')}</div></section>`;
  return `<section class="mh-thread" aria-label="Chat with ${esc(p.name)}">
- <header class="chat-top">${nav}<button data-act="inspector" class="ident" aria-label="${esc(p.name)}, ${live(p)?'direct link open':heard(p)}. Open details">${avatar(p.name,38,live(p))}<span class="clip"><strong class="clip">${esc(p.name)}</strong><small>${prefs.isBlocked(p.name)?'Blocked':heard(p)}</small></span></button>
+ <header class="chat-top">${nav}<button data-act="inspector" class="ident" aria-label="${esc(p.name)}, ${live(p)?'direct link open':heard(p)}. Open details">${avatar(p.name,38,live(p),p.address)}<span class="clip"><strong class="clip">${esc(p.name)}</strong><small>${prefs.isBlocked(p.name)?'Blocked':heard(p)}</small></span></button>
  <div class="cover-tools">${ib('threadSearch','search','Find in conversation · ⌘F',19)}${ib('inspector','info','Contact details · ⌘I',20,'mh-icon'+(aside?' on':''))}${ib('tools','more','Conversation actions',19)}</div></header>
  ${panel==='threadFind'?'<div class="thread-search">'+searchField('local','Find in conversation')+'<span id="match-count"></span>'+ib('jumpNext','down','Next match')+ib('closeFind','close','Close search')+'</div>':''}
- ${messageLog()}${composer()}</section>${aside?inspector():''}`;
+ ${WidePeers.banner(p.address)}${messageLog()}${composer()}</section>${aside?inspector():''}`;
 }
 const selection=()=>people.concat(extraPeers.filter(p=>!people.includes(p)));
 function results(term=''){
  const matchPeople=selection().filter(p=>match(p.name+' '+p.address,term));
- return matchPeople.map(p=>`<button class="mh-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36)}${ContactStatus.candidate(p,s.screen==='new'?p.elapsed:heard(p),prefs.isBlocked(p.name))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
+ return matchPeople.map(p=>`<button class="mh-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36,false,p.address)}${ContactStatus.candidate(p,s.screen==='new'?p.elapsed:heard(p),prefs.isBlocked(p.name))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
 }
 const frame=(title,body,foot='',cls='')=>`<section class="mh-panel ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="panel-top">${traffic()}<strong>${esc(title)}</strong></div><div class="mh-scroll">${body}</div>${foot?'<div class="panel-foot">'+foot+'</div>':''}</section>`;
 const cancel=btn('close','Cancel');
@@ -436,6 +438,7 @@ function render(){
  if(nextFocus&&!nextFocus.closest('[inert]')){
  nextFocus.focus({preventScroll:true});if(caret!=null&&nextFocus.setSelectionRange)nextFocus.setSelectionRange(caret,caret);
  }else if(layer&&field!=='sceneQuery')$('.scrim input:not([type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
+ WidePeers.mount();
  if(jump){const n=$('[data-index="'+current.messages.indexOf(jump)+'"]');n?.scrollIntoView({block:'center'});n?.classList.add('focus-msg');jump=null}
 }
 function selectChat(p,m=null){
@@ -457,6 +460,7 @@ function go(id,fixture=false){
  if(isNet()&&!(id in catalog.Network)&&!(id in catalog['First run']))network.discard?.();
  if(id==='locked'||fixture||id==='photo')audio.pause();
  if(fixture){
+ WidePeers.prepare(id);
  network.previewRelay(id);
  resetSync();
  WideFiles.clear(people);
@@ -531,7 +535,23 @@ function dismiss(){
 }
 function small(){return ($('#app').clientWidth||innerWidth)<(presentation?.collapseWidth||745)}
 function full(){root.toggleAttribute('data-full');position()}
-window.M={copy,state,icon,esc,traffic,avatar,go,render,toast,appearance};
+/** Keep this demo contact local. Saving never opens or creates a conversation. */
+function savePeer(p){
+ const chosen=selection().find(item=>item.address===p.addr);
+ const elapsed=p.heard+' min ago';
+ if(chosen){chosen.name=ActivePeers.label(p);return chosen}
+ const item=person(ActivePeers.label(p),p.addr,'',0,'Active',elapsed);
+ extraPeers.push(item);
+ return item;
+}
+/** Reuse the same destination when the local name changes. */
+function openPeer(p,details){
+ network.discard();
+ const target=savePeer(p);
+ selectChat(target);
+ if(details){aside=true;render()}
+}
+window.M={copy,state,icon,esc,traffic,avatar,go,render,toast,appearance,savePeer,openPeer};
 
 
 function guide(mode){

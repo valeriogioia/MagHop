@@ -2799,6 +2799,9 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 <script src="shared/chat/library.js"></script>
 <script src="shared/chat/signatures.js"></script>
 <script src="shared/video-phone.js"></script>
+<link rel="stylesheet" href="shared/peers-phone.css">
+<script src="shared/active-peers.js"></script>
+<script src="shared/peers-phone.js"></script>
 <link rel="stylesheet" href="shared/files-phone.css">
 <script src="shared/files-phone.js"></script>
 </head>
@@ -2914,6 +2917,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Message length</h4><p>Show the ring beside Send from 80%. Add an exclamation mark at 95% and a cross when the draft is too long. Give an exact removal count only on overflow.</p><a href="#library" data-ds-screen="mvp-near">Open composer states →</a></div>
         <div><h4>Reveal, copy, confirm</h4><p>Reveal the recovery words on request. After a successful copy, draw the checkmark over 320 ms and show “Copied to clipboard” for 2.6 seconds. Announce success once.</p><a href="#library" data-ds-screen="recovery">Open recovery screen →</a></div>
         <div><h4>Server order</h4><p>A brief lift on first use hints at the gesture. Hold any saved server for 350 ms. Lift the row, show a grip and move its neighbors aside as the insertion line changes. Release to save. Skip motion when requested. A tap opens details.</p><a href="#library" data-ds-screen="mvp-svOrder">Preview the gesture →</a></div>
+        <div><h4>Active peer actions</h4><p>Use a full-width button with a last heard time and chevron in Connection and Server. Add a person-check for a saved contact. <a data-ds-screen="mvp-apServer" href="#library">Rows</a> · <a data-ds-screen="mvp-apNew" href="#library">Peer sheet</a> · <a data-ds-screen="mvp-apLarge" href="#library">Largest text</a></p></div>
         <div><h4>Server setup</h4><p>After the public name, offer Prometheus One or a custom server. Continue opens the custom form with port 4242 filled. Connect starts the connection immediately. For local addresses, keep the same-network hint in the form and let iOS handle permission.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a server →</a></div>
         <div><h4>PIN first, Face ID optional</h4><p>Choose and confirm a six-digit app PIN in Settings → Privacy → App Lock. Keep Use PIN available after a cancelled scan.</p><a href="#library" data-ds-screen="mvp-lkPrivacy">Open App Lock →</a></div>
         <div><h4>Import identity</h4><p>Distinguish a raw private key from an encrypted backup. Keep the key masked and show the full LXMF address before saving.</p><a href="#library" data-ds-screen="mvp-ikSource">Review import →</a></div>
@@ -3680,7 +3684,7 @@ const mvpBoards = [
     ['vpLanguage','Transcription language','Automatic follows the device language. Choose a language to override it for manual and automatic transcription.','Selection|Offer Automatic, English, French, German, Italian and Spanish. The initial download may take time. Changing the setting alone leaves saved transcripts intact.','vpOff,vpOn,maTxAuto'],
     ['vpLarge','Large text','Wrap setting names. Keep the selected language on its own line. Allow vertical scrolling and preserve focus when a choice changes.','VoiceOver|Read each switch with its own value. Announce the selected language once. Keep the explanatory text below each group.','vpOff,vpOn,vpLanguage,vpEntry']]],
   ['mvp-link','Connection',[
-    ['online','Connected','Connected to the server and listening for LXMF announces. A recent announce is evidence of activity, not guaranteed reachability.','Active window|Count distinct peers heard in the last 30 minutes, including the boundary. Show the most recent announce independently.','chats,zero,retry'],
+    ['online','Connected','Connected to the server and listening for LXMF announces. A recent announce is evidence of activity, not guaranteed reachability.','Active window|Count distinct peers heard in the last 30 minutes, including the boundary. Tap or hold a peer for the same choices as on the server.','apConnection,apNew,chats,zero,retry'],
     ['zero','No active peers','A working server can have zero recent peers. Keep the connection visibly healthy.','History|Show the actual last announce if one exists, even beyond 30 minutes. Use “None yet” only if no announce has been received.','new,empty'],
     ['retry','Reconnecting','A previously working connection dropped. Keep local chats available while the transport retries.','Feedback|Amber status and plain-language reason. Update seconds visually. Announce loss and restoration once each, never each tick. Preserve last-known announce.','online,chats'],
     ['unreachable','First attempt failed','There has never been a successful connection to this server. Keep host and port available for correction.','Recovery|Retry the same endpoint or edit it. A timeout alone does not establish that local network permission was denied.','server,online'],
@@ -3900,7 +3904,7 @@ mvpBoards.push(
   ["netMixed","Partial availability","Keep the overall connection healthy and identify the one server waiting to retry.","Routing|Open the affected detail to retry just that server. Other routes, chats and transfers continue.","svOrder,svList,svHold,chMixed"],
   ["svList","Servers","Open from Settings. Show the saved order, endpoint and status. Press and hold any row to reorder two or more saved servers.","Rows|Keep the full endpoint in detail and peer counts on working rows. Disconnected servers have a neutral status. Add server opens a separate form.","svOrder,svOK,svHold,svOffice,svAdd"],
   ["svHold","Server waiting","Show the repeated-close reason, engine deadline and one Retry now action beside the explanation.","Retry scope|Use the server ID and one in-flight request. Do not restart healthy connections or reset accumulated backoff on foreground.","svList,svOK,svEdit"],
-  ["svOK","Connected server","Use the existing server detail structure for a healthy route.","Management|Keep address, Last announce heard, per-server active peers and management together. The final saved server may be disconnected but cannot be removed.","svList,svEdit,svRemove"]
+  ["svOK","Connected server","Tap a row under Active peers to see the full address before messaging or adding a contact.","Management|Keep address, Last announce heard, per-server active peers and management together. The final saved server may be disconnected but cannot be removed.","svList,svEdit,svRemove"]
  ]],
  ["mvp-server-management","Manage servers",[
   ["svOrder","Reorder servers","Hold a server for 350 ms. It lifts as a line marks the drop position. Drag, then release to save on this device. A quick tap opens details. Use Move up or Move down with VoiceOver.","Display order|Keep the list of stable server IDs separate from network routing. Preserve enabled states, open connections, retry times and selection. Read the name and position with VoiceOver. Under Reduce Motion, show the outline and insertion line without lift or slide.","svList,netMixed,svAdd"],
@@ -4507,6 +4511,7 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-person')+1,0,
   ['shEmpty','No shared items','Keep the entry available when the conversation has no shared content. Explain what will appear here as messages arrive.','Accessibility|Announce an empty result once. Back restores the contact and focus to Shared in chat.','unknown,shPhotos'],
   ['shMissing','Unavailable file','Show “File no longer on this device” and “Ask the sender to share it again.” Keep the original message reachable when it still exists.','Recovery|Omit file actions that require the missing bytes. Opening this state never triggers a network request.','shFiles,shEmpty']]]
 );
+mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-server-management')+1,0,...phonePeers.boards);
 const mvpIds = new Set();
 const mid = id => 'mvp-'+id;
 boards.unshift(...mvpBoards.map(([boardId,title,entries]) => {
@@ -6925,7 +6930,7 @@ function mvTranscript(screen,p,snapshot){
   if(row.unread===2)body+=mvMessage('I found the meeting point.','15:31','','',mvLabel(p));
   body+=mvMessage(row.preview,row.time==='Yesterday'?'17:26':row.time,'','',mvLabel(p));
  }
- else body=mvEmpty('chatLine','Start a conversation','Your first message will appear here.');
+ else if(snapshot||!mvState.sent.get(p.addr)?.length)body=mvEmpty('chatLine','Start a conversation','Your first message will appear here.');
  if(!snapshot)body+=queuedMessages(p);
  return body;
 }
@@ -7177,9 +7182,9 @@ document.addEventListener('focusin',e=>{const menu=$('#mock .an-pop');if(menu&&!
 
 // Sample interfaces for the design preview. Each has its own connection and retry state.
 const serverSamples=[
- {id:'ridge',name:'North Ridge',host:'ridge.example',port:'4242',phase:'Connected',peers:['Alice','Maya Chen'],heard:'4 min ago'},
+ {id:'ridge',name:'North Ridge',host:'ridge.example',port:'4242',phase:'Connected',peers:phonePeers.addresses,heard:'4 min ago'},
  {id:'bay',name:'Field Hub',host:'hub.example',port:'4242',phase:'Waiting to retry',peers:[],heard:'18 min ago'},
- {id:'lake',name:'Lake Station',host:'lake.example',port:'4242',phase:'Connected',peers:['Luca'],heard:'2 min ago'}
+ {id:'lake',name:'Lake Station',host:'lake.example',port:'4242',phase:'Connected',peers:[phonePeers.addresses[1]],heard:'2 min ago'}
 ];
 let serverDemo=structuredClone(serverSamples),serverSelection='bay',serverView='mixed',permissionDemo='nAsk';
 const serverScreen=id=>id==='bay'?'svHold':id==='lake'?'svOffice':'svOK';
@@ -7194,7 +7199,7 @@ function serverTone(phase){return phase==='Connected'?'good':phase==='Disconnect
 function adoptFirstServer({label,endpoint}){
  const split=endpoint.lastIndexOf(':'),host=endpoint.slice(0,split);
  serverSelection='added-'+crypto.randomUUID();
- serverDemo=[{id:serverSelection,name:label||host,host,port:endpoint.slice(split+1),phase:'Connected',peers:mvRecent.map(mvLabel),heard:'4 min ago'}];
+ serverDemo=[{id:serverSelection,name:label||host,host,port:endpoint.slice(split+1),phase:'Connected',peers:phonePeers.addresses,heard:'4 min ago'}];
  serverView='mixed';
 }
 document.addEventListener('server-move',({detail:{from,to}})=>{
@@ -7223,14 +7228,15 @@ function serverBackoff(row){
  mvButton('Retry now',mvAct('serverRetry')+' data-id="'+h(row.id)+'"',true)+'</section>';
 }
 /** Present the selected endpoint and the actions that affect only that endpoint. */
-function serverDetail(row,list){
+function serverDetail(row,list,frame,snapshot){
  const active=row.phase==='Connected';
+ const ids=active?phonePeers.visible(row.peers,snapshot):[];
  return mvTitle(row.name)+(row.phase==='Waiting to retry'?serverBackoff(row):mvStateLabel(serverTone(row.phase),row.phase))+
  mvCard(mvRow('Address',row.host+':'+row.port,'globe')+mvRow('Last announce heard',row.heard,'time'))+
- mvSection('Active peers',mvCard(active&&row.peers.length?row.peers.map(name=>mvRow(name,'','nodes')).join(''):mvRow('No active peers',active?'Listening for announces.':'Peers appear here when the server is connected.','nodes')))+
+ (ids.length?phonePeers.rows(ids,frame,snapshot):mvSection('Active peers · 0',mvCard(mvRow('No active peers',active?'Listening for announces.':'Peers appear here when the server is connected.','nodes'))))+
  mvSection('Manage',mvCard(mvRow('Edit server','','compose',mvGo('svEdit'))+
- mvRow(row.phase==='Disconnected'?'Connect':'Disconnect','','wifi',mvAct('serverToggle')+' data-id="'+h(row.id)+'"')))+
- (list.length>1?mvButton('Remove server…',mvGo('svRemove'),true):mvHint('Keep at least one saved server.'));
+ (list.length>1?mvRow('Remove server…','','idTrash',mvGo('svRemove')):'')))+
+ (list.length>1?'':mvHint('Keep at least one saved server.'));
 }
 const restoreCopy={
  rWrong:'This file isn’t a MagHop identity backup. Choose the .reticulumbackup file you saved.',
@@ -12243,7 +12249,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  if(ppOwnFrames.has(sampleFrame)&&!inboxFrameAliases[sampleFrame])return ppScreen(sampleFrame,snapshot);
  if(maFrames.has(id.slice(4)))return maScreen(id.slice(4),snapshot);
  if(alIsFrame(id))return alScreen(id.slice(4),snapshot);
- const frame=id.slice(4),screen=inboxFrameAliases[frame]??frame,s=mvState;
+ const frame=id.slice(4),screen=phonePeers.host(frame)??inboxFrameAliases[frame]??frame,s=mvState;
  let back=true,nav='',trailing='',body='',foot='',composer='',kind='',result='';
  const outgoingOffline=Object.hasOwn(offlineCopy,screen),inboxOffline=Object.hasOwn(syncCopy,screen);
  const contextSample=Object.hasOwn(ctxSamples,screen);
@@ -12289,7 +12295,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
     (day==='Today'?'':'<div class="mv-day">Today</div>')+mvMessage('I’ll take the north trail.','09:41',facts.sendState||'Sent');
    if(!snapshot)body+=queuedMessages(peer);
   }else if(!snapshot&&screen==='thread'&&csReturn?.peer===peer.addr&&csHistory(peer,false).length)body=csThread({row:{p:peer},messages:csHistory(peer,false),index:-1});
-  else body=mvTranscript(screen,peer,snapshot);
+  else body=(!snapshot&&screen==='thread'?phonePeers.banner(peer):'')+mvTranscript(screen,peer,snapshot);
   if(!snapshot&&(arrivalFrames.has(screen)||replyFrames.has(screen)||contextSample||outgoingOffline||screen==='offLate')){
    body+=queuedMessages(peer);
   }
@@ -12333,13 +12339,13 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   body=mvTitle('Connection')+mvStateLabel('warn','Connecting')+mvCard(mvRow('Field Hub','hub.example:4242','globe'))+mvHint('Opening a connection to this server.');
   foot=mvButton('Open chats',mvGo('chFirst'));break;
  case 'netWait':case 'netMixed':{
-  const list=reviewedServers(snapshot,screen==='netWait'),up=list.filter(row=>row.phase==='Connected');
+  const list=phonePeers.routes(reviewedServers(snapshot,screen==='netWait'),frame,snapshot),up=list.filter(row=>row.phase==='Connected');
   const waiting=list.find(row=>row.phase==='Waiting to retry'),pending=list.some(row=>row.phase==='Connecting');
   const label=up.length?'Connected':waiting||pending?'Reconnecting':'Disconnected';
   body=mvTitle('Connection')+mvStateLabel(serverTone(label),label)+
    (waiting&&!up.length?mvSection(waiting.name,serverBackoff(waiting)):'')+
    connectionServers(list,list.filter(row=>row.phase!=='Disconnected'))+
-   (up.length?mvSection('Active peers',mvCard([...new Set(up.flatMap(row=>row.peers))].map(name=>mvRow(name,'','nodes')).join('')||mvRow('No active peers','Listening for announces.','nodes'))):mvHint('Your saved chats are available.'));
+   (up.length?phonePeers.rows(phonePeers.visible(phonePeers.activeAddresses(up),snapshot),frame,snapshot):mvHint('Your saved chats are available.'));
   foot=mvButton('Open chats',mvGo(screen==='netWait'?'chPaused':'chMixed'));break;
  }
  case 'svOrder':case 'svList':{
@@ -12350,15 +12356,18 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  case 'svHold':case 'svOK':case 'svOffice':case 'svRemove':case 'svAdd':case 'svEdit':{
   const list=reviewedServers(snapshot,!snapshot&&serverView==='solo');
   const sampleId=screen==='svHold'?'bay':screen==='svOffice'?'lake':'ridge';
-  const row=list.find(r=>r.id===(snapshot?sampleId:serverSelection))||list[0];
+  const selected=list.find(r=>r.id===(snapshot?sampleId:serverSelection))||list[0];
+  const row=phonePeers.offline(frame,snapshot)?{...selected,phase:'Disconnected'}:selected;
   if(screen==='svAdd'||screen==='svEdit'){
    const edit=screen==='svEdit';
    body=mvTitle(edit?'Edit server':'Add a server','Enter the address of a Reticulum server. The port is usually 4242.')+
     mvServerFields(edit?row.host:'',edit?row.port:'4242',edit&&row.name!==row.host?row.name:'',true);
    foot=mvButton(edit?'Save':'Add server',mvAct('svSave'),false,!edit);
   }else{
-   body=serverDetail(row,list);
-   if(screen==='svRemove')body+='<div class="ctx-local-alert"><section role="alertdialog" aria-modal="true" aria-label="Remove server?" class="id-alert"><h3>Remove server?</h3><p>MagHop will stop using '+h(row.name)+'. Your chats and contacts stay on this device.</p><div class="id-alert-actions">'+mvButton('Cancel',mvAct('back'),true)+mvButton('Remove server',mvAct('svRemove'),true)+'</div></section></div>';
+   kind='ap-server';
+   body=serverDetail(row,list,frame,snapshot);
+   foot=mvButton(row.phase==='Disconnected'?'Connect':'Disconnect',mvAct('serverToggle')+' data-id="'+h(row.id)+'"');
+   if(screen==='svRemove')result='<div class="ctx-local-alert"><section role="alertdialog" aria-modal="true" aria-label="Remove server?" class="id-alert"><h3>Remove server?</h3><p>MagHop will stop using '+h(row.name)+'. Your chats and contacts stay on this device.</p><div class="id-alert-actions">'+mvButton('Cancel',mvAct('back'),true)+mvButton('Remove server',mvAct('svRemove'),true)+'</div></section></div>';
   }break;
  }
  case 'nAsk':case 'nOn':case 'nDenied':case 'nSystem':case 'nPrompt':{
@@ -12398,13 +12407,13 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   foot=mvButton('Connect',mvAct('connect'),false,!serverHost(host)||!mvValidPort(port)||!serverNameValid(label));break;
  }
  case 'offRoute':case 'offNoRoute':case 'online':case 'zero':case 'retry':case 'unreachable':case 'denied':{
-  const off=frame==='anOffline'||(screen==='online'&&!snapshot&&(!s.connected||historyIds.at(-1)===mid('dpOffline')));
+  const off=phonePeers.offline(frame,snapshot)||frame==='anOffline'||(screen==='online'&&!snapshot&&(!s.connected||historyIds.at(-1)===mid('dpOffline')));
   const status=off?'Disconnected':({offRoute:'Connected',offNoRoute:'Connected',online:'Connected',zero:'Connected',retry:'Connection lost',unreachable:'Server unreachable',denied:'Local access off'})[screen];
   const tone=off?'':screen==='retry'?'warn':['unreachable','denied'].includes(screen)?'bad':'good';
   const ready=status==='Connected',optionsOpen=frame==='anMore'||frame==='anOffline';
   trailing=anAnchor(mvNavButton('anMore','More connection actions',mvAct('anMenu')+' aria-haspopup="menu" aria-expanded="'+optionsOpen+'"'),'more',ready,optionsOpen);
   const showList=frame==='online'&&!snapshot&&(serverDemo.length>1||s.server);
-  const routes=showList?serverDemo.map(row=>off?{...row,phase:'Disconnected'}:row):[];
+  const routes=showList?phonePeers.routes(serverDemo,frame,snapshot).map(row=>off?{...row,phase:'Disconnected'}:row):[];
   body=mvTitle('Connection')+mvStateLabel(tone,status)+anFeedback(false)+(showList?connectionServers(routes):mvCard(mvRow(server.label||'Reticulum server',server.endpoint,'globe')+mvRow('Add server','','ppPlus',mvGo('svAdd'))));
   if(screen==='retry')body+='<div class="mv-callout mv-retry">'+icon('time')+'<span>The server stopped responding. Retrying in <span data-mv-countdown aria-live="off">8</span> s.</span></div>';
   if(screen==='unreachable')body+=mvCallout('caution','The server did not respond. Check the address and port, and make sure the server is running.');
@@ -12412,7 +12421,8 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   if(['online','zero','offRoute','offNoRoute'].includes(screen))body+=offlineRelaySection(screen==='offNoRoute',off,snapshot);
   if(['online','zero','retry','offRoute','offNoRoute'].includes(screen)){
    const activePeer=['online','offRoute','offNoRoute'].includes(screen)&&!off;
-   body+=mvSection('Active peers · '+(activePeer?mvRecent.length:0),mvCard(activePeer?mvRecent.map(p=>mvRow(mvLabel(p),mvTime(p),'',mvAct('openPeer')+' data-addr="'+p.addr+'"',mvAvatar(p))).join(''):mvEmpty('nodes',screen==='zero'?'No active peers':'No recent peers',screen==='zero'?'Listening for announces. You can still message a known address.':'Peers appear here after they announce.')))+
+   const recent=showList?phonePeers.activeAddresses(routes):phonePeers.addresses;
+   body+=(activePeer?phonePeers.rows(phonePeers.visible(recent,snapshot),frame,snapshot):mvSection('Active peers · 0',mvCard(mvEmpty('nodes',screen==='zero'?'No active peers':'No recent peers',screen==='zero'?'Listening for announces. You can still message a known address.':'Peers appear here after they announce.'))))+
    mvSection('Last announce',mvCard(mvRow('Last announce received',off||screen==='retry'?'4 min ago':screen==='zero'?'47 min ago':'4 min ago','time')));
   }
   if(screen==='retry')foot=mvButton('Retry now',mvAct('retry'))+mvButton('Open chats',mvGo('chats'),true);
@@ -12519,7 +12529,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   foot=mvButton('Save',mvAct('saveName'),false,!value.trim());break;
  }
  }
- const large=screen.startsWith('large')||frame==='csLarge'||frame==='rhLarge'||frame==='vpLarge';
+ const large=phonePeers.large(frame)||screen.startsWith('large')||frame==='csLarge'||frame==='rhLarge'||frame==='vpLarge';
  const sample=contextSample?ctxSample(screen,snapshot):null;
  let contextOverlay=screen==='idConfirmDelete'?idDeleteDialog():screen==='idShare'?idSheet(idProfile(screen,snapshot)):result;
  if(screen==='cbConfirm')contextOverlay=cbSheet();
@@ -12532,9 +12542,10 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   if(mode==='confirm')contextOverlay=ctxDeleteAlert();
   if(screen==='failedRemoved')contextOverlay='<div class="ctx-toast" aria-hidden="true">Message deleted.</div>';
  }
+ contextOverlay+=phonePeers.overlay(frame,snapshot);
  if(screen==='replyOriginal')composer=replyReturnButton()+composer;
  const backButton=back?mvNavButton('back','Back',mvAct('back')):'';
- return '<div class="phone mv '+(kind==='inbox-body'?'inbox ':'')+(large?'ax ':'')+'"><div class="mv-status" aria-hidden="true"><span>'+(sample?ctxHourText(ctxTime(sample)):isPullFrame(frame)||hit||csFrames[frame]?'15:52':screen==='offUpdated'?'9:43':'9:41')+'</span>'+mvSvgStatus+'</div><div class="mv-nav">'+backButton+nav+'<div class="mv-trailing">'+trailing+'</div></div><div class="mv-body '+kind+'">'+body+'</div>'+(foot?'<div class="mv-foot">'+foot+'</div>':'')+composer+'<span class="mv-a11y" role="status" data-mv-status></span>'+contextOverlay+'</div>';
+ return '<div class="phone mv '+(kind==='inbox-body'?'inbox ':'')+(large?'ax ':'')+'"><div class="mv-status" aria-hidden="true"><span>'+(sample?ctxHourText(ctxTime(sample)):isPullFrame(frame)||hit||csFrames[frame]?'15:52':screen==='offUpdated'?'9:43':'9:41')+'</span>'+mvSvgStatus+'</div><div class="mv-nav">'+backButton+nav+'<div class="mv-trailing">'+trailing+'</div></div><div class="mv-body '+kind+'"'+(kind==='ap-server'?' data-ap-stage="'+h(frame)+'"':'')+'>'+body+'</div>'+(foot?'<div class="mv-foot">'+foot+'</div>':'')+composer+'<span class="mv-a11y" role="status" data-mv-status></span>'+contextOverlay+'</div>';
 }
 
 
@@ -12584,6 +12595,7 @@ function mvShowLocalHint(host){
 function mvOpen(peer){if(brBlocked(peer.addr))return visit(mid(peer.addr!==brState.addr?'bcList':blIsDeleted()?'blDetail':'blBlocked'));readInboxExamples.add(peer.addr);mvState.recipient=peer;mvState.revealed=false;visit(mid('thread'))}
 function mvReview(p){if(brBlocked(p.addr))return visit(mid(p.addr===brState.addr?'blDetail':'bcList'));mvState.candidate=p;mvState.alias=mvState.contacts.get(p.addr)?.name??p.name;visit(mid('review'))}
 function mvShowDraftEnd(root){
+ phonePeers.position(root);
  root?.querySelectorAll('[data-peer-start]').forEach(positionPeerExample);
  root?.querySelectorAll('textarea[data-mv-field="draft"]').forEach(field=>{mvFitDraft(field);if(field.value)field.scrollTop=field.scrollHeight});
  root?.querySelectorAll('.sheet .ur-thread').forEach(urPosition);
@@ -12595,6 +12607,7 @@ function mvAfterDraw(){
  mvShowDraftEnd($('#mock'));
  const demo=$('#details .routes');
  const stage=active.slice(4);
+ phonePeers.mount(stage,demo);
  if(stage==='serverChoice'){
   const group=$('#mock .setup-servers'),button=$('#mock [data-mv="connect"]');
   group.addEventListener('change',e=>{
@@ -12666,8 +12679,9 @@ function mvAfterDraw(){
   },1000);
  }
 }
-const mvDefaultBack={csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
+const mvDefaultBack={...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,frame==='apConnection'?'chats':'svList'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
+ phonePeers.prepare(id.slice(4),remember);
  viPhone.prepare(id.slice(4));
  const searchStage=id.slice(4);
  // Entering the custom form directly also gives Back a matching selection.
@@ -12795,11 +12809,12 @@ document.addEventListener('click',async e=>{
  case 'serverRetry':case 'serverToggle':{
   const row=serverDemo.find(item=>item.id===b.dataset.id);if(!row)break;
   if(act==='serverRetry'&&row.phase!=='Waiting to retry')break;
-  const opening=act==='serverRetry'||row.phase==='Disconnected';
+  const opening=act==='serverRetry'||row.phase==='Disconnected'||phonePeers.offline(screen,false);
+  if(opening)phonePeers.reconnected();
   row.phase=opening?'Connecting':'Disconnected';draw();mvSay(row.phase);
   if(opening)setTimeout(()=>{
    if(row.phase!=='Connecting')return;row.phase='Connected';
-   if(['svHold','svOK','svOffice','svList','netWait','netMixed','chPaused','chMixed'].includes(active.slice(4))){draw();mvSay(row.name+' connected.')}
+   if(phonePeers.frames.has(active.slice(4))||['svHold','svOK','svOffice','svList','netWait','netMixed','chPaused','chMixed'].includes(active.slice(4))){draw();mvSay(row.name+' connected.')}
   },900);
   break;
  }
@@ -12985,7 +13000,7 @@ document.addEventListener('click',async e=>{
  }
  case 'filter':s.filter=b.dataset.value;draw();$('#mock [data-value="'+s.filter+'"]').focus({preventScroll:true});break;
  case 'resetInbox':s.filter='All';s.inboxQuery='';draw();break;
- case 'openPeer':case 'messageDetail':if(b.closest('[data-mv-inbox]')&&s.inboxQuery.trim())csReturn={stage:screen,peer:b.dataset.addr,top:$('#mock .inbox-body').scrollTop};if(screen==='ppDetail')ppVisit('ppThread');else mvOpen(mvFindAddr(b.dataset.addr));break;
+ case 'openPeer':case 'messageDetail':if(b.closest('[data-mv-inbox]')&&s.inboxQuery.trim())csReturn={stage:screen,peer:b.dataset.addr,top:$('#mock .inbox-body').scrollTop};if(screen==='ppDetail')ppVisit('ppThread');else mvOpen(act==='messageDetail'&&s.recipient.addr===b.dataset.addr?s.recipient:mvFindAddr(b.dataset.addr));break;
  case 'details':if(screen==='ppThread')ppVisit('ppDetail');else visit(mid('contact'));break;
  case 'choose':mvReview(mvFindAddr(b.dataset.addr));break;
  case 'sampleQR':{
@@ -13223,6 +13238,10 @@ const navLabels={'create':'Identity','restore':'Restore','import':'Key import','
 // Screen metadata is independent of demo state, private input and translated user content.
 // Keys without a prefix here identify MVP boards. Earlier boards have a separate namespace.
 const libraryBoardTags={
+ 'active-peers':'peers active connection server contact add chat message blocked unnamed',
+ 'peer-rows':'peers active connection server pressed focus keyboard',
+ 'peer-actions':'peers contacts save review offline connection unblock',
+ 'peer-access':'peers accessibility largest text dynamic-type',
  'shared-chat':'shared chat contacts attachments','shared-files':'shared chat contacts attachments files preview txt pdf audio gpx','shared-actions':'shared chat contacts attachments preview',
  'block-entry':'block report safety contacts messages chat stranger','block-inbox':'block safety chats delete','block-local':'block unblock safety privacy history',
  'report-compose':'report reporter address signature public key safety privacy messages spam harassment','report-delivery':'report reporter address signature moderator safety support submit blocked error offline',
@@ -13326,6 +13345,8 @@ const libraryTagGroups={
 };
 // Include familiar headings when the compact tab uses a shorter name.
 const libraryNames={
+ apNew:'Active peers Message Add contact new peer',apSaved:'Saved contact Contact details',apServer:'Active peers server Disconnect Remove server',
+ apConnection:'Connection Active peers',apLarge:'Largest text AX5 peer sheet',apAway:'Offline disconnected expired peer',
  offDirect:'Trying to reach Maya recipient direct attempt',offDownload:'Connected receiving 0 of 1 current transfer ring progress',
  maFileSender:'Open this file sender outside Contacts',maFileRisk:'Open this file script installer',maFileBoth:'Open this file configuration profile',
  maFileDetails:'Open file details Save to Files Share',maFileFailed:'Couldn’t open this file',maFileMissing:'File no longer on this device',
@@ -13584,7 +13605,7 @@ function draw(){
  drawScreenNotes();
  $('#mock').innerHTML=mk(active);
  ServerOrder.hint($('#mock'));
- for(const b of $('#mock').querySelectorAll('button:not(.sh-host button):not([data-vi]):not([data-shared-open]):not(.ur-jump):not([data-lk]):not([data-call]):not([data-ma]):not([data-vn-rate]):not([data-log]):not([data-ctx]):not([data-rx]):not([data-go]):not([data-mv]):not([data-rl]):not([data-cl-action]):not([data-cv-send]):not([data-appearance]):not([data-design-theme]):not([data-back]):not([data-reveal]):not([data-auth]):not([data-auth-form]):not([data-copy-phrase]):not([data-server-connect])')){b.disabled=true;b.title='End of this design preview'}
+ for(const b of $('#mock').querySelectorAll('button:not(.sh-host button):not([data-ap]):not([data-vi]):not([data-shared-open]):not(.ur-jump):not([data-lk]):not([data-call]):not([data-ma]):not([data-vn-rate]):not([data-log]):not([data-ctx]):not([data-rx]):not([data-go]):not([data-mv]):not([data-rl]):not([data-cl-action]):not([data-cv-send]):not([data-appearance]):not([data-design-theme]):not([data-back]):not([data-reveal]):not([data-auth]):not([data-auth-form]):not([data-copy-phrase]):not([data-server-connect])')){b.disabled=true;b.title='End of this design preview'}
  syncServerControls();
  scaleMock();setMotion(paused);mvAfterDraw();ctxAfterDraw();prepareLaunch();
  if(active==='conversation')afterConversationDraw();

@@ -22,7 +22,7 @@
   };
 
   const rays = '<svg class="duo-list-rays" aria-hidden="true" viewBox="0 0 24 23" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M3 13 6 3M9 15l8-10m-3 15 8-5"/></svg>';
-  const labels = {checking:'Connected, checking for messages...',receiving:'Connected, receiving 0 of 1',idle:'Connected'};
+  const labels = {disconnected:'Disconnected',checking:'Connected, checking for messages...',receiving:'Connected, receiving 0 of 1',idle:'Connected'};
   const fold = text => text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
   const action = (id,glyph,label,size) => '<button data-list-action="'+id+'" aria-label="'+label+'" title="'+label+'">'+icon(glyph,size)+'</button>';
   let root, scroll, field, split, anchor, unread=false, phase='checking', active=false;
@@ -31,7 +31,7 @@
   function updateStatus(){
     const button=root.querySelector('.duo-status'), refresh=root.querySelector('.duo-sync');
     const sample=!active&&Duo.state.screen==='relay-download';
-    const current=sample?'receiving':phase;
+    const current=Duo.peers.disconnected()?'disconnected':sample?'receiving':phase;
     const receiving=current==='receiving', amount=sample?42:percent;
     const inline=Duo.view().pose==='Cover';
     const label=labels[current]+(receiving?', current transfer '+amount+' percent':'');
@@ -41,12 +41,13 @@
     button.querySelector('span').textContent=labels[current];
     button.querySelector('.duo-progress')?.remove();
     if(inline)button.insertAdjacentHTML('beforeend',duoRing(amount));
+    refresh.disabled=current==='disconnected';
     refresh.setAttribute('aria-busy',String(active));
     refresh.dataset.phase=current;
     refresh.innerHTML=receiving&&!inline?duoRing(amount):icon('refresh',21);
   }
   Duo.sync = () => {
-    if(active)return;
+    if(active||Duo.peers.disconnected())return;
     if(Duo.state.screen==='relay-download')Duo.show('chats');
     active=true;
     phase='checking';
@@ -70,6 +71,7 @@
 
   function chatRow(p){
     const selected=split&&Duo.state.contact===p.id;
+    if(Duo.peers.disconnected())p={...p,live:false};
     if(selected&&Duo.view().video)p={...p,preview:Duo.video.preview()};
     const label=[p.name,p.live?'Connected':'',p.preview,p.time,p.unread?p.unread+' unread '+(p.unread===1?'message':'messages'):''].filter(Boolean).join(', ');
     const mic=p.id==='maya'&&p.preview==='Voice note'&&!split?icon('mic',17):'';
@@ -93,7 +95,7 @@
   }
   function populate(reset=false){
     const term=fold(field.value);
-    const matches=Duo.people.filter(p=>(!unread||p.unread)&&(!term||fold(p.name+' '+p.preview).includes(term)));
+    const matches=Duo.people.filter(p=>(!p.peer||p.preview)&&(!unread||p.unread)&&(!term||fold(p.name+' '+p.preview).includes(term)));
     const focused=scroll.contains(document.activeElement)?document.activeElement.dataset.person:null;
     if(reset)anchor=null;
     root.querySelector('[data-list-action=clear]').hidden=!field.value;
@@ -141,7 +143,7 @@
   function enablePull(){
     let start=null;
     function begin(point){
-      if(active||scroll.scrollTop>0)return;
+      if(active||Duo.peers.disconnected()||scroll.scrollTop>0)return;
       start={x:point.clientX,y:point.clientY,scale:scroll.getBoundingClientRect().width/scroll.offsetWidth};
     }
     function move(point,event){

@@ -31,7 +31,7 @@
         {...message('cabin','Found the cabin. Worth the climb!','09:38',false,'photo'),heart:true},
         message('trail','Wow. Which trail did you take?','09:40',true),
         message('directions','Voice note','09:42',false,'voice')
-      ] : [message('latest',person.preview,person.time,false,person.id==='eli'?'file':'text')];
+      ] : person.peer?[]:[message('latest',person.preview,person.time,false,person.id==='eli'?'file':'text')];
       conversations.set(person.id,{person,history,messages,extra:[],anchor:null,lowerOffset:0});
     }
     return conversations.get(person.id);
@@ -56,8 +56,8 @@
     const headerBack = D.view().width===669;
     const size = D.view().layout==='open' ? 64 : D.view().layout==='chat' ? 44 : 52;
     const overflow = D.view().width===669 ? control('more','More','more') : '';
-    const last = active.messages.at(-1).time;
-    const sub = person.live ? 'Connected' : last.includes(':') ? 'Active' : last==='Yesterday'?'Last heard yesterday':'Last heard on '+last;
+    const last = active.messages.at(-1)?.time||'';
+    const sub = person.live ? 'Connected' : person.peer?ActivePeers.last(person.peer):last.includes(':') ? 'Active' : last==='Yesterday'?'Last heard yesterday':'Last heard on '+last;
     return '<header class="dt-head"><div class="dt-contact">'+
       (headerBack?control('back','Back to Chats','back',29):'')+
       '<button class="dt-who" data-dt="info" aria-label="'+esc(person.name+', '+sub+'. Contact details')+'">'+
@@ -83,16 +83,16 @@
     }
     const sender=m.mine?'You':active.person.name;
     const heart = m.heart===undefined?'':'<button type="button" data-dt="reaction" aria-label="Heart reaction" aria-pressed="'+m.heart+'"><span>'+icon('heart',18)+'</span></button>';
-    const stamp = m.mine ? icon(m.pending?'check':'doubleCheck',18) : '';
+    const stamp = m.queued?icon('clock',15)+'Queued':m.mine ? icon(m.pending?'check':'doubleCheck',18) : '';
     const caption = m.kind==='voice'?'':esc(m.text);
     const contents = m.kind==='photo' ?
       '<button type="button" class="dt-photo" data-dt="photo" aria-label="Open photo, '+photoAlt+'"><img src="'+photo+'" alt="'+photoAlt+'"></button>'+
       (caption?'<p>'+caption+'</p>':'')+heart :
       m.kind==='voice'?voice():m.kind==='file'?'<span class="dt-file">'+icon('file',22)+caption+'</span>':caption;
-    return '<article class="dt-msg dt-'+m.kind+(m.mine?' dt-out':'')+'" data-msg="'+m.id+'" aria-label="'+esc(sender+', '+m.time+(m.mine?(m.pending?', Sent':', Delivered'):''))+'">'+
+    return '<article class="dt-msg dt-'+m.kind+(m.mine?' dt-out':'')+'" data-msg="'+m.id+'" aria-label="'+esc(sender+', '+m.time+(m.queued?', Queued':m.mine?(m.pending?', Sent':', Delivered'):''))+'">'+
       (m.reply?'<div class="dt-quote">'+esc(m.reply.who)+' · '+esc(m.reply.name)+'</div>':'')+
       (m.mark?'<span class="dt-mark">'+m.mark+'</span>':'')+
-      '<div class="dt-bubble">'+contents+'</div><div class="dt-time">'+esc(m.time)+stamp+'</div></article>';
+      '<div class="dt-bubble">'+contents+'</div><div class="dt-time'+(m.queued?' dp-queued':'')+'">'+esc(m.time)+stamp+'</div></article>';
   }
 
   // Partition one timeline. Only the newest item moves below the fold,
@@ -102,12 +102,14 @@
     const maya=person.id==='maya';
     const recent=D.view().video?[...D.video.messages(),...extra]:[...messages,...extra];
     const latest=lowerReply()?recent.pop():null;
-    const day = !maya&&!messages[0].time.includes(':') ? messages[0].time : 'Today';
+    const day = !maya&&messages[0]&&!messages[0].time.includes(':') ? messages[0].time : 'Today';
+    const intro=person.peer&&!person.peer.saved?'<div class="dp-banner"><span>'+esc(ActivePeers.short(person.peer))+'</span><button data-dt="add-peer">Add contact</button></div>':'';
+    const dayLabel=recent.length||latest?'<div class="dt-day"><span>'+esc(day)+'</span></div>':'';
     const log=el('#duo-log'),tail=el('.dt-tail');
     log.innerHTML=(history.length?'<div class="dt-history">'+history.map(bubble).join('')+'</div>':'')+
       '<div class="dt-stage'+(maya?' dt-feature':'')+'">'+
-      '<div class="dt-day"><span>'+esc(day)+'</span></div>'+recent.map(bubble).join('')+'</div>';
-    if(tail)tail.innerHTML=bubble(latest);
+      intro+dayLabel+recent.map(bubble).join('')+'</div>';
+    if(tail)tail.innerHTML=latest?bubble(latest):'';
     if(seated()&&!D.view().video)for(const row of root.querySelectorAll('[data-msg]')){
       row.tabIndex=0;
       row.setAttribute('aria-haspopup','dialog');
@@ -164,7 +166,7 @@
     if(kind==='text'&&!body)return;
     const label=body||({photo:'Photo',voice:'Voice note',file:'Attachment',video:'Video · 0:18'})[kind]||'';
     const item=message('sent'+active.extra.length,kind==='photo'?body:label,'09:42',true,kind);
-    item.pending=true;
+    item.pending=true;item.queued=D.peers.disconnected();
     if(active.reply){item.reply=active.reply;active.reply=null;el('.dt-reply')?.remove()}
     if(kind==='video')item.clip=D.video.snapshot();
     active.extra.push(item);
@@ -175,7 +177,7 @@
     stopSearch();
     timeline();
     D.updateList();
-    el('.dt-notice').textContent='Message sent.';
+    el('.dt-notice').textContent=item.queued?'Message queued.':'Message sent.';
   };
 
   function voiceFor(button) {
@@ -312,6 +314,7 @@
     if(b.dataset.key)return typeKey(b.dataset.key);
     switch(b.dataset.dt) {
       case 'cancel-reply':active.reply=null;el('.dt-reply').remove();el('#duo-draft').focus();return;
+      case 'add-peer':return D.peers.fromBanner(active.person.peer);
       case 'back':return D.backToChats();
       case 'more':return D.action('more');
       case 'info':case 'photo':case 'attach':case 'record':return D.action(b.dataset.dt);

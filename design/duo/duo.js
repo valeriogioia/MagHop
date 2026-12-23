@@ -64,7 +64,7 @@
     scheme:get('scheme')==='dark'?'dark':'light',
     contact:'maya',drafts:{}
   };
-  if(view().pose==='Seated'&&!view().list&&!view().video)state.drafts.maya='I’ll bring the map';
+  if(view().pose==='Seated'&&!view().list&&!view().video&&!view().peer)state.drafts.maya='I’ll bring the map';
   if(url.searchParams.has('board'))root.dataset.board='';
 
   let timer;
@@ -104,7 +104,7 @@
     // Some file URL readers restrict history updates. The prototype still works there.
     try{history.replaceState(null,'',url.href)}catch{}
   }
-  function show(id){
+  function show(id,keepPeers=false){
     if(!Object.hasOwn(screens,id))return;
     Duo.dismiss(false);
     Duo.video.leave();
@@ -113,9 +113,12 @@
     if(id==='seated-menu')state.contact='maya';
     if(view().video&&!Duo.video.isDraft())state.contact='maya';
     const {width,height,pose,title,note,list,split}=view();
-    const options=inPose(pose);
+    const options=inPose(pose).filter(item=>!item.peer);
     $('#duo-views').innerHTML=options.length<2?'':options.map(item=>
       `<button data-view="${item.id}" aria-pressed="${item.id===id}">${item.title}</button>`).join('');
+    if(inPose(pose).some(item=>item.peer))$('#duo-views').insertAdjacentHTML('beforeend',
+      '<select aria-label="Active peer examples"><option value="">Peers</option>'+inPose(pose).filter(item=>item.peer).map(item=>
+      '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
     screen.dataset.pose=pose;
     screen.dataset.content=split?'split':list?'list':'thread';
     device.dataset.screen=screen.dataset.screen=id;
@@ -128,6 +131,7 @@
     rail();
     appearance();
     fit();
+    if(Duo.peers.enter(id,keepPeers))return;
     Duo.updateList();
     Duo.updateThread();
     Duo.video.enter();
@@ -142,12 +146,13 @@
   }
   function start(){
     $('#duo-boards').insertAdjacentHTML('afterbegin',icon('grid',17));
+    $('#duo-views').onchange=event=>{if(event.target.value)show(event.target.value)};
     $('#duo-views').onclick=event=>{
       const id=event.target.closest('button')?.dataset.view;
       if(id){
         if(id==='chat'&&state.screen==='relay-sending')state.contact='maya';
         show(id);
-        if($('#duo-cover').hidden)$('#duo-views [aria-pressed=true]').focus({preventScroll:true});
+        if($('#duo-cover').hidden)$('#duo-views [aria-pressed=true]')?.focus({preventScroll:true});
       }
     };
     for(const button of document.querySelectorAll('[data-pose]')){
@@ -159,6 +164,7 @@
       const {pose,themeChoice,scheme}=button.dataset;
       if(pose){
         if(pose===view().pose)return;
+        if(Duo.peers.visible())return Duo.peers.fold(pose);
         const choices=inPose(pose);
         const video=view().video&&choices.find(item=>item.title==='Video');
         if(video)return show(video.id);
@@ -171,7 +177,8 @@
     });
     $('#duo-rail').addEventListener('click',event=>{
       const key=event.target.closest('button')?.dataset.command;
-      if(key==='back')Duo.backToChats();
+      if(key==='peer-back')Duo.peers.back();
+      else if(key==='back')Duo.backToChats();
       else if(key==='search')Duo.searchThread();
       else if(key)Duo.action(key);
     });

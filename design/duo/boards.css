@@ -160,3 +160,6 @@ footer a:first-child {margin-right:auto}
 .example.back img{width:100%;left:0;top:0}
 .example.menu img{width:100%;left:0;top:0}
 .line .duo-progress{color:var(--accent);visibility:hidden;flex:none}
+.example.peer-row img{width:calc(100% * 951 / 381);left:0;top:-84%}
+.example.peer-choice img{width:calc(100% * 466 / 382);left:0;bottom:-2%}
+.example.peer-fold img{width:100%;left:0;top:-12%}

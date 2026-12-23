@@ -301,6 +301,12 @@ footer{padding-top:36px;font-size:12px;color:var(--muted)}
 </article>
 </div>
 <dialog id="lab-remove" aria-labelledby="lab-remove-title" aria-describedby="lab-remove-note"></dialog>
+<h2>Active peers</h2>
+<div class="rules">
+<div><h3><a href="../MagHop-macOS.html?screen=peer-server">Peer row</a></h3><p>Use a full-row target with a chevron. Match <a href="../MagHop-macOS.html?screen=peer-pressed">press feedback</a> and <a href="../MagHop-macOS.html?screen=peer-focused">keyboard focus</a> on Connection and the server.</p></div>
+<div><h3><a href="../MagHop-macOS.html?screen=peer-new">Peer actions</a></h3><p>Show the full address before choosing Message or Add contact. A <a href="../MagHop-macOS.html?screen=peer-saved">saved address</a> offers Contact details. A <a href="../MagHop-macOS.html?screen=peer-blocked">blocked address</a> offers only “Unblock…”.</p></div>
+<div><h3><a href="../MagHop-macOS.html?screen=peer-review">Review contact</a></h3><p>Require a local name before saving. Keep the original selection by address if the list changes or the <a href="../MagHop-macOS.html?screen=peer-stale">server disconnects</a>.</p></div>
+</div>
 <h2>Connection</h2>
 <div class="rules">
 <div><h3><a href="../MagHop-macOS.html?screen=server-choice">First server</a></h3><p>Start with Prometheus One selected. Selecting Custom server changes Connect to Continue. Keep the whole row selectable.</p></div>
@@ -326,6 +332,7 @@ footer{padding-top:36px;font-size:12px;color:var(--muted)}
 <script src="catalog.js"></script>
 <script src="../shared/video-wide.js"></script>
 <script src="../shared/files-wide.js"></script>
+<script src="../shared/peers-wide.js"></script>
 <script src="settings-samples.js"></script>
 <script>
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)];
@@ -349,7 +356,7 @@ function show(){
  const found=rows.filter(r=>(!filter||r.section===names[filter])&&[r.id,r.label,r.summary,r.section].join(' ').toLowerCase().includes(query));
  $('#cards').innerHTML=found.map(({id,label,summary,section})=>{
  const image='boards/'+theme+'-'+scheme+'/'+id+'.png';
- const dialog=['Network','Settings'].includes(section)&&id!=='locked'||['info','new','add','safety'].includes(id);
+ const dialog=['Network','Settings'].includes(section)&&id!=='locked'&&!id.startsWith('peer-')||['info','new','add','safety'].includes(id);
  return '<article><a href="'+href(id)+'"><figure><img loading="lazy" class="'+(dialog?'dialog':'')+'" alt="'+label+' · '+theme+' · '+scheme+'" src="'+image+'"></figure></a><figcaption><a href="'+href(id)+'">'+label+' ↗</a><a href="'+image+'">PNG ↓</a></figcaption><p>'+summary+'</p></article>';
  }).join('')||'<p>No matching screens. Try another word.</p>';
  $('footer').textContent=system?'MagHop for macOS 26 · Desktop design reference':found.length+' of '+rows.length+' screens · Select a board to open the interactive example.';
