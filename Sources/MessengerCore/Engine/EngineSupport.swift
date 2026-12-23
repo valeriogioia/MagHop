@@ -389,6 +389,8 @@ struct OutboundLink: Sendable {
     var lastActivity: Date
     /// Whether we identified on the link (LINKIDENTIFY).
     var identified = false
+    /// Whether the device was suspended while the link was opening (`noteSuspension`).
+    var wasSuspended = false
 }
 
 /// The reason a new path can make an early retry useful.

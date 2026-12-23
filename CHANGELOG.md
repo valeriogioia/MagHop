@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### No false relay problem after your device sleeps
+
+When your iPhone, iPad or Mac slept while MagHop was connecting to a relay, the relay could show as
+not responding and stay unused for 5 minutes. MagHop now connects to it again as soon as the
+device wakes, and the check for messages goes on. A sleep no longer uses up one of the attempts of a
+message on its way to a contact either. A relay that really does not answer is still set aside.
+
 ### Choose a server at first launch
 
 After your public name, MagHop now shows **Choose a server** with **Prometheus One**

@@ -407,13 +407,12 @@ struct RelayRouteTests {
             config.pathRequestSpacing = defaults.pathRequestSpacing
             config.automaticSyncInterval = defaults.automaticSyncInterval
             config.relaySelection = defaults.relaySelection
+            config.tickInterval = 0.01
         }
         try #require(await eventually(timeout: 60) { client.requests == 1 })
-        var elapsed: TimeInterval = 0
-        while elapsed < 3600 {
-            clock.advance(by: 10)
-            elapsed += 10
-            try await Task.sleep(for: .milliseconds(25))
+        // An hour on an awake device: the engine ticks between the steps, so none is a suspension.
+        for _ in 0 ..< 1800 {
+            await clock.step(by: 2)
         }
         try await Task.sleep(for: .milliseconds(300))
         // About 0, 5, 15 and 35 minutes; the next one is due after 75 minutes. Without the

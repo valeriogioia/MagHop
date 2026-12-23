@@ -242,6 +242,8 @@ actor EngineCore {
     /// wait last expired and was counted as a relay failure, by relay
     /// (`isFirstExpiryOfPathRequest(to:)`).
     var countedRelayPathRequests: [Data: Date] = [:]
+    /// The latest tick and the links started again after a suspension (`noteSuspension`).
+    var suspension = SuspensionState()
 
     // MARK: Relays and inbox checks
 
@@ -480,6 +482,7 @@ actor EngineCore {
         // paths, links, the silence timeout, the periodic inbox check) is compared with the
         // clock, so a late tick only acts that much later, never skips a deadline.
         let tolerance = Duration.seconds(interval * Self.periodicTimerTolerance)
+        suspension.lastTick = now()
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(interval), tolerance: tolerance)
@@ -1328,6 +1331,7 @@ actor EngineCore {
     func tick(run: Int) -> Bool {
         guard isCurrent(run) else { return false }
         let time = now()
+        noteSuspension(at: time)
         closeIfSilent()
         verifyWaivedConnections()
         if isConnected {
@@ -1340,6 +1344,7 @@ actor EngineCore {
                     apply(output, on: id)
                 }
             }
+            restartSuspendedLinks(at: time)
             tickLinks(at: time)
             reportTransferProgress()
         }
