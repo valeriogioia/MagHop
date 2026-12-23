@@ -154,7 +154,7 @@ Drives the engine from the command line, for tests against a real node or a loca
 
 ```bash
 swift run -c release messengerctl <host> <port> --identity <file> [--name NAME] [--seconds N] [--stamp-file FILE] [--also HOST:PORT ...] [--quiet] \
-    [--hub-guard FILE] [--public-hubs] [--public-hub-delay N]
+    [--hub-guard FILE] [--public-hubs] [--public-hub-delay N] [--pacing FILE]
 ```
 
 - `--identity FILE` is the identity file, in the format of `rnsannounce` (created with mode `0600` when missing).
@@ -165,7 +165,8 @@ swift run -c release messengerctl <host> <port> --identity <file> [--name NAME] 
 - `--quiet` prints the engine events only, without the engine log.
 - `--hub-guard FILE` keeps the hub guard record (open sockets, short sessions, hub blocks; see below) in `FILE`, by default `<identity file>.hub-guard.json`. A run killed with a socket younger than 20 s open is counted as a short session by the next run, as the backbone counts it.
 - `--public-hubs` treats every server as a public hub (short-session limit 2, connect delay), to bench the protection against a local `rnsd`. `--public-hub-delay N` changes the longest wait of public hubs before a socket (`publicHubMaximumDelay`, default 30 s; 0 connects at once).
-- Commands, one per line on standard input: `send <destination hash> <text>`, `sendfile <destination hash> <path> [caption]` (send the file in `FIELD_FILE_ATTACHMENTS` with an optional caption), `sendimage <destination hash> <path> [caption]` (send the image in `FIELD_IMAGE`, its format taken from the file extension), `announce`, `sync` (check the selected propagation node for messages now), `path <destination hash>` (ask every server for a path, for example to learn a propagation node), `name <text>` (change the display name and announce), `stop`, `start`, and `quit`. Received messages print their attachments (format or name, size and a short SHA-256).
+- `--pacing FILE` keeps the pacing state (announce times and rate records, relay back-offs) in `FILE`, as the app does, so that the next run with the same file behaves like a relaunch of the app.
+- Commands, one per line on standard input: `send <destination hash> <text>`, `sendfile <destination hash> <path> [caption]` (send the file in `FIELD_FILE_ATTACHMENTS` with an optional caption), `sendimage <destination hash> <path> [caption]` (send the image in `FIELD_IMAGE`, its format taken from the file extension), `announce`, `sync` (check the selected propagation node for messages now), `path <destination hash>` (ask every server for a path, for example to learn a propagation node), `server off <number>` and `server on <number>` (remove a server from the list while running, or add it back; 1 is the positional one, then the `--also` ones), `name <text>` (change the display name and announce), `stop`, `start`, and `quit`. Received messages print their attachments (format or name, size and a short SHA-256).
 - It prints one line per engine event (`CONNECTION`, `PEER`, `RECEIVED` with the signature verdict, `SIGNATURE`, `OUTBOUND` with `sent`, `DELIVERED`, `FAILED`, `sending to relay`, `STORED`, `STORAGE UNCONFIRMED`, or `RELAY FAILED`, `RELAY HEARD` and `RELAY SELECTED` for propagation nodes, and `INBOX` for inbox checks) and, unless `--quiet`, the engine log (`LOG ...`).
 
 To import an identity made by another app (another LXMF client or the Python tools) without connecting anywhere:
