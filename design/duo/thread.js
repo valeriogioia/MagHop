@@ -1,0 +1,341 @@
+/* Duo conversation: one draft, timeline and player per contact, independent of posture. */
+(() => {
+  const D = window.Duo;
+  const {esc,icon,state} = D;
+  const conversations = new Map();
+  const seated = () => state.screen === 'seated';
+  const sound = new Audio('shared/chat/directions.m4a');
+  const duration = 18;
+  let root, active, selectedVoice, stopTimer, speed = 1;
+  let keyboard = 'letters', shifted = false, results = [], resultIndex = 0;
+  const el = selector => root.querySelector(selector);
+  const control = (act,label,symbol,size=24) =>
+    '<button type="button" class="dt-icon" data-dt="'+act+'" aria-label="'+label+'" title="'+label+'">'+icon(symbol,size)+'</button>';
+  const message = (id,text,time,mine=false,kind='text') => ({id,kind,text,time,mine});
+  const photo = 'shared/chat/cabin.jpg';
+  const photoAlt = 'Wooden cabin beside a turquoise mountain lake';
+  const wave = [5,9,15,7,5,11,24,18,8,7,16,24,11,5,8,13,22,15,19,10,5,11,16,8,5,12,8,5,7,4];
+  const clock = seconds => '0:'+String(Math.floor(seconds)).padStart(2,'0');
+
+  function conversation(person) {
+    if (!conversations.has(person.id)) {
+      const maya = person.id === 'maya';
+      const history = maya ? [
+        message('plan','Let’s meet by the lake tomorrow.','17:20'),
+        message('map','I’ve got a paper map.','17:25',true),
+        message('view','How’s the view up there?','09:36',true)
+      ] : [];
+      const messages = maya ? [
+        {...message('cabin','Found the cabin. Worth the climb!','09:38',false,'photo'),heart:true},
+        message('trail','Wow. Which trail did you take?','09:40',true),
+        message('directions','Voice note','09:42',false,'voice')
+      ] : [message('latest',person.preview,person.time,false,person.id==='eli'?'file':'text')];
+      conversations.set(person.id,{person,history,messages,extra:[],anchor:null,lowerOffset:0});
+    }
+    return conversations.get(person.id);
+  }
+
+  function header(person) {
+    const isOpen = state.screen === 'open';
+    const size = isOpen ? 64 : seated() ? 62 : 44;
+    const last = active.messages.at(-1).time;
+    const sub = person.live ? 'Connected' : last.includes(':') ? 'Active' : last==='Yesterday'?'Last heard yesterday':'Last heard on '+last;
+    return '<header class="dt-head"><div class="dt-contact">'+
+      (isOpen?'':control('back','Back to Chats','back',29))+
+      '<button class="dt-who" data-dt="info" aria-label="'+esc(person.name+', '+sub+'. Contact details')+'">'+
+      D.avatar(person,size)+'<span><strong>'+esc(person.name)+'</strong><small>'+sub+'</small></span></button></div>'+
+      '<div class="dt-find" role="search" hidden><input type="search" aria-label="Search this chat" placeholder="Search this chat" autocomplete="off">'+
+      '<span role="status"></span>'+control('next','Next match','down')+control('close-search','Done searching','close')+'</div></header>';
+  }
+
+  function voice() {
+    return '<div class="dt-audio">'+control('play','Play voice note, 18 seconds','play',24)+
+      '<label class="dt-wave"><span aria-hidden="true">'+wave.map(h=>'<i style="height:'+h+'px"></i>').join('')+'</span>'+
+      '<input type="range" min="0" max="'+duration+'" step="0.1" value="0" aria-label="Playback position" aria-valuetext="0:00 of 0:18"></label>'+
+      '<time>0:18</time><button type="button" data-dt="rate" aria-label="Playback speed, '+speed+' times"><span>'+speed+'×</span></button></div>';
+  }
+
+  function bubble(m) {
+    const sender=m.mine?'You':active.person.name;
+    const heart = m.heart===undefined?'':'<button type="button" data-dt="reaction" aria-label="Heart reaction" aria-pressed="'+m.heart+'"><span>'+icon('heart',18)+'</span></button>';
+    const stamp = m.mine ? icon(m.pending?'check':'doubleCheck',18) : '';
+    const caption = m.kind==='voice'?'':esc(m.text);
+    const contents = m.kind==='photo' ?
+      '<button type="button" class="dt-photo" data-dt="photo" aria-label="Open photo, '+photoAlt+'"><img src="'+photo+'" alt="'+photoAlt+'"></button>'+
+      (caption?'<p>'+caption+'</p>':'')+heart :
+      m.kind==='voice'?voice():m.kind==='file'?'<span class="dt-file">'+icon('file',22)+caption+'</span>':caption;
+    return '<article class="dt-msg dt-'+m.kind+(m.mine?' dt-out':'')+'" data-msg="'+m.id+'" aria-label="'+esc(sender+', '+m.time+(m.mine?(m.pending?', Sent':', Delivered'):''))+'">'+
+      '<div class="dt-bubble">'+contents+'</div><div class="dt-time">'+esc(m.time)+stamp+'</div></article>';
+  }
+
+  // A fixed split never cuts the photo, the outgoing message, or the voice controls.
+  function timeline() {
+    const {history,messages,extra,person}=active;
+    const maya=person.id==='maya';
+    const top=seated()&&maya ? messages.slice(0,2) : messages;
+    const lower=seated() ? (maya ? messages.slice(2) : []).concat(extra) : [];
+    const day = !maya&&!messages[0].time.includes(':') ? messages[0].time : 'Today';
+    const log=el('#duo-log'),tail=el('.dt-tail');
+    log.innerHTML=(history.length?'<div class="dt-history">'+history.map(bubble).join('')+'</div>':'')+
+      '<div class="dt-stage'+(maya?' dt-feature':'')+'">'+
+      '<div class="dt-day"><span>'+esc(day)+'</span></div>'+top.map(bubble).join('')+'</div>'+
+      (!seated()&&extra.length?'<div class="dt-extra">'+extra.map(bubble).join('')+'</div>':'');
+    tail.innerHTML=lower.map(bubble).join('');
+    restorePosition();
+    playback();
+  }
+
+  // Anchor by message ID and position within that message rather than scroll percentage.
+  // Read offsets in CSS pixels, independent of the reference viewer's scale or perspective.
+  function rememberPosition() {
+    const log=el('#duo-log'),tail=el('.dt-tail');
+    if (!log?.clientHeight) return;
+    if(log.scrollHeight-log.scrollTop-log.clientHeight<3)active.anchor=null;
+    else {
+      const row=[...log.querySelectorAll('[data-msg]')].find(r=>r.offsetTop+r.offsetHeight>log.scrollTop);
+      active.anchor=row?{id:row.dataset.msg,offset:log.scrollTop-row.offsetTop}:null;
+    }
+    if(tail?.clientHeight)active.lowerOffset=tail.scrollHeight-tail.scrollTop-tail.clientHeight;
+  }
+  function restorePosition() {
+    const log=el('#duo-log'),tail=el('.dt-tail'),a=active.anchor;
+    const row=a&&log.querySelector('[data-msg="'+a.id+'"]');
+    log.scrollTop=row?row.offsetTop+Math.min(a.offset,row.offsetHeight-1):log.scrollHeight;
+    if(seated())tail.scrollTop=tail.scrollHeight-tail.clientHeight-active.lowerOffset;
+  }
+
+  function composer() {
+    const value=state.drafts[active.person.id]||'';
+    return '<div class="dt-compose">'+control('attach','Add attachment','clip',28)+
+      '<textarea id="duo-draft" rows="1" autocomplete="off" placeholder="Message" aria-label="Message '+esc(active.person.name)+'"'+
+      (seated()?' inputmode="none"':'')+'>'+esc(value)+'</textarea>'+control('record','Record voice note','mic',25)+'</div>';
+  }
+  function updateDraft() {
+    const input=el('#duo-draft'),ready=Boolean(input.value.trim());
+    state.drafts[active.person.id]=input.value;
+    const button=el('.dt-compose button:last-child');
+    button.dataset.dt=ready?'send':'record';
+    const label=ready?'Send message':'Record voice note';
+    button.title=label;
+    button.setAttribute('aria-label',label);
+    button.innerHTML=icon(ready?'send':'mic',25);
+    input.style.height='auto';
+    input.style.height=Math.min(seated()?82:100,Math.max(input.scrollHeight+3,44))+'px';
+  }
+
+  D.sendMessage=(text,kind='text')=>{
+    if(!active)return;
+    const body=String(text||'').trim();
+    if(kind==='text'&&!body)return;
+    const label=body||({photo:'Photo',voice:'Voice note',file:'Attachment'})[kind]||'';
+    const item=message('sent'+active.extra.length,kind==='photo'?body:label,'09:42',true,kind);
+    item.pending=true;
+    active.extra.push(item);
+    Object.assign(active.person,{preview:label,time:item.time,unread:0});
+    active.anchor=null;active.lowerOffset=0;
+    el('#duo-draft').value='';
+    updateDraft();
+    stopSearch();
+    timeline();
+    D.updateList();
+    el('.dt-notice').textContent='Message sent.';
+  };
+
+  function voiceFor(button) {
+    const id=button.closest('[data-msg]').dataset.msg;
+    if(selectedVoice===id)return;
+    sound.pause();sound.currentTime=0;
+    selectedVoice=id;
+  }
+  function playback() {
+    if(!root?.isConnected||!active)return;
+    for(const node of root.querySelectorAll('.dt-audio')) {
+      const selected=node.closest('[data-msg]').dataset.msg===selectedVoice;
+      const seconds=selected?Math.min(sound.currentTime||0,duration):0;
+      const play=node.querySelector('[data-dt=play]');
+      const playing=selected&&!sound.paused;
+      const label=playing?'Pause voice note':'Play voice note, 18 seconds';
+      if(play.title!==label) {
+        play.setAttribute('aria-label',label);play.title=label;
+        play.innerHTML=icon(playing?'pause':'play',24);
+      }
+      const seek=node.querySelector('input');
+      seek.value=seconds;
+      seek.setAttribute('aria-valuetext',clock(seconds)+' of 0:18');
+      node.querySelector('time').textContent=clock(Math.ceil(duration-seconds));
+      node.querySelectorAll('.dt-wave i').forEach((bar,i)=>{
+        bar.classList.toggle('dt-played',i/wave.length<seconds/duration);
+      });
+      const rate=node.querySelector('[data-dt=rate]');
+      rate.setAttribute('aria-label','Playback speed, '+speed+' times');
+      rate.firstElementChild.textContent=speed+'×';
+    }
+  }
+  // The Duo sample is an 18-second excerpt of the shared recording.
+  function finishVoice() {
+    clearTimeout(stopTimer);
+    sound.pause();sound.currentTime=0;
+    playback();
+  }
+  ['playing','pause','timeupdate','seeked','ratechange','ended'].forEach(event=>{
+    sound.addEventListener(event,()=>{
+      clearTimeout(stopTimer);
+      if(sound.ended||sound.currentTime>=duration)return finishVoice();
+      if(!sound.paused)stopTimer=setTimeout(finishVoice,1000*(duration-sound.currentTime)/sound.playbackRate);
+      playback();
+    });
+  });
+  sound.addEventListener('waiting',()=>clearTimeout(stopTimer));
+
+  // The simulated keys edit the same native field as hardware typing, including selected text.
+  function drawKeys() {
+    const rows = keyboard==='letters'?['QWERTYUIOP','ASDFGHJKL','ZXCVBNM']:
+      keyboard==='numbers'?['1234567890','-/:;()$&@“','.,?!’#+']:
+      ['😀😊😌😅😂🥹😍😎😴🤓','🙌👍👏👋👌💪🤝🙏🤞','❤️💙✨🎉🔥🌲🏔'];
+    const key=(value,label=value,face=esc(label),role='')=>'<button type="button" data-key="'+esc(value)+'" class="'+role+'" aria-label="'+esc(label)+'">'+face+'</button>';
+    const glyphs=new Intl.Segmenter('en',{granularity:'grapheme'});
+    const letters=row=>[...glyphs.segment(row)].map(({segment})=>key(segment)).join('');
+    el('.dt-keys').innerHTML=rows.map((row,i)=>'<div>'+
+      (i===2?key('shift',shifted?'Shift on':'Shift',icon('shift',26),'dt-control'+(shifted?' dt-shifted':'')):'')+
+      letters(row)+(i===2?key('delete','Delete',icon('delete',27),'dt-control'):'')+'</div>').join('')+
+      '<div>'+key(keyboard==='numbers'?'ABC':'123',keyboard==='numbers'?'ABC':'123',keyboard==='numbers'?'ABC':'123','dt-control')+
+      key('emoji',keyboard==='emoji'?'Letters':'Emoji',keyboard==='emoji'?'ABC':icon('smile',25),'dt-control')+
+      key('space','space','space','dt-space')+key('return','return','return','dt-control')+'</div>';
+  }
+  function typeKey(key) {
+    const search=el('.dt-find'),input=search.hidden?el('#duo-draft'):search.querySelector('input');
+    const start=input.selectionStart,end=input.selectionEnd;
+    input.focus({preventScroll:true});
+    if(['shift','123','ABC','emoji'].includes(key)){
+      if(key==='shift'){
+        if(keyboard!=='letters')keyboard='letters';
+        else shifted=!shifted;
+      }else keyboard=key==='123'?'numbers':key==='emoji'&&keyboard!=='emoji'?'emoji':'letters';
+      drawKeys();return;
+    }
+    if(key==='return'&&!search.hidden)return moveResult();
+    if(key==='delete'){
+      const segments=new Intl.Segmenter('en',{granularity:'grapheme'}).segment(input.value);
+      const from=start===end&&start>0?segments.containing(start-1).index:start;
+      input.setRangeText('',from,end,'end');
+    }else{
+      const text=key==='space'?' ':key==='return'?'\n':shifted?key:key.toLowerCase();
+      input.setRangeText(text,start,end,'end');
+      if(shifted){shifted=false;drawKeys()}
+    }
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+
+  function moveResult() {
+    const field=el('.dt-find');
+    root.querySelectorAll('.dt-hit').forEach(n=>n.classList.remove('dt-hit'));
+    const term=field.querySelector('input').value.trim().toLowerCase();
+    field.querySelector('[role=status]').textContent=term?results.length?(resultIndex+1)+' of '+results.length:'No matches':'';
+    field.querySelector('[data-dt=next]').disabled=!results.length;
+    const target=results[resultIndex];
+    if(!target)return;
+    target.classList.add('dt-hit');
+    const scroller=target.closest('#duo-log,.dt-tail');
+    scroller.scrollTop=target.offsetTop-(scroller.clientHeight-target.offsetHeight)/2;
+    resultIndex=(resultIndex+1)%results.length;
+  }
+  function findMatches(input) {
+    const term=input.value.trim().toLowerCase();
+    results=term?[...root.querySelectorAll('[data-msg]')].filter(n=>{
+      const content=n.classList.contains('dt-voice')?'Voice note':n.querySelector('.dt-bubble').innerText;
+      return content.toLowerCase().includes(term);
+    }):[];
+    resultIndex=0;
+    moveResult();
+  }
+  D.searchThread=()=>{
+    if(!root||state.screen==='chats')return;
+    el('.dt-contact').hidden=true;
+    el('.dt-find').hidden=false;
+    const field=el('.dt-find input');
+    field.focus({preventScroll:true});field.select();
+    findMatches(field);
+  };
+  function stopSearch() {
+    if(el('.dt-find').hidden)return;
+    el('.dt-find').hidden=true;
+    el('.dt-contact').hidden=false;
+    root.querySelectorAll('.dt-hit').forEach(n=>n.classList.remove('dt-hit'));
+    results=[];
+  }
+  function activate(event) {
+    const b=event.target.closest('button');
+    if(!b)return;
+    if(b.dataset.key)return typeKey(b.dataset.key);
+    switch(b.dataset.dt) {
+      case 'back':return D.show('chats');
+      case 'info':case 'photo':case 'attach':case 'record':return D.action(b.dataset.dt);
+      case 'send':return D.sendMessage(el('#duo-draft').value);
+      case 'reaction':{
+        const m=active.messages.find(row=>row.id==='cabin');
+        m.heart=!m.heart;
+        b.setAttribute('aria-pressed',String(m.heart));
+        el('.dt-notice').textContent=m.heart?'Heart reaction added.':'Heart reaction removed.';
+        break;
+      }
+      case 'play':
+        voiceFor(b);
+        if(!sound.paused)sound.pause();
+        else {
+          if(sound.currentTime>=duration)sound.currentTime=0;
+          sound.playbackRate=speed;
+          sound.play().catch(()=>D.toast('This browser can’t play the sample.'));
+        }
+        break;
+      case 'rate':
+        speed=speed===2?1:speed+.5;sound.playbackRate=speed;playback();break;
+      case 'next':moveResult();break;
+      case 'close-search':stopSearch();el('.dt-who').focus({preventScroll:true});break;
+    }
+  }
+  function bind() {
+    root.addEventListener('click',activate);
+    root.addEventListener('pointerdown',e=>{if(e.target.closest('[data-key]'))e.preventDefault()});
+    root.addEventListener('input',e=>{
+      const t=e.target;
+      if(t.id==='duo-draft'){updateDraft();restorePosition()}
+      if(t.type==='search')findMatches(t);
+      if(t.type==='range'){voiceFor(t);sound.currentTime=Number(t.value);playback()}
+    });
+    root.addEventListener('keydown',e=>{
+      if(e.isComposing)return;
+      if(e.key==='Escape'&&!el('.dt-find').hidden){
+        e.stopPropagation();e.preventDefault();stopSearch();el('.dt-who').focus();return;
+      }
+      if(e.key!=='Enter'||e.shiftKey)return;
+      if(e.target.type==='search'){e.preventDefault();moveResult()}
+      else if(e.target.id==='duo-draft'){e.preventDefault();D.sendMessage(e.target.value)}
+    });
+  }
+  D.updateThread=()=>{
+    const person=D.people.find(p=>p.id===state.contact)||D.people[0];
+    const frame=document.getElementById('duo-thread');
+    if(!frame||state.screen==='chats')return;
+    if(root!==frame){root=frame;bind()}
+    const before=el('#duo-draft');
+    const hadFocus=before&&document.activeElement===before;
+    if(active&&before&&before.value===state.drafts[active.person.id]){
+      active.selection=[before.selectionStart,before.selectionEnd];
+    }
+    if(active&&active.person.id!==person.id){finishVoice();selectedVoice=null}
+    active=conversation(person);
+    root.setAttribute('aria-label','Conversation with '+person.name);
+    root.innerHTML='<div class="duo-upper">'+header(person)+
+      '<div id="duo-log" tabindex="0" role="region" aria-label="Messages"></div></div>'+
+      '<div class="duo-lower"><div class="dt-tail" tabindex="0" role="region" aria-label="Recent messages"></div>'+composer()+
+      (seated()?'<div class="dt-keys" role="group" aria-label="Onscreen keyboard"></div>':'')+'</div>'+
+      '<span class="dt-notice" role="status"></span>';
+    updateDraft();
+    if(seated())drawKeys();
+    timeline();
+    for(const node of [el('#duo-log'),el('.dt-tail')])node.addEventListener('scroll',rememberPosition,{passive:true});
+    const input=el('#duo-draft');
+    input.setSelectionRange(...(active.selection||[input.value.length,input.value.length]));
+    if(hadFocus)input.focus({preventScroll:true});
+  };
+})();

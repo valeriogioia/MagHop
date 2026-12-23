@@ -1,0 +1,155 @@
+/* The tabletop fold falls exactly between the reading pane and the input pane. */
+#duo-thread{
+  --dt-pad:26px;--dt-border:1.55px;--dt-size:18px;--dt-picture:380px;--dt-photo-height:208px;
+  --dt-player:340px;--dt-keypad:278px;display:flex;flex-direction:column;overflow:hidden;
+  color:var(--ink);background:var(--bg);letter-spacing:-.28px;line-height:1.3;
+}
+#duo-thread :is(.duo-upper,.duo-lower){min-height:0;min-width:0;display:flex;flex-direction:column}
+#duo-thread .duo-upper{flex:1}
+#duo-thread .duo-lower{flex:none}
+#duo-thread [hidden]{display:none!important}
+.dt-notice{position:absolute;width:1px;height:1px;left:0;top:0;clip-path:inset(50%);white-space:nowrap;overflow:hidden}
+.dt-head{flex:none;display:flex;align-items:center;padding:18px 90px 12px var(--dt-pad);height:94px}
+.dt-contact,.dt-who,.dt-find,.dt-compose,.dt-audio,.dt-bubble .dt-file,.dt-time,.dt-keys>div{display:flex;align-items:center}
+.dt-contact,.dt-find{width:100%;min-width:0}
+.dt-icon,.dt-keys button,[data-dt=rate],[data-dt=reaction]{display:grid;place-items:center;min-height:44px;min-width:44px;flex-shrink:0;border-radius:50%}
+.dt-icon{width:44px;height:44px}
+.dt-who{gap:16px;flex:1;min-width:0;border-radius:20px;letter-spacing:-.55px}
+.dt-who>span:last-child{min-width:0}
+.dt-who strong,.dt-who small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dt-who strong{font-size:25px;font-weight:var(--heavy);line-height:1.2}
+.dt-who small{font-size:17px;font-weight:480;line-height:1.3;margin-top:3px;color:var(--muted);letter-spacing:-.27px}
+.dt-contact [data-dt=back]{color:var(--accent);margin-left:-10px;margin-right:5px}
+.dt-find{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding-left:14px}
+.dt-find input{background:none;min-width:0;outline:none;border:none;flex:1}
+.dt-find:focus-within{box-shadow:0 0 0 2px var(--accent)}
+.dt-find span{font-size:13px;color:var(--muted)}
+.dt-find .dt-icon{color:var(--accent)}
+#duo-log,.dt-tail{
+  position:relative;min-height:0;flex:1;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;
+  overflow-anchor:none;padding-inline:var(--dt-pad);outline-offset:-3px;
+}
+#duo-log::-webkit-scrollbar,.dt-tail::-webkit-scrollbar{display:none}
+.dt-tail{display:none}
+.dt-history,.dt-stage,.dt-extra{display:flex;flex-direction:column;gap:12px;align-items:flex-start;padding:8px 0}
+.dt-history{padding-block:14px 18px}
+.dt-stage{padding:10px 0;gap:15px}
+.dt-feature{min-height:100%;gap:8px;justify-content:space-between}
+.dt-day{align-self:center;display:flex;align-items:center;height:26px;flex:none}
+.dt-day span{background:var(--muted-fill);padding:3px 14px;border-radius:20px;color:var(--muted);font-size:15px;font-weight:630}
+.dt-msg{position:relative;max-width:84%;width:fit-content;flex:none;min-width:0}
+.dt-bubble{
+  border-radius:23px 23px 23px 5px;padding:10px 16px;
+  font-size:var(--dt-size);line-height:1.27;white-space:pre-wrap;overflow-wrap:anywhere;
+  border:var(--dt-border) solid var(--edge);background:var(--received);letter-spacing:-.32px;
+}
+.dt-out{align-self:flex-end}
+.dt-out .dt-bubble{color:var(--sent-ink);background:var(--sent);border-color:transparent;border-radius:24px}
+.dt-time{gap:6px;color:var(--muted);font-size:14px;letter-spacing:0;font-variant-numeric:tabular-nums;padding-inline:5px;height:23px}
+.dt-time svg{color:var(--accent)}
+.dt-out .dt-time{justify-content:flex-end}
+.dt-photo{display:block;overflow:hidden;border-radius:15px;width:100%}
+.dt-photo:focus-visible{outline-offset:-4px}
+.dt-msg.dt-photo{width:var(--dt-picture);border-radius:0;overflow:visible}
+.dt-photo .dt-bubble{padding:8px;position:relative}
+.dt-photo img{width:100%;height:var(--dt-photo-height);object-fit:cover;object-position:50% 33%}
+.dt-photo p{padding:6px 6px 1px}
+[data-dt=reaction]{position:absolute;right:1px;bottom:-21px}
+[data-dt=reaction] span{width:35px;height:30px;display:grid;place-items:center;border:var(--dt-border) solid var(--edge);background:var(--surface);border-radius:24px;color:var(--muted)}
+[data-dt=reaction][aria-pressed=true] span{color:#ed303d}
+[data-dt=reaction][aria-pressed=true] svg{fill:currentColor}
+[data-dt=reaction][aria-pressed=false] svg{fill:none}
+.dt-bubble .dt-file{gap:8px}
+.dt-file svg{flex:none}
+.dt-hit .dt-bubble{box-shadow:0 0 0 3px var(--accent);outline:2px solid var(--surface);outline-offset:0}
+
+/* Single-row voice controls. The duration is the only visible caption. */
+.dt-msg.dt-voice{width:var(--dt-player);max-width:100%}
+.dt-voice .dt-bubble{padding:7px 10px 7px 12px}
+.dt-voice .dt-time{display:none}
+.dt-audio{gap:11px;min-height:44px;font-size:17px;font-variant-numeric:tabular-nums}
+.dt-audio .dt-icon,.dt-audio [data-dt=rate] span{background:var(--soft);color:var(--accent)}
+.dt-audio [data-dt=rate] span{border-radius:24px;padding:6px 11px;text-align:center;min-width:47px;font-weight:650;font-size:16px}
+.dt-wave{position:relative;display:flex;align-items:center;flex:1;min-width:0;height:44px;border-radius:8px}
+.dt-wave span{width:100%;display:flex;align-items:center;justify-content:space-between}
+.dt-wave i{display:block;border-radius:4px;width:2.2%;max-width:4px;min-width:2px;background:var(--accent)}
+.dt-out .dt-wave i{background:var(--sent-ink)}
+.dt-wave i.dt-played{opacity:.36}
+.dt-wave input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;opacity:0}
+.dt-wave:focus-within{outline:2px solid var(--accent)}
+.dt-compose{display:flex;align-items:flex-end;gap:8px;padding:12px var(--dt-pad) 24px;flex:none;min-height:80px}
+.dt-compose [data-dt=attach]{color:var(--ink);margin-left:-6px}
+.dt-compose button:last-child{color:var(--on-primary);background:var(--primary)}
+#duo-draft{
+  resize:none;min-width:0;flex:1;display:block;padding:9px 16px;min-height:44px;max-height:100px;
+  border:var(--dt-border) solid var(--edge);border-radius:24px;line-height:23px;
+  letter-spacing:-.28px;font-size:18px;background:var(--surface);color:var(--ink);caret-color:var(--accent);
+  overflow:auto;scrollbar-width:none;
+}
+#duo-draft::placeholder{color:var(--muted);opacity:1}
+#duo-draft:focus{outline:none;border-color:var(--accent)}
+[data-theme=glass] #duo-thread{--dt-border:1px;background:radial-gradient(ellipse at 82% 0%,var(--soft),transparent 58%),var(--bg)}
+[data-theme=glass] #duo-thread :is(.dt-bubble,.dt-find,[data-dt=reaction] span,#duo-draft){box-shadow:0 2px 6px #13285612}
+[data-theme=glass] .dt-head{background:color-mix(in srgb,var(--surface) 44%,transparent)}
+[data-theme=glass] .dt-compose [data-dt=attach]{color:var(--accent)}
+[data-theme=glass] .dt-bubble{border-radius:22px}
+[data-theme=glass] .dt-who strong{font-weight:680}
+
+/* Outer display. The camera and navigation rail have their own column. */
+[data-screen=chat] #duo-thread{--dt-pad:16px;--dt-size:17px;--dt-picture:309px;--dt-photo-height:197px;--dt-player:313px}
+[data-screen=chat] .dt-head{height:83px;padding:14px var(--dt-pad)}
+[data-screen=chat] .dt-who{gap:11px}
+[data-screen=chat] .dt-who strong{font-size:20px}
+[data-screen=chat] .dt-who small{font-size:14px;margin-top:1px}
+[data-screen=chat] .dt-msg.dt-photo{max-width:93%}
+[data-screen=chat] .dt-photo p{padding-right:20px}
+[data-screen=chat] .dt-day{height:24px}
+[data-screen=chat] .dt-day span{font-size:14px}
+[data-screen=chat] .dt-time{font-size:13px}
+[data-screen=chat] .dt-audio{gap:8px;font-size:16px}
+[data-screen=chat] .dt-compose{padding-block:10px 17px;min-height:71px}
+[data-screen=chat] #duo-draft{font-size:17px}
+
+/* Tabletop. These two siblings use the same physical seam for flat and perspective boards. */
+[data-screen=seated] #duo-thread{--dt-pad:25px;--dt-size:20px;--dt-player:408px;--dt-picture:421px;--dt-photo-height:201px}
+[data-screen=seated] #duo-thread .duo-upper{flex:0 0 475px;padding-top:48px}
+[data-screen=seated] #duo-thread .duo-lower{flex:0 0 476px}
+[data-screen=seated] .dt-head{height:91px;padding:11px 26px 18px}
+[data-screen=seated] .dt-who strong{font-size:26px}
+[data-screen=seated] .dt-who small{font-size:18px}
+[data-screen=seated] .dt-day,[data-screen=seated] .dt-time{display:none}
+[data-screen=seated] .dt-feature{padding:1px 0 16px;gap:12px}
+[data-screen=seated] .dt-photo p{padding:6px 21px 2px 7px}
+[data-screen=seated] .dt-tail{display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding-block:12px 4px;justify-content:safe center}
+[data-screen=seated] .dt-audio{gap:13px;min-height:54px;font-size:19px}
+[data-screen=seated] .dt-audio .dt-icon{width:52px;height:52px}
+[data-screen=seated] .dt-audio [data-dt=rate] span{font-size:18px;min-width:53px}
+[data-screen=seated] .dt-compose{min-height:77px;padding:8px 21px 13px;gap:11px}
+[data-screen=seated] .dt-compose .dt-icon{width:54px;height:54px}
+[data-screen=seated] #duo-draft{min-height:54px;padding:12px 18px;line-height:27px;font-size:21px;border-radius:28px}
+.dt-keys{
+  --key-gap:8px;--dt-key-bg:color-mix(in srgb,var(--group) 81%,var(--muted) 19%);
+  padding:13px 10px 38px;display:grid;flex:0 0 var(--dt-keypad);grid-template-rows:repeat(4,1fr);
+  gap:10px;background:var(--dt-key-bg);user-select:none
+}
+.dt-keys>div{gap:var(--key-gap);min-height:0}
+.dt-keys>div:nth-child(2){padding-inline:5%}
+.dt-keys button{
+  height:100%;flex:1;min-width:0;min-height:44px;display:grid;place-items:center;
+  text-align:center;font-size:25px;line-height:1;font-weight:470;letter-spacing:-.4px;
+  border-radius:8px;background:var(--surface);box-shadow:0 1.4px 0 #161c293e
+}
+.dt-keys button:active{background:var(--soft);color:var(--accent)}
+.dt-keys button.dt-control{background:color-mix(in srgb,var(--dt-key-bg) 77%,var(--muted) 23%);font-size:21px}
+.dt-keys button.dt-shifted{background:var(--surface);color:var(--accent)}
+.dt-keys>div:nth-child(3) .dt-control{flex:1.57}
+.dt-keys>div:last-child .dt-space{flex:4.15;font-size:21px}
+.dt-keys>div:last-child button:first-child{flex:1.16}
+.dt-keys>div:last-child button:last-child{flex:2}
+[data-mode=dark] .dt-keys{--dt-key-bg:#17191e}
+[data-mode=dark] .dt-keys button{background:color-mix(in srgb,var(--group) 78%,var(--muted) 22%)}
+[data-mode=dark] .dt-keys button.dt-control{background:var(--group)}
+@media(prefers-reduced-motion:no-preference){
+  [data-dt=reaction] span,.dt-keys button{transition:background .12s,transform .12s}
+  [data-dt=reaction]:active span,.dt-keys button:active{transform:scale(.94)}
+}
