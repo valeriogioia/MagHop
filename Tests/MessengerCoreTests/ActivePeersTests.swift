@@ -76,7 +76,7 @@ struct ActivePeersTests {
         let harness = try await Harness()
         hear(Self.nina, "Zoë", minutesAgo: 5, in: harness)
         hear(Self.unnamed, "ZOE", minutesAgo: 6, in: harness)
-        #expect(rows(harness).allSatisfy(\.showsAddress))
+        #expect(rows(harness).map(\.showsAddress) == [true, true])
 
         let other = try await Harness()
         other.contacts.save(Self.maya, alias: "Maya Chen")
