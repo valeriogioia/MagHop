@@ -10,6 +10,8 @@ enum DuoPose: String, Equatable, Sendable {
     case closed
     case open
     case seated
+    /// Seated with the space that an open keyboard leaves; the keyboard itself does not show.
+    case typing
 
     /// What a device in this pose might report.
     var measurements: DuoMeasurements {
@@ -25,6 +27,10 @@ enum DuoPose: String, Equatable, Sendable {
             let bounds = CGRect(x: 0, y: 0, width: 669, height: 951)
             let fold = DuoMeasurements.Fold(frame: CGRect(x: 0, y: 465.5, width: 669, height: 20), isActive: true)
             return DuoMeasurements(bounds: bounds, available: bounds, fold: fold)
+        case .typing:
+            let seated = Self.seated.measurements
+            let above = CGRect(x: 0, y: 0, width: 669, height: 455.5)
+            return DuoMeasurements(bounds: seated.bounds, available: above, fold: seated.fold)
         }
     }
 
@@ -48,6 +54,7 @@ struct DuoPoseCycle<Content: View>: View {
     var body: some View {
         let pose = poses[index % poses.count]
         let size = pose.measurements.bounds.size
+        let covered = pose.measurements.bounds.maxY - pose.measurements.available.maxY
         let arrangement = pose.arrangement(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
         GeometryReader { proxy in
             content(arrangement)
@@ -55,6 +62,7 @@ struct DuoPoseCycle<Content: View>: View {
                 .environment(\.duoSeating, arrangement.seating(in: pose.measurements))
                 .environment(\.isDuoCover, pose.measurements.fold == nil)
                 .environment(\.isDuo, true)
+                .safeAreaPadding(.bottom, covered)
                 .frame(width: size.width, height: size.height)
                 .scaleEffect(min(proxy.size.width / size.width, proxy.size.height / size.height, 1))
                 .frame(width: proxy.size.width, height: proxy.size.height)

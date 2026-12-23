@@ -129,6 +129,10 @@ struct ConversationReadingTests {
             Issue.record("The seated pose is not seated")
             return
         }
+        // With a keyboard the composer has no room below the fold.
+        let typing = DuoPose.typing
+        let seating = typing.arrangement(isAccessibilitySize: false).seating(in: typing.measurements)
+        #expect(seating != nil && seating?.lowerHalf(composer: 64) == nil)
     }
     #endif
 }

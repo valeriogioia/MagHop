@@ -492,6 +492,7 @@ struct ChatView: View {
                 dismiss: { closeMenu(focus: request.id) }
             )
         }))
+        .environment(\.showsPhotosBesideCaptions, showsPhotosBesideCaptions)
         .sheet(item: $pickerTarget) { target in
             EmojiPickerSheet(selected: ownReaction(target.id)) { emoji in
                 react(emoji, to: target.id)
@@ -1098,6 +1099,12 @@ struct ChatView: View {
     private var lowerHalf: DuoSeating.LowerHalf? {
         // Not measured yet, it is at least as tall as its buttons.
         duoSeating?.lowerHalf(composer: max(composerHeight, MagHopStyle.minimumTarget))
+    }
+
+    /// Whether photos stand small beside their captions: the upper half of a seated iPhone Duo
+    /// holds the whole thread and the composer. Accessibility text sizes need the whole width.
+    private var showsPhotosBesideCaptions: Bool {
+        duoSeating != nil && lowerHalf == nil && !dynamicTypeSize.isAccessibilitySize
     }
 
     /// The latest message when a seated iPhone Duo shows it below the fold, out of the thread, so
@@ -2361,6 +2368,7 @@ struct MessageRow: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.conversationColors) private var colors
     /// The iPad window layout, which caps the bubbles at 490 pt beside Chats.
+    @Environment(\.showsPhotosBesideCaptions) private var showsPhotosBesideCaptions
     @Environment(\.windowLayout) private var windowLayout
 
     /// The room kept free beside the widest bubble: on the Mac, Reply and More fit in it.
@@ -3081,15 +3089,26 @@ struct MessageRow: View {
                     .padding(.bottom, message.hasAttachments && kind == nil ? 6 : 0)
                     .stretchesInBubble()
             }
-            if message.hasAttachments, let model {
+            if showsPhotoBesideCaption, let model {
+                HStack(spacing: DuoCaptionedPhoto.spacing) {
+                    AttachmentBubbleContent(model: model, message: message, outgoing: outgoing) { request in
+                        openAttachment?(request)
+                    }
+                    .fixedSize()
+                    .environment(\.isPhotoBesideCaption, true)
+                    BubbleText(message: message, selectable: selectable)
+                }
+                .padding(DuoCaptionedPhoto.insets)
+            } else if message.hasAttachments, let model {
                 AttachmentBubbleContent(model: model, message: message, outgoing: outgoing) { request in
                     openAttachment?(request)
                 }
                 .environment(\.voiceBubbleAccessories, voiceFooter ? voiceAccessories(outgoing: outgoing, selectable: selectable) : nil)
                 .environment(\.attachmentBubbleKind, kind)
             }
-            if voiceFooter {
-                // The caption and the timing live inside the player (`mvp-maVCompact`).
+            if voiceFooter || showsPhotoBesideCaption {
+                // The caption and the timing live inside the player (`mvp-maVCompact`), or the
+                // caption beside the photo.
                 EmptyView()
             } else if hasCaption {
                 BubbleText(message: message, selectable: selectable)
@@ -3125,6 +3144,14 @@ struct MessageRow: View {
         return attachments.allSatisfy { attachment in
             attachment.kind == .image && model.map { AttachmentBubbleContent.photoGeometry(attachment, of: message, model: $0) != nil } == true
         }
+    }
+
+    /// Whether the caption stands beside a small photo: the conversation asks for it, and the
+    /// message has one photo that can be shown, with a caption and nothing else.
+    private var showsPhotoBesideCaption: Bool {
+        guard showsPhotosBesideCaptions, hasCaption, bubbleKind == nil, let model, let attachments = message.attachments,
+              attachments.count == 1, let photo = attachments.first, photo.kind == .image else { return false }
+        return AttachmentBubbleContent.photoGeometry(photo, of: message, model: model) != nil
     }
 
     /// Whether the bubble shows text: always without attachments, else when a caption remains

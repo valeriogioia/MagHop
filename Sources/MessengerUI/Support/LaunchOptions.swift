@@ -50,7 +50,8 @@ import RNSKit
 ///   `none` (no draft and nothing sent at launch).
 /// - `--draft TEXT`: with `--open-chat`, puts `TEXT` in the composer.
 /// - `--duo-poses LIST`: with `--mock-engine`, goes through these poses of iPhone Duo on an
-///   iPhone, each at its size in the design scaled to fit the screen: `closed`, `open`, `seated`.
+///   iPhone, each at its size in the design scaled to fit the screen: `closed`, `open`, `seated`,
+///   `typing` (seated, with the room an open keyboard leaves).
 /// - `--duo-interval SECONDS`: with `--duo-poses`, the time in each pose (5 s).
 /// - `--draft-sample NAME`: puts a draft of the composer boards in the composer: `everyday`,
 ///   `near` (80% of the limit), `warning` (95%), `exact` (the limit), `over` (42 characters

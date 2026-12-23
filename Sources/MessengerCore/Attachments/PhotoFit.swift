@@ -117,6 +117,18 @@ public struct PhotoFit: Equatable, Sendable {
         return PhotoFit(imageSize: image, targetSize: target)
     }
 
+    /// Fills `size` with upright `geometry`, cropped evenly on both sides: the small photo beside
+    /// its caption on a seated iPhone Duo. The image size only says how many pixels to decode, so
+    /// it stops at four times the longer side of `size` for a very long photo. Nil until every
+    /// input is positive.
+    public static func fill(_ geometry: PhotoGeometry, size: CGSize) -> PhotoFit? {
+        let w = CGFloat(geometry.pixelWidth)
+        let h = CGFloat(geometry.pixelHeight)
+        guard w > 0, h > 0, size.width > 0, size.height > 0 else { return nil }
+        let factor = min(max(size.width / w, size.height / h), 4 * max(size.width, size.height) / max(w, h))
+        return PhotoFit(imageSize: CGSize(width: w * factor, height: h * factor), targetSize: size)
+    }
+
     /// The pixel size to decode for display: the image's point size times the display scale,
     /// rounded up, never more than the source.
     public func targetPixels(displayScale: CGFloat, source geometry: PhotoGeometry) -> (width: Int, height: Int) {
