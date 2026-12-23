@@ -111,9 +111,11 @@ public struct FileInspection: Equatable, Sendable {
         "app", "ipa", "apk", "aab", "xapk", "exe", "scr", "pif", "cpl", "dll", "jar", "jnlp", "appimage",
         "dylib", "so", "bundle", "framework", "appex", "xpc", "kext", "plugin", "prefpane", "saver", "qlgenerator", "mdimporter", "osax",
     ]
-    /// Extensions of installers and of disk images, which carry software to install.
+    /// Extensions of installers and of disk images, which carry software to install: every image
+    /// that DiskImageMounter mounts on the Mac, the raw ones (`.img`, `.cdr`) included.
     static let installerExtensions: Set<String> = [
-        "pkg", "mpkg", "dmg", "iso", "sparseimage", "sparsebundle", "xip", "msi", "msix", "appx", "deb", "rpm", "flatpak", "snap",
+        "pkg", "mpkg", "xip", "msi", "msix", "appx", "deb", "rpm", "flatpak", "snap",
+        "dmg", "dmgpart", "udif", "img", "iso", "cdr", "dvdr", "toast", "sparseimage", "asif", "sparsebundle", "backupbundle",
     ]
     /// Extensions of configuration and provisioning profiles.
     static let profileExtensions: Set<String> = ["mobileconfig", "mobileprovision", "provisionprofile"]
