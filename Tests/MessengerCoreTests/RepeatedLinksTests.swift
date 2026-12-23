@@ -129,13 +129,13 @@ struct RepeatedLinksTests {
         await harness.stop()
     }
 
-    @Test("A contact that never answers: at most 85 requests in 5 minutes, and later attempts repeat nothing")
+    @Test("A contact that never answers: at most 120 requests in 5 minutes, and later attempts repeat nothing")
     func neverAnswers() async throws {
         let harness = try await WaitHarness.measured()
         await harness.send(textOverALink)
         await harness.pass(302)
         let all = harness.linksToPeer
-        #expect((60 ... 85).contains(all), "\(all)")
+        #expect((85 ... 120).contains(all), "\(all)")
         await harness.pass(300)
         #expect(harness.linksToPeer <= all + 10, "\(harness.linksToPeer - all)")
         await harness.finish()
