@@ -9,8 +9,8 @@ import RNSKit
 /// deposits on a propagation node (the relay stage).
 ///
 /// One message keeps its id, its LXMF message, and its hash through every stage. Once a node
-/// confirmed a deposit, the message is never sent again; a proof of an earlier direct copy
-/// still turns it into delivered.
+/// confirmed a deposit, the message is never deposited again; the proof of a direct copy
+/// (`EngineCore+DirectAttempts`) still turns it into delivered.
 extension EngineCore {
     /// Whether the message travels as one opportunistic packet.
     func fitsOnePacket(_ message: OutboundMessage) -> Bool {
@@ -81,6 +81,7 @@ extension EngineCore {
             link.lastActivity = time
             links[linkID] = link
             message.directTransfer = sent.transfer
+            message.directSince = message.directSince ?? time
             message.recipientPublicKey = recipient.publicKey
             message.phase = .directSending(linkID: linkID)
             // A packet is sent once it is written. A resource is sent only once its last part
@@ -155,6 +156,10 @@ extension EngineCore {
         if isConnected, running {
             message.directLinkAttempts += 1
         }
+        if !isConnected || (message.reportedProgress?.completed ?? 0) > 0 {
+            // The recipient was there, or we were not: the wait for a relay starts again.
+            message.directSince = nil
+        }
         noteTransferInterrupted(&message)
         message.directTransfer = nil
         message.phase = .queued
@@ -174,8 +179,9 @@ extension EngineCore {
 
     // MARK: Relay
 
-    /// Moves a message to the relay stage after its direct attempts. In Off, and for a message
-    /// the user sends directly, the direct attempts start again later instead.
+    /// Moves a message to the relay stage, when the recipient did not answer in time or the direct
+    /// attempts are used up; the copies it has left go on. In Off, and for a message the user sends
+    /// directly, the direct attempts start again later instead.
     func goToRelay(_ id: UUID, reason: String) {
         guard var message = outbound[id] else { return }
         if relaysAreOff || message.directOnly {
@@ -188,6 +194,7 @@ extension EngineCore {
             return
         }
         log("MESSAGE \(id) goes to a relay: \(reason)")
+        keepDirectCopies(of: message)
         message.stage = .relay
         message.phase = .queued
         message.unreachableNodes = []
@@ -293,8 +300,25 @@ extension EngineCore {
 
     /// Seals and stamps the message for `node` in the background.
     func prepareDeposit(_ id: UUID, node: Data, recipient: LXMFRecipient) {
-        guard let message = outbound[id], let relay = relays[node] else { return }
+        guard let message = outbound[id], relays[node] != nil else { return }
         outbound[id]?.phase = .depositPreparing(node: node)
+        outbound[id]?.preparingAhead = nil
+        // Under way already when it was started ahead for this node.
+        if message.preparingAhead != node || preparationTasks[id] == nil {
+            preparationTasks.removeValue(forKey: id)?.cancel()
+            startDepositPreparation(id, node: node, recipient: recipient)
+        }
+        let delay = configuration.preparingReportDelay
+        preparingReports[id] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await self?.reportPreparing(id)
+        }
+    }
+
+    /// Starts the work of `prepareDeposit`; `depositPrepared` takes its result.
+    func startDepositPreparation(_ id: UUID, node: Data, recipient: LXMFRecipient) {
+        guard let message = outbound[id], let relay = relays[node] else { return }
         let signer = identity
         let lxmf = message.message
         let stamp = recipient.stampCost == nil ? nil : message.stamp
@@ -316,12 +340,6 @@ extension EngineCore {
             }
             await self?.depositPrepared(id, node: node, result: result)
         }
-        let delay = configuration.preparingReportDelay
-        preparingReports[id] = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled else { return }
-            await self?.reportPreparing(id)
-        }
     }
 
     /// Reports `.preparing` when the propagation stamp is still being generated.
@@ -334,7 +352,17 @@ extension EngineCore {
 
     /// Resumes a message once its deposit is ready.
     func depositPrepared(_ id: UUID, node: Data, result: Result<LXMFPropagationDeposit, any Error>) {
+        // A cancelled search must not end the one that replaced it.
+        guard !Task.isCancelled else { return }
         preparationTasks[id] = nil
+        if outbound[id]?.preparingAhead == node {
+            // Ready before the wait ended. A refusal shows again when the relay's turn comes.
+            if case .success(let deposit) = result {
+                outbound[id]?.deposits[node] = deposit
+                log("MESSAGE \(id): deposit ready ahead, \(deposit.container.count) B, transient ID \(deposit.transientID.hex)")
+            }
+            return
+        }
         preparingReports.removeValue(forKey: id)?.cancel()
         guard case .depositPreparing(let preparing)? = outbound[id]?.phase, preparing == node else { return }
         switch result {
@@ -489,6 +517,10 @@ extension EngineCore {
         }
         if direct || message.stage == .direct {
             message.stage = .direct
+            directAttempts.copies[id] = nil
+            message.directSince = nil
+            message.directSentAt = nil
+            message.preparingAhead = nil
             message.transmissions = 0
             message.directLinkAttempts = 0
             message.waitedForFreshRoute = false

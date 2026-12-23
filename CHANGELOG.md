@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Messages to a sleeping device reach the relay sooner
+
+When a contact does not answer, for example because their iPhone is locked, MagHop now gives the
+message to a relay after about 10 seconds instead of 90, so it waits there when they come back.
+MagHop keeps trying directly at the same time, as often as before, and the contact sees the message
+once even if both copies arrive.
+
+- On a route with many hops, or to a contact whose answers take longer, MagHop waits longer.
+- For 2 minutes after a contact did not answer, the next messages to them wait about 4 seconds. The
+  first answer ends that.
+- A message that is stored on a relay can still arrive directly, and then says **Delivered**.
+- Nothing changes with offline delivery off, for a message you send directly only, or without a
+  relay that can take it.
+
+In a test with a local server and relay, a text to a sleeping recipient was stored after 11 seconds;
+before, it took 91. With a recipient that answered after 0.2, 2 or 6 seconds, none of 30 messages
+went to the relay, as before.
+
 ### See what happens to a message while it is being sent
 
 A message no longer says **Queued** while MagHop is already looking for the recipient. It now says

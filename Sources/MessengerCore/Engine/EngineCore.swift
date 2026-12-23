@@ -223,6 +223,8 @@ actor EngineCore {
     var reportedAwaitingKey: Set<Data> = []
     /// The route each message waiting for its sender's key came by, by message hash.
     var awaitingKeyRoutes: [Data: DeliveryRoute] = [:]
+    /// Answer times, silent contacts and direct copies (see `EngineCore+DirectAttempts`).
+    var directAttempts = DirectAttemptState()
     var preparationTasks: [UUID: Task<Void, Never>] = [:]
     /// Messages that ended (stored, failed) recently, kept so that a retry by the app reuses
     /// their prepared deposits and never sends a stored message again.
@@ -638,6 +640,7 @@ actor EngineCore {
                 fail(id, reason: "The messenger was stopped before the message was delivered")
             }
         }
+        directAttempts.copies = [:]
         endInboxSync(failure: .interrupted, resumable: true)
         if wasRunning {
             log("Stopped")
@@ -762,6 +765,9 @@ actor EngineCore {
             } else {
                 earlier.stage = earlier.stage == .relay || earlier.directLinkAttempts > 0 ? .relay : .direct
             }
+            earlier.directSince = nil
+            earlier.directSentAt = nil
+            earlier.preparingAhead = nil
             earlier.unreachableNodes = []
             earlier.userRetry = true
             earlier.relayReported = false
@@ -850,6 +856,11 @@ actor EngineCore {
         let standing = earlier.paused ?? (phase: .queued, transmissions: earlier.transmissions)
         earlier.paused = nil
         earlier.userRetry = false
+        // The wait for a relay starts with the next copy: an answer to an earlier one may have
+        // come while the engine was stopped.
+        earlier.directSince = nil
+        earlier.directSentAt = nil
+        earlier.preparingAhead = nil
         if let retryUntil {
             earlier.deadline = retryUntil
         }
@@ -912,6 +923,8 @@ actor EngineCore {
     /// Stops every further attempt for a message. It is kept aside, so that proofs of its
     /// earlier transmissions still count and a retry reuses its stamps and deposits.
     func stopSending(id: UUID) {
+        // Also those of a message a relay stored: a receipt confirmed it, or it was deleted.
+        directAttempts.copies[id] = nil
         guard outbound[id] != nil else { return }
         log("MESSAGE \(id) stopped by the user")
         finish(id, keep: true)
@@ -1297,6 +1310,7 @@ actor EngineCore {
                 guard message.transmissionConnection == number else { continue }
                 outbound[id]?.transmissions = max(0, message.transmissions - 1)
                 outbound[id]?.phase = .queued
+                outbound[id]?.directSince = nil
             case .waitingForPath, .linking:
                 guard connections.isEmpty else { continue }
                 outbound[id]?.phase = .queued
@@ -1436,7 +1450,11 @@ actor EngineCore {
         pathRequests = pathRequests.filter { time.timeIntervalSince($0.value) < max(configuration.pathTimeout, configuration.pathRequestGate) }
         tickSyncRetry(at: time)
         tickPeriodicInboxCheck(at: time)
+        pruneDirectAttempts(at: time)
+        sendDirectCopies(at: time)
         for id in outboundOrder {
+            continueOverLink(id)
+            if goToRelayIfDue(id, at: time) { continue }
             guard let message = outbound[id] else { continue }
             if message.hasRetryWindow, time >= message.deadline {
                 switch message.phase {
@@ -1475,6 +1493,7 @@ actor EngineCore {
                     log("MESSAGE \(id): no proof on the old route; waiting for the recipient to announce again")
                     outbound[id]?.waitedForFreshRoute = true
                     outbound[id]?.transmissions = 0
+                    outbound[id]?.directSince = nil
                     outbound[id]?.phase = .waitingForPath(deadline: time.addingTimeInterval(configuration.staleRouteWait))
                     emit(.outbound(id: id, status: .waitingForPath))
                 } else if message.transmissions >= configuration.maximumTransmissions {
@@ -1785,6 +1804,7 @@ actor EngineCore {
     /// proof before it, when the announce is new (`isNew`): the same announce
     /// from the node's cache says nothing about the recipient.
     func routeRefreshed(_ destination: Data, isNew: Bool) {
+        refreshDirectCopies(to: destination, isNew: isNew)
         for id in outboundOrder {
             guard let message = outbound[id], message.destination == destination else { continue }
             switch message.phase {
@@ -2333,6 +2353,7 @@ actor EngineCore {
             fail(id, reason: "The message cannot be prepared: \(error)")
             return
         }
+        cancelPreparationAhead(id)
         outbound[id]?.phase = .preparing
         log(String(format: "MESSAGE %@: generating a stamp of cost %.2f", id.uuidString, cost))
         preparationTasks[id] = Task { [weak self] in
@@ -2376,6 +2397,11 @@ actor EngineCore {
             }
         }
         outbound[id]?.phase = .awaitingProof(deadline: time.addingTimeInterval(configuration.proofTimeout))
+        outbound[id]?.directSince = message.directSince ?? time
+        outbound[id]?.directSentAt = time
+        if let packetHash = message.packetHashes.last {
+            noteCopy(packetHash, to: message.destination, at: time)
+        }
         noteOutboundRoute(id, .opportunistic)
         if !message.sentReported {
             outbound[id]?.sentReported = true
@@ -2393,7 +2419,13 @@ actor EngineCore {
         case .validImplicit, .validExplicit:
             log("PROOF <  message \(id) delivered (\(verdict))")
             router.markPathResponsive(message.destination, at: time)
+            noteAnswer(packetHash, from: message.destination, at: time)
+            let uploading = message.stage == .relay && !isDepositHandedOver(message)
             finish(id)
+            if uploading {
+                // The recipient has it: the rest of the upload is not needed.
+                cancelDeposit(message.depositTransfer, on: message.depositLink)
+            }
             emit(.outbound(id: id, status: .delivered(at: time)))
         default:
             log("PROOF <  for message \(id) refused: \(verdict)")
@@ -2432,6 +2464,9 @@ actor EngineCore {
     func finish(_ id: UUID, keep: Bool = false) {
         guard let message = outbound.removeValue(forKey: id) else { return }
         outboundOrder.removeAll { $0 == id }
+        if !keep || message.storedOn == nil {
+            directAttempts.copies[id] = nil
+        }
         for hash in message.packetHashes {
             let key = Data(hash.prefix(RNSHash.truncatedLength))
             proofIndex[key] = nil
@@ -2469,8 +2504,12 @@ actor EngineCore {
         guard let entry = lateProofs[packet.destinationHash] else { return }
         let verdict = PacketProof.validate(packet, packetHash: entry.packetHash, signerPublicKey: entry.publicKey)
         guard verdict == .validImplicit || verdict == .validExplicit else { return }
+        noteAnswer(entry.packetHash, from: outbound[entry.id]?.destination ?? retired[entry.id]?.destination, at: time)
         lateProofs = lateProofs.filter { $0.value.id != entry.id }
+        directAttempts.copies[entry.id] = nil
         log("PROOF <  late proof: message \(entry.id) delivered")
+        // Sent again meanwhile (Try again): nothing more to do.
+        finish(entry.id)
         emit(.outbound(id: entry.id, status: .delivered(at: time)))
     }
 
