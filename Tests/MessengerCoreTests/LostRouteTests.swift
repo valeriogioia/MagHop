@@ -168,6 +168,88 @@ struct LostRouteTests {
         await harness.stop()
     }
 
+    @Test("Ten openings in ten minutes with an unchanged list of two servers add no announce")
+    func openingsAddNoAnnounce() async throws {
+        let clock = ManualClock()
+        var nodes: [FakeNode] = []
+        var servers: [ServerEndpoint] = []
+        for _ in 0 ..< 2 {
+            let node = try FakeNode()
+            servers.append(ServerEndpoint(id: UUID(), endpoint: NodeEndpoint(host: "127.0.0.1", port: try await node.start())))
+            nodes.append(node)
+        }
+        let all = nodes
+        // The servers announced at different times, as when one connected later than the other.
+        var pacing = announcedAMinuteAgo(servers, clock.now())
+        pacing.announces[EnginePacing.key(for: servers[1].endpoint)] = clock.now().addingTimeInterval(-30)
+        for opening in 1 ... 10 {
+            let engine = LXMFMessengerEngine(
+                identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: lostRouteConfiguration(),
+                now: { clock.now() }
+            )
+            await engine.restorePacing(pacing)
+            await engine.start(servers: servers, displayName: "Route", knownPeers: [])
+            #expect(await eventually { all.allSatisfy { announces($0, pathResponses: true).count == opening } })
+            for _ in 0 ..< 3 { await clock.step(by: 1) }
+            pacing = await engine.currentPacing()
+            await engine.stop()
+            clock.advance(by: 57)
+        }
+        #expect(all.allSatisfy { announces($0, pathResponses: false).isEmpty })
+        #expect(all.allSatisfy { announces($0, pathResponses: true).count == 10 }, "one path response per connect")
+        all.forEach { $0.stop() }
+    }
+
+    @Test("A change of server announces once on the new one, and repeated changes stay inside the budget")
+    func serverChangesAnnounceWithinBudget() async throws {
+        let harness = try await RouteHarness.start(lostRouteConfiguration(), servers: 2)
+        let nodes = harness.nodes
+        let servers = harness.servers
+        let ordinary: @Sendable () -> [Int] = { nodes.map { announces($0, pathResponses: false).count } }
+        await harness.clock.step(by: 1)
+        #expect(await eventually { ordinary() == [1, 1] })
+
+        // Server 2 goes: both carried the same announce, and other nodes may lead to either.
+        await harness.engine.updateServers([servers[0]])
+        for _ in 0 ..< 3 { await harness.clock.step(by: 1) }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(ordinary() == [2, 1])
+
+        // From one server to the other and back, 12 times: each change announces on the server
+        // that is left, until the six announces of the hour are used up.
+        for change in 1 ... 12 {
+            let connections = nodes[change % 2].connections
+            await harness.engine.updateServers([servers[change % 2]])
+            #expect(await eventually { nodes[change % 2].connections == connections + 1 })
+            let expected = min(7, 3 + change)
+            for _ in 0 ..< 3 { await harness.clock.step(by: 1) }
+            #expect(await eventually(timeout: 5) { ordinary().reduce(0, +) >= expected })
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        // The first announce went to both servers, and counts once.
+        #expect(ordinary().reduce(0, +) - 1 == 6, "\(ordinary())")
+        await harness.stop()
+    }
+
+    @Test("Turning off the server with the latest announce announces on the one that stays")
+    func removalAnnouncesOnRemainingServer() async throws {
+        let harness = try await RouteHarness.start(lostRouteConfiguration(), servers: 2) { engine, servers, time in
+            var pacing = announcedAMinuteAgo(servers, time)
+            pacing.announces[EnginePacing.key(for: servers[1].endpoint)] = time.addingTimeInterval(-30)
+            await engine.restorePacing(pacing)
+        }
+        let nodes = harness.nodes
+        #expect(await eventually { nodes.allSatisfy { announces($0, pathResponses: true).count == 1 } })
+        for _ in 0 ..< 3 { await harness.clock.step(by: 1) }
+        #expect(nodes.allSatisfy { announces($0, pathResponses: false).isEmpty })
+        await harness.engine.updateServers([harness.servers[0]])
+        for _ in 0 ..< 3 { await harness.clock.step(by: 1) }
+        #expect(await eventually { announces(nodes[0], pathResponses: false).count == 1 })
+        for _ in 0 ..< 5 { await harness.clock.step(by: 1) }
+        #expect(announces(nodes[0], pathResponses: false).count == 1)
+        await harness.stop()
+    }
+
     /// Sends a message on a fresh route and moves the clock past its first proof timeout.
     private func loseFirstTransmission() async throws -> (harness: RouteHarness, id: UUID, known: Data) {
         var configuration = lostRouteConfiguration()

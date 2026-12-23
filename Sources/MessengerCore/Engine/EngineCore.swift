@@ -566,6 +566,7 @@ actor EngineCore {
                 startConnection(to: server, run: run)
             }
         }
+        announceAfterServerRemoval()
         updateAggregateStatus(forceReport: false)
     }
 
@@ -1119,14 +1120,44 @@ actor EngineCore {
     ///
     /// The last announce on the server is the router's record of this run, or the time saved
     /// by an earlier launch (`restorePacing`), so a relaunch waits for the gap too.
+    ///
+    /// The gap does not hold after a change of server (`latestAnnounceWentToRemovedServer`).
     func firstAnnounceDelay(on id: InterfaceID, connectedAt: Date) -> TimeInterval {
         let delay = max(0, configuration.announceDelay)
+        if latestAnnounceWentToRemovedServer() { return delay }
         let gap = configuration.effectiveReconnectAnnounceGap
         let saved = servers.first { Self.interfaceID($0) == id }.flatMap { ownAnnounceTimes[EnginePacing.key(for: $0.endpoint)] }
         let recorded = router.announceRates.record(for: ownDestination, on: id)?.lastAccepted
         guard gap.isFinite, gap > 0, let last = [saved, recorded].compactMap({ $0 }).max() else { return delay }
         // A time in the future (a clock set back) counts as now.
         return max(delay, min(last, connectedAt).addingTimeInterval(gap).timeIntervalSince(connectedAt))
+    }
+
+    /// Whether our latest announce went to a server that is no longer in the list, and no server
+    /// that is carried a later one. An announce that went to both counts too: which of the two
+    /// the nodes behind them chose is unknown here. The nodes behind the servers then still send what is
+    /// for us to the removed one, and the path response at the connect does not reach them: only
+    /// an announce does. False again once a server of the list carried one, so a change of server
+    /// costs one announce, within the rate limit.
+    ///
+    /// A server in the list that is only not connected does not count: of several servers, one
+    /// always connects first, and every launch would announce.
+    func latestAnnounceWentToRemovedServer() -> Bool {
+        let current = Set(servers.map { EnginePacing.key(for: $0.endpoint) })
+        guard let removed = ownAnnounceTimes.filter({ !current.contains($0.key) }).values.max() else { return false }
+        return removed >= (ownAnnounceTimes.filter { current.contains($0.key) }.values.max() ?? .distantPast)
+    }
+
+    /// Announces soon on the servers that stay connected when the one that carried our latest
+    /// announce was removed.
+    func announceAfterServerRemoval() {
+        guard latestAnnounceWentToRemovedServer() else { return }
+        for id in onlineInterfaces {
+            announceSchedules[id] = AnnounceSchedule(
+                interval: configuration.announceInterval > 0 ? configuration.announceInterval : nil,
+                start: now(), initialDelay: max(0, configuration.announceDelay)
+            )
+        }
     }
 
     // MARK: - Pacing across launches
