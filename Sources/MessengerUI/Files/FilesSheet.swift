@@ -44,7 +44,7 @@ final class FilesListModel {
     /// The files, in attachment order.
     let files: [StoredAttachment]
     /// The types found so far, by attachment id.
-    private(set) var types: [UUID: FileType] = [:]
+    private var types: [UUID: FileType] = [:]
 
     /// Creates the list of `message`.
     init(model: MessengerModel, message: StoredMessage) {
@@ -68,9 +68,15 @@ final class FilesListModel {
         model.hasLocalCopy(file, of: message)
     }
 
+    /// The type of `file`; nil until it was read, and once its copy is gone, whatever an earlier
+    /// read found.
+    func type(of file: StoredAttachment) -> FileType? {
+        isAvailable(file) ? types[file.id] : nil
+    }
+
     /// A row for VoiceOver: name, type, size and availability.
     func spokenRow(_ file: StoredAttachment) -> String {
-        FileDetailsText.spokenRow(name: file.name, type: types[file.id], size: file.size, isAvailable: isAvailable(file))
+        FileDetailsText.spokenRow(name: file.name, type: type(of: file), size: file.size, isAvailable: isAvailable(file))
     }
 }
 
@@ -166,7 +172,6 @@ private struct FilesPhoneSheet: View {
 struct FileDetailsScreen: View {
     @ViewState private var opener: FileOpener
     @ViewState private var export: AttachmentExportRequest?
-    @AccessibilityFocusState private var isShareFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Creates the screen of `attachment`.
@@ -211,9 +216,6 @@ struct FileDetailsScreen: View {
         #endif
         .modifier(FileOpenerHost(opener: opener))
         .modifier(AttachmentExporter(model: opener.model, request: $export, noticeInset: 130))
-        .onChange(of: opener.state) { _, state in
-            if state == .failed { isShareFocused = true }
-        }
     }
 
     /// What happened to the file, if anything did.
@@ -239,7 +241,8 @@ struct FileDetailsScreen: View {
                 FileTile(name: opener.attachment.name)
                     .padding(.bottom, 10)
             }
-            Text(FileNameText.isolated(opener.attachment.name))
+            Text(FileNameText.wrapping(opener.attachment.name))
+                .accessibilityLabel(FileNameText.isolated(opener.attachment.name))
                 .font(.title2.weight(.bold))
                 .fixedSize(horizontal: false, vertical: true)
             Text(FileDetailsText.typeAndSize(opener.inspection?.type, size: opener.attachment.size))
@@ -293,7 +296,7 @@ struct FileDetailsScreen: View {
             VStack(spacing: 6) {
                 if opener.state == .failed {
                     MagHopPrimaryButton(title: "Share…") { request(.share) }
-                        .accessibilityFocused($isShareFocused)
+                        .modifier(FocusOnAppear())
                 } else {
                     MagHopPrimaryButton(title: opener.state == .opening ? "Opening…" : "Open") { opener.open(.quickLook) }
                         .disabled(!opener.state.offersOpen)
@@ -346,6 +349,7 @@ struct FileDetailsScreen: View {
 
     /// Starts Save to Files or Share….
     private func request(_ action: AttachmentExportRequest.Action) {
+        guard opener.checkCopy() else { return }
         export = AttachmentExportRequest(message: opener.message, attachment: opener.attachment, action: action)
     }
 }
@@ -444,7 +448,7 @@ private struct FilesPanel: View {
             show(file)
         } label: {
             HStack(spacing: 8) {
-                FilePanelHeader(attachment: file, type: list.types[file.id], note: list.isAvailable(file) ? nil : FileDetailsText.missing)
+                FilePanelHeader(attachment: file, type: list.type(of: file), note: list.isAvailable(file) ? nil : FileDetailsText.missing)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -470,7 +474,6 @@ private struct FileDetailsPanel: View {
     let back: (() -> Void)?
     @ViewState private var opener: FileOpener
     @ViewState private var export: AttachmentExportRequest?
-    @AccessibilityFocusState private var isShareFocused: Bool
 
     /// Creates the panel of `attachment`; `back` returns to the Files list.
     init(model: MessengerModel, message: StoredMessage, attachment: StoredAttachment, close: @escaping () -> Void, back: (() -> Void)?) {
@@ -490,9 +493,6 @@ private struct FileDetailsPanel: View {
         }
         .modifier(FileOpenerHost(opener: opener))
         .modifier(AttachmentExporter(model: opener.model, request: $export, noticeInset: 76))
-        .onChange(of: opener.state) { _, state in
-            if state == .failed { isShareFocused = true }
-        }
     }
 
     /// The panel of the file.
@@ -509,7 +509,7 @@ private struct FileDetailsPanel: View {
             actions
         }
         .onEscape {
-            if opener.state == .opening { opener.cancel() } else { close() }
+            if opener.state == .opening { opener.cancel() } else if let back { back() } else { close() }
         }
     }
 
@@ -537,7 +537,7 @@ private struct FileDetailsPanel: View {
             Button(FileDetailsText.share) { request(.share) }
                 .buttonStyle(.macPanel(.main))
                 .keyboardShortcut(.defaultAction)
-                .accessibilityFocused($isShareFocused)
+                .modifier(FocusOnAppear())
         case .missing, .unverified:
             Button("Done", action: close)
                 .buttonStyle(.macPanel(.main))
@@ -547,6 +547,7 @@ private struct FileDetailsPanel: View {
 
     /// Starts Save or Share….
     private func request(_ action: AttachmentExportRequest.Action) {
+        guard opener.checkCopy() else { return }
         export = AttachmentExportRequest(message: opener.message, attachment: opener.attachment, action: action)
     }
 }

@@ -45,8 +45,8 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         }
     }
 
-    /// How fast a contact answered on one route: it decides whether a text without an answer is
-    /// repeated there (`EngineCore+Repeats`).
+    /// How fast a contact answered on one route: it decides how often a text or a link request
+    /// without an answer is repeated there (`EngineCore+Repeats`).
     public struct AnswerTime: Codable, Equatable, Sendable {
         /// The contact's `lxmf.delivery` destination hash.
         public var destination: Data
@@ -102,7 +102,7 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     /// most `maximumDownloadedTransientIDs`: after a relaunch they are not asked for again,
     /// and they are reported as `haves` so that a node still holding them deletes them.
     public var downloadedTransientIDs: [Data]
-    /// The contacts that answered fast lately, at most `maximumAnswerTimes`.
+    /// How fast the contacts answered lately, at most `maximumAnswerTimes`.
     public var answerTimes: [AnswerTime]
 
     /// Creates the state.
@@ -188,6 +188,8 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     /// Most records kept in `answerTimes`; those of the contacts that answered longest ago are
     /// dropped first.
     static let maximumAnswerTimes = 64
+    /// The longest answer taken back from a file, in seconds.
+    static let maximumAnswerSeconds: Double = 3600
     /// Most transient IDs kept in `downloadedTransientIDs`. 2048 IDs are 64 KB of hashes
     /// (about 90 KB in the JSON file), small enough to save after every batch, and cover a
     /// backlog far larger than a node keeps for one recipient between checks; the engine
