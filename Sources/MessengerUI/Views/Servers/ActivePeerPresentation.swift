@@ -141,10 +141,11 @@ private struct ActivePeerChoicePresentation: ViewModifier {
             .presentationDragIndicator(.visible)
     }
 
-    /// The body of the iPhone's Unblock alert, with the full address.
+    /// The body of the iPhone's Unblock alert, with the full address in two lines of sixteen
+    /// digits: the system would break it with a hyphen that is not part of it.
     private var unblockMessage: String {
         let address = peers.selection.map { PeerPresentation.fullAddress($0.destination) } ?? ""
-        return "LXMF address\n\(address)\n\n\(ActivePeerText.unblockMessage)"
+        return "LXMF address\n\(address.prefix(16))\n\(address.dropFirst(16))\n\n\(ActivePeerText.unblockMessage)"
     }
 
     /// Opens the conversation, or the details beside it or on this stack.
