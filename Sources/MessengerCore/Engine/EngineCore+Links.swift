@@ -67,11 +67,7 @@ extension EngineCore {
         }
         let run = runNumber
         let number = connection.number
-        if let until = defaultMTUDestinations[purpose.destination], now() >= until {
-            defaultMTUDestinations[purpose.destination] = nil
-        }
-        let mtu = defaultMTUDestinations[purpose.destination] == nil
-            ? Self.linkMTU(through: connection.serverInfo, configuration: configuration) : LinkRequest.defaultMTU
+        let mtu = linkMTU(to: purpose.destination, through: interface)
         // An inbox response carries a whole message and what the node adds around it.
         let transfers = LinkTransfers.Configuration(
             maximumResourceSize: configuration.maximumInboxResponseSize,
@@ -456,6 +452,9 @@ extension EngineCore {
         for packet in output.packets {
             enqueue(packet, purpose: .link(Self.label(ofLinkPacket: packet)), on: [link.interface])
         }
+        if let transfers = link.initiator.transfers, transfers.largePacketsProven, (link.initiator.mtu ?? 0) > LinkRequest.defaultMTU {
+            noteLargePacketsCrossed(link.interface)
+        }
         if case .closed = link.initiator.state {
             links[linkID] = nil
             connections[link.interface]?.queue.dropParts(of: linkID)
@@ -482,6 +481,9 @@ extension EngineCore {
                            recordFailure: isNewFailure)
             case .transfer(let transfer):
                 links[linkID]?.lastActivity = now()
+                if case .largePacketsLost = transfer {
+                    noteLargePacketsLost(to: purpose.destination, through: link.interface)
+                }
                 linkTransfer(transfer, linkID: linkID, purpose: purpose)
             case .dropped(let reason):
                 log("LINK \(linkID.hex): packet dropped: \(reason)")

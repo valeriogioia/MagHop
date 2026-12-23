@@ -272,6 +272,8 @@ actor EngineCore {
     /// Destinations whose links use the default MTU until a time, because large packets to them
     /// were lost (`largePacketsLost`).
     var defaultMTUDestinations: [Data: Date] = [:]
+    /// What is known about large packets through each server (see `EngineCore+LargePackets`).
+    var largePackets = LargePacketState()
     /// Until when the links peers open through a server get the default MTU, kept between
     /// connections (`LinkResponder.defaultMTUUntil`).
     var responderDefaultMTU: [InterfaceID: Date] = [:]
@@ -430,18 +432,11 @@ actor EngineCore {
         LinkResponder(
             identity: identity,
             linkCost: configuration.linkCost,
-            maximumMTU: LinkRequest.defaultMTU,
+            maximumMTU: largestLinkMTU(configuration),
             rejectResources: false,
             maximumResourceSize: configuration.maximumIncomingResourceSize,
             largeResourceBudget: configuration.maximumLargeIncomingBytes
         )
-    }
-
-    /// The largest MTU of a link through a server that presented itself as `info`: the default
-    /// one until it has, and for an implementation not known to handle more.
-    static func linkMTU(through info: TunnelSynthesis.Info?, configuration: EngineConfiguration) -> Int {
-        guard let info, info.handlesLargeLinkMTU else { return LinkRequest.defaultMTU }
-        return max(LinkRequest.defaultMTU, min(configuration.maximumLinkMTU, LinkRequest.maximumMTU))
     }
 
     /// Whether `stamp` is a destination stamp of the `lxmf.delivery`
@@ -1075,7 +1070,7 @@ actor EngineCore {
             if let closeReason = closeReasons.removeValue(forKey: id) {
                 reason = closeReason
             }
-            didDisconnect(server: id, number: number, reason: reason)
+            didDisconnect(server: id, number: number, reason: reason, closedByServer: closedByServer)
             if let connectedAt, !closedByEngine {
                 // The socket is closed: the session is counted here, not at the next launch.
                 endSessionRecord(for: interface)
@@ -1176,7 +1171,7 @@ actor EngineCore {
         pathRequests = [:]
         var responder = Self.makeResponder(identity: identity, configuration: configuration)
         responder.refusedSources = refusedSources
-        responder.defaultMTUUntil = responderDefaultMTU[id]
+        responder.defaultMTUUntil = [responderDefaultMTU[id], smallPacketsUntil(on: id)].compactMap { $0 }.max()
         responders[id] = responder
         announceSchedules[id] = AnnounceSchedule(
             interval: configuration.announceInterval > 0 ? configuration.announceInterval : nil,
@@ -1327,7 +1322,8 @@ actor EngineCore {
             announceRates: rates.records.isEmpty ? nil : rates,
             inboxResumeWanted: inboxResumeWanted,
             downloadedTransientIDs: downloadedTransientIDs.mostRecent(EnginePacing.maximumDownloadedTransientIDs),
-            answerTimes: savedAnswerTimes()
+            answerTimes: savedAnswerTimes(),
+            smallPacketServers: savedSmallPacketServers()
         )
     }
 
@@ -1400,6 +1396,7 @@ actor EngineCore {
             inboxResumeWanted = true
         }
         restoreAnswerTimes(pacing.answerTimes, at: time)
+        restoreSmallPacketServers(pacing.smallPacketServers, at: time)
         // Oldest first, so that the most recent stay the most recent; what this run downloaded
         // already is newer and stays in front.
         let known = downloadedTransientIDs.recentFirst
@@ -1420,7 +1417,9 @@ actor EngineCore {
     }
 
     /// Forgets a server's connection that ended. Its links die with it.
-    func didDisconnect(server id: InterfaceID, number: Int, reason: String) {
+    ///
+    /// - Parameter closedByServer: Whether the server ended it, and not the network or the engine.
+    func didDisconnect(server id: InterfaceID, number: Int, reason: String, closedByServer: Bool = false) {
         guard let current = connections[id], current.number == number else { return }
         current.queue.finish()
         connections[id] = nil
@@ -1430,6 +1429,9 @@ actor EngineCore {
         // connection, and so does a connection that ended on the first of them, unless a
         // suspension ended it.
         let wasSuspended = endedWithSuspension(connectedAt: current.connectedAt, at: now())
+        if closedByServer, !wasSuspended, awaitsLargePackets(onConnection: number, of: id) {
+            largePacketsEndedConnection(to: id)
+        }
         responderDefaultMTU[id] = responders[id].flatMap {
             $0.awaitsLargePackets && !wasSuspended ? now().addingTimeInterval(LinkResponder.defaultMTUPeriod) : $0.defaultMTUUntil
         }
@@ -2307,7 +2309,11 @@ actor EngineCore {
         for transfer in output.transfers {
             switch transfer.event {
             case .resourceReceived(let resource):
-                let linkIdentity = responders[interface]?.sessions[transfer.linkID]?.remoteIdentityPublicKey
+                let session = responders[interface]?.sessions[transfer.linkID]
+                let linkIdentity = session?.remoteIdentityPublicKey
+                if let session, session.mtu > LinkRequest.defaultMTU, session.transfers.largePacketsProven {
+                    noteLargePacketsCrossed(interface)
+                }
                 log("LINK \(transfer.linkID.hex): resource of \(resource.data.count) B received")
                 if let result = receiver.receive(resource: resource, linkID: transfer.linkID, linkIdentityPublicKey: linkIdentity, at: now()) {
                     report(result, route: .direct, at: now())

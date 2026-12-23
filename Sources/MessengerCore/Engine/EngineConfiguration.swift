@@ -330,11 +330,11 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var linkEstablishmentTimeout: TimeInterval?
     /// Largest MTU to ask for on the links the engine opens, and to confirm on the links peers
     /// open, from `LinkRequest.defaultMTU` (which turns larger packets off) to
-    /// `LinkRequest.maximumMTU`. Only links through a server known to handle it go above the
-    /// default (`TunnelSynthesis.Info.handlesLargeLinkMTU`), and every node on the way can lower it.
+    /// `LinkRequest.maximumMTU`. Every node on the way can lower it, and what the proof of the link
+    /// confirms is what it uses.
     public var maximumLinkMTU = LinkRequest.maximumMTU
-    /// Seconds a destination gets links with the default MTU after large packets to it were
-    /// lost (`LinkTransfers.Event.largePacketsLost`).
+    /// Seconds a destination, or a server, gets links with the default MTU after large packets were
+    /// lost there (`LinkTransfers.Event.largePacketsLost`, `EngineCore+LargePackets`).
     public var defaultMTUPeriod: TimeInterval = 3600
     /// Seconds the first large packets of a link may take to show that they arrive
     /// (`LinkTransfers.Configuration.largePacketTimeout`).

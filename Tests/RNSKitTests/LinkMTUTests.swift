@@ -91,19 +91,6 @@ struct LinkMTUTests {
         #expect(smallest.initiator.mtu == LinkRequest.minimumMTU)
     }
 
-    @Test("Only servers known to handle it count as able to carry large packets", arguments: [
-        ("RNS", "1.6.1", true), ("RNS", "1.6.2", true), ("RNS", "1.7", true), ("RNS", "2.0.0", true),
-        ("RNS", "1.6.0", false), ("RNS", "1.6", false), ("RNS", "0.9.4", false),
-        ("microReticulum", "1.6.2", false), ("rns", "1.6.2", false), ("RNSKit", "1.6.2", false), ("", "1.6.2", false),
-    ])
-    func knownServers(implementation: String, version: String, expected: Bool) throws {
-        let info = TunnelSynthesis.Info(
-            implementation: implementation, version: version, versionNumbers: TunnelSynthesis.versionNumbers(version) ?? [],
-            transport: true, destinationCost: 23.5, pathRequestCost: 15.8
-        )
-        #expect(info.handlesLargeLinkMTU == expected)
-    }
-
     @Test("The largest MTU a responder confirms can change while it runs, for the next links")
     func changingMaximum() throws {
         var endpoint = responder(maximumMTU: LinkRequest.defaultMTU)
