@@ -6,7 +6,8 @@ import AVFoundation
 import Foundation
 import os
 
-/// How a quality compresses a video. Original keeps the media as it is.
+/// How Small and Medium compress a video. A shortened Original has `PictureSettings` near its
+/// source instead.
 struct VideoCompression: Equatable, Sendable {
     /// The longest short side of the picture in pixels.
     var shortSide: Double
@@ -101,10 +102,10 @@ final class VideoProgress: Sendable {
 
 /// Writes one shortened or compressed copy of a movie.
 ///
-/// Small and Medium decode the picture and the sound and compress them with H.264 and AAC, which
-/// every current player opens. Original copies the compressed media of the selected part. In
-/// both cases captions, timed metadata and time codes are copied, and `MovieMetadata` carries
-/// the rest over.
+/// The picture and the sound are always decoded and compressed again, also for a part of the
+/// Original: a copy of compressed media would have to start at the key frame before the part, and
+/// would hide the pictures in between instead of leaving them out. Captions and timed metadata
+/// are cut to the part, and `MovieMetadata` carries the rest over.
 struct VideoTranscoding: Sendable {
     /// The working copy to read.
     let source: URL
@@ -118,6 +119,9 @@ struct VideoTranscoding: Sendable {
     /// The kinds of tracks that belong to the metadata: captions, chapters, timed metadata and
     /// time codes. A copy without them would lose something the source says.
     private static let metadataKinds: Set<AVMediaType> = [.subtitle, .closedCaption, .text, .metadata, .timecode]
+
+    /// The handlers of these tracks in the file.
+    private static let metadataHandlers: Set<String> = ["sbtl", "subt", "clcp", "text", "meta", "tmcd"]
 
     // MARK: - Unchanged sources
 
@@ -161,7 +165,10 @@ struct VideoTranscoding: Sendable {
         var pumps: [Pump] = []
         var trackIndexes: [Int] = []
         /// Connects a source track to a new track of the copy.
-        func connect(_ track: AVAssetTrack, _ output: AVAssetReaderOutput, _ input: AVAssetWriterInput, step: Int = 1, isMain: Bool = false, shortestFirst: Double = 0) throws {
+        func connect(
+            _ track: AVAssetTrack, _ output: AVAssetReaderOutput, _ input: AVAssetWriterInput, step: Int = 1, isMain: Bool = false,
+            shortestFirst: Double = 0
+        ) throws {
             let isMetadata = Self.metadataKinds.contains(track.mediaType)
             guard let index = movie.tracks.firstIndex(where: { $0.id == track.trackID }), reader.canAdd(output), writer.canAdd(input) else {
                 throw isMetadata ? VideoPreparationError.metadataNotKept : .failed
@@ -174,34 +181,32 @@ struct VideoTranscoding: Sendable {
             ))
         }
 
+        // Every track with metadata must be one that the system can copy.
+        guard movie.tracks.allSatisfy({ track in
+            !Self.metadataHandlers.contains(track.handler) || tracks.contains { $0.trackID == track.id }
+        }) else { throw VideoPreparationError.metadataNotKept }
         // A time code names its first frame, which a later start would make wrong.
         if start > .zero, tracks.contains(where: { $0.mediaType == .timecode }) { throw VideoPreparationError.metadataNotKept }
         guard let video = try await mainTrack(.video, in: tracks) else { throw VideoPreparationError.unsupported }
-        var copies: [AVAssetTrack] = tracks
-        var writtenVideo: AVAssetWriterInput?
-        if let compression = VideoCompression(quality) {
-            try await checkEmbeddedCaptions(of: asset, tracks: tracks)
-            let compressed = try await compressedVideo(video, compression)
-            let frameRate = Double(try await video.load(.nominalFrameRate))
-            try connect(video, compressed.output, compressed.input, step: compressed.step, isMain: true, shortestFirst: range == nil ? 0 : 0.5 / max(1, frameRate))
-            writtenVideo = compressed.input
-            if tracks.contains(where: { $0.mediaType == .audio }) {
-                guard let audio = try await mainTrack(.audio, in: tracks) else { throw VideoPreparationError.unsupported }
-                let compressed = try await compressedAudio(audio, compression)
-                try connect(audio, compressed.output, compressed.input)
-            }
-            copies = tracks.filter { Self.metadataKinds.contains($0.mediaType) }
+        try await checkEmbeddedCaptions(of: asset, tracks: tracks)
+        let settings = try await pictureSettings(for: video)
+        let picture = try await compressedVideo(video, settings)
+        try connect(
+            video, picture.output, picture.input, step: settings.step, isMain: true,
+            shortestFirst: range == nil ? 0 : 0.5 * Double(settings.step) / settings.frameRate
+        )
+        for track in try await soundTracks(in: tracks) {
+            let sound = try await compressedAudio(track)
+            try connect(track, sound.output, sound.input)
         }
-        for track in copies {
+        for track in tracks where Self.metadataKinds.contains(track.mediaType) {
             let copy = try await copied(track)
-            if track.trackID == video.trackID { writtenVideo = copy.input }
-            if track.mediaType == .metadata, let writtenVideo, track.trackID != video.trackID {
-                let type = AVAssetTrack.AssociationType.metadataReferent.rawValue
-                if copy.input.canAddTrackAssociation(withTrackOf: writtenVideo, type: type) {
-                    copy.input.addTrackAssociation(withTrackOf: writtenVideo, type: type)
-                }
+            let type = AVAssetTrack.AssociationType.metadataReferent.rawValue
+            let describesPicture = try await track.loadAssociatedTracks(ofType: .metadataReferent).contains { $0.trackID == video.trackID }
+            if describesPicture, copy.input.canAddTrackAssociation(withTrackOf: picture.input, type: type) {
+                copy.input.addTrackAssociation(withTrackOf: picture.input, type: type)
             }
-            try connect(track, copy.output, copy.input, isMain: track.trackID == video.trackID)
+            try connect(track, copy.output, copy.input)
         }
 
         do {
@@ -210,14 +215,18 @@ struct VideoTranscoding: Sendable {
             writer.startSession(atSourceTime: start)
             try await withThrowingTaskGroup(of: Void.self) { group in
                 for pump in pumps { group.addTask { try await pump.run() } }
+                // Throws as soon as the preparation is cancelled. A track that waits for the
+                // writer does not notice that itself.
+                group.addTask { while true { try await Task.sleep(for: .seconds(3600)) } }
                 do {
-                    try await group.waitForAll()
+                    for _ in pumps { try await group.next() }
                 } catch {
                     // Wakes the tracks that still wait for the reader or the writer.
                     reader.cancelReading()
                     writer.cancelWriting()
                     throw error
                 }
+                group.cancelAll()
             }
             try Task.checkCancellation()
             if reader.status == .failed { throw reader.error ?? VideoPreparationError.failed }
@@ -230,8 +239,9 @@ struct VideoTranscoding: Sendable {
             throw error
         }
 
-        try MovieMetadata.transfer(from: movie, at: source, to: target, trackIndexes: trackIndexes)
-        guard try MovieMetadata.isKept(from: movie, at: source, in: target, trackIndexes: trackIndexes),
+        let isPart = range != nil
+        try MovieMetadata.transfer(from: movie, at: source, to: target, trackIndexes: trackIndexes, isPart: isPart)
+        guard try MovieMetadata.isKept(from: movie, at: source, in: target, trackIndexes: trackIndexes, isPart: isPart),
               try await isTimedMetadataKept(of: asset, tracks: tracks, from: start, to: end) else { throw VideoPreparationError.metadataNotKept }
         progress.update(1)
     }
@@ -245,6 +255,18 @@ struct VideoTranscoding: Sendable {
         return nil
     }
 
+    /// The sound to keep: what a player plays, and for Original every other track that this
+    /// device decodes, such as another language.
+    private func soundTracks(in tracks: [AVAssetTrack]) async throws -> [AVAssetTrack] {
+        let sounds = tracks.filter { $0.mediaType == .audio }
+        guard !sounds.isEmpty else { return [] }
+        guard let main = try await mainTrack(.audio, in: tracks) else { throw VideoPreparationError.unsupported }
+        guard quality == .original else { return [main] }
+        var result: [AVAssetTrack] = []
+        for track in sounds where try await track.load(.isDecodable) { result.append(track) }
+        return result
+    }
+
     /// Captions inside the picture data cannot be copied to a new picture.
     private func checkEmbeddedCaptions(of asset: AVURLAsset, tracks: [AVAssetTrack]) async throws {
         guard !tracks.contains(where: { $0.mediaType == .closedCaption }),
@@ -254,66 +276,127 @@ struct VideoTranscoding: Sendable {
 
     // MARK: - Tracks
 
+    /// How the picture is compressed.
+    private struct PictureSettings {
+        /// The stored width.
+        var width: Int
+        /// The stored height.
+        var height: Int
+        /// The average bit rate.
+        var bitRate: Int
+        /// The frames in a second of the source.
+        var frameRate: Double
+        /// Of how many source frames one is kept.
+        var step: Int
+        /// Whether it has 10 bits for each color, with HEVC.
+        var isDeep: Bool
+        /// Whether HEVC is used instead of H.264.
+        var usesHEVC: Bool
+        /// The color of the pictures.
+        var color: [String: String]
+    }
+
     /// The color of standard video, which every player shows right.
-    private static let standardColor: [String: String] = [
-        AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+    private static let standardColor = color(
+        AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrix_ITU_R_709_2
+    )
+
+    /// The other colors that a shortened Original keeps. Any other one becomes standard color: the
+    /// encoder ends the app for a value it does not know, and the values come from the file.
+    private static let keptColors = [
+        color(AVVideoColorPrimaries_ITU_R_2020, AVVideoTransferFunction_ITU_R_2100_HLG, AVVideoYCbCrMatrix_ITU_R_2020),
+        color(AVVideoColorPrimaries_ITU_R_2020, AVVideoTransferFunction_SMPTE_ST_2084_PQ, AVVideoYCbCrMatrix_ITU_R_2020),
+        color(AVVideoColorPrimaries_ITU_R_2020, AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrix_ITU_R_2020),
+        color(AVVideoColorPrimaries_P3_D65, AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrix_ITU_R_709_2),
+        color(AVVideoColorPrimaries_SMPTE_C, AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrix_ITU_R_601_4),
     ]
+
+    /// Color properties for the encoder and the decoder.
+    private static func color(_ primaries: String, _ transfer: String, _ matrix: String) -> [String: String] {
+        [AVVideoColorPrimariesKey: primaries, AVVideoTransferFunctionKey: transfer, AVVideoYCbCrMatrixKey: matrix]
+    }
+
+    /// The settings of the quality, or for Original ones near the source: its size, frames, codec,
+    /// bit rate and color.
+    private func pictureSettings(for track: AVAssetTrack) async throws -> PictureSettings {
+        let (size, rate, bitRate, formats) = try await track.load(
+            .naturalSize, .nominalFrameRate, .estimatedDataRate, .formatDescriptions
+        )
+        let frameRate = rate.isFinite && rate >= 1 ? Double(rate) : VideoCompression.frameRate
+        if let compression = VideoCompression(quality) {
+            let target = compression.size(for: size)
+            return PictureSettings(
+                width: target.width, height: target.height,
+                bitRate: compression.videoBitRate(for: size, sourceBitRate: Double(bitRate)), frameRate: frameRate,
+                step: VideoCompression.frameStep(for: frameRate), isDeep: false, usesHEVC: false, color: Self.standardColor
+            )
+        }
+        /// An even number of pixels, never fewer than the encoder takes.
+        func side(_ length: CGFloat) -> Int { max(16, Int((length / 2).rounded()) * 2) }
+        let width = side(size.width), height = side(size.height)
+        // Editing formats have rates far above what the encoder needs for the same picture.
+        let highest = Double(width * height) * min(frameRate, 120) * 0.25
+        let wanted = min(max(Double(bitRate), 200_000), max(highest, 200_000))
+        let format = formats.first
+        /// A color property of the source.
+        func property(_ key: CMFormatDescription.Extensions.Key) -> String { format?.extensions[key]?.propertyListRepresentation as? String ?? "" }
+        let color = Self.color(property(.colorPrimaries), property(.transferFunction), property(.yCbCrMatrix))
+        let isKept = Self.keptColors.contains(color)
+        let depth = (format?.extensions[.bitsPerComponent]?.propertyListRepresentation as? NSNumber)?.intValue ?? 8
+        let isDeep = isKept && depth > 8
+        return PictureSettings(
+            width: width, height: height, bitRate: Int(wanted), frameRate: frameRate, step: 1, isDeep: isDeep,
+            usesHEVC: isDeep || format?.mediaSubType != .h264, color: isKept ? color : Self.standardColor
+        )
+    }
 
     /// The compressed picture, upright in the same way as the source.
     private func compressedVideo(
-        _ track: AVAssetTrack, _ compression: VideoCompression
-    ) async throws -> (output: AVAssetReaderOutput, input: AVAssetWriterInput, step: Int) {
-        let (size, transform, rate, bitRate) = try await track.load(
-            .naturalSize, .preferredTransform, .nominalFrameRate, .estimatedDataRate
-        )
-        let timescale = try await track.load(.naturalTimeScale)
-        let target = compression.size(for: size)
-        let step = VideoCompression.frameStep(for: Double(rate))
+        _ track: AVAssetTrack, _ settings: PictureSettings
+    ) async throws -> (output: AVAssetReaderOutput, input: AVAssetWriterInput) {
+        let (size, transform, timescale) = try await track.load(.naturalSize, .preferredTransform, .naturalTimeScale)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-            kCVPixelBufferWidthKey as String: target.width, kCVPixelBufferHeightKey as String: target.height,
-            AVVideoColorPropertiesKey: Self.standardColor,
+            kCVPixelBufferPixelFormatTypeKey as String: settings.isDeep
+                ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferWidthKey as String: settings.width, kCVPixelBufferHeightKey as String: settings.height,
+            AVVideoColorPropertiesKey: settings.color,
         ])
+        let profile = settings.isDeep ? kVTProfileLevel_HEVC_Main10_AutoLevel as String
+            : settings.usesHEVC ? kVTProfileLevel_HEVC_Main_AutoLevel as String : AVVideoProfileLevelH264HighAutoLevel
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: target.width, AVVideoHeightKey: target.height,
-            AVVideoColorPropertiesKey: Self.standardColor,
+            AVVideoCodecKey: settings.usesHEVC ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
+            AVVideoWidthKey: settings.width, AVVideoHeightKey: settings.height, AVVideoColorPropertiesKey: settings.color,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: compression.videoBitRate(for: size, sourceBitRate: Double(bitRate)),
-                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                AVVideoAverageBitRateKey: settings.bitRate, AVVideoProfileLevelKey: profile,
                 AVVideoMaxKeyFrameIntervalDurationKey: 2,
-                AVVideoExpectedSourceFrameRateKey: max(1, Int((Double(rate) / Double(step)).rounded())),
+                AVVideoExpectedSourceFrameRateKey: max(1, Int((settings.frameRate / Double(settings.step)).rounded())),
             ] as [String: Any],
         ])
+        let horizontal = CGFloat(settings.width) / max(1, size.width), vertical = CGFloat(settings.height) / max(1, size.height)
+        // The move is in upright pixels, which a quarter turn makes of the other side.
+        let isTurned = transform.b != 0 || transform.c != 0
         var scaled = transform
-        scaled.tx *= CGFloat(target.width) / max(1, size.width)
-        scaled.ty *= CGFloat(target.height) / max(1, size.height)
-        if transform.b != 0 || transform.c != 0 {
-            // A quarter turn moves by the other side.
-            scaled.tx = transform.tx * CGFloat(target.height) / max(1, size.height)
-            scaled.ty = transform.ty * CGFloat(target.width) / max(1, size.width)
-        }
+        scaled.tx *= isTurned ? vertical : horizontal
+        scaled.ty *= isTurned ? horizontal : vertical
         input.transform = scaled
         input.mediaTimeScale = timescale
-        return (output, input, step)
+        return (output, input)
     }
 
     /// The compressed sound, in mono or stereo.
-    private func compressedAudio(
-        _ track: AVAssetTrack, _ compression: VideoCompression
-    ) async throws -> (output: AVAssetReaderOutput, input: AVAssetWriterInput) {
-        let (formats, language) = try await track.load(.formatDescriptions, .extendedLanguageTag)
+    private func compressedAudio(_ track: AVAssetTrack) async throws -> (output: AVAssetReaderOutput, input: AVAssetWriterInput) {
+        let (formats, bitRate, language) = try await track.load(.formatDescriptions, .estimatedDataRate, .extendedLanguageTag)
         let description = formats.first?.audioStreamBasicDescription
         // Only values the encoder always takes: others would end the app.
         let sampleRate = description?.mSampleRate == 44_100 ? 44_100 : 48_000
         let channels = description?.mChannelsPerFrame == 1 ? 1 : 2
+        let stereoRate = VideoCompression(quality)?.audioBitRate ?? (bitRate > 200_000 ? 256_000 : bitRate > 140_000 ? 192_000 : 128_000)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: channels,
         ])
         let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: channels,
-            AVEncoderBitRateKey: channels == 1 ? 64_000 : compression.audioBitRate,
+            AVEncoderBitRateKey: channels == 1 ? (quality == .original ? 96_000 : 64_000) : stereoRate,
         ])
         input.extendedLanguageTag = language
         return (output, input)
@@ -321,13 +404,10 @@ struct VideoTranscoding: Sendable {
 
     /// A track whose samples are copied without decoding them.
     private func copied(_ track: AVAssetTrack) async throws -> (output: AVAssetReaderOutput, input: AVAssetWriterInput) {
-        let (formats, transform, timescale, language) = try await track.load(
-            .formatDescriptions, .preferredTransform, .naturalTimeScale, .extendedLanguageTag
-        )
+        let (formats, timescale, language) = try await track.load(.formatDescriptions, .naturalTimeScale, .extendedLanguageTag)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
         let input = AVAssetWriterInput(mediaType: track.mediaType, outputSettings: nil, sourceFormatHint: formats.first)
-        if track.mediaType == .video { input.transform = transform }
-        if track.mediaType != .audio { input.mediaTimeScale = timescale }
+        input.mediaTimeScale = timescale
         input.extendedLanguageTag = language
         return (output, input)
     }
@@ -453,28 +533,34 @@ private struct Pump: @unchecked Sendable {
             index += 1
             following = try await provider.next()
         }
+        // A stopped reader ends like a finished one.
+        try Task.checkCancellation()
         receiver.finish()
     }
 
-    /// The sample inside `bounds`, or nil when nothing of it is.
+    /// The part of a sample buffer inside `bounds`, or nil when nothing of it is. Samples outside
+    /// are left out, not hidden.
     private func cut(
         _ sample: CMReadySampleBuffer<CMSampleBuffer.DynamicContent>
     ) throws -> CMReadySampleBuffer<CMSampleBuffer.DynamicContent>? {
         guard let bounds else { return sample }
         return try sample.withUnsafeSampleBuffer { buffer in
-            guard buffer.numSamples > 0 else { return sample }
-            var isInside = false
-            let timings = try buffer.sampleTimingInfos().map { timing in
-                let whole = CMTimeRange(start: timing.presentationTimeStamp, duration: timing.duration)
-                let part = whole.intersection(bounds)
-                guard part.duration > .zero else {
-                    return CMSampleTimingInfo(duration: .zero, presentationTimeStamp: max(bounds.start, whole.start), decodeTimeStamp: .invalid)
-                }
-                isInside = true
-                return CMSampleTimingInfo(duration: part.duration, presentationTimeStamp: part.start, decodeTimeStamp: .invalid)
+            guard buffer.numSamples > 0 else { return nil }
+            let parts = try (0 ..< buffer.numSamples).map { index in
+                let timing = try buffer.sampleTimingInfo(at: index)
+                return CMTimeRange(start: timing.presentationTimeStamp, duration: timing.duration).intersection(bounds)
             }
-            guard isInside else { return nil }
-            nonisolated(unsafe) let copy = try CMSampleBuffer(copying: buffer, withNewTiming: timings)
+            guard let first = parts.firstIndex(where: { $0.duration > .zero }),
+                  let last = parts.lastIndex(where: { $0.duration > .zero }) else { return nil }
+            var inside: CMSampleBuffer?
+            let status = CMSampleBufferCopySampleBufferForRange(
+                allocator: nil, sampleBuffer: buffer, sampleRange: CFRange(location: first, length: last - first + 1), sampleBufferOut: &inside
+            )
+            guard status == noErr, let inside else { throw VideoPreparationError.metadataNotKept }
+            let timings = parts[first ... last].map {
+                CMSampleTimingInfo(duration: $0.duration, presentationTimeStamp: $0.start, decodeTimeStamp: .invalid)
+            }
+            nonisolated(unsafe) let copy = try CMSampleBuffer(copying: inside, withNewTiming: timings)
             return CMReadySampleBuffer(unsafeBuffer: copy)
         }
     }
