@@ -52,6 +52,10 @@ actor EngineCore {
     /// What an announce that was queued but not written yet took from the pacing, to give it back
     /// when the write fails.
     struct AnnounceBooking {
+        /// The number of the connection it was queued on.
+        let connection: Int
+        /// The server's key in `ownAnnounceTimes`, also for a server removed meanwhile.
+        let key: String
         /// When the announce was queued.
         let time: Date
         /// Our announce time on the server before it.
@@ -578,6 +582,7 @@ actor EngineCore {
         if let current = connections.removeValue(forKey: interface) {
             current.queue.finish()
             current.interface.stop()
+            announceWritten(on: interface, connection: current.number, failed: true)
             dropLinks(onConnection: current.number)
             requeueAfterConnectionLoss(current.number)
         }
@@ -1135,10 +1140,10 @@ actor EngineCore {
 
     /// Whether our latest announce went to a server that is no longer in the list, and no server
     /// that is carried a later one. An announce that went to both counts too: which of the two
-    /// the nodes behind them chose is unknown here. The nodes behind the servers then still send what is
-    /// for us to the removed one, and the path response at the connect does not reach them: only
-    /// an announce does. False again once a server of the list carried one, so a change of server
-    /// costs one announce, within the rate limit.
+    /// the nodes behind them chose is unknown here. The nodes behind the servers then still send
+    /// what is for us to the removed one, and the path response at the connect does not reach
+    /// them: only an announce does. False again once a server of the list carried one, so a
+    /// change of server costs one announce, within the rate limit.
     ///
     /// A server in the list that is only not connected does not count: of several servers, one
     /// always connects first, and every launch would announce.
@@ -1272,6 +1277,7 @@ actor EngineCore {
         responders[id] = nil
         announceSchedules[id] = nil
         announceWanted.remove(id)
+        announceWritten(on: id, connection: number, failed: true)
         dropLinks(onConnection: number)
         requeueAfterConnectionLoss(number)
     }
@@ -1322,6 +1328,7 @@ actor EngineCore {
             current.queue.finish()
             current.interface.stop()
             router.interfaceDisconnected(id)
+            announceWritten(on: id, connection: current.number, failed: true)
         }
         if !closing.isEmpty {
             dropLinks(onConnection: nil)
@@ -1354,7 +1361,7 @@ actor EngineCore {
     func didWrite(_ packet: OutgoingPacket, on server: InterfaceID, connection number: Int, error: (any Error)?) {
         switch packet.purpose {
         case .announce:
-            announceWritten(on: server, failed: error != nil)
+            announceWritten(on: server, connection: number, failed: error != nil)
             log(error.map { "ANNOUNCE NOT SENT: \($0)" } ?? "SENT >  ANNOUNCE  \(packet.raw.count) B")
         case .pathResponse:
             log(error.map { "ANNOUNCE NOT SENT: \($0)" }
@@ -1599,9 +1606,9 @@ actor EngineCore {
             }
             enqueue(packet, purpose: .announce, on: plan.send)
             for id in plan.send {
-                if let key = announceKey(of: id) {
+                if let key = announceKey(of: id), let connection = connections[id] {
                     announceBookings[id] = AnnounceBooking(
-                        time: time, previousTime: ownAnnounceTimes[key],
+                        connection: connection.number, key: key, time: time, previousTime: ownAnnounceTimes[key],
                         previousRecords: records.filter { $0.key == id || $0.key == shared }
                     )
                     ownAnnounceTimes[key] = time
@@ -1622,14 +1629,20 @@ actor EngineCore {
     /// not be written reached nobody: the server's announce time and its rate record go back to
     /// what they were, so that the next connect announces when it would have, and so does the
     /// shared record unless another server took the same announce.
-    func announceWritten(on id: InterfaceID, failed: Bool) {
-        guard let booking = announceBookings.removeValue(forKey: id) else { return }
+    ///
+    /// An announce still in the queue when its connection ends counts as failed at once, so that
+    /// a quick reconnect does not wait for the gap of an announce that never left. What the
+    /// connection `number` reports later changes nothing: the booking is settled, or belongs to
+    /// a newer connection.
+    func announceWritten(on id: InterfaceID, connection number: Int, failed: Bool) {
+        guard let booking = announceBookings[id], booking.connection == number else { return }
+        announceBookings[id] = nil
         guard failed else {
             announcesWrittenAt = booking.time
             return
         }
-        if let key = announceKey(of: id), ownAnnounceTimes[key] == booking.time {
-            ownAnnounceTimes[key] = booking.previousTime
+        if ownAnnounceTimes[booking.key] == booking.time {
+            ownAnnounceTimes[booking.key] = booking.previousTime
         }
         var returned = [id]
         if announcesWrittenAt != booking.time, !announceBookings.values.contains(where: { $0.time == booking.time }) {

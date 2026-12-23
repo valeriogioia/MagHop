@@ -168,6 +168,54 @@ struct LostRouteTests {
         await harness.stop()
     }
 
+    /// Starts an engine that announced once, on its first connection, and returns its pacing.
+    private func announcedOnce() async throws -> (harness: RouteHarness, pacing: EnginePacing) {
+        let harness = try await RouteHarness.start(lostRouteConfiguration())
+        let node = harness.node
+        await harness.clock.step(by: 1)
+        #expect(await eventually { announces(node, pathResponses: false).count == 1 })
+        #expect(await eventually { harness.events.all.contains { if case .pacing = $0 { true } else { false } } })
+        // The announce arrived; its write is reported right after.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await harness.engine.core.announceBookings.isEmpty)
+        let pacing = await harness.engine.currentPacing()
+        await harness.clock.step(by: 4)
+        return (harness, pacing)
+    }
+
+    @Test("An announce still queued when its connection ends gives back its time and budget at once")
+    func queuedAnnounceIsReturnedAtDisconnect() async throws {
+        let (harness, before) = try await announcedOnce()
+        let ended = await harness.engine.core.endConnectionWithQueuedAnnounce()
+        #expect(ended.booked, "the announce took its time and budget when it was queued")
+        #expect(ended.after.announces == before.announces)
+        #expect(ended.after.announceRates == before.announceRates)
+        #expect(await harness.engine.core.announceBookings.isEmpty)
+        await harness.stop()
+    }
+
+    @Test("An announce still queued when its server is removed, or the engine stops, gives back its time too",
+          arguments: [true, false])
+    func queuedAnnounceIsReturnedAtRemoval(removal: Bool) async throws {
+        let (harness, before) = try await announcedOnce()
+        let after = await harness.engine.core.closeWithQueuedAnnounce(removal: removal)
+        #expect(after.announces == before.announces)
+        let shared = InterfaceRouter.sharedAnnounceInterface
+        #expect(after.announceRates?.record(for: ownDestination, on: shared)
+            == before.announceRates?.record(for: ownDestination, on: shared))
+        await harness.stop()
+    }
+
+    @Test("A late failure from an old connection leaves the announce of the new one booked")
+    func lateFailureOfOldConnection() async throws {
+        let (harness, before) = try await announcedOnce()
+        let result = await harness.engine.core.failOldConnectionAfterNewAnnounce()
+        #expect(result.kept, "the booking of the new connection stays")
+        #expect(result.after.announces != before.announces)
+        #expect(result.after.announceRates != before.announceRates)
+        await harness.stop()
+    }
+
     @Test("Ten openings in ten minutes with an unchanged list of two servers add no announce")
     func openingsAddNoAnnounce() async throws {
         let clock = ManualClock()
@@ -304,5 +352,32 @@ private extension EngineCore {
             connection.interface.stop()
         }
         _ = announceNow()
+    }
+
+    /// Queues an announce and ends its connection before anything can be written. Returns whether
+    /// the announce was booked, and the pacing right after the end.
+    func endConnectionWithQueuedAnnounce() -> (booked: Bool, after: EnginePacing) {
+        guard let (id, connection) = connections.first else { return (false, pacingSnapshot()) }
+        _ = announceNow()
+        let booked = announceBookings[id]?.connection == connection.number
+        didDisconnect(server: id, number: connection.number, reason: "test")
+        return (booked, pacingSnapshot())
+    }
+
+    /// Queues an announce and removes every server, or closes every connection as `stop` does,
+    /// before anything can be written. Returns the pacing right after.
+    func closeWithQueuedAnnounce(removal: Bool) -> EnginePacing {
+        _ = announceNow()
+        if removal { updateServers([]) } else { endTransport() }
+        return pacingSnapshot()
+    }
+
+    /// Queues an announce, then reports the failure of one from an earlier connection. Returns
+    /// whether the booking stayed, and the pacing right after.
+    func failOldConnectionAfterNewAnnounce() -> (kept: Bool, after: EnginePacing) {
+        guard let (id, connection) = connections.first else { return (false, pacingSnapshot()) }
+        _ = announceNow()
+        announceWritten(on: id, connection: connection.number - 1, failed: true)
+        return (announceBookings[id]?.connection == connection.number, pacingSnapshot())
     }
 }
