@@ -497,6 +497,8 @@ struct InboxSyncRun: Sendable {
 enum OutgoingPurpose: Sendable, Equatable {
     /// Our announce.
     case announce
+    /// Our announce marked as a path response, for the server it goes to only.
+    case pathResponse
     /// A path request for a destination.
     case pathRequest(Data)
     /// A transmission of an outbound message.
