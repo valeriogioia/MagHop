@@ -41,8 +41,9 @@ extension EngineCore {
         }
     }
 
-    /// Tells the server of the connection `id` where we are, once per connection: as soon as it
-    /// connects, or when the announce stamp is ready.
+    /// Tells the server of the connection `id` where we are: as soon as it connects, or when the
+    /// announce stamp is ready, and with several servers in the list once more after
+    /// `pathPresentationRepeat` (`repeatOwnPath`).
     ///
     /// A transport node forgets the path to a client when the client's connection ends, and it
     /// restores the path only for a tunnel that carried an announce. An ordinary announce may be
@@ -51,22 +52,63 @@ extension EngineCore {
     /// table, is not rebroadcast to other nodes, and does not count for the rate limit
     /// (`Transport.inbound` of RNS 1.6.2). It leaves `lastPathResponse` alone: a path request that
     /// follows, maybe on another server, still gets its answer.
+    ///
+    /// It must not look newer than the announce that other nodes go by. A node prefers the path
+    /// with the latest emission time, so a server told our path a moment ago would send what is
+    /// for us to our connection there even when that is gone and another server still has us, and
+    /// it would hand that path to nodes that ask. With several servers in the list the path
+    /// response therefore carries the emission time of our latest announce (`presentedEmission`):
+    /// it fills an empty path table and replaces nothing as recent.
     func presentOwnPath(on id: InterfaceID) {
         guard configuration.presentsPathOnConnect, connections[id]?.ownPathPresented == false,
               let stamp = announceStampValue else { return }
-        if sendPathResponse(stamp: stamp, on: id, at: now()) {
+        let time = now()
+        let emitted = presentedEmission()
+        if sendPathResponse(stamp: stamp, on: id, at: time, emitted: emitted) {
             connections[id]?.ownPathPresented = true
+            if emitted == nil {
+                latestPathEmission = lastAnnounceEmission
+            }
+            if servers.count > 1 {
+                connections[id]?.ownPathRepeatAt = time.addingTimeInterval(configuration.pathPresentationRepeat)
+            }
         }
     }
 
-    /// Queues our announce, marked as a path response, on one server. Returns whether it was queued.
-    private func sendPathResponse(stamp: Data, on interface: InterfaceID, at time: Date) -> Bool {
+    /// Sends the path responses whose repeat is due. The first one, which looks no newer than our
+    /// latest announce, is refused by a node that still holds the path of our previous connection;
+    /// when that path is dropped, nothing else would tell the node where we are. The time is part
+    /// of the connection, so nothing is repeated on another one.
+    func repeatOwnPath(at time: Date) {
+        for id in onlineInterfaces {
+            guard let due = connections[id]?.ownPathRepeatAt, time >= due, let stamp = announceStampValue else { continue }
+            connections[id]?.ownPathRepeatAt = nil
+            _ = sendPathResponse(stamp: stamp, on: id, at: time, emitted: latestAnnounceEmission)
+        }
+    }
+
+    /// The emission time for a path response that nobody asked for: that of our latest announce
+    /// with several servers in the list, nil (a new one) with a single server, where no other
+    /// server can hold a better path, or when we never announced.
+    private func presentedEmission() -> Date? {
+        servers.count > 1 ? latestAnnounceEmission : nil
+    }
+
+    /// Queues our announce, marked as a path response, on one server, and records the time for
+    /// `latestPathWentToRemovedServer`. `emitted` is its emission time; nil takes the next one.
+    /// Returns whether it was queued.
+    private func sendPathResponse(stamp: Data, on interface: InterfaceID, at time: Date, emitted: Date? = nil) -> Bool {
         do {
             let response = try LXMFDeliveryAnnounce.prepare(
                 identity: identity, displayName: displayName.isEmpty ? nil : displayName, stamp: stamp,
-                linkCost: configuration.linkCost, emitted: nextAnnounceEmission(at: time), pathResponse: true
+                linkCost: configuration.linkCost, emitted: emitted ?? nextAnnounceEmission(at: time), pathResponse: true
             )
-            return enqueue(response.packet, purpose: .pathResponse, on: [interface])
+            guard enqueue(response.packet, purpose: .pathResponse, on: [interface]) else { return false }
+            if let key = announceKey(of: interface) {
+                ownPathResponseTimes[key] = time
+                emitPacingIfChanged()
+            }
+            return true
         } catch {
             log("PATH RESPONSE cannot be built: \(error)")
             return false

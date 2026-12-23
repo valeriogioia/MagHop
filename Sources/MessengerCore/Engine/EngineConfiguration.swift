@@ -29,6 +29,11 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// server can deliver to us at once (see `EngineCore.presentOwnPath`).
     public var presentsPathOnConnect = true
 
+    /// Seconds after which that path response is sent once more when several servers are in the
+    /// list: a node may still hold the path of our previous connection at the first one, and RNS
+    /// 1.6.2 drops such a path within about 5 s (`Transport.tables_cull_interval`).
+    public var pathPresentationRepeat: TimeInterval = 10
+
     /// Seconds between a connect and the first announce on that connection.
     public var announceDelay: TimeInterval = 2
     /// Shortest time, in seconds, between an announce on a server and the automatic announce
