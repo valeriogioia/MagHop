@@ -1,0 +1,38 @@
+/* Document details use the native-size dialog on each platform. */
+.wf .wf-file{display:flex;width:100%;align-items:center;text-align:left;gap:15px;line-height:1.35;overflow-wrap:anywhere}
+.wf .wf-file+.wf-file{border-top:1px solid var(--divider)}
+.wf button.wf-file{padding:10px 6px}
+.wf button.wf-file:hover{background:var(--muted-fill)}
+.wf button.wf-file>svg{color:var(--muted)}
+.wf-doc{display:grid;place-items:center;position:relative;width:52px;height:60px;border-radius:13px;background:var(--soft);color:var(--accent);flex:none}
+.wf-doc b{font-size:10px;line-height:14px;letter-spacing:.03em;padding:0 4px;color:var(--on-primary);background:var(--primary);border-radius:3px;position:absolute;bottom:8px}
+.wf-heading{display:grid;gap:3px;flex:auto;min-width:0}
+.wf-heading strong{font-size:1.1em;font-weight:var(--weight)}
+.wf-heading>span,.wf-from,.wf .wf-hint{color:var(--muted);font-size:.94em}
+.wf-from{margin:13px 0 0;padding-top:12px;border-top:1px solid var(--divider)}
+.wf-from b{color:var(--ink);font-weight:550}
+.wf .wf-hint{margin:12px 0 0}
+.wf .wf-key{font-size:.88em}
+.wf-state,.wf-warning,.wf-opening{display:flex;align-items:flex-start;gap:9px;margin-top:16px;border-radius:13px;background:var(--muted-fill);padding:13px 15px}
+.wf-warning{background:color-mix(in srgb,var(--warn) 9%,transparent)}
+.wf-warning svg{color:var(--warn);margin-top:2px}
+.wf-state{flex-direction:column;gap:3px}
+.wf-opening{align-items:center}
+.wf-opening i{height:16px;width:16px;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){.wf-opening i{animation:wf-opening .8s linear infinite}}
+@keyframes wf-opening{to{transform:rotate(360deg)}}
+.wf-paper,.wf-text{margin-top:18px;padding:24px;border:1px solid var(--divider);border-radius:8px;background:var(--surface)}
+.wf-paper{background:white;color:#18213a;box-shadow:0 3px 4px #0710280b}
+.wf-paper small{color:#1447af;letter-spacing:.12em;font-size:.73em;font-weight:700}
+.wf-paper h2{margin:8px 0 4px;line-height:1.14;font-size:1.7em}
+.wf-paper>div{border-top:1px solid #738bb54f;padding-top:10px;font-size:.92em;color:#1447af}
+.wf-look .wf-paper{min-height:240px;padding:2em}
+.wf audio{display:block;width:100%;margin-top:15px}
+.wf .panel-foot{flex-wrap:wrap}
+/* Name and size open details without starting or seeking playback. */
+button.wf-audio-file{width:100%;gap:10px;min-height:24px;text-align:left}
+button.wf-audio-file span{color:var(--accent);font-weight:600;overflow-wrap:anywhere}
+button.wf-audio-file:hover span{text-decoration:underline}
+.mine button.wf-audio-file span{color:inherit}
+#app .wf-audio-file:focus-visible{outline-offset:1px}
+#screen .wf-audio-file{min-height:44px}

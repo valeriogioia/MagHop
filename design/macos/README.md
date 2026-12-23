@@ -34,7 +34,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 81 named states and 324 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 91 named states and 364 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -81,7 +81,7 @@ Use one status button directly under **Chats** in Pop and Glass, Light and Dark.
 | --- | --- | --- |
 | [Idle](../MagHop-macOS.html?screen=chat) or finished | `Connected` | Refresh icon |
 | [Checking](../MagHop-macOS.html?screen=checking) or receiving without a known total | `Connected, checking for messages...` | Keep its place beside the filters |
-| [Receiving](../MagHop-macOS.html?screen=offline) with progress from the engine | `Connected, receiving 4 of 7` | Replace the icon with a 16 pt progress ring in the same target |
+| [Receiving](../MagHop-macOS.html?screen=offline) with progress from the engine | `Connected, receiving 0 of 1` | Replace the icon with a 16 pt progress ring in the same target |
 
 - **Placement.** In `MacChatsSidebar`, remove the inline `syncLine` below the filters. Derive the button label from transport and inbox state. Reserve one line in all phases, with a 7 pt status dot, 6 pt gap and 12 pt semibold text. Keep the plus on the title row at narrow widths. At 260, 310 and 400 pt, search, filters, the first visible chat and the selected thread keep their positions. Never insert a spinner, progress, result or error row between the filters and chats.
 - **Timing.** Show manual checks immediately. For automatic checks, keep `Connected` for the first 400 ms and skip the hint if already finished. Use three literal periods while the total is unknown. Use actual counts when available. On completion, remove the suffix and restore the refresh icon. On transport loss, immediately show the actual transport status. Suppress stale completions and keep the cached list usable. An empty automatic check ends silently.
@@ -169,6 +169,25 @@ Apply these decisions in all four appearances.
 - Use the hint **Choose a file to review before sending.** Preserve text, reply, selection and focus on Cancel or Esc.
 - After **Attach**, validate the files and show the [review tray](../MagHop-macOS.html?screen=attachment) for the originating conversation. Use the same tray for Finder drops and paste. Preserve the existing photo quality, per-item size, total, removal and relay checks. Wait for explicit Send.
 - The prototype invokes the browser file picker and shows samples based on file type. It never uploads the selected files or reads their contents. Native integration uses `chooseFiles(for:)` in [the Mac kit](MagHopMacKit.swift). iPhone and iPad retain their source menus.
+
+## Direct attempts and file actions · 0.3.0
+
+During a [direct attempt](../MagHop-macOS.html?screen=direct-attempt), use **Trying to reach Maya…** with the outline SF Symbol `antenna.radiowaves.left.and.right`. Use a reliable short name. Fall back to **Trying to reach the recipient…** when it is missing or would be misleading. Let the receipt wrap. Keep a clock with **Queued** while nothing is happening, for example when disconnected. Retain the existing retry window and **Stop sending**. A relay transfer keeps its paper plane.
+
+VoiceOver treats the receipt as one button. Read “09:42, Trying to reach Maya…, Message info” or “09:42, Queued, Message info” once. Hide the symbol from speech and skip repeated announcements during retries.
+
+The [receiving example](../MagHop-macOS.html?screen=offline) shows **Connected, receiving 0 of 1** at 42%. The refresh ring uses bytes received divided by the current transfer’s known size. Completed message count can stay at zero while the ring advances. Keep the existing target, refresh glyph position and silent ring. Include “Current transfer, 42 percent” in the status value on focus. Skip progress updates in live speech. Drop the determinate arc when the engine has no byte fraction.
+
+### File details
+
+Click a file in chat to open [File details](../MagHop-macOS.html?screen=file-details) first. Show its full name, file type, size and sender. Only TXT, PDF and supported audio have [inline previews](../MagHop-macOS.html?screen=file-preview). For other formats show **No inline preview.** Video keeps its separate player. Anchor **Save…**, **Share…** and primary **Open** to the footer. Wrap the actions at larger text sizes. Keep the original file and extension.
+
+**Open** uses the default app. Space in File details requests [Quick Look](../MagHop-macOS.html?screen=file-quicklook). Escape returns to the selected file. The interactive examples simulate system handoff. No external file is launched, saved or sent.
+
+- **First open.** [Ask for confirmation](../MagHop-macOS.html?screen=file-warning) before Open or Quick Look when the sender is outside Contacts or the content is an app, script, installer or configuration profile. Use the actual detected type. Display **Open this file?**, name, type, sender and reason. Say **This sender isn’t in your contacts.** and explain any applicable content risk, for example **Scripts can run commands on your device.** End with **Only open it if you trust the sender and expected this file.** Default to **Cancel**. Only an explicit **Open** acknowledges that immutable file copy. A second attachment or changed contents require a new confirmation. Keep system restrictions in force.
+- **[Opening…](../MagHop-macOS.html?screen=file-opening)** prevents duplicate handoffs. Allow Cancel and restore focus to the file. VoiceOver reads “Opening Route notes.docx.”
+- **[Couldn’t open this file](../MagHop-macOS.html?screen=file-failed)** shows **Share it to try another app.** Make **Share…** primary and retain **Save…**. [File no longer on this device](../MagHop-macOS.html?screen=file-missing) shows **Ask the sender to share it again.** Remove all file actions, including shortcuts. VoiceOver reads each outcome and its explanation once with the filename.
+- **[Multiple files](../MagHop-macOS.html?screen=file-actions)** use one **Files…** command in the message menu. Open the [file list](../MagHop-macOS.html?screen=file-multiple) in attachment order, then details for the chosen file. Keep direct **Save…** and **Share…** shortcuts for a single local file. Read each row as name, type, size and availability. Leave the chat’s selection and scroll position intact.
 
 ## Sending to relay
 

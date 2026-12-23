@@ -1,0 +1,35 @@
+/* File details use the existing surface and action tokens in both themes. */
+.ma-phone .fd-nav{display:grid;grid-template-columns:44px 1fr 44px;text-align:center}
+.fd-body{padding-top:10px}
+.fd-summary{text-align:center;margin:10px 0 25px}
+.fd-summary .ma-file{width:74px;height:80px;border-radius:20px;margin:auto}
+.fd-summary .ma-file .glyph{width:39px;height:39px;stroke-width:1.55}
+.fd-summary h2{margin:15px 0 5px;font-size:1.29em;letter-spacing:-.03em;line-height:1.16;overflow-wrap:anywhere}
+.fd-summary .mv-hint{margin:0}
+.fd-body>.mv-hint{text-align:center;margin:22px 0}
+.fd-body .mv-row{min-height:51px}
+.fd-body .mv-txt{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;flex:1}
+.fd-body .mv-txt small{font-size:.92em;margin-top:0}
+.fd-body audio{margin-top:24px;width:100%}
+.fd-notice{display:flex;align-items:flex-start;gap:10px;margin:22px 2px 6px}
+.fd-notice .glyph{color:var(--sub);flex:none}
+.fd-notice .mv-txt{display:block}
+.fd-notice .mv-txt small{margin-top:5px}
+.ma-phone .fd-actions{padding-bottom:18px}
+.fd-actions>div{display:flex;justify-content:space-evenly;gap:12px;flex-wrap:wrap}
+.fd-actions .ma-flat{font-size:.94em;font-weight:600;gap:7px}
+.fd-actions .glyph{height:1.2em;width:1.2em}
+.ma-phone.ax .fd-actions>div{display:grid;gap:4px}
+.ma-phone.ax .fd-summary .ma-file{display:none}
+.ma-phone.ax .fd-summary h2{font-size:1.04em}
+.ma-phone.ax .fd-body .mv-txt{display:block}
+.fd-warning p{overflow-wrap:anywhere}
+.fd-warning [data-ma=fdCancel]{font-weight:680}
+.fd-page{margin:16px auto 6px;padding:20px;background:#fff;color:#152239;font:15px/1.43 var(--rt-font);box-shadow:0 3px 14px #0001}
+.fd-page small{color:#2c6093;font-weight:700;letter-spacing:.07em}
+.fd-page h3{margin:5px 0 15px;font-size:1.65em;letter-spacing:-.04em}
+.fd-page hr{border:0;border-bottom:1px solid #bdd5d8;margin:21px 0}
+.fd-page svg{width:100%;height:auto}
+.fd-viewer .fd-page{min-height:390px}
+.fd-txt{font:inherit;line-height:1.44;white-space:pre-wrap;user-select:text;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:16px}
+.ma-phone button.af-file{border:0;width:100%;min-height:44px;text-align:start;background:none}

@@ -13,6 +13,7 @@ window.ChatLibrary = (() => {
     pause:'M5 4h5v16H5zM14 4h5v16h-5z',
     chat:'M20 5c-2-2-5-3-8-3C6.5 2 2 5.8 2 10.8c0 3 1.5 5.1 4.1 6.9L5 22l6.5-2.5c6 .2 10.5-3.8 10.5-8.7 0-2.1-.6-4-2-5.8Z',
     copy:'M5 16H4q-2 0-2-2V4q0-2 2-2h10q2 0 2 2v1M10 8h10q2 0 2 2v10q0 2-2 2H10q-2 0-2-2V10q0-2 2-2Z',
+    share:'M12 15V2m-5 5 5-5 5 5M8 10H4v12h16V10h-4',
     external:'M14 4h6v6M20 4 9 15M9 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-4',
     download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
     missing:'M12 3 2 21h20L12 3Zm0 6v5m0 3v.1',
@@ -158,11 +159,15 @@ window.ChatLibrary = (() => {
   }
   function fileDetails(s,item) {
     const kind=fileScene(item);
-    const header=`<div class="sc-doc-head">${documentIcon(item)}<div><b>${esc(item.title)}</b><small>${item.size}${kind==='audio'?' · Audio file':''}</small></div></div>`;
+    const type={audio:'Audio file',pdf:'PDF document',txt:'Plain text',details:'GPS track',missing:'ZIP archive'}[kind];
+    const header=`<div class="sc-doc-head">${documentIcon(item)}<div><b>${esc(item.title)}</b><small>${type} · ${item.size}</small></div></div>`;
+    if(s.handoff==='failed')return header+`<div class="sc-zero" role="alert">
+      <strong>Couldn’t open this file</strong><p>Share it to try another app.</p></div>`;
+    if(s.handoff==='opening')return header+`<div class="sc-zero" role="status" aria-label="Opening ${esc(item.title)}"><strong>Opening…</strong></div>`;
     switch(kind){
       case 'missing':
         return header+`<div class="sc-zero"><span>${icon('missing',34)}</span>
-          <strong>File unavailable</strong><p>This file is no longer on this device. Ask the sender to share it again.</p></div>`;
+          <strong>File no longer on this device</strong><p>Ask the sender to share it again.</p></div>`;
       case 'audio':
         return `<div class="sc-records sc-file-player">${header}${playerRow(s,item)}</div>`;
       case 'txt':
@@ -173,8 +178,18 @@ window.ChatLibrary = (() => {
           ${thumb(item.photo)}<b>${esc(sub)}</b><p>${esc(body)}</p></div>`;
       }
       default:
-        return `<div class="sc-records sc-file-info">${header}<p>No preview for this file type.</p></div>`;
+        return `<div class="sc-records sc-file-info">${header}<p>No inline preview. ${s.platform==='mac'?'Press Space for Quick Look.':'Choose Open to try Quick Look.'}</p></div>`;
     }
+  }
+  function fileActions(s) {
+    if(s.item.missing)return action('jump','chat','Show in chat',true);
+    if(s.handoff==='opening')return action('cancel','close','Cancel');
+    const mac=s.platform==='mac',failed=s.handoff==='failed';
+    const save=action('save','download',mac?'Save…':'Save to Files');
+    const other=save+(failed?'':action('share','share','Share…'));
+    const primary=failed?action('share','share','Share…',true):action('launch','external','Open',true);
+    return s.platform==='ios'?primary+'<div class="sc-link-buttons">'+other+'</div>':
+      '<div class="sc-link-buttons sc-file-actions">'+other+primary+'</div>';
   }
   const linkReview=item=>`<div class="sc-link-card"><span>${icon('links',27)}</span><strong>${esc(item.title)}</strong><p>${esc(item.url)}</p></div>`;
   function preview(s) {
@@ -183,6 +198,8 @@ window.ChatLibrary = (() => {
     const title=photo?'Photo':link?'Link details':m.type==='files'?'File details':'Voice note';
     const sender=esc(who(s,m));
     const jump=action('jump','chat','Show in chat',true);
+    const file=m.type==='files';
+    const jumpIcon=file&&!m.missing?round('jump','chat','Show in chat'):'';
     const canSave=s.platform==='mac'&&!link&&!m.missing;
     const details=photo?`<div class="sc-fullpic">${thumb(m.i,m.title)}</div><p class="sc-note">${esc(m.title)}</p>`:
       link?linkReview(m)+`<p class="sc-note">${esc(m.caption)}</p><p class="sc-hint">Check the address before opening this link in your browser.</p>`:
@@ -191,11 +208,11 @@ window.ChatLibrary = (() => {
     const controls=photo?round('prev','back','Previous photo',m.i===0)+`<span>${m.i+1} of ${samples.photos.length}</span>`+round('next','next','Next photo',m.i===samples.photos.length-1):'';
     return `<div class="sc-detail">
       <div class="sc-head">${round('back','back','Back to '+labels[s.tab].toLowerCase())}
-       <div><strong>${title}</strong><small>${sender} · ${dates[m.day]} · ${m.time}</small></div></div>
-      <div class="sc-stage">${details}</div>
+       <div><strong>${title}</strong><small>${sender} · ${dates[m.day]} · ${m.time}</small></div>${jumpIcon}</div>
+      <div class="sc-stage"${file&&!m.missing?' tabindex="0" role="group" aria-label="'+esc(m.title)+'"':''}>${details}</div>
       <div class="sc-foot">${photo?'<div class="sc-stepper">'+controls+'</div>':''}
        ${link?'<div class="sc-link-buttons">'+action('copy','copy','Copy link')+action('open','external','Open link')+'</div>':''}
-       ${canSave?'<div class="sc-link-buttons">'+action('save','download','Save…')+jump+'</div>':jump}</div></div>`;
+       ${file?fileActions(s):canSave?'<div class="sc-link-buttons">'+action('save','download','Save…')+jump+'</div>':jump}</div></div>`;
   }
   function original(s){
     const m=s.item;
@@ -214,7 +231,22 @@ window.ChatLibrary = (() => {
     controllers.get(el)?.dispose();
     const s=requested(options);
     const $=selector=>el.querySelector(selector);
-    let player=null,timer;
+    let player=null,timer,opening;
+    function cancelOpen(){
+      clearTimeout(opening);s.handoff=null;
+    }
+    function openFile(look){
+      const file=s.item;
+      if(s.thread||file?.type!=='files'||file.missing||s.handoff)return;
+      stop();s.handoff='opening';draw('[data-sc=cancel]');
+      opening=setTimeout(()=>{
+        if(s.item!==file||!el.isConnected||s.thread)return;
+        // The GPX sample demonstrates an unavailable system viewer.
+        s.handoff=fileScene(file)==='details'?'failed':null;
+        draw(s.handoff?'[data-sc=share]':'[data-sc=launch]');
+        if(!s.handoff)announce((look?'Quick Look':'Default app')+' · '+file.title+' (preview only)');
+      },850);
+    }
     const announce=text=>{
       const live=$('.sc-toast');
       if(!live)return;
@@ -281,6 +313,7 @@ window.ChatLibrary = (() => {
       if(target)$(target)?.focus({preventScroll:true});
     }
     function restore(){
+      cancelOpen();
       if(s.item.type==='files')stop();
       const id=s.item.id;s.thread=false;s.item=null;
       draw('[data-sc="item:'+id+'"]');
@@ -338,15 +371,20 @@ window.ChatLibrary = (() => {
             node.textContent=s.speed+'×';node.setAttribute('aria-label','Playback speed, '+s.speed+' times');
           }
           break;
-        case 'jump':if(s.item.type==='files')stop();s.thread=true;draw('.sc-found');break;
+        case 'jump':if(s.item.type==='files'){cancelOpen();stop()}s.thread=true;draw('.sc-found');break;
         case 'return':restore();break;
         case 'copy':
           if(!navigator.clipboard?.writeText){announce('Clipboard unavailable.');break}
           navigator.clipboard.writeText(s.item.url).then(()=>announce('Link copied')).catch(()=>announce('Couldn’t copy link.'));
           break;
+        case 'launch':openFile(s.platform!=='mac');break;
+        case 'cancel':cancelOpen();draw('[data-sc=launch]');break;
+        case 'share':announce('Share sheet · '+s.item.title+' (preview only)');break;
         case 'save':{
           const name=s.item.type==='photos'?'Photo.jpg':s.item.type==='voice'?'Voice note.m4a':s.item.title;
-          window.MacSavePanel?.(name);break;
+          if(s.platform==='mac'&&window.MacSavePanel)window.MacSavePanel(name);
+          else announce('Save to Files · '+name+' (preview only)');
+          break;
         }
         case 'open':announce('Preview only · This example link stays in MagHop.');break;
       }
@@ -363,7 +401,13 @@ window.ChatLibrary = (() => {
       }
     }
     function keyboard(e){
+      if(s.handoff==='opening'&&e.key==='Escape'){
+        e.preventDefault();e.stopPropagation();cancelOpen();draw('[data-sc=launch]');return;
+      }
       if(e.key==='Escape'||e.key==='Tab')return;
+      if(s.platform==='mac'&&e.key===' '&&e.target.closest('.sc-stage')&&!e.target.closest('button,input')){
+        e.preventDefault();openFile(true);
+      }
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'&&!s.item){
         e.preventDefault();s.search=true;draw('.sc-query input');
       }
@@ -373,7 +417,7 @@ window.ChatLibrary = (() => {
       e.stopPropagation();
     }
     function dispose(){
-      stop();clearTimeout(timer);
+      cancelOpen();stop();clearTimeout(timer);
       el.removeEventListener('click',click);el.removeEventListener('input',input);el.removeEventListener('keydown',keyboard);
       controllers.delete(el);
     }

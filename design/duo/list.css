@@ -92,10 +92,11 @@
 }
 [data-mode=dark] #duo-list h1,[data-theme=glass] #duo-list h1{color:var(--ink)}
 [data-theme=glass] #duo-list .duo-list-rays{display:none}
-[data-theme=glass] #duo-list .duo-list-view{
-  background:radial-gradient(ellipse at 82% 0%,var(--soft),transparent 52%),var(--bg);
-  --duo-avatar-rim:var(--bg);
-}
+/* The resting row masks swipe actions and matches its flat parent. */
+[data-theme=glass] #duo-list .duo-chat-row:not([aria-current]):not(:hover){background:var(--duo-avatar-rim,var(--bg))}
+#duo-screen[data-pose=Cover] #duo-list .duo-sync{display:none}
+#duo-list .duo-progress{flex:none;color:var(--accent)}
+#duo-list .duo-status:not([data-phase=receiving]) .duo-progress{visibility:hidden}
 [data-theme=glass] #duo-list .duo-list-search,
 [data-theme=glass] #duo-list [data-filter][aria-pressed=false] span,
 [data-theme=glass] #duo-list footer{

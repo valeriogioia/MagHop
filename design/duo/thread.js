@@ -5,7 +5,7 @@
   const conversations = new Map();
   const seated = () => D.view().pose === 'Seated';
   const typing = () => state.screen === 'seated';
-  const lowerReply = () => state.screen === 'seated-chat';
+  const lowerReply = () => D.view().layout === 'seated-chat' && !D.view().video;
   const sound = new Audio('shared/chat/directions.m4a');
   const duration = 18;
   let root, active, selectedVoice, stopTimer, speed = 1;
@@ -53,13 +53,13 @@
   };
 
   function header(person) {
-    const isOpen = D.view().split;
+    const headerBack = D.view().width===669;
     const size = D.view().layout==='open' ? 64 : D.view().layout==='chat' ? 44 : 52;
     const overflow = D.view().width===669 ? control('more','More','more') : '';
     const last = active.messages.at(-1).time;
     const sub = person.live ? 'Connected' : last.includes(':') ? 'Active' : last==='Yesterday'?'Last heard yesterday':'Last heard on '+last;
     return '<header class="dt-head"><div class="dt-contact">'+
-      (isOpen?'':control('back','Back to Chats','back',29))+
+      (headerBack?control('back','Back to Chats','back',29):'')+
       '<button class="dt-who" data-dt="info" aria-label="'+esc(person.name+', '+sub+'. Contact details')+'">'+
       D.avatar(person,size)+'<span><strong>'+esc(person.name)+'</strong><small>'+sub+'</small></span></button>'+overflow+'</div>'+
       '<div class="dt-find" role="search" hidden><input type="search" aria-label="Search this chat" placeholder="Search this chat" autocomplete="off">'+
@@ -90,6 +90,8 @@
       (caption?'<p>'+caption+'</p>':'')+heart :
       m.kind==='voice'?voice():m.kind==='file'?'<span class="dt-file">'+icon('file',22)+caption+'</span>':caption;
     return '<article class="dt-msg dt-'+m.kind+(m.mine?' dt-out':'')+'" data-msg="'+m.id+'" aria-label="'+esc(sender+', '+m.time+(m.mine?(m.pending?', Sent':', Delivered'):''))+'">'+
+      (m.reply?'<div class="dt-quote">'+esc(m.reply.who)+' · '+esc(m.reply.name)+'</div>':'')+
+      (m.mark?'<span class="dt-mark">'+m.mark+'</span>':'')+
       '<div class="dt-bubble">'+contents+'</div><div class="dt-time">'+esc(m.time)+stamp+'</div></article>';
   }
 
@@ -106,6 +108,11 @@
       '<div class="dt-stage'+(maya?' dt-feature':'')+'">'+
       '<div class="dt-day"><span>'+esc(day)+'</span></div>'+recent.map(bubble).join('')+'</div>';
     if(tail)tail.innerHTML=bubble(latest);
+    if(seated()&&!D.view().video)for(const row of root.querySelectorAll('[data-msg]')){
+      row.tabIndex=0;
+      row.setAttribute('aria-haspopup','dialog');
+      row.setAttribute('aria-keyshortcuts','Shift+F10');
+    }
     restorePosition();
     playback();
   }
@@ -131,7 +138,8 @@
 
   function composer() {
     const value=D.video.isDraft()?D.video.caption():state.drafts[active.person.id]||'';
-    return '<div class="dt-compose">'+control('attach','Add attachment','clip',28)+
+    const quote=active.reply?'<div class="dt-reply"><span>'+esc(active.reply.who)+' · '+esc(active.reply.name)+'</span>'+control('cancel-reply','Cancel reply','close')+'</div>':'';
+    return quote+'<div class="dt-compose">'+control('attach','Add attachment','clip',28)+
       '<textarea id="duo-draft" rows="1" autocomplete="off" placeholder="Message" aria-label="Message '+esc(active.person.name)+'"'+
       (seated()?' inputmode="none"':'')+'>'+esc(value)+'</textarea>'+control('record','Record voice note','mic',25)+'</div>';
   }
@@ -157,6 +165,7 @@
     const label=body||({photo:'Photo',voice:'Voice note',file:'Attachment',video:'Video · 0:18'})[kind]||'';
     const item=message('sent'+active.extra.length,kind==='photo'?body:label,'09:42',true,kind);
     item.pending=true;
+    if(active.reply){item.reply=active.reply;active.reply=null;el('.dt-reply')?.remove()}
     if(kind==='video')item.clip=D.video.snapshot();
     active.extra.push(item);
     Object.assign(active.person,{preview:label,time:item.time,unread:0});
@@ -302,6 +311,7 @@
     if(!b)return;
     if(b.dataset.key)return typeKey(b.dataset.key);
     switch(b.dataset.dt) {
+      case 'cancel-reply':active.reply=null;el('.dt-reply').remove();el('#duo-draft').focus();return;
       case 'back':return D.backToChats();
       case 'more':return D.action('more');
       case 'info':case 'photo':case 'attach':case 'record':return D.action(b.dataset.dt);
@@ -329,7 +339,83 @@
       case 'close-search':stopSearch();el('.dt-who').focus({preventScroll:true});break;
     }
   }
+  // Lift a paused, read-only preview into the upper pane. The original
+  // stays anchored in the timeline, even when it lives below the hinge.
+  const reactions=['❤️','👍','😂','😮','😢','🙏'];
+  const action=(id,label,symbol)=>'<button data-message-action="'+id+'">'+label+icon(symbol,20)+'</button>';
+  function reactionButtons(set) {
+    return set.map(mark=>'<button data-mark="'+mark+'" aria-label="React with '+mark+'">'+mark+'</button>').join('');
+  }
+  D.messageMenu=row=>{
+    if(!row||!row.isConnected||!seated())return;
+    const m=[...active.history,...active.messages,...active.extra].find(item=>item.id===row.dataset.msg);
+    if(!m)return;
+    const audio=m.kind==='voice', asset=audio||m.kind==='file'||m.kind==='photo';
+    const name=audio?'Voice note · 0:18':m.text||'Photo';
+    const preview=audio?icon('play',22)+'<span class="dt-sound-preview">'+wave.map(h=>'<i style="height:'+h+'px"></i>').join('')+'</span>0:18':
+      (m.kind==='photo'?'<img src="'+photo+'" alt="">':'')+'<span>'+esc(name)+'</span>';
+    const actions=action('reply','Reply','reply')+
+      (m.kind==='text'?action('copy','Copy','copy'):'')+
+      (asset?action('save','Save to Files','folder')+action('share','Share…','share'):'')+
+      action('info','Message info','info');
+    const who=m.mine?'You':active.person.name;
+    const contents='<div class="dt-reactions" role="group" aria-label="Reactions">'+reactionButtons(reactions)+
+      '<button data-message-action="more" aria-label="More reactions">'+icon('plus',22)+'</button></div>'+
+      '<div aria-hidden="true" class="dt-preview'+(m.mine?' mine':'')+'">'+preview+'</div>'+
+      '<div class="dt-actions">'+actions+'</div>';
+    D.present(who+', '+m.time+', '+name,contents,row);
+    const sheet=document.getElementById('duo-sheet');
+    sheet.onclick=async event=>{
+      const button=event.target.closest('button');
+      if(!button)return;
+      if(button.dataset.mark){
+        m.mark=m.mark===button.dataset.mark?'':button.dataset.mark;
+        row.querySelector('.dt-mark')?.remove();
+        if(m.mark)row.insertAdjacentHTML('beforeend','<span class="dt-mark">'+m.mark+'</span>');
+        D.dismiss();return;
+      }
+      switch(button.dataset.messageAction){
+        case 'more':
+          button.parentElement.innerHTML=reactionButtons(['👏','🎉','🔥','😘','💯','😁','💙']);
+          sheet.querySelector('button').focus();break;
+        case 'copy':
+          D.dismiss();
+          try{await navigator.clipboard.writeText(m.text);D.toast('Copied')}
+          catch{D.toast('Couldn’t copy the message.')}
+          break;
+        case 'reply':
+          active.reply={who,name};
+          D.dismiss(false);D.show('seated');break;
+        case 'info':D.present('Message info','<p>'+esc(who)+' · '+esc(m.time)+'</p><p>'+esc(name)+'</p>');break;
+        case 'save':case 'share':
+          D.present(button.dataset.messageAction==='save'?'Save to Files':'Share…','<p>'+esc(name)+'</p><p>The system picker opens here.</p>');break;
+      }
+    };
+  };
+  function bindMessageMenus() {
+    let press;
+    const cancel=()=>{clearTimeout(press?.timer);press=null};
+    const target=e=>seated()&&!D.view().video&&e.target.closest('[data-msg]');
+    root.addEventListener('pointerdown',e=>{
+      cancel();
+      const row=target(e);
+      if(!row||e.button!==0||e.target.matches('input'))return;
+      press={x:e.clientX,y:e.clientY,timer:setTimeout(()=>{cancel();D.messageMenu(row)},480)};
+    });
+    root.addEventListener('pointermove',e=>{
+      if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)cancel();
+    });
+    for(const type of ['pointerup','pointercancel','pointerleave'])root.addEventListener(type,cancel);
+    function open(e){
+      const row=target(e);
+      if(row){e.preventDefault();cancel();D.messageMenu(row)}
+    }
+    root.addEventListener('contextmenu',open);
+    root.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))open(e)});
+  }
+
   function bind() {
+    bindMessageMenus();
     root.addEventListener('click',activate);
     root.addEventListener('focusin',event=>{
       if(event.target.id==='duo-draft'&&lowerReply())D.show('seated');

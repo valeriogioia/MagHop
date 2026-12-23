@@ -22,34 +22,49 @@
   };
 
   const rays = '<svg class="duo-list-rays" aria-hidden="true" viewBox="0 0 24 23" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M3 13 6 3M9 15l8-10m-3 15 8-5"/></svg>';
-  const labels = {checking:'Connected, checking for messages...',receiving:'Connected, receiving 4 of 7',idle:'Connected'};
-  const progress = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" opacity=".18"/><circle cx="12" cy="12" r="10" pathLength="7" stroke-dasharray="4 3" transform="rotate(-90 12 12)" stroke-linecap="round"/></svg>';
+  const labels = {checking:'Connected, checking for messages...',receiving:'Connected, receiving 0 of 1',idle:'Connected'};
   const fold = text => text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
   const action = (id,glyph,label,size) => '<button data-list-action="'+id+'" aria-label="'+label+'" title="'+label+'">'+icon(glyph,size)+'</button>';
   let root, scroll, field, split, anchor, unread=false, phase='checking', active=false;
 
+  let percent=0;
   function updateStatus(){
     const button=root.querySelector('.duo-status'), refresh=root.querySelector('.duo-sync');
-    button.title=labels[phase];
-    button.querySelector('span').textContent=labels[phase];
+    const sample=!active&&Duo.state.screen==='relay-download';
+    const current=sample?'receiving':phase;
+    const receiving=current==='receiving', amount=sample?42:percent;
+    const inline=Duo.view().pose==='Cover';
+    const label=labels[current]+(receiving?', current transfer '+amount+' percent':'');
+    button.title=label;
+    button.setAttribute('aria-label',label);
+    button.dataset.phase=current;
+    button.querySelector('span').textContent=labels[current];
+    button.querySelector('.duo-progress')?.remove();
+    if(inline)button.insertAdjacentHTML('beforeend',duoRing(amount));
     refresh.setAttribute('aria-busy',String(active));
-    refresh.dataset.phase=phase;
-    refresh.innerHTML=phase==='receiving'?progress:icon('refresh',21);
+    refresh.dataset.phase=current;
+    refresh.innerHTML=receiving&&!inline?duoRing(amount):icon('refresh',21);
   }
   Duo.sync = () => {
     if(active)return;
+    if(Duo.state.screen==='relay-download')Duo.show('chats');
     active=true;
     phase='checking';
     updateStatus();
     setTimeout(()=>{
       phase='receiving';
+      percent=10;
       updateStatus();
-      setTimeout(()=>{
-        active=false;
-        phase='idle';
+      const transfer=setInterval(()=>{
+        percent+=16;
+        if(percent>=100){
+          clearInterval(transfer);
+          active=false;
+          phase='idle';
+          Duo.toast('1 message received');
+        }
         updateStatus();
-        Duo.toast('7 messages checked');
-      },1500);
+      },250);
     },900);
   };
 
@@ -188,6 +203,7 @@
     if(!root)mount();
     split=Duo.view().split;
     root.classList.toggle('duo-split-list',split);
+    updateStatus();
     populate();
   };
 })();

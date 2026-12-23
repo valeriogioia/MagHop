@@ -141,7 +141,7 @@ function row(p,hit){
  const m=hit||p.messages.at(-1),at=people.indexOf(p),status=prefs.isBlocked(p.name)?'Blocked':(live(p)?'Connected · ':'')+(m?.type==='photo'&&!m?.text?'Photo':m?.text||'Start a chat');
  return `<button class="mh-row ${p===current&&!hit&&!blank?'active':''}" data-act="pick:${at}:${hit?p.messages.indexOf(hit):-1}">${avatar(p.name,s.theme==='pop'?40:36,live(p))}
  <span class="item-copy"><span class="item-top"><strong class="clip">${highlight(p.name)}</strong><time>${esc(hit?hit.time:p.last)}</time></span>
- <span class="snippet">${!live(p)&&m?.type==='file'?icon('file',14):!live(p)&&m?.delivery?icon(m.delivery==='Delivered'?'done':'clock',13):''}<span class="clip">${highlight(hit?hit.text:status)}</span>${!hit&&p.unread?'<b>'+p.unread+'</b>':''}</span></span></button>`;
+ <span class="snippet">${!live(p)&&m?.type==='file'?icon('file',14):!live(p)&&m?.delivery?(m.delivery==='Trying'?WideFiles.waves:icon(m.delivery==='Delivered'?'done':'clock',13)):''}<span class="clip">${highlight(hit?hit.text:status)}</span>${!hit&&p.unread?'<b>'+p.unread+'</b>':''}</span></span></button>`;
 }
 function list(){
  const all=blank?[]:people.filter(p=>(!filter||p.unread)&&!(people.includes(filesChat)&&p!==filesChat&&p.address===filesChat.address)),matches=all.filter(p=>match(p.name+' '+p.address,find));
@@ -154,13 +154,14 @@ const canRefresh=()=>syncExample()||(s.connected&&network.relayEnabled());
 function connectionText(){
  if(!s.connected&&!syncExample())return 'Disconnected';
  if(sync===1)return 'Connected, checking for messages…';
- if(sync===2)return 'Connected, receiving 4 of 7';
+ if(sync===2)return syncTimer?'Connected, receiving 4 of 7':'Connected, receiving 0 of 1';
  return 'Connected';
 }
 /** The ring is decorative. VoiceOver gets the exact count once, on the connection button. */
+const syncDescription=()=>sync===2?'Current transfer, 42 percent. Opens Connection':'Opens Connection';
 function refreshIcon(){
  if(sync!==2)return icon('refresh',19);
- return '<svg class="sync-ring" aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="8" opacity=".18"/><circle cx="10" cy="10" r="8" pathLength="7" stroke-dasharray="4 3" stroke-linecap="round" transform="rotate(-90 10 10)"/></svg>';
+ return '<svg class="sync-ring" aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="8" opacity=".18"/><circle cx="10" cy="10" r="8" pathLength="100" stroke-dasharray="42 58" stroke-linecap="round" transform="rotate(-90 10 10)"/></svg>';
 }
 /** Measure the rendered text, independent of the preview scale or window size. */
 function fitStatus(label){
@@ -178,7 +179,7 @@ function sidebar(){
  const status=connectionText();
  return `<aside class="mh-side" aria-label="Chats"><div class="mh-top">${traffic(true)}${ib('toggle','sidebar','Hide sidebar · ⌃⌘S',17)}</div>
  <div class="mh-current"><h1>Chats${mark}</h1>${ib('screen:profile','settings','Settings · ⌘,',23)}${ib('plus','plus','New chat or add contact',27,'mh-icon mh-plus')}
- <button data-act="screen:connection" class="byline ${s.connected||syncExample()?'':'off'}" title="${status}" aria-label="${status}" aria-description="Opens Connection"><i aria-hidden="true"></i><span class="pad-status-text">${status}</span></button></div>
+ <button data-act="screen:connection" class="byline ${s.connected||syncExample()?'':'off'}" title="${status}" aria-label="${status}" aria-description="${syncDescription()}"><i aria-hidden="true"></i><span class="pad-status-text">${status}</span></button></div>
  ${searchField('find','Search chats',find)}
  <div class="mh-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${network.relayEnabled()||syncExample()?`<button data-act="sync" class="sync" aria-label="Check for messages" title="Check for messages · ⌘R" ${canRefresh()?'':'disabled'}>${refreshIcon()}</button>`:''}</div>
  <div class="pad-list-area"><div class="mh-list">${list()}</div><div class="pad-sync-result" role="status" aria-atomic="true"></div></div>
@@ -198,10 +199,15 @@ function audioRow(m){
  <div class="wave-wrap"><div class="wave-hit"><div class="wave" style="--progress:${time/23*100}%"></div><input aria-label="Playback position" type="range" min="0" max="23" step=".1" value="${time}"></div>
  <div class="sound-time"><span class="playhead">${clock(time)} / 0:23</span>${voice?'<span>41 KB</span>':''}</div></div>
  <button class="rate ${speed>1?'on':''}" data-act="rate" title="Playback speed">${speed}×</button></div>
- ${voice?`<div class="voice-foot"><button data-act="transcribe">${icon('sound',15)}${m.show?'Hide transcript':'Transcribe'}</button>${m.part?'':stamp(m)}</div>${m.show?'<div class="audio-text">'+transcript+'</div>':''}`:`<div class="voice-foot"><span>${esc(m.text)}</span>87 KB</div>`}`;
+ ${voice?`<div class="voice-foot"><button data-act="transcribe">${icon('sound',15)}${m.show?'Hide transcript':'Transcribe'}</button>${m.part?'':stamp(m)}</div>${m.show?'<div class="audio-text">'+transcript+'</div>':''}`:`<button class="voice-foot wf-audio-file" data-act="file" aria-label="File details, ${esc(m.text)}, 87 KB"><span>${esc(m.text)}</span>87 KB</button>`}`;
 }
 const statusIcon=d=>({'Delivered':'done','Sent':'check','Stored for delivery':'server','Not delivered':'alert'}[d]||'clock');
+function deliveryText(m){return m.delivery==='Trying'?WideFiles.trying(current.name):m.delivery}
 function stamp(m){
+ if(m.delivery==='Trying'){
+  const label=esc(deliveryText(m));
+  return `<button data-act="info" class="stamp" title="Message info" aria-label="${esc(m.time)}, ${label}, Message info">${m.time} · ${WideFiles.waves}${label}</button>`;
+ }
  if(m.delivery===sendingToRelay){
   return `<button data-act="info" class="stamp relay-sending" title="Message info" aria-label="${esc(m.time)}, Sending to relay…, Message info">${window.relaySendingReceipt(m.time)}</button>`;
  }
@@ -233,7 +239,7 @@ function message(m,index){
  const doc=`<button class="doc" data-act="${m.relayLimit?'info':'file'}">${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
  const notice=MessageSignatures[m.type];
  const contents=m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mh-image"><img src="ipad/shared/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
- return `<article class="msg${m.early?' pad-old':''}${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+m.delivery:''))}" aria-haspopup="menu">
+ return `<article class="msg${m.early?' pad-old':''}${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+deliveryText(m):''))}" aria-haspopup="menu">
  <div class="bubble${m.parts?' bundle':photo?' picture':voice||music?' audio':''}">${m.quote?quoted(m.quote):''}${contents}${m.caption&&!m.parts?'<p class="caption">'+esc(m.caption)+'</p>':''}${m.emoji?`<button class="react-badge" data-act="react:${m.emoji}" title="Remove reaction">${m.emoji}</button>`:''}</div>
  ${voice?'':stamp(m)}${m.reason?`<div class="ref-buttons">${btn('again','Try again','link')}${btn('delete','Delete','link red')}</div>`:''}
  <div class="context-btns">${notice||m.type==='invalid'?'':ib('reply','reply','Reply',15)}${ib('actions','more','Message actions',16)}</div></article>`;
@@ -303,13 +309,19 @@ function messageInfo(m){
  if(notice)return frame('Message info','<p class="mini-heading">'+esc(side)+'</p>'+signatureNotice(m)+'<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature',notice.value)+'</div><p class="helper">'+notice.help+'</p>',btn('close','Done','main'));
  if(m.type==='invalid')return frame('Message info','<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature','Invalid')+'</div><p class="helper">The sender could not be verified. Treat this content with caution.</p>',btn('close','Done','main'));
  return frame('Message info',`<p class="mini-heading">${esc(side)}</p><p class="sample-text">${esc(m.text)}</p>
- <div class="ins-data">${tuple(m.delivery?'Sent':'Received',m.time)}${tuple('Status',m.delivery||'Received')+(m.parts?m.parts.map(f=>tuple(esc(f.title),f.kb+' KB')).join(''):'')+(m.type==='music'||m.type==='file'?tuple('Attachment',m.type==='music'?'87 KB':esc(m.size||'124 KB')):'')}
- ${m.delivery==='Stored for delivery'?tuple('Relay',esc(m.relay||'North relay'))+tuple('Stored',m.time):['Sent','Queued'].includes(m.delivery)?tuple('Confirmation','Pending'):m.delivery==='Waiting for path'?tuple('Last attempt','09:43')+tuple('Attempts','3')+tuple('Trying until','Tomorrow at '+m.time):m.delivery==='Not delivered'?tuple('Reason',m.reason):tuple('Route','Direct link')+tuple(m.delivery?'Delivery confirmed':'Signature',m.delivery?m.time:'Verified')}
- </div><p class="helper">${m.delivery==='Stored for delivery'?'The relay has a copy. The recipient’s device has not confirmed delivery.':m.delivery==='Waiting for path'?'MagHop will try again while the app is running. Attempts pause when the app is suspended.':m.delivery==='Delivered'?'This time shows when delivery was confirmed. It does not indicate that the message was read.':m.reason?'Try again starts a new 24-hour window.':'The route describes this message only.'}</p>`,(m.delivery==='Waiting for path'?btn('stop','Stop sending','red'):m.reason?btn('again','Try again'):'')+btn('close','Done','main'));
+ <div class="ins-data">${tuple(m.delivery?'Sent':'Received',m.time)}${tuple('Status',esc(deliveryText(m)||'Received'))+(m.parts?m.parts.map(f=>tuple(esc(f.title),f.kb+' KB')).join(''):'')+(m.type==='music'||m.type==='file'?tuple('Attachment',m.type==='music'?'87 KB':esc(m.size||'124 KB')):'')}
+ ${m.delivery==='Stored for delivery'?tuple('Relay',esc(m.relay||'North relay'))+tuple('Stored',m.time):['Sent','Queued'].includes(m.delivery)?tuple('Confirmation','Pending'):['Waiting for path','Trying'].includes(m.delivery)?tuple('Last attempt','09:43')+tuple('Attempts','3')+tuple('Trying until','Tomorrow at '+m.time):m.delivery==='Not delivered'?tuple('Reason',m.reason):tuple('Route','Direct link')+tuple(m.delivery?'Delivery confirmed':'Signature',m.delivery?m.time:'Verified')}
+ </div><p class="helper">${m.delivery==='Stored for delivery'?'The relay has a copy. The recipient’s device has not confirmed delivery.':['Waiting for path','Trying'].includes(m.delivery)?'MagHop will try again while the app is running. Attempts pause when the app is suspended.':m.delivery==='Delivered'?'This time shows when delivery was confirmed. It does not indicate that the message was read.':m.reason?'Try again starts a new 24-hour window.':'The route describes this message only.'}</p>`,(['Waiting for path','Trying'].includes(m.delivery)?btn('stop','Stop sending','red'):m.reason?btn('again','Try again'):'')+btn('close','Done','main'));
 }
 
 
 let report='',activeChat=null;
+function fileCommands(m,opt){
+ const parts=m.parts?.filter(f=>f.type==='file')||[];
+ if(parts.length>1)return opt('files','file','Files…');
+ if(m.missing||parts[0]?.missing||m.type==='text'||(m.type==='bundle'&&!parts.length))return '';
+ return opt(parts.length?'sampleSave:file':'sampleSave','download','Save to Files')+opt('share','share','Share…');
+}
 function modal(){
  const p=current,n=esc(p.name);
  if(isPrefs())return prefs.html(s.screen);
@@ -330,7 +342,7 @@ function modal(){
  case 'delete':return frame('Delete message?',`<p>This removes the message from this device only. It can’t be undone.</p>`,cancel+btn('deleteYes','Delete message','destructive'));
  case 'stop':return frame('Stop sending?',`<p>MagHop will stop trying to send this message. You can try again later.</p>`,cancel+btn('stopYes','Stop sending','destructive'));
  case 'path':return frame('Delivery path',`<div class="ins-data">${tuple('Destination',n)}${tuple('Path',live(p)?'2 hops':'No current path')}${tuple('Direct link',live(p)?'Open':'Closed')}</div><p class="helper">A path tells MagHop how to route a message. It doesn’t tell you if ${n} is reading the chat.</p>`,btn('close','Done','main'));
- case 'file':return frame('Trail map.pdf',`<div class="map-preview">${icon('file',38)}<h2>North shore trail</h2><p>Cross the wooden bridge, then follow the path to the boathouse.</p></div>`,btn('close','Done','main'));
+ case 'file':return WideFiles.panel(frame,btn);
  }
  return '';
 }
@@ -345,8 +357,8 @@ function popup(){
  const m=focusMsg,d=m.delivery;
  if(MessageSignatures[m.type])return '<div id="pop" role="group" aria-label="Actions">'+opt('copy','copy','Copy')+opt('info','info','Message info')+'</div>';
  if(m.type==='invalid')return '<div id="pop" role="group" aria-label="Actions">'+opt('reveal','eye',m.exposed?'Hide message':'Show message')+(m.exposed?opt('copy','copy','Copy'):'')+opt('info','info','Message info')+'</div>';
- body+='<hr>'+opt('reply','reply','Reply')+(m.type==='text'||m.type==='bundle'?opt('copy','copy','Copy'):opt('sampleSave','download','Save to Files')+opt('share','share','Share…'))+(m.show?opt('copyText','copy','Copy transcript'):'')+opt('info','info','Message info');
- if(['Waiting for path','Queued','Preparing',sendingToRelay].includes(d))body+='<hr>'+opt('stop','ban','Stop sending','','red');
+ body+='<hr>'+opt('reply','reply','Reply')+(m.type==='text'||m.type==='bundle'?opt('copy','copy','Copy'):'')+fileCommands(m,opt)+(m.show?opt('copyText','copy','Copy transcript'):'')+opt('info','info','Message info');
+ if(['Trying','Waiting for path','Queued','Preparing',sendingToRelay].includes(d))body+='<hr>'+opt('stop','ban','Stop sending','','red');
  if(!d)body+=opt('reportMessage','shield','Report message…');
  if(m.reason)body+=opt('again','refresh','Try again')+'<hr>'+opt('delete','trash','Delete message…','','red');
  }
@@ -447,6 +459,7 @@ function go(id,fixture=false){
  if(fixture){
  network.previewRelay(id);
  resetSync();
+ WideFiles.clear(people);
  if(people.includes(filesChat))people.splice(people.indexOf(filesChat),1);
  if(people.includes(warningChat))people.splice(people.indexOf(warningChat),1);
  if(people.includes(relayChat))people.splice(people.indexOf(relayChat),1);
@@ -482,6 +495,8 @@ function go(id,fixture=false){
  if(id==='record'){recording=1;startClock()}
  if(id==='attachment'){current.files=[sampleFile('photo'),sampleFile('file')];current.draft='The map and a photo from the north shore.';current.preview=true}
  if(id.startsWith('video-')){audio.pause();recording=0;aside=false;peekSide=false;blank=false}
+ const fileExample=WideFiles.fixture(id,people,person,msg,maya);
+ if(fileExample)({current,focusMsg,panel,overlay}=fileExample);
  WideVideo.enter(id,fixture,current,sampleFile,previousScreen);
  if(id.startsWith('shared-')||id==='video-media'){aside=true;peekSide=false}
  render();
@@ -496,6 +511,7 @@ function dismiss(){
  if(isPrefs()&&prefs.dismiss?.())return;
  if(s.screen==='locked'){if(root.hasAttribute('data-full'))full();return}
  if(panel&&panel!=='threadFind'){showMenu(panel);if(s.screen==='menu'){s.screen='chat';reference()}return}
+ if(overlay==='file'&&WideFiles.key('Escape'))return;
  if(overlay){overlay='';render();return}
  if($('.scrim')){
  if(s.screen==='server-order')return go('connection');
@@ -537,7 +553,7 @@ function startClock(){let t=4;clearInterval(timer);timer=setInterval(()=>{if(rec
 function send(){
  if(WideVideo.trySend())return;
  if(!$('#draft')||$('.go').disabled||!current.files.length&&!current.draft.trim())return;
- const items=current.files.length?current.files:[{type:'text'}],body=current.draft.trim(),d=s.connected?'Sent':'Queued';
+ const items=current.files.length?current.files:[{type:'text'}],body=current.draft.trim(),d=s.connected?(live(current)?'Sent':'Trying'):'Queued';
  const p=current,when=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
  const added=items.length>1?[msg(body||'Attachments',when,d,'bundle',{parts:items.map(f=>({...f,part:true,text:f.title})),quote:p.reply,caption:body})]:items.map((f,i)=>{
  const text=f.type==='text'?body:f.type==='photo'?body:f.title;
@@ -547,7 +563,7 @@ function send(){
  if(people.includes(p)){people.splice(people.indexOf(p),1);people.unshift(p)}
  s.screen='chat';render();$('.mh-log').scrollTop=$('.mh-log').scrollHeight;$('#draft')?.focus();
  $('.msg:last-child')?.classList.add('just-sent');
- if(s.connected)setTimeout(()=>{added.forEach(m=>{if(m.delivery!=='Sent')return;
+ if(s.connected)setTimeout(()=>{added.forEach(m=>{if(!['Trying','Sent'].includes(m.delivery))return;
    if(live(p)){m.delivery='Delivered';return}
    const relay=network.currentRelay();
    if(relay){m.relay=relay.name;m.delivery='Stored for delivery'}
@@ -589,6 +605,7 @@ function showSync(step){
    if(changed&&!root.hasAttribute('data-board')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
      label.animate([{opacity:.55},{opacity:1}],{duration:150,easing:'ease-out'});
  }
+ label?.closest('button')?.setAttribute('aria-description',syncDescription());
  if(refresh)refresh.innerHTML=refreshIcon();
 }
 /** Show one noninteractive summary over the list, without announcing each count. */
@@ -657,7 +674,7 @@ function handle(button){
  case 'reveal':focusMsg.exposed=!focusMsg.exposed;break;
  case 'copy':case 'copyText':return copy(a==='copy'?(focusMsg.type==='invalid'?'Meet me at the west gate.':focusMsg.text):transcript);
  case 'share':return toast('Preview · Open the system share menu');
- case 'sampleSave':if(focusMsg.type==='file')return toast('Preview · Save to a folder');{
+ case 'sampleSave':if(k==='file'||focusMsg.type==='file')return toast('Preview · Save to a folder');{
  const link=document.createElement('a');link.download=focusMsg.type==='photo'?'Lake.jpg':'Directions.m4a';link.href='ipad/shared/'+link.download.toLowerCase();link.click();return}
  case 'sample':return stageFile(k);
  case 'remove':current.files.splice(+k,1);if(!current.files.length)s.screen='chat';break;
@@ -670,9 +687,16 @@ function handle(button){
  case 'cancelRecord':recording=0;return go('chat');
  case 'stopRecord':recording=2;break;
  case 'addVoice':return stageFile('voice');
- case 'info':case 'file':case 'delete':case 'block':case 'path':case 'stop':overlay=a;break;
+ case 'file':case 'files':{
+ const part=button.closest('.part')?.dataset.part;
+ audio.pause();
+ WideFiles.select(focusMsg,current.name,focusMsg.parts?.[part],a==='files'?'multiple':'details');
+ overlay='file';break;
+ }
+ case 'wf':return WideFiles.act(k,i);
+ case 'info':case 'delete':case 'block':case 'path':case 'stop':overlay=a;break;
  case 'deleteYes':current.messages=current.messages.filter(m=>m!==focusMsg);overlay='';toast('Message deleted from this device.');break;
- case 'again':focusMsg.reason='';focusMsg.delivery='Waiting for path';focusMsg.time='09:43';overlay='';toast('Trying again for up to 24 hours.');break;
+ case 'again':focusMsg.reason='';focusMsg.delivery=s.connected?'Trying':'Queued';focusMsg.time='09:43';overlay='';toast('Trying again for up to 24 hours.');break;
  case 'stopYes':focusMsg.delivery='Not delivered';focusMsg.reason='Sending stopped.';overlay='';break;
  case 'blockYes':ContactStatus.remove(current.address);prefs.block(current.name);audio.pause();overlay='';toast('Contact blocked.');break;
  case 'reportMessage':go('safety');{const ch=$('input[name=reported][value="'+current.messages.indexOf(focusMsg)+'"]');if(ch)ch.checked=true}return;
@@ -744,6 +768,7 @@ document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.isComposing)return;
  const t=e.target,k=e.key,cmd=e.metaKey||e.ctrlKey;
  if($('#guide').open){if(k==='Enter'&&t.id==='sceneQuery')$('.scene-link:not([hidden])')?.click();return}
+ if(WideFiles.key(k)){e.preventDefault();return}
  if(k==='Escape'){e.preventDefault();dismiss();return}
  if($('.scrim')){
  if(k==='Tab'){

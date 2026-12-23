@@ -16,22 +16,28 @@
   D.dismiss=(restore=true)=>{
     if(cover.hidden)return;
     cover.hidden=true;
+    sheet.onclick=null;
+    sheet.classList.remove('duo-context');
     sheet.replaceChildren();
     isolate(false);
     if(restore)previous?.focus({preventScroll:true});
   };
-  function present(title,contents){
+  function present(title,contents,source){
     if(cover.hidden){
-      previous=document.activeElement;
+      previous=source||document.activeElement;
       cover.dataset.side=previous?.closest('#duo-thread,#duo-rail')?'right':'left';
     }
+    sheet.onclick=null;
+    sheet.classList.toggle('duo-context',Boolean(source));
     sheet.classList.toggle('duo-overflow',title==='More');
-    sheet.innerHTML=`<header><h2 id="duo-sheet-title">${esc(title)}</h2>
+    sheet.innerHTML=source?'<span id="duo-sheet-title" class="dt-notice">'+esc(title)+'</span>'+contents:`<header><h2 id="duo-sheet-title">${esc(title)}</h2>
       <button aria-label="Close" data-option="close">${icon('close')}</button></header>${contents}`;
     cover.hidden=false;
     isolate(true);
+    // Keep the external appearance and position controls usable for a menu board.
+    if(source)for(const node of document.querySelectorAll('#duo-reference,#duo-caption'))node.inert=false;
     sheet.scrollTop=0;
-    sheet.querySelector('button').focus({preventScroll:true});
+    (source?sheet:sheet.querySelector('button')).focus({preventScroll:true});
   }
   D.present=present;
   D.action=command=>{
@@ -105,13 +111,13 @@
       default:return D.action(key);
     }
   });
-  cover.addEventListener('click',e=>{if(e.target===cover)D.dismiss()});
+  cover.addEventListener('click',e=>{if(e.target===cover||e.target===sheet&&sheet.classList.contains('duo-context'))D.dismiss()});
   document.addEventListener('keydown',event=>{
     if(cover.hidden)return;
     if(event.key==='Escape'){event.preventDefault();D.dismiss();return}
     if(event.key!=='Tab')return;
     const items=sheet.querySelectorAll('button:not([hidden]),a,input');
-    if(event.shiftKey&&document.activeElement===items[0]){event.preventDefault();items[items.length-1].focus()}
+    if(event.shiftKey&&(document.activeElement===sheet||document.activeElement===items[0])){event.preventDefault();items[items.length-1].focus()}
     else if(!event.shiftKey&&document.activeElement===items[items.length-1]){event.preventDefault();items[0].focus()}
   });
 })();

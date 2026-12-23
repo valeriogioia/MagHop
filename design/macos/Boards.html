@@ -127,20 +127,20 @@ footer{padding-top:36px;font-size:12px;color:var(--muted)}
 <div class="sync-preview" inert aria-hidden="true">
 <div class="mac-current"><div>
 <h1>Chats<svg class="rays" viewBox="0 0 24 23" width="18" height="19"><path d="M3 13 6 3M9 15l8-10m-3 15 8-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></h1>
-<button class="byline"><i></i><span class="mac-status-text"><span data-sample="idle">Connected</span><span data-sample="checking">Connected, checking for messages...</span><span data-sample="receiving">Connected, receiving 4 of 7</span></span></button>
+<button class="byline"><i></i><span class="mac-status-text"><span data-sample="idle">Connected</span><span data-sample="checking">Connected, checking for messages...</span><span data-sample="receiving">Connected, receiving 0 of 1</span></span></button>
 </div><span class="mac-icon mac-plus"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></span></div>
 <div class="mac-filter"><button class="on">All</button><button>Unread</button><button class="sync">
 <svg class="refresh-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/></svg>
-<svg class="sync-ring" data-sample="receiving" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5" opacity=".18"/><circle cx="8" cy="8" r="6.5" pathLength="7" stroke-dasharray="4 3" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>
+<svg class="sync-ring" data-sample="receiving" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5" opacity=".18"/><circle cx="8" cy="8" r="6.5" pathLength="100" stroke-dasharray="42 58" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>
 </button></div>
 </div>
 <fieldset class="sync-states" aria-label="Preview Chats sync status">
 <label><input name="chats-status" type="radio" value="idle" aria-label="Idle, Connected">Idle</label>
 <label><input name="chats-status" type="radio" value="checking" aria-label="Connected, checking for messages..." checked>Checking</label>
-<label><input name="chats-status" type="radio" value="receiving" aria-label="Connected, receiving 4 of 7">Receiving</label>
+<label><input name="chats-status" type="radio" value="receiving" aria-label="Connected, receiving 0 of 1">Receiving</label>
 </fieldset>
 </div>
-<p class="sync-doc-links">Keep <a data-link="chat">Connected</a>, <a data-link="checking">checking</a> and <a data-link="offline">receiving</a> in the same 12 pt line. The status opens Connection. Show known progress in the refresh target. VoiceOver reads the full status on focus and announces the result once.</p>
+<p class="sync-doc-links">Keep <a data-link="chat">Connected</a>, <a data-link="checking">checking</a> and <a data-link="offline">receiving</a> in the same 12 pt line. The status opens Connection. Use the 16 pt refresh ring for this transfer’s byte progress, here 42%. VoiceOver reads the full status on focus and announces the result once.</p>
 </article>
 <article><h3><a data-link="unread">MacFilterChip</a></h3><div class="specimen" inert aria-hidden="true"><div class="mac-filter"><button class="on">All</button><button>Unread</button></div></div><p>Use a 24 pt capsule, 12 pt semibold text, 15 pt side insets and a 6 pt gap. Give the selected filter a solid fill and a white label. In Glass Dark, use #22559C for selection and #80AEFF for links.</p></article>
 <article><h3><a data-link="chat">MacChatRow</a></h3><div class="specimen" inert aria-hidden="true"><div><div class="mac-row active"><span class="av"><img alt="" src="portrait.jpg"><i class="live"></i></span><span class="item-copy"><span class="item-top"><strong>Maya Chen</strong><time>09:42</time></span><span class="snippet">Connected · Voice note</span></span></div></div></div><p>Allow at least 63 pt per row. Use a 40 pt avatar in Pop and 36 pt in Glass. Leave 11 pt before the name and preview. Use solid selection and a 12 pt corner radius.</p></article>
@@ -325,6 +325,7 @@ footer{padding-top:36px;font-size:12px;color:var(--muted)}
 </main>
 <script src="catalog.js"></script>
 <script src="../shared/video-wide.js"></script>
+<script src="../shared/files-wide.js"></script>
 <script src="settings-samples.js"></script>
 <script>
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)];

@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 88 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 98 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -17,6 +17,25 @@ In the [inspector](../MagHop-iPadOS.html?screen=contact) or [portrait sheet](../
 Compare [Maya’s private status](boards/pop-light/contact.png) with [Sofia’s public status](boards/glass-dark/contact-public.png). Use the full destination to match an accepted note. Drop its text, source, divider and spacing on expiry, revocation or block. Only public notes expire after 24 hours. An absent status leaves the original network line. Retain the conversation header and Chats preview.
 
 In [New chat](../MagHop-iPadOS.html?screen=new) and [Add contact](../MagHop-iPadOS.html?screen=add), show the note under the name, followed by the compact address and activity. Search names and addresses only. In **New chat**, show elapsed time since the last announce or incoming message, such as **45 min ago**. Use **Not heard yet** when unknown. Keep the two-hour **Active** label in the conversation header and contact details. If grouping peers by activity, use the 30-minute threshold only for the section boundary. See [Personal status](../README.md#personal-status-rm-063) for validation and privacy. The HTML references share [one profile component](../shared/contact-status.js) and its [styles](../shared/contact-status.css). Include [ContactStatusHeader.swift](../shared/ContactStatusHeader.swift) with the SwiftUI example.
+
+## Direct attempts and file actions · 0.3.0
+
+During a [direct attempt](../MagHop-iPadOS.html?screen=direct-attempt), use **Trying to reach Maya…** with the outline SF Symbol `antenna.radiowaves.left.and.right`. Use a reliable short name. Fall back to **Trying to reach the recipient…** when it is missing or would be misleading. Let the receipt wrap. Keep a clock with **Queued** while nothing is happening, for example when disconnected. Retain the existing retry window and **Stop sending**. A relay transfer keeps its paper plane.
+
+VoiceOver treats the receipt as one button. Read “09:42, Trying to reach Maya…, Message info” or “09:42, Queued, Message info” once. Hide the symbol from speech and skip repeated announcements during retries.
+
+The [receiving example](../MagHop-iPadOS.html?screen=offline) shows **Connected, receiving 0 of 1** at 42%. The refresh ring uses bytes received divided by the current transfer’s known size. Completed message count can stay at zero while the ring advances. Keep the existing target, refresh glyph position and silent ring. Include “Current transfer, 42 percent” in the status value on focus. Skip progress updates in live speech. Drop the determinate arc when the engine has no byte fraction.
+
+### File details
+
+Tap a file in chat to open [File details](../MagHop-iPadOS.html?screen=file-details) first. Show its full name, file type, size and sender. Only TXT, PDF and supported audio have [inline previews](../MagHop-iPadOS.html?screen=file-preview). For other formats show **No inline preview. Choose Open to try Quick Look.** Video keeps its separate player. Anchor **Save to Files**, **Share…** and primary **Open** to the footer. Wrap the actions at larger text sizes. Keep the original file and extension.
+
+**Open** uses [Quick Look](../MagHop-iPadOS.html?screen=file-quicklook) on iPad. Done returns to the selected file. The interactive examples simulate system handoff. No external file is launched, saved or sent.
+
+- **First open.** [Ask for confirmation](../MagHop-iPadOS.html?screen=file-warning) before Open or Quick Look when the sender is outside Contacts or the content is an app, script, installer or configuration profile. Use the actual detected type. Display **Open this file?**, name, type, sender and reason. Say **This sender isn’t in your contacts.** and explain any applicable content risk, for example **Scripts can run commands on your device.** End with **Only open it if you trust the sender and expected this file.** Default to **Cancel**. Only an explicit **Open** acknowledges that immutable file copy. A second attachment or changed contents require a new confirmation. Keep system restrictions in force.
+- **[Opening…](../MagHop-iPadOS.html?screen=file-opening)** prevents duplicate handoffs. Allow Cancel and restore focus to the file. VoiceOver reads “Opening Route notes.docx.”
+- **[Couldn’t open this file](../MagHop-iPadOS.html?screen=file-failed)** shows **Share it to try another app.** Make **Share…** primary and retain **Save to Files**. [File no longer on this device](../MagHop-iPadOS.html?screen=file-missing) shows **Ask the sender to share it again.** Remove all file actions, including shortcuts. VoiceOver reads each outcome and its explanation once with the filename.
+- **[Multiple files](../MagHop-iPadOS.html?screen=file-actions)** use one **Files…** command in the message menu. Open the [file list](../MagHop-iPadOS.html?screen=file-multiple) in attachment order, then details for the chosen file. Keep direct **Save to Files** and **Share…** shortcuts for a single local file. Read each row as name, type, size and availability. Leave the chat’s selection and scroll position intact.
 
 ## Sending to relay
 
@@ -80,12 +99,12 @@ Follow the [shared mobile status](../README.md#chats-sync-on-iphone-and-ipad) in
 | --- | --- | --- |
 | [Idle](../MagHop-iPadOS.html?screen=chat) and finished | Connected | Connected |
 | [Checking](../MagHop-iPadOS.html?screen=checking) or unknown total | Connected, checking for messages… | Checking for messages… |
-| [Receiving](../MagHop-iPadOS.html?screen=offline) | Connected, receiving 4 of 7 | Receiving 4 of 7 |
+| [Receiving](../MagHop-iPadOS.html?screen=offline) | Connected, receiving 0 of 1 | Receiving 0 of 1 |
 
 Use the full label where it fits, including the 322 pt list at default size. On a narrow sidebar or with larger text, keep the green dot and choose the short label by measured width. Keep one line and expose the full label to VoiceOver. Preserve the search field, filters, visible row, active conversation and draft through every phase.
 
 - Use the same [ChatsView](../../Sources/MessengerUI/Views/ChatsView.swift#L148) in the [split sidebar](../../Sources/MessengerUI/Views/MessengerRootView.swift#L541) and [single column](../../Sources/MessengerUI/Views/MessengerRootView.swift#L525). Delay the automatic checking hint by 400 ms. [Pull to refresh](../MagHop-iPadOS.html?screen=refresh), the [refresh button](../../Sources/MessengerUI/Views/ChatsView.swift#L706) and ⌘R give immediate feedback and join an active check. Hide relay controls when Off and disable checks while disconnected.
-- With a known total, show actual counts and replace the split view’s refresh glyph with a 19 pt progress ring in the same 44 pt target. Keep the ring silent. Crossfade phase text over 150 ms, or switch immediately with Reduce Motion.
+- With a known total, show actual counts. When the current byte fraction is available, replace the split view’s refresh glyph with a 19 pt progress ring in the same 44 pt target. Keep the ring silent. Crossfade phase text over 150 ms, or switch immediately with Reduce Motion.
 - Restore **Connected** and the refresh glyph on completion. Overlay the manual result above the list footer for 2.6 seconds without intercepting taps. The prototype shows **7 new messages in 2 chats** and then **Up to date** on a second check. An empty automatic check ends silently. Keep relay errors and **Try again** separate from the connection label. A transport change takes precedence.
 
 ## Navigation and selection
@@ -165,6 +184,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 88 screens and 352 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 98 screens and 392 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

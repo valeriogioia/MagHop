@@ -41,10 +41,18 @@ struct MagHopPadWindow: View {
 
     /// The owner suppresses automatic checks shorter than 400 ms and supplies real counts.
     enum InboxActivity: Equatable {
-        case idle, checking, receiving(completed: Int, total: Int)
+        case idle, checking, receiving(completed: Int, total: Int, byteFraction: Double? = nil)
+
+        /// Measured bytes for the active message. A count of 0 of 1 can still show progress.
+        var progress: Double? {
+            guard case let .receiving(completed, total, fraction) = self,
+                  total > 0, (0..<total).contains(completed),
+                  let fraction, (0.0...1.0).contains(fraction) else { return nil }
+            return fraction
+        }
 
         var counts: (completed: Int, total: Int)? {
-            guard case let .receiving(completed, total) = self,
+            guard case let .receiving(completed, total, _) = self,
                   total > 0, (0...total).contains(completed) else { return nil }
             return (completed, total)
         }
@@ -233,6 +241,7 @@ struct MagHopPadWindow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(full)).accessibilityHint("Opens Connection")
+        .accessibilityValue(Text(activity.progress.map { "Current transfer, \($0.formatted(.percent.precision(.fractionLength(0))))" } ?? ""))
     }
 
     /// A compact filter capsule keeps its full touch target beside Refresh.
@@ -278,9 +287,9 @@ struct MagHopPadWindow: View {
     private var refreshButton: some View {
         Button(action: startCheck) {
             ZStack {
-                if let counts = activity.counts {
+                if let fraction = activity.progress {
                     Circle().stroke(colors.accent.opacity(0.18), lineWidth: 2)
-                    Circle().trim(from: 0, to: CGFloat(counts.completed) / CGFloat(counts.total))
+                    Circle().trim(from: 0, to: CGFloat(fraction))
                         .stroke(colors.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 } else {

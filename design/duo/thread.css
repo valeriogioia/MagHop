@@ -92,7 +92,7 @@
 }
 #duo-draft::placeholder{color:var(--muted);opacity:1}
 #duo-draft:focus{outline:none;border-color:var(--accent)}
-[data-theme=glass] #duo-thread{--dt-border:1px;background:radial-gradient(ellipse at 82% 0%,var(--soft),transparent 58%),var(--bg)}
+[data-theme=glass] #duo-thread{--dt-border:1px;background:var(--bg)}
 [data-theme=glass] #duo-thread :is(.dt-bubble,.dt-find,[data-dt=reaction] span,#duo-draft){box-shadow:0 2px 6px #13285612}
 [data-theme=glass] .dt-head{background:color-mix(in srgb,var(--surface) 44%,transparent)}
 [data-theme=glass] .dt-compose [data-dt=attach]{color:var(--accent)}
@@ -174,4 +174,49 @@
 @media(prefers-reduced-motion:no-preference){
   [data-dt=reaction] span,.dt-keys button{transition:background .12s,transform .12s}
   [data-dt=reaction]:active span,.dt-keys button:active{transform:scale(.94)}
+}
+
+/* The menu belongs to the upper safe viewport, regardless of the source.
+   Keep the preview still. The stack scrolls internally when text grows. */
+[data-pose=Seated] [data-msg]{-webkit-touch-callout:none;user-select:none;border-radius:20px}
+#duo-screen[data-pose=Seated] #duo-cover:has(.duo-context){
+  grid-template-rows:minmax(0,1fr);height:calc(var(--seam) - var(--fold-margin));
+  padding:var(--safe-top) 16px 0;border-radius:inherit; border-bottom-left-radius:0;border-bottom-right-radius:0;
+}
+#duo-sheet.duo-context{
+  width:min(440px,100%);background:transparent;box-shadow:none;border:0;border-radius:0;
+  padding:10px 24px 16px;display:flex;flex-direction:column;align-items:center;gap:11px;
+  outline:none;scrollbar-width:none;overscroll-behavior:contain;
+}
+.duo-context>div{flex:none}
+.duo-context :is(.dt-actions,.dt-reactions,.dt-preview){
+  background:var(--surface);box-shadow:0 6px 18px #10142b21,inset 0 0 0 1px var(--divider);
+}
+.duo-context .dt-reactions{display:flex;padding:5px 8px;gap:3px;border-radius:29px}
+#duo-sheet.duo-context .dt-reactions button{width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;font-size:25px}
+#duo-sheet.duo-context .dt-reactions [data-message-action=more]{background:var(--muted-fill)}
+.dt-preview{
+  display:flex;align-items:center;gap:15px;max-width:100%;padding:14px 19px;
+  border:1.5px solid var(--edge);background:var(--received);border-radius:23px 23px 23px 5px;
+  font-size:18px;font-weight:510;line-height:1.3;letter-spacing:-.3px;
+}
+.dt-preview img{width:54px;height:46px;object-fit:cover;border-radius:10px}
+.dt-preview span:not(.dt-sound-preview){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.duo-context .dt-preview.mine{color:var(--sent-ink);background:var(--sent);border-color:transparent;border-radius:23px}
+.dt-sound-preview{display:flex;align-items:center;justify-content:space-between;width:204px;height:28px;color:var(--accent)}
+.dt-sound-preview i{width:4px;background:currentColor;border-radius:2px}
+#duo-sheet .mine :is(.dt-sound-preview,svg){color:inherit}
+.duo-context .dt-actions{width:280px;max-width:100%;border-radius:22px;padding:3px 0}
+#duo-sheet.duo-context .dt-actions button{padding:7px 18px;justify-content:space-between;font-size:17px;font-weight:510;border-radius:0}
+#duo-sheet.duo-context .dt-actions button+button{border-top:1px solid var(--divider)}
+#duo-sheet.duo-context .dt-actions button:focus-visible{outline-offset:-3px}
+#duo-sheet.duo-context .dt-actions svg{color:inherit}
+#duo-screen:has(.duo-context) .duo-lower{filter:brightness(.85)}
+.dt-reply,.dt-quote{display:flex;gap:8px;align-items:center;background:var(--soft);border-inline-start:3px solid var(--accent);padding-left:12px;border-radius:6px;color:var(--ink);font-size:15px}
+.dt-reply{flex:none;justify-content:space-between;margin-inline:var(--dt-pad)}
+.dt-reply span,.dt-quote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dt-quote{display:block;margin-bottom:3px;padding-block:6px}
+.dt-mark{position:absolute;bottom:-6px;left:-9px;border-radius:22px;background:var(--surface);padding:3px;box-shadow:0 1px 5px #0002;z-index:1}
+@media(prefers-reduced-transparency:reduce){
+  #duo-cover:has(.duo-context){backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}
 }

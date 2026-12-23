@@ -7,12 +7,12 @@
   const phases = {
     idle: 'Connected',
     check: 'Connected, checking for messages...',
-    receive: 'Connected, receiving 4 of 7'
+    receive: 'Connected, receiving 0 of 1'
   }
   const $ = selector => document.querySelector(selector)
   const root = document.documentElement
   const params = new URLSearchParams(location.search)
-  let current = boards.find(board => board.id === params.get('screen')) || boards[2]
+  let current = boards.find(board => board.id === params.get('screen')) || boards.find(board => board.id === 'open')
   let theme = params.get('theme') === 'glass' ? 'glass' : 'pop'
   let scheme = params.get('scheme') === 'dark' ? 'dark' : 'light'
   const source = id => 'boards/' + theme + '-' + scheme + '/' + id + '.png'
@@ -88,12 +88,14 @@
       applyAppearance()
     })
   })
+  $('.line').insertAdjacentHTML('beforeend',duoRing(42))
   document.querySelectorAll('[data-phase]').forEach(button => {
     button.addEventListener('click', () => {
       document.querySelectorAll('[data-phase]').forEach(option => {
         option.setAttribute('aria-pressed', option === button)
       })
       $('#sync-label').textContent = phases[button.dataset.phase]
+      $('.line .duo-progress').style.visibility = button.dataset.phase === 'receive' ? 'visible' : 'hidden'
     })
   })
   applyAppearance()

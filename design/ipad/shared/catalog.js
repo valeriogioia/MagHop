@@ -13,7 +13,7 @@ window.PadScenes={
  attachment:['Review attachments','Drop or paste a file to stage it. Check the compressed total against the announced relay limit. This preview uses sample files.'],
  record:['Voice recording','Record, stop, review and add to the draft. The reference uses an existing local clip without requesting a microphone.'],
  transcript:['Voice transcript','Play a local recording at three rates. Scrub or reveal the example transcript. No transcription of files.'],
- audio:['Audio and files','Keep original names and sizes. Play only verified audio. The file menu offers Save as… and Share… with no transcription.'],
+ audio:['Audio and files','Select a filename for File details. Keep Play separate. The file menu offers Save to Files and Share… with no transcription.'],
  checking:['Checking for messages','Pull down on Chats, use Refresh or press ⌘R. Checking appears on the connection line. Tap that line to open Connection.'],
  offline:['Receiving messages','Show the count on the same line and a ring in the refresh control. Keep the current chat, search and reading position intact.'],
  invalid:['Incoming signatures','Select the time for Message info. Show pending and unavailable checks in neutral text. Keep an invalid signature hidden until Show message.'],

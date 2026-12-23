@@ -155,3 +155,8 @@ footer a:first-child {margin-right:auto}
 .example.video-draft img{width:calc(100% * 951 / 486);left:calc(-100% * 381 / 486);bottom:0}
 .example.video-poster img{width:calc(100% * 466 / 382);left:0;bottom:-20%}
 .example.video-player img{width:100%;top:-54%;left:0}
+
+.example.receiving img{width:calc(100% * 466 / 382);left:0;top:0}
+.example.back img{width:100%;left:0;top:0}
+.example.menu img{width:100%;left:0;top:0}
+.line .duo-progress{color:var(--accent);visibility:hidden;flex:none}

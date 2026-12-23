@@ -20,7 +20,7 @@ window.MacScenes={
  attachment:['Review attachments','The paperclip opens the file picker directly. Choose, drop or paste a file to review it. Check the compressed total against the announced relay limit. This preview uses sample files.'],
  record:['Voice recording','Record, stop, review and add to the draft. The reference uses an existing local clip without requesting a microphone.'],
  transcript:['Voice transcript','Play a local recording at three rates. Scrub or reveal the example transcript. No transcription of files.'],
- audio:['Audio and files','Keep original names and sizes. Play only verified audio. The file menu offers Save… and Share… with no transcription.'],
+ audio:['Audio and files','Select a filename for File details. Keep Play separate. The file menu offers Save… and Share… with no transcription.'],
  checking:['Checking for messages','Keep the check in the Connected line. Show manual checks immediately. For automatic checks, wait 400 ms and skip the hint if already finished. The status opens Connection.'],
  offline:['Receiving messages','Show a real count alongside Connected. Use the refresh button for progress. Keep the list, selection and scroll position fixed. Restore Connected on completion.'],
  invalid:['Incoming signatures','Select the time for Message info. Show pending and unavailable checks in neutral text. Keep an invalid signature hidden until Show message.'],
