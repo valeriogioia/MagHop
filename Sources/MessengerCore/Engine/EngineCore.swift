@@ -309,6 +309,10 @@ actor EngineCore {
     var chosenRelayLookup = ChosenRelayLookup()
     /// When the latest automatic check started.
     var lastAutomaticSync: Date?
+    /// When the last connected server was lost; nil while one is connected, and before the first.
+    var disconnectedAt: Date?
+    /// When the engine was last back after an absence (`EngineConfiguration.returnSyncInterval`).
+    var returnedAt: Date?
     /// Whether an inbox check was interrupted with messages left to download or not listed
     /// yet; saved with the pacing state, so it survives a stop and a relaunch. Cleared when a
     /// check completes.
@@ -1109,6 +1113,10 @@ actor EngineCore {
         let first = connections.isEmpty
         if first {
             connectedSince = connectedAt
+            if disconnectedAt.map({ connectedAt.timeIntervalSince($0) >= configuration.returnAbsence }) ?? true {
+                returnedAt = connectedAt
+            }
+            disconnectedAt = nil
             // The time without any connection does not count (`isLost`).
             settledLostServers = []
         }
@@ -1395,7 +1403,10 @@ actor EngineCore {
     /// that restarted has lost both the packet and the path request. While another
     /// server is still connected, messages waiting for a path keep waiting there.
     func requeueAfterConnectionLoss(_ number: Int) {
-        if connections.isEmpty { linkPathWaits.removeAll() }
+        if connections.isEmpty {
+            linkPathWaits.removeAll()
+            disconnectedAt = disconnectedAt ?? now()
+        }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
             switch message.phase {
@@ -2388,7 +2399,9 @@ actor EngineCore {
         var sent = false
         for id in interfaces {
             guard let connection = connections[id] else { continue }
-            let wait = takePathRequestSlot(on: id, connection: connection, at: time)
+            // The check for messages after a connect waits for nothing else.
+            let isUrgent = inboxSync?.node == destination
+            let wait = takePathRequestSlot(on: id, connection: connection, at: time, isUrgent: isUrgent)
             if wait <= 0 {
                 if enqueue(packet, purpose: .pathRequest(destination), on: [id]) {
                     sent = true
@@ -2414,8 +2427,10 @@ actor EngineCore {
     /// stops searching on our behalf for a while. The engine spaces them by
     /// `pathRequestSpacing` and sends none in the first `pathRequestConnectDelay` of a
     /// connection, when the queued messages would otherwise ask all at once.
-    func takePathRequestSlot(on id: InterfaceID, connection: Connection, at time: Date) -> TimeInterval {
-        let earliest = connection.connectedAt.addingTimeInterval(configuration.pathRequestConnectDelay)
+    ///
+    /// - Parameter isUrgent: Whether the request leaves without that delay, still spaced from others.
+    func takePathRequestSlot(on id: InterfaceID, connection: Connection, at time: Date, isUrgent: Bool = false) -> TimeInterval {
+        let earliest = connection.connectedAt.addingTimeInterval(isUrgent ? 0 : configuration.pathRequestConnectDelay)
         let booked = pathRequestSlots[id].flatMap { $0.connection == connection.number ? $0.next : nil }
         let slot = max(time, earliest, booked ?? time)
         pathRequestSlots[id] = (connection.number, slot.addingTimeInterval(configuration.pathRequestSpacing))

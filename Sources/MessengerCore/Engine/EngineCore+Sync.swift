@@ -167,12 +167,15 @@ extension EngineCore {
         startInboxSyncIfWanted()
     }
 
-    /// Whether the latest automatic check started less than `automaticSyncInterval` ago. One in the
-    /// future (the clock was set back) does not count, or it would hold back every check.
+    /// Whether the latest automatic check started less than `automaticSyncInterval` ago, or less than
+    /// `returnSyncInterval` when we came back since. One in the future (the clock was set back) does
+    /// not count, or it would hold back every check.
     func isWithinAutomaticSyncInterval(at time: Date) -> Bool {
         guard let last = lastAutomaticSync else { return false }
         let elapsed = time.timeIntervalSince(last)
-        return elapsed >= 0 && elapsed < configuration.automaticSyncInterval
+        let hasReturned = returnedAt.map { $0 > last } ?? false
+        let interval = hasReturned ? min(configuration.returnSyncInterval, configuration.automaticSyncInterval) : configuration.automaticSyncInterval
+        return elapsed >= 0 && elapsed < interval
     }
 
     /// Forgets an automatic check asked for while the one that just ended ran: that one did its

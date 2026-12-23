@@ -42,6 +42,9 @@ extension EngineCore {
         let limit = max(Self.suspensionGap, 3 * configuration.tickInterval)
         guard let previous, time.timeIntervalSince(previous) >= limit else { return }
         log(String(format: "SUSPENDED for %.0f s", time.timeIntervalSince(previous)))
+        if time.timeIntervalSince(previous) >= configuration.returnAbsence {
+            returnedAt = time
+        }
         // The time asleep is no time a recipient left a message unanswered.
         for id in outboundOrder {
             guard let since = outbound[id]?.directSince else { continue }

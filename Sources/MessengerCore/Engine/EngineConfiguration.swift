@@ -380,6 +380,13 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Shortest time between two automatic inbox checks, in seconds. Checks the user asks for
     /// are not limited.
     public var automaticSyncInterval: TimeInterval = 60
+    /// The same for the first automatic check after a return: the first connect of a launch, or one
+    /// after at least `returnAbsence` without a connection or suspended. A message may have reached
+    /// the relay meanwhile.
+    public var returnSyncInterval: TimeInterval = 15
+    /// Seconds away from which coming back is a return: sooner, no message can have waited for the
+    /// recipient and gone to a relay.
+    public var returnAbsence: TimeInterval = 8
     /// Seconds between periodic inbox checks while the app stays in the foreground and
     /// connected, counted from the latest check of any kind, so a manual or automatic check
     /// postpones the next periodic one and the node is never asked twice in a row. Zero or less

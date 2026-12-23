@@ -224,21 +224,24 @@ struct RecipientReturnsTests {
 
     // MARK: Inbox check
 
-    @Test("An inbox check asked for within 60 s of the last one runs when they are over, once")
-    func postponedInboxCheck() async throws {
+    @Test(
+        "An inbox check asked for too soon after the last one runs when the time is over, once: 60 s, or 15 s after an absence",
+        arguments: [(away: 4.0, wait: 55, after: 50), (away: 9.0, wait: 6, after: 3), (away: 20.0, wait: 1, after: 0)]
+    )
+    func postponedInboxCheck(away: TimeInterval, wait: Int, after: Int) async throws {
         let harness = try await WaitHarness.start()
         /// The inbox checks that started.
         let started: @Sendable () -> Int = { harness.events.inboxSync.filter { $0 == .checking }.count }
         #expect(await eventually { started() == 1 })
         // The fake relay has no inbox: the check ends here as one that found nothing.
         await harness.engine.core.finishInboxSync()
-        await harness.restart(after: 20)
+        await harness.restart(after: away)
         harness.node.send(try RelayFactory.announce(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge"))
-        await harness.pass(35)
-        #expect(started() == 1)
-        #expect(await harness.seconds(upTo: 10) { started() == 2 } != nil)
+        await harness.pass(after)
+        #expect(started() == 1 || after == 0)
+        #expect(await harness.seconds(upTo: TimeInterval(wait - after + 2)) { started() == 2 } != nil)
         await harness.engine.core.finishInboxSync()
-        await harness.pass(70)
+        await harness.pass(50)
         #expect(started() == 2)
         await harness.finish()
     }
@@ -261,6 +264,8 @@ struct RecipientReturnsTests {
     @Test("A clock set back does not hold back the inbox checks")
     func clockSetBack() async throws {
         let harness = try await WaitHarness.start()
+        // Later than the connect, after which a check may come sooner.
+        await harness.pass(40)
         #expect(await harness.engine.core.holdsBackCheck(startedIn: 3600) == false)
         #expect(await harness.engine.core.holdsBackCheck(startedIn: -30))
         #expect(await harness.engine.core.holdsBackCheck(startedIn: -61) == false)
