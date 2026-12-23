@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-23
+
 ### Connects at once to the MagHop server
 
 When you opened MagHop, or came back to it, it could wait up to 20 seconds on purpose before
