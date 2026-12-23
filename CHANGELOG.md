@@ -11,6 +11,7 @@ you are each time it connects, without an announce to the whole network. In a te
 server, a text to someone who had just reopened MagHop arrived in 0.4 seconds; before, three
 attempts in 92 seconds failed.
 
+- When the first attempt of a text gets no answer, MagHop also asks the network for a new route.
 - An announce that could not be sent because the connection was gone no longer counts as sent.
 
 ### No false relay problem after your device sleeps

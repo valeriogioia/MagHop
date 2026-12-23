@@ -167,6 +167,51 @@ struct LostRouteTests {
         #expect(after.announceRates == before.announceRates)
         await harness.stop()
     }
+
+    /// Sends a message on a fresh route and moves the clock past its first proof timeout.
+    private func loseFirstTransmission() async throws -> (harness: RouteHarness, id: UUID, known: Data) {
+        var configuration = lostRouteConfiguration()
+        configuration.proofTimeout = 30
+        configuration.freshRouteGrace = 5
+        configuration.pathRequestGate = 45
+        let harness = try await RouteHarness.start(configuration)
+        let known = PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now()))
+        harness.node.send(known)
+        #expect(await eventually { harness.events.peers.count == 1 })
+        let id = UUID()
+        await harness.engine.send(id: id, to: PeerFactory.destination, content: "Hi", sentAt: harness.clock.now(), retryUntil: nil)
+        let node = harness.node
+        #expect(await eventually { messagesToPeer(node).count == 1 })
+        #expect(pathRequests(node) == 0, "a fresh route needs no path request")
+        #expect(await harness.clock.advance(upTo: 40) { messagesToPeer(node).count == 2 && pathRequests(node) == 1 })
+        return (harness, id, known)
+    }
+
+    @Test("The second transmission asks for a path, and a new announce brings the third early")
+    func newRouteIsUsedEarly() async throws {
+        let (harness, id, _) = try await loseFirstTransmission()
+        let node = harness.node
+        let asked = harness.clock.now()
+        node.send(PeerFactory.relayed(try PeerFactory.announce(emitted: asked)))
+        #expect(await eventually { harness.events.peers.count == 2 })
+        #expect(await harness.clock.advance(upTo: 15) { messagesToPeer(node).count == 3 })
+        #expect(harness.clock.now().timeIntervalSince(asked) < 30, "sooner than the proof timeout")
+        #expect(pathRequests(node) == 1)
+        _ = id
+        await harness.stop()
+    }
+
+    @Test("The announce the node had already, answered from its cache, brings no early transmission")
+    func cachedAnswerChangesNothing() async throws {
+        let (harness, _, known) = try await loseFirstTransmission()
+        let node = harness.node
+        node.send(known)
+        await harness.clock.pass(12)
+        #expect(messagesToPeer(node).count == 2)
+        #expect(await harness.clock.advance(upTo: 30) { messagesToPeer(node).count == 3 })
+        #expect(pathRequests(node) == 1, "one path request for the message")
+        await harness.stop()
+    }
 }
 
 private extension EngineCore {

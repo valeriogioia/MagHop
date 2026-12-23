@@ -244,6 +244,9 @@ struct OutboundMessage: Sendable {
     /// Whether the message already waited once for a fresh announce after its
     /// transmissions on an old route went unanswered.
     var waitedForFreshRoute = false
+    /// Whether a path request went out because a transmission got no proof: a new answer then
+    /// triggers an early retransmission, although the route looked fresh.
+    var awaitsNewRoute = false
     /// Whether `.sent` was reported.
     var sentReported = false
     /// The message stamp, once generated for `stampCost`.
@@ -340,6 +343,7 @@ struct OutboundMessage: Sendable {
         transmissions = 0
         directLinkAttempts = 0
         waitedForFreshRoute = false
+        awaitsNewRoute = false
         directTransfer = nil
         unreachableNodes = []
         depositTransfer = nil

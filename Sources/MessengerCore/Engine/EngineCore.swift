@@ -1444,6 +1444,11 @@ actor EngineCore {
                 } else {
                     outbound[id]?.phase = .queued
                     log("MESSAGE \(id): no proof within \(configuration.proofTimeout) s, sending again")
+                    if message.transmissions == 1 {
+                        // The route may be gone although it looks fresh: the recipient's own
+                        // connection may have changed. The node looks for it, or asks it.
+                        outbound[id]?.awaitsNewRoute = requestPath(for: message.destination)
+                    }
                     advance(id)
                 }
             default:
@@ -1645,8 +1650,9 @@ actor EngineCore {
         if !seeded, announce.destinationHash == chosenRelay {
             chosenRelayAnnouncedAsContact(announce.destinationHash)
         }
+        var pathChanged = false
         if !seeded, let interface {
-            notePath(packet: packet, announce: announce, on: interface, at: time)
+            pathChanged = notePath(packet: packet, announce: announce, on: interface, at: time)
         }
         let emittedAt = announce.emittedAt
         // A persisted announce was heard when it was emitted, as far as we can tell.
@@ -1671,7 +1677,8 @@ actor EngineCore {
         if remembered {
             senderKeyArrived(announce.destinationHash)
         }
-        if peers.offer(entry) == .updated {
+        let isNew = peers.offer(entry) == .updated
+        if isNew {
             if !seeded {
                 log("ANNOUNCE <  name=\(announce.displayName.map { "\"\($0)\"" } ?? "-")  dest=\(announce.destinationHash.hex)"
                     + "  hops=\(recipient.pathHops)")
@@ -1682,14 +1689,15 @@ actor EngineCore {
         // anything it sends back on the verdict (a photo request, a receipt) finds the route.
         report(updates)
         if !seeded {
-            routeRefreshed(announce.destinationHash)
+            routeRefreshed(announce.destinationHash, isNew: isNew || pathChanged)
         }
         return true
     }
 
     /// Records the path of a valid announce heard on a server, reports where it was heard,
-    /// and resumes links that waited for the path.
-    func notePath(packet: Packet, announce: Announce, on interface: InterfaceID, at time: Date) {
+    /// and resumes links that waited for the path. Returns whether the path changed.
+    @discardableResult
+    func notePath(packet: Packet, announce: Announce, on interface: InterfaceID, at time: Date) -> Bool {
         let update = router.learnPath(from: packet, announce: announce, on: interface, at: time)
         if update.changedPath, servers.count > 1 {
             log("PATH to \(announce.destinationHash.hex) through \(interface), \(packet.hops + 1) hops")
@@ -1702,6 +1710,7 @@ actor EngineCore {
         if router.hasFreshPath(to: destination, at: time), linkPathWaits.removeValue(forKey: purpose) != nil {
             resumePathWaiters(for: destination)
         }
+        return update.changedPath
     }
 
     /// Resumes all pending sends and the inbox check that share this destination.
@@ -1728,8 +1737,10 @@ actor EngineCore {
     /// Resumes the messages to a destination whose announce was just heard on
     /// the current connection: those waiting for a path, and those whose
     /// latest transmission used a route from before this connection (it was
-    /// probably dropped by a node that had forgotten the path).
-    func routeRefreshed(_ destination: Data) {
+    /// probably dropped by a node that had forgotten the path), or got no
+    /// proof before it, when the announce is new (`isNew`): the same announce
+    /// from the node's cache says nothing about the recipient.
+    func routeRefreshed(_ destination: Data, isNew: Bool) {
         for id in outboundOrder {
             guard let message = outbound[id], message.destination == destination else { continue }
             switch message.phase {
@@ -1739,7 +1750,7 @@ actor EngineCore {
             case .retryWait:
                 // The recipient is back: try the direct way again at once.
                 retryNow(id, direct: true)
-            case .awaitingProof(let deadline) where !message.transmittedOnFreshRoute
+            case .awaitingProof(let deadline) where (!message.transmittedOnFreshRoute || (message.awaitsNewRoute && isNew))
                 && message.transmissions < configuration.maximumTransmissions:
                 // The node may well have known the path: give the proof a few
                 // seconds, then send again on the fresh route instead of
@@ -1747,6 +1758,7 @@ actor EngineCore {
                 let retry = min(deadline, now().addingTimeInterval(configuration.freshRouteGrace))
                 log("MESSAGE \(id): the recipient announced again; without a proof by then, sending again on the fresh route")
                 outbound[id]?.transmittedOnFreshRoute = true
+                outbound[id]?.awaitsNewRoute = false
                 outbound[id]?.phase = .awaitingProof(deadline: retry)
             default:
                 break
@@ -2084,11 +2096,13 @@ actor EngineCore {
 
     /// Sends one stamped path request for `destination` on every connected server that has
     /// not carried one for it recently, unless one was sent within the path request gate.
-    func requestPath(for destination: Data) {
+    /// Returns whether a request was started.
+    @discardableResult
+    func requestPath(for destination: Data) -> Bool {
         let time = now()
         if let last = pathRequests[destination], time.timeIntervalSince(last) < configuration.pathRequestGate {
             log("PATH REQUEST for \(destination.hex) already sent \(Int(time.timeIntervalSince(last))) s ago")
-            return
+            return false
         }
         // The engine paces path requests itself (per message, with a growing delay), so every
         // connected server gets this one; the router only records it.
@@ -2096,7 +2110,7 @@ actor EngineCore {
         let interfaces = onlineInterfaces
         guard !interfaces.isEmpty else {
             log("PATH REQUEST for \(destination.hex) not sent: not connected")
-            return
+            return false
         }
         pathRequests[destination] = time
         var generator = SystemRandomNumberGenerator()
@@ -2109,6 +2123,7 @@ actor EngineCore {
                 destination: destination, tag: tag, transportID: transportID, stamp: result.stamp, run: run, on: interfaces
             )
         }
+        return true
     }
 
     /// Queues a path request on `interfaces` once its stamp is ready.
