@@ -159,7 +159,11 @@ extension EngineCore {
         backoffs = [:]
         refusedConnections = [:]
         let time = now()
-        let paused = pausedServers()
+        // The wait of our own servers after short sessions is not waived, only a block by the hub.
+        let paused = pausedServers().filter { server in
+            !configuration.isOwnServer(host: server.endpoint.host)
+                || pauseKeys(for: server.endpoint).contains { hubBlocks[$0] != nil }
+        }
         for server in paused {
             pauseWaivers[EnginePacing.hostKey(for: server.endpoint)] = PauseWaiver(cause: cause, notBefore: time)
         }

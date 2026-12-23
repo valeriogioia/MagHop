@@ -212,6 +212,22 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var visitHistoryLength = 20
     /// Below this many remembered stays every visit counts as quick (a factor of 1).
     public var visitHistoryMinimum = 5
+    /// The domain of the servers we run ourselves. Every host name below it, on any port, connects
+    /// without the delay and the limits of public hubs (see `EngineCore+OwnServers`).
+    ///
+    /// This is the only place that names them, and it is a promise: every Reticulum server with a
+    /// name below this domain must allow at least 30 short connections from one address
+    /// (`fast_flapping_grace` of 30 or more) and block for 10 minutes at most
+    /// (`fast_flapping_block_time` of 10 or less).
+    public var ownServerDomain = "maghop.app"
+    /// Short sessions on one of our servers after which the next socket waits. High enough for
+    /// several restarts within minutes, and low enough that three phones in a loop behind one
+    /// address (9 short sessions each in 10 minutes) stay below the 30 the server allows. Zero
+    /// turns the wait off.
+    public var ownServerShortSessionLimit = 6
+    /// The longest wait of one of our servers after short sessions, and the time after which one
+    /// short session is forgotten: the server forgets an address 10 minutes after its latest one.
+    public var ownServerForgetInterval: TimeInterval = 600
     /// Whether the engine watches the network path (`NWPathMonitor`) and gives paused servers
     /// one careful attempt when it changes (see `EngineCore+PauseWaivers`).
     public var monitorsNetworkPath = true
@@ -340,6 +356,20 @@ public struct EngineConfiguration: Sendable, Equatable {
 
     /// Creates the default configuration.
     public init() {}
+
+    /// A host name in lowercase, without the trailing dot of a fully qualified name.
+    static func normalizedName(_ host: String) -> String {
+        let name = host.lowercased()
+        return name.hasSuffix(".") ? String(name.dropLast()) : name
+    }
+
+    /// Whether `host` is the name of one of our servers: a name below `ownServerDomain`, by whole
+    /// labels. The name alone counts, never the address it resolves to.
+    public func isOwnServer(host: String) -> Bool {
+        let name = Self.normalizedName(host)
+        let suffix = "." + ownServerDomain
+        return !ownServerDomain.isEmpty && name.hasSuffix(suffix) && name.count > suffix.count
+    }
 
     /// The environment variable that lets a simulator build connect to public hubs.
     public static let allowPublicHubsVariable = "RETICULUM_ALLOW_PUBLIC_HUBS"

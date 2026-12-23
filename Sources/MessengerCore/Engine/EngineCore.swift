@@ -1012,9 +1012,9 @@ actor EngineCore {
             if let connectedAt, !closedByEngine {
                 // The socket is closed: the session is counted here, not at the next launch.
                 endSessionRecord(for: interface)
+                let lasted = now().timeIntervalSince(connectedAt)
+                noteSessionEnded(on: endpoint, address: interface.remoteAddress, lasted: lasted, closedByServer: closedByServer)
                 if closedByServer {
-                    let lasted = now().timeIntervalSince(connectedAt)
-                    noteSessionEnded(on: endpoint, address: interface.remoteAddress, lasted: lasted)
                     noteBlockSignature(
                         on: endpoint, address: interface.remoteAddress, lasted: lasted,
                         bytesReceived: interface.statistics.bytesReceived
