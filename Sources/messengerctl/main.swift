@@ -24,6 +24,9 @@ struct ControlOptions {
     /// The longest wait of public hubs before a socket (`--public-hub-delay N`, sets
     /// `publicHubMaximumDelay`); nil keeps the default.
     var publicHubDelay: Double?
+    /// Where the pacing state is kept across runs (`--pacing FILE`), as the app keeps it; nil
+    /// starts every run without one.
+    var pacingPath: String?
 
     /// The hub guard file: `--hub-guard`, or `<identity>.hub-guard.json`.
     var resolvedHubGuardPath: String {
@@ -42,6 +45,7 @@ struct ControlOptions {
         usage: messengerctl <host> <port> --identity <file> [--name NAME] [--seconds N]
                             [--stamp-file FILE] [--also HOST:PORT ...] [--quiet]
                             [--hub-guard FILE] [--public-hubs] [--public-hub-delay N]
+                            [--pacing FILE]
                messengerctl import-identity <key file> [--identity <file>]
 
         THIS TOOL TRANSMITS. It runs the messaging engine of the app: it keeps a
@@ -66,6 +70,9 @@ struct ControlOptions {
                              limit, connect delay), for benches against a local node
           --public-hub-delay N
                              longest wait of public hubs before a socket (default: 30)
+          --pacing FILE      keeps the pacing state (announce times and rate records, relay
+                             back-offs) in FILE, as the app does, so that the next run
+                             behaves like a relaunch of the app
 
         Commands, one per line on standard input:
           send <destination hash> <text>   send a text message
@@ -77,6 +84,8 @@ struct ControlOptions {
           announce                         announce now
           sync                             check the propagation node for messages
           path <destination hash>          ask every server for a path (learns a relay)
+          server off|on <number>           remove a server from the list, or add it back
+                                           (1 is the positional one, then the --also ones)
           name <text>                      change the display name, then announce
           stop                             disconnect and fail pending messages
           start                            connect again after stop
@@ -102,7 +111,7 @@ struct ControlOptions {
                 let parts = arguments[index].split(separator: ":")
                 guard parts.count == 2, let port = UInt16(parts[1]), port != 0 else { return nil }
                 extra.append(NodeEndpoint(host: String(parts[0]), port: port))
-            } else if ["--identity", "--name", "--seconds", "--stamp-file", "--hub-guard", "--public-hub-delay"].contains(argument) {
+            } else if ["--identity", "--name", "--seconds", "--stamp-file", "--hub-guard", "--public-hub-delay", "--pacing"].contains(argument) {
                 index += 1
                 guard index < arguments.count else { return nil }
                 values[argument] = arguments[index]
@@ -120,6 +129,7 @@ struct ControlOptions {
         options.extraServers = extra
         options.stampPath = values["--stamp-file"]
         options.hubGuardPath = values["--hub-guard"]
+        options.pacingPath = values["--pacing"]
         options.treatAsPublic = values["--public-hubs"] != nil
         if let text = values["--public-hub-delay"] {
             guard let delay = Double(text), delay.isFinite, delay >= 0 else { return nil }
@@ -297,6 +307,23 @@ func describe(_ event: MessengerEvent) -> String {
     }
 }
 
+/// The servers turned off with `server off`, by their number in the list (1 is the first).
+actor DisabledServers {
+    private var numbers: Set<Int> = []
+
+    /// Turns the server `number` on or off and returns the servers of `all` that stay on.
+    func set(_ number: Int, on: Bool, in all: [ServerEndpoint]) -> [ServerEndpoint] {
+        if on {
+            numbers.remove(number)
+        } else {
+            numbers.insert(number)
+        }
+        return all.enumerated().filter { !numbers.contains($0.offset + 1) }.map(\.element)
+    }
+}
+
+let disabledServers = DisabledServers()
+
 /// Executes one command line. Returns false for `quit`.
 func execute(_ line: String, engine: LXMFMessengerEngine, options: ControlOptions) async -> Bool {
     let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true).map(String.init)
@@ -341,6 +368,13 @@ func execute(_ line: String, engine: LXMFMessengerEngine, options: ControlOption
             return true
         }
         await engine.requestPath(for: destination)
+    case "server":
+        guard parts.count == 3, ["on", "off"].contains(parts[1]), let number = Int(parts[2]),
+              (1 ... options.servers.count).contains(number) else {
+            emitError("usage: server off|on <number>")
+            return true
+        }
+        await engine.updateServers(await disabledServers.set(number, on: parts[1] == "on", in: options.servers))
     case "name":
         await engine.setDisplayName(parts.dropFirst().joined(separator: " "))
         await engine.announce()
@@ -455,6 +489,9 @@ let events = engine.events()
 _ = Task { @Sendable in
     for await event in events {
         emit("\(timestamp()) \(describe(event))")
+        if case .pacing(let pacing) = event, let path = options.pacingPath {
+            try? JSONEncoder().encode(pacing).write(to: URL(fileURLWithPath: path), options: .atomic)
+        }
     }
 }
 signal(SIGINT, SIG_IGN)
@@ -465,6 +502,13 @@ let signalSources: [any DispatchSourceSignal] = [SIGINT, SIGTERM].map { number -
     source.setEventHandler { finish.yield() }
     source.resume()
     return source
+}
+if let path = options.pacingPath, let data = FileManager.default.contents(atPath: path) {
+    do {
+        await engine.restorePacing(try JSONDecoder().decode(EnginePacing.self, from: data))
+    } catch {
+        emitError("messengerctl: pacing file not used: \(error)")
+    }
 }
 await engine.start(servers: options.servers, displayName: options.name, knownPeers: [])
 let commands = Task {

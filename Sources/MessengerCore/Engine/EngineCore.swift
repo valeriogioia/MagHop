@@ -45,6 +45,23 @@ actor EngineCore {
         /// The transport id of the server, proved by the signature of its tunnel synthesis; nil
         /// until a valid one arrived. A path whose next hop is this id goes through the server.
         var serverTransportID: Data? = nil
+        /// Whether the server was told our path on this connection (`presentOwnPath`).
+        var ownPathPresented = false
+    }
+
+    /// What an announce that was queued but not written yet took from the pacing, to give it back
+    /// when the write fails.
+    struct AnnounceBooking {
+        /// The number of the connection it was queued on.
+        let connection: Int
+        /// The server's key in `ownAnnounceTimes`, also for a server removed meanwhile.
+        let key: String
+        /// When the announce was queued.
+        let time: Date
+        /// Our announce time on the server before it.
+        let previousTime: Date?
+        /// The rate records before it, by interface: the server's and the one shared by all.
+        let previousRecords: [InterfaceID: AnnounceRateRecord]
     }
 
     /// Stands for "no link" in `LinkLXMFReceiver`, for messages that arrived as
@@ -315,6 +332,10 @@ actor EngineCore {
     /// When our announce last went out on each server, by `EnginePacing.key(for:)`, also from
     /// earlier launches (`restorePacing`).
     var ownAnnounceTimes: [String: Date] = [:]
+    /// The announces queued but not written yet, by server.
+    var announceBookings: [InterfaceID: AnnounceBooking] = [:]
+    /// The booking time of the latest announce that a server took.
+    var announcesWrittenAt: Date?
     /// The pacing state last reported with `MessengerEvent.pacing`.
     var reportedPacing: EnginePacing?
     /// The announce sent last, when, with which name, and on which servers: a server that
@@ -549,6 +570,7 @@ actor EngineCore {
                 startConnection(to: server, run: run)
             }
         }
+        announceAfterServerRemoval()
         updateAggregateStatus(forceReport: false)
     }
 
@@ -560,6 +582,7 @@ actor EngineCore {
         if let current = connections.removeValue(forKey: interface) {
             current.queue.finish()
             current.interface.stop()
+            announceWritten(on: interface, connection: current.number, failed: true)
             dropLinks(onConnection: current.number)
             requeueAfterConnectionLoss(current.number)
         }
@@ -1031,7 +1054,7 @@ actor EngineCore {
                 } catch {
                     failure = error
                 }
-                await self?.didWrite(packet, connection: number, error: failure)
+                await self?.didWrite(packet, on: id, connection: number, error: failure)
             }
         }
         let connectedAt = now()
@@ -1049,6 +1072,7 @@ actor EngineCore {
         // First packet of every new TCP connection, and only there: a reference node counts a
         // second synthesis on one connection as a protocol violation.
         presentTunnel(on: id)
+        presentOwnPath(on: id)
         transportEpoch += 1
         _ = router.interfaceConnected(id)
         // Path requests of an earlier connection may have died with it (or with the node).
@@ -1101,14 +1125,44 @@ actor EngineCore {
     ///
     /// The last announce on the server is the router's record of this run, or the time saved
     /// by an earlier launch (`restorePacing`), so a relaunch waits for the gap too.
+    ///
+    /// The gap does not hold after a change of server (`latestAnnounceWentToRemovedServer`).
     func firstAnnounceDelay(on id: InterfaceID, connectedAt: Date) -> TimeInterval {
         let delay = max(0, configuration.announceDelay)
+        if latestAnnounceWentToRemovedServer() { return delay }
         let gap = configuration.effectiveReconnectAnnounceGap
         let saved = servers.first { Self.interfaceID($0) == id }.flatMap { ownAnnounceTimes[EnginePacing.key(for: $0.endpoint)] }
         let recorded = router.announceRates.record(for: ownDestination, on: id)?.lastAccepted
         guard gap.isFinite, gap > 0, let last = [saved, recorded].compactMap({ $0 }).max() else { return delay }
         // A time in the future (a clock set back) counts as now.
         return max(delay, min(last, connectedAt).addingTimeInterval(gap).timeIntervalSince(connectedAt))
+    }
+
+    /// Whether our latest announce went to a server that is no longer in the list, and no server
+    /// that is carried a later one. An announce that went to both counts too: which of the two
+    /// the nodes behind them chose is unknown here. The nodes behind the servers then still send
+    /// what is for us to the removed one, and the path response at the connect does not reach
+    /// them: only an announce does. False again once a server of the list carried one, so a
+    /// change of server costs one announce, within the rate limit.
+    ///
+    /// A server in the list that is only not connected does not count: of several servers, one
+    /// always connects first, and every launch would announce.
+    func latestAnnounceWentToRemovedServer() -> Bool {
+        let current = Set(servers.map { EnginePacing.key(for: $0.endpoint) })
+        guard let removed = ownAnnounceTimes.filter({ !current.contains($0.key) }).values.max() else { return false }
+        return removed >= (ownAnnounceTimes.filter { current.contains($0.key) }.values.max() ?? .distantPast)
+    }
+
+    /// Announces soon on the servers that stay connected when the one that carried our latest
+    /// announce was removed.
+    func announceAfterServerRemoval() {
+        guard latestAnnounceWentToRemovedServer() else { return }
+        for id in onlineInterfaces {
+            announceSchedules[id] = AnnounceSchedule(
+                interval: configuration.announceInterval > 0 ? configuration.announceInterval : nil,
+                start: now(), initialDelay: max(0, configuration.announceDelay)
+            )
+        }
     }
 
     // MARK: - Pacing across launches
@@ -1223,6 +1277,7 @@ actor EngineCore {
         responders[id] = nil
         announceSchedules[id] = nil
         announceWanted.remove(id)
+        announceWritten(on: id, connection: number, failed: true)
         dropLinks(onConnection: number)
         requeueAfterConnectionLoss(number)
     }
@@ -1273,6 +1328,7 @@ actor EngineCore {
             current.queue.finish()
             current.interface.stop()
             router.interfaceDisconnected(id)
+            announceWritten(on: id, connection: current.number, failed: true)
         }
         if !closing.isEmpty {
             dropLinks(onConnection: nil)
@@ -1302,14 +1358,14 @@ actor EngineCore {
     }
 
     /// Reacts to a packet having been written, or not.
-    func didWrite(_ packet: OutgoingPacket, connection number: Int, error: (any Error)?) {
+    func didWrite(_ packet: OutgoingPacket, on server: InterfaceID, connection number: Int, error: (any Error)?) {
         switch packet.purpose {
         case .announce:
-            if let error {
-                log("ANNOUNCE NOT SENT: \(error)")
-            } else {
-                log("SENT >  ANNOUNCE  \(packet.raw.count) B")
-            }
+            announceWritten(on: server, connection: number, failed: error != nil)
+            log(error.map { "ANNOUNCE NOT SENT: \($0)" } ?? "SENT >  ANNOUNCE  \(packet.raw.count) B")
+        case .pathResponse:
+            log(error.map { "ANNOUNCE NOT SENT: \($0)" }
+                ?? "SENT >  ANNOUNCE  \(packet.raw.count) B, a path response for this server")
         case .pathRequest(let destination):
             log(error.map { "PATH REQUEST for \(destination.hex) NOT SENT: \($0)" }
                 ?? "SENT >  PATH REQUEST for \(destination.hex)  \(packet.raw.count) B")
@@ -1426,6 +1482,11 @@ actor EngineCore {
                 } else {
                     outbound[id]?.phase = .queued
                     log("MESSAGE \(id): no proof within \(configuration.proofTimeout) s, sending again")
+                    if message.transmissions == 1 {
+                        // The route may be gone although it looks fresh: the recipient's own
+                        // connection may have changed. The node looks for it, or asks it.
+                        outbound[id]?.awaitsNewRoute = requestPath(for: message.destination)
+                    }
                     advance(id)
                 }
             default:
@@ -1490,6 +1551,9 @@ actor EngineCore {
         announceStampValue = result.stamp
         log(String(format: "Announce stamp ready: value %.2f after %llu rounds, %.2f s",
                     result.value, result.rounds, now().timeIntervalSince(started)))
+        for id in onlineInterfaces {
+            presentOwnPath(on: id)
+        }
         sendAnnounceIfReady()
     }
 
@@ -1510,6 +1574,10 @@ actor EngineCore {
             announceWanted.contains(id) && (announceNotBefore[id].map { time >= $0 } ?? true)
         }
         guard !ready.isEmpty else { return }
+        let shared = InterfaceRouter.sharedAnnounceInterface
+        let records = Dictionary(uniqueKeysWithValues: (ready + [shared]).compactMap { id in
+            router.announceRates.record(for: ownDestination, on: id).map { (id, $0) }
+        })
         let plan = router.takeAnnounce(for: ownDestination, on: ready, at: time)
         for id in plan.send {
             announceWanted.remove(id)
@@ -1538,14 +1606,53 @@ actor EngineCore {
             }
             enqueue(packet, purpose: .announce, on: plan.send)
             for id in plan.send {
-                if let server = servers.first(where: { Self.interfaceID($0) == id }) {
-                    ownAnnounceTimes[EnginePacing.key(for: server.endpoint)] = time
+                if let key = announceKey(of: id), let connection = connections[id] {
+                    announceBookings[id] = AnnounceBooking(
+                        connection: connection.number, key: key, time: time, previousTime: ownAnnounceTimes[key],
+                        previousRecords: records.filter { $0.key == id || $0.key == shared }
+                    )
+                    ownAnnounceTimes[key] = time
                 }
             }
             emitPacingIfChanged()
         } catch {
             log("ANNOUNCE cannot be built: \(error)")
         }
+    }
+
+    /// The key of a server in `ownAnnounceTimes`; nil when it is no longer in the list.
+    func announceKey(of id: InterfaceID) -> String? {
+        servers.first { Self.interfaceID($0) == id }.map { EnginePacing.key(for: $0.endpoint) }
+    }
+
+    /// Settles the pacing of an announce that left the queue of the server `id`. One that could
+    /// not be written reached nobody: the server's announce time and its rate record go back to
+    /// what they were, so that the next connect announces when it would have, and so does the
+    /// shared record unless another server took the same announce.
+    ///
+    /// An announce still in the queue when its connection ends counts as failed at once, so that
+    /// a quick reconnect does not wait for the gap of an announce that never left. What the
+    /// connection `number` reports later changes nothing: the booking is settled, or belongs to
+    /// a newer connection.
+    func announceWritten(on id: InterfaceID, connection number: Int, failed: Bool) {
+        guard let booking = announceBookings[id], booking.connection == number else { return }
+        announceBookings[id] = nil
+        guard failed else {
+            announcesWrittenAt = booking.time
+            return
+        }
+        if ownAnnounceTimes[booking.key] == booking.time {
+            ownAnnounceTimes[booking.key] = booking.previousTime
+        }
+        var returned = [id]
+        if announcesWrittenAt != booking.time, !announceBookings.values.contains(where: { $0.time == booking.time }) {
+            returned.append(InterfaceRouter.sharedAnnounceInterface)
+        }
+        for interface in returned
+            where router.announceRates.record(for: ownDestination, on: interface)?.lastAccepted == booking.time {
+            router.announceRates.restore(booking.previousRecords[interface], for: ownDestination, on: interface)
+        }
+        emitPacingIfChanged()
     }
 
     // MARK: - Peers
@@ -1587,8 +1694,9 @@ actor EngineCore {
         if !seeded, announce.destinationHash == chosenRelay {
             chosenRelayAnnouncedAsContact(announce.destinationHash)
         }
+        var pathChanged = false
         if !seeded, let interface {
-            notePath(packet: packet, announce: announce, on: interface, at: time)
+            pathChanged = notePath(packet: packet, announce: announce, on: interface, at: time)
         }
         let emittedAt = announce.emittedAt
         // A persisted announce was heard when it was emitted, as far as we can tell.
@@ -1613,7 +1721,8 @@ actor EngineCore {
         if remembered {
             senderKeyArrived(announce.destinationHash)
         }
-        if peers.offer(entry) == .updated {
+        let isNew = peers.offer(entry) == .updated
+        if isNew {
             if !seeded {
                 log("ANNOUNCE <  name=\(announce.displayName.map { "\"\($0)\"" } ?? "-")  dest=\(announce.destinationHash.hex)"
                     + "  hops=\(recipient.pathHops)")
@@ -1624,14 +1733,15 @@ actor EngineCore {
         // anything it sends back on the verdict (a photo request, a receipt) finds the route.
         report(updates)
         if !seeded {
-            routeRefreshed(announce.destinationHash)
+            routeRefreshed(announce.destinationHash, isNew: isNew || pathChanged)
         }
         return true
     }
 
     /// Records the path of a valid announce heard on a server, reports where it was heard,
-    /// and resumes links that waited for the path.
-    func notePath(packet: Packet, announce: Announce, on interface: InterfaceID, at time: Date) {
+    /// and resumes links that waited for the path. Returns whether the path changed.
+    @discardableResult
+    func notePath(packet: Packet, announce: Announce, on interface: InterfaceID, at time: Date) -> Bool {
         let update = router.learnPath(from: packet, announce: announce, on: interface, at: time)
         if update.changedPath, servers.count > 1 {
             log("PATH to \(announce.destinationHash.hex) through \(interface), \(packet.hops + 1) hops")
@@ -1644,6 +1754,7 @@ actor EngineCore {
         if router.hasFreshPath(to: destination, at: time), linkPathWaits.removeValue(forKey: purpose) != nil {
             resumePathWaiters(for: destination)
         }
+        return update.changedPath
     }
 
     /// Resumes all pending sends and the inbox check that share this destination.
@@ -1670,8 +1781,10 @@ actor EngineCore {
     /// Resumes the messages to a destination whose announce was just heard on
     /// the current connection: those waiting for a path, and those whose
     /// latest transmission used a route from before this connection (it was
-    /// probably dropped by a node that had forgotten the path).
-    func routeRefreshed(_ destination: Data) {
+    /// probably dropped by a node that had forgotten the path), or got no
+    /// proof before it, when the announce is new (`isNew`): the same announce
+    /// from the node's cache says nothing about the recipient.
+    func routeRefreshed(_ destination: Data, isNew: Bool) {
         for id in outboundOrder {
             guard let message = outbound[id], message.destination == destination else { continue }
             switch message.phase {
@@ -1681,7 +1794,7 @@ actor EngineCore {
             case .retryWait:
                 // The recipient is back: try the direct way again at once.
                 retryNow(id, direct: true)
-            case .awaitingProof(let deadline) where !message.transmittedOnFreshRoute
+            case .awaitingProof(let deadline) where (!message.transmittedOnFreshRoute || (message.awaitsNewRoute && isNew))
                 && message.transmissions < configuration.maximumTransmissions:
                 // The node may well have known the path: give the proof a few
                 // seconds, then send again on the fresh route instead of
@@ -1689,6 +1802,7 @@ actor EngineCore {
                 let retry = min(deadline, now().addingTimeInterval(configuration.freshRouteGrace))
                 log("MESSAGE \(id): the recipient announced again; without a proof by then, sending again on the fresh route")
                 outbound[id]?.transmittedOnFreshRoute = true
+                outbound[id]?.awaitsNewRoute = false
                 outbound[id]?.phase = .awaitingProof(deadline: retry)
             default:
                 break
@@ -2026,11 +2140,13 @@ actor EngineCore {
 
     /// Sends one stamped path request for `destination` on every connected server that has
     /// not carried one for it recently, unless one was sent within the path request gate.
-    func requestPath(for destination: Data) {
+    /// Returns whether a request was started.
+    @discardableResult
+    func requestPath(for destination: Data) -> Bool {
         let time = now()
         if let last = pathRequests[destination], time.timeIntervalSince(last) < configuration.pathRequestGate {
             log("PATH REQUEST for \(destination.hex) already sent \(Int(time.timeIntervalSince(last))) s ago")
-            return
+            return false
         }
         // The engine paces path requests itself (per message, with a growing delay), so every
         // connected server gets this one; the router only records it.
@@ -2038,7 +2154,7 @@ actor EngineCore {
         let interfaces = onlineInterfaces
         guard !interfaces.isEmpty else {
             log("PATH REQUEST for \(destination.hex) not sent: not connected")
-            return
+            return false
         }
         pathRequests[destination] = time
         var generator = SystemRandomNumberGenerator()
@@ -2051,6 +2167,7 @@ actor EngineCore {
                 destination: destination, tag: tag, transportID: transportID, stamp: result.stamp, run: run, on: interfaces
             )
         }
+        return true
     }
 
     /// Queues a path request on `interfaces` once its stamp is ready.

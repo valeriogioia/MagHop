@@ -143,6 +143,13 @@ public struct AnnounceRateTable: Sendable, Equatable, Codable {
         return blocked
     }
 
+    /// Puts back what was recorded before an announce that never left; nil forgets the destination.
+    public mutating func restore(_ record: AnnounceRateRecord?, for destination: Data, on interface: InterfaceID) {
+        var table = records[interface] ?? [:]
+        table[destination] = record
+        records[interface] = table.isEmpty ? nil : table
+    }
+
     /// Takes the records of `other` (saved by an earlier launch) where they are newer than
     /// ours: the nodes remember our announces across our restarts. Times that are not finite
     /// are skipped; a block longer than one our limit can produce, or more violations than

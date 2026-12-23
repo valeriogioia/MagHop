@@ -25,6 +25,10 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// looking for us; one answer per interval keeps us reachable without flooding announces.
     public var pathResponseInterval: TimeInterval = 30
 
+    /// Whether every new connection starts with a path response for our destination, so that the
+    /// server can deliver to us at once (see `EngineCore.presentOwnPath`).
+    public var presentsPathOnConnect = true
+
     /// Seconds between a connect and the first announce on that connection.
     public var announceDelay: TimeInterval = 2
     /// Shortest time, in seconds, between an announce on a server and the automatic announce
