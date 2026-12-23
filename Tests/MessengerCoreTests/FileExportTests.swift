@@ -40,12 +40,15 @@ struct FileExportTests {
         #expect(FileExport.files(of: message(files, signature: .invalid)).isEmpty)
     }
 
-    @Test("A long name is cut in the middle and keeps its extension")
-    func shortNames() {
-        #expect(FileExport.shortName("Trail map.pdf") == "Trail map.pdf")
-        let short = FileExport.shortName("Dolomites crossing, second day, helmet camera.mp4")
-        #expect(short == "Dolomites cro…met camera.mp4")
-        #expect(short.count == 28)
+    @Test("The menu offers one file by itself, and one entry for two or more")
+    func menuChoice() {
+        let map = StoredAttachment(kind: .file, name: "map.pdf", size: 10)
+        let twin = StoredAttachment(kind: .file, name: "map.pdf", size: 10)
+        #expect(FileExport.menuChoice([], hasLocalCopy: { _ in true }) == .nothing)
+        #expect(FileExport.menuChoice([map], hasLocalCopy: { _ in true }) == .one(map))
+        #expect(FileExport.menuChoice([map], hasLocalCopy: { _ in false }) == .nothing)
+        // The list names the missing ones; the menu does not depend on them.
+        #expect(FileExport.menuChoice([map, twin], hasLocalCopy: { _ in false }) == .several)
     }
 
     @Test("The local copy must be on this device")
@@ -56,6 +59,9 @@ struct FileExportTests {
         #expect(!harness.model.hasLocalCopy(file, of: message))
         try harness.store.attachmentFiles.write(Data([1, 2, 3]), messageID: message.id, attachmentID: file.id)
         #expect(harness.model.hasLocalCopy(file, of: message))
+        // A copy cut short is not the file that arrived.
+        try harness.store.attachmentFiles.write(Data([1, 2]), messageID: message.id, attachmentID: file.id)
+        #expect(!harness.model.hasLocalCopy(file, of: message))
         harness.store.attachmentFiles.removeAll(messageID: message.id)
         #expect(!harness.model.hasLocalCopy(file, of: message))
     }

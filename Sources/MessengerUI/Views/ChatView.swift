@@ -2425,6 +2425,14 @@ struct MessageRow: View {
         .onChange(of: requestsMenu) { _, requested in
             if requested { presentMenu() }
         }
+        #if DEBUG
+        .task {
+            // `--screen file-menu` and `files-menu`.
+            guard FileScreenshot.requested != nil else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled, FileScreenshot.takeMenu(message) { presentMenu() }
+        }
+        #endif
         .onAppear {
             if requestsMenu { presentMenu() }
             if VoiceMenuScreenshot.isRequested, exportableVoiceNote != nil {
@@ -2600,30 +2608,28 @@ struct MessageRow: View {
         return (message.attachments ?? []).filter(AudioFileValidator.isCandidate)
     }
 
-    /// The files whose Save and Share… are offered: every complete file of a verified message,
-    /// also those without a preview, such as ZIP, GPX and MP4 (audit 07). Read for every row
-    /// drawn, so it does not look at the disk.
-    private var exportableFiles: [StoredAttachment] {
-        guard openAttachment != nil else { return [] }
-        return FileExport.files(of: message)
+    /// What the menu and VoiceOver offer for the files of the bubble, checked when they are
+    /// asked for: Save and Share… for one file whose copy is here, Files… for two or more.
+    private var fileChoice: FileExport.MenuChoice {
+        guard let model, openAttachment != nil else { return .nothing }
+        return FileExport.menuChoice(FileExport.files(of: message)) { model.hasLocalCopy($0, of: message) }
     }
 
-    /// Save to Files (Save… on the Mac) and Share… for each file of the bubble whose local copy
-    /// is there, checked when the menu opens. With more than one attachment the actions name
-    /// their file.
+    /// Save to Files (Save… on the Mac) and Share… of the one file, or Files… for the list.
     private var fileExportItems: [MessageMenuItem] {
-        guard let model, let openAttachment else { return [] }
-        let namesFile = (message.attachments ?? []).count > 1
-        return exportableFiles.filter { model.hasLocalCopy($0, of: message) }.flatMap { file in
-            let name = FileExport.shortName(file.name)
+        guard let openAttachment else { return [] }
+        switch fileChoice {
+        case .nothing:
+            return []
+        case .one(let file):
             return [
-                MessageMenuItem(
-                    key: "save-\(file.id)", title: namesFile ? AttachmentSaveText.spoken(name) : AttachmentSaveText.save, systemImage: "folder"
-                ) { openAttachment(.saveToFiles(file)) },
-                MessageMenuItem(
-                    key: "share-\(file.id)", title: namesFile ? "Share \(name)" : "Share…", systemImage: "square.and.arrow.up"
-                ) { openAttachment(.share(file)) },
+                MessageMenuItem(key: "save-\(file.id)", title: AttachmentSaveText.save, systemImage: "folder") { openAttachment(.saveToFiles(file)) },
+                MessageMenuItem(key: "share-\(file.id)", title: FileDetailsText.share, systemImage: "square.and.arrow.up") {
+                    openAttachment(.share(file))
+                },
             ]
+        case .several:
+            return [MessageMenuItem(title: FileDetailsText.filesAction, systemImage: "folder") { openAttachment(.chooseFile) }]
         }
     }
 
@@ -3422,9 +3428,12 @@ struct MessageRow: View {
             }
         }
         if let openAttachment {
-            ForEach(exportableFiles) { file in
-                Button(AttachmentSaveText.spoken(file.name)) { openAttachment(.saveToFiles(file)) }
-                Button("Share \(file.name)") { openAttachment(.share(file)) }
+            // The bubble reads as one element, so the details of its file are an action as well.
+            if let file = FileExport.files(of: message).first, FileExport.files(of: message).count == 1 {
+                Button(FileDetailsText.title) { openAttachment(.preview(file)) }
+            }
+            ForEach(fileExportItems) { item in
+                Button(item.title, action: item.action)
             }
         }
         if let reportMessage {

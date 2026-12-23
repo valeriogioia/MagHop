@@ -74,7 +74,7 @@ struct AudioFileBubbleContent: View {
     /// Whether the name and size line shows under the player; Shared in chat leaves it out
     /// because the file row above already names the file.
     var showsNameLine = true
-    /// The file row's tap (the existing preview).
+    /// Opens File details, from the file row or the name line.
     let openFile: () -> Void
 
     @Environment(\.conversationColors) private var colors
@@ -142,7 +142,7 @@ struct AudioFileBubbleContent: View {
                 }
             }
             if showsNameLine {
-                nameLine(large: large)
+                nameButton(large: large)
             }
         }
         .foregroundStyle(isOutgoing ? colors.outgoingText : colors.incomingText)
@@ -153,12 +153,38 @@ struct AudioFileBubbleContent: View {
         }
     }
 
+    /// The name line, which opens File details without starting or seeking playback
+    /// (`.wf-audio-file`); plain text in the lifted preview of the message menu.
+    @ViewBuilder
+    private func nameButton(large: Bool) -> some View {
+        if staticPreview {
+            nameLine(large: large)
+        } else {
+            Button(action: openFile) {
+                nameLine(large: large)
+                    #if os(iOS)
+                    // A 44 pt target that reaches into the bubble's bottom inset.
+                    .padding(.top, 6)
+                    .padding(.bottom, 12)
+                    .frame(minHeight: MagHopStyle.minimumTarget)
+                    .contentShape(Rectangle())
+                    .padding(.bottom, -10)
+                    #else
+                    .frame(minHeight: 24)
+                    .contentShape(Rectangle())
+                    #endif
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the file details")
+        }
+    }
+
     /// The music symbol, the original file name and the size (`mvp-audio-files-*`): one line
     /// with the size at the trailing edge, or the name wrapped in full with the size below at
     /// accessibility sizes.
     @ViewBuilder
     private func nameLine(large: Bool) -> some View {
-        let name = Text(attachment.name).fixedSize(horizontal: false, vertical: true)
+        let name = Text(FileNameText.isolated(attachment.name)).fixedSize(horizontal: false, vertical: true)
         let size = Text(AttachmentSizeText.item(attachment.size)).monospacedDigit()
         Group {
             if large {
@@ -186,7 +212,7 @@ struct AudioFileBubbleContent: View {
             Text(AudioFileText.playbackFailed)
                 .font((large ? Font.body : .subheadline).weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
-            nameLine(large: large)
+            nameButton(large: large)
             Button(AttachmentSaveText.save, action: saveToFiles)
                 .font((large ? Font.body : .subheadline).weight(.semibold))
                 .foregroundStyle(isOutgoing ? colors.outgoingText : colors.accent)

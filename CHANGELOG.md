@@ -37,11 +37,15 @@ to the app; before, 1.0 to 1.2 seconds. The same applies to a server on your loc
 
 A text sent while a contact is away for a moment, for example because their iPhone put MagHop in the
 background, now arrives about a second after they open MagHop again. MagHop repeats a short text every
-2 seconds for the first minute, and every 5 seconds until 5 minutes while no relay has it. It used to
+2 seconds for the first minute, and every 3 seconds until 5 minutes while no relay has it. It used to
 wait for its next attempt, up to 30 seconds later. The contact sees the message once.
 
 - MagHop only does this with a contact whose answers were fast the last times, so a route with a slow
-  radio link keeps its usual attempts. Photos, files and long texts are not repeated.
+  radio link keeps its usual attempts.
+- A photo, file or long text needs a direct connection first. MagHop now asks for that connection as
+  often as it repeats a short text, instead of waiting up to 18 seconds for an answer. A connection
+  from before the absence is given up after 1 or 2 seconds without a sign of life. A transfer that is
+  running is never cut.
 - When several texts wait for a contact, only the oldest is repeated. The others follow as soon as
   the contact answers. MagHop repeats texts to five contacts at a time at most.
 - MagHop also sends a waiting message again as soon as it hears a new announce of the contact, even
@@ -56,10 +60,19 @@ wait for its next attempt, up to 30 seconds later. The contact sees the message 
 
 In a test with a local server, a text to a contact who was away for 5 seconds arrived 0.9 to 2.2
 seconds after they were back, instead of 24 to 25. After 20 seconds away it took 0.1 to 1.2 seconds
-instead of 8 to 11, and after 45 seconds less than 0.1 instead of 5 to 14 (4 texts each). With a
-relay, after 20 seconds away, it took 0.8 to 2.0 seconds instead of 4 to 11. The price is more small
-packets while the contact is away: 11 (2.5 KB) in 20 seconds instead of 2, and 23 (5 KB) in 45
-seconds instead of 3. A text to a contact who changed servers arrived after 6 seconds instead of 31.
+instead of 8 to 11, and after 45 seconds less than 0.1 instead of 5 to 14. After 2 minutes it took
+1.3 to 3.2 seconds; before, three of four texts had not arrived 200 seconds later. With a relay it
+took 0.8 to 2.0 seconds instead of 4 to 11 after 20 seconds away, up to 1.5 instead of 4 to 5 after
+45 seconds, and 0.6 to 1.6 instead of 4 to 5 after 2 minutes (3 or 4 texts each). The price is more
+small packets while the contact is away, instead of 2 or 3: 11 (2.5 KB) in 20 seconds, 23 (5 KB) in
+45 seconds, and without a relay 48 (11 KB) in 2 minutes. A text to a contact who changed servers
+arrived after 6 seconds instead of 31.
+
+Long texts, without a relay (3 of each kind): one of 2,000 characters sent while a contact was away for
+3 seconds arrived 0.1 to 0.6 seconds after they were back, instead of 16, when their MagHop had been
+closed, and 0.1 to 1.2 instead of 6 to 7 when only their connection had been lost. After 20 seconds
+away it took 0.2 to 1.3 seconds; before, five of six had not arrived 90 seconds later. Sent just after
+the return over a connection that was lost, it took 1.2 to 1.5 seconds instead of 9 to 10.
 
 ### A relay that stops answering no longer holds up the check for messages
 
@@ -75,6 +88,17 @@ failed until something else refreshed the route. MagHop now asks for a new route
 does not answer, and tries that relay once more when the route arrives. Meanwhile your messages and
 the check go on with the next relay, so nothing waits longer when the relay is really away.
 
+### A message left on another relay also reaches the MagHop inbox
+
+When the MagHop inbox was away for a moment, MagHop left your message on another relay. The app of
+the person you wrote to checks the MagHop inbox first, and no other relay while it answers, so the
+message could wait there unseen. With **Prefer MagHop inboxes** on, MagHop now leaves the same
+message on the MagHop inbox too as soon as it answers again, within 7 days and also after you
+reopened MagHop, unless the message was delivered or deleted meanwhile. The person sees it once.
+
+- Messages above 256 KB, such as large files, are not sent a second time.
+- A relay you chose yourself under **Manual** keeps the only copy.
+
 ### Another relay is tried when one does not take a message
 
 When a relay did not take a message and the only other relay had failed shortly before, MagHop waited
@@ -87,6 +111,26 @@ and to a relay. Before, the rest of it still went out, held up the next messages
 could receive it after all. Your other messages go on over the same connection. If the contact is
 receiving the file with MagHop, it disappears from their conversation; a file cut off by a lost
 connection still shows **Download interrupted**, with **Ask to resend**.
+
+### Open a file from its details
+
+Tap a file to see **File details**: its name, what kind of file it really is, its size, who sent it
+and when. From there you can now **Open** it, save it or share it, in a chat and in **Shared in
+chat**. Text, PDF and audio still show right there.
+
+- On iPhone and iPad, **Open** shows the file in Quick Look. On the Mac it opens in the default app,
+  and Space shows it in Quick Look.
+- MagHop asks **Open this file?** before it first opens a file from someone who is not in your
+  contacts, and before it opens a script, an app, an installer or a configuration profile from
+  anyone. It looks at the content as well as the name. It asks again if the file changes, and it
+  shows no preview of a file from someone you do not know until you agree.
+- MagHop never runs or installs a file. On the Mac, every file it opens, saves or shares keeps the
+  mark that makes macOS check it first.
+- A message with several files now has one **Files…** entry in its menu instead of two for each file.
+  It lists them in order, also when two have the same name.
+- When a file is no longer on the device, its details say so, and neither the menu nor VoiceOver
+  offers to save or share it.
+- The name under an audio player opens its details.
 
 ### Messages to a sleeping device reach the relay sooner
 

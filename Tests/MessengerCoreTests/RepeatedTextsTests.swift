@@ -55,7 +55,7 @@ struct RepeatedTextsTests {
         await harness.finish()
     }
 
-    @Test("A contact that never answers, as one that blocks us: at most 85 copies in 5 minutes, then only the ordinary ones")
+    @Test("A contact that never answers, as one that blocks us: at most 120 copies in 5 minutes, then only the ordinary ones")
     func neverAnswers() async throws {
         let harness = try await WaitHarness.measured()
         _ = await harness.sendFirstCopy()
@@ -64,7 +64,7 @@ struct RepeatedTextsTests {
         #expect((27 ... 33).contains(first), "\(first)")
         await harness.pass(244)
         let all = harness.copies.count - 1
-        #expect((60 ... 85).contains(all), "\(all)")
+        #expect((85 ... 120).contains(all), "\(all)")
         await harness.pass(120)
         #expect(harness.copies.count - 1 <= all + 6, "\(harness.copies.count - 1 - all)")
         await harness.finish()
@@ -108,14 +108,13 @@ struct RepeatedTextsTests {
         await between.finish()
     }
 
-    @Test("What needs a link is not repeated")
+    @Test("What needs a link sends no copies: only its link requests are repeated")
     func longMessage() async throws {
         let harness = try await WaitHarness.measured()
         let copies = harness.copies.count
         await harness.send(textOverALink)
         #expect(await eventually { harness.linksToPeer == 1 })
         await harness.pass(8)
-        #expect(harness.linksToPeer == 1)
         #expect(harness.copies.count == copies)
         await harness.finish()
     }
@@ -200,7 +199,8 @@ struct RepeatedTextsTests {
         await harness.pass(6)
         let before = await harness.settledCopies()
         await harness.clock.step(by: 100)
-        await harness.pass(4)
+        // One repeat and the ordinary copy that is due; the next repeat comes 3 s later.
+        await harness.pass(2)
         let after = await harness.settledCopies()
         #expect(after <= before + 2, "\(after - before)")
         await harness.finish()
@@ -216,7 +216,7 @@ struct RepeatedTextsTests {
             id: UUID(), to: PeerFactory.destination, content: "Hi", sentAt: sentAt, retryUntil: nil, lastAttemptAt: sentAt
         )
         #expect(await harness.seconds(upTo: 90) { harness.copies.count > before } != nil)
-        // Sent 20 s before, it has at least 160 s left at 5 s; sent 400 s before, none.
+        // Sent 20 s before, it has at least 160 s left at 3 s; sent 400 s before, none.
         await harness.pass(28)
         let copies = harness.copies.count - before
         #expect(away < 300 ? (4 ... 16).contains(copies) : copies <= 2, "\(copies)")
