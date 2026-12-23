@@ -655,20 +655,10 @@ struct HomeView: View {
                     .frame(width: gap > 0 ? gap : nil)
                     .ignoresSafeArea()
             }
-            Group {
-                if keepsConversation {
-                    keptConversation(layout)
-                } else {
-                    conversationColumn(routes)
-                }
-            }
+            shownConversation(layout, routes: routes, isKept: keepsConversation)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .environment(\.isContactPaneOpen, layout.isSplit && routes.contact != nil)
-                .environment(\.toggleSidebar, layout.isSplit ? {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                        isSidebarHidden.toggle()
-                    }
-                } : nil)
+                .environment(\.toggleSidebar, sidebarToggle(in: layout))
                 .sheet(isPresented: Binding(
                     get: { layout == .columns && SplitRoutes(path: path).contact != nil },
                     set: { if !$0, layout == .columns { closeContact() } }
@@ -707,6 +697,27 @@ struct HomeView: View {
             set: { if !$0, layout.isSplit { closeSheet() } }
         )) {
             sheetStack
+        }
+    }
+
+    /// The conversation of a split window: built once for every layout on iPhone Duo, or in its
+    /// own column.
+    @ViewBuilder
+    private func shownConversation(_ layout: WindowLayout, routes: SplitRoutes, isKept: Bool) -> some View {
+        if isKept {
+            keptConversation(layout)
+        } else {
+            conversationColumn(routes)
+        }
+    }
+
+    /// Shows or hides Chats beside the conversation; nil in the stack.
+    private func sidebarToggle(in layout: WindowLayout) -> (@MainActor () -> Void)? {
+        guard layout.isSplit else { return nil }
+        return {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                isSidebarHidden.toggle()
+            }
         }
     }
 
