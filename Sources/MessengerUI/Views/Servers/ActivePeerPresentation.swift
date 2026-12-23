@@ -198,7 +198,7 @@ private struct ContactSavedNotice: ViewModifier {
             }
             .overlay(alignment: .top) {
                 // The bar has no room for the largest text.
-                if dynamicTypeSize.isAccessibilitySize { notice }
+                if dynamicTypeSize.isAccessibilitySize { notice.padding(.horizontal, 12) }
             }
             .task(id: peers.savedContact) { await expire() }
         #endif
@@ -209,16 +209,21 @@ private struct ContactSavedNotice: ViewModifier {
     @ViewBuilder
     private var notice: some View {
         if peers.savedContact != nil {
-            HStack(spacing: 14) {
+            // The largest text needs a line for each.
+            let isLarge = dynamicTypeSize.isAccessibilitySize
+            let layout = isLarge ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 14))
+            layout {
                 Text("Contact saved")
                     .fontWeight(.semibold)
-                    .fixedSize()
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: !isLarge, vertical: true)
                 Button("Message") {
                     if let destination = peers.messageSavedContact() { openChat(destination) }
                 }
                 .buttonStyle(ContactSavedMessageStyle())
             }
-            .font(dynamicTypeSize.isAccessibilitySize ? .footnote : .system(size: MagHopDevice.isPhone ? 15 : 14))
+            .font(isLarge ? .subheadline : .system(size: MagHopDevice.isPhone ? 15 : 14))
+            .padding(.vertical, isLarge ? 10 : 0)
             .modifier(ContactSavedSurface())
         }
     }
@@ -255,15 +260,18 @@ private struct ContactSavedMessageStyle: ButtonStyle {
 private struct ContactSavedSurface: ViewModifier {
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// The content on the capsule.
+    /// The content on the capsule, or on a rounded box when it takes several lines.
     func body(content: Content) -> some View {
+        let shape = dynamicTypeSize.isAccessibilitySize
+            ? AnyShape(RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)) : AnyShape(Capsule())
         if MagHopDevice.isPhone {
             content
                 .padding(.leading, 14)
                 .padding(.trailing, 10)
-                .background(MagHopSurface.group, in: Capsule())
-                .overlay { Capsule().strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1) }
+                .background(MagHopSurface.group, in: shape)
+                .overlay { shape.stroke(MagHopThemedStyle.groupStroke, lineWidth: 1) }
                 .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
         } else {
             let palette = theme.palette(for: scheme)
@@ -271,7 +279,7 @@ private struct ContactSavedSurface: ViewModifier {
                 .foregroundStyle(palette.canvas)
                 .padding(.leading, 16)
                 .padding([.vertical, .trailing], 5)
-                .background(palette.ink, in: Capsule())
+                .background(palette.ink, in: shape)
                 .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
         }
     }
