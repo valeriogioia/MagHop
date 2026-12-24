@@ -239,11 +239,13 @@ public struct AttachmentDraft: Equatable, Sendable {
 
     /// Adds a picture that the user added as a photo while the message's one photo is another.
     /// It travels as a file and follows Remove photo metadata, which the app model applies to
-    /// the draft. Returns false when the draft already holds `maximumFiles`.
+    /// the draft. A drawing (`PastedImage.isDrawing`) is a document and never changes. Returns
+    /// false when the draft already holds `maximumFiles`.
     @discardableResult
     public mutating func addPicture(name: String, data: Data) -> Bool {
         guard canAddFile else { return false }
-        files.append(File(name: name, data: data, isPicture: true))
+        let isDrawing = PastedImage.isDrawing(data, fileExtension: (name as NSString).pathExtension)
+        files.append(File(name: name, data: data, isPicture: !isDrawing))
         return true
     }
 

@@ -106,6 +106,53 @@ struct SeveralPicturesTests {
         #expect(ready.files.map(\.data) == [jpeg, heic])
     }
 
+    /// A generated drawing that names an author, which must stay.
+    private static let drawing = Data("""
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!-- A drawing -->
+    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><metadata>Author</metadata></svg>
+    """.utf8)
+
+    /// The places of a drawing among the items: alone, first and later.
+    private static let places: [[String]] = [["d.svg"], ["d.svg", "a.jpg"], ["a.jpg", "d.svg", "b.jpg"]]
+
+    @Test("Mac drop and Attach…: an SVG is a document, alone, first or later", arguments: places, [false, true])
+    func macDrawing(names: [String], removed: Bool) async throws {
+        let jpeg = try photo()
+        let loaded = try await withFiles(names.map { ($0, $0 == "d.svg" ? Self.drawing : jpeg) }) { await DraftEncoding.readFiles($0) }
+        let plan = DroppedFilesPlan(loaded)
+        #expect(plan.image?.name == (names.contains("a.jpg") ? "a.jpg" : nil))
+        var draft = AttachmentDraft()
+        #expect(DroppedFilesPlan.add(plan.files, to: &draft).isEmpty)
+        let ready = try #require(await draft.settingPhotoMetadata(removed: removed))
+        #expect(ready.files.map(\.name) == names.filter { $0 != "a.jpg" })
+        #expect(ready.files.first?.data == Self.drawing)
+        #expect(ready.files.first?.isPicture == false)
+    }
+
+    @Test("iPad drop: an SVG is a document, alone, first or later", arguments: places, [false, true])
+    func padDrawing(names: [String], removed: Bool) async throws {
+        let jpeg = try photo()
+        var draft = AttachmentDraft()
+        let items = names.map { DroppedAttachment(data: $0 == "d.svg" ? Self.drawing : jpeg, name: nil, isImage: true) }
+        let (first, skipped) = DroppedAttachment.add(items, to: &draft)
+        #expect(first == (names.contains("a.jpg") ? jpeg : nil))
+        #expect(skipped == 0)
+        let ready = try #require(await draft.settingPhotoMetadata(removed: removed))
+        #expect(ready.files.count == names.filter { $0 != "a.jpg" }.count)
+        #expect(ready.files.first?.data == Self.drawing)
+    }
+
+    @Test("Files on iPhone and iPad: an SVG stays the file it is", arguments: [false, true])
+    func filesDrawing(removed: Bool) async throws {
+        let draft = try await withFiles([("d.svg", Self.drawing)]) { urls in
+            var draft = AttachmentDraft()
+            #expect(DraftEncoding.addPickedFiles(urls, to: &draft) == 0)
+            return draft
+        }
+        #expect(await draft.settingPhotoMetadata(removed: removed) == draft)
+    }
+
     @Test("A picture that cannot be read is sent as it is with the option off, and not at all with it on")
     func unreadable() async throws {
         let damaged = Data("no image".utf8)

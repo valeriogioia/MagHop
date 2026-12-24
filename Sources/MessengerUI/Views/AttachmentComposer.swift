@@ -782,9 +782,17 @@ struct AttachFlowModifier: ViewModifier {
 
     /// Normalizes a pasted image off the main thread, then adds it like a photo from the
     /// library, or keeps it while Replace photo? is asked. A read-only conversation takes
-    /// nothing; bytes that are not a readable image show Couldn't attach.
+    /// nothing, a drawing becomes a file, and bytes that are not a readable image show Couldn't
+    /// attach.
     fileprivate func paste(_ data: Data) async {
         guard PastedImage.route(for: draft, isReadOnly: isReadOnly) != .refused else { return }
+        if PastedImage.isDrawing(data) {
+            // A drawing is a document: it joins as the file it is.
+            if !draft.addFile(name: DroppedAttachment.unnamed, data: data) {
+                flow.problem = "One file could not be added."
+            }
+            return
+        }
         guard let source = await DraftEncoding.pastedPhoto(data) else {
             flow.problem = "This image could not be read."
             return
@@ -1003,7 +1011,10 @@ extension DraftEncoding {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             let data = isFolder ? nil : try? Data(contentsOf: url, options: .mappedIfSafe)
-            let isPicture = UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+            let isPicture = data.map {
+                UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+                    && !PastedImage.isDrawing($0, fileExtension: url.pathExtension)
+            } ?? false
             var isPhoto = false
             if !foundPhoto, let data, isPicture {
                 isPhoto = PastedImage.photoSource(from: data) != nil
@@ -1022,8 +1033,19 @@ struct DroppedAttachment: Transferable {
     let name: String?
     let isImage: Bool
 
-    /// Images first, so a dragged photo becomes the draft's photo; anything else is a file.
+    /// The name of an item that comes without one.
+    static let unnamed = "Dropped file"
+
+    /// Images first, so a dragged photo becomes the draft's photo; anything else is a file, also
+    /// an SVG drawing, which is asked for before the images so that it keeps its name.
     static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .svg) { received in
+            DroppedAttachment(
+                data: try Data(contentsOf: received.file, options: .mappedIfSafe),
+                name: received.file.lastPathComponent,
+                isImage: false
+            )
+        }
         DataRepresentation(importedContentType: .image) { data in
             DroppedAttachment(data: data, name: nil, isImage: true)
         }
@@ -1037,16 +1059,17 @@ struct DroppedAttachment: Transferable {
     }
 
     /// Adds dropped items to `draft` in order: every image after the first as a picture that
-    /// follows Remove photo metadata, anything else as a file. Returns the first image, which
+    /// follows Remove photo metadata, anything else, also a drawing, as a file. Returns the first image, which
     /// becomes the photo, and how many items did not fit.
     static func add(_ items: [DroppedAttachment], to draft: inout AttachmentDraft) -> (photo: Data?, skipped: Int) {
         var photo: Data?
         var skipped = 0
         for item in items {
-            let name = item.name ?? "Dropped file"
-            if item.isImage, photo == nil {
+            let name = item.name ?? unnamed
+            let isPicture = item.isImage && !PastedImage.isDrawing(item.data)
+            if isPicture, photo == nil {
                 photo = item.data
-            } else if !(item.isImage ? draft.addPicture(name: name, data: item.data) : draft.addFile(name: name, data: item.data)) {
+            } else if !(isPicture ? draft.addPicture(name: name, data: item.data) : draft.addFile(name: name, data: item.data)) {
                 skipped += 1
             }
         }

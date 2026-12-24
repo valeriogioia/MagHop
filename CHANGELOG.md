@@ -19,7 +19,10 @@ sent do not change.
 - Photos taken with the camera in MagHop hold the date and the camera, never the place.
 - A message carries one photo. When you add several pictures at once, by dropping them on iPad or Mac
   or with **Attach…** on the Mac, the others are sent as files, and the switch holds for them too.
-  Photos you add with **Files** on iPhone and iPad are never changed, nor are documents.
+  Photos you add with **Files** on iPhone and iPad are never changed, nor are documents and drawings
+  such as SVG.
+- An SVG drawing dropped first on iPad is now sent as a file. MagHop used to say that it could not be
+  read.
 - If MagHop cannot remove the details from a picture, for example because it is damaged, it does not
   send the message and tells you.
 - Profile photos never carry these details, whatever the switch says.

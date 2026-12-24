@@ -239,6 +239,31 @@ struct PhotoMetadataTests {
         #expect(CGImageSourceGetCount(try MetadataSamples.source(cleaned.data)) == 3)
     }
 
+    @Test("A TIFF keeps all its pages, each with its size and orientation, and loses the metadata of each")
+    func tiffPages() throws {
+        let output = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(output, UTType.tiff.identifier as CFString, 3, nil))
+        let pages = [(120, 80, 1), (80, 120, 6), (200, 100, 3)]
+        for (width, height, orientation) in pages {
+            let properties = MetadataSamples.properties(orientation: orientation)
+            CGImageDestinationAddImage(destination, MetadataSamples.picture(width: width, height: height), properties as CFDictionary)
+        }
+        try #require(CGImageDestinationFinalize(destination))
+
+        let cleaned = try PhotoEncoder.encode(output as Data, quality: .original, removingMetadata: true)
+        #expect(cleaned.format == "tiff")
+        #expect(MetadataSamples.secretsLeft(in: cleaned.data).isEmpty)
+        let source = try MetadataSamples.source(cleaned.data)
+        try #require(CGImageSourceGetCount(source) == pages.count)
+        for (index, page) in pages.enumerated() {
+            let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any])
+            #expect(properties[kCGImagePropertyPixelWidth] as? Int == page.0)
+            #expect(properties[kCGImagePropertyPixelHeight] as? Int == page.1)
+            #expect(properties[kCGImagePropertyOrientation] as? Int ?? 1 == page.2)
+            #expect(properties[kCGImagePropertyGPSDictionary] == nil)
+        }
+    }
+
     @Test("Huge metadata is capped, and date and place still go through")
     func hugeMetadata() throws {
         let plain = try MetadataSamples.source(MetadataSamples.photo(.png))
@@ -532,5 +557,33 @@ struct PhotoMetadataModelTests {
         let cleaned = try #require(await restored.settingPhotoMetadata(removed: true))
         #expect(cleaned.files[0].data == picture)
         try MetadataSamples.expectClean(cleaned.files[1].data, "edited")
+    }
+
+    @Test("Drawings are sent unchanged with the option on; a damaged photo is no drawing")
+    func drawings() async throws {
+        let directory = try TemporaryDirectory()
+        let (model, engine) = try await makeModel(directory)
+        model.setRemovesPhotoMetadata(true)
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
+        let drawings: [(String, Data)] = try [
+            ("plain.svg", Data(svg.utf8)),
+            ("Dropped file", Data("\u{FEFF}\n<?xml version=\"1.0\"?><!-- made --><s:svg xmlns:s=\"a\"/>".utf8)),
+            ("wide.svg", #require(svg.data(using: .utf16))),
+            ("damaged.svg", Data([0, 1, 2])),
+            ("compressed.svgz", Data([0x1F, 0x8B, 8, 0])),
+            ("print.ai", Data("%PDF-1.6".utf8)),
+            ("print.eps", Data("%!PS-Adobe-3.0 EPSF-3.0".utf8)),
+            ("preview.eps", Data([0xC5, 0xD0, 0xD3, 0xC6, 0, 0])),
+        ]
+        var draft = AttachmentDraft()
+        for (name, data) in drawings { draft.addPicture(name: name, data: data) }
+        #expect(await model.send("", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
+        #expect(sent(engine).last?.files == drawings.map(\.1))
+
+        let photo = try MetadataSamples.photo(.jpeg)
+        #expect(!PastedImage.isDrawing(photo, fileExtension: "svg"))
+        for damaged in [Data(), Data([0xFF, 0xD8, 0xFF, 0xE1]), Data("<html>".utf8), Data(photo.prefix(20))] {
+            #expect(!PastedImage.isDrawing(damaged, fileExtension: "jpg"))
+        }
     }
 }
