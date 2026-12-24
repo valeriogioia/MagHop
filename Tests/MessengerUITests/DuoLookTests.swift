@@ -141,6 +141,21 @@ struct DuoLookTests {
     }
 
     #if os(macOS)
+    @Test("The rule between two columns stands at the edge and crosses nothing")
+    func columnRuleStands() throws {
+        let renderer = ImageRenderer(
+            content: Color.white.frame(width: 80, height: 60).overlay(alignment: .leading) { ColumnRule() }
+                .environment(\.colorScheme, .light)
+        )
+        let image = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        /// Whether the rule is drawn at a point.
+        func isRuled(_ x: Int, _ y: Int) -> Bool {
+            (image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.redComponent ?? 1) < 0.99
+        }
+        for y in [1, 30, 58] { #expect(isRuled(0, y), "height \(y)") }
+        #expect(!(0..<60).contains { isRuled(40, $0) })
+    }
+
     /// A conversation with or without a sheet over it.
     struct Covered: View {
         /// What the test changes.
