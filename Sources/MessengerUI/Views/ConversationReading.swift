@@ -180,5 +180,5 @@ extension View {
 
 extension ConversationReading {
     /// The coordinate space of the content, which scrolling does not move.
-    static let space = "conversation-content"
+    nonisolated static let space = "conversation-content"
 }
