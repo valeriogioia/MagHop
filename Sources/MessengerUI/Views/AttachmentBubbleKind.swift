@@ -34,6 +34,7 @@ enum AttachmentBubbleKind: Equatable {
         case .audio: return VoiceNoteSlots.player == nil ? .file : .audio
         // A video keeps the picture frame; one that does not play is a file row.
         case .file where first.isVideo: return showsPhoto(first) ? nil : .file
+        case .file where first.isUncheckedVideo: return .file
         case .file: return AudioFileBubbleState.decide(first, verdict: verdict(first.id)) == .fileRow ? .file : .audio
         }
         #else

@@ -12,7 +12,7 @@ public enum FileExport {
     public static func files(of message: StoredMessage) -> [StoredAttachment] {
         guard SignatureNotice(message) == .none, !message.isCheckingAttachment else { return [] }
         // A video has its own screens, also when this device cannot play it.
-        return (message.attachments ?? []).filter { $0.kind == .file && !$0.isVideo && !$0.isRemoved && $0.usability == .ready }
+        return (message.attachments ?? []).filter { $0.kind == .file && !$0.isVideo && !$0.isUncheckedVideo && !$0.isRemoved && $0.usability == .ready }
     }
 
     /// What the menu of a message offers for its files.

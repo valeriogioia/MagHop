@@ -1120,6 +1120,7 @@ public final class MessengerModel {
         reloadPeers()
         reloadConversation(destination)
         scheduleSave()
+        checkVideosAgain(from: destination)
     }
 
     /// Opens a conversation at a message found by Chats search (`mvp-csJump` board): only that
@@ -2159,6 +2160,7 @@ public final class MessengerModel {
         isPublicHubAccessClosedForBackground = true
         requestPublicHubAccess(.closed)
         hideConversationOnScreen()
+        uncountRunningVideoChecks()
         saveHeardPeers()
     }
 
@@ -2183,6 +2185,7 @@ public final class MessengerModel {
                 showConversation(destination)
             }
         }
+        checkVideosAgain()
         updateNotifications()
     }
 
@@ -2300,11 +2303,6 @@ public final class MessengerModel {
                 sentMessage = true
             }
             let previousUnread = previous?.unread ?? 0
-            if peer.unreadCount > previousUnread, latestInbound(from: peer.destination)?.isCheckingAttachment == true {
-                // The alert waits until the check of the attachment ends and calls this again.
-                snapshot[peer.destination]?.unread = previousUnread
-                continue
-            }
             if peer.unreadCount > previousUnread, !isInForeground, !isBlocked(peer.destination), !isMuted(peer.destination),
                let message = latestInbound(from: peer.destination) {
                 let name = notificationSenderName?(peer.destination) ?? peer.trimmedName

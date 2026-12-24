@@ -35,7 +35,8 @@ struct VideoCutTests {
         #expect(found.count == stored)
         #expect((40 ... 43).contains(stored))
         for picture in found {
-            let match = try #require(originals.min { difference($0.pixels, picture.pixels) < difference($1.pixels, picture.pixels) })
+            let differences = originals.map { difference($0.pixels, picture.pixels) }
+            let match = originals[try #require(differences.indices.min { differences[$0] < differences[$1] })]
             #expect(match.time > Self.part.start - 1.0 / 30 && match.time < Self.part.end)
         }
         // Every stored sound has the pitch of a half second that the part touches.
@@ -64,7 +65,8 @@ struct VideoCutTests {
         let jpeg: [UInt8] = [0xFF, 0xD8, 0xFF, 0xE0] + Array("PREVIEW".utf8) + Array(repeating: 7, count: 300)
         let clip = try await folder.sample("clip.mp4", .init(duration: 3))
         // As cameras and shops write them: a thumbnail, a cover inside the item list, chapters, a note.
-        let items = box("covr", box("data", jpeg)) + box("desc", box("data", Array("My trip".utf8)))
+        let heic = box("ftyp", Array("heic".utf8) + [0, 0, 0, 0] + Array("mif1heic".utf8)) + box("mdat", Array("HIDDEN".utf8))
+        let items = box("covr", box("data", jpeg)) + box("desc", box("data", Array("My trip".utf8))) + box("snal", box("data", heic))
         let list = box("meta", [0, 0, 0, 0] + box("hdlr", Array(repeating: 0, count: 24)) + box("ilst", items))
         let notes = box("chpl", Array("Chapter one".utf8)) + box("auth", Array("Maya".utf8))
         try addMetadata(box("udta", box("thmb", jpeg) + list + notes), to: clip)
@@ -72,7 +74,7 @@ struct VideoCutTests {
 
         let request = VideoPreparationRequest(source: source, range: .init(start: 1, end: 2), quality: .small)
         let part = try Data(contentsOf: try await preparer.prepare(request) { _ in }.url)
-        for text in ["PREVIEW", "Chapter one"] { #expect(part.range(of: Data(text.utf8)) == nil) }
+        for text in ["PREVIEW", "HIDDEN", "Chapter one"] { #expect(part.range(of: Data(text.utf8)) == nil) }
         for text in ["My trip", "Maya"] { #expect(part.range(of: Data(text.utf8)) != nil) }
         let whole = try Data(contentsOf: try await preparer.prepare(.init(source: source, quality: .original)) { _ in }.url)
         #expect(whole == (try Data(contentsOf: clip)))
@@ -90,6 +92,28 @@ struct VideoCutTests {
         #expect(!MovieMetadata.kept(deep, isPart: true).contains(0xD8))
         let plain = box("udta", box("auth", Array("Maya".utf8)) + [0, 0, 0, 0])
         #expect(MovieMetadata.kept(plain, isPart: true) == plain)
+    }
+
+    @Test("A copy that stores more than its part, or a box of its own, is refused")
+    func surplus() async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let clip = try await folder.sample("clip.mov", .init(duration: 3))
+        let movie = try MovieFile(contentsOf: clip)
+        let all = Array(movie.tracks.indices)
+        /// Whether the clip passes as a copy of itself with this length.
+        func isKept(_ copy: URL, length: Double) throws -> Bool {
+            try MovieMetadata.isKept(from: movie, at: clip, in: copy, trackIndexes: all, isPart: true, length: length)
+        }
+        // The first round makes the boxes those of a copy.
+        try MovieMetadata.transfer(from: movie, at: clip, to: clip, trackIndexes: all, isPart: true)
+        #expect(try isKept(clip, length: 3))
+        // Three seconds of media for a part of one second: an edit list would only hide the rest.
+        #expect(try !isKept(clip, length: 1))
+        let extra = folder.url.appendingPathComponent("extra.mov")
+        try FileManager.default.copyItem(at: clip, to: extra)
+        try addMetadata(box("junk", Array("From outside".utf8)), to: extra)
+        #expect(try !isKept(extra, length: 3))
     }
 
     // MARK: - Files
@@ -165,14 +189,25 @@ struct VideoCutTests {
         var pixels: [UInt8]
     }
 
-    /// The average difference of two pictures.
+    /// The sum of the differences of two pictures. Written for a debug build, where thousands of
+    /// pairs are compared.
     private func difference(_ first: [UInt8], _ second: [UInt8]) -> Int {
-        zip(first, second).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        first.withUnsafeBufferPointer { first in
+            second.withUnsafeBufferPointer { second in
+                var sum = 0, index = 0
+                let count = min(first.count, second.count)
+                while index < count {
+                    sum &+= abs(Int(first[index]) &- Int(second[index]))
+                    index &+= 1
+                }
+                return sum
+            }
+        }
     }
 
     /// Every picture of a movie.
     private func pictures(of url: URL) async throws -> [Picture] {
-        let width = 160, height = 90
+        let width = 80, height = 46
         var result: [Picture] = []
         try await read(.video, of: url, settings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
