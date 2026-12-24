@@ -43,7 +43,7 @@ struct DuoVideoControls: View {
             // The fold: half belongs to the picture's black, half to the page.
             VStack(spacing: 0) {
                 Color.black
-                MagHopSurface.background
+                Rectangle().fill(MagHopSurface.background)
             }
             .frame(height: panel.fold)
             .accessibilityHidden(true)
@@ -67,7 +67,11 @@ struct DuoVideoControls: View {
             }
         }
         .frame(height: panel.height)
-        .background { MagHopSurface.background.padding(.top, panel.fold).ignoresSafeArea(edges: .bottom) }
+        .background {
+            Rectangle().fill(MagHopSurface.background)
+                .padding(.top, panel.fold)
+                .ignoresSafeArea(edges: .bottom)
+        }
         .accessibilityElement(children: .contain)
     }
 
