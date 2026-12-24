@@ -8,6 +8,12 @@ import Testing
 
 @Suite("Offline licenses")
 struct LicenseDocumentTests {
+    /// Condition 2 of `LICENSE-EXCEPTION`: the store listing does not name them, so the app must.
+    @Test("Licenses says that MagHop is under the GPL, version 3 or later")
+    func statement() {
+        #expect(LicensesView.statement == "MagHop is free software under the GNU General Public License, version 3 or later.")
+    }
+
     #if os(macOS)
     /// Simulates the app's resource bundle using the source checkout available to SwiftPM on macOS.
     @Test("The reader keeps every word of all three documents in order")

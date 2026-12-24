@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Where to find the source code
+
+**Settings › Licenses** now starts with the license of MagHop and a **Source code** link to
+github.com/valeriogioia/MagHop. The address is written out, so you can read it without a connection.
+On the Mac, choose **Help › Licenses**.
+
 ### Message or add the people a server hears
 
 Tap a person under **Active peers**, on a server's screen or in Connection, to choose what to do:
