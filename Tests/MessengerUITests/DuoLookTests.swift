@@ -204,6 +204,68 @@ struct DuoLookTests {
         #expect(unread == 1)
     }
 
+    /// A conversation half open, with or without the keyboard.
+    struct Seated: View {
+        /// What the test changes.
+        @MainActor @Observable final class Keyboard {
+            var isOpen = false
+        }
+
+        let model: MessengerModel
+        let destination: Data
+        let keyboard: Keyboard
+        let anchors: ConversationAnchors
+
+        var body: some View {
+            let seats = DuoSeats(above: CGRect(x: 0, y: 0, width: 669, height: 455), below: CGRect(x: 0, y: 495, width: 669, height: 456))
+            NavigationStack { ChatView(model: model, destination: destination) }
+                // The system keyboard ends the free space at the fold.
+                .safeAreaPadding(.bottom, keyboard.isOpen ? 496 : 0)
+                .environment(\.isDuo, true)
+                .environment(\.conversationAnchors, anchors)
+                .environment(\.duoSeating, DuoSeating(seats: seats, availableEnd: keyboard.isOpen ? 455 : 951))
+        }
+    }
+
+    @Test("Typing half open keeps the end of the conversation in view, with the message from below the fold")
+    func typingHalfOpenKeepsTheEnd() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-duo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let engine = MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16))
+        let model = MessengerModel(engine: engine, store: try MessengerStore(directory: directory))
+        let peer = Data(repeating: 1, count: 16)
+        for number in UInt8(1)...30 {
+            let sent = Date(timeIntervalSince1970: 1_700_000_000 + Double(number) * 60)
+            // The latest one is tall, so the end is far away unless the thread follows it.
+            let text = number == 30 ? (1...12).map { "Stop \($0)" }.joined(separator: "\n") : "Trail \(number)"
+            model.handle(.received(InboundMessage(
+                messageHash: Data(repeating: number, count: 32), source: peer,
+                sentAt: sent, receivedAt: sent, title: "", content: text, signature: .valid, route: .direct
+            )))
+        }
+        model.openConversation(with: peer)
+        model.closeConversation(with: peer)
+        let keyboard = Seated.Keyboard(), anchors = ConversationAnchors()
+        /// Whether the thread was last at its end.
+        var isAtEnd: Bool? {
+            anchors.armRestore(for: peer)
+            return anchors.takeRestore(for: peer)?.isNearBottom
+        }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 669, height: 951), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Seated(model: model, destination: peer, keyboard: keyboard, anchors: anchors))
+        defer { window.contentView = nil }
+        for _ in 0..<50 where isAtEnd != true { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(isAtEnd == true)
+
+        for isOpen in [true, false, true] {
+            keyboard.isOpen = isOpen
+            // Longer than the position is held.
+            try await Task.sleep(for: .seconds(2))
+            #expect(isAtEnd == true, "keyboard open: \(isOpen)")
+        }
+    }
+
     /// Everything VoiceOver finds in a view, without what a found element contains.
     private func spoken(in element: Any) -> [(label: String, isSelected: Bool)] {
         // The elements of SwiftUI answer the accessibility methods without declaring the protocol.

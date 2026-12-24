@@ -406,6 +406,12 @@ struct ChatView: View {
                 // Below the fold it is on screen, wherever the thread is.
                 if let latest { pendingNew.removeAll { $0 == latest } }
             }
+            .onChange(of: lowerMessage == nil) { _, _ in
+                // The latest message crossed the fold, as with the keyboard, in the same moment as
+                // the visible part changes: one scroll comes before its row has a height. A reader
+                // at the end stays there, any other keeps the place.
+                if followedReading != nil { holdPosition(proxy) }
+            }
             .onChange(of: messages) { _, updated in
                 receive(updated, proxy: proxy)
                 announceDeliveryChanges(in: updated)
