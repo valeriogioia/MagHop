@@ -108,6 +108,27 @@ struct FileOpenerTests {
         #expect(FileManager.default.fileExists(atPath: opened.path))
     }
 
+    @Test("One shared copy stays at a time, whether a file, a photo or a voice note")
+    func sharedVoiceNoteCopy() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("maghop-voice-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: folder) }
+        let photo = try #require(AttachmentExport.sharingCopy(Data([1]), name: "photo.jpg"))
+        let staging = VoiceNoteExportStaging(folder: folder)
+        let note = try staging.stage(Data([2]), fileName: "note.ogg")
+        AttachmentExport.keepShared(staging.handOver())
+        #expect(!files.fileExists(atPath: photo.path))
+
+        // The screen of the voice note closes.
+        staging.release()
+        #expect(try Data(contentsOf: note) == Data([2]))
+
+        let next = try #require(AttachmentExport.sharingCopy(Data([3]), name: "photo.jpg"))
+        defer { AttachmentExport.keepShared(nil) }
+        #expect(!files.fileExists(atPath: note.path))
+        #expect(try Data(contentsOf: next) == Data([3]))
+    }
+
     @Test("The start of the app removes every copy left behind, read-only ones too")
     func releaseAll() throws {
         let files = FileManager.default
