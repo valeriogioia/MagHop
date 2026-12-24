@@ -788,7 +788,7 @@ struct AttachFlowModifier: ViewModifier {
         guard PastedImage.route(for: draft, isReadOnly: isReadOnly) != .refused else { return }
         if PastedImage.isDrawing(data) {
             // A drawing is a document: it joins as the file it is.
-            if !draft.addFile(name: DroppedAttachment.unnamed, data: data) {
+            if !draft.addFile(name: AttachmentDraft.unnamedFile, data: data) {
                 flow.problem = "One file could not be added."
             }
             return
@@ -1033,9 +1033,6 @@ struct DroppedAttachment: Transferable {
     let name: String?
     let isImage: Bool
 
-    /// The name of an item that comes without one.
-    static let unnamed = "Dropped file"
-
     /// Images first, so a dragged photo becomes the draft's photo; anything else is a file, also
     /// an SVG drawing, which is asked for before the images so that it keeps its name.
     static var transferRepresentation: some TransferRepresentation {
@@ -1065,7 +1062,7 @@ struct DroppedAttachment: Transferable {
         var photo: Data?
         var skipped = 0
         for item in items {
-            let name = item.name ?? unnamed
+            let name = item.name ?? AttachmentDraft.unnamedFile
             let isPicture = item.isImage && !PastedImage.isDrawing(item.data)
             if isPicture, photo == nil {
                 photo = item.data

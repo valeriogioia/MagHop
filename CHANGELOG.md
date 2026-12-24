@@ -39,7 +39,7 @@ sent do not change.
 - An SVG drawing dropped first on iPad is now sent as a file. MagHop used to say that it could not be
   read.
 - If MagHop cannot remove the details from a picture, for example because it is damaged, it does not
-  send the message and tells you.
+  send the message and tells you which picture it is.
 - Profile photos never carry these details, whatever the switch says.
 - A PNG photo saved with a rotation is no longer sent sideways in Small and Medium.
 - On a Mac, a photo you paste is now sent as it was copied. MagHop used to take a converted copy.

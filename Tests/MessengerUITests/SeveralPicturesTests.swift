@@ -62,7 +62,7 @@ struct SeveralPicturesTests {
         var draft = AttachmentDraft()
         try draft.setPhoto(#require(plan.image?.data), name: nil)
         #expect(DroppedFilesPlan.add(plan.files, to: &draft).isEmpty)
-        let ready = try #require(await draft.settingPhotoMetadata(removed: removed))
+        let ready = try await draft.settingPhotoMetadata(removed: removed)
         #expect(ready.files.map(\.name) == ["notes.txt", "b.HEIC", "c.jpg"])
         #expect(ready.files[0].data == notes)
         #expect(try hasPlace(#require(ready.fields().image?.data)) == !removed)
@@ -83,7 +83,7 @@ struct SeveralPicturesTests {
         ], to: &draft)
         #expect(first == jpeg)
         #expect(skipped == 0)
-        let ready = try #require(await draft.settingPhotoMetadata(removed: removed))
+        let ready = try await draft.settingPhotoMetadata(removed: removed)
         #expect(ready.files.map(\.name) == ["Dropped file", "notes.txt", "Dropped file"])
         #expect(ready.files[1].data == notes)
         for (index, added) in [(0, heic), (2, jpeg)] {
@@ -100,7 +100,7 @@ struct SeveralPicturesTests {
             #expect(DraftEncoding.addPickedFiles(urls, to: &draft) == 0)
             return draft
         }
-        let ready = try #require(await draft.settingPhotoMetadata(removed: removed))
+        let ready = try await draft.settingPhotoMetadata(removed: removed)
         #expect(ready == draft)
         #expect(ready.photo == nil)
         #expect(ready.files.map(\.data) == [jpeg, heic])
@@ -124,7 +124,7 @@ struct SeveralPicturesTests {
         #expect(plan.image?.name == (names.contains("a.jpg") ? "a.jpg" : nil))
         var draft = AttachmentDraft()
         #expect(DroppedFilesPlan.add(plan.files, to: &draft).isEmpty)
-        let ready = try #require(await draft.settingPhotoMetadata(removed: removed))
+        let ready = try await draft.settingPhotoMetadata(removed: removed)
         #expect(ready.files.map(\.name) == names.filter { $0 != "a.jpg" })
         #expect(ready.files.first?.data == Self.drawing)
         #expect(ready.files.first?.isPicture == false)
@@ -138,7 +138,7 @@ struct SeveralPicturesTests {
         let (first, skipped) = DroppedAttachment.add(items, to: &draft)
         #expect(first == (names.contains("a.jpg") ? jpeg : nil))
         #expect(skipped == 0)
-        let ready = try #require(await draft.settingPhotoMetadata(removed: removed))
+        let ready = try await draft.settingPhotoMetadata(removed: removed)
         #expect(ready.files.count == names.filter { $0 != "a.jpg" }.count)
         #expect(ready.files.first?.data == Self.drawing)
     }
@@ -150,7 +150,7 @@ struct SeveralPicturesTests {
             #expect(DraftEncoding.addPickedFiles(urls, to: &draft) == 0)
             return draft
         }
-        #expect(await draft.settingPhotoMetadata(removed: removed) == draft)
+        #expect(try await draft.settingPhotoMetadata(removed: removed) == draft)
     }
 
     @Test("A picture that cannot be read is sent as it is with the option off, and not at all with it on")
@@ -159,8 +159,9 @@ struct SeveralPicturesTests {
         let loaded = try await withFiles([("a.jpg", damaged)]) { await DraftEncoding.readFiles($0) }
         var draft = AttachmentDraft()
         #expect(DroppedFilesPlan.add(DroppedFilesPlan(loaded).files, to: &draft).isEmpty)
-        #expect(await draft.settingPhotoMetadata(removed: false)?.files.map(\.data) == [damaged])
-        #expect(await draft.settingPhotoMetadata(removed: true) == nil)
+        #expect(try await draft.settingPhotoMetadata(removed: false).files.map(\.data) == [damaged])
+        let ready = draft
+        await #expect(throws: AttachmentDraft.PhotoMetadataError(name: "a.jpg")) { try await ready.settingPhotoMetadata(removed: true) }
     }
 }
 #endif
