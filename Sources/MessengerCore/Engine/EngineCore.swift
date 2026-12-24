@@ -247,6 +247,8 @@ actor EngineCore {
     /// The speed of files by route, and the routes chosen for them (`EngineCore+TransferRates`).
     var fileRoutes = FileRouteState()
     var preparationTasks: [UUID: Task<Void, Never>] = [:]
+    /// The number of the latest transmission of any message (`OutboundMessage.latestCopy`).
+    var copyCount = 0
     /// Messages that ended (stored, failed) recently, kept so that a retry by the app reuses
     /// their prepared deposits and never sends a stored message again.
     var retired: [UUID: OutboundMessage] = [:]
@@ -1573,8 +1575,10 @@ actor EngineCore {
             log(error.map { "PROOF NOT SENT: \($0)" } ?? "SENT >  DELIVERY PROOF  \(packet.raw.count) B")
         case .link(let label):
             log(error.map { "\(label) NOT SENT: \($0)" } ?? "SENT >  \(label)  \(packet.raw.count) B")
-        case .message(let id, let transmission):
-            messageWritten(id, transmission: transmission, error: error)
+        case .message(let id, let copy):
+            if let copy {
+                messageWritten(id, copy: copy, connection: number, error: error)
+            }
         case .tunnelSynthesis:
             log(error.map { "TUNNEL SYNTHESIS NOT SENT: \($0)" }
                 ?? "SENT >  TUNNEL SYNTHESIS as \(RNSKitInfo.implementationName) \(RNSKitInfo.version)  \(packet.raw.count) B")
@@ -1659,6 +1663,10 @@ actor EngineCore {
                 }
             }
             switch message.phase {
+            case .queued:
+                // Every wait has a phase of its own, and whatever puts a message back in the queue
+                // sends it on at once. One that is still here with a server connected would stay.
+                advance(id)
             case .retryWait(let until) where time >= until:
                 retryNow(id, direct: false)
             case .waitingForPath(let deadline) where time >= deadline:
@@ -2629,6 +2637,10 @@ actor EngineCore {
         message.packetHashes.append(built.packetHash)
         message.recipientPublicKey = recipient.publicKey
         message.transmissionConnection = interfaces.first.flatMap { connections[$0]?.number }
+        copyCount += 1
+        let copy = copyCount
+        message.latestCopy = copy
+        message.copyWaitsOn = Set(interfaces.compactMap { connections[$0]?.number })
         message.transmittedOnFreshRoute = freshRoute
         message.phase = .sending
         outbound[id] = message
@@ -2636,7 +2648,7 @@ actor EngineCore {
         let header = recipient.nextHop.map { "HEADER_2 via \($0.hex)" } ?? "HEADER_1"
         log("\(outboundLogPrefix(id))\(id) transmission \(message.transmissions) to \(recipient.destinationHash.hex), \(built.packet.count) B,"
             + " \(header), \(freshRoute ? "fresh" : "older") route, message \(built.packed.hash.hex), packet \(built.packetHash.hex)")
-        if !enqueue(built.packet, purpose: .message(id, transmission: message.transmissions), on: interfaces) {
+        if !enqueue(built.packet, purpose: .message(id, copy: copy), on: interfaces) {
             outbound[id]?.transmissions -= 1
             outbound[id]?.phase = .queued
         } else {
@@ -2665,6 +2677,8 @@ actor EngineCore {
 
     /// Resumes a message after its stamp search.
     func stampPrepared(_ id: UUID, cost: Double, stamp: Data?) {
+        // A cancelled search must not end the one that replaced it, nor fail the message.
+        guard !Task.isCancelled else { return }
         preparationTasks[id] = nil
         guard outbound[id]?.phase == .preparing else { return }
         guard let stamp else {
@@ -2677,14 +2691,20 @@ actor EngineCore {
         advance(id)
     }
 
-    /// Updates a message after its packet was written, or failed to be.
-    func messageWritten(_ id: UUID, transmission: Int, error: (any Error)?) {
-        guard let message = outbound[id], message.phase == .sending, message.transmissions == transmission else { return }
+    /// Updates a message after the packet of its transmission `copy` was written on a connection, or
+    /// failed to be. An earlier transmission says nothing about the message any more: the queue of a
+    /// lost connection reports its packets when the message already left through another server.
+    func messageWritten(_ id: UUID, copy: Int, connection number: Int, error: (any Error)?) {
+        guard let message = outbound[id], message.phase == .sending, message.latestCopy == copy else { return }
+        outbound[id]?.copyWaitsOn.remove(number)
         let time = now()
         if let error {
             switch error as? TCPClientInterface.SendError {
             case .notConnected?, .closed?:
-                // Nothing left: send again on the next connection.
+                // The same packet may still leave through another server.
+                guard outbound[id]?.copyWaitsOn.isEmpty == true else { return }
+                // Nothing left: send again when the loss of the connection is noticed, on another
+                // one or the next. `tick` looks after it otherwise.
                 outbound[id]?.transmissions -= 1
                 outbound[id]?.phase = .queued
                 log("\(outboundLogPrefix(id))\(id) not written (\(error)); waiting for the connection")
@@ -2697,7 +2717,7 @@ actor EngineCore {
                 log("\(outboundLogPrefix(id))\(id) write failed (\(error)); counted as sent")
             }
         }
-        let wait = proofWait(after: transmission, to: message.destination)
+        let wait = proofWait(after: message.transmissions, to: message.destination)
         outbound[id]?.phase = .awaitingProof(deadline: time.addingTimeInterval(wait))
         outbound[id]?.directSince = message.directSince ?? time
         outbound[id]?.directSentAt = time

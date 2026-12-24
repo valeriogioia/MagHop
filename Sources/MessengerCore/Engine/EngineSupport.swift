@@ -251,6 +251,11 @@ struct OutboundMessage: Sendable {
     var waitingReported = false
     /// Number of the connection the latest transmission went out on.
     var transmissionConnection: Int?
+    /// The number of the latest transmission, unique within the engine: a transmission taken back
+    /// with its connection leaves its place in `transmissions` to the next one.
+    var latestCopy: Int?
+    /// The connections in whose queues the latest transmission still waits to be written.
+    var copyWaitsOn: Set<Int> = []
     /// Whether the latest transmission used a route heard on that same
     /// connection. When it did not, a fresh announce of the recipient triggers
     /// an immediate retransmission.
@@ -570,8 +575,9 @@ enum OutgoingPurpose: Sendable, Equatable {
     case pathResponse
     /// A path request for a destination.
     case pathRequest(Data)
-    /// A transmission of an outbound message.
-    case message(UUID, transmission: Int)
+    /// A copy of an outbound message, with its number (`OutboundMessage.latestCopy`); nil for a
+    /// repeat, which changes nothing about the message once it is written.
+    case message(UUID, copy: Int?)
     /// The proof of an opportunistic packet we received.
     case deliveryProof
     /// A packet of the link protocol (proofs, keepalive answers, closes, rejects).

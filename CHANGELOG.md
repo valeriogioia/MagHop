@@ -65,6 +65,8 @@ sees the message once.
   after 1 or 2 seconds without a sign of life. A transfer that is running is never cut.
 - When several texts wait for a contact, only the oldest is repeated. The others follow as soon as
   the contact answers. MagHop does this for five contacts at a time at most.
+- On a slow radio route, texts sent together are not sent again just because the answers come one after
+  the other.
 - MagHop also sends a waiting message again as soon as it hears a new announce of the contact, even
   when the usual three attempts are used up.
 - When a contact left one of your servers and you share another one, the second attempt goes through
@@ -100,6 +102,12 @@ A text of 2,000 characters, without a relay, arrived in under 2 seconds in every
 Sent while the contact was away for 3 seconds, it used to arrive 6 to 16 seconds after they were back.
 After 20 seconds away, five of six had not arrived 90 seconds later. Sent just after the return over a
 connection that was lost, it used to take 9 to 10 seconds.
+
+### A text no longer stays queued when a server drops
+
+When a server dropped at the very moment you sent a text, MagHop sent it through your other server,
+but could then take it for unsent. It stayed queued without another attempt, also not through a relay,
+until a server connected again or you restarted MagHop. It now goes on as usual.
 
 ### A relay that stops answering no longer holds up the check for messages
 
