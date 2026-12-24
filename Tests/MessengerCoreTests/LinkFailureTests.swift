@@ -186,7 +186,7 @@ struct LinkFailureTests {
         }
         #expect(await eventually { ids.allSatisfy { harness.linksUsed(by: $0).count == 1 } })
         await harness.engine.stop()
-        #expect(ids.allSatisfy { harness.events.outbound($0).last == .queued })
+        #expect(await eventually { ids.allSatisfy { harness.events.outbound($0).last == .queued } })
         try await harness.connect()
         for (id, content) in zip(ids, contents) {
             await harness.engine.resume(

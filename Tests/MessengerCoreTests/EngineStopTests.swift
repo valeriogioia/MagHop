@@ -49,7 +49,8 @@ struct EngineStopTests {
             stopped.withLock { $0 = true }
         }
         #expect(await eventually(timeout: 20) { stopped.withLock { $0 } })
-        #expect(stalled.events.connection.last == .disconnected)
+        // Reported before stop() returns, but another task reads the stream.
+        #expect(await eventually { stalled.events.connection.last == .disconnected })
         // Ends the connection in any case.
         stalled.node.stop()
         await stopping.value
@@ -79,7 +80,8 @@ struct EngineStopTests {
         await stalled.engine.start(servers: stalled.servers, displayName: "Stalled", knownPeers: [])
         await stopping.value
         #expect(await core.running)
-        #expect(await eventually { stalled.node.connections >= 2 && stalled.events.connection.last == .connected })
+        // The second `.connected`: the first may still be the last one read from the stream.
+        #expect(await eventually { stalled.events.connectedCount >= 2 && stalled.events.connection.last == .connected })
         #expect(await core.isConnected)
         await stalled.engine.stop()
         stalled.node.stop()
