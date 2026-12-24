@@ -21,6 +21,14 @@ public enum SupportContact {
     public static let supportURL = URL(string: "https://maghop.app/support/")!
     /// The contact page of the website, without a topic.
     public static let contactPageURL = URL(string: "https://maghop.app/contact/")!
+    /// The public repository with the source of every released version (Settings → Licenses).
+    /// `LICENSE-EXCEPTION` asks that the app or its store listing names it prominently, and the
+    /// listing does not: keep it in the app.
+    public static let sourceCodeURL = URL(string: "https://github.com/valeriogioia/MagHop")!
+    /// `sourceCodeURL` as text without its scheme, to read or type without a connection.
+    public static var sourceCodeAddress: String {
+        (sourceCodeURL.host() ?? "") + sourceCodeURL.path()
+    }
     /// The abuse intake address the report service forwards to; shown as the recipient on the
     /// report review.
     public static let reportAddress = "abuse@maghop.app"
