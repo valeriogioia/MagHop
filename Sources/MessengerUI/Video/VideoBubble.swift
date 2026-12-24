@@ -76,6 +76,8 @@ struct VideoBubble: View {
             ZStack {
                 ChatPhotoFrame(attachment: attachment, geometry: geometry, outgoing: outgoing, url: playback.posterURL)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                    // It gives the size; behind the moving picture it would show at the corners.
+                    .opacity(isActive ? 0 : 1)
                 if isActive {
                     VideoSurfaceView()
                         .background(Color.black)
