@@ -115,7 +115,8 @@ struct VideoTranscoding: Sendable {
     let quality: PhotoQuality
     /// The file to write.
     let target: URL
-    /// After how many seconds in which no sample moves the work counts as stuck.
+    /// After how many seconds in which no sample moves the work counts as stuck; it is four times
+    /// as long before the first picture.
     var stallLimit = 30.0
     /// Called before each read of a track; tests hold a reader here.
     var willRead: (@Sendable () -> Void)?
@@ -228,6 +229,8 @@ struct VideoTranscoding: Sendable {
 
         do {
             try reader.start()
+            // Given up meanwhile: nothing may appear at the target any more.
+            try Task.checkCancellation()
             try writer.start()
             writer.startSession(atSourceTime: start)
             try await withThrowingTaskGroup(of: Void.self) { group in
@@ -240,10 +243,13 @@ struct VideoTranscoding: Sendable {
                     for _ in pumps { try await group.next() }
                 } catch {
                     // The reader is cancelled only between two reads: a read at that moment could
-                    // wait for ever. The end of the writer wakes the tracks that wait for it.
+                    // wait for ever. If one does not end, its track ends when it returns, and the
+                    // reader is cancelled below.
                     group.cancelAll()
-                    await activity.closeReads(seconds: Self.readLimit)
-                    reader.cancelReading()
+                    if await activity.closeReads(seconds: Self.readLimit) { reader.cancelReading() }
+                    // Wakes the tracks that wait for the writer, which nothing else does. It should
+                    // not meet an append either; none begins after the reads are closed, except for
+                    // a sample that was read just before.
                     writer.cancelWriting()
                     throw error
                 }
@@ -256,6 +262,7 @@ struct VideoTranscoding: Sendable {
             await writer.finishWriting()
             activity.step()
             guard writer.status == .completed else { throw writer.error ?? VideoPreparationError.failed }
+            try Task.checkCancellation()
         } catch {
             if reader.status == .reading { reader.cancelReading() }
             if writer.status == .writing { writer.cancelWriting() }
@@ -541,7 +548,9 @@ private struct Pump: @unchecked Sendable {
         try activity.beginRead()
         defer { activity.endRead() }
         willRead?()
-        return try await provider.next()
+        let sample = try await provider.next()
+        if progress != nil { activity.start() }
+        return sample
     }
 
     /// Moves every sample.

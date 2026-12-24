@@ -17,6 +17,8 @@ final class MediaActivity: Sendable {
         var steps = 0
         /// How many tracks read right now.
         var reads = 0
+        /// Whether the first picture has arrived.
+        var hasStarted = false
         /// Whether no read may start any more.
         var isClosed = false
         /// Waits for the last read.
@@ -29,9 +31,18 @@ final class MediaActivity: Sendable {
     /// Grows with everything the job does; the same number for long means that it is stuck.
     var steps: Int { state.withLock { $0.steps } }
 
+    /// Whether the first picture has arrived. Until then the reader may have to decode everything
+    /// from the key frame before the chosen part, without a sign of life.
+    var hasStarted: Bool { state.withLock { $0.hasStarted } }
+
     /// Notes that something was done.
     func step() {
         state.withLock { $0.steps += 1 }
+    }
+
+    /// Notes that a picture has arrived.
+    func start() {
+        state.withLock { $0.hasStarted = true }
     }
 
     /// Announces a read; `endRead()` must follow.
@@ -57,8 +68,10 @@ final class MediaActivity: Sendable {
 
     /// Lets no read start any more, and waits for the running ones, `seconds` at most. It also
     /// waits in a task that is cancelled.
-    func closeReads(seconds: Double) async {
-        await withCheckedContinuation { continuation in
+    ///
+    /// - Returns: Whether no track reads any more. Only then the reader may be cancelled.
+    func closeReads(seconds: Double) async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let isQuiet = state.withLock { state in
                 state.isClosed = true
                 if state.reads > 0 { state.closing = continuation }
@@ -73,6 +86,7 @@ final class MediaActivity: Sendable {
                 }?.resume()
             }
         }
+        return state.withLock { $0.reads == 0 }
     }
 }
 
@@ -92,7 +106,7 @@ private final class MediaOutcome: Sendable {
     /// The state, for any thread.
     private let state = OSAllocatedUnfairLock(initialState: State())
 
-    /// Notes that the job is stuck: its end is then a failure, not a cancellation.
+    /// Notes that the job is stuck: its end is then an interruption, not a cancellation.
     func markStuck() {
         state.withLock { $0.isStuck = true }
     }
@@ -102,7 +116,7 @@ private final class MediaOutcome: Sendable {
         let waiting = state.withLock { state -> (CheckedContinuation<Void, any Error>, Result<Void, any Error>)? in
             guard state.result == nil else { return nil }
             var result = result
-            if state.isStuck, case .failure = result { result = .failure(VideoPreparationError.failed) }
+            if state.isStuck, case .failure = result { result = .failure(VideoPreparationError.interrupted) }
             state.result = result
             defer { state.waiting = nil }
             return state.waiting.map { ($0, result) }
@@ -122,14 +136,15 @@ private final class MediaOutcome: Sendable {
     }
 }
 
-/// Runs a media job on a thread of its own, and stops it when nothing moves for `limit` seconds.
+/// Runs a media job on a thread of its own, and stops it when nothing moves for `limit` seconds,
+/// or for four times as long before the first picture.
 ///
 /// It counts only time in which the app runs, so a suspended app does not lose its job. The
 /// system frameworks do not promise to stop when they are asked to: `grace` seconds after a stop
 /// or a cancellation this returns also when the job does not, so that the next one can start.
 ///
-/// - Throws: `VideoPreparationError.failed` for a job that was stuck, `CancellationError`, or the
-///   error of the job.
+/// - Throws: `VideoPreparationError.interrupted` for a job that was stuck, `CancellationError`, or
+///   the error of the job.
 func withStallLimit(
     seconds limit: Double, grace: Double, activity: MediaActivity, _ work: @escaping @Sendable () async throws -> Void
 ) async throws {
@@ -138,16 +153,19 @@ func withStallLimit(
     let watch = Task {
         let pause = min(0.25, limit / 10)
         var seen = activity.steps, quiet = 0.0
-        while quiet < limit {
+        while quiet < (activity.hasStarted ? limit : 4 * limit) {
+            let before = ContinuousClock.now
             try await Task.sleep(for: .seconds(pause))
             let steps = activity.steps
-            quiet = steps == seen ? quiet + pause : 0
+            // A pause that took far too long was a suspension: the job gets its time again.
+            let wasSuspended = ContinuousClock.now - before > .seconds(pause + 5)
+            quiet = steps == seen && !wasSuspended ? quiet + pause : 0
             seen = steps
         }
         outcome.markStuck()
         worker.cancel()
         try? await Task.sleep(for: .seconds(grace))
-        outcome.finish(.failure(VideoPreparationError.failed))
+        outcome.finish(.failure(VideoPreparationError.interrupted))
     }
     Task {
         outcome.finish(await worker.result)

@@ -152,6 +152,12 @@ struct VideoPreparerTests {
             if count.withLock({ $0 += 1; return $0 }) > free { gate.wait() }
         }
 
+        /// Waits until a read is held, for 30 seconds at most.
+        func waitUntilHeld() async throws {
+            for _ in 0 ..< 6000 where held == 0 { try await Task.sleep(for: .milliseconds(5)) }
+            try #require(held > 0)
+        }
+
         /// Lets the held reads go on, so that their threads end.
         func open() {
             for _ in 0 ..< 100 { gate.signal() }
@@ -170,13 +176,26 @@ struct VideoPreparerTests {
         let request = VideoPreparationRequest(source: source, quality: .small)
         // The next one waits in the queue already.
         let first = Task { try await stuck.prepare(request) { _ in } }
-        while reader.held == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await reader.waitUntilHeld()
         let next = Task { try await VideoPreparer(directory: work).prepare(request) { _ in } }
         let error = await #expect(throws: VideoPreparationError.self) { try await first.value }
-        #expect(error == .failed && error?.isFinal == false)
+        #expect(error == .interrupted && error?.isFinal == false)
         // The working copy and the result: nothing is left of the stuck one.
         let result = try await next.value
         #expect(result.facts.size > 0 && files(in: work).count == 2)
+    }
+
+    @Test("The reader may be cancelled only when no track reads any more")
+    func closingReads() async throws {
+        let activity = MediaActivity()
+        try activity.beginRead()
+        #expect(await activity.closeReads(seconds: 0.05) == false)
+        #expect(throws: CancellationError.self) { try activity.beginRead() }
+        async let isQuiet = activity.closeReads(seconds: 20)
+        try await Task.sleep(for: .milliseconds(20))
+        activity.endRead()
+        #expect(await isQuiet)
+        #expect(activity.steps == 1)
     }
 
     @Test("Cancelling a preparation that is stuck frees the queue")
@@ -190,7 +209,7 @@ struct VideoPreparerTests {
         let source = try await stuck.importVideo(from: try await folder.sample("clip.mov", Self.large), name: "clip.mov")
         let request = VideoPreparationRequest(source: source, quality: .small)
         let first = Task { try await stuck.prepare(request) { _ in } }
-        while reader.held == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await reader.waitUntilHeld()
         first.cancel()
         await #expect(throws: CancellationError.self) { _ = try await first.value }
         #expect(try await VideoPreparer(directory: work).prepare(request) { _ in }.facts.size > 0)
