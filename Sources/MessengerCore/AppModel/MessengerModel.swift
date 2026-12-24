@@ -341,8 +341,9 @@ public final class MessengerModel {
     @ObservationIgnored private var announcementCount = 0
     /// Counter of the message deletions, so that each one is reported once.
     @ObservationIgnored private var deletionCount = 0
-    /// Whether the engine was started and not stopped since.
-    @ObservationIgnored public private(set) var isEngineRunning = false
+    /// Whether the engine was started and not stopped since. Observed: `canAnnounce` looks at it
+    /// before the connection, so a screen drawn while the engine is stopped follows nothing else.
+    public private(set) var isEngineRunning = false
     /// The servers the engine was last started or updated with.
     @ObservationIgnored private var startedServers: [ServerEndpoint]?
     /// Most destinations remembered per server in `heardOn`, as many as `heard.json` keeps.
@@ -1087,6 +1088,8 @@ public final class MessengerModel {
         isEngineRunning = false
         lastConnectionFailure = nil
         await engine.stop()
+        // Connected again while the engine was stopping: the state is that of the new run.
+        guard !isEngineRunning else { return }
         connection = .disconnected
         serverStatuses = [:]
         finishAllServerRetries()
@@ -2130,6 +2133,8 @@ public final class MessengerModel {
         for _ in 0..<25 where connection != .disconnected {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
+        // Started again meanwhile: the state is that of the new run.
+        guard !isEngineRunning else { return }
         connection = .disconnected
         openDirectLinks = []
         // The pacing state is saved before the app is suspended: it may never run again.
