@@ -59,6 +59,13 @@ sees the message once.
 - When you come back to MagHop, it checks your relay for messages sooner: 15 seconds after the last
   check are enough, instead of a minute. A check that comes too soon is no longer left out, but runs
   when that time is over.
+- The same now applies when you lose the Wi-Fi with MagHop open, for example when you leave home. The
+  old connection can look open for up to half a minute, and MagHop took that time for a normal
+  connection: it could wait up to a minute to check your relay, or with two servers not check at all.
+  It now checks as soon as it is connected again.
+- When your device has left a network and lost its address there, MagHop closes the old connection
+  after 3 seconds and connects again, instead of waiting up to half a minute. A Wi-Fi that drops for
+  a moment and comes back with the same address keeps its connection.
 
 In a test with a local server, a text to a contact who was away for 5 seconds arrived 0.9 to 2.2
 seconds after they were back, instead of 24 to 25. After 20 seconds away it took 0.1 to 1.2 seconds

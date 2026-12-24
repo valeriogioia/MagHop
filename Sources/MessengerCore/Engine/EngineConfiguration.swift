@@ -286,6 +286,10 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Whether the engine watches the network path (`NWPathMonitor`) and gives paused servers
     /// one careful attempt when it changes (see `EngineCore+PauseWaivers`).
     public var monitorsNetworkPath = true
+    /// Seconds for which the local address of a connection must be missing, after a change of the
+    /// network path, before the engine closes that connection (see `EngineCore+LostAddress`). A
+    /// Wi-Fi that flickers gets its address back sooner.
+    public var lostAddressGrace: TimeInterval = 3
     /// How servers are told apart as public hubs or local hosts.
     public var hubScopePolicy: HubScopePolicy = .automatic
     /// Whether the engine refuses to connect to public hubs at all. It does in builds for the
@@ -436,7 +440,8 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var automaticSyncInterval: TimeInterval = 60
     /// The same for the first automatic check after a return: the first connect of a launch, or one
     /// after at least `returnAbsence` without a connection or suspended. A message may have reached
-    /// the relay meanwhile.
+    /// the relay meanwhile. A connection that carried nothing any more counts as none, but such a
+    /// return counts only once in `automaticSyncInterval` (see `EngineCore+SilentReturn`).
     public var returnSyncInterval: TimeInterval = 15
     /// Seconds away from which coming back is a return: sooner, no message can have waited for the
     /// recipient and gone to a relay.
