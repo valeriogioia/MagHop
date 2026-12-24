@@ -96,12 +96,21 @@ struct VideoTransportBar: View {
         #endif
     }
 
+    /// The diameter of the knob.
+    private static let knob: CGFloat = 14
+
+    /// The played part, from 0 to 1.
+    private var share: CGFloat {
+        CGFloat(min(max(controller.position / max(length, 0.1), 0), 1))
+    }
+
     /// The length of the video.
     private var length: Double {
         controller.duration > 0 ? controller.duration : playback.duration ?? 0
     }
 
-    /// The position in the video.
+    /// The position in the video, with a small round knob as in the design: the system's own knob
+    /// would cover the times. It reads from left to right in every language, like the film strip.
     private var slider: some View {
         Slider(
             value: Binding(get: { min(controller.position, max(length, 0.1)) }, set: { controller.seek(to: $0) }),
@@ -109,6 +118,21 @@ struct VideoTransportBar: View {
         )
         .controlSize(.mini)
         .tint(.white)
+        .sliderThumbVisibility(.hidden)
+        .overlay {
+            GeometryReader { proxy in
+                Circle()
+                    .fill(.white)
+                    .frame(width: Self.knob, height: Self.knob)
+                    .position(
+                        x: Self.knob / 2 + max(0, proxy.size.width - Self.knob) * share,
+                        y: proxy.size.height / 2
+                    )
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .environment(\.layoutDirection, .leftToRight)
         .accessibilityLabel("Video position")
         .accessibilityValue("\(Int(controller.position.rounded())) of \(VideoText.spoken(length))")
         .accessibilityAdjustableAction { direction in
@@ -487,7 +511,10 @@ struct SaveVideoSheet: View {
     @State private var isSaving = false
     @State private var problem: String?
     @State private var poster: Image?
+    /// The height of the content, which the sheet takes at normal text sizes.
+    @State private var contentHeight: CGFloat = 380
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ScrollView {
@@ -504,7 +531,7 @@ struct SaveVideoSheet: View {
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(.primary)
                             .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
-                            .background(MagHopSurface.group, in: Circle())
+                            .background(.regularMaterial, in: Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Close")
@@ -512,9 +539,12 @@ struct SaveVideoSheet: View {
                 if isDenied { denied } else { choices }
             }
             .padding(20)
+            .padding(.top, 4)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .presentationDetents([.medium, .large])
+        .background(MagHopSurface.group.ignoresSafeArea())
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(min(contentHeight + 12, 700)), .large])
         .presentationDragIndicator(.visible)
         .task {
             guard let url = model.posterURL(request.attachment, of: request.message),

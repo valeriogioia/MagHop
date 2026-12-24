@@ -715,6 +715,9 @@ struct AttachFlowModifier: ViewModifier {
             .modifier(VideoTrimPresenter(isPresented: $flow.isTrimming, model: model, peer: peer))
             #if DEBUG
             .task {
+                // `--screen video-attach`: the menu is open. `--screen video-mixed`: a file is there too.
+                if VideoScreenshot.requested == .attach { flow.showsMenu = true }
+                if VideoScreenshot.requested == .mixed { _ = draft.addFile(name: "North ridge.gpx", data: Data(count: 38_000)) }
                 // `--screen video-trim`: Shorten opens once the clip was copied.
                 guard VideoScreenshot.requested == .trim else { return }
                 while !Task.isCancelled, model.videoDraft(for: peer)?.source == nil { try? await Task.sleep(for: .milliseconds(200)) }

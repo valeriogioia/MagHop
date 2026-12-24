@@ -14,6 +14,12 @@ enum VideoScreenshot: String, CaseIterable {
     case chat = "video-chat"
     /// A sent one.
     case sent = "video-sent"
+    /// One on its way, held at 50%.
+    case sending = "video-sending"
+    /// The attach menu.
+    case attach = "video-attach"
+    /// The draft with a file beside the video.
+    case mixed = "video-mixed"
     /// An upright clip.
     case tall = "video-tall"
     /// A very wide clip, with its controls below.
@@ -67,7 +73,7 @@ enum VideoScreenshot: String, CaseIterable {
     /// Whether the video is ours, on its way or sent.
     private var isOutgoing: Bool {
         switch self {
-        case .sent, .info, .draft, .preparing, .cancelled, .failed, .trim: true
+        case .sent, .sending, .info, .draft, .mixed, .preparing, .cancelled, .failed, .trim: true
         default: false
         }
     }
@@ -80,6 +86,11 @@ enum VideoScreenshot: String, CaseIterable {
             preparations: self == .failed ? .fail : self == .preparing || self == .cancelled ? .hold : .real
         )
         Self.requested = self
+        // The composer reads the text as the chat opens.
+        if [.draft, .mixed, .preparing, .cancelled, .failed].contains(self) {
+            model.setDraft("The bridge is open again.", for: DemoVideos.maya)
+        }
+        guard self != .attach else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(500))
             try? await bring(to: model)
@@ -96,11 +107,11 @@ enum VideoScreenshot: String, CaseIterable {
             if self == .removed, let (message, video) = await Self.video(in: model) { model.removeVideo(video, of: message) }
             return
         }
-        await DemoVideos.attach(url, in: model)
+        await DemoVideos.attach(url, isHeld: self == .sending, in: model)
         switch self {
         case .cancelled:
             model.cancelVideoPreparation(for: DemoVideos.maya)
-        case .sent, .info:
+        case .sent, .sending, .info:
             for _ in 0 ..< 300 where model.videoDraft(for: DemoVideos.maya)?.prepared == nil {
                 try await Task.sleep(for: .milliseconds(100))
             }

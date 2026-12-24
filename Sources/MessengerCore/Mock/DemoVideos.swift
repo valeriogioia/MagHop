@@ -70,9 +70,9 @@ public enum DemoVideos {
         )))
     }
 
-    /// Puts the clip into Maya's draft, with the text of the boards.
-    public static func attach(_ url: URL, in model: MessengerModel) async {
-        model.setDraft("The bridge is open again.", for: maya)
+    /// Puts the clip into Maya's draft; `isHeld` gives it the name whose sending never ends.
+    public static func attach(_ url: URL, isHeld: Bool = false, in model: MessengerModel) async {
+        let name = isHeld ? MockMessengerEngine.heldFileName : Self.name
         await model.addVideo(name: name, to: maya) { try PickedVideo(copying: url) }
     }
 }
