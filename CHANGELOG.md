@@ -117,6 +117,8 @@ from the beginning. MagHop now waits before it does that: 1 minute at first, the
 your contact changed. Short texts go as fast as before.
 
 - When your contact turns out to have a text already, MagHop also stops sending it to the relay.
+- When a contact on a slow connection returns and writes several messages, MagHop no longer sends each
+  text that waits for them again with every message. It first gives the answers time to arrive.
 
 ### A relay that stops answering no longer holds up the check for messages
 

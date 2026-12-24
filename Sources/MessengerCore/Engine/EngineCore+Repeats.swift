@@ -42,6 +42,9 @@ struct RepeatedText: Sendable {
     var servers = RepeatServers()
     /// The times of `extraCopyTimes` that are over.
     var extraCopies = 0
+    /// When the proof of the latest copy that `contactIsThere` sent on a slow route should be here, with
+    /// the copies that left before it. Until then another sign of the contact sends no further copy.
+    var proofDue: Date?
 }
 
 /// Repeats of a text to a contact that is away, so that it arrives moments after the contact is
@@ -246,18 +249,43 @@ extension EngineCore {
         guard isConnected, running else { return }
         let measured = answerRoute(to: destination, at: time).flatMap { directAttempts.answers[destination]?.fastest(on: $0, of: 1) }
         let grace = max(proofGrace(for: destination), 2 * max(measured ?? 0, answerTime ?? 0))
-        let waiting = directAttempts.repeats.filter {
-            $0.value.destination == destination && time.timeIntervalSince($0.value.sentAt) >= grace
-        }
+        let texts = directAttempts.repeats.filter { $0.value.destination == destination }
+        let onTheirWay = texts.filter { $0.value.proofDue.map { $0 > time } == true }
+        let waiting = texts.filter { onTheirWay[$0.key] == nil && time.timeIntervalSince($0.value.sentAt) >= grace }
+        let textTime = slowTextTime(to: destination, answer: measured, at: time)
+        // One after the other: each copy waits for those before it.
+        var due = onTheirWay.values.compactMap(\.proofDue).max() ?? time
         for (id, _) in waiting.sorted(by: { ($0.value.since, $0.key.uuidString) < ($1.value.since, $1.key.uuidString) }) {
             repeatText(id, on: [], at: time)
+            guard let textTime, directAttempts.repeats[id]?.sentAt == time else { continue }
+            due = due.addingTimeInterval(textTime)
+            // Once more for what the measurement does not show.
+            directAttempts.repeats[id]?.proofDue = due.addingTimeInterval(textTime)
         }
         replaceUnansweredLink(to: destination, at: time)
         for id in outboundOrder {
             guard let message = outbound[id], message.destination == destination, case .retryWait = message.phase,
-                  waiting[id] == nil, !message.depositUnconfirmed, isWithinWindow(message), !holdsFile(id, at: time) else { continue }
+                  waiting[id] == nil, onTheirWay[id] == nil, !message.depositUnconfirmed, isWithinWindow(message), !holdsFile(id, at: time) else { continue }
             retryNow(id, direct: true)
         }
+    }
+
+    /// Seconds that one text and its proof take on the present route to a contact, when that route is
+    /// slow; nil on a fast one, and when nothing is known about it.
+    ///
+    /// - Parameters:
+    ///   - destination: The contact.
+    ///   - answer: Its fastest answer on that route, if any. Without one, the rate of a file on that
+    ///     route tells how long a full packet takes.
+    ///   - time: The current time.
+    func slowTextTime(to destination: Data, answer: TimeInterval?, at time: Date) -> TimeInterval? {
+        let record = answerRoute(to: destination, at: time).flatMap {
+            fileRoutes.rates.record(to: destination, on: $0, day: TransferRates.day(of: time))
+        }
+        let rate = (record?.sent ?? record?.received)?.bytesPerSecond
+        guard let taken = answer ?? rate.map({ Double(LinkRequest.defaultMTU) / max($0, 1) }),
+              taken > configuration.repeatMaximumAnswerTime else { return nil }
+        return taken
     }
 
     /// Builds one more packet of a message, queues it, and accepts its proof as a delivery. Returns

@@ -411,6 +411,44 @@ struct RepeatedTextsTests {
         await harness.finish()
     }
 
+    @Test("After the texts went to a contact that is back, its next message sends them again on a fast route, not on a slow one",
+          arguments: [0.2, 3])
+    func nextMessageOfTheContact(answer: TimeInterval) async throws {
+        // Without the usual repeats, which would come between on the fast route.
+        let harness = try await WaitHarness.start(hearsRelay: false) { $0.repeatInterval = 0 }
+        await harness.engine.setRelayChoice(.off, previous: nil)
+        _ = try await harness.sendAnswered(after: answer)
+        for _ in 0 ..< 6 { _ = await harness.sendFirstCopy() }
+        /// Lets the contact write, and returns how many copies leave for it.
+        func copies(after text: String) async throws -> Int {
+            let before = await harness.settledCopies()
+            let received = harness.events.received.count
+            harness.node.send(try PeerFactory.message(text).packet)
+            #expect(await eventually { harness.events.received.count == received + 1 })
+            return await harness.settledCopies() - before
+        }
+        await harness.pass(14)
+        #expect(try await copies(after: "Back") == 6)
+        if answer < 1 {
+            await harness.pass(6)
+            #expect(try await copies(after: "Hello?") == 6)
+        } else {
+            // The proofs come one after the other, every 3 s.
+            let burst = harness.copies.suffix(6)
+            for copy in burst.prefix(2) {
+                await harness.pass(3)
+                try harness.prove(copy)
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            await harness.pass(1)
+            #expect(try await copies(after: "Hello?") == 0)
+            // The third one had the time of three texts, and one more.
+            await harness.pass(6)
+            #expect(try await copies(after: "Still there?") == 1)
+        }
+        await harness.finish()
+    }
+
     @Test("Many contacts away at once: five are repeated, those written to last, one text each")
     func manyContacts() async throws {
         let harness = try await WaitHarness.start(hearsRelay: false)
