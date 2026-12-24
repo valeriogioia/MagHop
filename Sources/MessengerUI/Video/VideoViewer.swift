@@ -527,6 +527,8 @@ struct SaveVideoSheet: View {
     @State private var poster: Image?
     /// The height of the content, which the sheet takes at normal text sizes.
     @State private var contentHeight: CGFloat = 380
+    /// The common width of the symbols, which grow with the text.
+    @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 26
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -623,7 +625,7 @@ struct SaveVideoSheet: View {
             HStack(spacing: 14) {
                 Image(systemName: systemImage)
                     .foregroundStyle(MagHopThemedStyle.accent)
-                    .frame(width: 24)
+                    .frame(width: symbolWidth)
                     .accessibilityHidden(true)
                 Text(title)
                 Spacer(minLength: 0)

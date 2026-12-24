@@ -258,10 +258,18 @@ struct VideoExportActions: View {
     let request: (AttachmentRequest) -> Void
 
     var body: some View {
-        HStack(spacing: 18) {
-            button(AttachmentSaveText.save) { request(.saveVideo(attachment)) }
-            button(FileDetailsText.share) { request(.shareVideo(attachment)) }
+        // One above the other where large text leaves no room side by side.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) { buttons }
+            VStack(alignment: .leading, spacing: 0) { buttons }
         }
+    }
+
+    /// The two actions, in order.
+    @ViewBuilder
+    private var buttons: some View {
+        button(AttachmentSaveText.save) { request(.saveVideo(attachment)) }
+        button(FileDetailsText.share) { request(.shareVideo(attachment)) }
     }
 
     /// One of the two actions.
