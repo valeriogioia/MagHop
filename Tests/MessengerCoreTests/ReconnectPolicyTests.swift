@@ -179,40 +179,46 @@ struct ReconnectPolicyTests {
         let node = try FakeNode()
         let port = try await node.start()
         let server = ServerEndpoint(id: UUID(), endpoint: NodeEndpoint(host: "127.0.0.1", port: port))
-        let engine = LXMFMessengerEngine(identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration)
+        // The engine's clock moves only when the test moves it, so the gap does not pass on a loaded
+        // machine while the test still looks at the announce before it.
+        let clock = ManualClock(start: Date())
+        let engine = LXMFMessengerEngine(
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: clock.now
+        )
         let events = EventLog(engine.events())
-        let key = EnginePacing.key(for: server.endpoint)
-        /// When the engine last sent its announce on the server, as its pacing reports it.
-        let lastAnnounce: @Sendable () -> Date? = {
-            events.all.compactMap { if case .pacing(let pacing) = $0 { pacing.announces[key] } else { nil } }.last
+        /// How many announces the node has after `seconds` more on the engine's clock and a few of its ticks.
+        let announces: @Sendable (TimeInterval) async throws -> Int = { seconds in
+            clock.advance(by: seconds)
+            try await Task.sleep(for: .seconds(0.3))
+            return node.parsed(.announce).count
         }
-        /// When the node received each announce.
-        let received: @Sendable () -> [Date] = { node.timedPackets(.announce).map(\.time) }
+        /// Waits until the node has `count` announces and the engine knows that they were written. A
+        /// connection that ends before that counts its announce as not sent, and sends it again.
+        let isSettled: @Sendable (Int) async throws -> Bool = { count in
+            guard await eventually({ node.parsed(.announce).count == count }) else { return false }
+            for _ in 0 ..< 1000 where await !engine.core.announceBookings.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+            return await engine.core.announceBookings.isEmpty
+        }
         await engine.start(servers: [server], displayName: "Gap", knownPeers: [])
-        #expect(await eventually { node.parsed(.announce).count == 1 && lastAnnounce() != nil })
-        let first = try #require(lastAnnounce())
+        #expect(await eventually { events.connectedCount == 1 })
+        clock.advance(by: 0.2)
+        #expect(try await isSettled(1))
         // Three drops in a row, each followed by a quick reconnect.
         for drop in 1 ... 3 {
             node.dropClient()
-            #expect(await eventually { node.connections == drop + 1 })
-            try await Task.sleep(for: .seconds(0.2))
+            #expect(await eventually { events.connectedCount == drop + 1 })
+            #expect(try await announces(0.2) == 1, "no announce after drop \(drop)")
         }
-        #expect(await eventually { node.parsed(.announce).count == 2 })
-        // No announce within the gap: the next one leaves the gap after the first (read from
-        // when the node received it, which no load can bring forward).
-        let next = try #require(received().dropFirst().first)
-        #expect(next.timeIntervalSince(first) >= 1.5, "no announce within the gap")
-        #expect(await eventually { (lastAnnounce() ?? first) > first })
-        let second = try #require(lastAnnounce())
+        #expect(try await announces(0.8) == 1, "no announce within the gap")
+        clock.advance(by: 0.2)
+        #expect(try await isSettled(2), "one announce after the gap")
         // Starting again within the gap does not announce at once either.
         await engine.start(servers: [server], displayName: "Gap", knownPeers: [])
-        try await Task.sleep(for: .seconds(0.5))
+        #expect(await eventually { events.connectedCount == 5 })
+        #expect(try await announces(0.5) == 2, "no announce after a start within the gap")
         // An announce the user asks for only follows the node's rate limit.
-        let asked = Date()
         await engine.announce()
-        #expect(await eventually { received().contains { $0 >= asked } })
-        // Any announce before the request came after the gap.
-        #expect(received().dropFirst(2).filter { $0 < asked }.allSatisfy { $0.timeIntervalSince(second) >= 1.5 })
+        #expect(await eventually { node.parsed(.announce).count == 3 })
         await engine.stop()
         node.stop()
     }
