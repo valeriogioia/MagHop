@@ -162,7 +162,7 @@ chat**. Text, PDF and audio still show right there.
 - On iPhone and iPad, **Open** shows the file in Quick Look. On the Mac it opens in the default app,
   and Space shows it in Quick Look.
 - MagHop asks **Open this file?** before it first opens a file from someone who is not in your
-  contacts, and before it opens a script, an app, an installer, a disk image or a configuration
+  contacts or whom you blocked, and before it opens a script, an app, an installer, a disk image or a configuration
   profile from anyone. It looks at the content as well as the name. It asks again if the file changes, and it
   shows no preview of a file from someone you do not know until you agree.
 - MagHop never runs or installs a file. On the Mac, every file it opens, saves or shares keeps the
@@ -173,6 +173,8 @@ chat**. Text, PDF and audio still show right there.
   its name, size, sender and time. This also holds when the file goes away while its details are
   open. It keeps its place in the list, and neither the menu nor VoiceOver offers to save or share it.
 - The name under an audio player opens its details.
+- A file you share stays available to AirDrop, Mail and other apps after you leave the screen. MagHop
+  used to delete its copy at once; it now does so at the next share or the next start.
 
 ### Messages to a sleeping device reach the relay sooner
 
@@ -290,6 +292,11 @@ These times are from a computer with little else to do. While it was busy with o
   away in the middle of a file, or the contact closes the connection there, the file starts again on
   the ordinary route at once.
 - The speeds stay on your device for up to 14 days, and go when you delete the chat or the contact.
+
+### No accidental Disconnect after Connect
+
+In a server's details, **Disconnect** takes the place of **Connect**, and on the Mac also that of
+**Connecting…** after **Retry now**. A second tap or click in the first second no longer disconnects.
 
 ## 0.2.0 - 2026-12-23
 
