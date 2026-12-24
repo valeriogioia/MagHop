@@ -59,6 +59,8 @@ struct ChatsView: View {
     @ViewState private var restoresPlusFocus = false
     /// VoiceOver focus on the plus.
     @AccessibilityFocusState private var isPlusFocused: Bool
+    /// VoiceOver focus on a chat, which moves with Chats when iPhone Duo opens or closes.
+    @AccessibilityFocusState private var spokenChat: Data?
     /// VoiceOver focus on the Settings gear, after Settings closed beside the conversation.
     @AccessibilityFocusState private var isSettingsFocused: Bool
     /// Where VoiceOver focus goes back after a sheet closed beside the conversation on iPad.
@@ -105,6 +107,10 @@ struct ChatsView: View {
         }
         .onAppear {
             restorePlusFocusIfNeeded()
+            restoreSpokenChat()
+        }
+        .onChange(of: spokenChat) { _, chat in
+            if isDuo { list.spokenChat.follow(chat) }
         }
         .onChange(of: padFocusReturn) { _, request in
             returnFocus(request?.target)
@@ -126,6 +132,16 @@ struct ChatsView: View {
         }
         .onChange(of: safetyRequest) { _, request in
             if request == nil { swipedRow = nil }
+        }
+    }
+
+    /// Brings the VoiceOver focus back to its chat when Chats moved to another place on iPhone Duo.
+    private func restoreSpokenChat() {
+        guard isDuo, let chat = list.spokenChat.interrupted() else { return }
+        Task { @MainActor in
+            // After the system's own move to the changed screen.
+            try? await Task.sleep(for: .milliseconds(600))
+            spokenChat = chat
         }
     }
 
@@ -480,6 +496,7 @@ struct ChatsView: View {
                     }
                 }
                 .accessibilityAddTraits(selection == destination ? [.isButton, .isSelected] : .isButton)
+                .accessibilityFocused($spokenChat, equals: destination)
                 .accessibilityAction { navigate(.chat(destination)) }
                 .contextMenu {
                     MuteMenu(model: model, destination: destination, name: name)

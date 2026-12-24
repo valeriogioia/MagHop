@@ -390,6 +390,9 @@ struct HomeView: View {
     @ViewState private var windowLayout: WindowLayout?
     /// Whether the device is an iPhone Duo: known from an earlier launch, or found in this one.
     @ViewState private var isDuo = DuoDevice.isKnown()
+    /// Whether the first seconds of a start may still find an iPhone Duo. Its screens then take
+    /// the place of the stack, and the open conversation comes back where it was being read.
+    @ViewState private var mayBecomeDuo = DuoDevice.mayBeFound
     /// Whether the sidebar toggle hid Chats beside the conversation.
     @ViewState private var isSidebarHidden = false
     /// Where each conversation was being read, kept across iPad layout changes.
@@ -431,7 +434,17 @@ struct HomeView: View {
         .onDuoFound {
             guard !isDuo else { return }
             DuoDevice.remember()
+            if let destination = path.first?.conversationDestination {
+                anchors.armRestore(for: destination)
+            }
             isDuo = true
+            mayBecomeDuo = false
+        }
+        .task {
+            // The system reports the fold about a second after the start.
+            guard mayBecomeDuo else { return }
+            try? await Task.sleep(for: .seconds(4))
+            mayBecomeDuo = false
         }
         .onChange(of: model.connectionPhase) { _, phase in
             announce(phase)
@@ -511,6 +524,7 @@ struct HomeView: View {
             }
         } else {
             stackScreens
+                .environment(\.conversationAnchors, mayBecomeDuo ? anchors : nil)
         }
     }
 

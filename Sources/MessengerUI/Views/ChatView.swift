@@ -464,6 +464,8 @@ struct ChatView: View {
             }
         }
         .safetyPresentations(model: model, request: $safetyRequest, report: $reportStart)
+        // The latest message crosses the fold as another view, with the focus it had.
+        .keepsSpokenPlace($accessibilityFocus, pose: [duoSeating != nil, lowerHalf != nil, windowLayout?.isSplit == true])
         .task {
             await openScreenshotState()
         }

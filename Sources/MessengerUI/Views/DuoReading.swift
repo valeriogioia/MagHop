@@ -41,6 +41,13 @@ enum DuoDevice {
         !model.isEmpty && defaults.string(forKey: storageKey) == model
     }
 
+    /// Whether this start may still find out that the iPhone is a Duo: the system can report a
+    /// fold, and none was found on this model before.
+    @MainActor static var mayBeFound: Bool {
+        guard #available(iOS 27.1, *), MagHopDevice.isPhone else { return false }
+        return !isKnown()
+    }
+
     /// Remembers that this model is an iPhone Duo.
     static func remember(model: String = modelIdentifier, in defaults: UserDefaults = .standard) {
         guard !model.isEmpty else { return }

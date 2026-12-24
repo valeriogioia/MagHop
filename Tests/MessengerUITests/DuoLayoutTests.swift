@@ -243,4 +243,24 @@ struct DuoLayoutTests {
         DuoDevice.remember(model: "", in: defaults)
         #expect(!DuoDevice.isKnown(model: "", in: defaults))
     }
+
+    // MARK: - VoiceOver
+
+    /// A pose that takes the focused element away gives it back; a focus that was elsewhere
+    /// before stays there.
+    @Test func spokenPlaceSurvivesOnlyTheChangeThatTookIt() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var place = SpokenPlace<Int>()
+        #expect(place.interrupted(now: start) == nil)
+        place.follow(nil, now: start)
+        #expect(place.interrupted(now: start) == nil)
+        place.follow(7, now: start)
+        #expect(place.interrupted(now: start + 60) == 7)
+        place.follow(nil, now: start + 60)
+        #expect(place.interrupted(now: start + 60.5) == 7)
+        place.follow(nil, now: start + 60.9)
+        #expect(place.interrupted(now: start + 61.5) == nil)
+        place.follow(8, now: start + 70)
+        #expect(place.interrupted(now: start + 71) == 8)
+    }
 }

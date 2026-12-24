@@ -26,6 +26,8 @@ final class ChatsListState {
     @ObservationIgnored var offset: CGFloat = 0
     /// Whether Search chats has the keyboard. Not observed: it is read only when Chats moves.
     @ObservationIgnored var isSearchFocused = false
+    /// The chat that VoiceOver was on, on iPhone Duo. Not observed: it is read only when Chats moves.
+    @ObservationIgnored var spokenChat = SpokenPlace<Data>()
 }
 
 /// Opens the list of Chats where it was left, and follows it from there. Only while a window
