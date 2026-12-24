@@ -51,6 +51,11 @@ waited about a second before connecting to the MagHop server again. It now conne
 notices. In a test with a local server, the new connection was ready 0.005 seconds after coming back
 to the app; before, 1.0 to 1.2 seconds. The same applies to a server on your local network.
 
+### Announce now works again after a pause
+
+**Announce now** could stay grey after you came back to MagHop, although a server was connected. It is
+now available as soon as a server is connected.
+
 ### Messages arrive as soon as your contact is back
 
 A text sent while a contact is away for a moment, for example because their iPhone put MagHop in the

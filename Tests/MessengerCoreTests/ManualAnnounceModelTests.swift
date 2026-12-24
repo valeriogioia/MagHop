@@ -4,6 +4,8 @@
 
 import Foundation
 import MessengerCore
+import Observation
+import os
 import Testing
 
 @MainActor
@@ -47,6 +49,26 @@ struct ManualAnnounceModelTests {
         await harness.model.connect()
         harness.model.handle(.connection(.connected))
         #expect(announceCalls(harness) == 0)
+    }
+
+    @Test("A screen drawn while the engine is suspended learns that Announce now is available again")
+    func observedAfterReturn() async throws {
+        let harness = try Harness()
+        await harness.model.launch()
+        harness.model.handle(.connection(.connected))
+        await harness.model.suspendEngineForBackground()
+
+        let changed = OSAllocatedUnfairLock(initialState: false)
+        let available = withObservationTracking {
+            harness.model.canAnnounce
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        #expect(!available)
+        await harness.model.appDidBecomeActive()
+        harness.model.handle(.connection(.connected))
+        #expect(harness.model.canAnnounce)
+        #expect(changed.withLock { $0 }, "the screen is drawn again")
     }
 
     @Test("Requests made while one is in flight are merged into it")
