@@ -578,7 +578,7 @@ struct PhotoMetadataModelTests {
         var draft = AttachmentDraft()
         draft.addPicture(name: "One.jpg", data: try MetadataSamples.photo(.jpeg))
         draft.addPicture(name: "Two.jpg", data: try MetadataSamples.photo(.jpeg))
-        let encoded = try #require(await draft.settingPhotoMetadata(removed: true))
+        let encoded = try await draft.settingPhotoMetadata(removed: true)
         var current = draft
         current.removeFile(id: draft.files[0].id)
         current.addFile(name: "Notes.txt", data: Data("notes".utf8))
@@ -596,17 +596,56 @@ struct PhotoMetadataModelTests {
         let (model, engine) = try await makeModel(directory)
         let damaged = Data("no image CityMark".utf8)
         var draft = AttachmentDraft()
+        try draft.setPhoto(MetadataSamples.photo(.jpeg), name: "First.jpg")
         draft.addPicture(name: "Lake.jpg", data: damaged)
         model.setRemovesPhotoMetadata(true)
         model.setAttachmentDraft(draft, for: Self.peer)
         #expect(await model.send("On", attachments: draft, sendDirectly: true, to: Self.peer) == .storageFailed)
-        #expect(model.storageError == "Could not prepare the photo. Choose another quality or photo.")
+        #expect(model.storageError == "The details could not be removed from “Lake.jpg”. Remove it or choose another photo.")
         #expect(sent(engine).isEmpty)
         #expect(model.attachmentDraft(for: Self.peer) == draft)
 
         model.setRemovesPhotoMetadata(false)
         #expect(await model.send("Off", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
         #expect(sent(engine).last?.files == [damaged])
+    }
+
+    @Test("The error names the picture, with a long name shortened in the middle, and keeps the old text without a name")
+    func errorNames() async throws {
+        let old = "Could not prepare the photo. Choose another quality or photo."
+        let long = String(repeating: "a", count: 30) + String(repeating: "👍🏽", count: 11) + " end.jpeg"
+        let shown = String(repeating: "a", count: 20) + "…" + String(repeating: "👍🏽", count: 10) + " end.jpeg"
+        for (name, text) in [
+            ("Lake.jpg", "The details could not be removed from “Lake.jpg”. Remove it or choose another photo."),
+            (long, "The details could not be removed from “\(shown)”. Remove it or choose another photo."),
+            (AttachmentDraft.unnamedFile, old),
+        ] {
+            var draft = AttachmentDraft()
+            draft.addPicture(name: name, data: Data("no image".utf8))
+            let failing = draft
+            let error = await #expect(throws: AttachmentDraft.PhotoMetadataError.self) {
+                try await failing.settingPhotoMetadata(removed: true)
+            }
+            #expect(error?.text == text)
+        }
+
+        // The photo itself, a TIFF with more pages than can be written again: named, or without a name.
+        let output = NSMutableData()
+        let pages = 1001
+        let destination = try #require(CGImageDestinationCreateWithData(output, UTType.tiff.identifier as CFString, pages, nil))
+        let page = MetadataSamples.picture(width: 4, height: 4)
+        for _ in 0 ..< pages { CGImageDestinationAddImage(destination, page, nil) }
+        try #require(CGImageDestinationFinalize(destination))
+        for (name, text) in [("Scan.tiff", "The details could not be removed from “Scan.tiff”. Remove it or choose another photo."), (nil, old)] {
+            var draft = AttachmentDraft()
+            try draft.setPhoto(output as Data, name: name)
+            try draft.setPhotoQuality(.original)
+            let failing = draft
+            let error = await #expect(throws: AttachmentDraft.PhotoMetadataError.self) {
+                try await failing.settingPhotoMetadata(removed: true)
+            }
+            #expect(error?.text == text)
+        }
     }
 
     @Test("Edit message knows its pictures again, and lets them follow the choice made since")
@@ -621,7 +660,7 @@ struct PhotoMetadataModelTests {
         let records = try JSONDecoder().decode([StoredAttachment].self, from: JSONEncoder().encode(store.store(draft.outgoing, messageID: id)))
         let restored = AttachmentDraft.restoring(records, fields: try #require(store.fields(for: records, messageID: id)))
         #expect(restored.files.map(\.isPicture) == [false, true])
-        let cleaned = try #require(await restored.settingPhotoMetadata(removed: true))
+        let cleaned = try await restored.settingPhotoMetadata(removed: true)
         #expect(cleaned.files[0].data == picture)
         try MetadataSamples.expectClean(cleaned.files[1].data, "edited")
     }

@@ -115,6 +115,13 @@ private struct SuspensionHarness: Sendable {
     }
 }
 
+private extension EngineCore {
+    /// Whether the inbox check asked a relay for its list and waits for the answer.
+    var waitsForList: Bool {
+        if case .listing = inboxSync?.phase { inboxSync?.listRequestedAt != nil } else { false }
+    }
+}
+
 /// Whether the engine identified on a link to the agent, which it does to ask for the messages.
 private func isIdentified(_ agent: LinkAgent) -> Bool {
     agent.seen.events.contains { if case .identified = $0 { true } else { false } }
@@ -141,6 +148,29 @@ struct SuspendedLinkTests {
         #expect(harness.checks == 1, "the same check goes on")
         #expect(!harness.relayUnreachable, "\(harness.events.inboxSync)")
         #expect(await harness.failures() == 0)
+        agent.stop()
+        await harness.finish()
+    }
+
+    @Test("A list that ran out over a suspension does not cost the relay its large packets")
+    func listKeepsLargePackets() async throws {
+        let harness = try await SuspensionHarness.start()
+        // It opens the link with large packets and leaves the list unanswered.
+        let agent = LinkAgent(
+            node: harness.node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue,
+            maximumMTU: LinkRequest.maximumMTU
+        )
+        try harness.announceNorth()
+        let core = harness.engine.core
+        #expect(await eventually { isIdentified(agent) })
+        for _ in 0 ..< 500 where await !core.waitsForList { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(await core.waitsForList)
+        await harness.clock.step(by: 120)
+        await harness.clock.pass(2)
+        try #require(await core.suspension.resumedAt != nil)
+        #expect(await core.defaultMTUDestinations.isEmpty)
+        #expect(await core.largePackets.losses.isEmpty)
+        #expect(await core.linkMTU(to: harness.north, through: core.onlineInterfaces[0]) == LinkRequest.maximumMTU)
         agent.stop()
         await harness.finish()
     }

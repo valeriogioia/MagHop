@@ -185,7 +185,7 @@ public struct AttachmentDraft: Equatable, Sendable {
     public mutating func setPhoto(_ source: Data, name: String?, removingMetadata: Bool = false) throws(PhotoEncoder.EncodeError) {
         let small = try PhotoEncoder.encode(source, quality: .small, removingMetadata: removingMetadata)
         photo = Photo(
-            sourceName: name ?? "Photo", source: source, quality: .small, encodings: [.small: small], removesMetadata: removingMetadata
+            sourceName: name ?? Self.unnamedPhoto, source: source, quality: .small, encodings: [.small: small], removesMetadata: removingMetadata
         )
     }
 
@@ -200,21 +200,55 @@ public struct AttachmentDraft: Equatable, Sendable {
         (photo?.removesMetadata ?? removed) == removed && files.allSatisfy { $0.followsPhotoMetadata(removed: removed) }
     }
 
+    /// The name of a photo that was added without one.
+    static let unnamedPhoto = "Photo"
+    /// The name of a dropped or pasted file that came without one.
+    public static let unnamedFile = "Dropped file"
+
+    /// Why the pictures of a draft cannot follow Remove photo metadata.
+    public struct PhotoMetadataError: Error, Equatable, Sendable {
+        /// Longest file name shown in `text`, in characters.
+        static let maximumNameLength = 40
+
+        /// The file name of the picture whose metadata cannot be removed; nil when it came
+        /// without one, or when the picture failed for another reason.
+        public let name: String?
+
+        /// Creates the error for the picture called `name`.
+        public init(name: String?) {
+            self.name = name
+        }
+
+        /// The sentence for the user, with a long name shortened in the middle.
+        public var text: String {
+            guard let name else { return "Could not prepare the photo. Choose another quality or photo." }
+            let limit = Self.maximumNameLength
+            let shown = name.count > limit ? "\(name.prefix(limit - limit / 2))…\(name.suffix(limit / 2 - 1))" : name
+            return "The details could not be removed from “\(shown)”. Remove it or choose another photo."
+        }
+    }
+
     /// The draft with its photo and the pictures beside it encoded again, off the main thread,
-    /// to follow Remove photo metadata as it is now; nil when one cannot be encoded that way.
+    /// to follow Remove photo metadata as it is now; throws for the first picture that cannot
+    /// be encoded that way.
     @concurrent
-    public func settingPhotoMetadata(removed: Bool) async -> AttachmentDraft? {
+    public func settingPhotoMetadata(removed: Bool) async throws(PhotoMetadataError) -> AttachmentDraft {
         var updated = self
         if var current = photo, current.removesMetadata != removed {
             current.removesMetadata = removed
             for quality in Array(current.encodings.keys) {
-                guard let encoded = try? PhotoEncoder.encode(current.source, quality: quality, removingMetadata: removed) else { return nil }
+                guard let encoded = try? PhotoEncoder.encode(current.source, quality: quality, removingMetadata: removed) else {
+                    throw PhotoMetadataError(name: removed && current.sourceName != Self.unnamedPhoto ? current.sourceName : nil)
+                }
                 current.encodings[quality] = encoded
             }
             updated.photo = current
         }
         for index in files.indices {
-            guard let file = try? files[index].followingPhotoMetadata(removed: removed) else { return nil }
+            guard let file = try? files[index].followingPhotoMetadata(removed: removed) else {
+                let name = files[index].name
+                throw PhotoMetadataError(name: removed && name != Self.unnamedFile ? name : nil)
+            }
             updated.files[index] = file
         }
         return updated

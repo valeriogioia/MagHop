@@ -103,7 +103,7 @@ extension MessengerModel {
         let removed = settings.removesPhotoMetadata
         guard let draft = attachmentDrafts[destination], !draft.followsPhotoMetadata(removed: removed) else { return }
         Task {
-            guard let encoded = await draft.settingPhotoMetadata(removed: removed),
+            guard let encoded = try? await draft.settingPhotoMetadata(removed: removed),
                   var current = attachmentDrafts[destination] else { return }
             // What was added to the draft meanwhile stays; a newer choice is followed next.
             current.takePhotoMetadata(from: encoded, madeFrom: draft)
@@ -173,11 +173,12 @@ extension MessengerModel {
         while !draft.followsPhotoMetadata(removed: settings.removesPhotoMetadata) {
             photoSendsInPreparation.insert(destination)
             defer { photoSendsInPreparation.remove(destination) }
-            guard let encoded = await draft.settingPhotoMetadata(removed: settings.removesPhotoMetadata) else {
-                storageError = "Could not prepare the photo. Choose another quality or photo."
+            do {
+                draft = try await draft.settingPhotoMetadata(removed: settings.removesPhotoMetadata)
+            } catch {
+                storageError = error.text
                 return .storageFailed
             }
-            draft = encoded
         }
         let caption = MessageDraft(text: text, limit: maximumContentLength)
         guard !caption.isTooLong, draft.isReady, destination.count == 16, !isBlocked(destination) else { return .refused }

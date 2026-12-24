@@ -1072,7 +1072,7 @@ struct AttachFlowModifier: ViewModifier {
         guard !isReadOnly else { return }
         if PastedImage.isDrawing(data) {
             // A drawing is a document: it joins as the file it is.
-            let isAdded = changeFiles(besideNewVideo: false) { $0.addFile(name: DroppedAttachment.unnamed, data: data) }
+            let isAdded = changeFiles(besideNewVideo: false) { $0.addFile(name: AttachmentDraft.unnamedFile, data: data) }
             if !isAdded { flow.problem = Self.notAdded(1) }
             return
         }
@@ -1334,9 +1334,6 @@ struct DroppedAttachment: Transferable {
     /// The copy of a video, whose bytes are not read here.
     var video: PickedVideo?
 
-    /// The name of an item that comes without one.
-    static let unnamed = "Dropped file"
-
     /// Images first, so a dragged photo becomes the draft's photo; anything else is a file, also
     /// an SVG drawing, which is asked for before the images so that it keeps its name.
     static var transferRepresentation: some TransferRepresentation {
@@ -1369,7 +1366,7 @@ struct DroppedAttachment: Transferable {
         var photo: Data?
         var skipped = 0
         for item in items {
-            let name = item.name ?? unnamed
+            let name = item.name ?? AttachmentDraft.unnamedFile
             let isPicture = item.isImage && !PastedImage.isDrawing(item.data)
             if isPicture, photo == nil {
                 photo = item.data

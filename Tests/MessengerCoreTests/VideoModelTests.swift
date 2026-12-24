@@ -182,6 +182,8 @@ struct VideoModelTests {
 
         let draft = AttachmentDraft().with(video: model.videoDraft(for: Self.peer))
         #expect(draft.isReady)
+        // Remove photo metadata is for photos: the video is no picture for it.
+        model.setRemovesPhotoMetadata(true)
         #expect(await model.send("Look", attachments: draft, sendDirectly: false, to: Self.peer) == .sent)
         let sends = engine.calls.compactMap { call -> LXMFAttachmentFields? in
             if case .sendAttachments(_, _, _, let fields, _) = call { return fields }
@@ -195,6 +197,7 @@ struct VideoModelTests {
         // Our own message shows its video at once.
         let record = try #require(store.messages(with: Self.peer).first?.video)
         #expect(record.kind == .file && record.video == .playable && record.duration == 18 && record.size == 300)
+        #expect(record.isPicture == nil)
     }
 
     @Test("Cancel keeps the draft; Prepare video starts again")
