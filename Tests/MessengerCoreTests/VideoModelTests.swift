@@ -575,7 +575,8 @@ struct VideoModelTests {
         let inspector = FakeInspector(["Lake trail.mov": playable])
         inspector.hold(slow)
         let (model, _, store) = try makeModel(directory, inspector: inspector)
-        model.updateSavedContacts([Self.peer])
+        _ = ContactsModel.shared(for: model).save(Self.peer)
+        try #require(model.savedContacts == [Self.peer])
         // Three strangers with four files each, then a friend.
         for (index, name) in slow.enumerated() {
             model.handle(.received(inbound([(name, 700)], number: UInt8(index + 1), from: Fixture.destination(UInt8(0x70 + index % 3)))))
