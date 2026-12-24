@@ -95,6 +95,11 @@ small packets while the contact is away, instead of 2 or 3: 11 (2.5 KB) in 20 se
 45 seconds, and without a relay 48 (11 KB) in 2 minutes. A text to a contact who changed servers
 arrived after 6 seconds instead of 31.
 
+When the connection went silent for 20 seconds with MagHop open, a text that waited on the relay arrived
+0.7 to 1.4 seconds after the new connection, instead of 34. With two servers that both went silent it
+took the same 0.7 to 1.4 seconds; before, it had not arrived 200 seconds later (3 texts each, with local
+servers). When it happened again within a minute with two servers, the text took 33 seconds (1 text).
+
 When the contact had just changed networks and was then away for 5 seconds, a text arrived 0.2 to 6.5
 seconds after they were back, instead of 25 (3 texts each, without a relay). After 20 seconds away it
 still takes about 10 seconds, as before.
