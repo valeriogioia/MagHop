@@ -327,4 +327,20 @@ struct DuoLayoutTests {
         place.follow(8, now: start + 70)
         #expect(place.interrupted(now: start + 71) == 8)
     }
+
+    // MARK: - Video
+
+    /// The controls of a video take the fold and the free space below it, whatever ends it.
+    @Test func videoControlsStandBelowTheFold() throws {
+        let fold = DuoMeasurements.Fold(frame: CGRect(x: 0, y: 455.5, width: 669, height: 40), isActive: true)
+        var device = measured(669, 951, fold: fold)
+        device.available.size.height = 917
+        let arrangement = DuoArrangement.resolve(device, isAccessibilitySize: false)
+        let panel = try #require(arrangement.seating(in: device)).playerPanel
+        #expect(panel.fold == 40)
+        #expect(panel.height == 461.5)
+        device.available.size.height = 455.5
+        let covered = try #require(arrangement.seating(in: device)).playerPanel
+        #expect(covered.height == 40)
+    }
 }

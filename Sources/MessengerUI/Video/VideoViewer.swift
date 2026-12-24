@@ -48,11 +48,11 @@ struct VideoTransportBar: View {
             }
             if isWide {
                 time(controller.position)
-                slider
+                VideoPositionSlider(length: length)
                 time(length)
             } else {
                 VStack(spacing: 0) {
-                    slider
+                    VideoPositionSlider(length: length)
                     HStack {
                         time(controller.position)
                         Spacer()
@@ -96,48 +96,9 @@ struct VideoTransportBar: View {
         #endif
     }
 
-    /// The diameter of the knob.
-    private static let knob: CGFloat = 14
-
-    /// The played part, from 0 to 1.
-    private var share: CGFloat {
-        CGFloat(min(max(controller.position / max(length, 0.1), 0), 1))
-    }
-
     /// The length of the video.
     private var length: Double {
         controller.duration > 0 ? controller.duration : playback.duration ?? 0
-    }
-
-    /// The position in the video, with a small round knob as in the design: the system's own knob
-    /// would cover the times. It reads from left to right in every language, like the film strip.
-    private var slider: some View {
-        Slider(
-            value: Binding(get: { min(controller.position, max(length, 0.1)) }, set: { controller.seek(to: $0) }),
-            in: 0 ... max(length, 0.1)
-        )
-        .controlSize(.mini)
-        .tint(.white)
-        .sliderThumbVisibility(.hidden)
-        .overlay {
-            GeometryReader { proxy in
-                Circle()
-                    .fill(.white)
-                    .frame(width: Self.knob, height: Self.knob)
-                    .position(
-                        x: Self.knob / 2 + max(0, proxy.size.width - Self.knob) * share,
-                        y: proxy.size.height / 2
-                    )
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        .environment(\.layoutDirection, .leftToRight)
-        .accessibilityLabel("Video position")
-        .accessibilityValue(VideoText.spokenPosition(controller.position, of: length))
-        .accessibilityAdjustableAction { direction in
-            controller.skip(direction == .increment ? 5 : -5)
-        }
     }
 
     /// The speaker on iPhone, "Sound" or "Muted" on iPad and Mac.
@@ -185,8 +146,57 @@ struct VideoTransportBar: View {
     }
 }
 
+/// The slider of a video, for every place that has controls.
+struct VideoPositionSlider: View {
+    /// The length of the video in seconds.
+    let length: Double
+    /// The color of the knob and of the played part.
+    var tint = Color.white
+    private var controller: VideoPlaybackController { .shared }
+
+    /// The diameter of the knob.
+    private static let knob: CGFloat = 14
+
+    /// The played part, from 0 to 1.
+    private var share: CGFloat {
+        CGFloat(min(max(controller.position / max(length, 0.1), 0), 1))
+    }
+
+    /// The position in the video, with a small round knob as in the design: the system's own knob
+    /// would cover the times. It reads from left to right in every language, like the film strip.
+    var body: some View {
+        Slider(
+            value: Binding(get: { min(controller.position, max(length, 0.1)) }, set: { controller.seek(to: $0) }),
+            in: 0 ... max(length, 0.1)
+        )
+        .controlSize(.mini)
+        .tint(tint)
+        .sliderThumbVisibility(.hidden)
+        .overlay {
+            GeometryReader { proxy in
+                Circle()
+                    .fill(tint)
+                    .frame(width: Self.knob, height: Self.knob)
+                    .position(
+                        x: Self.knob / 2 + max(0, proxy.size.width - Self.knob) * share,
+                        y: proxy.size.height / 2
+                    )
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityLabel("Video position")
+        .accessibilityValue(VideoText.spokenPosition(controller.position, of: length))
+        .accessibilityAdjustableAction { direction in
+            controller.skip(direction == .increment ? 5 : -5)
+        }
+    }
+}
+
 /// The player: the whole picture on black, paused until Play unless it continues what already
-/// plays in the bubble. Closing it from there returns the video, at its position.
+/// plays in the bubble. Closing it from there returns the video, at its position. A seated iPhone Duo
+/// shows the picture above the fold and the controls below it.
 struct VideoViewer: View {
     let playback: VideoPlayback
     let model: MessengerModel
@@ -199,11 +209,12 @@ struct VideoViewer: View {
     @State private var poster: Image?
     @FocusState private var isFocused: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.duoSeating) private var duoSeating
     private var controller: VideoPlaybackController { .shared }
 
     var body: some View {
         VStack(spacing: 0) {
-            bar
+            if duoSeating == nil { bar }
             ZStack {
                 Color.black
                 if controller.failedID == playback.id {
@@ -226,9 +237,16 @@ struct VideoViewer: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(VideoText.spokenSummary(duration: playback.duration))
             .accessibilityAddTraits(.isImage)
-            VideoTransportBar(playback: playback, isWide: isWide)
-                .padding(.horizontal, isWide ? 12 : 8)
-                .padding(.bottom, 8)
+            .overlay(alignment: .topLeading) {
+                if duoSeating != nil { floatingClose }
+            }
+            if let duoSeating {
+                DuoVideoControls(playback: playback, model: model, seating: duoSeating, export: { export = $0 }, showInChat: showInChat)
+            } else {
+                VideoTransportBar(playback: playback, isWide: isWide)
+                    .padding(.horizontal, isWide ? 12 : 8)
+                    .padding(.bottom, 8)
+            }
         }
         .background(Color.black.ignoresSafeArea())
         .modifier(VideoExporter(model: model, request: $export))
@@ -255,6 +273,14 @@ struct VideoViewer: View {
         #else
         sizeClass == .regular
         #endif
+    }
+
+    /// Close over the picture of a seated iPhone Duo, which has no bar.
+    private var floatingClose: some View {
+        barButton("Close player", systemImage: "xmark", action: close)
+            .foregroundStyle(.white)
+            .background(.black.opacity(0.78), in: Circle())
+            .padding(12)
     }
 
     /// Close, the title, and what can be done with the file.
@@ -361,6 +387,7 @@ extension View {
                     }
                 }
             })
+            .modifier(TestedDuoPoseFrame())
         }
         #else
         onChange(of: playback.wrappedValue?.id) { _, id in

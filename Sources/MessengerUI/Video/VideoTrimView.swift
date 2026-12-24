@@ -25,6 +25,7 @@ struct VideoTrimView: View {
     /// The end being dragged, with its value when the drag began.
     @State private var drag: (isStart: Bool, from: Double)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.duoSeating) private var duoSeating
     private var controller: VideoPlaybackController { .shared }
 
     /// The pictures in the strip.
@@ -70,7 +71,8 @@ struct VideoTrimView: View {
         VideoPlayback(source)
     }
 
-    /// The full screen of iPhone.
+    /// The full screen of iPhone. A seated iPhone Duo has the video above the fold and the
+    /// selection below it.
     private var screen: some View {
         VStack(spacing: 14) {
             HStack {
@@ -83,17 +85,22 @@ struct VideoTrimView: View {
             .buttonStyle(.plain)
             .frame(minHeight: MagHopStyle.minimumTarget)
             picture
-            HStack {
-                Text(VideoText.clock(start))
-                Spacer()
-                Text(VideoText.clock(end - start)).fontWeight(.bold)
-                    .accessibilityLabel("\(VideoText.spoken(end - start)) selected")
-                Spacer()
-                Text(VideoText.clock(end))
+            VStack(spacing: 14) {
+                HStack {
+                    Text(VideoText.clock(start))
+                    Spacer()
+                    Text(VideoText.clock(end - start)).fontWeight(.bold)
+                        .accessibilityLabel("\(VideoText.spoken(end - start)) selected")
+                    Spacer()
+                    Text(VideoText.clock(end))
+                }
+                .font(.subheadline)
+                .monospacedDigit()
+                film.frame(height: 52)
             }
-            .font(.subheadline)
-            .monospacedDigit()
-            film.frame(height: 52)
+            .padding(.top, duoSeating.map { $0.playerPanel.fold + 14 } ?? 0)
+            // The space above it, and the bottom margin of the screen, belong to the same half.
+            .frame(height: duoSeating.map { max(0, $0.playerPanel.height - 30) }, alignment: .top)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
@@ -276,20 +283,23 @@ struct VideoTrimView: View {
 }
 
 /// Opens Shorten video for the video of a draft: over the whole screen on iPhone, in a panel on
-/// iPad and Mac.
+/// iPad and Mac. iPhone Duo has the whole screen in every pose, so the selection stays.
 struct VideoTrimPresenter: ViewModifier {
     @Binding var isPresented: Bool
     let model: MessengerModel
     /// The conversation.
     let peer: Data
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.isDuo) private var isDuo
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        let isWide = sizeClass == .regular
+        let isWide = sizeClass == .regular && !isDuo
         content
             .sheet(isPresented: Binding(get: { isPresented && isWide }, set: { if !$0 { isPresented = false } })) { trim(isPanel: true) }
-            .fullScreenCover(isPresented: Binding(get: { isPresented && !isWide }, set: { if !$0 { isPresented = false } })) { trim(isPanel: false) }
+            .fullScreenCover(isPresented: Binding(get: { isPresented && !isWide }, set: { if !$0 { isPresented = false } })) {
+                trim(isPanel: false).modifier(TestedDuoPoseFrame())
+            }
         #else
         content.sheet(isPresented: $isPresented) { trim(isPanel: true) }
         #endif

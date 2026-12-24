@@ -1172,7 +1172,7 @@ struct ChatView: View {
             .frame(height: half.fold)
             .accessibilityHidden(true)
         if let message {
-            DuoLatestMessage(maximumHeight: half.latestHeight) {
+            DuoLatestMessage(maximumHeight: half.latestHeight, opensAtEnd: message.direction == .outbound) {
                 VStack(spacing: 10) {
                     rowHeading(for: message, in: rows)
                     messageRow(message, in: rows)

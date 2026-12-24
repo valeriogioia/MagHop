@@ -30,7 +30,8 @@ Half open on a table, the conversation stays above the fold, and the latest mess
 write in are below it. While you type, both move above the keyboard, and a photo with a caption shows
 small beside it, to leave room for the messages. The actions of a message always open above the fold.
 In **Chats** no row stops on the fold, and Settings and your code are at the bottom of the inner
-display.
+display. A video shows its picture above the fold and its controls below it, and it keeps its place
+and sound when you change the position of the device.
 
 Opening, closing or folding the device keeps your place in the conversation, the count of new
 messages, what you were typing and its selection, the reply, the attachments, a voice recording or
