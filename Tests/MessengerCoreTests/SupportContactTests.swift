@@ -27,6 +27,12 @@ struct SupportContactTests {
         #expect(ContactTopic.allCases.map(\.rawValue) == ["help", "privacy", "press", "other"])
     }
 
+    @Test("The source address opens the public repository and reads as text without a connection")
+    func sourceCode() {
+        #expect(SupportContact.sourceCodeURL.absoluteString == "https://github.com/valeriogioia/MagHop")
+        #expect(SupportContact.sourceCodeAddress == "github.com/valeriogioia/MagHop")
+    }
+
     @Test("Contact support and Report a problem open the form on Help with the app")
     func helpActionsOpenTheForm() {
         let form = URL(string: "https://maghop.app/contact/?topic=help")!
