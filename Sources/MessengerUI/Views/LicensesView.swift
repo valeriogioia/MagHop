@@ -76,7 +76,7 @@ struct LicensesView: View {
                 link(.notice, systemImage: "books.vertical", subtitle: "Protocols and the bzip2 license")
             }
             ReportHint("MagHop © 2026 Valerio Gioia")
-            ReportHint("MagHop is free software. You can share and modify it under the GNU GPL version 3 or later. It comes without warranty.")
+            ReportHint("You can share and modify MagHop under this license. It comes without warranty.")
         }
     }
 
