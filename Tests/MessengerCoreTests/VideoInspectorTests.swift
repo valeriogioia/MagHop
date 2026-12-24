@@ -130,13 +130,14 @@ struct VideoInspectorTests {
         let file = try MovieFile(contentsOf: try stored(bytes, folder))
         try #require(file.topLevel.last?.type == "moov")
         let video = try #require(file.tracks.first { $0.handler == "vide" })
-        // A second picture track in front: off, smaller, and perhaps of an unknown codec.
+        // A second picture track in front: off, turned by 90 degrees, and perhaps of an unknown codec.
         var track = Array(file.movie[video.box.range])
         let header = video.header.payload.lowerBound - video.box.range.lowerBound
         try #require(track[header] == 0)
         track[header + 3] = 0
         track.replaceSubrange(header + 12 ..< header + 16, with: [0, 0, 0, 99])
-        track.replaceSubrange(header + 76 ..< header + 84, with: [0, 64, 0, 0, 0, 36, 0, 0])
+        let turned: [UInt32] = [0, 0x10000, 0, 0xFFFF_0000, 0, 0, 180 << 16, 0, 0x4000_0000]
+        track.replaceSubrange(header + 40 ..< header + 76, with: turned.flatMap { withUnsafeBytes(of: $0.bigEndian) { Array($0) } })
         let name = try offset(of: "avc1", in: track) + 4
         track.replaceSubrange(name ..< name + 4, with: Array(codec.utf8))
         let content = Array(file.movie[8 ..< video.box.range.lowerBound]) + track + file.movie[video.box.range.lowerBound...]
