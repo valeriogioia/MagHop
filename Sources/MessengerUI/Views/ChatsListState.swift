@@ -28,6 +28,13 @@ final class ChatsListState {
     @ObservationIgnored var isSearchFocused = false
     /// The chat that VoiceOver was on, on iPhone Duo. Not observed: it is read only when Chats moves.
     @ObservationIgnored var spokenChat = SpokenPlace<Data>()
+
+    /// Whether Chats takes the keyboard back in its new place, where `isShown` says whether it is
+    /// on screen. Asked once for each move: from then on the keyboard belongs to whatever has it.
+    func takesSearchBack(isShown: Bool) -> Bool {
+        defer { isSearchFocused = false }
+        return isSearchFocused && isShown
+    }
 }
 
 /// Opens the list of Chats where it was left, and follows it from there. Only while a window

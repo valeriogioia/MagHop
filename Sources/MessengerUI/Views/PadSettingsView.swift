@@ -13,6 +13,9 @@ import SwiftUI
 struct PadSettingsView: View {
     /// The routes pushed over `.settings`: the selected pane, then what it pushed.
     @Binding var pushed: [MainRoute]
+    /// Whether only one pane fits: iPhone Duo was closed with Settings open. The selected pane
+    /// stays the same view, with what was typed in it, and Settings leads back to the list.
+    var isNarrow = false
     /// Closes Settings (Done, Escape).
     let close: () -> Void
     /// The screen of a route, as in the rest of the app.
@@ -20,6 +23,8 @@ struct PadSettingsView: View {
 
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    /// Whether the list covers the pane while only one of them fits.
+    @ViewState private var showsList = false
 
     /// One row of the sidebar.
     struct Pane: Identifiable {
@@ -67,10 +72,12 @@ struct PadSettingsView: View {
     /// The sidebar and the selected pane.
     var body: some View {
         HStack(spacing: 0) {
-            sidebar
-                .frame(width: 230)
-            Divider()
-                .ignoresSafeArea()
+            if !isNarrow {
+                sidebar
+                    .frame(width: 230)
+                Divider()
+                    .ignoresSafeArea()
+            }
             NavigationStack(path: Binding(
                 get: { Array(pushed.dropFirst()) },
                 set: { pushed = [selection] + $0 }
@@ -80,6 +87,11 @@ struct PadSettingsView: View {
                         destination(route)
                     }
                     .toolbar {
+                        if isNarrow {
+                            ToolbarItem(placement: .navigation) {
+                                Button("Settings", systemImage: "chevron.left") { showsList = true }
+                            }
+                        }
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done", action: close)
                                 .keyboardShortcut(.cancelAction)
@@ -88,10 +100,26 @@ struct PadSettingsView: View {
             }
             .id(selection)
             .environment(\.isPadSettingsPane, true)
+            .accessibilityHidden(isNarrow && showsList)
         }
+        .overlay {
+            if isNarrow, showsList {
+                sidebar
+                    .background(MagHopSurface.background.ignoresSafeArea())
+                    .overlay(alignment: .topTrailing) {
+                        Button("Done", action: close)
+                            .font(.headline)
+                            .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 10)
+                    }
+            }
+        }
+        .onChange(of: isNarrow) { showsList = false }
         .onAppear {
             // Start with Profile; a narrower sheet then shows it pushed over the list.
             if pushed.first.map(Self.isPane) != true {
+                showsList = isNarrow
                 pushed = [.myProfile] + pushed
             }
         }
@@ -128,7 +156,9 @@ struct PadSettingsView: View {
     private func row(_ pane: Pane) -> some View {
         let isSelected = pane.route == selection
         return Button {
-            pushed = [pane.route]
+            showsList = false
+            // The pane behind the list stays as it was left.
+            if !isNarrow || !isSelected { pushed = [pane.route] }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: pane.systemImage)

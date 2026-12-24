@@ -60,6 +60,9 @@ struct ChatView: View {
     @ViewState private var knownDeliveries: [UUID: DeliveryState] = [:]
     /// Whether the conversation is the screen on top, so delivery changes are announced.
     @ViewState private var isOnScreen = false
+    /// Whether the conversation was closed because a sheet covers it, on iPhone Duo.
+    @ViewState private var isClosedBehindSheet = false
+    @Environment(\.isConversationCovered) private var isCovered
     /// The message whose deletion waits for the user's confirmation in the alert.
     @ViewState private var pendingDeletion: DeletionRequest?
     /// Whether the alert was opened for the launch argument already.
@@ -593,15 +596,22 @@ struct ChatView: View {
             }
         }
         .onAppear {
-            isOnScreen = true
             if knownDeliveries.isEmpty {
                 knownDeliveries = Self.deliveries(in: messages)
             }
-            if let focusMessageID, messages.contains(where: { $0.id == focusMessageID }) {
-                // A search result: messages skipped over stay unread until the end is reached.
-                model.openConversation(with: destination, at: focusMessageID)
+            if isCovered {
+                isClosedBehindSheet = true
             } else {
-                model.openConversation(with: destination)
+                comeOnScreen(messages)
+            }
+        }
+        .onChange(of: isCovered) { _, isCovered in
+            if isCovered, isOnScreen {
+                isClosedBehindSheet = true
+                isOnScreen = false
+                model.closeConversation(with: destination)
+            } else if !isCovered, isClosedBehindSheet {
+                comeOnScreen(model.messages(with: destination))
             }
         }
         .onChange(of: isNearBottom) { _, isNear in
@@ -619,7 +629,10 @@ struct ChatView: View {
         }
         .onDisappear {
             isOnScreen = false
-            model.closeConversation(with: destination)
+            if !isClosedBehindSheet {
+                model.closeConversation(with: destination)
+            }
+            isClosedBehindSheet = false
         }
         .onChange(of: model.isDirectLinkOpen(destination)) { _, isOpen in
             announceLinkChange(isOpen: isOpen)
@@ -884,6 +897,18 @@ struct ChatView: View {
             try? await Task.sleep(nanoseconds: 900_000_000)
             let held = step == .message ? model.reportableMessages(about: destination).dropFirst().first?.id : nil
             reportStart = ReportStart(destination: destination, message: held, screenshot: screenshot)
+        }
+    }
+
+    /// Makes this the conversation on screen, whose messages are read.
+    private func comeOnScreen(_ messages: [StoredMessage]) {
+        isOnScreen = true
+        isClosedBehindSheet = false
+        if let focusMessageID, messages.contains(where: { $0.id == focusMessageID }) {
+            // A search result: messages skipped over stay unread until the end is reached.
+            model.openConversation(with: destination, at: focusMessageID)
+        } else {
+            model.openConversation(with: destination)
         }
     }
 

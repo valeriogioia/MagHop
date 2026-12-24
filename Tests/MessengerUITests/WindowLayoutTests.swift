@@ -131,4 +131,94 @@ struct WindowLayoutTests {
         #expect(anchors.takeRestore(for: maya) == anchor)
         #expect(anchors.takeRestore(for: maya) == nil)
     }
+
+    /// Connection opened from the contact's Delivery path is pushed there: a second sheet would
+    /// open behind the contact sheet.
+    @Test func connectionFromContactDetailsStaysInTheContact() {
+        let server = UUID()
+        let routes = SplitRoutes(path: [.chat(maya), .contact(maya), .deliveryPath(maya), .connection, .serverDetail(server)])
+        #expect(routes.contact == 1..<5)
+        #expect(routes.sheet == nil)
+        // From Chats it is still a sheet of its own.
+        #expect(SplitRoutes(path: [.chat(maya), .connection, .serverDetail(server)]).sheet == 1..<3)
+        #expect(SplitRoutes(path: [.connection]).sheet == 0..<1)
+    }
+}
+
+/// A screen over the conversation stays pushed or in its sheet while iPhone Duo opens and closes,
+/// so it is never built again and what was typed in it survives.
+@Suite("iPhone Duo screens over a conversation")
+struct DuoOverlayPlaceTests {
+    private let maya = Data(repeating: 0xEE, count: 16)
+
+    /// The place after following `path` through a list of layouts (true: Chats beside the chat).
+    private func place(_ path: [MainRoute], through layouts: [Bool]) -> DuoOverlayPlace {
+        var place = DuoOverlayPlace()
+        for isSplit in layouts { place.follow(path, isSplit: isSplit) }
+        return place
+    }
+
+    /// Pushed on the closed device, a screen fills the opened display and never becomes a sheet.
+    @Test(arguments: [
+        [MainRoute.addContact], [.settings, .privacy], [.myProfile], [.servers],
+    ])
+    func pushedScreensStayPushed(path: [MainRoute]) {
+        let place = place(path, through: [false, true])
+        #expect(!place.usesSheet(path, isSplit: true))
+        #expect(place.fillsDisplay(path, isSplit: true))
+        #expect(!place.fillsDisplay(path, isSplit: false))
+    }
+
+    /// The contact details of a chat follow the same rule, in both directions.
+    @Test func contactDetailsStayWhereTheyOpened() {
+        let path: [MainRoute] = [.chat(maya), .contact(maya)]
+        #expect(place(path, through: [false, true]).fillsDisplay(path, isSplit: true))
+        let opened = place(path, through: [true, false])
+        #expect(opened.usesSheet(path, isSplit: false))
+        #expect(opened.usesSheet(path, isSplit: true))
+        #expect(!opened.fillsDisplay(path, isSplit: true))
+    }
+
+    /// A chat opened with Show in chat from pushed details stays the only one on screen, with a
+    /// voice recording in it.
+    @Test func showInChatStaysOneConversation() {
+        let path: [MainRoute] = [
+            .chat(maya), .contact(maya), .sharedInChat(maya, .media), .chatMessage(maya, UUID(), query: ""),
+        ]
+        let place = place(path, through: [false, true])
+        #expect(!place.usesSheet(path, isSplit: true))
+        #expect(place.fillsDisplay(path, isSplit: true))
+    }
+
+    /// Back at the conversation the next screen opens in the way of the present layout.
+    @Test func closingForgetsThePlace() {
+        var place = place([.chat(maya), .contact(maya)], through: [false, true])
+        place.follow([.chat(maya)], isSplit: true)
+        #expect(!place.fillsDisplay([.chat(maya)], isSplit: true))
+        #expect(!place.usesSheet([.chat(maya)], isSplit: true))
+        #expect(place.usesSheet([.chat(maya), .settings], isSplit: true))
+        #expect(!place.usesSheet([.chat(maya), .settings], isSplit: false))
+    }
+
+    /// Connection has the whole opened display wherever it was opened.
+    @Test func connectionAlwaysFillsTheDisplay() {
+        let path: [MainRoute] = [.chat(maya), .connection]
+        for layouts in [[true], [false, true], [true, false, true]] {
+            #expect(place(path, through: layouts).fillsDisplay(path, isSplit: true))
+            #expect(!place(path, through: layouts).usesSheet(path, isSplit: false))
+        }
+    }
+
+    /// The search takes the keyboard back once, and not after another field took it.
+    @MainActor
+    @Test func searchTakesTheKeyboardBackOnce() {
+        let list = ChatsListState()
+        list.isSearchFocused = true
+        #expect(list.takesSearchBack(isShown: true))
+        #expect(!list.takesSearchBack(isShown: true))
+        // Closed on a conversation, the search is over: opening later leaves the composer alone.
+        list.isSearchFocused = true
+        #expect(!list.takesSearchBack(isShown: false))
+        #expect(!list.takesSearchBack(isShown: true))
+    }
 }
