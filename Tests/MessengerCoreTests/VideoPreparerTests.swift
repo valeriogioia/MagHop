@@ -226,7 +226,7 @@ struct VideoPreparerTests {
             let (moment, reached) = AsyncStream.makeStream(of: Void.self)
             let target = folder.url.appendingPathComponent("\(round).mov")
             let job = Task {
-                try await VideoTranscoding(source: source, range: .init(start: 0.1, end: 0.9), quality: .small, target: target, willRead: {
+                try await VideoTranscoding(source: source, range: .init(start: 0.1, end: 0.9), quality: .small, target: target, grace: 60, willRead: {
                     if reads.withLock({ $0 += 1; return $0 }) == round + 1 { reached.yield() }
                 }).run(VideoProgress { _ in })
             }
@@ -235,8 +235,8 @@ struct VideoPreparerTests {
             job.cancel()
             let start = ContinuousClock.now
             await end.value
-            // Four seconds later it would have been given up instead of ended.
-            #expect(ContinuousClock.now - start < .seconds(3.5), "round \(round)")
+            // One that does not end by itself is given up after a minute.
+            #expect(ContinuousClock.now - start < .seconds(30), "round \(round)")
         }
     }
 

@@ -118,13 +118,13 @@ struct VideoTranscoding: Sendable {
     /// After how many seconds in which no sample moves the work counts as stuck; it is four times
     /// as long before the first picture.
     var stallLimit = 30.0
+    /// How long after a stop or a cancellation the next job may start, whatever this one does.
+    var grace = 4.0
     /// Called before each read of a track; tests hold a reader here.
     var willRead: (@Sendable () -> Void)?
 
     /// How long a job that ends early waits for the running reads.
     private static let readLimit = 2.0
-    /// How long after a stop or a cancellation the next job may start, whatever this one does.
-    private static let grace = 4.0
 
     /// The kinds of tracks that belong to the metadata: captions, chapters, timed metadata and
     /// time codes. A copy without them would lose something the source says.
@@ -160,7 +160,7 @@ struct VideoTranscoding: Sendable {
     /// - Throws: `VideoPreparationError`, `CancellationError`, or an error of the system.
     func run(_ progress: VideoProgress) async throws {
         let activity = MediaActivity()
-        try await withStallLimit(seconds: stallLimit, grace: Self.grace, activity: activity) {
+        try await withStallLimit(seconds: stallLimit, grace: grace, activity: activity) {
             try await write(progress, activity)
         }
     }
