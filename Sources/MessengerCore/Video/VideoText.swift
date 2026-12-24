@@ -19,6 +19,13 @@ public enum VideoText {
         VoiceNoteText.spokenDuration(Double(whole(seconds)))
     }
 
+    /// The place in a video, for VoiceOver: "7 of 18 seconds", or "1 minute 5 seconds of 2 minutes"
+    /// from a minute on.
+    public static func spokenPosition(_ position: Double, of duration: Double) -> String {
+        let length = spoken(duration)
+        return whole(duration) < 60 ? "\(whole(position)) of \(length)" : "\(spoken(position)) of \(length)"
+    }
+
     /// The seconds as a whole number that is safe to show, whatever the file said.
     private static func whole(_ seconds: Double) -> Int {
         guard seconds.isFinite, seconds > 0 else { return 0 }

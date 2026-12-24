@@ -134,7 +134,7 @@ struct VideoTransportBar: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityLabel("Video position")
-        .accessibilityValue("\(Int(controller.position.rounded())) of \(VideoText.spoken(length))")
+        .accessibilityValue(VideoText.spokenPosition(controller.position, of: length))
         .accessibilityAdjustableAction { direction in
             controller.skip(direction == .increment ? 5 : -5)
         }
