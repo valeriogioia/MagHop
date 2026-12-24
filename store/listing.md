@@ -23,7 +23,7 @@ The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character co
 
 > Chat privately without a phone number, an email or an account. Your messages are end-to-end encrypted, so only you and your contact can read them.
 
-## Description, iOS [1,730]
+## Description, iOS [1,738]
 
 > MagHop is a private messenger for iPhone and iPad. No phone number, no email, no account: choose a name, share your address and start chatting. Your messages are end-to-end encrypted, so only you and your contact can read them.
 >
@@ -34,7 +34,7 @@ The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character co
 > Messages are encrypted on your device and opened with your contact's private key. The servers that pass them along can see when a message travels and how large it is, but they can't decrypt it.
 >
 > EVERYDAY MESSAGING
-> - Photos, files and voice notes
+> - Photos, videos, files and voice notes
 > - Replies and reactions
 > - Profile photo and personal status, shared only with the people you choose
 > - Delivery receipts, which you can turn off
@@ -52,7 +52,7 @@ The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character co
 > NO SINGLE COMPANY IN THE MIDDLE
 > MagHop runs on Reticulum, a decentralized network that people run themselves, over the internet, local networks and radio. Use the server MagHop suggests, your own, or one someone shares with you, and add more than one. If a local Reticulum server is linked to compatible radio equipment, your messages can travel even when the internet is down.
 
-## Description, macOS [1,734]
+## Description, macOS [1,742]
 
 > MagHop is a private messenger for the Mac. No phone number, no email, no account: choose a name, share your address and start chatting. Your messages are end-to-end encrypted, so only you and your contact can read them.
 >
@@ -63,7 +63,7 @@ The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character co
 > Messages are encrypted on your Mac and opened with your contact's private key. The servers that pass them along can see when a message travels and how large it is, but they can't decrypt it.
 >
 > EVERYDAY MESSAGING
-> - Photos, files and voice notes
+> - Photos, videos, files and voice notes
 > - Replies and reactions
 > - Profile photo and personal status, shared only with the people you choose
 > - Delivery receipts, which you can turn off
