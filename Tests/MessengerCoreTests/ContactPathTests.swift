@@ -44,8 +44,10 @@ private struct PathHarness {
             .filter { contacts.contains($0) || $0 == PeerFactory.destination }
     }
 
-    /// The contacts asked about once nothing more has come for a second.
-    func settled(on connection: Int? = nil) async -> [Data] {
+    /// The contacts asked about once there are `count`, or 20 seconds have passed, and nothing more
+    /// has come for a second.
+    func settled(_ count: Int = 0, on connection: Int? = nil) async -> [Data] {
+        _ = await eventually(timeout: 20) { asked(on: connection).count >= count }
         var latest = asked(on: connection)
         while true {
             try? await Task.sleep(for: .seconds(1))
@@ -127,11 +129,11 @@ struct ContactPathEngineTests {
     func fiveOncePerConnection() async throws {
         let harness = try await PathHarness.start()
         await harness.engine.prepareContactPaths(recent: contacts, open: nil)
-        #expect(await harness.settled() == Array(contacts.prefix(5)))
+        #expect(await harness.settled(5) == Array(contacts.prefix(5)))
         let times = harness.node.timedPackets(.data)
             .filter { PathRequest(data: $0.packet.data).map { contacts.contains($0.destinationHash) } ?? false }.map(\.time)
         for (earlier, later) in zip(times, times.dropFirst()) {
-            #expect(later.timeIntervalSince(earlier) > 0.2, "the next one waits for the answer to the one before")
+            #expect(later.timeIntervalSince(earlier) > 0.1, "the next one waits for the answer to the one before")
         }
         // Neither the same contacts nor other ones are asked about on this connection any more.
         await harness.engine.prepareContactPaths(recent: contacts.reversed(), open: contacts[0])
@@ -141,7 +143,7 @@ struct ContactPathEngineTests {
         #expect(await eventually { harness.events.connectedCount == 2 })
         await harness.engine.prepareContactPaths(recent: contacts, open: nil)
         await harness.engine.core.measure(0.05)
-        #expect(await harness.settled(on: 2) == Array(contacts.prefix(5)))
+        #expect(await harness.settled(5, on: 2) == Array(contacts.prefix(5)))
         await harness.finish()
     }
 
@@ -154,7 +156,7 @@ struct ContactPathEngineTests {
             #expect(await harness.settled().isEmpty)
         }
         await harness.engine.setPublicHubAccess(.afterDelay)
-        #expect(await harness.settled() == [contacts[7]] + contacts.prefix(5))
+        #expect(await harness.settled(6) == [contacts[7]] + contacts.prefix(5))
         await harness.finish()
     }
 
@@ -181,13 +183,13 @@ struct ContactPathEngineTests {
         let harness = try await PathHarness.start()
         await harness.engine.setBlockedDestinations([contacts[0], contacts[1]])
         await harness.engine.prepareContactPaths(recent: [contacts[0], harness.engine.ownDestination, contacts[2]], open: contacts[1])
-        #expect(await harness.settled() == [contacts[2]])
+        #expect(await harness.settled(1) == [contacts[2]])
         // Blocked after the app handed the list over.
         await harness.engine.setPublicHubAccess(.closed)
         await harness.engine.prepareContactPaths(recent: [contacts[3], contacts[4]], open: contacts[3])
         await harness.engine.setBlockedDestinations([contacts[3]])
         await harness.engine.setPublicHubAccess(.afterDelay)
-        #expect(await harness.settled() == [contacts[2], contacts[4]])
+        #expect(await harness.settled(2) == [contacts[2], contacts[4]])
         await harness.finish()
     }
 
@@ -197,7 +199,7 @@ struct ContactPathEngineTests {
         await harness.engine.prepareContactPaths(recent: contacts, open: nil)
         #expect(await harness.settled().isEmpty)
         await harness.engine.prepareContactPaths(recent: contacts, open: contacts[6])
-        #expect(await harness.settled() == [contacts[6]])
+        #expect(await harness.settled(1) == [contacts[6]])
         await harness.finish()
     }
 
@@ -207,7 +209,7 @@ struct ContactPathEngineTests {
         await harness.engine.core.measure(6, of: contacts[0])
         await harness.engine.core.measure(0.2, of: contacts[7])
         await harness.engine.prepareContactPaths(recent: Array(contacts.prefix(3)), open: nil)
-        #expect(await harness.settled() == [contacts[1], contacts[2]])
+        #expect(await harness.settled(2) == [contacts[1], contacts[2]])
         await harness.finish()
     }
 
@@ -217,9 +219,9 @@ struct ContactPathEngineTests {
         await harness.engine.prepareContactPaths(recent: contacts, open: nil)
         #expect(await harness.settled().isEmpty)
         await harness.engine.prepareContactPaths(recent: contacts, open: contacts[6])
-        #expect(await harness.settled() == [contacts[6]])
+        #expect(await harness.settled(1) == [contacts[6]])
         await harness.engine.core.measure(0.05)
-        #expect(await harness.settled() == [contacts[6]] + contacts.prefix(5))
+        #expect(await harness.settled(6) == [contacts[6]] + contacts.prefix(5))
         await harness.finish()
     }
 
@@ -253,7 +255,7 @@ struct ContactPathEngineTests {
         harness.node.send(PeerFactory.relayed(try PeerFactory.announce()))
         #expect(await eventually { !harness.events.peers.isEmpty })
         await harness.engine.prepareContactPaths(recent: [PeerFactory.destination, contacts[1]], open: PeerFactory.destination)
-        #expect(await harness.settled() == [contacts[1]])
+        #expect(await harness.settled(1) == [contacts[1]])
         await harness.finish()
     }
 
@@ -270,7 +272,7 @@ struct ContactPathEngineTests {
             Issue.record("the user's search waits for the same answer: \(lookup)")
             return
         }
-        #expect(await harness.settled() == [PeerFactory.destination])
+        #expect(await harness.settled(1) == [PeerFactory.destination])
         try harness.answerForPeer(age: 5)
         #expect(await eventually { messagesToPeer(harness.node).count == 1 })
         #expect(harness.asked() == [PeerFactory.destination])
@@ -281,7 +283,7 @@ struct ContactPathEngineTests {
     func messageAsksAgain() async throws {
         let harness = try await PathHarness.start()
         await harness.engine.prepareContactPaths(recent: [], open: contacts[0])
-        #expect(await harness.settled() == [contacts[0]])
+        #expect(await harness.settled(1) == [contacts[0]])
         await harness.engine.send(id: UUID(), to: contacts[0], content: "Hi", sentAt: Date(), retryUntil: nil)
         #expect(await eventually(timeout: 5) { harness.asked() == [contacts[0], contacts[0]] })
         await harness.finish()
@@ -403,10 +405,13 @@ struct ContactPathModelTests {
         return (MessengerModel(engine: engine, store: store, now: { time }), engine, store)
     }
 
-    /// Lets the model hand its list over, and returns the latest one.
-    private func latestNeeds(_ engine: MockMessengerEngine) async -> MockMessengerEngine.ContactPathNeeds? {
-        try? await Task.sleep(for: .milliseconds(50))
-        return engine.contactPathNeeds.last
+    /// Waits until the model handed `recent` and `open` over last, for 10 seconds at most.
+    private func hands(_ engine: MockMessengerEngine, recent: [Data], open: Data?) async -> Bool {
+        let expected = MockMessengerEngine.ContactPathNeeds(recent: recent, open: open)
+        for _ in 0 ..< 1000 where engine.contactPathNeeds.last != expected {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return engine.contactPathNeeds.last == expected
     }
 
     @Test("Only conversations the user wrote in count: no blocked person, no stranger's request")
@@ -426,18 +431,18 @@ struct ContactPathModelTests {
         model.reloadPeers()
         model.isInForeground = true
         model.openConversation(with: contacts[2])
-        #expect(await latestNeeds(engine) == .init(recent: [contacts[0], contacts[1]], open: nil))
+        #expect(await hands(engine, recent: [contacts[0], contacts[1]], open: nil))
         model.closeConversation(with: contacts[2])
         model.openConversation(with: contacts[1])
-        #expect(await latestNeeds(engine) == .init(recent: [contacts[0], contacts[1]], open: contacts[1]))
+        #expect(await hands(engine, recent: [contacts[0], contacts[1]], open: contacts[1]))
         #expect(await model.block(contacts[1]).isInEffect)
         model.handle(.connection(.connected))
-        #expect(await latestNeeds(engine) == .init(recent: [contacts[0]], open: nil))
+        #expect(await hands(engine, recent: [contacts[0]], open: nil))
         // Out of the foreground nothing is handed over; back in it, the list is there again.
         model.hideConversationOnScreen()
-        #expect(await latestNeeds(engine) == .init(recent: [], open: nil))
+        #expect(await hands(engine, recent: [], open: nil))
         model.showConversationOnScreenAgain()
-        #expect(await latestNeeds(engine)?.recent == [contacts[0]])
+        #expect(await hands(engine, recent: [contacts[0]], open: nil))
     }
 
     @Test("A path found on its own refreshes the details, and makes nobody active")

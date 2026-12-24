@@ -183,7 +183,7 @@ new connection, and the paths to all five after 7.5 to 12.5 seconds. Before, non
 after it (6 connections each). **The first message is not faster when the old route still works**: it
 took 0.01 seconds with and without this change. When the contact had to be reached another way than
 before, it took 0.01 seconds instead of 2.2. Sent only 4 seconds after the new connection, it took 0.01
-seconds in six of eight cases and up to 2 in the others, instead of 2. The price is at most five small
+seconds in six of eight cases, and 2 in the others as before. The price is at most five small
 packets per connection, 425 bytes in all, and about 1 KB of answers.
 
 ### A text no longer stays queued when a server drops
