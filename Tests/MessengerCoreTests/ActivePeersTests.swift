@@ -220,6 +220,92 @@ struct ActivePeersTests {
         #expect(!sentAnything(harness))
     }
 
+    @Test("Unblock works for a second person while the first one still runs")
+    func unblockTwo() async throws {
+        let harness = try await Harness(saved: [Self.maya])
+        hear(Self.nina, "Nina Vale", minutesAgo: 5, in: harness)
+        hear(Self.maya, "Maya Chen", minutesAgo: 1, in: harness)
+        await harness.model.block(Self.nina)
+        await harness.model.block(Self.maya)
+        let list = rows(harness)
+        let nina = try #require(list.first { $0.destination == Self.nina })
+        let maya = try #require(list.first { $0.destination == Self.maya })
+        let peers = ActivePeerActionsModel(contacts: harness.contacts)
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        peers.unblock = { destination in
+            if destination == Self.nina { for await _ in gate { break } }
+            return await harness.model.unblock(destination)
+        }
+
+        peers.open(nina)
+        peers.perform(.unblock)
+        let first = Task { await peers.confirmUnblock() }
+        await expectEventually { peers.isWorking }
+        #expect(await !peers.confirmUnblock(), "once per person")
+        peers.close()
+
+        peers.open(maya)
+        #expect(!peers.isWorking)
+        peers.perform(.unblock)
+        #expect(await peers.confirmUnblock())
+        #expect(peers.step == .choice)
+        #expect(!harness.model.isBlocked(Self.maya))
+        #expect(harness.model.isBlocked(Self.nina))
+
+        // The first one ends while the choice still shows the second.
+        open.yield()
+        #expect(await first.value)
+        #expect(!harness.model.isBlocked(Self.nina))
+        #expect(peers.selection?.destination == Self.maya)
+        #expect(harness.engine.calls.last == .setBlockedDestinations([]))
+    }
+
+    @Test("An unblock that ends late leaves Review contact as it is")
+    func unblockEndsLate() async throws {
+        let harness = try await Harness()
+        hear(Self.nina, "Nina Vale", minutesAgo: 5, in: harness)
+        await harness.model.block(Self.nina)
+        let peers = ActivePeerActionsModel(contacts: harness.contacts)
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        peers.unblock = { destination in
+            // Applied on this device, while the engine still takes it up.
+            let result = await harness.model.unblock(destination)
+            for await _ in gate { break }
+            return result
+        }
+        peers.open(try #require(rows(harness).first))
+        peers.perform(.unblock)
+        let unblock = Task { await peers.confirmUnblock() }
+        await expectEventually { peers.state == .new }
+        peers.perform(.addContact)
+        peers.draftName = "Nina"
+        open.yield()
+        #expect(await unblock.value)
+        #expect(peers.step == .review)
+        #expect(peers.draftName == "Nina")
+    }
+
+    @Test("A closed choice keeps showing its person and does nothing more")
+    func closing() async throws {
+        let harness = try await Harness()
+        hear(Self.nina, "Nina Vale", minutesAgo: 5, in: harness)
+        let peers = ActivePeerActionsModel(contacts: harness.contacts)
+        peers.open(try #require(rows(harness).first))
+        peers.perform(.addContact)
+        peers.close()
+        #expect(peers.selection == nil)
+        #expect(peers.shown?.destination == Self.nina)
+        #expect(peers.title == "Nina Vale")
+        #expect(peers.lastHeard == Self.now.addingTimeInterval(-300))
+        #expect(peers.step == .review)
+        #expect(!peers.saveContact())
+        #expect(peers.perform(.message) == nil)
+        #expect(!harness.contacts.isSaved(Self.nina))
+        peers.open(try #require(rows(harness).first))
+        #expect(peers.step == .choice)
+        #expect(peers.draftName.isEmpty)
+    }
+
     @Test("A choice of another identity closes instead of acting")
     func otherIdentity() async throws {
         let harness = try await Harness()
