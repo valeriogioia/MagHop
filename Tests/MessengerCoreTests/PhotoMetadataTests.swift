@@ -145,7 +145,9 @@ private enum MetadataSamples {
     }
 }
 
-@Suite("Photo metadata")
+// One at a time: writing a HEIC blocks its thread until the encoder of the system gets threads of
+// its own. With one on every thread of the Swift pool it never does, and all tests stop for ever.
+@Suite("Photo metadata", .serialized)
 struct PhotoMetadataTests {
     @Test("By default Small and Medium keep date, place and camera, upright and with their own size", arguments: [UTType.jpeg, .heic, .png])
     func keepsMetadata(type: UTType) throws {
