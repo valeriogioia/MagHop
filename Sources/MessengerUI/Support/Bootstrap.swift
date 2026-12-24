@@ -152,6 +152,8 @@ enum MessengerBootstrap {
         VoiceMenuScreenshot.isRequested = options.useMockEngine && options.screen == "voice-menu"
         // A server row held in the middle of a drag (`--screen server-order`).
         ServerOrderScreenshot.isRequested = options.useMockEngine && options.screen?.hasPrefix("server-order") == true
+        // The active peer boards (`--screen peers-…`), played by the list on screen.
+        ActivePeerScreenshot.request(options.useMockEngine ? ActivePeerScreenshot(screen: options.screen) : nil)
         let safetyScreenshot = options.useMockEngine ? SafetyScreenshot(screen: options.screen) : nil
         if safetyScreenshot != nil {
             // Luca, the unsaved sender of the block and report boards.
@@ -192,7 +194,7 @@ enum MessengerBootstrap {
             // while a real run keeps the name and opens the setup at Choose a server.
             var base = store.settings
             #if DEBUG
-            if options.useMockEngine, options.mockScenario == .servers, let servers = DemoNetwork.boardServers {
+            if options.useMockEngine, [.servers, .activePeers].contains(options.mockScenario), let servers = DemoNetwork.boardServers {
                 base.servers = servers
             } else if options.useMockEngine, base.endpoint.host.isEmpty {
                 base.endpoint = DemoNetwork.serverEndpoint
@@ -296,6 +298,9 @@ enum LaunchActions {
     /// Runs the requested actions: the demo conversation, or the single send, then the
     /// automatic Try again.
     static func run(_ options: MessengerLaunchOptions, model: MessengerModel) async {
+        if options.useMockEngine, ActivePeerScreenshot(screen: options.screen) != nil {
+            await ActivePeerScreenshot.prepare(model)
+        }
         if options.useMockEngine, let screenshot = SafetyScreenshot(screen: options.screen) {
             await screenshot.prepare(model)
         }

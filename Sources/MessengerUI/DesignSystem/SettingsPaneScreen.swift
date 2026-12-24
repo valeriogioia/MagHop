@@ -166,6 +166,8 @@ struct SettingsContactScreen<Content: View>: View {
 struct SettingsPaneScroll<Content: View>: View {
     let title: String
     var note: String?
+    /// Whether a short notice stands in place of the title, which keeps its room.
+    var isTitleCovered = false
     @ViewBuilder let content: () -> Content
 
     /// The pane.
@@ -174,6 +176,8 @@ struct SettingsPaneScroll<Content: View>: View {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(title)
+                        // Before the title's style, which adds the Back button beside it.
+                        .opacity(isTitleCovered ? 0 : 1)
                         .magHopLargeTitle()
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)

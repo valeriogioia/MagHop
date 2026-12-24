@@ -56,9 +56,13 @@ extension EngineCore {
             prepareStamp(id, cost: cost)
             return
         }
+        let chosen = fileRoute(for: message, at: now())
+        if let chosen {
+            leaveIdleLink(to: message.destination, for: chosen)
+        }
         switch ensureLink(
             .delivery(message.destination), publicKey: recipient.publicKey, linkCost: peer.linkCost,
-            nextHop: recipient.nextHop, hops: recipient.pathHops
+            nextHop: recipient.nextHop, hops: recipient.pathHops, chosen: chosen
         ) {
         case .active(let linkID):
             sendDirect(id, on: linkID)
@@ -118,8 +122,11 @@ extension EngineCore {
             // bar is completed first, so the last progress reported is always the full one.
             let reportSent = outbound[id].map { !$0.sentReported } ?? false
             let reported = outbound[id]?.reportedProgress
-            finish(id)
             let time = now()
+            if let message = outbound[id], let transfer = message.directTransfer, transfer.representation == .resource {
+                noteFileDelivered(transfer.transferID, on: linkID, to: message.destination, at: time)
+            }
+            finish(id)
             if let reported, reported.completed < reported.total {
                 emit(.outboundTransfer(id: id, .progress(TransferProgress(completed: reported.total, total: reported.total))))
             }
@@ -135,6 +142,10 @@ extension EngineCore {
         case .failed(let reason):
             // As LXMF does, tear the link down and start again with a new one. The link goes
             // first: a message that moved on while it was still open went out over it again.
+            if let link = links[linkID], link.isChosen {
+                fileLinkLost(linkID, to: link.purpose.destination, on: link.route, reason: reason)
+                return
+            }
             recordDirectFailure(id, reason: reason)
             closeLink(linkID, reason: "the delivery failed")
             advance(id)

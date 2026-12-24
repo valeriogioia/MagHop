@@ -227,6 +227,10 @@ struct ChatView: View {
                         )
                         .padding(.bottom, 6)
                     }
+                    if model.offersContactBeforeFirstMessage(with: destination) {
+                        FirstContactBanner(name: title, addContact: { addContact() })
+                            .padding(.bottom, 6)
+                    }
                     if messages.isEmpty {
                         EmptyStateView(
                             systemImage: "text.bubble",

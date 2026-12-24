@@ -115,6 +115,13 @@ extension MessengerModel {
         return hasInbound && !hasOutbound ? .firstContact : .normal
     }
 
+    /// Whether an empty conversation offers Add contact: with somebody heard on this device who
+    /// is neither saved nor blocked, such as an active peer opened with Message.
+    public func offersContactBeforeFirstMessage(with destination: Data) -> Bool {
+        destination != ownDestination && !isBlocked(destination) && !savedContacts.contains(destination)
+            && knownPeer(destination) != nil && messages(with: destination).isEmpty
+    }
+
     /// Whether a message can be sent to `destination` now: a valid address, not our own, not
     /// blocked. `send` checks the same again at send time.
     public func canSend(to destination: Data) -> Bool {
@@ -270,6 +277,7 @@ extension MessengerModel {
         // Its messages waiting for the sender's key went with the store's chat; the engine
         // stops waiting for them too.
         await (engine as? any SenderKeyWaitPersisting)?.forgetMessagesAwaitingKey(from: [destination])
+        await (engine as? any ContactRouteForgetting)?.forgetRoutes(to: [destination])
         replyTargets[destination] = nil
         replyNotices[destination] = nil
         return .deleted(count: removed.count)

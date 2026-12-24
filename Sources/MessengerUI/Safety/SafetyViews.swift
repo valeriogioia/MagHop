@@ -7,12 +7,15 @@ import RNSKit
 import SwiftUI
 
 /// The inline banner above the first message of an unsaved sender (`blStranger`): Unknown
-/// sender, with Add contact, Block and Report.
+/// sender, with Add contact, Block and Report. In a chat without messages, opened with somebody
+/// who is not a contact, only Add contact.
 struct FirstContactBanner: View {
     let name: String
     let addContact: () -> Void
-    let block: () -> Void
-    let report: () -> Void
+    /// Blocks the sender; nil before the first message, like `report`.
+    var block: (() -> Void)?
+    /// Reports the sender.
+    var report: (() -> Void)?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -20,9 +23,11 @@ struct FirstContactBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Unknown sender")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                if block != nil {
+                    Text("Unknown sender")
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 Text("This person isn’t in your contacts.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -34,8 +39,12 @@ struct FirstContactBanner: View {
                 : AnyLayout(HStackLayout(spacing: 22))
             layout {
                 action("Add contact", label: "Add \(name) to contacts", tint: AnyShapeStyle(MagHopThemedStyle.accent), perform: addContact)
-                action("Block", label: "Block \(name)", tint: AnyShapeStyle(MagHopTone.badText), perform: block)
-                action("Report", label: "Report \(name)", tint: AnyShapeStyle(MagHopThemedStyle.accent), perform: report)
+                if let block {
+                    action("Block", label: "Block \(name)", tint: AnyShapeStyle(MagHopTone.badText), perform: block)
+                }
+                if let report {
+                    action("Report", label: "Report \(name)", tint: AnyShapeStyle(MagHopThemedStyle.accent), perform: report)
+                }
             }
         }
         .padding(.horizontal, 16)

@@ -40,6 +40,8 @@ public final class MacAppState {
     var isSidebarShown = true
     /// The last Show in chat request for the main window, with a sequence number.
     private(set) var messageRequest: (destination: Data, messageID: UUID, sequence: Int)?
+    /// The last Contact details request for the main window, with a sequence number.
+    private(set) var contactRequest: (destination: Data, sequence: Int)?
 
     /// The last command a menu sent to the main window, with a sequence number.
     private(set) var command: (kind: MacCommand, sequence: Int)?
@@ -108,6 +110,12 @@ public final class MacAppState {
     /// Asks the main window to open `destination` at `messageID` (Show in chat).
     func showMessage(_ messageID: UUID, in destination: Data) {
         messageRequest = (destination, messageID, (messageRequest?.sequence ?? 0) + 1)
+    }
+
+    /// Asks the main window to open the conversation with `destination` beside its contact
+    /// details.
+    func showContact(_ destination: Data) {
+        contactRequest = (destination, (contactRequest?.sequence ?? 0) + 1)
     }
 
     /// Sends `command` to the main window.

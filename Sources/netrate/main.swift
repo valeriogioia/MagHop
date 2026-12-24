@@ -4,6 +4,7 @@
 
 import Foundation
 import MessengerCore
+import os
 import RNSKit
 
 // Drives the real messaging engine (and the app model) through the situations that decide how
@@ -47,6 +48,8 @@ struct Options {
     var kind = "relay"
     /// Size of the file the `transfer` command moves, in bytes.
     var size = 16_000_000
+    /// How many such files the `direct` kind of `transfer` sends, one after the other.
+    var files = 1
     /// Seconds between two short messages to the `chat` peer of `tools/transfer_lab_peer.py`
     /// while the `transfer` command runs; 0 for none.
     var texts: Double = 0
@@ -85,6 +88,7 @@ struct Options {
             case "--state": state = try value()
             case "--kind": kind = try value()
             case "--size": size = Int(try value()) ?? size
+            case "--files": files = max(1, Int(try value()) ?? files)
             case "--texts": texts = Double(try value()) ?? texts
             default: throw HarnessError.usage("unknown option \(arguments[index])")
             }
@@ -459,18 +463,27 @@ func runTransfer(_ options: Options) async throws {
     var configuration = options.configuration
     configuration.directLinkAttempts = 1
     let verbose = options.verbose
+    let recipient = Harness.peer.destinationHash(for: .lxmfDelivery)
+    let labels = options.servers.map { ($0.server.id.uuidString, $0.label) }
+    let latestServer = OSAllocatedUnfairLock(initialState: "")
     let engine = LXMFMessengerEngine(
         identity: Harness.identity, announceStamp: Harness.stamp, configuration: configuration,
         logHandler: { line in
             if verbose { say(line) }
+            // The engine names the server of a link when it opens one.
+            if line.contains("LINK opening to \(recipient.hex)"), let label = labels.first(where: { line.contains($0.0) })?.1 {
+                latestServer.withLock { $0 = label }
+            }
         }
     )
     let events = engine.events()
     // The offline contact of `relay` is known from an earlier announce.
     let known = options.kind == "relay" ? [try Harness.knownAnnounces(extraPeers: [])[0]] : []
     await engine.start(servers: options.servers.map(\.server), displayName: "Netrate", knownPeers: known)
-    let message = UUID()
-    let recipient = Harness.peer.destinationHash(for: .lxmfDelivery)
+    var message = UUID()
+    var filesSent = 0
+    var sentAt = Date()
+    var heard: Set<UUID> = []
     var record = TransferRecord()
     var start: Date?
     var requested = false
@@ -499,6 +512,8 @@ func runTransfer(_ options: Options) async throws {
             withUnsafeBytes(of: generator.next()) { data.append(contentsOf: $0) }
         }
         say("MARK send \(options.size) B, \(options.kind)")
+        sentAt = Date()
+        filesSent += 1
         await engine.send(
             id: message, to: recipient, content: "Lab file",
             attachments: LXMFAttachmentFields(files: [.init(name: "lab.bin", data: data.prefix(options.size))]),
@@ -521,8 +536,10 @@ func runTransfer(_ options: Options) async throws {
         case .relay(.some) where options.kind == "inbox" && !requested:
             requested = true
             await engine.checkForMessages()
-        case .peer(let peer) where options.kind == "direct" && peer.destination == recipient:
-            await send()
+        case .heard(let destination, let server, _) where options.kind == "direct" && destination == recipient:
+            // With several servers, once all of them can reach the contact.
+            heard.insert(server)
+            if heard.count == options.servers.count { await send() }
         case .outboundTransfer(message, .progress(let progress)):
             note(progress.completed)
         case .outboundTransfer(message, .interrupted):
@@ -530,7 +547,17 @@ func runTransfer(_ options: Options) async throws {
         case .outbound(message, let status):
             say("EVENT message: \(status)")
             switch status {
-            case .delivered, .storedForDelivery: done = true
+            case .delivered, .storedForDelivery:
+                let time = Date().timeIntervalSince(sentAt)
+                say(String(format: "FILE \(filesSent), \(options.size) B: %.1f s, %.0f KB/s, through \(latestServer.withLock { $0 })",
+                           time, Double(options.size) / time / 1000))
+                done = filesSent >= options.files || options.kind != "direct"
+                if !done {
+                    await pause(2)
+                    message = UUID()
+                    requested = false
+                    await send()
+                }
             default: break
             }
         case .outbound(let id, let status):
@@ -583,7 +610,7 @@ func main() async {
     guard let command = arguments.first else {
         print("usage: netrate engine|relaunch|model|transfer --server label=127.0.0.1:port [...] [--minutes M] [--scale F] [--every S]"
             + " [--count N] [--cycle foreground|suspend|refresh|relaunch] [--no-messages] [--extra-peers N] [--quiet]"
-            + " [--kind relay|direct|inbox|incoming] [--size BYTES] [--texts S]")
+            + " [--kind relay|direct|inbox|incoming] [--size BYTES] [--texts S] [--files N]")
         exit(2)
     }
     arguments.removeFirst()

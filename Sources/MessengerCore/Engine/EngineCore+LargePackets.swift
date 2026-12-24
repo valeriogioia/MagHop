@@ -117,3 +117,10 @@ extension EngineCore {
         }
     }
 }
+
+extension LinkInitiator.Event {
+    /// Whether the event reports that no large packet got through on the link.
+    var isLossOfLargePackets: Bool {
+        if case .transfer(.largePacketsLost) = self { true } else { false }
+    }
+}

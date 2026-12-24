@@ -180,7 +180,6 @@ struct MacRouteView: View {
                     if path.isEmpty { closePresentation() } else { path.removeAll() }
                 },
                 editServer: { path.append(.server) },
-                openPeer: openConversation,
                 offersOpenChats: reportSheetContent == nil
             )
         }

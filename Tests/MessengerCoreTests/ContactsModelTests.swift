@@ -145,7 +145,7 @@ struct ContactsModelTests {
     }
 
     @Test("Alias changes and removal are saved")
-    func aliasAndRemoval() throws {
+    func aliasAndRemoval() async throws {
         let harness = try Harness(peers: [Self.heard(Fixture.destination(0x01), "Alice", minutesAgo: 4)])
         let alice = Fixture.destination(0x01)
         harness.contacts.save(alice)
@@ -156,6 +156,8 @@ struct ContactsModelTests {
         #expect(harness.contacts.label(for: alice) == "Alice")
         harness.contacts.remove(alice)
         #expect(harness.reloaded().contacts.isEmpty)
+        let engine = harness.engine
+        #expect(await eventually { engine.calls.contains(.forgetRoutes([alice])) })
     }
 
     @Test("An undecodable contact file is moved aside")

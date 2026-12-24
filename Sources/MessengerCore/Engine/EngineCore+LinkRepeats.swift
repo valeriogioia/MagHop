@@ -46,7 +46,7 @@ extension EngineCore {
         guard isConnected, running, configuration.repeatInterval > 0, !waiting.isEmpty else { return }
         let contacts = repeatedContacts(at: time).subtracting(textsToRepeat(at: time).map(\.text.destination))
         for (linkID, link) in links {
-            guard case .delivery(let destination) = link.purpose, link.initiator.state == .pending, waiting.contains(destination),
+            guard case .delivery(let destination) = link.purpose, link.initiator.state == .pending, !link.isChosen, waiting.contains(destination),
                   let peer = peers.entry(for: destination),
                   links.keys.filter({ isInUse($0) }).count + openingLinks.count < max(1, configuration.maximumOutboundLinks) else { continue }
             let requestedAt = link.initiator.requestedAt

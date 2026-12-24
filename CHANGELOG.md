@@ -20,6 +20,21 @@ camera, or drop or paste it on iPad and Mac.
 - Photos in Shared in chat is now Media, with All, Photos and Videos.
 - Message info shows the video, with Save and Remove video….
 
+### Message or add the people a server hears
+
+Tap a person under **Active peers**, on a server's screen or in Connection, to choose what to do:
+**Message**, **Add contact**, **Contact details** for somebody you saved, or **Unblock…** for somebody
+you blocked. The choice shows the full address, because anybody can announce any name or photo. Before,
+the people on a server's screen could not be opened, and those in Connection opened the chat at once.
+
+- The rows mark your contacts and the people you blocked, and show a short address when somebody has
+  no name or a name that another person uses too.
+- Opening the choice, adding or unblocking somebody sends nothing. **Save contact** keeps the name on
+  this device only. The choice stays open when the person leaves the list or the connection drops.
+- On iPad and Mac the arrow keys move between people, and Return, Space or Shift-F10 opens the choice.
+- On the Mac a server's details now list its active peers instead of only counting them.
+- A chat without messages with somebody who isn't a contact offers **Add contact**.
+
 ### Photos keep their metadata, unless you remove it
 
 **Photos you send in Small and Medium now show recipients where and when they were taken**, and with
@@ -77,6 +92,13 @@ sees the message once.
 - When you come back to MagHop, it checks your relay for messages sooner: 15 seconds after the last
   check are enough, instead of a minute. A check that comes too soon is no longer left out, but runs
   when that time is over.
+- The same now applies when you lose the Wi-Fi with MagHop open, for example when you leave home. The
+  old connection can look open for up to half a minute, and MagHop took that time for a normal
+  connection: it could wait up to a minute to check your relay, or with two servers not check at all.
+  It now checks as soon as it is connected again.
+- When your device has left a network and lost its address there, MagHop closes the old connection
+  after 3 seconds and connects again, instead of waiting up to half a minute. A Wi-Fi that drops for
+  a moment and comes back with the same address keeps its connection.
 
 In a test with a local server, a text to a contact who was away for 5 seconds arrived 0.9 to 2.2
 seconds after they were back, instead of 24 to 25. After 20 seconds away it took 0.1 to 1.2 seconds
@@ -248,6 +270,34 @@ round trip:
 - When a node agrees to large packets and then loses them, the file goes on in small ones after 8 s.
   When the server closes the connection instead, it goes on after about 1.3 s, over one new connection.
   MagHop remembers such a server for an hour, also when you open the app again.
+
+### Large files take the fastest of your servers
+
+When you are connected to more than one server and a contact can be reached through several of them,
+photos and files of 128 KB or more now go through the one that is really the fastest. MagHop
+remembers how fast earlier files with that contact travelled. Before it knows, it goes by the packet
+size the servers agree on and by how quickly the contact answers. It never sends anything just to
+measure. Short messages work as before.
+
+Measured with two local servers: one near and limited to 50 KB/s, which would have carried the file
+before, and one farther away (80 ms) without a limit:
+
+| | through the ordinary server | now |
+|---|---|---|
+| 1 MB | 21.3 to 22.1 s | 0.7 to 1.3 s |
+| 5 MB | 120 to 121 s | 2.4 to 4.0 s |
+| 16 MB | 342.7 s | 11.2 s |
+
+These times are from a computer with little else to do. While it was busy with other work, 5 MB took
+7 to 18 s.
+
+- A wrong first choice corrects itself: the first 1 MB file took 34.5 s through a server that turned
+  out to be slow, the next three 0.9 to 1.8 s through the other one.
+- When the chosen server does not answer, the file leaves on the ordinary route after 1 second at
+  most: 12.5 s instead of 11.4 s in the test. That server is then left out for 10 minutes. When it goes
+  away in the middle of a file, or the contact closes the connection there, the file starts again on
+  the ordinary route at once.
+- The speeds stay on your device for up to 14 days, and go when you delete the chat or the contact.
 
 ## 0.2.0 - 2026-12-23
 

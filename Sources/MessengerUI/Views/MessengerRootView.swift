@@ -490,6 +490,7 @@ struct HomeView: View {
             }
         } else {
             stackScreens
+                .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: openConversation))
         }
     }
 
@@ -505,6 +506,11 @@ struct HomeView: View {
         }
         .environment(\.windowLayout, layout)
         .environment(\.conversationAnchors, anchors)
+        .environment(\.activePeerNavigation, ActivePeerNavigation(
+            openChat: openConversation,
+            // Beside the conversation the details are its inspector.
+            openDetails: layout.isSplit ? { path = [.chat($0), .contact($0)] } : nil
+        ))
         .onChange(of: layout, initial: true) { previous, current in
             changeLayout(from: windowLayout == nil ? current : previous, to: current)
         }
@@ -895,6 +901,11 @@ struct HomeView: View {
             return VideoScreenshot(screen: screen)?.path ?? []
         #endif
         case "connection", "server-order-connection": return [.connection]
+        #if DEBUG
+        case let screen? where options.useMockEngine && ActivePeerScreenshot(screen: screen) != nil:
+            guard ActivePeerScreenshot(screen: screen)?.isServer == true else { return [.connection] }
+            return [.connection, .serverDetail(model.settings.servers.primary.id)]
+        #endif
         case "servers", "server-order": return [.settings, .servers]
         case "settings": return [.settings]
         case "licenses": return [.settings, .licenses]
@@ -1271,8 +1282,7 @@ struct HomeView: View {
                         path.removeAll()
                     }
                 },
-                editServer: { path.append(.server) },
-                openPeer: { path = [.chat($0)] }
+                editServer: { path.append(.server) }
             )
             .magHopNavigationTitle()
         }

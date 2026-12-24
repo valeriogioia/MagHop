@@ -159,8 +159,7 @@ struct OnboardingFlow: View {
                     ConnectionOverviewView(
                         model: model,
                         openChats: { finish(nil) },
-                        editServer: { path = setup.choice == .custom ? [.serverChoice, .server] : [.serverChoice] },
-                        openPeer: { finish($0) }
+                        editServer: { path = setup.choice == .custom ? [.serverChoice, .server] : [.serverChoice] }
                     )
                     .magHopNavigationTitle()
                     .onChange(of: model.connectionPhase, initial: true) { _, phase in
@@ -172,6 +171,7 @@ struct OnboardingFlow: View {
             }
         }
         .environment(\.setupPanel, showsPanel)
+        .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: { finish($0) }))
         .task {
             guard !hasStarted else { return }
             hasStarted = true

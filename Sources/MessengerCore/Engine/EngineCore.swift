@@ -36,6 +36,9 @@ actor EngineCore {
         /// When the connection became ready, by the system clock that the
         /// interface statistics use.
         let wallConnectedAt: Date
+        /// The address of this device it uses; nil when the device did not list that address
+        /// (see `EngineCore+LostAddress`).
+        let localAddress: String?
         /// The interface hash of the tunnel synthesis sent on this connection.
         let tunnelInterfaceHash: Data
         /// What the server said about itself in its tunnel synthesis, once it answered.
@@ -171,6 +174,10 @@ actor EngineCore {
     var networkSignature: String?
     /// The monitor of the network path.
     var pathMonitor: NWPathMonitor?
+    /// The connections watched for a lost local address after a change of the network path.
+    var addressWatch = AddressWatch()
+    /// Reads the IP addresses of this device. Only tests change it.
+    var deviceAddresses: @Sendable () -> Set<String> = { NetworkPathSignature.deviceAddresses() }
     /// Every interface of this engine that may still be open: a closed one lingers until it is
     /// `minimumSessionDuration` old. `connectionsHeldUntil()` reads and prunes it.
     var recentInterfaces: [TCPClientInterface] = []
@@ -237,6 +244,8 @@ actor EngineCore {
     var awaitingKeyRoutes: [Data: DeliveryRoute] = [:]
     /// Answer times, silent contacts and direct copies (see `EngineCore+DirectAttempts`).
     var directAttempts = DirectAttemptState()
+    /// The speed of files by route, and the routes chosen for them (`EngineCore+TransferRates`).
+    var fileRoutes = FileRouteState()
     var preparationTasks: [UUID: Task<Void, Never>] = [:]
     /// Messages that ended (stored, failed) recently, kept so that a retry by the app reuses
     /// their prepared deposits and never sends a stored message again.
@@ -325,6 +334,10 @@ actor EngineCore {
     var disconnectedAt: Date?
     /// When the engine was last back after an absence (`EngineConfiguration.returnSyncInterval`).
     var returnedAt: Date?
+    /// The absences that no lost connection shows at once (see `EngineCore+SilentReturn`).
+    var silentAbsence = SilentAbsence()
+    /// The system clock, by which the interfaces stamp what they receive. Only tests change it.
+    var wallClock: @Sendable () -> Date = { Date() }
     /// Whether an inbox check was interrupted with messages left to download or not listed
     /// yet; saved with the pacing state, so it survives a stop and a relaunch. Cleared when a
     /// check completes.
@@ -620,6 +633,7 @@ actor EngineCore {
         if let current = connections.removeValue(forKey: interface) {
             current.queue.finish()
             current.interface.stop()
+            noteConnectionEnded(current, closedByServer: false)
             announceWritten(on: interface, connection: current.number, failed: true)
             dropLinks(onConnection: current.number, lost: false)
             requeueAfterConnectionLoss(current.number)
@@ -1143,11 +1157,13 @@ actor EngineCore {
         }
         let connectedAt = now()
         let first = connections.isEmpty
+        let afterBreak = first && disconnectedAt.map { connectedAt.timeIntervalSince($0) >= configuration.returnAbsence } ?? true
+        let isSilentReturn = takeSilentReturn(at: connectedAt, afterBreak: afterBreak)
+        if afterBreak || isSilentReturn {
+            returnedAt = connectedAt
+        }
         if first {
             connectedSince = connectedAt
-            if disconnectedAt.map({ connectedAt.timeIntervalSince($0) >= configuration.returnAbsence }) ?? true {
-                returnedAt = connectedAt
-            }
             disconnectedAt = nil
             // The time without any connection does not count (`isLost`).
             settledLostServers = []
@@ -1156,7 +1172,8 @@ actor EngineCore {
         settledLostServers.remove(id)
         connections[id] = Connection(
             number: number, server: id, interface: interface, queue: queue, sender: sender,
-            connectedAt: connectedAt, wallConnectedAt: Date(),
+            connectedAt: connectedAt, wallConnectedAt: wallClock(),
+            localAddress: listedAddress(interface.localAddress),
             tunnelInterfaceHash: TunnelSynthesis.interfaceHash(host: server.endpoint.host, port: server.endpoint.port)
         )
         closeReasons[id] = nil
@@ -1183,14 +1200,18 @@ actor EngineCore {
         log(servers.count > 1 ? "Connected to \(server.endpoint.host):\(server.endpoint.port)" : "Connected")
         // Before the check below picks its relay: this server may lead to the preferred one.
         connectionReturnedForPreferredRelay()
+        if isSilentReturn {
+            leaveSilentRoute(to: chosenRelay ?? selectedRelay, for: id, at: connectedAt)
+        }
         // Check the relay for messages stored while we were away, once a node is known: on the
-        // first connect of the run, and when the selected node's server comes back.
+        // first connect of the run, when the selected node's server comes back, and when no
+        // server was heard for a while.
         let relayServer = selectedRelay.flatMap { router.path(to: $0, at: connectedAt)?.interface }
         if inboxResumeWanted {
             // An interrupted check goes on at once (see `startInboxSyncIfWanted`).
             inboxResumeOnConnect = true
         }
-        if !relaysAreOff, first || relayServer == id || inboxResumeWanted {
+        if !relaysAreOff, first || relayServer == id || isSilentReturn || inboxResumeWanted {
             syncWanted = true
             relayDiscoveryDeadline = connectedAt.addingTimeInterval(configuration.relayDiscoveryWait)
         }
@@ -1323,7 +1344,8 @@ actor EngineCore {
             inboxResumeWanted: inboxResumeWanted,
             downloadedTransientIDs: downloadedTransientIDs.mostRecent(EnginePacing.maximumDownloadedTransientIDs),
             answerTimes: savedAnswerTimes(),
-            smallPacketServers: savedSmallPacketServers()
+            smallPacketServers: savedSmallPacketServers(),
+            transferRates: fileRoutes.rates.saved(day: TransferRates.day(of: now()))
         )
     }
 
@@ -1397,6 +1419,7 @@ actor EngineCore {
         }
         restoreAnswerTimes(pacing.answerTimes, at: time)
         restoreSmallPacketServers(pacing.smallPacketServers, at: time)
+        fileRoutes.rates.restore(pacing.transferRates, day: TransferRates.day(of: time))
         // Oldest first, so that the most recent stay the most recent; what this run downloaded
         // already is newer and stays in front.
         let known = downloadedTransientIDs.recentFirst
@@ -1423,6 +1446,7 @@ actor EngineCore {
         guard let current = connections[id], current.number == number else { return }
         current.queue.finish()
         connections[id] = nil
+        noteConnectionEnded(current, closedByServer: Self.isServerClose(reason))
         serverLostAt[id] = now()
         router.interfaceDisconnected(id)
         // What the links peers open through this server learned about large packets outlives the
@@ -1565,6 +1589,7 @@ actor EngineCore {
         let time = now()
         noteSuspension(at: time)
         closeIfSilent()
+        closeWithoutAddress(at: time)
         verifyWaivedConnections()
         if isConnected {
             for id in onlineInterfaces where announceSchedules[id]?.takeDue(at: time) != nil {
@@ -1616,6 +1641,7 @@ actor EngineCore {
         tickPeriodicInboxCheck(at: time)
         tickRelayCopies(at: time)
         pruneDirectAttempts(at: time)
+        pruneFileRoutes(at: time)
         sendDirectCopies(at: time)
         sendRepeats(at: time)
         for id in outboundOrder {
@@ -1694,8 +1720,7 @@ actor EngineCore {
         for (id, current) in connections where closeReasons[id] == nil {
             let statistics = current.interface.statistics
             guard statistics.keepalivesReceived > 0 else { continue }
-            let last = max(current.wallConnectedAt, statistics.lastByteReceivedAt ?? .distantPast)
-            let silence = Date().timeIntervalSince(last)
+            let silence = silentTime(of: current)
             guard silence >= timeout else { continue }
             let reason = String(format: "No data from the node for %.0f s", silence)
             log("\(reason): closing the connection")
@@ -2273,6 +2298,7 @@ actor EngineCore {
     /// Sends the packets of a server's link responder on that server and handles its events.
     func apply(_ output: LinkResponder.Output, on interface: InterfaceID) {
         trackIncomingTransfers(output, on: interface)
+        noteFilesOffered(output, at: now())
         for event in output.events {
             switch event {
             case .requestAccepted(let request, let value, let mtu):
@@ -2315,7 +2341,11 @@ actor EngineCore {
                     noteLargePacketsCrossed(interface)
                 }
                 log("LINK \(transfer.linkID.hex): resource of \(resource.data.count) B received")
-                if let result = receiver.receive(resource: resource, linkID: transfer.linkID, linkIdentityPublicKey: linkIdentity, at: now()) {
+                let result = receiver.receive(resource: resource, linkID: transfer.linkID, linkIdentityPublicKey: linkIdentity, at: now())
+                noteFileReceived(
+                    try? result?.get(), bytes: min(resource.transferSize, resource.data.count), on: transfer.linkID, through: interface, at: now()
+                )
+                if let result {
                     report(result, route: .direct, at: now())
                 }
             case .resourceFailed(let hash, _, let reason):
