@@ -478,6 +478,11 @@ extension EngineCore {
         if case .closed = link.initiator.state {
             links[linkID] = nil
             connections[link.interface]?.queue.dropParts(of: linkID)
+            // Before the events: the first of them fails the files on the link, which would count as an
+            // attempt. After a loss of large packets, `largePacketsLost` starts them again.
+            if link.isChosen, link.initiator.activatedAt != nil, !output.events.contains(where: \.isLossOfLargePackets) {
+                fileLinkLost(linkID, to: purpose.destination, on: link.route, reason: "the link closed")
+            }
         }
         for event in output.events {
             switch event {
@@ -493,12 +498,9 @@ extension EngineCore {
                 log("LINK \(linkID.hex) stale")
             case .closed(let reason):
                 let wasActive = link.initiator.activatedAt != nil
-                if link.isChosen {
-                    guard wasActive else {
-                        fileLinkFailed(to: purpose.destination, on: link.route, reason: "the link closed (\(reason))")
-                        continue
-                    }
-                    fileLinkLost(linkID, to: purpose.destination, on: link.route, reason: "the link closed (\(reason))")
+                if link.isChosen, !wasActive {
+                    fileLinkFailed(to: purpose.destination, on: link.route, reason: "the link closed (\(reason))")
+                    continue
                 }
                 log("LINK \(linkID.hex) to \(purpose.destination.hex) closed: \(reason)")
                 var isNewFailure = true

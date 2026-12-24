@@ -273,6 +273,27 @@ struct FileRouteTests {
         await two.stop()
     }
 
+    @Test("The contact closes the chosen link during the transfer: the file starts again on the ordinary route, and no attempt is lost")
+    func linkClosesDuringTransfer() async throws {
+        let two = try await TwoServers.start { $0.retryInterval = 60 }
+        let peers = [two.peer(on: 0), two.peer(on: 1)]
+        await two.engine.core.know(two.servers[0], sent: 10_000)
+        await two.engine.core.know(two.servers[1], sent: 1_000_000)
+        peers[1].pauseAtNextPart()
+        let id = await two.sendFile()
+        #expect(await eventually { peers[1].isPaused })
+        peers[1].closeAll()
+        #expect(await eventually { two.requests(on: 0) == 1 })
+        #expect(await two.engine.core.failedLinks(id) == 0)
+        #expect(await two.delivered(id))
+        #expect(!two.events.outbound(id).contains { if case .retrying = $0 { true } else { false } })
+        // The next file does not go back to the route that failed.
+        peers[1].resume()
+        #expect(await two.delivered(two.sendFile(61_000)))
+        #expect(two.requests(on: 1) == 1 && peers[0].resources.count == 2 && peers[1].resources.isEmpty)
+        await two.stop()
+    }
+
     @Test("A chosen route that turns out to carry only small packets gives way to a faster ordinary one, before any data left")
     func disappointingRoute() async throws {
         let two = try await TwoServers.start()

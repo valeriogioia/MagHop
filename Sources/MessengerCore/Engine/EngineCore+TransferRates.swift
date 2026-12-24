@@ -89,9 +89,24 @@ extension EngineCore {
         let purpose = OutboundLinkPurpose.delivery(destination)
         let open = links.first { $0.value.purpose == purpose }
         if let open, !open.value.initiator.isActive || isInUse(open.key) { return nil }
-        guard openingLinks[purpose] == nil,
-              let size = try? message.message.packedLength(withStamp: message.stamp != nil), size >= configuration.fileRouteMinimumSize else { return nil }
+        guard openingLinks[purpose] == nil else { return nil }
+        let size = packedSize(of: message.id)
+        guard size >= configuration.fileRouteMinimumSize else { return nil }
         return fasterRoute(to: destination, size: size, than: open?.value.route, at: time)
+    }
+
+    /// The bytes of a message as packed, without a stamp. Counted once: a message can hold 25 MB, and the
+    /// engine asks at each attempt. 0 for one that cannot be packed.
+    private func packedSize(of id: UUID) -> Int {
+        if let known = outbound[id]?.packedSize { return known }
+        let size = (try? outbound[id]?.message.packedLength()) ?? 0
+        outbound[id]?.packedSize = size
+        return size
+    }
+
+    /// The sizes of the messages that wait for a link to a contact.
+    private func waitingSizes(to destination: Data) -> [Int] {
+        outbound.filter { $0.value.phase == .linking && $0.value.destination == destination }.keys.map { packedSize(of: $0) }
     }
 
     /// The route on which `size` bytes arrive clearly sooner than on `present`, the route of an open
@@ -235,7 +250,7 @@ extension EngineCore {
     /// the route is left out then. The link closes first, or a file would go out over it again.
     func fileLinkLost(_ linkID: Data, to destination: Data, on route: LinkRoute, reason: String) {
         let sending = outboundOrder.filter { outbound[$0]?.phase == .directSending(linkID: linkID) }
-        guard !sending.isEmpty else { return }
+        guard running, !sending.isEmpty else { return }
         leaveOut(route, to: destination, at: now())
         for id in sending {
             guard var message = outbound[id] else { continue }
@@ -262,8 +277,7 @@ extension EngineCore {
         guard link.isChosen else { return ordinaryLinkGivesWay(linkID, link: link, to: destination, at: time) }
         let record = fileRoutes.rates.record(to: destination, on: key, day: TransferRates.day(of: time))
         guard record?.sent == nil, record?.received == nil else { return false }
-        let size = outbound.values.filter { $0.phase == .linking && $0.destination == destination }
-            .compactMap { try? $0.message.packedLength(withStamp: $0.stamp != nil) }.max() ?? 0
+        let size = waitingSizes(to: destination).max() ?? 0
         let isSlow = rtt > configuration.repeatMaximumAnswerTime
         guard isSlow || fasterRoute(to: destination, size: size, than: link.route, at: time) != nil else { return false }
         leaveOut(link.route, to: destination, at: time)
@@ -276,9 +290,7 @@ extension EngineCore {
     /// `fileRouteMinimumSize` that waits for the link keeps it: it leaves at once.
     private func ordinaryLinkGivesWay(_ linkID: Data, link: OutboundLink, to destination: Data, at time: Date) -> Bool {
         guard onlineInterfaces.count > 1, let peer = peers.entry(for: destination) else { return false }
-        let sizes = outbound.values.filter { $0.phase == .linking && $0.destination == destination }
-            .map { (try? $0.message.packedLength(withStamp: $0.stamp != nil)) ?? 0 }
-        guard let smallest = sizes.min(), smallest >= configuration.fileRouteMinimumSize,
+        guard let smallest = waitingSizes(to: destination).min(), smallest >= configuration.fileRouteMinimumSize,
               let route = fasterRoute(to: destination, size: smallest, than: link.route, at: time) else { return false }
         closeLink(linkID, reason: "a file takes another server")
         _ = ensureLink(

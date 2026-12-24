@@ -236,6 +236,8 @@ struct OutboundMessage: Sendable {
     /// transmission carries the same message hash. Without its content and fields once a
     /// node stored it (`dropPayload`).
     private(set) var message: LXMFMessage
+    /// Bytes of the packed message without a stamp, once asked for (`EngineCore.packedSize(of:)`).
+    var packedSize: Int?
     /// Where the message stands.
     var phase: Phase = .queued
     /// The way the message is trying to travel.

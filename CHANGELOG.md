@@ -227,6 +227,34 @@ round trip:
   When the server closes the connection instead, it goes on after about 1.3 s, over one new connection.
   MagHop remembers such a server for an hour, also when you open the app again.
 
+### Large files take the fastest of your servers
+
+When you are connected to more than one server and a contact can be reached through several of them,
+photos and files of 128 KB or more now go through the one that is really the fastest. MagHop
+remembers how fast earlier files with that contact travelled. Before it knows, it goes by the packet
+size the servers agree on and by how quickly the contact answers. It never sends anything just to
+measure. Short messages work as before.
+
+Measured with two local servers: one near and limited to 50 KB/s, which would have carried the file
+before, and one farther away (80 ms) without a limit:
+
+| | through the ordinary server | now |
+|---|---|---|
+| 1 MB | 21.3 to 22.1 s | 0.7 to 1.3 s |
+| 5 MB | 120 to 121 s | 2.4 to 4.0 s |
+| 16 MB | 342.7 s | 11.2 s |
+
+These times are from a computer with little else to do. While it was busy with other work, 5 MB took
+7 to 18 s.
+
+- A wrong first choice corrects itself: the first 1 MB file took 34.5 s through a server that turned
+  out to be slow, the next three 0.9 to 1.8 s through the other one.
+- When the chosen server does not answer, the file leaves on the ordinary route after 1 second at
+  most: 12.5 s instead of 11.4 s in the test. That server is then left out for 10 minutes. When it goes
+  away in the middle of a file, or the contact closes the connection there, the file starts again on
+  the ordinary route at once.
+- The speeds stay on your device for up to 14 days, and go when you delete the chat or the contact.
+
 ## 0.2.0 - 2026-12-23
 
 ### Connects at once to the MagHop server
