@@ -136,6 +136,91 @@ struct VideoPreparerTests {
         #expect(try await preparer.prepare(.init(source: source, quality: .small)) { _ in }.facts.size > 0)
     }
 
+    /// Holds every read of a track from the `free`th on, until it is opened.
+    private final class HeldReader: Sendable {
+        private let count = OSAllocatedUnfairLock(initialState: 0)
+        private let gate = DispatchSemaphore(value: 0)
+        private let free: Int
+        /// How many reads are held.
+        var held: Int { count.withLock { max(0, $0 - free) } }
+
+        /// Creates a reader that delivers `free` times.
+        init(free: Int) { self.free = free }
+
+        /// Blocks the thread, as the system does.
+        func read() {
+            if count.withLock({ $0 += 1; return $0 }) > free { gate.wait() }
+        }
+
+        /// Lets the held reads go on, so that their threads end.
+        func open() {
+            for _ in 0 ..< 100 { gate.signal() }
+        }
+    }
+
+    @Test("A reader that never delivers ends as a failure to try again, and the next video is prepared", arguments: [0, 7])
+    func stuckReader(free: Int) async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let work = folder.url.appendingPathComponent("work")
+        let reader = HeldReader(free: free)
+        defer { reader.open() }
+        let stuck = VideoPreparer(directory: work, stallLimit: 1, willRead: reader.read)
+        let source = try await stuck.importVideo(from: try await folder.sample("clip.mov", Self.large), name: "clip.mov")
+        let request = VideoPreparationRequest(source: source, quality: .small)
+        // The next one waits in the queue already.
+        let first = Task { try await stuck.prepare(request) { _ in } }
+        while reader.held == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        let next = Task { try await VideoPreparer(directory: work).prepare(request) { _ in } }
+        let error = await #expect(throws: VideoPreparationError.self) { try await first.value }
+        #expect(error == .failed && error?.isFinal == false)
+        // The working copy and the result: nothing is left of the stuck one.
+        let result = try await next.value
+        #expect(result.facts.size > 0 && files(in: work).count == 2)
+    }
+
+    @Test("Cancelling a preparation that is stuck frees the queue")
+    func cancelledWhileStuck() async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let work = folder.url.appendingPathComponent("work")
+        let reader = HeldReader(free: 5)
+        defer { reader.open() }
+        let stuck = VideoPreparer(directory: work, stallLimit: 600, willRead: reader.read)
+        let source = try await stuck.importVideo(from: try await folder.sample("clip.mov", Self.large), name: "clip.mov")
+        let request = VideoPreparationRequest(source: source, quality: .small)
+        let first = Task { try await stuck.prepare(request) { _ in } }
+        while reader.held == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        first.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await first.value }
+        #expect(try await VideoPreparer(directory: work).prepare(request) { _ in }.facts.size > 0)
+        #expect(files(in: work).count == 2)
+    }
+
+    @Test("Cancelling at any moment ends every track at once")
+    func cancelledAnywhere() async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let source = try await folder.sample("clip.mov", .init(duration: 1, captions: [.init("Hi", start: 0, end: 1)]))
+        for round in 0 ..< 40 {
+            let reads = OSAllocatedUnfairLock(initialState: 0)
+            let (moment, reached) = AsyncStream.makeStream(of: Void.self)
+            let target = folder.url.appendingPathComponent("\(round).mov")
+            let job = Task {
+                try await VideoTranscoding(source: source, range: .init(start: 0.1, end: 0.9), quality: .small, target: target, willRead: {
+                    if reads.withLock({ $0 += 1; return $0 }) == round + 1 { reached.yield() }
+                }).run(VideoProgress { _ in })
+            }
+            let end = Task { _ = try? await job.value; reached.finish() }
+            for await _ in moment { break }
+            job.cancel()
+            let start = ContinuousClock.now
+            await end.value
+            // Four seconds later it would have been given up instead of ended.
+            #expect(ContinuousClock.now - start < .seconds(3.5), "round \(round)")
+        }
+    }
+
     @Test("More videos at once than there are cores do not block each other")
     func manyAtOnce() async throws {
         // Blocked threads also stop time limits made of tasks or on the global queues, so this one
@@ -152,7 +237,9 @@ struct VideoPreparerTests {
                 let target = folder.url.appendingPathComponent("\(index).mov")
                 group.addTask {
                     let range = VideoRange(start: 0.2, end: 0.8)
-                    try await VideoTranscoding(source: source, range: range, quality: .small, target: target).run(VideoProgress { _ in })
+                    // So many at once are slow on a busy Mac, which is no lack of progress.
+                    try await VideoTranscoding(source: source, range: range, quality: .small, target: target, stallLimit: 240)
+                        .run(VideoProgress { _ in })
                     return target
                 }
             }
