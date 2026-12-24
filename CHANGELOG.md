@@ -161,6 +161,31 @@ Sent while the contact was away for 3 seconds, it used to arrive 6 to 16 seconds
 After 20 seconds away, five of six had not arrived 90 seconds later. Sent just after the return over a
 connection that was lost, it used to take 9 to 10 seconds.
 
+### Paths to your recent contacts are ready sooner
+
+Contacts often showed **No known path** after you came back to MagHop, because a path counts only for
+the present connection. MagHop now asks your server for the paths to up to five contacts after each
+connection: the people you wrote to most recently and most often in the last 7 days. When you open a
+conversation without a known path, it asks for that contact at once.
+
+- MagHop asks about each contact once per connection, one after the other, and never in the
+  background. Checking for messages, and anything you send, goes first.
+- Your server sees which addresses MagHop asks about. After each connection it can learn up to five of
+  the people you write to, and those whose conversations you open. MagHop never asks on its own about
+  people you blocked, or about somebody you never wrote to.
+- On a slow connection, such as a radio link, MagHop asks only for the conversation you open. The same
+  holds for a server until MagHop has measured how fast it answers, which the check for messages
+  usually does right after connecting.
+- A known path means that the network has a route to the contact, not that they are online.
+
+In a test with local servers, the path to the most recent contact was known 3.5 to 4.4 seconds after the
+new connection, and the paths to all five after 7.5 to 12.5 seconds. Before, none was known 18 seconds
+after it (6 connections each). **The first message is not faster when the old route still works**: it
+took 0.01 seconds with and without this change. When the contact had to be reached another way than
+before, it took 0.01 seconds instead of 2.2. Sent only 4 seconds after the new connection, it took 0.01
+seconds in six of eight cases and up to 2 in the others, instead of 2. The price is at most five small
+packets per connection, 425 bytes in all, and about 1 KB of answers.
+
 ### A text no longer stays queued when a server drops
 
 When a server dropped at the very moment you sent a text, MagHop sent it through your other server,
