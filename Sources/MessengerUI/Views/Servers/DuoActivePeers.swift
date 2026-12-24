@@ -90,6 +90,15 @@ struct ActivePeerSplitLayout: Layout {
     }
 }
 
+/// The rule between two columns, to lay over the edge of one. A `Divider` on its own would lie
+/// flat in an overlay, across the column.
+struct ColumnRule: View {
+    /// The row that makes the divider stand.
+    var body: some View {
+        HStack(spacing: 0) { Divider() }
+    }
+}
+
 /// The pane of the choice on iPhone Duo (`peer-open`, `peer-seated`): the person in a card, or
 /// what to do while nobody is chosen.
 struct ActivePeerPane: View {
@@ -120,7 +129,7 @@ struct ActivePeerPane: View {
         .background(MagHopSurface.background.ignoresSafeArea())
         .overlay(alignment: .leading) {
             if case .columns(_, let gap) = split, gap == 0 {
-                Divider().ignoresSafeArea()
+                ColumnRule().ignoresSafeArea()
             }
         }
         .accessibilityElement(children: .contain)
