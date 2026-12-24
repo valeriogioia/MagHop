@@ -20,6 +20,10 @@ public struct VideoPreparer: VideoPreparing {
     private static let turns = MediaTurns()
     /// The check of the copies and results.
     private let inspector = VideoInspector()
+    /// After how many seconds in which nothing moves a preparation counts as stuck.
+    private let stallLimit: Double
+    /// Called before each read of a track; tests hold a reader here.
+    private let willRead: (@Sendable () -> Void)?
 
     /// The working directory of the app, inside its temporary files.
     public static var defaultDirectory: URL {
@@ -30,7 +34,14 @@ public struct VideoPreparer: VideoPreparing {
     ///
     /// - Parameter directory: A folder for the working files only; `removeLeftovers()` empties it.
     public init(directory: URL = VideoPreparer.defaultDirectory) {
+        self.init(directory: directory, stallLimit: 30, willRead: nil)
+    }
+
+    /// Creates a preparer with another limit on the lack of progress, for tests.
+    init(directory: URL, stallLimit: Double, willRead: (@Sendable () -> Void)?) {
         self.directory = directory
+        self.stallLimit = stallLimit
+        self.willRead = willRead
     }
 
     // MARK: - Working copies
@@ -81,7 +92,9 @@ public struct VideoPreparer: VideoPreparing {
         let reporter = VideoProgress(progress)
         defer { reporter.close() }
         do {
-            let transcoding = VideoTranscoding(source: source.url, range: range, quality: request.quality, target: target)
+            let transcoding = VideoTranscoding(
+                source: source.url, range: range, quality: request.quality, target: target, stallLimit: stallLimit, willRead: willRead
+            )
             let sourceFits = try await transcoding.fitsUnchanged()
             if sourceFits, try await transcoding.isSmallEnough(source.facts) { return unchanged }
             try await Self.turns.run { try await transcoding.run(reporter) }

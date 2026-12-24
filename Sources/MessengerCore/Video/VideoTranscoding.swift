@@ -115,6 +115,15 @@ struct VideoTranscoding: Sendable {
     let quality: PhotoQuality
     /// The file to write.
     let target: URL
+    /// After how many seconds in which no sample moves the work counts as stuck.
+    var stallLimit = 30.0
+    /// Called before each read of a track; tests hold a reader here.
+    var willRead: (@Sendable () -> Void)?
+
+    /// How long a job that ends early waits for the running reads.
+    private static let readLimit = 2.0
+    /// How long after a stop or a cancellation the next job may start, whatever this one does.
+    private static let grace = 4.0
 
     /// The kinds of tracks that belong to the metadata: captions, chapters, timed metadata and
     /// time codes. A copy without them would lose something the source says.
@@ -145,15 +154,18 @@ struct VideoTranscoding: Sendable {
 
     // MARK: - Writing
 
-    /// Writes the copy, on threads of its own.
+    /// Writes the copy, on threads of its own, and gives up when nothing moves any more.
     ///
     /// - Throws: `VideoPreparationError`, `CancellationError`, or an error of the system.
     func run(_ progress: VideoProgress) async throws {
-        try await withTaskExecutorPreference(MediaThread()) { try await write(progress) }
+        let activity = MediaActivity()
+        try await withStallLimit(seconds: stallLimit, grace: Self.grace, activity: activity) {
+            try await write(progress, activity)
+        }
     }
 
     /// Writes the copy.
-    private func write(_ progress: VideoProgress) async throws {
+    private func write(_ progress: VideoProgress, _ activity: MediaActivity) async throws {
         let movie = try MovieFile(contentsOf: source)
         let asset = VideoInspector.asset(for: source)
         let (duration, tracks) = try await asset.load(.duration, .tracks)
@@ -182,7 +194,7 @@ struct VideoTranscoding: Sendable {
             pumps.append(Pump(
                 provider: reader.outputProvider(for: output), receiver: writer.inputReceiver(for: input), step: step,
                 bounds: isMetadata && range != nil ? CMTimeRange(start: start, end: end) : nil,
-                shortestFirst: shortestFirst, progress: isMain ? reportTime : nil
+                shortestFirst: shortestFirst, progress: isMain ? reportTime : nil, activity: activity, willRead: willRead
             ))
         }
 
@@ -227,7 +239,10 @@ struct VideoTranscoding: Sendable {
                 do {
                     for _ in pumps { try await group.next() }
                 } catch {
-                    // Wakes the tracks that still wait for the reader or the writer.
+                    // The reader is cancelled only between two reads: a read at that moment could
+                    // wait for ever. The end of the writer wakes the tracks that wait for it.
+                    group.cancelAll()
+                    await activity.closeReads(seconds: Self.readLimit)
                     reader.cancelReading()
                     writer.cancelWriting()
                     throw error
@@ -237,7 +252,9 @@ struct VideoTranscoding: Sendable {
             try Task.checkCancellation()
             if reader.status == .failed { throw reader.error ?? VideoPreparationError.failed }
             writer.endSession(atSourceTime: end)
+            activity.step()
             await writer.finishWriting()
+            activity.step()
             guard writer.status == .completed else { throw writer.error ?? VideoPreparationError.failed }
         } catch {
             if reader.status == .reading { reader.cancelReading() }
@@ -248,7 +265,7 @@ struct VideoTranscoding: Sendable {
         let isPart = range != nil
         try MovieMetadata.transfer(from: movie, at: source, to: target, trackIndexes: trackIndexes, isPart: isPart)
         guard try MovieMetadata.isKept(from: movie, at: source, in: target, trackIndexes: trackIndexes, isPart: isPart, length: length),
-              try await isTimedMetadataKept(of: asset, tracks: tracks, from: start, to: end) else { throw VideoPreparationError.metadataNotKept }
+              try await isTimedMetadataKept(of: asset, tracks: tracks, from: start, to: end, activity) else { throw VideoPreparationError.metadataNotKept }
         progress.update(1)
     }
 
@@ -426,7 +443,7 @@ struct VideoTranscoding: Sendable {
     /// Whether the copy has every caption and timed value of the selected part, at its time, and no
     /// other one.
     private func isTimedMetadataKept(
-        of asset: AVURLAsset, tracks: [AVAssetTrack], from start: CMTime, to end: CMTime
+        of asset: AVURLAsset, tracks: [AVAssetTrack], from start: CMTime, to end: CMTime, _ activity: MediaActivity
     ) async throws -> Bool {
         let originals = tracks.filter { Self.metadataKinds.contains($0.mediaType) }
         guard !originals.isEmpty else { return true }
@@ -435,8 +452,8 @@ struct VideoTranscoding: Sendable {
         guard copies.count == originals.count else { return false }
         let length = (end - start).seconds
         for (original, written) in zip(originals, copies) {
-            let expected = try await timedValues(of: original, in: asset, from: start.seconds, length: length)
-            let found = try await timedValues(of: written, in: copy, from: 0, length: length)
+            let expected = try await timedValues(of: original, in: asset, from: start.seconds, length: length, activity)
+            let found = try await timedValues(of: written, in: copy, from: 0, length: length, activity)
             // Both in order. A sliver at a cut may be there or not.
             var remaining = expected[...]
             for value in found {
@@ -457,7 +474,7 @@ struct VideoTranscoding: Sendable {
 
     /// The values of a track between `from` and `from + length`, without empty captions.
     private func timedValues(
-        of track: AVAssetTrack, in asset: AVURLAsset, from: Double, length: Double
+        of track: AVAssetTrack, in asset: AVURLAsset, from: Double, length: Double, _ activity: MediaActivity
     ) async throws -> [TimedValue] {
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
@@ -468,6 +485,7 @@ struct VideoTranscoding: Sendable {
         var values: [TimedValue] = []
         while let sample = try await provider.next() {
             try Task.checkCancellation()
+            activity.step()
             sample.withUnsafeSampleBuffer { buffer in
                 // A gap between timed values is a group without any.
                 if track.mediaType == .metadata, AVTimedMetadataGroup(sampleBuffer: buffer)?.items.isEmpty == true { return }
@@ -513,12 +531,24 @@ private struct Pump: @unchecked Sendable {
     let shortestFirst: Double
     /// Told the time in seconds of each sample.
     let progress: (@Sendable (Double) -> Void)?
+    /// Told each read.
+    let activity: MediaActivity
+    /// Called before each read.
+    let willRead: (@Sendable () -> Void)?
+
+    /// The next sample, or nil at the end.
+    private func next() async throws -> CMReadySampleBuffer<CMSampleBuffer.DynamicContent>? {
+        try activity.beginRead()
+        defer { activity.endRead() }
+        willRead?()
+        return try await provider.next()
+    }
 
     /// Moves every sample.
     func run() async throws {
         var index = 0
-        var following = try await provider.next()
-        if shortestFirst > 0, let first = following, let second = try await provider.next() {
+        var following = try await next()
+        if shortestFirst > 0, let first = following, let second = try await next() {
             let start = first.outputPresentationTimeStamp
             if (second.outputPresentationTimeStamp - start).seconds < shortestFirst {
                 following = try second.withUnsafeSampleBuffer { buffer in
@@ -539,7 +569,7 @@ private struct Pump: @unchecked Sendable {
                 progress?(sample.presentationTimeStamp.seconds)
             }
             index += 1
-            following = try await provider.next()
+            following = try await next()
         }
         // A stopped reader ends like a finished one.
         try Task.checkCancellation()
