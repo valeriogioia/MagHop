@@ -411,6 +411,10 @@ public enum MessengerEvent: Equatable, Sendable {
     /// A valid announce of a peer or propagation node was heard through the server `server`,
     /// also when it was a copy of one already heard through another server.
     case heard(destination: Data, server: UUID, at: Date)
+    /// A path to a contact arrived because the engine asked for it on its own
+    /// (`ContactPathPreparing`). It shows a route, not that the contact is there: the `.heard` event
+    /// sent with it carries the time at which the contact made the announce.
+    case pathFound(destination: Data, at: Date)
     /// A peer announced itself (also sent for peers seeded at start).
     case peer(PeerAnnouncement)
     /// A message arrived. Duplicates are not reported twice in one run.

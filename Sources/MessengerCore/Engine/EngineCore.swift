@@ -198,6 +198,8 @@ actor EngineCore {
     var pathRequestSlots: [InterfaceID: (connection: Int, next: Date)] = [:]
     /// When the latest path request left each connection ahead of those slots, with its number.
     var urgentPathRequests: [InterfaceID: (connection: Int, at: Date)] = [:]
+    /// The paths the engine asks for on its own (see `EngineCore+ContactPaths`).
+    var contactPaths = ContactPathState()
     /// Why the engine closed a server's connection itself, if it did.
     var closeReasons: [InterfaceID: String] = [:]
     /// Duplicate filter, paths, announce rates, and path request pacing of every server.
@@ -1508,6 +1510,7 @@ actor EngineCore {
 
     /// Closes every connection and cancels the tasks of the run.
     func endTransport() {
+        cancelContactPathRequest()
         for task in connectionTasks.values {
             task.cancel()
         }
@@ -1716,6 +1719,7 @@ actor EngineCore {
                 break
             }
         }
+        askForContactPaths(at: time)
         reportAttemptStates()
         return true
     }
@@ -1943,12 +1947,13 @@ actor EngineCore {
             chosenRelayAnnouncedAsContact(announce.destinationHash)
         }
         var pathChanged = false
+        let answeredAt = seeded ? nil : interface.flatMap { contactPathAnswer(announce, packet: packet, from: $0, at: time) }
         if !seeded, let interface {
-            pathChanged = notePath(packet: packet, announce: announce, on: interface, at: time)
+            pathChanged = notePath(packet: packet, announce: announce, on: interface, at: time, heardAt: answeredAt)
         }
         let emittedAt = announce.emittedAt
         // A persisted announce was heard when it was emitted, as far as we can tell.
-        let heardAt = seeded ? min(emittedAt ?? time, time) : time
+        let heardAt = seeded ? min(emittedAt ?? time, time) : answeredAt ?? time
         let entry = PeerEntry(
             announcement: PeerAnnouncement(
                 destination: announce.destinationHash,
@@ -1993,14 +1998,20 @@ actor EngineCore {
 
     /// Records the path of a valid announce heard on a server, reports where it was heard,
     /// and resumes links that waited for the path. Returns whether the path changed.
+    ///
+    /// - Parameter heardAt: For the answer to a request the engine sent on its own, when the contact
+    ///   made the announce (`contactPathAnswer`).
     @discardableResult
-    func notePath(packet: Packet, announce: Announce, on interface: InterfaceID, at time: Date) -> Bool {
+    func notePath(packet: Packet, announce: Announce, on interface: InterfaceID, at time: Date, heardAt: Date? = nil) -> Bool {
         let update = router.learnPath(from: packet, announce: announce, on: interface, at: time)
         if update.changedPath, servers.count > 1 {
             log("PATH to \(announce.destinationHash.hex) through \(interface), \(packet.hops + 1) hops")
         }
         if let id = Self.serverID(interface) {
-            emit(.heard(destination: announce.destinationHash, server: id, at: time))
+            emit(.heard(destination: announce.destinationHash, server: id, at: heardAt ?? time))
+            if heardAt != nil {
+                emit(.pathFound(destination: announce.destinationHash, at: time))
+            }
         }
         let destination = announce.destinationHash
         let purpose: OutboundLinkPurpose = announce.aspect == .lxmfPropagation ? .relay(destination) : .delivery(destination)
@@ -2466,7 +2477,8 @@ actor EngineCore {
 
     /// Sends one stamped path request for `destination` on every connected server that has
     /// not carried one for it recently, unless one was sent within the path request gate.
-    /// Returns whether a request was started.
+    /// Returns whether a request was started, or the answer to one the engine sent on its own is
+    /// still awaited (`EngineCore+ContactPaths`).
     @discardableResult
     func requestPath(for destination: Data) -> Bool {
         let time = now()
@@ -2474,6 +2486,11 @@ actor EngineCore {
             log("PATH REQUEST for \(destination.hex) already sent \(Int(time.timeIntervalSince(last))) s ago")
             return false
         }
+        if let sentAt = contactPathRequest(to: destination, at: time) {
+            log("PATH REQUEST for \(destination.hex) already sent \(Int(time.timeIntervalSince(sentAt))) s ago; waiting for its answer")
+            return true
+        }
+        cancelContactPathRequest()
         // The engine paces path requests itself (per message, with a growing delay), so every
         // connected server gets this one; the router only records it.
         _ = router.takePathRequest(for: destination, at: time)
@@ -2487,13 +2504,21 @@ actor EngineCore {
         let tag = Data((0 ..< RNSHash.truncatedLength).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
         let transportID = transportID
         let run = runNumber
+        contactPaths.otherStamps += 1
         Task { [weak self] in
-            guard let result = try? await PathRequest.generateStamp(destinationHash: destination, tag: tag) else { return }
+            let result = try? await PathRequest.generateStamp(destinationHash: destination, tag: tag)
+            await self?.pathStampEnded()
+            guard let result else { return }
             await self?.sendPathRequest(
                 destination: destination, tag: tag, transportID: transportID, stamp: result.stamp, run: run, on: interfaces
             )
         }
         return true
+    }
+
+    /// Notes that the search for the stamp of a path request ended.
+    func pathStampEnded() {
+        contactPaths.otherStamps -= 1
     }
 
     /// Queues a path request on `interfaces` once its stamp is ready.
@@ -2549,7 +2574,8 @@ actor EngineCore {
         }
         let booked = pathRequestSlots[id].flatMap { $0.connection == connection.number ? $0.next : nil }
         let slot = max(time, earliest, booked ?? time)
-        pathRequestSlots[id] = (connection.number, slot.addingTimeInterval(configuration.pathRequestSpacing))
+        let gap = configuration.pathRequestSpacing + pathRequestDebt(on: id, connection: connection, at: slot)
+        pathRequestSlots[id] = (connection.number, slot.addingTimeInterval(gap))
         return slot.timeIntervalSince(time)
     }
 
