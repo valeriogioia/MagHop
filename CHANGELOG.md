@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-24
+
 ### Videos in chats
 
 You can now send a video in a chat, with sound. Choose it from Photos or Files, record it with the
