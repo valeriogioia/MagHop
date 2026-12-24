@@ -218,7 +218,8 @@ struct VideoNoticeRow: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                // On iPad and Mac the bubble is only as wide as its content.
+                if !Self.isWide(windowLayout) { Spacer(minLength: 0) }
             }
             if notice == .unsupported, Self.isWide(windowLayout) {
                 VideoExportActions(attachment: attachment, tint: outgoing ? colors.outgoingText : colors.accent, request: request)
