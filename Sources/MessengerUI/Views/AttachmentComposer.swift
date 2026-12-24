@@ -727,15 +727,9 @@ struct AttachFlowModifier: ViewModifier {
     /// photo (Replace photo? when there is one), the rest become files. Nothing is sent.
     private func drop(_ items: [DroppedAttachment]) -> Bool {
         guard !isReadOnly, !items.isEmpty else { return false }
-        var photoTaken = false
-        var skipped = 0
-        for item in items {
-            if item.isImage, !photoTaken {
-                photoTaken = true
-                flow.paste(item.data)
-            } else if !draft.addFile(name: item.name ?? "Dropped file", data: item.data) {
-                skipped += 1
-            }
+        let (photo, skipped) = DroppedAttachment.add(items, to: &draft)
+        if let photo {
+            flow.paste(photo)
         }
         if skipped > 0 {
             flow.problem = skipped == 1 ? "One file could not be added." : "\(skipped) files could not be added."
@@ -834,16 +828,7 @@ struct AttachFlowModifier: ViewModifier {
 
     /// Adds picked files with their names and unchanged bytes, up to the file limit.
     private func addFiles(_ urls: [URL]) {
-        var skipped = 0
-        for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-                  draft.addFile(name: url.lastPathComponent, data: data) else {
-                skipped += 1
-                continue
-            }
-        }
+        let skipped = DraftEncoding.addPickedFiles(urls, to: &draft)
         if skipped > 0 {
             flow.problem = skipped == 1 ? "One file could not be added." : "\(skipped) files could not be added."
         }
@@ -972,12 +957,13 @@ struct DroppedFilesPlan {
         }
     }
 
-    /// Adds `files` to `draft` in order and returns the names of those it could not take (over
-    /// the file limit, or without bytes).
+    /// Adds `files` to `draft` in order, pictures so that they follow Remove photo metadata, and
+    /// returns the names of those it could not take (over the file limit, or without bytes).
     static func add(_ files: [LoadedAttachmentFile], to draft: inout AttachmentDraft) -> [String] {
         var failed: [String] = []
         for file in files {
-            guard let data = file.data, draft.addFile(name: file.name, data: data) else {
+            guard let data = file.data,
+                  file.isPicture ? draft.addPicture(name: file.name, data: data) : draft.addFile(name: file.name, data: data) else {
                 failed.append(file.name)
                 continue
             }
@@ -986,10 +972,11 @@ struct DroppedFilesPlan {
     }
 }
 
-/// A file read for the draft on the Mac: its name, whether it is the first image that reads
-/// as a photo, and its bytes, or nil for a folder or an unreadable file.
+/// A file read for the draft on the Mac: its name, whether it is a picture and the first one
+/// that reads as a photo, and its bytes, or nil for a folder or an unreadable file.
 struct LoadedAttachmentFile: Sendable {
     let name: String
+    let isPicture: Bool
     let isReadableImage: Bool
     let data: Data?
 }
@@ -1016,12 +1003,13 @@ extension DraftEncoding {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             let data = isFolder ? nil : try? Data(contentsOf: url, options: .mappedIfSafe)
+            let isPicture = UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
             var isPhoto = false
-            if !foundPhoto, let data, UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true {
+            if !foundPhoto, let data, isPicture {
                 isPhoto = PastedImage.photoSource(from: data) != nil
                 foundPhoto = isPhoto
             }
-            return LoadedAttachmentFile(name: url.lastPathComponent, isReadableImage: isPhoto, data: data)
+            return LoadedAttachmentFile(name: url.lastPathComponent, isPicture: isPicture, isReadableImage: isPhoto, data: data)
         }
     }
 }
@@ -1047,10 +1035,43 @@ struct DroppedAttachment: Transferable {
             )
         }
     }
+
+    /// Adds dropped items to `draft` in order: every image after the first as a picture that
+    /// follows Remove photo metadata, anything else as a file. Returns the first image, which
+    /// becomes the photo, and how many items did not fit.
+    static func add(_ items: [DroppedAttachment], to draft: inout AttachmentDraft) -> (photo: Data?, skipped: Int) {
+        var photo: Data?
+        var skipped = 0
+        for item in items {
+            let name = item.name ?? "Dropped file"
+            if item.isImage, photo == nil {
+                photo = item.data
+            } else if !(item.isImage ? draft.addPicture(name: name, data: item.data) : draft.addFile(name: name, data: item.data)) {
+                skipped += 1
+            }
+        }
+        return (photo, skipped)
+    }
 }
 
 /// Photo encoding off the main thread.
 enum DraftEncoding {
+    /// Adds files picked in Files to `draft`, with their names and unchanged bytes, pictures
+    /// too. Returns how many could not be read or did not fit.
+    static func addPickedFiles(_ urls: [URL], to draft: inout AttachmentDraft) -> Int {
+        var skipped = 0
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+                  draft.addFile(name: url.lastPathComponent, data: data) else {
+                skipped += 1
+                continue
+            }
+        }
+        return skipped
+    }
+
     /// The draft with a new photo encoded at Small, with or without its metadata; nil when the
     /// bytes are not an image.
     @concurrent

@@ -1106,7 +1106,11 @@ struct ChatView: View {
                 attachments.removeSent(pending)
             case .needsDirectConfirmation(let decision):
                 attach.directConfirmation = DirectConfirmation(decision: decision)
-            case .refused, .storageFailed:
+            case .storageFailed:
+                // Nothing was sent, for example because the metadata of a picture could not be
+                // removed: say so here, the draft stays.
+                attach.problem = model.storageError
+            case .refused:
                 break
             }
         }

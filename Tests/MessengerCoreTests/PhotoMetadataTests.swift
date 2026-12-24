@@ -427,4 +427,110 @@ struct PhotoMetadataModelTests {
         #expect(total - model.limitDecision(caption: "", draft: updated).total == before - after)
         try MetadataSamples.expectClean(#require(updated.fields().image?.data), "draft")
     }
+
+    @Test("Pictures beside the photo follow the choice when the message is sent, with their names and order")
+    func picturesBesideThePhoto() async throws {
+        let directory = try TemporaryDirectory()
+        let (model, engine) = try await makeModel(directory)
+        let types: [(UTType, String)] = [(.jpeg, "One.JPG"), (.heic, "Two.heic"), (.png, "Three.png"), (.tiff, "Four.tif"), (.bmp, "Five.bmp")]
+        let pictures = try types.map { type, _ in try MetadataSamples.photo(type, properties: MetadataSamples.properties(orientation: 6)) }
+        let notes = Data("notes".utf8)
+        var draft = AttachmentDraft()
+        try draft.setPhoto(pictures[0], name: nil)
+        draft.addFile(name: "Notes.txt", data: notes)
+        for ((_, name), data) in zip(types, pictures) { draft.addPicture(name: name, data: data) }
+
+        #expect(await model.send("Off", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
+        #expect(sent(engine).last?.files == [notes] + pictures)
+
+        model.setRemovesPhotoMetadata(true)
+        #expect(await model.send("On", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
+        let files = try #require(sent(engine).last?.files)
+        #expect(files.first == notes)
+        let reference = try MetadataSamples.photo(.jpeg, properties: MetadataSamples.properties(orientation: 6))
+        for (index, data) in files.dropFirst().enumerated() {
+            try MetadataSamples.expectClean(data, "\(types[index].1)")
+            // A BMP holds no orientation to follow.
+            if types[index].0 != .bmp { #expect(try MetadataSamples.looksTheSame(reference, data), "\(types[index].1)") }
+        }
+        // Only a format that cannot be written again without metadata changes its name.
+        let names = try #require(model.messages(with: Self.peer).last?.attachments?.filter { $0.kind == .file }.map(\.name))
+        #expect(names == ["Notes.txt", "One.JPG", "Two.heic", "Three.png", "Four.tif", "Five.jpg"])
+    }
+
+    @Test("Pictures in an open draft follow a change of the choice, and come back as they were added")
+    func openPicturesFollow() async throws {
+        let directory = try TemporaryDirectory()
+        let (model, _) = try await makeModel(directory)
+        let picture = try MetadataSamples.photo(.heic)
+        var draft = AttachmentDraft()
+        draft.addPicture(name: "Lake.heic", data: picture)
+        draft.addFile(name: "Notes.txt", data: Data("notes".utf8))
+        model.setAttachmentDraft(draft, for: Self.peer)
+
+        for removed in [true, false] {
+            model.setRemovesPhotoMetadata(removed)
+            for _ in 0 ..< 200 where !model.attachmentDraft(for: Self.peer).followsPhotoMetadata(removed: removed) {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            let updated = model.attachmentDraft(for: Self.peer)
+            #expect(updated.files.map(\.id) == draft.files.map(\.id))
+            #expect(updated.files[1] == draft.files[1])
+            #expect(try MetadataSamples.read(updated.files[0].data, kCGImagePropertyGPSDictionary).isEmpty == removed)
+            #expect((updated.files[0].data == picture) == !removed)
+        }
+    }
+
+    @Test("A result that arrives late keeps what was added to and removed from the draft meanwhile")
+    func lateResult() async throws {
+        var draft = AttachmentDraft()
+        draft.addPicture(name: "One.jpg", data: try MetadataSamples.photo(.jpeg))
+        draft.addPicture(name: "Two.jpg", data: try MetadataSamples.photo(.jpeg))
+        let encoded = try #require(await draft.settingPhotoMetadata(removed: true))
+        var current = draft
+        current.removeFile(id: draft.files[0].id)
+        current.addFile(name: "Notes.txt", data: Data("notes".utf8))
+        try current.setPhoto(MetadataSamples.photo(.png), name: nil)
+        let photo = current.photo
+        current.takePhotoMetadata(from: encoded, madeFrom: draft)
+        #expect(current.files.map(\.name) == ["Two.jpg", "Notes.txt"])
+        #expect(current.photo == photo)
+        try MetadataSamples.expectClean(current.files[0].data, "taken")
+    }
+
+    @Test("A picture whose metadata cannot be removed stops the send, says so, and stays in the draft")
+    func damagedPicture() async throws {
+        let directory = try TemporaryDirectory()
+        let (model, engine) = try await makeModel(directory)
+        let damaged = Data("no image CityMark".utf8)
+        var draft = AttachmentDraft()
+        draft.addPicture(name: "Lake.jpg", data: damaged)
+        model.setRemovesPhotoMetadata(true)
+        model.setAttachmentDraft(draft, for: Self.peer)
+        #expect(await model.send("On", attachments: draft, sendDirectly: true, to: Self.peer) == .storageFailed)
+        #expect(model.storageError == "Could not prepare the photo. Choose another quality or photo.")
+        #expect(sent(engine).isEmpty)
+        #expect(model.attachmentDraft(for: Self.peer) == draft)
+
+        model.setRemovesPhotoMetadata(false)
+        #expect(await model.send("Off", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
+        #expect(sent(engine).last?.files == [damaged])
+    }
+
+    @Test("Edit message knows its pictures again, and lets them follow the choice made since")
+    func editedMessage() async throws {
+        let directory = try TemporaryDirectory()
+        let store = AttachmentFileStore(storeDirectory: directory.url)
+        let picture = try MetadataSamples.photo(.jpeg)
+        var draft = AttachmentDraft()
+        draft.addFile(name: "Chosen.jpg", data: picture)
+        draft.addPicture(name: "Dropped.jpg", data: picture)
+        let id = UUID()
+        let records = try JSONDecoder().decode([StoredAttachment].self, from: JSONEncoder().encode(store.store(draft.outgoing, messageID: id)))
+        let restored = AttachmentDraft.restoring(records, fields: try #require(store.fields(for: records, messageID: id)))
+        #expect(restored.files.map(\.isPicture) == [false, true])
+        let cleaned = try #require(await restored.settingPhotoMetadata(removed: true))
+        #expect(cleaned.files[0].data == picture)
+        try MetadataSamples.expectClean(cleaned.files[1].data, "edited")
+    }
 }

@@ -12,7 +12,7 @@ import Testing
 struct DroppedFilesPlanTests {
     /// A read item with `name`, readable bytes unless `missing`, and the photo flag.
     private func item(_ name: String, image: Bool = false, missing: Bool = false) -> LoadedAttachmentFile {
-        LoadedAttachmentFile(name: name, isReadableImage: image, data: missing ? nil : Data(name.utf8))
+        LoadedAttachmentFile(name: name, isPicture: image, isReadableImage: image, data: missing ? nil : Data(name.utf8))
     }
 
     @Test("The first readable image becomes the photo, later images and other files stay files")

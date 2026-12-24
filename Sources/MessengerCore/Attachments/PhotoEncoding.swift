@@ -93,6 +93,11 @@ public enum PhotoEncoder {
         return format(of: type)
     }
 
+    /// The format of image bytes as a lowercase extension, or nil when unknown.
+    static func format(of data: Data) -> String? {
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap { format(of: $0) }
+    }
+
     /// The format of an image type as a lowercase extension, or nil when unknown.
     static func format(of type: UTType) -> String? {
         let ext = type.preferredFilenameExtension?.lowercased()

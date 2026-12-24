@@ -28,7 +28,7 @@ extension MessengerModel {
     }
 
     /// Turns Remove photo metadata on or off. It applies to every photo sent from now on, also
-    /// one already in a draft, whose sizes are computed again; messages already sent keep their
+    /// those already in a draft, whose sizes are computed again; messages already sent keep their
     /// photo as it is, through their retries.
     public func setRemovesPhotoMetadata(_ enabled: Bool) {
         guard settings.removesPhotoMetadata != enabled else { return }
@@ -42,16 +42,17 @@ extension MessengerModel {
         }
     }
 
-    /// Encodes the photo of a conversation's draft again when it does not follow Remove photo
-    /// metadata, so that the sizes shown are those that would be sent. `send` checks it again.
+    /// Encodes the photo of a conversation's draft and the pictures beside it again when they do
+    /// not follow Remove photo metadata, so that the sizes shown are those that would be sent.
+    /// `send` checks it again.
     private func followPhotoMetadataSetting(in destination: Data) {
         let removed = settings.removesPhotoMetadata
-        guard let draft = attachmentDrafts[destination], let photo = draft.photo, photo.removesMetadata != removed else { return }
+        guard let draft = attachmentDrafts[destination], !draft.followsPhotoMetadata(removed: removed) else { return }
         Task {
             guard let encoded = await draft.settingPhotoMetadata(removed: removed),
-                  var current = attachmentDrafts[destination], current.photo == photo else { return }
+                  var current = attachmentDrafts[destination] else { return }
             // What was added to the draft meanwhile stays; a newer choice is followed next.
-            current.takePhotoQuality(from: encoded)
+            current.takePhotoMetadata(from: encoded, madeFrom: draft)
             setAttachmentDraft(current, for: destination)
         }
     }
@@ -113,7 +114,7 @@ extension MessengerModel {
         }
         guard !photoSendsInPreparation.contains(destination) else { return .refused }
         // The setting as it is now decides, also for a photo chosen before it changed.
-        while let photo = draft.photo, photo.removesMetadata != settings.removesPhotoMetadata {
+        while !draft.followsPhotoMetadata(removed: settings.removesPhotoMetadata) {
             photoSendsInPreparation.insert(destination)
             defer { photoSendsInPreparation.remove(destination) }
             guard let encoded = await draft.settingPhotoMetadata(removed: settings.removesPhotoMetadata) else {
