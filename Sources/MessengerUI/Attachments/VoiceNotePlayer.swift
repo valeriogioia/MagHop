@@ -314,6 +314,7 @@ final class VoiceNotePlayer: NSObject {
 
     /// Resumes `player` and the position updates.
     private func start(_ player: AVAudioPlayer) {
+        VideoPlaybackController.shared.pause()
         activateSession()
         player.play()
         isPlaying = true

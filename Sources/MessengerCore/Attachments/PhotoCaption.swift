@@ -62,6 +62,7 @@ public enum PhotoCaption {
     /// break when both remain; for a received voice note, the same without the voice label;
     /// for any other message, its text unchanged.
     public static func visibleText(of message: StoredMessage) -> String {
+        if message.isCheckingAttachment { return "" }
         if appliesToVoice(message) {
             return [voiceCaption(message.title), voiceCaption(message.text)]
                 .filter { !$0.isEmpty }
@@ -74,6 +75,7 @@ public enum PhotoCaption {
     /// The title a bubble shows for `message`: without a file name label for a received
     /// photo, without the voice label for a received voice note, else the stored title.
     public static func visibleTitle(of message: StoredMessage) -> String {
+        if message.isCheckingAttachment { return "" }
         if appliesToVoice(message) { return voiceCaption(message.title) }
         guard applies(to: message) else { return message.title }
         return caption(message.title, knownName: knownName(of: message))
@@ -82,6 +84,7 @@ public enum PhotoCaption {
     /// The body a bubble shows for `message`: without a file name label for a received photo,
     /// without the voice label for a received voice note, else the stored text.
     public static func visibleBody(of message: StoredMessage) -> String {
+        if message.isCheckingAttachment { return "" }
         if appliesToVoice(message) { return voiceCaption(message.text) }
         guard applies(to: message) else { return message.text }
         return caption(message.text, knownName: knownName(of: message))
@@ -133,11 +136,15 @@ public enum PhotoCaption {
     }
 
     /// A short summary of `message` for a preview line or a quote: its visible text trimmed,
-    /// or a safe label for an attachment-only message ("Photo", "Voice note", a file name,
-    /// "File"); "Message" when it has neither.
+    /// or a safe label for an attachment-only message ("Photo", "Video · 0:18", "Voice note", a
+    /// file name, "File"); "Message" when it has neither. "Attachment" while a received file is
+    /// still to be checked.
     public static func summary(of message: StoredMessage) -> String {
+        if message.isCheckingAttachment { return "Attachment" }
         let text = visibleText(of: message).trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { return text }
+        if message.hasUncheckedAttachment { return "Attachment" }
+        if let video = message.video { return VideoText.summary(duration: video.duration) }
         guard let first = message.attachments?.first else { return "Message" }
         switch first.kind {
         case .image: return summary

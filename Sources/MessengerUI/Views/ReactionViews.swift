@@ -438,9 +438,12 @@ struct LiftedFilesPreview: View {
     @Environment(\.conversationColors) private var colors
 
     /// The files a lifted preview draws this way: all the attachments of a message, when none is
-    /// a photo, a voice note or an audio file with a player.
+    /// a photo, a video, a voice note or an audio file with a player. A video that is still to be
+    /// checked has none either, so its name stays hidden.
     static func files(of attachments: [StoredAttachment]) -> [StoredAttachment] {
-        let isPlain = attachments.allSatisfy { $0.kind == .file && !$0.isRemoved && !AudioFileValidator.isCandidate($0) }
+        let isPlain = attachments.allSatisfy {
+            $0.kind == .file && $0.video == nil && !$0.isRemoved && !AudioFileValidator.isCandidate($0)
+        }
         return isPlain ? attachments : []
     }
 

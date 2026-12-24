@@ -40,6 +40,18 @@ struct MessageSearchTests {
         return index
     }
 
+    @Test("The caption of a video is found once its check has ended")
+    func captionAfterCheck() {
+        var message = Self.message("The lake this morning", attachments: [
+            StoredAttachment(kind: .file, name: "Lake.mov", size: 900, video: .unchecked),
+        ])
+        let index = Self.index([message])
+        #expect(index.search("lake").isEmpty)
+        message.attachments?[0].video = .playable
+        index.update(message.peer, messages: [message])
+        #expect(index.search("lake").count == 1)
+    }
+
     /// A model over a store in a temporary directory, launched.
     struct Harness {
         let directory: TemporaryDirectory

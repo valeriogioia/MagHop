@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Videos in chats
+
+You can now send a video in a chat, with sound. Choose it from Photos or Files, record it with the
+camera, or drop or paste it on iPad and Mac.
+
+- Before sending you see the length and the size. You can shorten the video, choose Small, Medium or
+  Original, and cancel while MagHop prepares it.
+- MagHop makes the video smaller on your device and keeps its metadata, including the date and the
+  location if they were recorded. **Remove photo metadata** is for photos and does not change videos.
+- A message carries one video, and at most 25 MB with everything in it. A relay may take less, and so
+  may the contact's app or an older MagHop version. Other LXMF apps receive the video as a file.
+- The sound plays when you press Play, never by itself. A video plays in the bubble or on the whole
+  screen. On the Mac it opens in its own window, which closes when App Lock locks MagHop.
+- MagHop checks a received video before it shows anything about it. One that your device cannot play
+  can still be saved and shared.
+- Photos in Shared in chat is now Media, with All, Photos and Videos.
+- Message info shows the video, with Save and Remove video….
+
 ### iPhone Duo: chats beside the conversation
 
 On iPhone Duo, opening the device shows **Chats** beside the conversation you were reading, and
@@ -302,6 +320,10 @@ count still says **receiving 0 of 1**. On iPhone it follows the count under **Ch
 Mac it is in the refresh button, as before. It starts again with each message, and goes away when
 the progress is not known. It used to follow the number of messages too, so it could stand still.
 VoiceOver reads the percent when you select the status, and stays silent while it changes.
+
+### Attach menu in line
+
+The four choices of the Attach menu now start at the same place.
 
 ### Message menu at the largest text sizes
 

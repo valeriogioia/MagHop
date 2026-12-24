@@ -7,6 +7,7 @@ import MessengerCore
 import PhotosUI
 import RNSKit
 import SwiftUI
+import UniformTypeIdentifiers
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -113,6 +114,9 @@ struct AttachMenuSheet: View {
     /// The sources offered, in order.
     let sources: [AttachSource]
     let choose: (AttachSource) -> Void
+    /// The common width of the symbols, so that all labels start at the same place. It grows with
+    /// the text, as the symbols do.
+    @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 26
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -148,6 +152,7 @@ struct AttachMenuSheet: View {
                     } icon: {
                         Image(systemName: source.systemImage)
                             .foregroundStyle(MagHopThemedStyle.accent)
+                            .frame(width: symbolWidth)
                     }
                     .font(.body)
                     .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
@@ -163,10 +168,16 @@ struct AttachMenuSheet: View {
     }
 }
 
-/// The draft above the composer: the photo with its quality choice, the files, the voice note,
-/// the count and the exact total, and the limit notice. It scrolls on its own at large text.
+/// The draft above the composer: the photo or the video with its quality choice, the files, the
+/// voice note, the count and the exact total, and the limit notice. It scrolls on its own at large
+/// text.
 struct AttachmentTray: View {
     @Binding var draft: AttachmentDraft
+    /// The video of the draft, which the model keeps, and what the tray asks for it.
+    var video: (draft: VideoDraft, actions: VideoDraftActions)?
+    /// The model and the conversation, for the progress of the video.
+    let model: MessengerModel
+    let destination: Data
     /// The size decision for the draft and the caption.
     let decision: AttachmentLimitDecision
     /// Changes the photo quality (re-encodes off the main thread).
@@ -175,20 +186,28 @@ struct AttachmentTray: View {
     let sendDirectly: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.windowLayout) private var windowLayout
 
     var body: some View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
+        let whole = draft.with(video: video?.draft)
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(spacing: 0) {
                     if let photo = draft.photo {
                         photoRow(photo)
-                        qualityPicker(photo, stacked: isLarge)
-                            .padding(.horizontal, 8)
-                            .padding(.bottom, 8)
+                        QualityChoice(
+                            label: "Photo quality", selected: photo.quality,
+                            stackedTitle: { qualityTitle($0, photo: photo) }, select: setQuality
+                        )
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 8)
+                    }
+                    if let video {
+                        VideoDraftRow(draft: video.draft, actions: video.actions)
                     }
                     ForEach(Array(draft.files.enumerated()), id: \.element.id) { index, file in
-                        if index > 0 || draft.photo != nil {
+                        if index > 0 || draft.photo != nil || video != nil {
                             Divider().padding(.leading, 70)
                         }
                         itemRow(
@@ -199,7 +218,7 @@ struct AttachmentTray: View {
                         }
                     }
                     if let voice = draft.voice {
-                        if draft.photo != nil || !draft.files.isEmpty {
+                        if draft.photo != nil || video != nil || !draft.files.isEmpty {
                             Divider().padding(.leading, 70)
                         }
                         itemRow(
@@ -216,18 +235,34 @@ struct AttachmentTray: View {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .strokeBorder(ConversationStyle.hairline, lineWidth: 1)
                 }
-                HStack(alignment: .firstTextBaseline) {
-                    Text(draft.countText)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(AttachmentSizeText.amount(decision.total)) total")
-                        .fontWeight(.semibold)
+                if let video, video.draft.prepared == nil {
+                    // No total before the video is ready.
+                    VideoPreparationLine(model: model, destination: destination, draft: video.draft, actions: video.actions)
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(whole.countText)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(AttachmentSizeText.amount(decision.total)) total")
+                            .fontWeight(.semibold)
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 4)
+                    .accessibilityElement(children: .combine)
+                    if decision.showsNotice {
+                        LimitNotice(
+                            decision: decision,
+                            useSmall: { video.map { $0.actions.setQuality(.small) } ?? setQuality(.small) },
+                            sendDirectly: sendDirectly
+                        )
+                    }
                 }
-                .font(.subheadline)
-                .padding(.horizontal, 4)
-                .accessibilityElement(children: .combine)
-                if decision.showsNotice {
-                    LimitNotice(decision: decision, useSmall: { setQuality(.small) }, sendDirectly: sendDirectly)
+                if video != nil, VideoNoticeRow.isWide(windowLayout), !isLarge {
+                    Text(VideoText.keepsMetadata)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
                 }
             }
             .conversationMargins(besideAttach: true)
@@ -262,48 +297,10 @@ struct AttachmentTray: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Photo \(photo.displayName), \(photo.selected.map { AttachmentSizeText.item($0.data.count) } ?? "preparing"), \(photo.quality.title)")
             Spacer(minLength: 0)
-            removeButton("Remove photo") { draft.removePhoto() }
+            TrayRemoveButton(label: "Remove photo") { draft.removePhoto() }
         }
         .padding(.leading, 12)
         .padding(.vertical, 10)
-    }
-
-    /// Small, Medium and Original, with each size once known; stacked at large text.
-    private func qualityPicker(_ photo: AttachmentDraft.Photo, stacked: Bool) -> some View {
-        let binding = Binding<PhotoQuality>(get: { photo.quality }, set: { setQuality($0) })
-        return Group {
-            if stacked {
-                VStack(spacing: 4) {
-                    ForEach(PhotoQuality.allCases, id: \.self) { quality in
-                        Button {
-                            setQuality(quality)
-                        } label: {
-                            HStack {
-                                Text(qualityTitle(quality, photo: photo))
-                                Spacer()
-                                if quality == photo.quality {
-                                    Image(systemName: "checkmark").foregroundStyle(MagHopThemedStyle.accent)
-                                }
-                            }
-                            .frame(minHeight: MagHopStyle.minimumTarget)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(quality == photo.quality ? .isSelected : [])
-                    }
-                }
-                .padding(.horizontal, 8)
-            } else {
-                Picker("Photo quality", selection: binding) {
-                    ForEach(PhotoQuality.allCases, id: \.self) { quality in
-                        Text(quality.title).tag(quality)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: MagHopStyle.minimumTarget)
-            }
-        }
-        .accessibilityLabel("Photo quality")
     }
 
     /// "Medium, 418 KB" once encoded.
@@ -331,24 +328,10 @@ struct AttachmentTray: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            removeButton(removeLabel, action: remove)
+            TrayRemoveButton(label: removeLabel, action: remove)
         }
         .padding(.leading, 12)
         .padding(.vertical, 10)
-    }
-
-    /// The × of a row, with a 44 pt target.
-    private func removeButton(_ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "xmark")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.trailing, 6)
-        .accessibilityLabel(label)
     }
 
     /// A small thumbnail of image bytes.
@@ -470,15 +453,29 @@ enum MediaAccess {
 }
 
 #if canImport(UIKit)
-/// The system camera, returning a JPEG of the photo taken with the date and camera details it
-/// reports (no place: the app has no location access).
+/// The system camera for photos and videos, with its own review: Retake, Use Photo and Use Video.
+/// A photo comes back as a JPEG with the date and camera details the system reports (no place: the
+/// app has no location access).
 struct CameraPicker: UIViewControllerRepresentable {
-    let finish: (Data?) -> Void
+    /// What the camera gave.
+    enum Capture {
+        /// A JPEG of the photo taken.
+        case photo(Data)
+        /// A private copy of the video recorded.
+        case video(PickedVideo)
+        /// The video could not be copied.
+        case failed
+    }
+
+    /// Receives the capture; nil when the camera was closed.
+    let finish: (Capture?) -> Void
 
     /// Creates the camera controller.
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        picker.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+        picker.videoQuality = .typeHigh
         picker.delegate = context.coordinator
         return picker
     }
@@ -493,21 +490,27 @@ struct CameraPicker: UIViewControllerRepresentable {
 
     /// Hands the photo back.
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let finish: (Data?) -> Void
+        let finish: (Capture?) -> Void
 
         /// Creates the delegate.
-        init(finish: @escaping (Data?) -> Void) {
+        init(finish: @escaping (Capture?) -> Void) {
             self.finish = finish
         }
 
-        /// A photo was taken.
+        /// A photo or a video was taken.
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let movie = info[.mediaURL] as? URL {
+                let copy = try? PickedVideo(copying: movie, name: "Camera.\(movie.pathExtension.lowercased())")
+                try? FileManager.default.removeItem(at: movie)
+                finish(copy.map(Capture.video) ?? .failed)
+                return
+            }
             let image = info[.originalImage] as? UIImage
             let properties = info[.mediaMetadata] as? [String: Any]
             let photo = image?.cgImage.flatMap {
                 PhotoEncoder.cameraPhoto($0, orientation: Self.orientation(of: image), properties: properties ?? [:])
             }
-            finish(photo ?? image?.jpegData(compressionQuality: 0.92))
+            finish((photo ?? image?.jpegData(compressionQuality: 0.92)).map(Capture.photo))
         }
 
         /// The EXIF orientation of a camera image.
@@ -539,6 +542,85 @@ struct DirectConfirmation: Identifiable {
     let decision: AttachmentLimitDecision
 }
 
+/// A picture dropped beside another one, with its file name when it has one.
+struct NamedPicture {
+    let name: String?
+    let data: Data
+}
+
+/// An item that waits for the person's answer to Replace photo?, Replace voice note? or Replace
+/// video?
+struct ReplacementRequest {
+    /// What would come in.
+    enum Item {
+        /// A photo, read already, with the pictures dropped beside it, which join as files.
+        case photo(Data, name: String?, others: [NamedPicture])
+        /// A video, read once it is accepted.
+        case video(ChosenVideo)
+        /// A voice note still to be recorded.
+        case voiceNote
+    }
+
+    /// The item that comes in.
+    let item: Item
+    /// What it replaces, asked for one after the other. Nothing changes before the last answer.
+    var remaining: [AttachmentDraft.Replacement]
+
+    /// What the open question is about.
+    var current: AttachmentDraft.Replacement {
+        remaining.first ?? .none
+    }
+
+    /// The explanation of the open question.
+    var message: String {
+        switch (item, current) {
+        case (.video, _): return VideoText.replaceMessage(byVideo: current)
+        case (.photo, .video): return VideoText.replaceMessage(videoBy: .photo)
+        case (.voiceNote, .video): return VideoText.replaceMessage(videoBy: .voiceNote)
+        case (.photo, _): return "A message carries one photo. The new photo replaces the current one."
+        case (.voiceNote, _): return "A message carries one voice note. The new recording replaces the current one."
+        }
+    }
+}
+
+/// A video that was chosen, before its file was read.
+struct ChosenVideo {
+    /// The name to show until the file is there.
+    let name: String
+    /// Hands over the file.
+    let load: @Sendable () async throws -> PickedVideo
+    /// Removes a copy that exists already, when the video is not taken after all.
+    let discard: @Sendable () -> Void
+
+    /// A copy that was made already.
+    init(_ picked: PickedVideo) {
+        name = picked.name
+        load = { picked }
+        discard = { picked.discard() }
+    }
+
+    /// A file chosen in Files, copied off the main thread once it is taken.
+    init(file: URL) {
+        name = file.lastPathComponent
+        load = {
+            let scoped = file.startAccessingSecurityScopedResource()
+            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+            return try PickedVideo(copying: file)
+        }
+        discard = {}
+    }
+
+    /// A video of the photo library, downloaded first when it is only in iCloud.
+    init(_ item: PhotosPickerItem) {
+        name = "Video"
+        load = {
+            guard let picked = try await item.loadTransferable(type: PickedVideo.self) else { throw CocoaError(.fileReadUnknown) }
+            return picked
+        }
+        discard = {}
+    }
+}
+
 /// What the attach flow is showing: the menu, a picker, the camera, the recorder, or a
 /// confirmation. The draft text and attachments stay untouched through every step.
 struct AttachFlow {
@@ -554,24 +636,29 @@ struct AttachFlow {
     var isRecording = false
     /// Send directly?
     var directConfirmation: DirectConfirmation?
-    /// The source waiting for Replace photo? or Replace voice note?
-    var pendingReplacement: AttachSource?
+    /// The item waiting for Replace photo?, Replace voice note? or Replace video?
+    var replacement: ReplacementRequest?
     /// Access the user denied (camera), for Open Settings.
     var deniedAccess: AttachSource?
     /// A photo or file that could not be added.
     var problem: String?
     /// An image pasted into the composer, waiting to be read.
     var pasteRequest: PasteRequest?
-    /// A pasted photo, normalized, kept while Replace photo? is asked.
-    var pendingPastedPhoto: Data?
+    /// A video pasted into the composer or dropped, waiting to join the draft.
+    var pickedVideo: PickedVideo?
+    /// Whether Shorten video is open.
+    var isTrimming = false
+    /// Whether the preview of the draft's video is open.
+    var showsVideoPreview = false
     #if os(macOS)
     /// Files dropped on the Mac conversation, waiting to join the draft for review.
     var droppedFiles: [URL]?
     #endif
 
-    /// Asks for an image pasted into the composer to become the draft's photo.
-    mutating func paste(_ data: Data) {
-        pasteRequest = PasteRequest(data: data)
+    /// Asks for an image pasted into the composer to become the draft's photo. `others` were dropped
+    /// with it and join as files once it is taken.
+    mutating func paste(_ data: Data, others: [NamedPicture] = []) {
+        pasteRequest = PasteRequest(data: data, others: others)
     }
 
     /// Puts a voice note from the recorder in the draft (a replacement was confirmed before
@@ -586,6 +673,8 @@ struct AttachFlow {
 struct PasteRequest: Equatable {
     let id = UUID()
     let data: Data
+    /// Pictures dropped with it.
+    var others: [NamedPicture] = []
 
     /// Requests are told apart by their id, so the bytes are never compared.
     static func == (lhs: PasteRequest, rhs: PasteRequest) -> Bool {
@@ -603,48 +692,87 @@ struct AttachFlowModifier: ViewModifier {
     let hasVoiceRecorder: Bool
     /// Whether the conversation is read-only (blocked), so nothing is pasted into it.
     var isReadOnly = false
-    /// The model that keeps every conversation's draft. On the Mac, files that finish loading
-    /// after another chat was opened go to `peer`'s stored draft through it (audit 05).
-    var model: MessengerModel?
+    /// The model that keeps every conversation's draft. What finishes loading after another chat
+    /// was opened goes to `peer`'s stored draft through it (audit 05).
+    let model: MessengerModel
 
     @State private var photoItem: PhotosPickerItem?
     /// The source to open once the menu sheet is gone.
     @State private var nextSource: AttachSource?
-    #if os(macOS)
-    /// Whether this conversation is still on screen, for files that finish loading late.
+    /// Whether one replacement was accepted and the next is about to be asked for.
+    @State private var isAskingNext = false
+    /// The draft's video open in the player.
+    @State private var preview: VideoPlayback?
+    /// Whether this conversation is still on screen, for what finishes loading late.
     @State private var presence = AttachPresence()
-    #endif
     /// The iPad window layout; drops into the conversation are accepted on iPad only.
     @Environment(\.windowLayout) private var windowLayout
 
     func body(content: Content) -> some View {
         droppable(content)
-            #if os(macOS)
             .onAppear { presence.isPresent = true }
-            .onDisappear { presence.isPresent = false }
-            #endif
+            .onDisappear {
+                presence.isPresent = false
+                // A question nobody can answer any more counts as Cancel.
+                if let open = flow.replacement { refuse(open) }
+            }
             .sheet(isPresented: $flow.showsMenu, onDismiss: openNext) {
                 AttachMenuSheet(sources: AttachSource.allCases.filter { $0 != .voiceNote || hasVoiceRecorder }) { source in
                     nextSource = source
                     flow.showsMenu = false
                 }
             }
-            .photosPicker(isPresented: $flow.showsPhotoPicker, selection: $photoItem, matching: .images, preferredItemEncoding: .compatible)
+            .videoPlayer($preview, model: model)
+            .modifier(VideoTrimPresenter(isPresented: $flow.isTrimming, model: model, peer: peer))
+            #if DEBUG
+            .task {
+                // `--screen video-attach`: the menu is open. `--screen video-mixed`: a file is there too.
+                if VideoScreenshot.requested == .attach { flow.showsMenu = true }
+                if VideoScreenshot.requested == .mixed { _ = draft.addFile(name: "North ridge.gpx", data: Data(count: 38_000)) }
+                // `--screen video-trim`: Shorten opens once the clip was copied.
+                guard VideoScreenshot.requested == .trim else { return }
+                while !Task.isCancelled, model.videoDraft(for: peer)?.source == nil { try? await Task.sleep(for: .milliseconds(200)) }
+                guard !Task.isCancelled else { return }
+                VideoScreenshot.requested = nil
+                flow.isTrimming = true
+            }
+            #endif
+            .onChange(of: flow.showsVideoPreview) { _, isShown in
+                guard isShown else { return }
+                flow.showsVideoPreview = false
+                preview = video.flatMap { VideoPlayback($0) }
+            }
+            // The current encoding: another one would convert a video, and change it, before it is here.
+            .photosPicker(
+                isPresented: $flow.showsPhotoPicker, selection: $photoItem, matching: .any(of: [.images, .videos]),
+                preferredItemEncoding: .current
+            )
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 photoItem = nil
+                // A Live Photo offers both: it is taken as a photo.
+                let types = item.supportedContentTypes
+                if !types.contains(where: { $0.conforms(to: .image) }), types.contains(where: { $0.conforms(to: .movie) }) {
+                    offer(ChosenVideo(item))
+                    return
+                }
                 Task {
                     if let data = try? await item.loadTransferable(type: Data.self) {
-                        await setPhoto(data, name: nil)
+                        await offerPhoto(DraftEncoding.compatiblePhoto(data), name: nil)
                     } else {
-                        flow.problem = "This photo could not be read."
+                        report(Self.unreadablePhoto)
                     }
                 }
             }
             .onChange(of: flow.pasteRequest) { _, request in
                 guard let request else { return }
                 flow.pasteRequest = nil
-                Task { await paste(request.data) }
+                Task { await paste(request.data, others: request.others) }
+            }
+            .onChange(of: flow.pickedVideo) { _, picked in
+                guard let picked else { return }
+                flow.pickedVideo = nil
+                offer(ChosenVideo(picked))
             }
             .fileImporter(isPresented: $flow.showsFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
@@ -660,34 +788,27 @@ struct AttachFlowModifier: ViewModifier {
             #endif
             #if canImport(UIKit)
             .fullScreenCover(isPresented: $flow.showsCamera) {
-                CameraPicker { data in
+                CameraPicker { capture in
                     flow.showsCamera = false
-                    if let data {
-                        Task { await setPhoto(data, name: "Camera.jpg") }
+                    switch capture {
+                    case .photo(let data): Task { await offerPhoto(data, name: "Camera.jpg") }
+                    case .video(let picked): offer(ChosenVideo(picked))
+                    case .failed: flow.problem = VideoText.unreadable
+                    case nil: break
                     }
                 }
                 .ignoresSafeArea()
             }
             #endif
             .alert(
-                flow.pendingReplacement == .voiceNote ? "Replace voice note?" : "Replace photo?",
-                isPresented: Binding(get: { flow.pendingReplacement != nil }, set: { if !$0 { flow.pendingReplacement = nil } }),
-                presenting: flow.pendingReplacement
-            ) { source in
-                Button("Cancel", role: .cancel) { flow.pendingPastedPhoto = nil }
-                Button("Replace") {
-                    let pasted = flow.pendingPastedPhoto
-                    flow.pendingPastedPhoto = nil
-                    if source == .photoLibrary, let pasted {
-                        Task { await setPhoto(pasted, name: nil) }
-                    } else {
-                        open(source, confirmed: true)
-                    }
-                }
-            } message: { source in
-                Text(source == .voiceNote
-                     ? "A message carries one voice note. The new recording replaces the current one."
-                     : "A message carries one photo. The new photo replaces the current one.")
+                VideoText.replaceTitle(flow.replacement?.current ?? .photo),
+                isPresented: Binding(get: { flow.replacement != nil && !isAskingNext }, set: { if !$0, !isAskingNext { flow.replacement = nil } }),
+                presenting: flow.replacement
+            ) { request in
+                Button("Cancel", role: .cancel) { refuse(request) }
+                Button("Replace") { accept(request) }
+            } message: { request in
+                Text(request.message)
             }
             .alert(
                 "Camera access is off",
@@ -697,7 +818,7 @@ struct AttachFlowModifier: ViewModifier {
                 Button("Photo library") { flow.showsPhotoPicker = true }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Allow camera access in Settings to take a photo. Your draft stays here.")
+                Text("Allow camera access in Settings to take a photo or a video. Your draft stays here.")
             }
             .alert(
                 "Couldn’t attach",
@@ -714,130 +835,288 @@ struct AttachFlowModifier: ViewModifier {
     private func droppable(_ content: Content) -> some View {
         if windowLayout != nil {
             content.dropDestination(for: DroppedAttachment.self) { items, _ in
-                drop(items)
+                _ = drop(items)
             }
         } else {
             content
         }
     }
 
-    /// Puts dropped items in the draft for review, like a paste: the first image becomes the
-    /// photo (Replace photo? when there is one), the rest become files. Nothing is sent.
+    /// Puts dropped items in the draft for review, like a paste: the first video or image becomes
+    /// the video or the photo (asking before it replaces one), the rest become files. Nothing is
+    /// sent.
     private func drop(_ items: [DroppedAttachment]) -> Bool {
         guard !isReadOnly, !items.isEmpty else { return false }
-        let (photo, skipped) = DroppedAttachment.add(items, to: &draft)
-        if let photo {
-            flow.paste(photo)
+        let videos = items.compactMap(\.video)
+        for extra in videos.dropFirst() { extra.discard() }
+        var others = items.filter { $0.video == nil }
+        let pictures = others.filter { $0.isImage && !PastedImage.isDrawing($0.data) }
+        if videos.count > 1 { flow.problem = Self.oneVideo }
+        if !videos.isEmpty, !pictures.isEmpty {
+            // The photos beside a video are left out.
+            if videos.count == 1 { flow.problem = Self.photosApart }
+            others.removeAll { item in item.isImage && !PastedImage.isDrawing(item.data) }
         }
-        if skipped > 0 {
-            flow.problem = skipped == 1 ? "One file could not be added." : "\(skipped) files could not be added."
+        // Pictures that would replace a video wait for the answer together: Cancel keeps the draft.
+        let waits = video != nil && videos.isEmpty && !pictures.isEmpty
+        if waits { others.removeAll { item in item.isImage && !PastedImage.isDrawing(item.data) } }
+        let skipped = changeFiles(besideNewVideo: !videos.isEmpty) { target in
+            let added = DroppedAttachment.add(others, to: &target)
+            if let photo = added.photo { flow.paste(photo) }
+            return added.skipped
         }
+        if waits { flow.paste(pictures[0].data, others: pictures.dropFirst().map { NamedPicture(name: $0.name, data: $0.data) }) }
+        if let first = videos.first { offer(ChosenVideo(first)) }
+        if skipped > 0 { flow.problem = Self.notAdded(skipped) }
         return true
+    }
+
+    /// Changes the draft's files with its video counted among them, also one that is about to join.
+    private func changeFiles<Result>(besideNewVideo isJoining: Bool, _ change: (inout AttachmentDraft) -> Result) -> Result {
+        var target = draft.with(video: video ?? (isJoining ? VideoDraft(name: "") : nil))
+        let result = change(&target)
+        // Into the model at once: what follows the change reads the stored draft.
+        store(target)
+        return result
+    }
+
+    // MARK: Late results
+
+    /// The stored draft of `peer`, the chat something was added to, which may be off screen by now.
+    private var storedDraft: AttachmentDraft {
+        model.attachmentDraft(for: peer)
+    }
+
+    /// Writes `updated` as the draft of `peer`, and into the composer while it still shows it.
+    private func store(_ updated: AttachmentDraft) {
+        model.setAttachmentDraft(updated, for: peer)
+        showStoredDraft()
+    }
+
+    /// Takes what the model changed in the draft of `peer` into the composer, while it shows it.
+    private func showStoredDraft() {
+        if presence.isPresent { draft = storedDraft.with(video: nil) }
+    }
+
+    /// Names a problem: in an alert of this chat, spoken when another chat is on screen.
+    private func report(_ problem: String) {
+        if presence.isPresent {
+            flow.problem = problem
+        } else {
+            AccessibilityNotification.Announcement(problem).post()
+        }
+    }
+
+    // MARK: Replacing
+
+    /// Shown for a second video of one choice or drop.
+    fileprivate static let oneVideo = "Only one video per message."
+    /// Shown for a photo beside a video in one drop.
+    fileprivate static let photosApart = "Send photos separately from a video."
+    /// Shown for a photo that cannot be read.
+    fileprivate static let unreadablePhoto = "This photo could not be read."
+    /// Shown when the draft holds as many files as a message carries, counting the video.
+    fileprivate static let tooManyFiles = "A message can carry up to \(AttachmentDraft.maximumFiles) files."
+
+    /// The video of the draft, which the model keeps.
+    private var video: VideoDraft? {
+        model.videoDraft(for: peer)
+    }
+
+    /// Takes a chosen video, after asking about each item it replaces.
+    private func offer(_ chosen: ChosenVideo) {
+        guard !isReadOnly else {
+            chosen.discard()
+            return
+        }
+        guard draft.with(video: nil).canAddFile else {
+            chosen.discard()
+            flow.problem = Self.tooManyFiles
+            return
+        }
+        ask(.video(chosen), replacing: draft.with(video: video).videoReplacements)
+    }
+
+    /// Takes a photo, after asking when it replaces a photo or a video. When another chat was opened
+    /// meanwhile, nobody can be asked: it joins as a file, so that nothing is replaced or lost.
+    private func offerPhoto(_ data: Data, name: String?, others: [NamedPicture] = []) async {
+        guard !isReadOnly else { return }
+        switch storedDraft.photoReplacement {
+        case .none:
+            await setPhoto(data, name: name, others: others)
+        case let current where presence.isPresent:
+            ask(.photo(data, name: name, others: others), replacing: [current])
+        default:
+            addPictures([NamedPicture(name: name, data: data)] + others)
+        }
+    }
+
+    /// Adds pictures as files that follow Remove photo metadata.
+    private func addPictures(_ pictures: [NamedPicture]) {
+        let skipped = pictures.filter { !model.addDraftPicture($0.data, name: $0.name, to: peer) }.count
+        showStoredDraft()
+        if skipped > 0 { report(Self.notAdded(skipped)) }
+    }
+
+    /// "One file could not be added."
+    private static func notAdded(_ count: Int) -> String {
+        count == 1 ? "One file could not be added." : "\(count) files could not be added."
+    }
+
+    /// Asks the questions of an item in turn; without any, takes it.
+    private func ask(_ item: ReplacementRequest.Item, replacing current: [AttachmentDraft.Replacement]) {
+        if let earlier = flow.replacement { refuse(earlier) }
+        let request = ReplacementRequest(item: item, remaining: current)
+        if current.isEmpty {
+            take(request.item)
+        } else {
+            flow.replacement = request
+        }
+    }
+
+    /// Cancel: the draft stays as it was, and the item is dropped.
+    private func refuse(_ request: ReplacementRequest) {
+        if case .video(let chosen) = request.item { chosen.discard() }
+        flow.replacement = nil
+    }
+
+    /// Replace: the next question, or the item once nothing is left to ask.
+    private func accept(_ request: ReplacementRequest) {
+        var next = request
+        next.remaining.removeFirst()
+        guard !next.remaining.isEmpty else {
+            flow.replacement = nil
+            take(request.item)
+            return
+        }
+        // The next alert opens once this one has closed.
+        isAskingNext = true
+        flow.replacement = next
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            isAskingNext = false
+        }
+    }
+
+    /// Puts an accepted item in the draft, or starts its recording.
+    private func take(_ item: ReplacementRequest.Item) {
+        switch item {
+        case .photo(let data, let name, let others): Task { await setPhoto(data, name: name, others: others) }
+        case .video(let chosen): Task { await setVideo(chosen) }
+        case .voiceNote: flow.isRecording = true
+        }
+    }
+
+    /// Makes a chosen video the draft's. The model takes out the photo and the voice note it replaces
+    /// once it could be read; a file that is no video joins as a file. All of it goes to the draft
+    /// of `peer`, also when another chat was opened while the file loaded.
+    private func setVideo(_ chosen: ChosenVideo) async {
+        switch await model.addVideo(name: chosen.name, to: peer, load: chosen.load) {
+        case .added:
+            showStoredDraft()
+        case .notVideo(let picked):
+            defer { picked.discard() }
+            var target = storedDraft
+            if let data = try? Data(contentsOf: picked.url, options: .mappedIfSafe), target.addFile(name: picked.name, data: data) {
+                store(target)
+            } else {
+                report("“\(picked.name)” could not be added.")
+            }
+        case .failed:
+            report(VideoText.unreadable)
+        case .superseded:
+            break
+        }
     }
 
     /// Opens the source chosen in the menu once the sheet has gone.
     private func openNext() {
         guard let source = nextSource else { return }
         nextSource = nil
-        open(source, confirmed: false)
+        open(source)
     }
 
-    /// Opens a source, confirming a photo or voice note replacement first.
-    private func open(_ source: AttachSource, confirmed: Bool) {
+    /// Opens a source. What a photo or a video replaces is asked once it is chosen, as only then
+    /// it is known which of the two it is; for a voice note before the recording.
+    private func open(_ source: AttachSource) {
         switch source {
-        case .photoLibrary, .camera:
-            if !confirmed, draft.photoReplacement != .none {
-                flow.pendingPastedPhoto = nil
-                flow.pendingReplacement = source
-                return
-            }
-            if source == .photoLibrary {
-                flow.showsPhotoPicker = true
-            } else {
-                Task {
-                    if await MediaAccess.camera() {
-                        flow.showsCamera = true
-                    } else {
-                        flow.deniedAccess = .camera
-                    }
+        case .photoLibrary:
+            flow.showsPhotoPicker = true
+        case .camera:
+            Task {
+                if await MediaAccess.camera() {
+                    flow.showsCamera = true
+                } else {
+                    flow.deniedAccess = .camera
                 }
             }
         case .files:
-            guard draft.canAddFile else {
-                flow.problem = "A message can carry up to \(AttachmentDraft.maximumFiles) files."
+            guard draft.with(video: video).canAddFile else {
+                flow.problem = Self.tooManyFiles
                 return
             }
             flow.showsFileImporter = true
         case .voiceNote:
-            if !confirmed, draft.voiceReplacement != .none {
-                flow.pendingPastedPhoto = nil
-                flow.pendingReplacement = .voiceNote
-                return
-            }
-            flow.isRecording = true
+            let current = draft.with(video: video).voiceReplacement
+            ask(.voiceNote, replacing: current == .none ? [] : [current])
         }
     }
 
     /// Normalizes a pasted image off the main thread, then adds it like a photo from the
-    /// library, or keeps it while Replace photo? is asked. A read-only conversation takes
+    /// library, asking before it replaces a photo or a video. A read-only conversation takes
     /// nothing, a drawing becomes a file, and bytes that are not a readable image show Couldn't
     /// attach.
-    fileprivate func paste(_ data: Data) async {
-        guard PastedImage.route(for: draft, isReadOnly: isReadOnly) != .refused else { return }
+    fileprivate func paste(_ data: Data, others: [NamedPicture] = []) async {
+        guard !isReadOnly else { return }
         if PastedImage.isDrawing(data) {
             // A drawing is a document: it joins as the file it is.
-            if !draft.addFile(name: AttachmentDraft.unnamedFile, data: data) {
-                flow.problem = "One file could not be added."
-            }
+            let isAdded = changeFiles(besideNewVideo: false) { $0.addFile(name: AttachmentDraft.unnamedFile, data: data) }
+            if !isAdded { flow.problem = Self.notAdded(1) }
             return
         }
         guard let source = await DraftEncoding.pastedPhoto(data) else {
-            flow.problem = "This image could not be read."
+            report("This image could not be read.")
             return
         }
-        // The draft may have changed while the image was read.
-        switch PastedImage.route(for: draft, isReadOnly: isReadOnly) {
-        case .add:
-            await setPhoto(source, name: nil)
-        case .confirmReplacement:
-            flow.pendingPastedPhoto = source
-            flow.pendingReplacement = .photoLibrary
-        case .refused:
-            break
-        }
+        await offerPhoto(source, name: nil, others: others)
     }
 
+    #if os(macOS)
     /// Settings → Privacy → Remove photo metadata.
     private var removesPhotoMetadata: Bool {
-        model?.removesPhotoMetadata ?? false
+        model.removesPhotoMetadata
     }
+    #endif
 
-    /// Encodes a photo at Small off the main thread and puts it in the draft.
-    private func setPhoto(_ data: Data, name: String?) async {
-        guard var result = await DraftEncoding.withPhoto(draft, data, name: name, removingMetadata: removesPhotoMetadata) else {
-            flow.problem = "This photo could not be read."
-            return
-        }
-        // Keep files or a voice note added meanwhile.
-        if result.files != draft.files || result.voice != draft.voice {
-            var merged = draft
-            if let photo = result.photo {
-                try? merged.setPhoto(photo.source, name: name, removingMetadata: photo.removesMetadata)
+    /// Makes a photo the draft's, encoded at Small, in place of its photo or video, and adds the
+    /// pictures dropped with it as files.
+    private func setPhoto(_ data: Data, name: String?, others: [NamedPicture] = []) async {
+        switch await model.setDraftPhoto(data, name: name, to: peer) {
+        case .photo(let size):
+            showStoredDraft()
+            if presence.isPresent {
+                AccessibilityNotification.Announcement("Photo added, Small, \(AttachmentSizeText.item(size)).").post()
             }
-            result = merged
+        case .file:
+            showStoredDraft()
+        case .unreadable:
+            report(Self.unreadablePhoto)
+        case .full:
+            report(Self.notAdded(1))
         }
-        draft = result
-        if let size = result.photo?.selected?.data.count {
-            AccessibilityNotification.Announcement("Photo added, Small, \(AttachmentSizeText.item(size)).").post()
-        }
+        if !others.isEmpty { addPictures(others) }
     }
 
-    /// Adds picked files with their names and unchanged bytes, up to the file limit.
+    /// Adds picked files with their names and unchanged bytes, up to the file limit. The first
+    /// video becomes the draft's video.
     private func addFiles(_ urls: [URL]) {
-        let skipped = DraftEncoding.addPickedFiles(urls, to: &draft)
-        if skipped > 0 {
-            flow.problem = skipped == 1 ? "One file could not be added." : "\(skipped) files could not be added."
+        let videos = urls.filter { model.isVideoCandidate(name: $0.lastPathComponent) }
+        if videos.count > 1 { flow.problem = Self.oneVideo }
+        let skipped = changeFiles(besideNewVideo: !videos.isEmpty) {
+            DraftEncoding.addPickedFiles(urls.filter { !videos.contains($0) }, to: &$0)
         }
+        if skipped > 0 { flow.problem = Self.notAdded(skipped) }
+        if let first = videos.first { offer(ChosenVideo(file: first)) }
     }
 }
 
@@ -853,11 +1132,40 @@ extension AttachFlowModifier {
     /// draft, never into whatever the composer shows now. Replace photo? is asked only while
     /// this chat is still on screen; otherwise the image joins as a file, so nothing is
     /// replaced without asking and nothing is lost.
-    func addChosenFiles(_ urls: [URL]) async {
+    ///
+    /// The first video becomes the draft's video, asking before it replaces something; a second
+    /// one and the photos beside it are named and left out.
+    func addChosenFiles(_ chosen: [URL]) async {
+        let candidates = chosen.filter { model.isVideoCandidate(name: $0.lastPathComponent) }
+        var urls = chosen.filter { !candidates.contains($0) }
+        if let first = candidates.first {
+            let kept = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) != true }
+            if candidates.count > 1 {
+                flow.problem = Self.oneVideo
+            } else if kept.count < urls.count {
+                flow.problem = Self.photosApart
+            }
+            urls = kept
+            if let picked = await DraftEncoding.pickVideo(first) {
+                if storedDraft.videoReplacements.isEmpty, storedDraft.canAddFile {
+                    await setVideo(ChosenVideo(picked))
+                } else if presence.isPresent {
+                    offer(ChosenVideo(picked))
+                } else {
+                    // Another chat is on screen: nothing is replaced without asking.
+                    picked.discard()
+                    urls.append(first)
+                }
+            } else {
+                report("“\(first.lastPathComponent)” could not be added.")
+            }
+            guard !urls.isEmpty else { return }
+        }
         let plan = DroppedFilesPlan(await DraftEncoding.readFiles(urls))
         var failed = plan.failed
         var files = plan.files
         var replacement: Data?
+        var beside: [NamedPicture] = []
         var target = storedDraft
         if let image = plan.image, let bytes = image.data {
             if let source = await DraftEncoding.pastedPhoto(bytes) {
@@ -871,7 +1179,12 @@ extension AttachFlowModifier {
                             target = encoded
                         } else {
                             target = current
-                            try? target.setPhoto(source, name: nil, removingMetadata: removesPhotoMetadata)
+                            if current.photoReplacement == .none {
+                                try? target.setPhoto(source, name: nil, removingMetadata: removesPhotoMetadata)
+                            } else {
+                                // Nobody was asked about what came meanwhile.
+                                files.insert(image, at: 0)
+                            }
                         }
                     } else {
                         files.insert(image, at: 0)
@@ -880,6 +1193,11 @@ extension AttachFlowModifier {
                 case .confirmReplacement:
                     if presence.isPresent {
                         replacement = source
+                        if target.video != nil {
+                            // They wait for the answer with the photo: Cancel keeps the draft.
+                            beside = files.filter(\.isPicture).compactMap { file in file.data.map { NamedPicture(name: file.name, data: $0) } }
+                            files.removeAll(where: \.isPicture)
+                        }
                     } else {
                         files.insert(image, at: 0)
                     }
@@ -894,8 +1212,7 @@ extension AttachFlowModifier {
         failed += DroppedFilesPlan.add(files, to: &target)
         store(target)
         if let replacement {
-            flow.pendingPastedPhoto = replacement
-            flow.pendingReplacement = .photoLibrary
+            await offerPhoto(replacement, name: nil, others: beside)
         }
         if let photo = target.photo?.selected?.data.count, plan.image != nil, replacement == nil, presence.isPresent {
             AccessibilityNotification.Announcement("Photo added, Small, \(AttachmentSizeText.item(photo)).").post()
@@ -906,30 +1223,10 @@ extension AttachFlowModifier {
         case 1: problem = "“\(failed[0])” could not be added."
         default: problem = "\(failed.count) items could not be added: \(ListFormatter.localizedString(byJoining: failed))."
         }
-        if let problem {
-            // Shown by this chat's composer; spoken when another chat is on screen.
-            if presence.isPresent {
-                flow.problem = problem
-            } else {
-                AccessibilityNotification.Announcement(problem).post()
-            }
-        }
-    }
-
-    /// The stored draft of `peer`, the chat the files were dropped on; the composer's own
-    /// draft when no model is given.
-    private var storedDraft: AttachmentDraft {
-        model?.attachmentDraft(for: peer) ?? draft
-    }
-
-    /// Writes `updated` as the draft of `peer`, and into the composer while it still shows it.
-    private func store(_ updated: AttachmentDraft) {
-        if presence.isPresent {
-            draft = updated
-        }
-        model?.setAttachmentDraft(updated, for: peer)
+        if let problem { report(problem) }
     }
 }
+#endif
 
 /// Whether the conversation that owns an attach flow is on screen, so a result that arrives
 /// late can tell its own chat from the one that replaced it.
@@ -939,6 +1236,7 @@ final class AttachPresence {
     var isPresent = false
 }
 
+#if os(macOS)
 /// How files read for a Mac drop or file choice split up: the first image that reads as a
 /// photo, the files to add, and the names of the items that could not be read (folders,
 /// unreadable files).
@@ -1024,16 +1322,22 @@ extension DraftEncoding {
 }
 #endif
 
-/// A photo or file dropped into the conversation on iPad: an image's bytes, else a file's
-/// bytes with its name. It only reaches the draft, to be reviewed before sending.
+/// A photo, video or file dropped into the conversation on iPad: an image's bytes, a copy of a
+/// video, else a file's bytes with its name. It only reaches the draft, to be reviewed before
+/// sending.
 struct DroppedAttachment: Transferable {
     let data: Data
     let name: String?
     let isImage: Bool
+    /// The copy of a video, whose bytes are not read here.
+    var video: PickedVideo?
 
     /// Images first, so a dragged photo becomes the draft's photo; anything else is a file, also
     /// an SVG drawing, which is asked for before the images so that it keeps its name.
     static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in
+            DroppedAttachment(data: Data(), name: nil, isImage: false, video: try PickedVideo(copying: received.file))
+        }
         FileRepresentation(importedContentType: .svg) { received in
             DroppedAttachment(
                 data: try Data(contentsOf: received.file, options: .mappedIfSafe),
@@ -1101,6 +1405,22 @@ enum DraftEncoding {
         } catch {
             return nil
         }
+    }
+
+    /// A private copy of a chosen file, made off the main thread while its access is held; nil for a
+    /// folder or a file that cannot be read.
+    @concurrent
+    static func pickVideo(_ url: URL) async -> PickedVideo? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true else { return nil }
+        return try? PickedVideo(copying: url)
+    }
+
+    /// A photo of the library in a format every device shows, converted off the main thread.
+    @concurrent
+    static func compatiblePhoto(_ data: Data) async -> Data {
+        PhotoEncoder.compatiblePhoto(data)
     }
 
     /// The photo source for pasted image bytes (`PastedImage.photoSource`); nil when they are

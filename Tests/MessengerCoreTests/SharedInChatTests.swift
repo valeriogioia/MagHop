@@ -54,7 +54,7 @@ struct SharedInChatTests {
             attachments: [Self.photo(), Self.file("Trail map.pdf"), Self.file("Field recording.m4a"), Self.voice()]
         )
         let collection = Self.build([mixed])
-        #expect(collection.count(of: .photos) == 1)
+        #expect(collection.count(of: .media) == 1)
         #expect(collection.count(of: .files) == 2)
         #expect(collection.count(of: .voiceNotes) == 1)
         #expect(collection.count(of: .links) == 2)
@@ -82,7 +82,7 @@ struct SharedInChatTests {
         let mine = Self.message(minutesAgo: 20, direction: .outbound, attachments: [Self.photo()])
         let theirs = Self.message(minutesAgo: 10, attachments: [Self.photo()])
         let collection = Self.build([old, mine, theirs])
-        let photos = collection.items(in: .photos)
+        let photos = collection.items(in: .media)
         #expect(photos.map(\.id.messageID) == [theirs.id, mine.id, old.id])
         #expect(photos.map(\.isOutgoing) == [false, true, false])
         let months = SharedCollection.months(photos, calendar: calendar)
@@ -116,10 +116,10 @@ struct SharedInChatTests {
     @Test("Automatic photo labels never become captions or search text")
     func automaticLabels() {
         let labelled = Self.message("[IMG_2048.JPG]\nThe view", attachments: [Self.photo()])
-        let item = Self.build([labelled]).items(in: .photos).first
+        let item = Self.build([labelled]).items(in: .media).first
         #expect(item?.caption == "The view")
         #expect(item?.title == "Photo")
-        let hits = Self.build([labelled]).search(.photos, query: "IMG_2048", sender: { _ in "Maya Chen" }, dateText: { _ in "" })
+        let hits = Self.build([labelled]).search(.media, query: "IMG_2048", sender: { _ in "Maya Chen" }, dateText: { _ in "" })
         #expect(hits.isEmpty)
     }
 
@@ -136,8 +136,8 @@ struct SharedInChatTests {
             Self.message(minutesAgo: 7, attachments: [unreadable]),
         ] + ready.enumerated().map { Self.message(minutesAgo: 6 - Double($0.offset), attachments: [$0.element]) }
         let collection = Self.build(messages, missing: [gone.id])
-        #expect(collection.count(of: .photos) == 7)
-        #expect(collection.items(in: .photos).filter { !$0.isAvailable }.count == 2)
+        #expect(collection.count(of: .media) == 7)
+        #expect(collection.items(in: .media).filter { !$0.isAvailable }.count == 2)
         let stack = collection.previewPhotos()
         #expect(stack.count == 3)
         #expect(stack.compactMap(\.attachment?.id) == Array(ready.reversed().prefix(3).map(\.id)))
@@ -161,16 +161,16 @@ struct SharedInChatTests {
         #expect(search(.files, "dec 18") == ["notes.txt", "Trail Map.pdf"])
         #expect(search(.links, "/visit/hours") == ["huts.example"])
         #expect(search(.links, "cafe") == ["huts.example"])
-        #expect(search(.photos, "trail").isEmpty)
+        #expect(search(.media, "trail").isEmpty)
         #expect(search(.files, "   ") == ["notes.txt", "Trail Map.pdf"])
     }
 
     @Test("Category texts match the boards")
     func texts() {
-        #expect(SharedCategory.allCases.map(\.title) == ["Photos", "Files", "Voice notes", "Links"])
+        #expect(SharedCategory.allCases.map(\.title) == ["Media", "Files", "Voice notes", "Links"])
         #expect(SharedCategory.voiceNotes.searchPrompt == "Search voice notes")
-        #expect(SharedCategory.photos.emptyTitle == "No photos yet")
-        #expect(SharedCategory.photos.emptyMessage(name: "Maya Chen") == "Photos you and Maya Chen share in this chat will appear here.")
+        #expect(SharedCategory.media.emptyTitle == "No media yet")
+        #expect(SharedCategory.media.emptyMessage(name: "Maya Chen") == "Media you and Maya Chen share in this chat will appear here.")
         #expect(SharedCategory.links.noMatchesMessage == "Try another search in links.")
     }
 

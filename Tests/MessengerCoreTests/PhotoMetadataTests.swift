@@ -145,7 +145,9 @@ private enum MetadataSamples {
     }
 }
 
-@Suite("Photo metadata")
+// One at a time: writing a HEIC blocks its thread until the encoder of the system gets threads of
+// its own. With one on every thread of the Swift pool it never does, and all tests stop for ever.
+@Suite("Photo metadata", .serialized)
 struct PhotoMetadataTests {
     @Test("By default Small and Medium keep date, place and camera, upright and with their own size", arguments: [UTType.jpeg, .heic, .png])
     func keepsMetadata(type: UTType) throws {
@@ -195,6 +197,54 @@ struct PhotoMetadataTests {
             let sides = [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight].map { properties[$0] as? Int ?? 0 }
             #expect(sides.sorted() == [800, 1200])
         }
+    }
+
+    @Test("A HEIC of the library becomes a JPEG with all its metadata, the right way up", arguments: 1 ... 8)
+    func compatiblePhoto(orientation: Int) throws {
+        let source = try MetadataSamples.photo(.heic, properties: MetadataSamples.properties(orientation: orientation))
+        let converted = PhotoEncoder.compatiblePhoto(source)
+        #expect(CGImageSourceGetType(try MetadataSamples.source(converted)) as String? == UTType.jpeg.identifier)
+        #expect(try MetadataSamples.looksTheSame(source, converted))
+
+        // The option off, at Original: every value of the source is still there, with its value.
+        let kept = try PhotoEncoder.encode(converted, quality: .original).data
+        #expect(kept == converted)
+        let (before, after) = try (MetadataSamples.read(source), MetadataSamples.read(kept))
+        #expect(after[kCGImagePropertyProfileName] as? String == "Display P3")
+        for side in [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight, kCGImagePropertyOrientation] {
+            #expect(after[side] as? Int == before[side] as? Int, "\(side)")
+        }
+        for dictionary in [
+            kCGImagePropertyExifDictionary, kCGImagePropertyGPSDictionary, kCGImagePropertyTIFFDictionary, kCGImagePropertyIPTCDictionary,
+            kCGImagePropertyMakerAppleDictionary,
+        ] {
+            let (old, new) = try (MetadataSamples.read(source, dictionary), MetadataSamples.read(kept, dictionary))
+            #expect(!old.isEmpty, "\(dictionary)")
+            for (key, value) in old where !Self.describesTheFile.contains(key as String) {
+                #expect((new[key] as? NSObject) == (value as? NSObject), "\(dictionary) \(key)")
+            }
+        }
+
+        // The option on: nothing is left at any quality, and the photo looks the same.
+        for quality in PhotoQuality.allCases {
+            let clean = try PhotoEncoder.encode(converted, quality: quality, removingMetadata: true).data
+            try MetadataSamples.expectClean(clean, "\(orientation) \(quality)")
+            #expect(try MetadataSamples.looksTheSame(source, clean), "\(orientation) \(quality)")
+            #expect(try MetadataSamples.read(clean)[kCGImagePropertyProfileName] as? String == "Display P3", "\(orientation) \(quality)")
+        }
+    }
+
+    /// Values about how a file stores the picture, not about the photo: they differ by format.
+    private static let describesTheFile: Set<String> = [
+        kCGImagePropertyTIFFTileWidth as String, kCGImagePropertyTIFFTileLength as String,
+    ]
+
+    @Test("Photos of other formats are not converted, and damaged bytes stay as they are", arguments: [UTType.jpeg, .png, .tiff])
+    func compatiblePhotoKeepsOthers(type: UTType) throws {
+        let source = try MetadataSamples.photo(type)
+        #expect(PhotoEncoder.compatiblePhoto(source) == source)
+        let damaged = try MetadataSamples.photo(.heic).prefix(300)
+        #expect(PhotoEncoder.compatiblePhoto(Data(damaged)) == Data(damaged))
     }
 
     @Test("A cleaned JPEG keeps its compressed pixels and loses comments, unknown segments and appended images")
@@ -481,6 +531,25 @@ struct PhotoMetadataModelTests {
         // Only a format that cannot be written again without metadata changes its name.
         let names = try #require(model.messages(with: Self.peer).last?.attachments?.filter { $0.kind == .file }.map(\.name))
         #expect(names == ["Notes.txt", "One.JPG", "Two.heic", "Three.png", "Four.tif", "Five.jpg"])
+    }
+
+    @Test("A photo that joins a draft as a file, because its chat was left, is still a photo for the choice", arguments: [false, true])
+    func latePhoto(removed: Bool) async throws {
+        let directory = try TemporaryDirectory()
+        let (model, engine) = try await makeModel(directory)
+        model.setRemovesPhotoMetadata(removed)
+        let (first, late) = try (MetadataSamples.photo(.jpeg), MetadataSamples.photo(.heic))
+        await model.setDraftPhoto(first, name: nil, to: Self.peer)
+        let photo = try #require(model.attachmentDraft(for: Self.peer).photo)
+        #expect(model.addDraftPicture(late, name: nil, to: Self.peer))
+        let draft = model.attachmentDraft(for: Self.peer)
+        #expect(draft.photo == photo)
+        #expect(draft.files.map(\.name) == ["Photo.heic"])
+        #expect(draft.files.first?.isPicture == true)
+        #expect(await model.send("Two", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
+        let file = try #require(sent(engine).last?.files.first)
+        #expect((file == late) == !removed)
+        if removed { try MetadataSamples.expectClean(file, "late photo") }
     }
 
     @Test("Pictures in an open draft follow a change of the choice, and come back as they were added")

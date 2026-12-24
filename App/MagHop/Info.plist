@@ -29,15 +29,15 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan a contact's LXMF QR code, or take a photo to send in a chat.</string>
+	<string>Scan a contact's LXMF QR code, or take a photo or a video to send in a chat.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to unlock MagHop on this device.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connects to Reticulum nodes on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Record a voice note for this chat.</string>
+	<string>Record a voice note, or the sound of a video, for this chat.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Save photos from your chats to your library.</string>
+	<string>Save photos and videos from your chats to your library.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Turn voice notes into text on this device. Your audio and transcripts stay here.</string>
 	<key>UIBackgroundModes</key>

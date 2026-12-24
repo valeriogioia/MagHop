@@ -68,6 +68,8 @@ public final class MessageSearchIndex: @unchecked Sendable {
         let imageName: String?
         let isInbound: Bool
         let isInvalid: Bool
+        /// The text of a message shows only once its attachment was checked.
+        let isChecking: Bool
 
         /// The fields of `message`.
         init(_ message: StoredMessage) {
@@ -76,6 +78,7 @@ public final class MessageSearchIndex: @unchecked Sendable {
             imageName = PhotoCaption.applies(to: message) ? PhotoCaption.knownName(of: message) : nil
             isInbound = message.direction == .inbound
             isInvalid = SignatureNotice(message) == .invalid
+            isChecking = message.isCheckingAttachment
         }
     }
 

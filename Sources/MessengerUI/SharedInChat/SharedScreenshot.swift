@@ -90,12 +90,12 @@ enum SharedScreenshot: String, CaseIterable {
         let base: [MainRoute] = [.chat(maya), .contact(maya)]
         switch self {
         case .entry: return base
-        case .photos: return base + [.sharedInChat(maya, .photos)]
+        case .photos: return base + [.sharedInChat(maya, .media)]
         case .files: return base + [.sharedInChat(maya, .files)]
         case .voiceNotes: return base + [.sharedInChat(maya, .voiceNotes)]
         case .links: return base + [.sharedInChat(maya, .links)]
-        case .empty: return [.chat(Self.sam), .contact(Self.sam), .sharedInChat(Self.sam, .photos)]
-        case .photo: return item(in: model, category: .photos, base: base)
+        case .empty: return [.chat(Self.sam), .contact(Self.sam), .sharedInChat(Self.sam, .media)]
+        case .photo: return item(in: model, category: .media, base: base)
         case .link: return item(in: model, category: .links, base: base)
         case .text: return file(DemoSharedItems.Name.hikingNotes, model: model, base: base)
         case .pdf, .warning, .opening: return file(DemoSharedItems.Name.trailMap, model: model, base: base)

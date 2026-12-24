@@ -26,7 +26,22 @@ public enum AttachmentUsability: String, Codable, Equatable, Sendable {
     case unreadableImage
 }
 
-/// The quality a photo is sent at.
+/// What the check of a named file that may be a video said (`VideoInspecting`). It is kept with
+/// the record on this device only.
+public enum StoredVideoState: String, Codable, Equatable, Sendable {
+    /// The complete file is here and still to be checked. Nothing about it is shown.
+    case unchecked
+    /// Its check had no result, because it took too long or iOS stopped it. It is checked again.
+    /// The text of its message shows, but nothing about the file except its size.
+    case undecided
+    /// It plays in the conversation.
+    case playable
+    /// This device cannot play it. It can be saved and shared.
+    case unsupported
+}
+
+/// The quality a photo or a video is sent at. The pixel sizes and the compression here are those
+/// of photos; `VideoPreparing` has its own.
 public enum PhotoQuality: String, Codable, CaseIterable, Equatable, Sendable {
     /// Re-encoded to at most `maximumPixelSize` on the long side: the default.
     case small
@@ -97,6 +112,13 @@ public struct StoredAttachment: Codable, Equatable, Identifiable, Sendable {
     /// Seconds of opening silence removed from our voice note before it was encoded (RM-086),
     /// for Message info on this device only. Nil when nothing was removed. Never sent.
     public var trimmedLead: Double?
+    /// What the video check said about a named file; nil for a file that is not a video. The
+    /// duration and the pixel size above are the video's then.
+    public var video: StoredVideoState?
+    /// How often the check of a received video was started without an end; nil once it ended.
+    public var videoChecks: Int?
+    /// How often the check of a received video had no result; nil before and after a verdict.
+    public var undecidedVideoChecks: Int?
     /// Whether a file of ours is a picture that was added as a photo, so that Edit message lets
     /// it follow Remove photo metadata again. Nil for other files. Never sent.
     public var isPicture: Bool?
@@ -115,6 +137,7 @@ public struct StoredAttachment: Codable, Equatable, Identifiable, Sendable {
         isRemoved: Bool = false,
         geometry: PhotoGeometry? = nil,
         trimmedLead: Double? = nil,
+        video: StoredVideoState? = nil,
         isPicture: Bool? = nil
     ) {
         self.id = id
@@ -131,7 +154,38 @@ public struct StoredAttachment: Codable, Equatable, Identifiable, Sendable {
         pixelHeight = geometry?.pixelHeight
         orientation = geometry?.orientation
         self.trimmedLead = trimmedLead
+        self.video = video
         self.isPicture = isPicture
+    }
+
+    /// Whether it may be a video and has no verdict yet.
+    public var isUncheckedVideo: Bool {
+        video == .unchecked || video == .undecided
+    }
+
+    /// Whether it was checked and is a video, playable here or not.
+    public var isVideo: Bool {
+        video == .playable || video == .unsupported
+    }
+
+    /// The record after the video check of a received file.
+    public func checked(_ verdict: VideoVerdict) -> StoredAttachment {
+        var record = self
+        switch verdict {
+        case .playable(let facts):
+            record.video = .playable
+            record.duration = facts.duration
+            record.pixelWidth = facts.geometry?.pixelWidth
+            record.pixelHeight = facts.geometry?.pixelHeight
+            record.orientation = facts.geometry?.orientation
+        case .unsupported:
+            record.video = .unsupported
+        case .notVideo:
+            record.video = nil
+        case .undecided:
+            record.video = .undecided
+        }
+        return record
     }
 
     /// The name shown for a photo without a file name: "Photo.jpg".
@@ -161,23 +215,27 @@ public struct OutgoingAttachments: Equatable, Sendable {
     public var voiceDuration: Double?
     /// Seconds removed from the start of the voice note before encoding, kept locally only.
     public var voiceTrimmedLead: Double?
+    /// The prepared video, which is copied from its file and never read into `fields`. It goes
+    /// first among the named files.
+    public var video: PreparedVideo?
     /// The positions in `fields.files` of pictures added as photos, kept locally only.
     public var pictureFiles: Set<Int>
 
     /// Creates outgoing attachments.
     public init(fields: LXMFAttachmentFields = LXMFAttachmentFields(), photoQuality: PhotoQuality? = nil,
                 photoName: String? = nil, voiceDuration: Double? = nil, voiceTrimmedLead: Double? = nil,
-                pictureFiles: Set<Int> = []) {
+                video: PreparedVideo? = nil, pictureFiles: Set<Int> = []) {
         self.fields = fields
         self.photoQuality = photoQuality
         self.photoName = photoName
         self.voiceDuration = voiceDuration
         self.voiceTrimmedLead = voiceTrimmedLead
+        self.video = video
         self.pictureFiles = pictureFiles
     }
 
     /// Whether nothing is attached.
     public var isEmpty: Bool {
-        fields.isEmpty
+        fields.isEmpty && video == nil
     }
 }

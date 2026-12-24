@@ -312,7 +312,7 @@ enum MainRoute: Hashable {
     /// message (for screenshots).
     case messageInfo(Data, UUID?)
     /// Shared in chat of a conversation, from the contact details, opening at a category.
-    case sharedInChat(Data, SharedCategory = .photos)
+    case sharedInChat(Data, SharedCategory = .media)
     /// One item of Shared in chat: its message and index.
     case sharedItem(Data, SharedItemID)
     /// A step of the contact flows opened directly by a `--screen` launch argument, for
@@ -1080,6 +1080,8 @@ struct HomeView: View {
             return SharedScreenshot(screen: screen)?.path(model: model) ?? []
         case let screen? where options.useMockEngine && FileScreenshot(screen: screen) != nil:
             return FileScreenshot(screen: screen).map { [.chat($0.peer)] } ?? []
+        case let screen? where options.useMockEngine && VideoScreenshot(screen: screen) != nil:
+            return VideoScreenshot(screen: screen)?.path ?? []
         #endif
         case "connection", "server-order-connection": return [.connection]
         #if DEBUG
@@ -1428,7 +1430,9 @@ struct HomeView: View {
         case .relayDetail(let destination):
             RelayDetailView(model: model, destination: destination, navigation: relayNavigation)
         case .sharedInChat(let destination, let category):
-            SharedInChatView(model: model, destination: destination, category: category)
+            SharedInChatView(model: model, destination: destination, category: category) { messageID in
+                showMessage(destination, messageID)
+            }
         case .sharedItem(let destination, let item):
             SharedItemDetailView(model: model, destination: destination, item: item) { messageID in
                 showMessage(destination, messageID)
