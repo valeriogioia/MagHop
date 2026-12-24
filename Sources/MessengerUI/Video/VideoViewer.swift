@@ -183,7 +183,7 @@ struct VideoPositionSlider: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityLabel("Video position")
-        .accessibilityValue("\(Int(controller.position.rounded())) of \(VideoText.spoken(length))")
+        .accessibilityValue(VideoText.spokenPosition(controller.position, of: length))
         .accessibilityAdjustableAction { direction in
             controller.skip(direction == .increment ? 5 : -5)
         }
@@ -399,9 +399,22 @@ extension View {
 /// The player's window on the Mac: one, sized to the video, black up to its title bar.
 @MainActor
 final class VideoWindow: NSObject, NSWindowDelegate {
+    /// What tells the player's window from the main one.
+    static let identifier = NSUserInterfaceItemIdentifier("maghop-video")
     /// The open window.
     private static var current: VideoWindow?
     private let window: NSWindow
+
+    /// Whether a video is open in the window.
+    static var isOpen: Bool { current != nil }
+
+    /// Closes the window with the panel or the menu that is open on it, so that no video shows,
+    /// plays or can be saved while the app is locked or covered.
+    static func close() {
+        guard let window = current?.window else { return }
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .cancel) }
+        window.close()
+    }
 
     /// Opens a video, in place of the one that is open.
     static func open(_ playback: VideoPlayback, model: MessengerModel, showInChat: ((UUID) -> Void)?) {
@@ -416,6 +429,7 @@ final class VideoWindow: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
         )
         super.init()
+        window.identifier = Self.identifier
         window.title = FileNameText.plain(playback.name)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true

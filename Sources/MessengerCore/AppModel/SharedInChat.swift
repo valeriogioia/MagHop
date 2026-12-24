@@ -320,7 +320,7 @@ public struct SharedCollection: Equatable, Sendable {
         let caption = excerpt(of: visible, without: links.map(\.range))
         let attachments = message.attachments ?? []
         var result: [SharedItem] = []
-        for (index, attachment) in attachments.enumerated() {
+        for (index, attachment) in attachments.enumerated() where !attachment.isUncheckedVideo {
             let category: SharedCategory
             switch attachment.kind {
             case .image: category = .media

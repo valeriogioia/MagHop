@@ -37,23 +37,28 @@ enum MovieMetadata {
         var tracks = zip(written.tracks, trackIndexes).makeIterator()
         var movie: [UInt8] = []
         for box in try MovieFile.boxes(in: written.movie, headerLength(of: written.movie) ..< written.movie.count)
-        where !MovieFile.metadataTypes.contains(box.type) {
+        where movieParts.contains(box.type) {
             if box.type == "trak", let (track, index) = tracks.next() {
                 movie += try self.track(track, in: written.movie, from: source.tracks[index], of: source, isPart: isPart)
             } else if box.type == "mvhd" {
                 movie += try withDates(of: source.movieHeader, in: source.movie, box, in: written.movie)
-            } else {
-                movie += written.movie[box.range]
             }
         }
         for box in source.metadata { movie += kept(Array(source.movie[box.range]), isPart: isPart) }
         try replaceMovie(of: written, at: copy, with: boxed("moov", movie) + outside)
     }
 
-    /// Checks the copy as it is on disk against the source: every metadata box and every date.
-    static func isKept(from source: MovieFile, at sourceURL: URL, in copy: URL, trackIndexes: [Int], isPart: Bool) throws -> Bool {
+    /// Checks the copy as it is on disk against the source: every metadata box and every date must
+    /// be there, and no box, track or media beyond what belongs to the copy.
+    ///
+    /// - Parameter length: The seconds the copy was made of.
+    static func isKept(
+        from source: MovieFile, at sourceURL: URL, in copy: URL, trackIndexes: [Int], isPart: Bool, length: Double
+    ) throws -> Bool {
         let written = try MovieFile(contentsOf: copy)
-        guard written.tracks.count == trackIndexes.count, trackIndexes.allSatisfy(source.tracks.indices.contains) else { return false }
+        guard written.tracks.count == trackIndexes.count, trackIndexes.allSatisfy(source.tracks.indices.contains),
+              try hasOnlyKnownParts(written), !isPart || written.tracks.allSatisfy({ ends($0, in: written.movie, before: length + 0.3) })
+        else { return false }
         /// The bytes of the boxes of the copy, one after the other.
         func bytes(_ boxes: [MovieFile.Box]) -> [UInt8] { boxes.flatMap { written.movie[$0.range] } }
         /// What the copy must have of the boxes of the source.
@@ -71,6 +76,46 @@ enum MovieMetadata {
         }
     }
 
+    /// The boxes a copy may have next to its metadata.
+    private static let fileParts: Set<String> = ["ftyp", "wide", "free", "skip", "mdat", "moov"]
+    /// The boxes its movie box may have next to its metadata.
+    private static let movieParts: Set<String> = ["mvhd", "trak"]
+    /// The boxes its track boxes may have next to their metadata.
+    private static let trackParts: Set<String> = ["tkhd", "tapt", "edts", "tref", "mdia"]
+
+    /// Whether a copy has no boxes but the ones above and metadata.
+    private static func hasOnlyKnownParts(_ file: MovieFile) throws -> Bool {
+        /// Whether every box is one of `parts` or metadata.
+        func areKnown(_ boxes: [MovieFile.Box], _ parts: Set<String>) -> Bool {
+            boxes.allSatisfy { parts.contains($0.type) || MovieFile.metadataTypes.contains($0.type) }
+        }
+        let movie = try MovieFile.boxes(in: file.movie, headerLength(of: file.movie) ..< file.movie.count)
+        return try areKnown(file.topLevel, fileParts) && areKnown(movie, movieParts)
+            && file.tracks.allSatisfy { areKnown(try MovieFile.boxes(in: file.movie, $0.box.payload), trackParts) }
+    }
+
+    /// Whether the last sample that a track stores starts before `limit` seconds, whatever its edit
+    /// list shows: a longer track would hide media.
+    static func ends(_ track: MovieFile.Track, in bytes: [UInt8], before limit: Double) -> Bool {
+        let start = track.mediaHeader.payload.lowerBound + (isLong(track.mediaHeader, in: bytes) ? 20 : 12)
+        var range = track.box.payload
+        for type in ["mdia", "minf", "stbl", "stts"] {
+            guard let box = try? MovieFile.boxes(in: bytes, range).first(where: { $0.type == type }) else { return false }
+            range = box.payload
+        }
+        guard let scale = MovieFile.uint32(bytes, start), scale > 0,
+              let entries = MovieFile.uint32(bytes, range.lowerBound + 4) else { return false }
+        var last = 0.0, total = 0.0
+        for index in 0 ..< Int(entries) {
+            guard let count = MovieFile.uint32(bytes, range.lowerBound + 8 + index * 8),
+                  let duration = MovieFile.uint32(bytes, range.lowerBound + 12 + index * 8) else { return false }
+            guard count > 0 else { continue }
+            total += Double(count) * Double(duration)
+            last = total - Double(duration)
+        }
+        return last / Double(scale) < limit
+    }
+
     /// The creation and modification dates of a movie, track or media header, as stored.
     static func dates(_ box: MovieFile.Box, in bytes: [UInt8]) -> [UInt64]? {
         let start = box.payload.lowerBound + 4
@@ -86,8 +131,9 @@ enum MovieMetadata {
 
     /// The boxes that hold other boxes with metadata.
     private static let listTypes: Set<String> = ["udta", "meta", "ilst"]
-    /// The first bytes of a JPEG and a PNG picture.
+    /// The first bytes of a JPEG and a PNG picture, and the brands of HEIC and AVIF ones.
     private static let pictureStarts = [Data([0xFF, 0xD8, 0xFF]), Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])]
+        + ["heic", "heix", "heim", "heis", "mif1", "msf1", "avif", "avis"].map { Data("ftyp\($0)".utf8) }
 
     /// A metadata box for the copy: as it is, or for a part of the source without the previews
     /// and chapter lists inside it. It is empty when nothing else is left.
@@ -174,7 +220,7 @@ enum MovieMetadata {
         _ track: MovieFile.Track, in bytes: [UInt8], from original: MovieFile.Track, of source: MovieFile, isPart: Bool
     ) throws -> [UInt8] {
         var result: [UInt8] = []
-        for box in try MovieFile.boxes(in: bytes, track.box.payload) where !MovieFile.metadataTypes.contains(box.type) {
+        for box in try MovieFile.boxes(in: bytes, track.box.payload) where trackParts.contains(box.type) {
             switch box.type {
             case "tkhd":
                 var header = try withDates(of: original.header, in: source.movie, box, in: bytes)

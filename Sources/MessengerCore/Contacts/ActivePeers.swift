@@ -278,6 +278,9 @@ public final class ActivePeerActionsModel {
 
     /// The person chosen; nil while nothing is open.
     public private(set) var selection: Selection?
+    /// The person to draw: the one chosen, and after closing still that one, while the panel
+    /// goes away. Nothing acts on it.
+    public private(set) var shown: Selection?
     /// What the panel shows.
     public private(set) var step: Step = .choice
     /// The name typed in Review contact.
@@ -286,8 +289,12 @@ public final class ActivePeerActionsModel {
     public private(set) var savedContact: Data?
     /// Why the last save or unblock did not work.
     public private(set) var failure: String?
-    /// Whether an unblock is running.
-    public private(set) var isWorking = false
+    /// The people whose unblock is running.
+    private var unblocking: Set<Data> = []
+    /// Whether the unblock of the person chosen is running. One of somebody else does not count.
+    public var isWorking: Bool {
+        selection.map { unblocking.contains($0.destination) } ?? false
+    }
 
     /// The contacts and, through them, the app model.
     @ObservationIgnored public let contacts: ContactsModel
@@ -295,6 +302,8 @@ public final class ActivePeerActionsModel {
     @ObservationIgnored public let server: UUID?
     /// The identity in use now, replaceable in tests.
     @ObservationIgnored var currentIdentity: () -> Data
+    /// Unblocks an address on this device, replaceable in tests.
+    @ObservationIgnored var unblock: @MainActor (Data) async -> BlockChangeResult
 
     /// Creates the choice of a list.
     ///
@@ -305,6 +314,7 @@ public final class ActivePeerActionsModel {
         self.contacts = contacts
         self.server = server
         currentIdentity = { [messenger = contacts.messenger] in messenger.ownDestination }
+        unblock = { [messenger = contacts.messenger] in await messenger.unblock($0) }
     }
 
     // MARK: - Reading
@@ -316,12 +326,12 @@ public final class ActivePeerActionsModel {
 
     /// The person's state now.
     public var state: ActivePeerState {
-        selection.map { contacts.activePeerState($0.destination) } ?? .new
+        shown.map { contacts.activePeerState($0.destination) } ?? .new
     }
 
     /// The local name, else the announced one; nil without either.
     public var name: String? {
-        selection.flatMap { ActivePeerText.visibleName(contacts.name(for: $0.destination)) }
+        shown.flatMap { ActivePeerText.visibleName(contacts.name(for: $0.destination)) }
     }
 
     /// The name, or "Unnamed".
@@ -330,10 +340,10 @@ public final class ActivePeerActionsModel {
     /// When the person was last heard: what the row said, or a newer announce since. It stays
     /// after the row left the list or the connection dropped.
     public var lastHeard: Date? {
-        guard let selection else { return nil }
+        guard let shown else { return nil }
         let messenger = contacts.messenger
         let servers = server.map { [$0] } ?? messenger.settings.servers.servers.map(\.id)
-        return [selection.lastHeard, messenger.lastHeard(selection.destination, onAnyOf: servers)].compactMap { $0 }.max()
+        return [shown.lastHeard, messenger.lastHeard(shown.destination, onAnyOf: servers)].compactMap { $0 }.max()
     }
 
     /// Whether a message would wait, because no server is connected.
@@ -358,14 +368,13 @@ public final class ActivePeerActionsModel {
         selection = Selection(
             identity: currentIdentity(), destination: row.destination, lastHeard: row.lastHeard
         )
+        shown = selection
     }
 
-    /// Closes the choice. Nothing was changed.
+    /// Closes the choice. Nothing was changed. The panel keeps showing the person, the step and
+    /// the typed name while it goes away; `open(_:)` starts afresh.
     public func close() {
         selection = nil
-        step = .choice
-        draftName = ""
-        failure = nil
     }
 
     /// Goes back from Review contact or the confirmation to the choice, and from there closes.
@@ -440,12 +449,12 @@ public final class ActivePeerActionsModel {
     /// - Returns: Whether the person is no longer blocked.
     @discardableResult
     public func confirmUnblock() async -> Bool {
-        guard step == .confirmUnblock, !isWorking, let destination = verifiedDestination() else { return false }
-        isWorking = true
-        defer { isWorking = false }
-        let result = await contacts.messenger.unblock(destination)
-        // The panel may have been closed, or opened for somebody else, meanwhile.
-        guard selection?.destination == destination else { return result.isInEffect }
+        guard step == .confirmUnblock, let destination = verifiedDestination(),
+              unblocking.insert(destination).inserted else { return false }
+        defer { unblocking.remove(destination) }
+        let result = await unblock(destination)
+        // The panel may have been closed, opened for somebody else, or moved on meanwhile.
+        guard selection?.destination == destination, step == .confirmUnblock else { return result.isInEffect }
         // Either way back to the choice, which offers what applies now, or Unblock… again.
         failure = result.isInEffect ? nil : "Couldn’t unblock on this device. Nothing changed. Try again."
         step = .choice

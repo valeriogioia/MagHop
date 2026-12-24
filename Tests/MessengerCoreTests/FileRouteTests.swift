@@ -354,9 +354,14 @@ struct FileRouteTests {
         await two.engine.forgetRoutes(to: [PeerFactory.destination])
         let after = await two.engine.currentPacing()
         #expect(after.transferRates.isEmpty && after.answerTimes.isEmpty)
-        #expect(await eventually {
-            two.events.all.compactMap { if case .pacing(let pacing) = $0 { pacing } else { nil } }.last == after
-        })
+        // What is saved follows. The rest of the state may go on changing, for example with an announce.
+        var isSaved = false
+        for _ in 0 ..< 1000 where !isSaved {
+            let current = await two.engine.currentPacing()
+            isSaved = two.events.all.compactMap { if case .pacing(let pacing) = $0 { pacing } else { nil } }.last == current
+            if !isSaved { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        #expect(isSaved)
         await two.stop()
     }
 }

@@ -12,8 +12,8 @@ import QuickLookUI
 #endif
 
 /// A temporary copy of an attachment for the share sheet, Save to Files, Quick Look or the
-/// default app. The private copy never leaves the app; the temporary one is released on
-/// completion or cancellation, and at the latest when the app starts again.
+/// default app. The private copy never leaves the app; the temporary one is released when it is
+/// no longer needed, and at the latest when the app starts again.
 enum AttachmentExport {
     /// The folder of temporary copies.
     static var folder: URL {
@@ -29,6 +29,28 @@ enum AttachmentExport {
     /// Writes a temporary copy named `name` and returns its URL.
     static func temporaryCopy(_ data: Data, name: String) -> URL? {
         try? writeCopy(data, name: name, permissions: 0o600)
+    }
+
+    /// The copy of the last Share….
+    @MainActor private static var sharedCopy: URL?
+
+    /// Writes the copy for Share… and returns its URL. It stays as `keepShared` says.
+    @MainActor
+    static func sharingCopy(_ data: Data, name: String) -> URL? {
+        keepShared(nil)
+        let copy = temporaryCopy(data, name: name)
+        keepShared(copy)
+        return copy
+    }
+
+    /// Keeps the copy at `url`, alone in its folder, for the app it was shared with, and removes
+    /// the one shared before, of whatever kind. It stays until the next Share… or the next start
+    /// of the app, not only until the screen closes: AirDrop or Mail may read it later, and
+    /// nothing tells when they are done.
+    @MainActor
+    static func keepShared(_ url: URL?) {
+        if url != sharedCopy { release(sharedCopy) }
+        sharedCopy = url
     }
 
     /// Writes the copy that Quick Look or another app opens and returns its URL. It can only be
@@ -62,8 +84,8 @@ enum AttachmentExport {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
-    /// Removes every temporary copy, at launch.
-    static func releaseAll() {
+    /// Removes every temporary copy, at launch. Tests pass a folder of their own.
+    static func releaseAll(in folder: URL = AttachmentExport.folder) {
         try? FileManager.default.removeItem(at: folder)
     }
 }

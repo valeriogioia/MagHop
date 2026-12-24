@@ -19,6 +19,13 @@ public enum VideoText {
         VoiceNoteText.spokenDuration(Double(whole(seconds)))
     }
 
+    /// The place in a video, for VoiceOver: "7 of 18 seconds", or "1 minute 5 seconds of 2 minutes"
+    /// from a minute on.
+    public static func spokenPosition(_ position: Double, of duration: Double) -> String {
+        let length = spoken(duration)
+        return whole(duration) < 60 ? "\(whole(position)) of \(length)" : "\(spoken(position)) of \(length)"
+    }
+
     /// The seconds as a whole number that is safe to show, whatever the file said.
     private static func whole(_ seconds: Double) -> Int {
         guard seconds.isFinite, seconds > 0 else { return 0 }
@@ -63,9 +70,7 @@ public enum VideoText {
         return Int((min(max(share, 0), 1) * 100).rounded(.down))
     }
 
-    /// What the file carries along, beside Shorten.
-    public static let includesMetadata = "Includes original metadata"
-    /// The same under the tray of iPad and Mac.
+    /// What the file carries along, in the tray.
     public static let keepsMetadata = "Videos keep their original metadata, including date and location."
     /// The same before an export.
     public static let exportMetadata = "The file keeps its metadata, including the date and location if recorded."
@@ -75,6 +80,8 @@ public enum VideoText {
     public static let prepare = "Prepare video"
     /// Shown after a failure.
     public static let failed = "Couldn’t prepare video. Your draft is safe."
+    /// Shown for a chosen video that cannot be read.
+    public static let unreadable = "This video could not be read."
     /// The note of a checked video this device cannot play.
     public static let unsupported = "Can’t play this format"
     /// Shown while a complete attachment is checked.

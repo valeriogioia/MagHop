@@ -28,7 +28,7 @@ public struct FileCopy: Equatable, Sendable {
 }
 
 /// "Open this file?": asked before the first Open or Quick Look of a file from someone outside
-/// Contacts, or of a file whose content can perform actions. One question holds every reason.
+/// Contacts or blocked, or of a file whose content can perform actions. One question holds every reason.
 public struct FileOpenQuestion: Equatable, Sendable {
     /// The title.
     public static let title = "Open this file?"
@@ -38,6 +38,8 @@ public struct FileOpenQuestion: Equatable, Sendable {
     public static let confirm = "Open"
     /// The reason for a sender who is not a saved contact.
     public static let unknownSender = "This sender isn’t in your contacts."
+    /// The reason for a sender the user blocked, saved or not.
+    public static let blockedSender = "You blocked this sender."
     /// The last sentence.
     public static let advice = "Only open it if you trust the sender and expected this file."
 
@@ -55,8 +57,11 @@ public struct FileOpenQuestion: Equatable, Sendable {
     ///   - inspection: What the file is.
     ///   - sender: The sender's name, or "You".
     ///   - isSenderKnown: Whether we sent it or a saved contact did (`MessengerModel.isKnownSender`).
-    public init?(name: String, inspection: FileInspection, sender: String, isSenderKnown: Bool) {
-        let reasons = (isSenderKnown ? [] : [Self.unknownSender]) + inspection.risks.map(\.explanation)
+    ///   - isSenderBlocked: Whether the user blocked the sender; it only matters for a sender who
+    ///     is not known.
+    public init?(name: String, inspection: FileInspection, sender: String, isSenderKnown: Bool, isSenderBlocked: Bool = false) {
+        let senderReason = isSenderKnown ? [] : [isSenderBlocked ? Self.blockedSender : Self.unknownSender]
+        let reasons = senderReason + inspection.risks.map(\.explanation)
         guard !reasons.isEmpty else { return nil }
         self.name = FileNameText.isolated(name)
         source = "\(inspection.type.rawValue) from \(FileNameText.isolated(sender))"
@@ -199,9 +204,10 @@ extension MessengerModel {
     }
 
     /// Whether the sender of `message` is us or a saved contact whose signature was checked. A
-    /// message that only claims to be from a contact counts as from outside Contacts.
+    /// message that only claims to be from a contact counts as from outside Contacts, and so does
+    /// one from a contact who is blocked now.
     public func isKnownSender(of message: StoredMessage) -> Bool {
         if message.direction == .outbound { return true }
-        return SignatureNotice(message) == .none && ContactsModel.shared(for: self).contact(message.peer) != nil
+        return SignatureNotice(message) == .none && !isBlocked(message.peer) && ContactsModel.shared(for: self).contact(message.peer) != nil
     }
 }

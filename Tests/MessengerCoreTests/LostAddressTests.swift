@@ -52,7 +52,8 @@ struct LostAddressTests {
         await route.engine.networkPathChanged(signature: Path.cellular)
         await route.clock.pass(2)
         #expect(keptConnections(route))
-        #expect(await route.clock.advance(upTo: 5) { route.nodes.allSatisfy { $0.connections == 2 } })
+        await route.clock.pass(5)
+        #expect(await eventually { route.nodes.allSatisfy { $0.connections == 2 } })
         await route.clock.pass(60)
         #expect(route.nodes.allSatisfy { $0.connections == 2 })
         await route.stop()
@@ -91,7 +92,8 @@ struct LostAddressTests {
         await route.clock.pass(30)
         #expect(keptConnections(route))
         await route.engine.networkPathChanged(signature: Path.cellular)
-        #expect(await route.clock.advance(upTo: 8) { route.nodes.allSatisfy { $0.connections == 2 } })
+        await route.clock.pass(8)
+        #expect(await eventually { route.nodes.allSatisfy { $0.connections == 2 } })
         await route.stop()
     }
 

@@ -97,6 +97,10 @@ struct AttachmentBubbleContent: View {
                     switch attachment.kind {
                     case .image:
                         photo(attachment)
+                    case .file where attachment.isUncheckedVideo:
+                        // The check had no result yet: only the size is known.
+                        CheckingAttachmentCard(size: attachment.size)
+                            .padding(kind == .bundle ? 0 : 6)
                     case .file where attachment.isVideo:
                         VideoBubble(model: model, message: message, attachment: attachment, outgoing: outgoing, request: request)
                     case .file:
@@ -428,6 +432,8 @@ struct AttachmentInfoSection: View {
                     }
                     if attachment.isVideo, attachment.id == video?.id {
                         videoRow(attachment)
+                    } else if attachment.isUncheckedVideo {
+                        CardRow(systemImage: "paperclip", title: VideoText.checking, subtitle: AttachmentSizeText.item(attachment.size))
                     } else {
                         CardRow(
                             systemImage: symbol(attachment),

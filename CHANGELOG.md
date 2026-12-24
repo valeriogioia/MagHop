@@ -42,11 +42,17 @@ camera, or drop or paste it on iPad and Mac.
 - A message carries one video, and at most 25 MB with everything in it. A relay may take less, and so
   may the contact's app or an older MagHop version. Other LXMF apps receive the video as a file.
 - The sound plays when you press Play, never by itself. A video plays in the bubble or on the whole
-  screen. On the Mac it opens in its own window.
+  screen. On the Mac it opens in its own window, which closes when App Lock locks MagHop.
 - MagHop checks a received video before it shows anything about it. One that your device cannot play
   can still be saved and shared.
 - Photos in Shared in chat is now Media, with All, Photos and Videos.
 - Message info shows the video, with Save and Remove video….
+
+### Where to find the source code
+
+**Settings › Licenses** now starts with the license of MagHop and a **Source code** link to
+github.com/valeriogioia/MagHop. The address is written out, so you can read it without a connection.
+On the Mac, choose **Help › Licenses**.
 
 ### Message or add the people a server hears
 
@@ -80,8 +86,14 @@ sent do not change.
 - With the switch on, an Original JPEG or PNG keeps exactly the same picture, and other formats are
   saved again at high quality. The extra HDR brightness of a photo is not kept.
 - Photos taken with the camera in MagHop hold the date and the camera, never the place.
-- Files are sent unchanged, also when they are photos. A message carries one photo: when you drop
-  several on iPad or Mac at once, the others are sent as files and keep their details.
+- A message carries one photo. When you add several pictures at once, by dropping them on iPad or Mac
+  or with **Attach…** on the Mac, the others are sent as files, and the switch holds for them too.
+  Photos you add with **Files** on iPhone and iPad are never changed, nor are documents and drawings
+  such as SVG.
+- An SVG drawing dropped first on iPad is now sent as a file. MagHop used to say that it could not be
+  read.
+- If MagHop cannot remove the details from a picture, for example because it is damaged, it does not
+  send the message and tells you. It names the picture when the picture has a name.
 - Profile photos never carry these details, whatever the switch says.
 - A PNG photo saved with a rotation is no longer sent sideways in Small and Medium.
 - On a Mac, a photo you paste is now sent as it was copied. MagHop used to take a converted copy.
@@ -127,7 +139,8 @@ sees the message once.
 - The same now applies when you lose the Wi-Fi with MagHop open, for example when you leave home. The
   old connection can look open for up to half a minute, and MagHop took that time for a normal
   connection: it could wait up to a minute to check your relay, or with two servers not check at all.
-  It now checks as soon as it is connected again.
+  It now checks as soon as it is connected again. When this happens twice within a minute, the second
+  check comes when a minute has passed since the first.
 - When your device has left a network and lost its address there, MagHop closes the old connection
   after 3 seconds and connects again, instead of waiting up to half a minute. A Wi-Fi that drops for
   a moment and comes back with the same address keeps its connection.
@@ -141,6 +154,11 @@ took 0.8 to 2.0 seconds instead of 4 to 11 after 20 seconds away, up to 1.5 inst
 small packets while the contact is away, instead of 2 or 3: 11 (2.5 KB) in 20 seconds, 23 (5 KB) in
 45 seconds, and without a relay 48 (11 KB) in 2 minutes. A text to a contact who changed servers
 arrived after 6 seconds instead of 31.
+
+When the connection went silent for 20 seconds with MagHop open, a text that waited on the relay arrived
+0.7 to 1.4 seconds after the new connection, instead of 34. With two servers that both went silent it
+took the same 0.7 to 1.4 seconds; before, it had not arrived 200 seconds later (3 texts each, with local
+servers). When it happened again within a minute with two servers, the text took 33 seconds (1 text).
 
 When the contact had just changed networks and was then away for 5 seconds, a text arrived 0.2 to 6.5
 seconds after they were back, instead of 25 (3 texts each, without a relay). After 20 seconds away it
@@ -156,6 +174,18 @@ connection that was lost, it used to take 9 to 10 seconds.
 When a server dropped at the very moment you sent a text, MagHop sent it through your other server,
 but could then take it for unsent. It stayed queued without another attempt, also not through a relay,
 until a server connected again or you restarted MagHop. It now goes on as usual.
+
+### A file that keeps failing no longer fills a slow connection
+
+When a file or photo kept failing on a slow connection, each message from your contact started it again
+from the beginning. On a connection measured as slow, MagHop now waits before it does that: 1 minute at
+first, then longer, up to 15 minutes. It starts at once when the last try got farther than those before,
+or when the way to your contact changed. On fast connections files start at once as before, and short
+texts go as fast as before.
+
+- When your contact turns out to have a text already, MagHop also stops sending it to the relay.
+- When a contact on a slow connection returns and writes several messages, MagHop no longer sends each
+  text that waits for them again with every message. It first gives the answers time to arrive.
 
 ### A relay that stops answering no longer holds up the check for messages
 
@@ -204,7 +234,7 @@ chat**. Text, PDF and audio still show right there.
 - On iPhone and iPad, **Open** shows the file in Quick Look. On the Mac it opens in the default app,
   and Space shows it in Quick Look.
 - MagHop asks **Open this file?** before it first opens a file from someone who is not in your
-  contacts, and before it opens a script, an app, an installer, a disk image or a configuration
+  contacts or whom you blocked, and before it opens a script, an app, an installer, a disk image or a configuration
   profile from anyone. It looks at the content as well as the name. It asks again if the file changes, and it
   shows no preview of a file from someone you do not know until you agree.
 - MagHop never runs or installs a file. On the Mac, every file it opens, saves or shares keeps the
@@ -215,6 +245,9 @@ chat**. Text, PDF and audio still show right there.
   its name, size, sender and time. This also holds when the file goes away while its details are
   open. It keeps its place in the list, and neither the menu nor VoiceOver offers to save or share it.
 - The name under an audio player opens its details.
+- A file, photo or voice note you share stays available to AirDrop, Mail and other apps after you
+  leave the screen. MagHop used to delete its copy at once; it now does so at the next share or the
+  next start.
 
 ### Messages to a sleeping device reach the relay sooner
 
@@ -341,6 +374,11 @@ These times are from a computer with little else to do. While it was busy with o
   away in the middle of a file, or the contact closes the connection there, the file starts again on
   the ordinary route at once.
 - The speeds stay on your device for up to 14 days, and go when you delete the chat or the contact.
+
+### No accidental Disconnect after Connect
+
+In a server's details, **Disconnect** takes the place of **Connect**, and on the Mac also that of
+**Connecting…** after **Retry now**. A second tap or click in the first second no longer disconnects.
 
 ## 0.2.0 - 2026-12-23
 

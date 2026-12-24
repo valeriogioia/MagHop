@@ -12,6 +12,9 @@ private final class FakeInspector: VideoInspecting, @unchecked Sendable {
     private let lock = NSLock()
     private var verdicts: [String: VideoVerdict]
     private var inspected: [String] = []
+    private var held: Set<String> = []
+    private var active: [String] = []
+    private var most = 0
 
     /// Creates an inspector with the verdict of each file name; others are `.unsupported`.
     init(_ verdicts: [String: VideoVerdict] = [:]) {
@@ -27,9 +30,38 @@ private final class FakeInspector: VideoInspecting, @unchecked Sendable {
         ["mov", "mp4", "webm"].contains((name as NSString).pathExtension.lowercased())
     }
 
+    /// The names whose checks run now.
+    var running: [String] {
+        lock.withLock { active }
+    }
+
+    /// The most checks that ran at once.
+    var mostAtOnce: Int {
+        lock.withLock { most }
+    }
+
+    /// Makes the checks of these names last until `set(_:for:)`.
+    func hold(_ names: [String]) {
+        lock.withLock { held.formUnion(names) }
+    }
+
+    /// Changes the verdict of a name, and ends its held check.
+    func set(_ verdict: VideoVerdict, for name: String) {
+        lock.withLock {
+            verdicts[name] = verdict
+            held.remove(name)
+        }
+    }
+
     func inspect(_ url: URL, name: String) async -> VideoVerdict {
         lock.withLock {
             inspected.append(name)
+            active.append(name)
+            most = max(most, active.count)
+        }
+        while lock.withLock({ held.contains(name) }) { try? await Task.sleep(for: .milliseconds(2)) }
+        return lock.withLock {
+            active.removeAll { $0 == name }
             return verdicts[name] ?? .unsupported
         }
     }
@@ -46,8 +78,10 @@ private actor FakePreparer: VideoPreparing {
     private(set) var requests: [VideoPreparationRequest] = []
     private(set) var discarded: [UUID] = []
     private var importError: VideoPreparationError?
+    private let leftovers: Gate?
 
-    init(directory: URL, importError: VideoPreparationError? = nil) {
+    init(directory: URL, importError: VideoPreparationError? = nil, leftovers: Gate? = nil) {
+        self.leftovers = leftovers
         self.directory = directory
         self.importError = importError
     }
@@ -73,13 +107,36 @@ private actor FakePreparer: VideoPreparing {
         discarded.append(source.id)
     }
 
-    func removeLeftovers() async {}
+    func removeLeftovers() async {
+        await leftovers?.pass()
+    }
 
     /// Ends the oldest waiting preparation with a file of `size` bytes, or with an error.
     func end(size: Int = 300, error: VideoPreparationError? = nil) {
         guard !waiting.isEmpty else { return }
         let next = waiting.removeFirst()
         if let error { next.resume.resume(throwing: error) } else { next.resume.resume(returning: size) }
+    }
+}
+
+/// Holds a file back, or the start of the app, until the test lets it go.
+private actor Gate {
+    private var isOpen = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// How many came to it.
+    private(set) var arrivals = 0
+
+    /// Waits until the gate is open.
+    func pass() async {
+        arrivals += 1
+        if !isOpen { await withCheckedContinuation { waiting.append($0) } }
+    }
+
+    /// Lets everyone through, now and later.
+    func open() {
+        isOpen = true
+        for next in waiting { next.resume() }
+        waiting = []
     }
 }
 
@@ -129,9 +186,11 @@ struct VideoModelTests {
     }
 
     /// A received message with files.
-    private func inbound(_ files: [(String, Int)], text: String = "The lake this morning") -> InboundMessage {
+    private func inbound(
+        _ files: [(String, Int)], text: String = "The lake this morning", number: UInt8 = 0x61, from source: Data = VideoModelTests.peer
+    ) -> InboundMessage {
         InboundMessage(
-            messageHash: Fixture.hash(0x61), source: Self.peer, sentAt: Date(), receivedAt: Date(), title: "", content: text,
+            messageHash: Fixture.hash(number), source: source, sentAt: Date(), receivedAt: Date(), title: "", content: text,
             signature: .valid, route: .direct,
             attachments: LXMFAttachmentFields(files: files.map { LXMFAttachmentFields.File(name: $0.0, data: Data(repeating: 3, count: $0.1)) })
         )
@@ -157,6 +216,8 @@ struct VideoModelTests {
 
         let draft = AttachmentDraft().with(video: model.videoDraft(for: Self.peer))
         #expect(draft.isReady)
+        // Remove photo metadata is for photos: the video is no picture for it.
+        model.setRemovesPhotoMetadata(true)
         #expect(await model.send("Look", attachments: draft, sendDirectly: false, to: Self.peer) == .sent)
         let sends = engine.calls.compactMap { call -> LXMFAttachmentFields? in
             if case .sendAttachments(_, _, _, let fields, _) = call { return fields }
@@ -170,6 +231,7 @@ struct VideoModelTests {
         // Our own message shows its video at once.
         let record = try #require(store.messages(with: Self.peer).first?.video)
         #expect(record.kind == .file && record.video == .playable && record.duration == 18 && record.size == 300)
+        #expect(record.isPicture == nil)
     }
 
     @Test("Cancel keeps the draft; Prepare video starts again")
@@ -192,6 +254,32 @@ struct VideoModelTests {
         try await wait("the second preparation") { await preparer.requests.count == 2 }
         await preparer.end(error: .failed)
         try await wait("the failure") { model.videoDraft(for: Self.peer)?.phase == .failed }
+    }
+
+    @Test("A failure that would repeat offers the unchanged file, when it fits and is not shortened")
+    func finalFailure() async throws {
+        let directory = try TemporaryDirectory()
+        let preparer = FakePreparer(directory: directory.url)
+        let (model, _, _) = try makeModel(directory, preparer: preparer)
+        let file = try picked(directory)
+        await model.addVideo(name: "Video", to: Self.peer) { file }
+        try await wait("the preparation") { await preparer.requests.count == 1 }
+        await preparer.end(error: .metadataNotKept)
+        try await wait("the failure") { model.videoDraft(for: Self.peer)?.phase == .failed }
+        var draft = try #require(model.videoDraft(for: Self.peer))
+        #expect(draft.isFailureFinal)
+        #expect(draft.canUseOriginal(within: 1_000))
+        #expect(!draft.canUseOriginal(within: 900))
+        draft.setRange(VideoRange(start: 2, end: 9))
+        #expect(!draft.canUseOriginal(within: 1_000))
+
+        // Another reason may pass: the same preparation can be tried again.
+        model.setVideoQuality(.original, for: Self.peer)
+        #expect(model.videoDraft(for: Self.peer)?.canUseOriginal(within: 1_000) == false)
+        try await wait("Original") { await preparer.requests.count == 2 }
+        await preparer.end(error: .noSpace)
+        try await wait("the second failure") { model.videoDraft(for: Self.peer)?.phase == .failed }
+        #expect(model.videoDraft(for: Self.peer)?.isFailureFinal == false)
     }
 
     @Test("The result of an earlier choice never becomes the current one")
@@ -233,6 +321,7 @@ struct VideoModelTests {
         #expect(model.videoDraft(for: Self.peer) == nil)
         try await wait("the files are discarded") { await preparer.discarded == [source.id] }
         await preparer.end()
+        await preparer.end()
 
         // A file that is no video comes back, so that it can be attached as a file.
         let other = try TemporaryDirectory()
@@ -242,6 +331,136 @@ struct VideoModelTests {
         #expect(FileManager.default.fileExists(atPath: text.url.path))
         #expect(second.videoDraft(for: Self.peer) == nil)
         text.discard()
+    }
+
+    @Test("While a new video is loaded in place of a ready one, nothing is sent, least of all the old one")
+    func replaceThenSend() async throws {
+        let directory = try TemporaryDirectory()
+        let preparer = FakePreparer(directory: directory.url)
+        let (model, engine, _) = try makeModel(directory, preparer: preparer)
+        await model.launch()
+        let (first, second) = try (picked(directory, name: "Old.mov"), picked(directory, name: "New.mov"))
+        await model.addVideo(name: "Old.mov", to: Self.peer) { first }
+        try await wait("the first preparation") { await preparer.requests.count == 1 }
+        await preparer.end()
+        try await wait("the old video is ready") { model.videoDraft(for: Self.peer)?.prepared != nil }
+        let before = model.attachmentDraft(for: Self.peer)
+
+        let gate = Gate()
+        let choice = Task { await model.addVideo(name: "New.mov", to: Self.peer) { await gate.pass(); return second } }
+        try await wait("the new file is loaded") { await gate.arrivals == 1 }
+        #expect(model.videoDraft(for: Self.peer)?.name == "New.mov")
+        #expect(!model.attachmentDraft(for: Self.peer).isReady)
+        // Neither what the screen shows now, nor what it showed a moment ago.
+        #expect(await model.send("Look", attachments: model.attachmentDraft(for: Self.peer), sendDirectly: false, to: Self.peer) == .refused)
+        #expect(await model.send("Look", attachments: before, sendDirectly: false, to: Self.peer) == .refused)
+
+        await gate.open()
+        #expect(await choice.value == .added)
+        #expect(await model.send("Look", attachments: before, sendDirectly: false, to: Self.peer) == .refused)
+        try await wait("the new preparation") { await preparer.requests.count == 2 }
+        await preparer.end(size: 222)
+        try await wait("the new video is ready") { model.videoDraft(for: Self.peer)?.prepared != nil }
+        #expect(await model.send("Look", attachments: model.attachmentDraft(for: Self.peer), sendDirectly: false, to: Self.peer) == .sent)
+        let names = engine.calls.flatMap { call -> [String] in
+            if case .sendAttachments(_, _, _, let fields, _) = call { return fields.files.map(\.name) }
+            return []
+        }
+        #expect(names == ["New.mov"])
+    }
+
+    @Test("A new video that cannot be read brings the ready one back; Remove takes both")
+    func failedReplacement() async throws {
+        let directory = try TemporaryDirectory()
+        let preparer = FakePreparer(directory: directory.url)
+        let (model, _, _) = try makeModel(directory, preparer: preparer)
+        let first = try picked(directory)
+        await model.addVideo(name: "Video", to: Self.peer) { first }
+        try await wait("the preparation") { await preparer.requests.count == 1 }
+        await preparer.end()
+        try await wait("the video is ready") { model.videoDraft(for: Self.peer)?.prepared != nil }
+        let ready = try #require(model.videoDraft(for: Self.peer))
+        #expect(await model.addVideo(name: "Video", to: Self.peer) { throw CocoaError(.fileReadUnknown) } == .failed)
+        #expect(model.videoDraft(for: Self.peer)?.id == ready.id)
+        #expect(model.attachmentDraft(for: Self.peer).isReady)
+
+        let (gate, second) = try (Gate(), picked(directory))
+        let choice = Task { await model.addVideo(name: "Video", to: Self.peer) { await gate.pass(); return second } }
+        try await wait("the new file is loaded") { await gate.arrivals == 1 }
+        model.removeVideo(for: Self.peer)
+        await gate.open()
+        #expect(await choice.value == .superseded)
+        #expect(model.videoDraft(for: Self.peer) == nil)
+        try await wait("both working copies are gone") { await preparer.discarded.count == 2 }
+    }
+
+    @Test("What a video replaces leaves the stored draft with it, whichever chat is on screen")
+    func replacesInStoredDraft() async throws {
+        let directory = try TemporaryDirectory()
+        let preparer = FakePreparer(directory: directory.url)
+        let (model, _, _) = try makeModel(directory, preparer: preparer)
+        var draft = AttachmentDraft()
+        try draft.setPhoto(AttachmentSamples.jpeg(width: 40, height: 30), name: nil)
+        draft.setVoice(AttachmentDraft.Voice(mode: 16, data: Data([1, 2, 3]), duration: 2))
+        draft.addFile(name: "Notes.txt", data: Data("notes".utf8))
+        model.setAttachmentDraft(draft, for: Self.peer)
+        let (gate, file) = try (Gate(), picked(directory))
+        let choice = Task { await model.addVideo(name: "Video", to: Self.peer) { await gate.pass(); return file } }
+        try await wait("the file is loaded") { await gate.arrivals == 1 }
+        // Until it can be read, everything stays, and nothing goes.
+        #expect(model.attachmentDraft(for: Self.peer).photo != nil)
+        #expect(model.attachmentDraft(for: Self.peer).voice != nil)
+        #expect(!model.attachmentDraft(for: Self.peer).isReady)
+        await gate.open()
+        #expect(await choice.value == .added)
+        let after = model.attachmentDraft(for: Self.peer)
+        #expect(after.photo == nil && after.voice == nil && after.video != nil)
+        #expect(after.files.map(\.name) == ["Notes.txt"])
+        await preparer.end()
+    }
+
+    @Test("A photo takes the place of the video it was chosen for, and no other")
+    func photoInPlaceOfVideo() async throws {
+        let directory = try TemporaryDirectory()
+        let preparer = FakePreparer(directory: directory.url)
+        let (model, _, _) = try makeModel(directory, preparer: preparer)
+        let photo = AttachmentSamples.jpeg(width: 1_600, height: 1_200)
+        let first = try picked(directory)
+        await model.addVideo(name: "Video", to: Self.peer) { first }
+        guard case .photo = await model.setDraftPhoto(photo, name: nil, to: Self.peer) else {
+            Issue.record("The photo did not join")
+            return
+        }
+        #expect(model.attachmentDraft(for: Self.peer).photo != nil)
+        #expect(model.videoDraft(for: Self.peer) == nil)
+
+        // A video chosen while the photo is encoded was not asked about: the photo joins as a file.
+        let other = try TemporaryDirectory()
+        let (second, _, _) = try makeModel(other)
+        let adding = Task { await second.setDraftPhoto(photo, name: "Lake.jpg", to: Self.peer) }
+        await Task.yield()
+        let choice = second.beginChoice(name: "Video", quality: .small, for: Self.peer)
+        #expect(await adding.value == .file)
+        #expect(second.videoDraft(for: Self.peer)?.id == choice.id)
+        #expect(second.attachmentDraft(for: Self.peer).photo == nil)
+        #expect(second.attachmentDraft(for: Self.peer).files.map(\.name) == ["Lake.jpg"])
+        #expect(await second.setDraftPhoto(Data("no image".utf8), name: nil, to: Self.peer) == .unreadable)
+        await preparer.end()
+    }
+
+    @Test("A second launch while the first still cleans up does nothing")
+    func launchTwice() async throws {
+        let directory = try TemporaryDirectory()
+        let gate = Gate()
+        let (model, _, _) = try makeModel(directory, preparer: FakePreparer(directory: directory.url, leftovers: gate))
+        let first = Task { await model.launch() }
+        try await wait("the first launch cleans up") { await gate.arrivals == 1 }
+        let second = Task { await model.launch() }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await gate.arrivals == 1)
+        await gate.open()
+        await first.value
+        await second.value
     }
 
     // MARK: Received videos
@@ -309,6 +528,111 @@ struct VideoModelTests {
         #expect(store.messages(with: Self.peer).first?.video?.video == .unsupported)
     }
 
+    @Test("A check without a result shows the text, runs again later, and gives up after a few times")
+    func undecided() async throws {
+        let directory = try TemporaryDirectory()
+        let name = "Lake trail.mov"
+        let inspector = FakeInspector([name: .undecided])
+        let (model, _, store) = try makeModel(directory, inspector: inspector)
+        model.handle(.received(inbound([(name, 700)])))
+        try await wait("the check has no result") { store.messages(with: Self.peer).first?.isCheckingAttachment == false }
+        let message = try #require(model.messages(with: Self.peer).first)
+        // The text shows; of the file nothing but that it is there.
+        #expect(message.visibleText == "The lake this morning")
+        #expect(message.hasUncheckedAttachment && message.video == nil)
+        #expect(FileExport.files(of: message).isEmpty)
+        #expect(SharedCollection.items(of: message) { _, _ in true }.isEmpty)
+        // Its check comes again when the app comes back, now with a result.
+        inspector.set(.playable(Self.facts(duration: 18, size: 700)), for: name)
+        model.showConversationOnScreenAgain()
+        try await wait("the second check ends") { store.messages(with: Self.peer).first?.hasUncheckedAttachment == false }
+        let video = try #require(store.messages(with: Self.peer).first?.video)
+        #expect(video.video == .playable && video.undecidedVideoChecks == nil)
+        // A verdict is final: nothing checks the file again.
+        model.showConversationOnScreenAgain()
+        model.checkRemainingVideos()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(inspector.names.count == 2)
+
+        let other = try TemporaryDirectory()
+        let stuck = FakeInspector([name: .undecided])
+        let (second, _, secondStore) = try makeModel(other, inspector: stuck)
+        second.handle(.received(inbound([(name, 700)])))
+        for round in 1 ... MessengerModel.maximumUndecidedVideoChecks {
+            try await wait("check \(round)") { stuck.names.count == round && second.videoWork.runningChecks.isEmpty }
+            second.showConversationOnScreenAgain()
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(stuck.names.count == MessengerModel.maximumUndecidedVideoChecks)
+        #expect(secondStore.messages(with: Self.peer).first?.video?.video == .unsupported)
+    }
+
+    @Test("Slow files of strangers hold up neither a friend's video nor each other's senders")
+    func sideBySide() async throws {
+        let directory = try TemporaryDirectory()
+        let playable = VideoVerdict.playable(Self.facts(duration: 18, size: 700))
+        let slow = (0 ..< 12).map { "Slow \($0).mov" }
+        let inspector = FakeInspector(["Lake trail.mov": playable])
+        inspector.hold(slow)
+        let (model, _, store) = try makeModel(directory, inspector: inspector)
+        _ = ContactsModel.shared(for: model).save(Self.peer)
+        try #require(model.savedContacts == [Self.peer])
+        // Three strangers with four files each, then a friend.
+        for (index, name) in slow.enumerated() {
+            model.handle(.received(inbound([(name, 700)], number: UInt8(index + 1), from: Fixture.destination(UInt8(0x70 + index % 3)))))
+        }
+        try await wait("the first checks run") { inspector.running.count == 2 }
+        model.handle(.received(inbound([("Lake trail.mov", 700)])))
+        try await wait("the friend's video is ready") { store.messages(with: Self.peer).first?.video != nil }
+        // One file of each stranger at a time, and one place left free.
+        #expect(Set(inspector.running) == ["Slow 0.mov", "Slow 1.mov"])
+        for name in slow { inspector.set(playable, for: name) }
+        try await wait("all are checked") { inspector.names.count == 13 && model.videoWork.runningChecks.isEmpty }
+        #expect(inspector.mostAtOnce <= MessengerModel.maximumRunningVideoChecks)
+        #expect(Set(inspector.names).count == 13)
+    }
+
+    @Test("The alert comes at once and says only that an attachment arrived; the check brings no second one")
+    func alertAtOnce() async throws {
+        let directory = try TemporaryDirectory()
+        let name = "Lake trail.mov"
+        let inspector = FakeInspector([name: .playable(Self.facts(duration: 18, size: 700))])
+        inspector.hold([name])
+        let (model, _, store) = try makeModel(directory, inspector: inspector)
+        let notifier = RecordingNotifier()
+        model.enableNotifications(notifier)
+        model.handle(.received(inbound([(name, 700)])))
+        model.updateNotifications()
+        #expect(notifier.delivered.map(\.body) == ["Attachment"])
+        inspector.set(.playable(Self.facts(duration: 18, size: 700)), for: name)
+        try await wait("the check ends") { store.messages(with: Self.peer).first?.video != nil }
+        model.updateNotifications()
+        #expect(notifier.delivered.count == 1)
+    }
+
+    @Test("Where the app is suspended in the background, checks wait for the foreground")
+    func foregroundOnly() async throws {
+        let directory = try TemporaryDirectory()
+        let name = "Lake trail.mov"
+        let inspector = FakeInspector([name: .playable(Self.facts(duration: 18, size: 700))])
+        let (model, _, store) = try makeModel(directory, inspector: inspector)
+        model.videoWork.checksNeedForeground = true
+        model.isInForeground = false
+        model.handle(.received(inbound([(name, 700)])))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(inspector.names.isEmpty)
+        #expect(store.messages(with: Self.peer).first?.attachments?.first?.videoChecks == nil)
+        // A check that runs when the app leaves the screen does not count as one that ended it.
+        inspector.hold([name])
+        model.showConversationOnScreenAgain()
+        try await wait("the check runs") { inspector.running == [name] }
+        #expect(store.messages(with: Self.peer).first?.attachments?.first?.videoChecks == 1)
+        model.appDidEnterBackground()
+        #expect(store.messages(with: Self.peer).first?.attachments?.first?.videoChecks == nil)
+        inspector.set(.playable(Self.facts(duration: 18, size: 700)), for: name)
+        try await wait("the check ends") { store.messages(with: Self.peer).first?.video != nil }
+    }
+
     // MARK: Texts
 
     @Test("The texts of videos")
@@ -318,6 +642,9 @@ struct VideoModelTests {
         #expect(VideoText.clock(3_723) == "1:02:03")
         #expect(VideoText.clock(.infinity) == "0:00")
         #expect(VideoText.clock(-4) == "0:00")
+        #expect(VideoText.spokenPosition(7.2, of: 18) == "7 of 18 seconds")
+        #expect(VideoText.spokenPosition(65, of: 120) == "1 minute 5 seconds of 2 minutes")
+        #expect(VideoText.spokenPosition(.nan, of: 18) == "0 of 18 seconds")
         #expect(VideoText.preparing(0.429) == "Preparing video · 42%")
         #expect(VideoText.preparing(nil) == "Preparing video")
         #expect(VideoText.detail(duration: 18, size: 3_800_000) == "0:18 · 3.8 MB")

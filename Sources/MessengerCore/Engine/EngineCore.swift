@@ -839,6 +839,7 @@ actor EngineCore {
             earlier.depositTransfer = nil
             earlier.depositLink = nil
             earlier.directTransfer = nil
+            earlier.failedTransfers = [:]
             earlier.windowStart = windowStart
             earlier.deadline = deadline
             earlier.retryDelay = nil
@@ -1160,8 +1161,8 @@ actor EngineCore {
         let connectedAt = now()
         let first = connections.isEmpty
         let afterBreak = first && disconnectedAt.map { connectedAt.timeIntervalSince($0) >= configuration.returnAbsence } ?? true
-        let isSilentReturn = takeSilentReturn(at: connectedAt, afterBreak: afterBreak)
-        if afterBreak || isSilentReturn {
+        let silentReturn = takeSilentReturn(at: connectedAt, afterBreak: afterBreak)
+        if afterBreak || silentReturn == .full {
             returnedAt = connectedAt
         }
         if first {
@@ -1202,7 +1203,7 @@ actor EngineCore {
         log(servers.count > 1 ? "Connected to \(server.endpoint.host):\(server.endpoint.port)" : "Connected")
         // Before the check below picks its relay: this server may lead to the preferred one.
         connectionReturnedForPreferredRelay()
-        if isSilentReturn {
+        if silentReturn != .none {
             leaveSilentRoute(to: chosenRelay ?? selectedRelay, for: id, at: connectedAt)
         }
         // Check the relay for messages stored while we were away, once a node is known: on the
@@ -1213,7 +1214,7 @@ actor EngineCore {
             // An interrupted check goes on at once (see `startInboxSyncIfWanted`).
             inboxResumeOnConnect = true
         }
-        if !relaysAreOff, first || relayServer == id || isSilentReturn || inboxResumeWanted {
+        if !relaysAreOff, first || relayServer == id || silentReturn != .none || inboxResumeWanted {
             syncWanted = true
             relayDiscoveryDeadline = connectedAt.addingTimeInterval(configuration.relayDiscoveryWait)
         }
@@ -1452,20 +1453,21 @@ actor EngineCore {
         serverLostAt[id] = now()
         router.interfaceDisconnected(id)
         // What the links peers open through this server learned about large packets outlives the
-        // connection, and so does a connection that ended on the first of them, unless a
-        // suspension ended it.
+        // connection, and so does a connection that ended on the first of them, unless something
+        // else explains its end: a suspension, the network, or the engine itself.
         let wasSuspended = endedWithSuspension(connectedAt: current.connectedAt, at: now())
+        let endedOnPackets = !wasSuspended && (closedByServer || Self.isBrokenPipe(reason))
         if closedByServer, !wasSuspended, awaitsLargePackets(onConnection: number, of: id) {
             largePacketsEndedConnection(to: id)
         }
         responderDefaultMTU[id] = responders[id].flatMap {
-            $0.awaitsLargePackets && !wasSuspended ? now().addingTimeInterval(LinkResponder.defaultMTUPeriod) : $0.defaultMTUUntil
+            $0.awaitsLargePackets && endedOnPackets ? now().addingTimeInterval(LinkResponder.defaultMTUPeriod) : $0.defaultMTUUntil
         }
         responders[id] = nil
         announceSchedules[id] = nil
         announceWanted.remove(id)
         announceWritten(on: id, connection: number, failed: true)
-        dropLinks(onConnection: number, lost: !wasSuspended)
+        dropLinks(onConnection: number, lost: endedOnPackets)
         requeueAfterConnectionLoss(number)
     }
 
@@ -2361,6 +2363,9 @@ actor EngineCore {
             case .largePacketsLost:
                 log("LINK \(transfer.linkID.hex): no large packet got through; links from peers use packets of"
                     + " \(LinkRequest.defaultMTU) B for \(Int(LinkResponder.defaultMTUPeriod)) s")
+                if isNetworkGone(on: interface) {
+                    responders[interface]?.defaultMTUUntil = smallPacketsUntil(on: interface)
+                }
             case .dropped(let reason) where reason == "resource from a refused source":
                 logBlockedDrop("link resource", source: nil)
             default:
@@ -2837,8 +2842,13 @@ actor EngineCore {
         directAttempts.repeats[entry.id] = nil
         log("PROOF <  late proof: message \(entry.id) delivered")
         dropRelayCopies([entry.id], reason: "delivered")
-        // Sent again meanwhile (Try again): nothing more to do.
+        // Sent again meanwhile (Try again): the rest of an upload to a relay is not needed.
+        let again = outbound[entry.id]
+        let uploading = again.map { $0.stage == .relay && !isDepositHandedOver($0) } ?? false
         finish(entry.id)
+        if uploading {
+            cancelDeposit(again?.depositTransfer, on: again?.depositLink)
+        }
         emit(.outbound(id: entry.id, status: .delivered(at: time)))
         if let destination {
             contactIsThere(destination, answerTime: answerTime, at: time)

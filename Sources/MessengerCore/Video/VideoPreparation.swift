@@ -96,6 +96,14 @@ public enum VideoPreparationError: Error, Equatable, Sendable {
     case interrupted
     /// The system could not write the result.
     case failed
+
+    /// Whether the same request can never succeed, so that offering to try again is no help.
+    public var isFinal: Bool {
+        switch self {
+        case .unreadable, .unsupported, .metadataNotKept: true
+        case .noSpace, .interrupted, .failed: false
+        }
+    }
 }
 
 /// Copies, compresses and shortens videos in a private, protected working directory.
@@ -123,7 +131,16 @@ public protocol VideoPreparing: Sendable {
     /// Removes the working copy of `source` and everything prepared from it.
     func discard(_ source: VideoSource) async
 
+    /// Removes the file of a result that is no longer wanted, after another range for example.
+    /// The working copy stays, also when the result is the working copy itself.
+    func discard(_ result: PreparedVideo) async
+
     /// Removes the working files that earlier launches left. Called once at launch, before any
     /// other method.
     func removeLeftovers() async
+}
+
+extension VideoPreparing {
+    /// Keeps the file until its source is discarded.
+    public func discard(_ result: PreparedVideo) async {}
 }

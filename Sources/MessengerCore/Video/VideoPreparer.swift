@@ -16,6 +16,8 @@ import Foundation
 public struct VideoPreparer: VideoPreparing {
     /// The working directory.
     private let directory: URL
+    /// One video is compressed at a time: together they would not be faster, and each needs memory.
+    private static let turns = MediaTurns()
     /// The check of the copies and results.
     private let inspector = VideoInspector()
 
@@ -34,13 +36,19 @@ public struct VideoPreparer: VideoPreparing {
     // MARK: - Working copies
 
     public func importVideo(from url: URL, name: String) async throws -> VideoSource {
+        // A copy to another volume keeps its thread busy for long.
+        try await withTaskExecutorPreference(MediaThread()) { try await workingCopy(of: url, name: name) }
+    }
+
+    /// Checks and copies a video, on the thread of the caller.
+    private func workingCopy(of url: URL, name: String) async throws -> VideoSource {
         try Task.checkCancellation()
         let original = url.resolvingSymlinksInPath()
         guard let values = try? original.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), values.isRegularFile == true,
               let size = values.fileSize, size > 0 else { throw VideoPreparationError.unreadable }
         // Read before the copy: another kind of file is not copied at all.
         guard let movie = try? MovieFile(contentsOf: original), movie.hasVideo else {
-            throw await inspector.inspect(original, name: name) == .notVideo ? VideoPreparationError.unreadable : .unsupported
+            throw Self.error(for: await inspector.inspect(original, name: name))
         }
         let id = UUID()
         let folder = folder(of: id)
@@ -51,9 +59,7 @@ public struct VideoPreparer: VideoPreparing {
             try protect(copy)
             let verdict = await inspector.inspect(copy, name: name)
             try Task.checkCancellation()
-            guard let facts = verdict.facts else {
-                throw verdict == .notVideo ? VideoPreparationError.unreadable : .unsupported
-            }
+            guard let facts = verdict.facts else { throw Self.error(for: verdict) }
             return VideoSource(id: id, url: copy, name: Self.safeName(name, container: movie.container), facts: facts)
         } catch {
             try? FileManager.default.removeItem(at: folder)
@@ -78,11 +84,12 @@ public struct VideoPreparer: VideoPreparing {
             let transcoding = VideoTranscoding(source: source.url, range: range, quality: request.quality, target: target)
             let sourceFits = try await transcoding.fitsUnchanged()
             if sourceFits, try await transcoding.isSmallEnough(source.facts) { return unchanged }
-            try await transcoding.run(reporter)
+            try await Self.turns.run { try await transcoding.run(reporter) }
             try Task.checkCancellation()
             try protect(target)
-            guard let facts = await inspector.inspect(target, name: source.name).facts else { throw VideoPreparationError.failed }
+            let verdict = await inspector.inspect(target, name: source.name)
             try Task.checkCancellation()
+            guard let facts = verdict.facts else { throw verdict == .undecided ? VideoPreparationError.interrupted : .failed }
             if sourceFits, facts.size >= source.facts.size {
                 // Compressing it again did not help.
                 try? FileManager.default.removeItem(at: target)
@@ -97,6 +104,13 @@ public struct VideoPreparer: VideoPreparing {
 
     public func discard(_ source: VideoSource) async {
         try? FileManager.default.removeItem(at: folder(of: source.id))
+    }
+
+    public func discard(_ result: PreparedVideo) async {
+        let source = result.request.source
+        // Only a file of its own, inside the folder of its source.
+        guard result.url != source.url, result.url.deletingLastPathComponent().lastPathComponent == source.id.uuidString else { return }
+        try? FileManager.default.removeItem(at: folder(of: source.id).appendingPathComponent(result.url.lastPathComponent))
     }
 
     public func removeLeftovers() async {
@@ -176,6 +190,15 @@ public struct VideoPreparer: VideoPreparing {
         let start = min(max(0, range.start), max(0, end - 0.1))
         if start < 0.001, let duration, end > duration - 0.001 { return nil }
         return VideoRange(start: start, end: max(end, start + 0.1))
+    }
+
+    /// Why a file with this verdict cannot be taken.
+    private static func error(for verdict: VideoVerdict) -> VideoPreparationError {
+        switch verdict {
+        case .notVideo: .unreadable
+        case .undecided: .interrupted
+        case .playable, .unsupported: .unsupported
+        }
     }
 
     /// The errors of a session that iOS stopped, as in AVError.h: session interrupted, media

@@ -35,6 +35,8 @@ public struct VideoDraft: Equatable, Identifiable, Sendable {
     public var poster: Data?
     /// Where the preparation stands.
     public private(set) var phase: Phase = .preparing
+    /// Whether the same preparation would fail again, so that Try again is no way on.
+    public private(set) var isFailureFinal = false
     /// The results for the current range, by quality, so that going back to one is immediate.
     public private(set) var results: [PhotoQuality: PreparedVideo] = [:]
 
@@ -54,6 +56,13 @@ public struct VideoDraft: Equatable, Identifiable, Sendable {
     /// The preparation the current choices ask for; nil until the working copy exists.
     public var request: VideoPreparationRequest? {
         source.map { VideoPreparationRequest(source: $0, range: range, quality: quality) }
+    }
+
+    /// Whether the unchanged file can go instead of a copy that cannot be made: the whole video, in
+    /// a message of at most `limit` bytes.
+    public func canUseOriginal(within limit: Int) -> Bool {
+        guard quality != .original, range == nil, let source else { return false }
+        return source.facts.size < limit
     }
 
     /// The seconds selected, when known.
@@ -102,9 +111,11 @@ public struct VideoDraft: Equatable, Identifiable, Sendable {
         return true
     }
 
-    /// Ends the preparation without a result, keeping the choices.
-    public mutating func stop(failed: Bool) {
+    /// Ends the preparation without a result, keeping the choices. `isFinal` tells that it would
+    /// fail again.
+    public mutating func stop(failed: Bool, isFinal: Bool = false) {
         guard phase == .preparing else { return }
+        isFailureFinal = failed && isFinal
         phase = failed ? .failed : .cancelled
     }
 }

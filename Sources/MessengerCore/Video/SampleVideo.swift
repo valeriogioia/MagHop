@@ -95,6 +95,11 @@ public enum SampleVideo {
     /// Writes a movie. The extension chooses the container: "mp4" or "m4v" for MP4, otherwise
     /// QuickTime. An existing file is replaced.
     public static func write(to url: URL, options: Options = Options()) async throws {
+        try await withTaskExecutorPreference(MediaThread()) { try await writeMovie(to: url, options: options) }
+    }
+
+    /// Writes a movie on the thread of the caller.
+    private static func writeMovie(to url: URL, options: Options) async throws {
         try? FileManager.default.removeItem(at: url)
         let isMP4 = ["mp4", "m4v"].contains(url.pathExtension.lowercased())
         let writer = try AVAssetWriter(outputURL: url, fileType: isMP4 ? .mp4 : .mov)

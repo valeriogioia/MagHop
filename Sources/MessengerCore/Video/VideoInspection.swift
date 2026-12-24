@@ -36,6 +36,9 @@ public enum VideoVerdict: Equatable, Sendable {
     case unsupported
     /// Not a video, whatever its name says. It stays a plain file.
     case notVideo
+    /// The check did not come to an end: it took too long, was cancelled, or iOS stopped it. This
+    /// says nothing about the file, which can be checked again.
+    case undecided
 
     /// The facts of a playable video; nil otherwise.
     public var facts: VideoFacts? {
@@ -47,8 +50,8 @@ public enum VideoVerdict: Equatable, Sendable {
 /// Checks movie files and draws their posters.
 ///
 /// The files are untrusted. An implementation reads them from disk without loading them whole,
-/// ends within its own time limits, and answers `.unsupported` or nil instead of failing. It
-/// never follows a reference from the file to another file or to the network.
+/// ends within its own time limits, and answers `.unsupported`, `.undecided` or nil instead of
+/// failing. It never follows a reference from the file to another file or to the network.
 public protocol VideoInspecting: Sendable {
     /// Whether a file could be a video, from its name alone. Cheap; decides only whether to run
     /// `inspect(_:name:)`.

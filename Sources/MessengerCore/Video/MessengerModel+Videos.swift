@@ -26,8 +26,23 @@ struct VideoWork {
     var interrupted: Set<Data> = []
     /// The file being loaded and copied for each conversation, by the id of its draft.
     var choices: [Data: UUID] = [:]
-    /// The last of the checks of received videos, which run one after the other.
-    var check: Task<Void, Never>?
+    /// The earlier video of each conversation whose new one is still being loaded. It comes back
+    /// when the new file cannot be read.
+    var replaced: [Data: VideoDraft] = [:]
+    /// The received videos that wait for their check, the first one first.
+    var waitingChecks: [(messageID: UUID, peer: Data)] = []
+    /// The message whose video is checked now, for each sender.
+    var runningChecks: [Data: UUID] = [:]
+    /// The messages whose check did not come to an end, with their senders: checked again when the
+    /// conversation is shown or the app comes back.
+    var laterChecks: [UUID: Data] = [:]
+    /// Whether checks start only while the app is in the foreground: iOS suspends the app in the
+    /// background, and a check that it ends there would count against the file.
+    #if os(macOS)
+    var checksNeedForeground = false
+    #else
+    var checksNeedForeground = true
+    #endif
 }
 
 /// Videos (`design/Video-0.3.0.md`): the one of each draft, with its preparation, and the check of
@@ -38,6 +53,10 @@ extension MessengerModel {
     /// How often a received file is checked at most. A file that ended the app twice while it was
     /// read is not opened again.
     static let maximumVideoChecks = 2
+    /// How often a check may come to no result before the file counts as one that does not play.
+    static let maximumUndecidedVideoChecks = 5
+    /// How many received videos are checked at once, one for each sender.
+    static let maximumRunningVideoChecks = 3
 
     // MARK: Drafts
 
@@ -66,9 +85,10 @@ extension MessengerModel {
 
     /// Makes a file the draft's video and prepares it. The preparation goes on after this returns.
     ///
-    /// The tray shows the video at once, while its file is still loaded. An earlier video stays
-    /// until the new one can be read, so a file that fails replaces nothing. The caller has asked
-    /// about replacing.
+    /// The tray shows the video at once, while its file is still loaded, and Send waits for it. An
+    /// earlier video is kept aside until the new one can be read, so a file that fails replaces
+    /// nothing. The caller has asked about replacing: the photo and the voice note go as soon as
+    /// the video is there, also when the conversation was left meanwhile.
     ///
     /// - Parameters:
     ///   - name: The name to show until the file is there.
@@ -79,9 +99,22 @@ extension MessengerModel {
     public func addVideo(
         name: String, quality: PhotoQuality = .small, to destination: Data, load: @Sendable () async throws -> PickedVideo
     ) async -> VideoAddResult {
+        await loadVideo(beginChoice(name: name, quality: quality, for: destination), for: destination, load: load)
+    }
+
+    /// Shows a new video in the tray before its file is there, and keeps an earlier one aside.
+    func beginChoice(name: String, quality: PhotoQuality, for destination: Data) -> VideoDraft {
         let draft = VideoDraft(name: name, quality: quality)
+        endPreparation(for: destination)
+        // One that was still being loaded itself never replaced anything.
+        if let earlier = videoDrafts[destination], earlier.source != nil { videoWork.replaced[destination] = earlier }
         videoWork.choices[destination] = draft.id
-        if videoDrafts[destination] == nil { videoDrafts[destination] = draft }
+        videoDrafts[destination] = draft
+        return draft
+    }
+
+    /// Loads and copies the file of a choice, then prepares it (see `addVideo`).
+    func loadVideo(_ draft: VideoDraft, for destination: Data, load: @Sendable () async throws -> PickedVideo) async -> VideoAddResult {
         let picked: PickedVideo
         do {
             picked = try await load()
@@ -89,7 +122,9 @@ extension MessengerModel {
             return endChoice(draft.id, for: destination) ? .failed : .superseded
         }
         guard let tools = videoTools else {
-            return endChoice(draft.id, for: destination) ? .notVideo(picked) : .superseded
+            if endChoice(draft.id, for: destination) { return .notVideo(picked) }
+            picked.discard()
+            return .superseded
         }
         let source: VideoSource
         do {
@@ -106,24 +141,38 @@ extension MessengerModel {
             await tools.preparer.discard(source)
             return .superseded
         }
-        if videoDrafts[destination]?.id != draft.id {
-            removeVideo(for: destination)
-            videoDrafts[destination] = draft
-        }
         videoWork.choices[destination] = nil
+        discardVideo(videoWork.replaced.removeValue(forKey: destination))
+        if var others = attachmentDrafts[destination], others.photo != nil || others.voice != nil {
+            others.removePhoto()
+            others.removeVoice()
+            setAttachmentDraft(others, for: destination)
+        }
         videoDrafts[destination]?.setSource(source)
         drawDraftPoster(for: destination)
         prepareVideo(for: destination)
         return .added
     }
 
-    /// Ends a choice that gave no video, with its placeholder in the tray. Returns false when
-    /// another choice or a removal ended it before.
+    /// Ends a choice that gave no video: its placeholder leaves the tray and an earlier video
+    /// comes back. Returns false when another choice or a removal ended it before.
     private func endChoice(_ id: UUID, for destination: Data) -> Bool {
-        if videoDrafts[destination]?.id == id { videoDrafts[destination] = nil }
         guard videoWork.choices[destination] == id else { return false }
         videoWork.choices[destination] = nil
+        videoDrafts[destination] = videoWork.replaced.removeValue(forKey: destination)
+        prepareVideo(for: destination)
         return true
+    }
+
+    /// Whether the file of a conversation's video is still being loaded, so that nothing is sent.
+    func isLoadingVideo(for destination: Data) -> Bool {
+        videoWork.choices[destination] != nil
+    }
+
+    /// Removes the working files of a video that left its draft.
+    private func discardVideo(_ draft: VideoDraft?) {
+        guard let source = draft?.source, let tools = videoTools else { return }
+        Task { await tools.preparer.discard(source) }
     }
 
     /// Selects the quality of the draft's video and prepares it when needed.
@@ -138,6 +187,10 @@ extension MessengerModel {
         guard let before = videoDrafts[destination] else { return }
         videoDrafts[destination]?.setRange(range)
         guard videoDrafts[destination]?.range != before.range else { return }
+        if let tools = videoTools {
+            // The results of the earlier range fit no more.
+            Task { for result in before.results.values { await tools.preparer.discard(result) } }
+        }
         drawDraftPoster(for: destination)
         prepareVideo(for: destination)
     }
@@ -161,8 +214,8 @@ extension MessengerModel {
     public func removeVideo(for destination: Data) {
         videoWork.choices[destination] = nil
         endPreparation(for: destination)
-        guard let draft = videoDrafts.removeValue(forKey: destination), let source = draft.source, let tools = videoTools else { return }
-        Task { await tools.preparer.discard(source) }
+        discardVideo(videoWork.replaced.removeValue(forKey: destination))
+        discardVideo(videoDrafts.removeValue(forKey: destination))
     }
 
     /// Prepares again what iOS stopped in the background. Called when the app is active again.
@@ -234,7 +287,7 @@ extension MessengerModel {
                 videoWork.interrupted.insert(destination)
                 return
             }
-            videoDrafts[destination]?.stop(failed: true)
+            videoDrafts[destination]?.stop(failed: true, isFinal: (error as? VideoPreparationError)?.isFinal == true)
             announce(VideoText.failed)
         }
     }
@@ -264,24 +317,74 @@ extension MessengerModel {
         return marked
     }
 
-    /// Checks the unchecked videos of every conversation, for messages stored just before the app
-    /// ended.
+    /// Checks the unchecked videos of every conversation: those stored just before the app ended,
+    /// and those whose check had no result. A verdict is stored, so no video is checked twice.
     func checkRemainingVideos() {
         for peer in peers where peer.hasConversation {
-            for message in messages(with: peer.destination) where message.isCheckingAttachment {
+            for message in messages(with: peer.destination) where message.hasUncheckedAttachment {
                 checkVideo(of: message)
             }
         }
     }
 
-    /// Checks the unchecked video of a stored message, after the checks already waiting, then
-    /// shows the message.
+    /// Checks the unchecked video of a stored message, then shows the message. The checks of one
+    /// sender run one after the other, and those of several senders side by side, so that nobody
+    /// holds up the videos of the others.
     func checkVideo(of message: StoredMessage) {
-        guard message.isCheckingAttachment else { return }
-        let previous = videoWork.check
-        videoWork.check = Task { [weak self] in
-            await previous?.value
-            await self?.runVideoCheck(messageID: message.id, peer: message.peer)
+        guard message.hasUncheckedAttachment, videoWork.runningChecks[message.peer] != message.id,
+              !videoWork.waitingChecks.contains(where: { $0.messageID == message.id }) else { return }
+        videoWork.laterChecks[message.id] = nil
+        videoWork.waitingChecks.append((message.id, message.peer))
+        startVideoChecks()
+    }
+
+    /// Checks again what had no result, of one conversation or of all.
+    func checkVideosAgain(from peer: Data? = nil) {
+        for (messageID, sender) in videoWork.laterChecks where peer == nil || sender == peer {
+            guard let message = store.messages(with: sender).first(where: { $0.id == messageID }) else {
+                videoWork.laterChecks[messageID] = nil
+                continue
+            }
+            checkVideo(of: message)
+        }
+        startVideoChecks()
+    }
+
+    /// The app goes to the background, where iOS may end it at any time: that would say nothing
+    /// about the files being checked, so these checks no longer count as ones that ended the app.
+    func uncountRunningVideoChecks() {
+        guard videoWork.checksNeedForeground, !videoWork.runningChecks.isEmpty else { return }
+        for (peer, messageID) in videoWork.runningChecks {
+            let message = store.messages(with: peer).first { $0.id == messageID }
+            guard let record = message?.attachments?.first(where: \.isUncheckedVideo), let checks = record.videoChecks else { continue }
+            changeRecord(record.id, of: messageID, peer: peer) { $0.videoChecks = checks > 1 ? checks - 1 : nil }
+        }
+        saveNow()
+    }
+
+    /// Starts the next checks while there is room: first for the conversation on screen, then in
+    /// the order of arrival. Senders we never wrote to leave one place for the others.
+    private func startVideoChecks() {
+        guard isInForeground || !videoWork.checksNeedForeground else { return }
+        /// Whether we neither saved nor answered this sender.
+        func isStranger(_ peer: Data) -> Bool {
+            !savedContacts.contains(peer) && !store.messages(with: peer).contains { $0.direction == .outbound }
+        }
+        while videoWork.runningChecks.count < Self.maximumRunningVideoChecks {
+            let strangers = videoWork.runningChecks.keys.count(where: isStranger)
+            let ready = videoWork.waitingChecks.indices.filter { index in
+                let peer = videoWork.waitingChecks[index].peer
+                return videoWork.runningChecks[peer] == nil
+                    && (strangers < Self.maximumRunningVideoChecks - 1 || !isStranger(peer))
+            }
+            guard let index = ready.first(where: { videoWork.waitingChecks[$0].peer == activeConversation }) ?? ready.first else { return }
+            let (messageID, peer) = videoWork.waitingChecks.remove(at: index)
+            videoWork.runningChecks[peer] = messageID
+            Task { [weak self] in
+                await self?.runVideoCheck(messageID: messageID, peer: peer)
+                self?.videoWork.runningChecks[peer] = nil
+                self?.startVideoChecks()
+            }
         }
     }
 
@@ -289,7 +392,7 @@ extension MessengerModel {
     /// every launch, then keeps the verdict and the still picture.
     private func runVideoCheck(messageID: UUID, peer: Data) async {
         guard let message = store.messages(with: peer).first(where: { $0.id == messageID }),
-              let record = message.attachments?.first(where: { $0.video == .unchecked }) else { return }
+              let record = message.attachments?.first(where: \.isUncheckedVideo) else { return }
         let files = store.attachmentFiles
         let url = files.url(messageID: messageID, attachmentID: record.id)
         let checks = record.videoChecks ?? 0
@@ -309,15 +412,18 @@ extension MessengerModel {
         // The message may have been deleted meanwhile, with its folder.
         guard store.messages(with: peer).contains(where: { $0.id == messageID }) else { return }
         if let poster { try? files.writePoster(poster, messageID: messageID, attachmentID: record.id) }
+        var isUndecided = false
         changeRecord(record.id, of: messageID, peer: peer) { current in
-            current = current.checked(verdict)
+            let earlier = current.undecidedVideoChecks ?? 0
+            isUndecided = verdict == .undecided && earlier + 1 < Self.maximumUndecidedVideoChecks
+            current = current.checked(verdict == .undecided && !isUndecided ? .unsupported : verdict)
             current.videoChecks = nil
+            current.undecidedVideoChecks = isUndecided ? earlier + 1 : nil
         }
+        if isUndecided { videoWork.laterChecks[messageID] = peer }
         saveNow()
         reloadPeers()
         reloadConversation(peer)
-        // The alert waited for the check (see `updateNotifications()`).
-        updateNotifications()
     }
 
     /// Changes one attachment record of a stored message.
@@ -355,10 +461,16 @@ extension MessengerModel {
 }
 
 extension StoredMessage {
-    /// Whether the message holds a file that is still to be checked. Until then its text, names
-    /// and types are shown nowhere: only that an attachment arrived, and its size.
+    /// Whether the message holds a file that was never checked. Until then its text, names and
+    /// types are shown nowhere: only that an attachment arrived, and its size.
     public var isCheckingAttachment: Bool {
         attachments?.contains { $0.video == .unchecked } == true
+    }
+
+    /// Whether the message holds a file without a verdict: never checked, or checked without a
+    /// result. The text of the latter shows, but nothing about the file except its size.
+    public var hasUncheckedAttachment: Bool {
+        attachments?.contains(where: \.isUncheckedVideo) == true
     }
 
     /// The video of the message, playable here or not, also after its copy was removed.

@@ -94,11 +94,7 @@ enum PhotoMetadata {
     /// same for PNG, at high quality otherwise, and as JPEG or PNG when ImageIO cannot write it.
     static func cleaned(_ data: Data, source: CGImageSource) -> EncodedPhoto? {
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
-              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
-              width > 0, height > 0 else { return nil }
-        let raw = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
-        let orientation = (1 ... 8).contains(raw) ? raw : 1
+              let (width, height, orientation) = geometry(of: properties) else { return nil }
         let type = (CGImageSourceGetType(source) as String?).flatMap { UTType($0) }
         if type == .jpeg, let stripped = strippedJPEG(data, orientation: orientation),
            reads(stripped, width: width, height: height) {
@@ -106,13 +102,25 @@ enum PhotoMetadata {
         }
         let hasAlpha = (properties[kCGImagePropertyHasAlpha] as? NSNumber)?.boolValue ?? false
         let kept = type.flatMap { [UTType.jpeg, .heic, .png, .gif, .tiff].contains($0) ? $0 : nil }
-        // JPEG last, for a device that cannot write the format.
-        for target in [kept ?? (hasAlpha ? .png : .jpeg), .jpeg] {
-            if let written = rewritten(source, as: target, width: width, height: height, orientation: orientation) {
+        // JPEG last, for a device that cannot write the format; never for the pages of a TIFF,
+        // of which a JPEG would hold only the first.
+        let hasPages = type == .tiff && CGImageSourceGetCount(source) > 1
+        for target in [kept ?? (hasAlpha ? .png : .jpeg)] + (hasPages ? [] : [.jpeg]) {
+            if let written = rewritten(source, as: target) {
                 return EncodedPhoto(data: written, format: PhotoEncoder.format(of: target) ?? "jpg")
             }
         }
         return nil
+    }
+
+    /// The stored size and the EXIF orientation (1 when it is missing or no valid one) in the
+    /// properties of an image; nil without a size.
+    private static func geometry(of properties: [CFString: Any]) -> (width: Int, height: Int, orientation: Int)? {
+        guard let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+              width > 0, height > 0 else { return nil }
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        return (width, height, (1 ... 8).contains(orientation) ? orientation : 1)
     }
 
     /// Whether ImageIO decodes `data` as an image of `width` by `height` stored pixels.
@@ -126,9 +134,12 @@ enum PhotoMetadata {
     }
 
     /// The pixels of `source` written again as `type`, with the colour profile and the
-    /// orientation alone; every frame of a GIF, else the first image.
-    private static func rewritten(_ source: CGImageSource, as type: UTType, width: Int, height: Int, orientation: Int) -> Data? {
-        let frames = type == .gif ? min(CGImageSourceGetCount(source), maximumFrames) : 1
+    /// orientation alone; every frame of a GIF and every page of a TIFF, else the first image.
+    /// Nil also for a TIFF with too many pages, which must not lose any unnoticed.
+    private static func rewritten(_ source: CGImageSource, as type: UTType) -> Data? {
+        let count = CGImageSourceGetCount(source)
+        if type == .tiff, count > maximumFrames { return nil }
+        let frames = type == .gif || type == .tiff ? min(count, maximumFrames) : 1
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, type.identifier as CFString, frames, nil) else { return nil }
         if type == .gif {
@@ -139,14 +150,17 @@ enum PhotoMetadata {
                 CGImageDestinationSetProperties(destination, gif as CFDictionary)
             }
         }
-        // Not every reader follows an orientation in a PNG, and a huge image is scaled down: both are turned upright.
-        let area = width.multipliedReportingOverflow(by: height)
-        let limit = PhotoEncoder.maximumPreviewPixels
-        let isHuge = area.overflow || area.partialValue > limit
-        let turnsUpright = isHuge || (type == .png && orientation != 1)
-        let scale = isHuge ? (Double(limit) / (Double(width) * Double(height))).squareRoot() : 1
-        let longestSide = max(1, Int(Double(max(width, height)) * scale))
         for index in 0 ..< frames {
+            // The pages of a TIFF have their own size and orientation.
+            guard let frame = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+                  let (width, height, orientation) = geometry(of: frame) else { return nil }
+            // Not every reader follows an orientation in a PNG, and a huge image is scaled down: both are turned upright.
+            let area = width.multipliedReportingOverflow(by: height)
+            let limit = PhotoEncoder.maximumPreviewPixels
+            let isHuge = area.overflow || area.partialValue > limit
+            let turnsUpright = isHuge || (type == .png && orientation != 1)
+            let scale = isHuge ? (Double(limit) / (Double(width) * Double(height))).squareRoot() : 1
+            let longestSide = max(1, Int(Double(max(width, height)) * scale))
             let image: CGImage?
             if turnsUpright {
                 image = UprightImage.make(from: source, index: index, maximumPixelSize: longestSide)
@@ -158,9 +172,12 @@ enum PhotoMetadata {
             if !turnsUpright, orientation != 1 {
                 properties[kCGImagePropertyOrientation] = orientation
             }
+            if type == .tiff {
+                // LZW, without loss: a compressed scan would grow many times otherwise.
+                properties[kCGImagePropertyTIFFDictionary] = [kCGImagePropertyTIFFCompression: 5]
+            }
             if type == .gif {
-                let frame = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
-                let timing = (frame?[kCGImagePropertyGIFDictionary] as? [CFString: Any])?.filter {
+                let timing = (frame[kCGImagePropertyGIFDictionary] as? [CFString: Any])?.filter {
                     $0.key == kCGImagePropertyGIFDelayTime || $0.key == kCGImagePropertyGIFUnclampedDelayTime
                 }
                 properties[kCGImagePropertyGIFDictionary] = timing

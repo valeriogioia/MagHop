@@ -1349,7 +1349,11 @@ struct ChatView: View {
                 attachments.removeSent(pending)
             case .needsDirectConfirmation(let decision):
                 attach.directConfirmation = DirectConfirmation(decision: decision)
-            case .refused, .storageFailed:
+            case .storageFailed:
+                // Nothing was sent, for example because the metadata of a picture could not be
+                // removed: say so here, the draft stays.
+                attach.problem = model.storageError
+            case .refused:
                 break
             }
         }
@@ -3185,6 +3189,7 @@ struct MessageRow: View {
             let size = AttachmentSizeText.item(attachment.size)
             switch attachment.kind {
             case .image: return "Photo, \(size)"
+            case .file where attachment.isUncheckedVideo: return "Checking attachment, \(size)"
             case .file where attachment.isVideo: return videoSummary(attachment, size: size)
             case .file: return "File \(attachment.name), \(size)"
             case .audio:

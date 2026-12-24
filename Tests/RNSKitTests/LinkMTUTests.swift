@@ -220,6 +220,36 @@ struct LinkMTUTests {
         #expect(!pair.initiator.isActive)
     }
 
+    @Test("A request that ran out over a suspension fails, but says nothing about large packets")
+    func requestOverSuspension() throws {
+        var pair = try open(responder())
+        pair.keep = { (try? Packet(raw: $0))?.context != LinkPacket.Context.request }
+        /// Requests that failed so far.
+        func failures() -> Int {
+            pair.initiatorTransfers.filter { if case .requestFailed(_, .timedOut) = $0 { true } else { false } }.count
+        }
+        pair.absorb(try pair.initiator.request(path: "/get", timeout: 5, at: pair.now).output)
+        pair.run()
+        pair.initiator.noteSuspension()
+        pair.tick(by: 60)
+        #expect(failures() == 1)
+        // Nor does the next one while the link has been silent since: the connection may be dead.
+        pair.absorb(try pair.initiator.request(path: "/get", timeout: 5, at: pair.now).output)
+        pair.run()
+        pair.tick(by: 6)
+        #expect(failures() == 2)
+        #expect(!pair.initiatorTransfers.contains(.largePacketsLost))
+        #expect(pair.initiator.isActive)
+        // Once the other side is heard again, an unanswered request counts as before.
+        pair.absorb(try pair.initiator.send(Data("Hello".utf8), at: pair.now).output)
+        pair.run()
+        pair.absorb(try pair.initiator.request(path: "/get", timeout: 5, at: pair.now).output)
+        pair.run()
+        pair.tick(by: 6)
+        #expect(failures() == 3)
+        #expect(pair.initiatorTransfers.contains(.largePacketsLost))
+    }
+
     @Test("A request longer than a small packet goes as a resource also on a large link")
     func requestsStaySmall() throws {
         var pair = try open(responder())
