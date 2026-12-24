@@ -12,8 +12,7 @@ struct PlaybackSpeedPill: View {
     /// Whether it is in our bubble.
     let isOutgoing: Bool
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The shared player.
@@ -21,7 +20,6 @@ struct PlaybackSpeedPill: View {
 
     /// The pill, filled with the glyph color while a faster speed is on.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let foreground = isOutgoing ? colors.outgoingText : colors.accent
         let controlFill = isOutgoing ? colors.outgoingTile(glassOpacity: 0.2) : colors.accentTile
         let current = player.preferences.speed

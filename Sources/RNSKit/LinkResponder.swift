@@ -443,6 +443,11 @@ public struct LinkResponder: Sendable {
         return output
     }
 
+    /// When a resource that arrives on any link next asks for missing parts, if none arrives before.
+    public var nextPartDeadline: Date? {
+        sessions.values.compactMap(\.transfers.nextPartDeadline).min()
+    }
+
     /// Tells every link that the device was suspended (see `LinkTransfers.noteSuspension`).
     public mutating func noteSuspension() {
         for linkID in Array(sessions.keys) {

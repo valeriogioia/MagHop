@@ -447,8 +447,8 @@ struct AddressCard: View {
 
 /// A capsule filter chip, such as All and Unread in Chats. Pop fills the selected chip with
 /// cobalt and the others with the quiet fill; Glass outlines the selected chip in blue in Light
-/// and fills it with a deep blue under white text in Dark. The selected state is exposed to
-/// VoiceOver as a trait.
+/// and fills it with a deep blue under white text in Dark; on iPhone Duo it has the fill of the
+/// selected chat in both. The selected state is exposed to VoiceOver as a trait.
 struct MagHopFilterChip: View {
     let title: String
     /// A count after the title; hidden when nil or zero.
@@ -458,12 +458,13 @@ struct MagHopFilterChip: View {
 
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.isDuo) private var isDuo
 
     /// The chip with its title and optional count, in a 44 pt tall target.
     var body: some View {
         let pop = theme == .pop
         let palette = theme.palette(for: scheme)
-        let fill = Self.selectedFill(theme: theme, scheme: scheme, isPhone: MagHopDevice.isPhone)
+        let fill = Self.selectedFill(theme: theme, scheme: scheme, isPhone: MagHopDevice.isPhone, isDuo: isDuo)
         Button(action: select) {
             HStack(spacing: 6) {
                 Text(title)
@@ -490,9 +491,11 @@ struct MagHopFilterChip: View {
 
     /// The opaque fill of the selected chip under white text; nil where Glass Light tints and
     /// outlines the chip instead. Glass Dark is deeper on iPhone than the selection of the iPad.
-    static func selectedFill(theme: MagHopTheme, scheme: ColorScheme, isPhone: Bool) -> Color? {
+    /// Glass on iPhone Duo fills it like the selected chat (design/duo/list.css, `--chosen`).
+    static func selectedFill(theme: MagHopTheme, scheme: ColorScheme, isPhone: Bool, isDuo: Bool = false) -> Color? {
         let palette = theme.palette(for: scheme)
         if theme == .pop { return palette.filterSelected }
+        if isDuo { return PadSelection.fill(theme: theme, scheme: scheme) }
         guard scheme == .dark else { return nil }
         return isPhone ? palette.filterSelected : PadSelection.fill(theme: theme, scheme: scheme)
     }
@@ -500,6 +503,7 @@ struct MagHopFilterChip: View {
     /// The text color.
     private func foreground(pop: Bool, palette: MagHopPalette, isFilled: Bool) -> AnyShapeStyle {
         if isSelected {
+            if isDuo, !pop { return AnyShapeStyle(.white) }
             return AnyShapeStyle(isFilled ? palette.filterSelectedText : MagHopStyle.accent)
         }
         return pop ? AnyShapeStyle(palette.ink) : AnyShapeStyle(.secondary)
@@ -529,6 +533,7 @@ struct MagHopUnreadBadge: View {
 
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.isDuo) private var isDuo
 
     /// The capsule with the count.
     var body: some View {
@@ -540,7 +545,7 @@ struct MagHopUnreadBadge: View {
             .foregroundStyle(pop ? palette.unreadBadgeText : .white)
             .padding(.horizontal, 6)
             .frame(minWidth: 22, minHeight: 22)
-            .background(pop ? palette.unreadBadge : MagHopStyle.accent, in: Capsule())
+            .background(pop ? palette.unreadBadge : isDuo ? palette.action : MagHopStyle.accent, in: Capsule())
             .accessibilityHidden(true)
     }
 }

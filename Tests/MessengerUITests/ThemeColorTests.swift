@@ -102,6 +102,11 @@ struct ThemeColorTests {
             #expect(rgb(color, in: environment) == 0x0A32E5)
         }
         #expect(MagHopFilterChip.selectedFill(theme: .glass, scheme: .light, isPhone: true) == nil)
+        // On iPhone Duo Glass fills it like the selected chat (design/duo, `--chosen`).
+        for (scheme, fill) in [(ColorScheme.light, UInt32(0x145BBC)), (.dark, 0x22559C)] {
+            let color = try #require(MagHopFilterChip.selectedFill(theme: .glass, scheme: scheme, isPhone: true, isDuo: true))
+            #expect(rgb(color, in: environment) == fill)
+        }
     }
 
     @Test("Supporting text on iPhone in Light is opaque and readable", arguments: [(MagHopTheme.pop, UInt32(0x525562)), (.glass, 0x475970)])

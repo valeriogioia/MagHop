@@ -61,13 +61,11 @@ struct AttachmentBubbleContent: View {
     let outgoing: Bool
     /// Handles a request of the bubble.
     let request: (AttachmentRequest) -> Void
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @Environment(\.attachmentBubbleKind) private var kind
 
     var body: some View {
         let attachments = message.attachments ?? []
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         BubbleColumn(spacing: kind == .bundle ? 0 : 6) {
             if !attachments.isEmpty, attachments.allSatisfy(\.isRemoved) {
                 Label("Attachments removed", systemImage: "paperclip")
@@ -161,12 +159,10 @@ struct FileAttachmentRow: View {
     /// A note below the size, for example why it cannot be shown.
     var note: String?
     let open: () -> Void
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @Environment(\.attachmentBubbleKind) private var kind
 
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let detail = kind == nil ? Font.caption : .system(size: 12)
         Button(action: open) {
             HStack(alignment: .center, spacing: 10) {
@@ -382,8 +378,7 @@ struct AttachmentInfoSection: View {
     let message: StoredMessage
     @State private var confirmsRemoval = false
     @State private var voiceExport: VoiceNoteExportRequest?
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     var body: some View {
         let attachments = message.attachments ?? []
@@ -482,7 +477,7 @@ struct AttachmentInfoSection: View {
         Button {
             voiceExport = VoiceNoteExportRequest(message: message, attachment: attachment, action: action)
         } label: {
-            CardRow(systemImage: action.systemImage, title: action.title, titleTint: ConversationColors(theme: theme, scheme: colorScheme).accent)
+            CardRow(systemImage: action.systemImage, title: action.title, titleTint: colors.accent)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

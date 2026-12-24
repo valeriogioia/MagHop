@@ -388,8 +388,15 @@ struct HomeView: View {
     @Environment(AppLockController.self) private var appLock: AppLockController?
     /// The iPad window layout last measured; nil on iPhone and on the Mac.
     @ViewState private var windowLayout: WindowLayout?
+    /// Whether the device is an iPhone Duo: known from an earlier launch, or found in this one.
+    @ViewState private var isDuo = DuoDevice.isKnown()
+    /// Whether the first seconds of a start may still find an iPhone Duo. Its screens then take
+    /// the place of the stack, and the open conversation comes back where it was being read.
+    @ViewState private var mayBecomeDuo = DuoDevice.mayBeFound
     /// Whether the sidebar toggle hid Chats beside the conversation.
     @ViewState private var isSidebarHidden = false
+    /// Whether the screens over the conversation are pushed or in a sheet, on iPhone Duo.
+    @ViewState private var overlays = DuoOverlayPlace()
     /// Where each conversation was being read, kept across iPad layout changes.
     @ViewState private var anchors = ConversationAnchors()
     /// Counts Show in chat and Chats search results opened beside Chats: each one rebuilds the
@@ -400,6 +407,9 @@ struct HomeView: View {
     /// Whether Search chats takes the keyboard once Chats shows again (Shift-Command-F while
     /// the sidebar toggle hid it).
     @ViewState private var searchesChats = false
+    /// The search, the filter and the place in Chats, kept while it moves beside the conversation
+    /// and back.
+    @ViewState private var chats = ChatsListState()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -421,6 +431,22 @@ struct HomeView: View {
     var body: some View {
         Group {
             content
+        }
+        .environment(\.isDuo, isDuo)
+        .onDuoFound {
+            guard !isDuo else { return }
+            DuoDevice.remember()
+            if let destination = path.first?.conversationDestination {
+                anchors.armRestore(for: destination)
+            }
+            isDuo = true
+            mayBecomeDuo = false
+        }
+        .task {
+            // The system reports the fold about a second after the start.
+            guard mayBecomeDuo else { return }
+            try? await Task.sleep(for: .seconds(4))
+            mayBecomeDuo = false
         }
         .onChange(of: model.connectionPhase) { _, phase in
             announce(phase)
@@ -460,6 +486,7 @@ struct HomeView: View {
                 path = [.settings, .backup]
             }
             .onChange(of: path) { _, newPath in
+                overlays.follow(newPath, isSplit: windowLayout?.isSplit == true)
                 if case .chat(let destination)? = newPath.last {
                     savedConversation = destination.hex
                 } else if case .chatMessage(let destination, _, _)? = newPath.last {
@@ -472,7 +499,8 @@ struct HomeView: View {
     }
 
     /// The chats and what they open: one navigation stack on iPhone; on iPad, the layout of
-    /// the window's available width (see `WindowLayout`).
+    /// the window's available width (see `WindowLayout`); on iPhone Duo, that of its displays
+    /// and poses (see `DuoArrangement`).
     @ViewBuilder
     private var mainScreens: some View {
         if Self.isPad {
@@ -488,9 +516,50 @@ struct HomeView: View {
                     padScreens(width: proxy.size.width)
                 }
             }
+        } else if let poses = options.duoPoses, !poses.isEmpty {
+            // Debug: the poses of iPhone Duo one after the other, on any iPhone.
+            DuoPoseCycle(poses: poses, interval: options.duoPoseInterval) { arrangement in
+                duoScreens(arrangement)
+            }
+        } else if isDuo, #available(iOS 27.1, macOS 27.1, *) {
+            DuoReader { arrangement in
+                duoScreens(arrangement)
+            }
         } else {
             stackScreens
                 .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: openConversation))
+                .environment(\.conversationAnchors, mayBecomeDuo ? anchors : nil)
+        }
+    }
+
+    /// The iPhone Duo screens for an arrangement: Chats beside the conversation, or the stack.
+    /// Seated shows the stack too; the conversation divides itself at the fold (`duoSeating`).
+    ///
+    /// All of them are one view with the conversation in one place (`keptConversation`), so
+    /// opening, closing and folding the device never build it again.
+    private func duoScreens(_ arrangement: DuoArrangement) -> some View {
+        let layout = arrangement.windowLayout
+        var listWidth: CGFloat = 0
+        var gap: CGFloat = 0
+        if case .columns(let width, let fold) = arrangement {
+            listWidth = width
+            gap = fold
+        }
+        return splitScreens(layout: layout, listWidth: listWidth, gap: gap, keepsConversation: true)
+        // Behind the fold.
+        .background(MagHopSurface.background.ignoresSafeArea())
+        .environment(\.windowLayout, layout)
+        .environment(\.conversationAnchors, anchors)
+        .environment(\.activePeerNavigation, ActivePeerNavigation(
+            openChat: openConversation,
+            // Beside Chats the details open over the conversation, as from its header.
+            openDetails: layout.isSplit ? { destination in
+                overlays = DuoOverlayPlace()
+                path = [.chat(destination), .contact(destination)]
+            } : nil
+        ))
+        .onChange(of: layout, initial: true) { previous, current in
+            changeLayout(from: windowLayout == nil ? current : previous, to: current)
         }
     }
 
@@ -499,7 +568,7 @@ struct HomeView: View {
         let layout = WindowLayout.resolve(width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
         return Group {
             if layout.isSplit {
-                splitScreens(layout: layout, width: width)
+                splitScreens(layout: layout, listWidth: WindowLayout.sidebarWidth(in: width))
             } else {
                 stackScreens
             }
@@ -516,6 +585,11 @@ struct HomeView: View {
         }
     }
 
+    /// Whether the main screens are those of iPhone Duo, which keep their conversation built.
+    private var isOnDuo: Bool {
+        isDuo || options.duoPoses?.isEmpty == false
+    }
+
     /// Whether the app runs on iPad, where the window layout follows the available width.
     private static var isPad: Bool {
         #if os(iOS)
@@ -528,7 +602,7 @@ struct HomeView: View {
     /// The iPhone navigation: Chats at the root, every screen pushed over it.
     private var stackScreens: some View {
         NavigationStack(path: $path) {
-            ChatsView(model: model) { route in
+            ChatsView(model: model, searchFocusRequest: $searchesChats, keptList: chats) { route in
                 path.append(route)
             }
             .navigationDestination(for: MainRoute.self) { route in
@@ -537,33 +611,98 @@ struct HomeView: View {
         }
     }
 
-    /// Chats beside the conversation, with the contact details in the trailing inspector
-    /// (`inspector`) or a sheet (`columns`), and the screens opened from Chats in a sheet.
-    private func splitScreens(layout: WindowLayout, width: CGFloat) -> some View {
-        let routes = SplitRoutes(path: path)
-        return HStack(spacing: 0) {
-            if !isSidebarHidden || routes.conversation == nil {
-                NavigationStack {
-                    ChatsView(model: model, selection: routes.selectedDestination, searchFocusRequest: $searchesChats) { route in
+    /// The conversation on iPhone Duo, the same view in every arrangement: a stack that holds
+    /// everything in the single column, and beside Chats only the conversation with the screens
+    /// pushed over it, in front of Select a chat.
+    ///
+    /// The conversation is a pushed screen in both, so SwiftUI keeps it when the device opens,
+    /// closes or folds, with all that saving and restoring would lose: the selection in the
+    /// composer, a recording, the search, the count of new messages and the VoiceOver focus. The
+    /// iPad's conversation is the first screen of its own column, and keeps its anchors instead.
+    private func keptConversation(_ layout: WindowLayout) -> some View {
+        NavigationStack(path: keptRoutes(layout)) {
+            Group {
+                if layout.isSplit {
+                    selectAChat
+                        .toolbar(removing: .title)
+                } else {
+                    ChatsView(model: model, searchFocusRequest: $searchesChats, keptList: chats) { route in
                         openFromChats(route)
                     }
                 }
-                .frame(width: WindowLayout.sidebarWidth(in: width))
+            }
+            .navigationDestination(for: MainRoute.self) { route in
+                if route.conversationDestination != nil {
+                    destination(route)
+                        // Another chat, or another Show in chat, is another conversation.
+                        .id(ConversationColumnID(route: route, request: messageRequest))
+                        // Beside Chats there is nothing to go back to.
+                        .navigationBarBackButtonHidden(
+                            layout.isSplit && SplitRoutes(path: path).detail.isEmpty
+                                && !overlays.fillsDisplay(path, isSplit: true)
+                        )
+                } else {
+                    destination(route)
+                }
+            }
+        }
+    }
+
+    /// The path of the stack that keeps the conversation: all of it in the single column and
+    /// while a pushed screen has the whole display; without what is in a sheet; and beside Chats
+    /// the conversation and what is pushed over it.
+    private func keptRoutes(_ layout: WindowLayout) -> Binding<[MainRoute]> {
+        let isInSheet = overlays.usesSheet(path, isSplit: layout.isSplit)
+        guard isInSheet || (layout.isSplit && !overlays.fillsDisplay(path, isSplit: true)) else { return $path }
+        return Binding(
+            get: { Array(path[SplitRoutes(path: path).stacked]) },
+            set: { routes in
+                // A swipe back must not leave the conversation, which has no Back here.
+                guard !routes.isEmpty else { return }
+                path.replaceSubrange(SplitRoutes(path: path).stacked, with: routes)
+            }
+        )
+    }
+
+    /// Chats beside the conversation, with the contact details in the trailing inspector
+    /// (`inspector`) or a sheet (`columns`), and the screens opened from Chats in a sheet.
+    ///
+    /// - Parameters:
+    ///   - listWidth: The width of Chats.
+    ///   - gap: The width of the fold between the columns on iPhone Duo; 0 elsewhere.
+    ///   - keepsConversation: Whether the conversation stays built in every layout, the stack
+    ///     included, which then shows here without Chats beside it: iPhone Duo.
+    private func splitScreens(
+        layout: WindowLayout, listWidth: CGFloat, gap: CGFloat = 0, keepsConversation: Bool = false
+    ) -> some View {
+        let routes = SplitRoutes(path: path)
+        // On the opened iPhone Duo pushed screens take the place of Chats and the conversation.
+        let fillsDuo = keepsConversation && overlays.fillsDisplay(path, isSplit: layout.isSplit)
+        // iPhone Duo keeps a sheet open when the device closes.
+        let usesSheets = keepsConversation ? overlays.usesSheet(path, isSplit: layout.isSplit) : layout.isSplit
+        return HStack(spacing: 0) {
+            if layout.isSplit, !fillsDuo, !isSidebarHidden || routes.conversation == nil {
+                NavigationStack {
+                    ChatsView(
+                        model: model, selection: routes.selectedDestination, searchFocusRequest: $searchesChats, keptList: chats
+                    ) { route in
+                        openFromChats(route)
+                    }
+                }
+                .frame(width: listWidth)
                 .transition(reduceMotion ? .identity : .move(edge: .leading))
                 Divider()
+                    .frame(width: gap > 0 ? gap : nil)
                     .ignoresSafeArea()
             }
-            conversationColumn(routes)
+            shownConversation(layout, routes: routes, isKept: keepsConversation)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .environment(\.isContactPaneOpen, routes.contact != nil)
-                .environment(\.toggleSidebar, {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                        isSidebarHidden.toggle()
-                    }
-                })
+                .environment(\.isContactPaneOpen, layout.isSplit && usesSheets && routes.contact != nil)
+                .environment(\.isConversationCovered, keepsConversation && usesSheets)
+                .environment(\.toggleSidebar, fillsDuo ? nil : sidebarToggle(in: layout))
                 .sheet(isPresented: Binding(
-                    get: { layout == .columns && SplitRoutes(path: path).contact != nil },
-                    set: { if !$0, layout == .columns { closeContact() } }
+                    get: { usesSheets && layout != .inspector && SplitRoutes(path: path).contact != nil },
+                    set: { if !$0, usesSheets, layout != .inspector { closeContact() } }
                 )) {
                     contactStack(showsClose: true)
                         .presentationSizing(.form)
@@ -578,9 +717,9 @@ struct HomeView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: routes.contact != nil)
-        .environment(\.padFocusReturn, focusReturn)
+        .environment(\.padFocusReturn, layout.isSplit ? focusReturn : nil)
         .background {
-            if isSidebarHidden, routes.conversation != nil {
+            if layout.isSplit, isSidebarHidden, routes.conversation != nil {
                 // Shift-Command-F brings Chats back with its search field focused.
                 Button("Search chats") {
                     searchesChats = true
@@ -595,10 +734,34 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { SplitRoutes(path: path).sheet != nil },
-            set: { if !$0 { closeSheet() } }
+            get: { usesSheets && SplitRoutes(path: path).sheet != nil },
+            set: { if !$0, usesSheets { closeSheet() } }
         )) {
             sheetStack
+        }
+    }
+
+    /// The conversation of a split window: built once for every layout on iPhone Duo, or in its
+    /// own column.
+    @ViewBuilder
+    private func shownConversation(_ layout: WindowLayout, routes: SplitRoutes, isKept: Bool) -> some View {
+        if isKept {
+            keptConversation(layout)
+                .environment(\.offersActivePeerPanes, true)
+        } else {
+            conversationColumn(routes)
+        }
+    }
+
+    /// Shows or hides Chats beside the conversation; nil in the stack.
+    private func sidebarToggle(in layout: WindowLayout) -> (@MainActor () -> Void)? {
+        guard layout.isSplit else { return nil }
+        return {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                isSidebarHidden.toggle()
+                // Hidden while searching, Chats must not take the keyboard later.
+                chats.isSearchFocused = false
+            }
         }
     }
 
@@ -616,15 +779,20 @@ struct HomeView: View {
             // Each Show in chat opens it again at its message.
             .id(ConversationColumnID(route: conversation, request: messageRequest))
         } else {
-            EmptyStateView(
-                systemImage: "bubble.left.and.bubble.right",
-                title: "Select a chat",
-                message: "Choose a conversation in Chats, or start a new chat with the plus."
-            )
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(MagHopSurface.background.ignoresSafeArea())
+            selectAChat
         }
+    }
+
+    /// Beside Chats with no conversation selected.
+    private var selectAChat: some View {
+        EmptyStateView(
+            systemImage: "bubble.left.and.bubble.right",
+            title: "Select a chat",
+            message: "Choose a conversation in Chats, or start a new chat with the plus."
+        )
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(MagHopSurface.background.ignoresSafeArea())
     }
 
     /// The contact details of the selected chat, in the inspector or a sheet: the same view
@@ -688,10 +856,13 @@ struct HomeView: View {
             let root = path[range.lowerBound]
             let pushed = pushedRoutes { $0.sheet.map { ($0.lowerBound + 1)..<$0.upperBound } }
             if root == .settings {
-                // Two panes from 740 pt of sheet width, the iPhone list below (README).
+                // Two panes from 740 pt of sheet width, the iPhone list below (README). iPhone
+                // Duo keeps the panes when it closes, one at a time.
                 GeometryReader { proxy in
-                    if proxy.size.width >= 740 {
-                        PadSettingsView(pushed: pushed, close: closeSheet) { AnyView(destination($0)) }
+                    if proxy.size.width >= 740 || isOnDuo {
+                        PadSettingsView(pushed: pushed, isNarrow: proxy.size.width < 740, close: closeSheet) {
+                            AnyView(destination($0))
+                        }
                     } else {
                         sheetNavigation(root: root, pushed: pushed)
                     }
@@ -790,7 +961,12 @@ struct HomeView: View {
             if case .chatMessage = route {
                 messageRequest += 1
             }
-            path = [route]
+            var transaction = Transaction()
+            // On iPhone Duo another conversation takes the place of this one, without a push.
+            transaction.disablesAnimations = isOnDuo
+            withTransaction(transaction) {
+                path = [route]
+            }
         } else {
             path = Array(path.prefix(SplitRoutes(path: path).conversation == nil ? 0 : 1)) + [route]
         }
@@ -823,7 +999,9 @@ struct HomeView: View {
     /// it is already selected; the inspector keeps the details open, the contact sheet closes.
     private func showMessage(_ destination: Data, _ messageID: UUID) {
         let route = MainRoute.chatMessage(destination, messageID, query: "")
-        guard windowLayout?.isSplit == true else {
+        // From a sheet the conversation behind it shows the message, not a second one inside.
+        let isInSheet = isOnDuo && overlays.usesSheet(path, isSplit: windowLayout?.isSplit == true)
+        guard windowLayout?.isSplit == true || isInSheet else {
             path.append(route)
             return
         }
@@ -862,10 +1040,15 @@ struct HomeView: View {
     }
 
     /// Records the new layout; when Chats collapses into the stack or expands beside the
-    /// conversation, the conversation reopens at the message being read.
+    /// conversation, a conversation built again reopens at the message being read, and Chats
+    /// takes the keyboard back if it was searching.
     private func changeLayout(from previous: WindowLayout, to current: WindowLayout) {
         windowLayout = current
-        guard previous.isSplit != current.isSplit, let destination = path.first?.conversationDestination else { return }
+        overlays.follow(path, isSplit: current.isSplit)
+        if previous.isSplit != current.isSplit, chats.takesSearchBack(isShown: current.isSplit || path.isEmpty) {
+            searchesChats = true
+        }
+        guard !isOnDuo, previous.isSplit != current.isSplit, let destination = path.first?.conversationDestination else { return }
         anchors.armRestore(for: destination)
     }
 
@@ -1235,7 +1418,9 @@ struct HomeView: View {
         case .activityEvent(let id, let expanded):
             ActivityEventDetailView(model: model, eventID: id, expanded: expanded) { path.append($0) }
         case .serverDetail(let id):
-            ServerDetailView(servers: ServersModel(model: model), serverID: id)
+            ServerDetailView(
+                servers: ServersModel(model: model), serverID: id, parent: path.contains(.connection) ? "Connection" : "Servers"
+            )
         case .offlineDelivery:
             OfflineDeliveryView(model: model, navigation: relayNavigation)
         case .chooseRelay:

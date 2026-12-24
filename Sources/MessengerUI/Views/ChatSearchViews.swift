@@ -23,12 +23,10 @@ struct ChatSearchPanel: View {
     /// composer. Set on iPad only; nil leaves Escape to the system.
     var escape: (() -> Void)?
     @FocusState private var fieldFocused: Bool
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The field, then the hint, the results or No results.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let controller = model.voiceTranscription
         let messages = model.messages(with: destination)
         let matches = ChatSearch.matches(query, in: messages) { message in
@@ -191,12 +189,10 @@ enum SearchHighlight {
 struct ChatSearchResultBar: View {
     let back: () -> Void
     let done: () -> Void
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The two actions.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         HStack {
             Button("Search results", action: back)
             Spacer()

@@ -58,6 +58,9 @@ private struct ActivePeerChoicePresentation: ViewModifier {
 
     @Environment(\.activePeerNavigation) private var navigation
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isDuo) private var isDuo
+    @Environment(\.offersActivePeerPanes) private var offersPanes
+    @Environment(\.activePeerSplit) private var split
     /// The contact whose details are pushed on this stack.
     @ViewState private var details: Data?
     /// The measured height of the choice.
@@ -87,24 +90,51 @@ private struct ActivePeerChoicePresentation: ViewModifier {
         Binding(get: { peers.selection != nil }, set: { if !$0 { peers.close() } })
     }
 
-    /// The sheet on iPhone, the popover elsewhere.
+    /// Whether the sheet of iPhone Duo is open. Opening the device moves the choice into its
+    /// pane, which is no reason to close it.
+    private var isSheetPresented: Binding<Bool> {
+        Binding(get: { split == nil && peers.selection != nil }, set: { if !$0, split == nil { peers.close() } })
+    }
+
+    /// The sheet on iPhone, the popover elsewhere. On iPhone Duo the choice has a pane beside
+    /// the list or above the fold, and the sheet on one column.
     @ViewBuilder
     private func presentation(_ screen: some View) -> some View {
+        if isDuo, offersPanes {
+            sheet(isSheetPresented, over: ActivePeerSplitLayout(split: split) {
+                screen
+                if let split {
+                    ActivePeerPane(peers: peers, split: split, follow: follow)
+                }
+            })
+        } else {
+            sheetOrPopover(screen)
+        }
+    }
+
+    /// The choice in the sheet of iPhone.
+    private func sheet(_ isPresented: Binding<Bool>, over screen: some View) -> some View {
+        screen.sheet(isPresented: isPresented) {
+            ActivePeerChoiceView(peers: peers, follow: follow) { contentHeight = $0 }
+                .presentationDetents(
+                    dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(min(contentHeight + 4, 700)), .large]
+                )
+                .presentationDragIndicator(.visible)
+                .alert(ActivePeerText.unblockTitle(peers.title), isPresented: $asksUnblock) {
+                    Button("Cancel", role: .cancel) { peers.stepBack() }
+                    Button("Unblock") { Task { await unblockActivePeer(peers) } }
+                } message: {
+                    Text(verbatim: unblockMessage)
+                }
+                .onChange(of: peers.step, initial: true) { _, step in asksUnblock = step == .confirmUnblock }
+        }
+    }
+
+    /// The sheet on iPhone, the popover elsewhere.
+    @ViewBuilder
+    private func sheetOrPopover(_ screen: some View) -> some View {
         if MagHopDevice.isPhone {
-            screen.sheet(isPresented: isPresented) {
-                ActivePeerChoiceView(peers: peers, follow: follow) { contentHeight = $0 }
-                    .presentationDetents(
-                        dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(min(contentHeight + 4, 700)), .large]
-                    )
-                    .presentationDragIndicator(.visible)
-                    .alert(ActivePeerText.unblockTitle(peers.title), isPresented: $asksUnblock) {
-                        Button("Cancel", role: .cancel) { peers.stepBack() }
-                        Button("Unblock") { Task { await unblockActivePeer(peers) } }
-                    } message: {
-                        Text(verbatim: unblockMessage)
-                    }
-                    .onChange(of: peers.step, initial: true) { _, step in asksUnblock = step == .confirmUnblock }
-            }
+            sheet(isPresented, over: screen)
         } else {
             screen.overlayPreferenceValue(ActivePeerAnchors.self) { anchors in
                 GeometryReader { proxy in
@@ -172,7 +202,7 @@ private struct ActivePeerChoicePresentation: ViewModifier {
     /// Gives the focus back to the same address, or to the heading left when it is gone.
     private func restoreFocus(to destination: Data) {
         let target = ActivePeerFocus.restored(for: destination, rows: rows())
-        if !MagHopDevice.isPhone, case .row(let address) = target {
+        if !MagHopDevice.isPhone || split != nil, case .row(let address) = target {
             focus.keyboard.wrappedValue = address
         }
         Task { @MainActor in
@@ -191,6 +221,7 @@ private struct ContactSavedNotice: ViewModifier {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.activePeerSplit) private var split
 
     /// The screen with the notice.
     func body(content: Content) -> some View {
@@ -201,17 +232,31 @@ private struct ContactSavedNotice: ViewModifier {
         #else
         content
             .toolbar {
-                if peers.savedContact != nil, !dynamicTypeSize.isAccessibilitySize {
+                if peers.savedContact != nil, !dynamicTypeSize.isAccessibilitySize, split == nil {
                     ToolbarItem(placement: .principal) { notice }
                         .sharedBackgroundVisibility(.hidden)
                 }
             }
             .overlay(alignment: .top) {
                 // The bar has no room for the largest text.
-                if dynamicTypeSize.isAccessibilitySize { notice.padding(.horizontal, 12) }
+                if dynamicTypeSize.isAccessibilitySize, split == nil { notice.padding(.horizontal, 12) }
+            }
+            .overlay(alignment: .bottomLeading) {
+                // On iPhone Duo at the end of the list, clear of the card.
+                if let split {
+                    notice
+                        .padding(12)
+                        .frame(maxWidth: listWidth(split))
+                }
             }
             .task(id: peers.savedContact) { await expire() }
         #endif
+    }
+
+    /// The width of the list that the notice belongs to.
+    private func listWidth(_ split: ActivePeerSplit) -> CGFloat {
+        if case .columns(let listWidth, _) = split { return listWidth }
+        return .infinity
     }
 
     /// The capsule: a surface with a hairline on iPhone, the ink with a filled Message on iPad

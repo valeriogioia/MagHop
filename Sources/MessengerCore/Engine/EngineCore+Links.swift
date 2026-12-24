@@ -468,6 +468,7 @@ extension EngineCore {
         guard let link = links[linkID] else { return }
         let purpose = link.purpose
         noteFileParts(output.packets, on: linkID)
+        defer { watchIncomingParts() }
         for packet in output.packets {
             enqueue(packet, purpose: .link(Self.label(ofLinkPacket: packet)), on: [link.interface])
         }

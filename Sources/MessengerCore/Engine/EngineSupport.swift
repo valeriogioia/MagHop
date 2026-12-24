@@ -305,7 +305,7 @@ struct OutboundMessage: Sendable {
     /// The delivery over a link in progress.
     var directTransfer: LXMFDirectTransfer?
     /// The route of the latest delivery over a link.
-    var transferRoute: FailedTransfers.Route?
+    var transferRoute: LinkRoute?
     /// The deliveries over a link that stopped after some of the message left, by route.
     var failedTransfers: [FailedTransfers.Route: FailedTransfers] = [:]
     /// Propagation nodes left out of the current relay attempt: they could not be reached, or did

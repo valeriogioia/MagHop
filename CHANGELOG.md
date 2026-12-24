@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+### iPhone Duo: chats beside the conversation
+
+On iPhone Duo, opening the device shows **Chats** beside the conversation you were reading, and
+closing it keeps that conversation on the cover display. Partly folded like a book, the two
+columns meet at the fold. Other iPhones and the Mac are unchanged.
+
+Half open on a table, the conversation stays above the fold, and the latest message and the field to
+write in are below it. While you type, both move above the keyboard, and a photo with a caption shows
+small beside it, to leave room for the messages. The actions of a message always open above the fold.
+In **Chats** no row stops on the fold, and Settings and your code are at the bottom of the inner
+display.
+
+Opening, closing or folding the device keeps your place in the conversation, the count of new
+messages, what you were typing and its selection, the reply, the attachments, a voice recording or
+playback, and the search. Settings, contact details and every other screen also stay open as they
+were, with what you typed in them. It never sends anything, and messages you can't see stay unread. Going
+back finds **Chats** with the same search, filter and position.
+
+On iPad, a window that changes between one and two columns now also keeps the exact place in the
+conversation, not only the message, and the search, filter and position in **Chats**.
+
+On iPhone Duo, Pop draws your messages in cobalt with white text in Light too, and the conversation
+header has the color of the page. The selected chat is solid blue with white text, and the actions
+of Chats and of a conversation are standard toolbar items that the system can place beside the
+camera. At the largest text sizes the time and the unread count move under the message, so names
+and previews have the whole width.
+
+### Where to find the source code
+
+**Settings › Licenses** now starts with the license of MagHop and a **Source code** link to
+github.com/valeriogioia/MagHop. The address is written out, so you can read it without a connection.
+On the Mac, choose **Help › Licenses**.
+
 ### Message or add the people a server hears
 
 Tap a person under **Active peers**, on a server's screen or in Connection, to choose what to do:
@@ -16,6 +49,8 @@ the people on a server's screen could not be opened, and those in Connection ope
 - On iPad and Mac the arrow keys move between people, and Return, Space or Shift-F10 opens the choice.
 - On the Mac a server's details now list its active peers instead of only counting them.
 - A chat without messages with somebody who isn't a contact offers **Add contact**.
+- On iPhone Duo **Connection** uses the whole opened display, with the people on one side and the one you
+  chose on the other. Half open, the person stands above the fold and the list below it.
 
 ### Photos keep their metadata, unless you remove it
 
@@ -124,9 +159,10 @@ until a server connected again or you restarted MagHop. It now goes on as usual.
 ### A file that keeps failing no longer fills a slow connection
 
 When a file or photo kept failing on a slow connection, each message from your contact started it again
-from the beginning. MagHop now waits before it does that: 1 minute at first, then longer, up to
-15 minutes. It starts at once when the last try got farther than those before, or when the way to
-your contact changed. Short texts go as fast as before.
+from the beginning. On a connection measured as slow, MagHop now waits before it does that: 1 minute at
+first, then longer, up to 15 minutes. It starts at once when the last try got farther than those before,
+or when the way to your contact changed. On fast connections files start at once as before, and short
+texts go as fast as before.
 
 - When your contact turns out to have a text already, MagHop also stops sending it to the relay.
 - When a contact on a slow connection returns and writes several messages, MagHop no longer sends each
@@ -238,6 +274,11 @@ other in the menu that opens when you hold a message on iPhone and iPad. Each ac
 its whole label. When the actions do not fit, only they scroll; the reactions and the message stay in
 place. The message above the actions now shows a file with its symbol, name and size.
 
+### Chats at the largest text sizes
+
+On iPhone, the title **Chats** stays on one line at the largest text size. Before, its last letter moved to a
+second line.
+
 ### Large files transfer much faster
 
 Files, photos and long voice notes now travel several times faster through servers that can carry
@@ -310,6 +351,27 @@ These times are from a computer with little else to do. While it was busy with o
   away in the middle of a file, or the contact closes the connection there, the file starts again on
   the ordinary route at once.
 - The speeds stay on your device for up to 14 days, and go when you delete the chat or the contact.
+
+### Files arrive faster behind small radio nodes
+
+A small radio node can hold only a few kilobytes for your device and drops what does not fit. MagHop
+asked for more and more until something was lost, waited about two seconds, and started over. It now
+learns from the losses how much arrives best and stays there, and it notices a loss from the rhythm of
+the parts instead of after a fixed time. This works for everything you receive: photos and files from
+contacts, and messages from your relay. On connections without losses nothing changes.
+
+Measured on a remote Mac against the reference implementation (RNS 1.6.2), before and after, with a
+local server that drops packets as such a node does, with a fast one (80 ms round trip), and with a
+fast one that stops for 0.1 to 0.2 s now and then:
+
+| Received | Before | After |
+|---|---|---|
+| 1 MB, server that drops packets (3 runs) | 333 to 343 s | 122 to 126 s |
+| 5 MB, server that drops packets (3 runs) | not finished after 22 minutes, at about 78% | 616 to 646 s |
+| 1 MB from the relay, server that drops packets (1 run) | 337 s | 127 s |
+| 1 MB, fast server (6 runs) | 0.9 s | 0.9 s |
+| 5 MB, fast server (6 runs) | 2.4 to 2.5 s | 2.4 to 2.5 s |
+| Parts sent twice, fast server with pauses (18 files) | 1 | 1 |
 
 ### No accidental Disconnect after Connect
 

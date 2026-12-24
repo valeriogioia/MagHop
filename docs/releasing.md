@@ -115,7 +115,7 @@ Run the commands from the repository root, on `main`, with a clean working tree.
 MagHop is licensed under the GNU General Public License with an additional permission for app stores (see [LICENSE-EXCEPTION](../LICENSE-EXCEPTION)). That permission has two conditions, and every release must meet both:
 
 - **The exact source of each version in the App Store is public.** This is what the release tag is for. Push the tag before the version is released (step 10 comes before step 11), and never move or delete a release tag.
-- **Users are told where to find the source.** The App Store description names the source repository and the license. Check it in [store/listing.md](../store/listing.md) before every submission.
+- **Users are told where to find the source.** The app names the source repository and the license at the top of **Settings → Licenses** (**Help → Licenses** on the Mac). The App Store description does not, so this screen alone meets the condition: check it in the build before every submission.
 
 ## Urgent fixes
 
@@ -138,7 +138,7 @@ A fix release can have a lower build number than a newer version being tested fr
 These steps happen once, before the first App Store release:
 
 - Create the public source repository and tag the first public version there. Release tags belong in the public repository.
-- Add the source repository address to the App Store description.
+- Check that **Settings → Licenses** names the source repository and the license, and that the link opens the public repository.
 - On the website, replace the "Coming soon" block and allow search engines to index the site.
 - Complete the App Store Connect answers in [compliance.md](compliance.md).
 
@@ -150,6 +150,6 @@ These steps happen once, before the first App Store release:
 - [ ] The Release build was used on an iPhone without a blocking problem
 - [ ] The build was uploaded and tested in TestFlight, on iPhone and iPad, and on Mac when the Mac app ships
 - [ ] "What's New" comes from `tools/release.py notes`
-- [ ] The App Store description names the source repository and the license
+- [ ] Settings → Licenses (Help → Licenses on the Mac) names the source repository and the license, and its link opens
 - [ ] The release tag is created and pushed before the version is released
 - [ ] The GitHub release is created from the tag

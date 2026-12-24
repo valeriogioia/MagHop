@@ -51,6 +51,8 @@ The app adds these roles from the HTML reference (`:root[data-design=pop]`) in `
 | `unreadBadge` / `unreadBadgeText` | lime / ink | the same |
 | `chatsTitle` | cobalt | `ink` |
 
+On iPhone Duo (`isDuo` in the environment, design/duo/README.md) `ConversationColors` differs: Pop's bubbles of ours are cobalt with white text in both schemes and its header is `canvas` with `ink` text, and Glass takes `outgoing` and `action` from the palette instead of the system accent. `duoTextColors(isSelected:)` gives secondary text the `muted` color, and white on the selected chat. Every other device keeps its colors (`ConversationColorsTests`, `DuoLookTests`).
+
 Glass has values for every role too. They are used only by previews and samples. Glass screens keep the system colors.
 
 ### Theme metrics (`MagHopTheme`)

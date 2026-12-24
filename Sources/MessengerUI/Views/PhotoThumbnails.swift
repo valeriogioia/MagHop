@@ -171,10 +171,10 @@ struct ChatPhoto: View {
     let open: () -> Void
     @Environment(\.photoFitBounds) private var bounds
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @Environment(\.windowLayout) private var windowLayout
     @Environment(\.attachmentBubbleKind) private var kind
+    @Environment(\.isPhotoBesideCaption) private var isBesideCaption
     @State private var decoded: CGImage?
 
     var body: some View {
@@ -183,7 +183,12 @@ struct ChatPhoto: View {
             let image = decoded ?? PhotoThumbnailCache.image(key)
             Button(action: open) {
                 ZStack {
-                    if let image {
+                    if let image, isBesideCaption {
+                        Image(decorative: image, scale: displayScale)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: fit.targetSize.width, height: fit.targetSize.height)
+                    } else if let image {
                         Image(decorative: image, scale: displayScale)
                             .resizable()
                             .scaledToFit()
@@ -200,8 +205,8 @@ struct ChatPhoto: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            // The parts of a bundle share its inset.
-            .padding(kind == .bundle ? 0 : PhotoFit.inset)
+            // The parts of a bundle share its inset; beside a caption the bubble sets it.
+            .padding(kind == .bundle || isBesideCaption ? 0 : PhotoFit.inset)
             .layoutValue(key: BubbleColumnCentered.self, value: true)
             .accessibilityLabel("Photo, \(AttachmentSizeText.item(attachment.size))")
             .accessibilityHint("Opens the photo")
@@ -212,8 +217,9 @@ struct ChatPhoto: View {
     }
 
     /// The size of the photo: up to 280 pt wide, 310 pt on the Mac (desktop.css .mac-image),
-    /// where the bubble also leaves room for Reply and More.
+    /// where the bubble also leaves room for Reply and More. Beside its caption it is small.
     private var fit: PhotoFit? {
+        if isBesideCaption { return PhotoFit.fill(geometry, size: DuoCaptionedPhoto.size) }
         #if os(macOS)
         let bubble = kind == .bundle ? AttachmentBubbleKind.bundle.contentInsets.leading * 2 - PhotoFit.inset * 2 : 0
         let column = bounds.columnWidth - (MacLayout.hoverActionsRoom - PhotoFit.oppositeSpacer) - bubble
@@ -227,7 +233,6 @@ struct ChatPhoto: View {
 
     /// The tint of the frame before the pixels are ready.
     private var placeholder: Color {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return outgoing ? colors.outgoingTile(glassOpacity: 0.18) : colors.accentTile
     }
 
