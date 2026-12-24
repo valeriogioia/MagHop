@@ -222,6 +222,8 @@ final class FakeNode: @unchecked Sendable {
     private let closeDelay: OSAllocatedUnfairLock<TimeInterval?>
     private let queue = DispatchQueue(label: "MessengerCoreTests.FakeNode")
     private let recorded = OSAllocatedUnfairLock(initialState: Recorded())
+    /// Whether the node reads what its clients send.
+    private let reading = OSAllocatedUnfairLock(initialState: true)
 
     // Queue-confined state.
     private var connection: NWConnection?
@@ -254,6 +256,13 @@ final class FakeNode: @unchecked Sendable {
     /// Number of client connections accepted so far.
     var connections: Int {
         recorded.withLock { $0.connections }
+    }
+
+    /// Whether the node reads what its clients send. A connection it stops reading stays open and
+    /// is never read again; a client accepted after it reads again is.
+    var isReading: Bool {
+        get { reading.withLock { $0 } }
+        set { reading.withLock { $0 = newValue } }
     }
 
     /// Seconds after which new clients are closed, or nil to keep them; applies to clients
@@ -401,6 +410,7 @@ final class FakeNode: @unchecked Sendable {
                 }
             }
             if isComplete || error != nil { return }
+            guard self.isReading else { return }
             self.receive(on: client, number: number)
         }
     }

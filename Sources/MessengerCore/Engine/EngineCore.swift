@@ -676,8 +676,9 @@ actor EngineCore {
     /// Ends the run: closes the links politely (LINKCLOSE), closes the connection, stops
     /// reconnecting, and settles the messages still in progress: those inside their retry
     /// window go back to the app as queued (it sends them again after the next start), the
-    /// others fail.
+    /// others fail. A `start` that comes while the links close wins: the new run goes on.
     func stop() async {
+        let run = runNumber
         let wasRunning = running
         running = false
         // Its link closes with the run; that is no failed attempt.
@@ -686,6 +687,8 @@ actor EngineCore {
         // transmissions of the lost connection), so that `resume` goes on from there.
         let standing = outbound.mapValues { (phase: $0.phase, transmissions: $0.transmissions) }
         await closeLinksPolitely()
+        // `start` ended the old run itself; what follows would close the new one.
+        guard run == runNumber else { return }
         let stopped = servers
         endTransport()
         running = false
