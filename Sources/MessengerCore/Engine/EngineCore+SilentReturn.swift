@@ -45,6 +45,9 @@ extension EngineCore {
 
     /// Remembers when a server was last heard, as a connection has just been taken out of `connections`.
     func noteConnectionEnded(_ connection: Connection, closedByServer: Bool) {
+        if contactPaths.preparing?.servers.values.contains(connection.number) == true {
+            cancelContactPathRequest()
+        }
         let own = closedByServer ? 0 : silentTime(of: connection)
         let quiet = connections.values.reduce(own) { min($0, silentTime(of: $1)) }
         silentAbsence.heardAt = max(silentAbsence.heardAt ?? .distantPast, now().addingTimeInterval(-quiet))

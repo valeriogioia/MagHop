@@ -192,6 +192,8 @@ func describe(_ event: MessengerEvent) -> String {
         }
     case .heard(let destination, let id, _):
         return "HEARD \(destination.hex) on server \(id.uuidString.suffix(2))"
+    case .pathFound(let destination, _):
+        return "PATH to \(destination.hex) found"
     case .peer(let peer):
         return "PEER \(peer.destination.hex) name=\(peer.displayName.map { "\"\($0)\"" } ?? "-") hops=\(peer.hops)"
             + " identity=\(peer.identityHash.hex)"

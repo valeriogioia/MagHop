@@ -291,6 +291,43 @@ struct DuoLookTests {
         return (element.accessibilityChildren?() ?? []).flatMap(spoken)
     }
 
+    @Test("Half open, VoiceOver reads the conversation, then the latest message, then the text field")
+    func seatedReadingOrder() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-duo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let engine = MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16))
+        let model = MessengerModel(engine: engine, store: try MessengerStore(directory: directory))
+        let peer = Data(repeating: 1, count: 16)
+        for number in UInt8(1)...4 {
+            let sent = Date(timeIntervalSince1970: 1_700_000_000 + Double(number) * 60)
+            model.handle(.received(InboundMessage(
+                messageHash: Data(repeating: number, count: 32), source: peer,
+                sentAt: sent, receivedAt: sent, title: "", content: "Trail \(number)", signature: .valid, route: .direct
+            )))
+        }
+        model.openConversation(with: peer)
+        let host = NSHostingView(rootView: Seated(
+            model: model, destination: peer, keyboard: Seated.Keyboard(), anchors: ConversationAnchors()
+        ))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 669, height: 951), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+        var labels: [String] = []
+        for _ in 0..<50 where labels.filter({ $0.contains("Trail") }).count < 4 {
+            host.layoutSubtreeIfNeeded()
+            labels = spoken(in: host).map(\.label)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let order = labels.compactMap { label in
+            ["Trail 1", "Trail 2", "Trail 3", "Trail 4"].first(where: label.contains) ?? (label == "Message" ? label : nil)
+        }
+        #expect(order == ["Trail 1", "Trail 2", "Trail 3", "Trail 4", "Message"])
+    }
+
     @Test("VoiceOver reads a chat as one element, with its selection", arguments: [DynamicTypeSize.large, .accessibility3])
     func rowIsOneElement(textSize: DynamicTypeSize) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-duo-\(UUID().uuidString)")

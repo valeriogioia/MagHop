@@ -13,7 +13,7 @@ import RNSKit
 /// It records every call. In the `.recording` behavior it emits only what a test passes to
 /// `emit(_:)`. In the `.demo` behavior it also plays a small scripted network: it connects,
 /// reports a few peers and messages, moves sent messages through their states, and echoes them.
-public final class MockMessengerEngine: DisplayNameUpdating, ContactReachabilityReporting, DeliveryPathInspecting, RelayChoosing,
+public final class MockMessengerEngine: DisplayNameUpdating, ContactReachabilityReporting, DeliveryPathInspecting, RelayChoosing, ContactPathPreparing,
     @unchecked Sendable {
     /// How the mock reacts to calls.
     public enum Behavior: Sendable {
@@ -82,6 +82,14 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         case start(PathLookupStart)
     }
 
+    /// What one call of `prepareContactPaths(recent:open:)` named.
+    public struct ContactPathNeeds: Equatable, Sendable {
+        /// The contacts to ask about after a connect.
+        public let recent: [Data]
+        /// The contact whose conversation is on screen.
+        public let open: Data?
+    }
+
     /// Our own destination hash.
     public let ownDestination: Data
     /// Largest message text, in UTF-8 bytes.
@@ -114,6 +122,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     private var pathReports: [Data: DeliveryPathReport] = [:]
     /// How `lookUpPath(for:)` answers, by destination; a silent request by default.
     private var pathLookups: [Data: PathLookupBehavior] = [:]
+    /// The contacts of each `prepareContactPaths(recent:open:)`, in order.
+    private var pathNeeds: [ContactPathNeeds] = []
     /// The path request gate the mock reports, in seconds.
     public var pathRequestGate: TimeInterval = 45
     private let stream: AsyncStream<MessengerEvent>
@@ -162,6 +172,17 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     /// Every call made so far, in order.
     public var calls: [Call] {
         lock.withLock { recordedCalls }
+    }
+
+    /// What each `prepareContactPaths(recent:open:)` named, in order. Not in `calls`: the app hands
+    /// the list over whenever it may have changed.
+    public var contactPathNeeds: [ContactPathNeeds] {
+        lock.withLock { pathNeeds }
+    }
+
+    /// Records the contacts whose paths the engine may ask for (see `ContactPathPreparing`).
+    public func prepareContactPaths(recent: [Data], open: Data?) async {
+        lock.withLock { pathNeeds.append(ContactPathNeeds(recent: recent, open: open)) }
     }
 
     /// The stream of events.

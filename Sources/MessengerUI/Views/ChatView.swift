@@ -469,6 +469,8 @@ struct ChatView: View {
                     MagHopSurface.background.ignoresSafeArea(edges: [.horizontal, .bottom])
                 }
             }
+            // An inset is read before what it is on: below the fold comes after the thread above it.
+            .accessibilitySortPriority(lowerHalf == nil ? 0 : -1)
         }
         .safetyPresentations(model: model, request: $safetyRequest, report: $reportStart)
         // The latest message crosses the fold as another view, with the focus it had.

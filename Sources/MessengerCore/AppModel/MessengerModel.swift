@@ -135,7 +135,15 @@ public final class MessengerModel {
     /// know when to rebuild.
     @ObservationIgnored public private(set) var peersRevision = 0
     /// The peer whose conversation is on screen; its messages do not count as unread.
-    public private(set) var activeConversation: Data?
+    public private(set) var activeConversation: Data? {
+        didSet {
+            if activeConversation != oldValue { shareContactPathNeeds() }
+        }
+    }
+    /// When the engine last found a path it had asked for on its own, by contact.
+    private var pathsFound: [Data: Date] = [:]
+    /// Whether the contacts for `ContactPathPreparing` are about to be handed to the engine.
+    @ObservationIgnored var isSharingContactPathNeeds = false
     /// Conversations opened at a search result and not yet read to the end: the messages the
     /// reader skipped over, and those arriving meanwhile, stay unread.
     @ObservationIgnored private var partiallyReadConversations: Set<Data> = []
@@ -640,11 +648,11 @@ public final class MessengerModel {
     }
 
     /// The newest time the engine may have learned a path to `destination`: an announce heard
-    /// through any server while the app runs, or the contact's last-heard time. Screens that
-    /// show the cached path read it again whenever this changes.
+    /// through any server while the app runs, a path the engine found on its own, or the contact's
+    /// last-heard time. Screens that show the cached path read it again whenever this changes.
     public func lastPathEvidence(_ destination: Data) -> Date? {
         let heard = heardOn.values.compactMap { $0[destination] }.max()
-        return [heard, lastHeard(destination)].compactMap { $0 }.max()
+        return [heard, pathsFound[destination], lastHeard(destination)].compactMap { $0 }.max()
     }
 
     /// The newest attributable observation of a contact: its latest valid announce or a
@@ -1430,6 +1438,7 @@ public final class MessengerModel {
         serverHasConnected = [:]
         serverLastFailure = [:]
         heardOn = [:]
+        pathsFound = [:]
         announceReceiptAt = nil
         profileWork.flushTask?.cancel()
         profileWork = ProfileWork()
@@ -1486,6 +1495,7 @@ public final class MessengerModel {
             case .connected:
                 hasConnectedToServer = true
                 lastConnectionFailure = nil
+                shareContactPathNeeds()
             case .waitingToReconnect(_, let reason) where !ConnectionStatus.isPublicHubDelayReason(reason):
                 lastConnectionFailure = reason
             case .waitingToReconnect, .connecting, .disconnected:
@@ -1506,12 +1516,16 @@ public final class MessengerModel {
             }
         case .heard(let destination, let server, let at):
             var heard = heardOn[server] ?? [:]
-            heard[destination] = at
+            // The answer to a path request can carry an older announce than the last one heard here.
+            let isOlder = heard[destination].map { at < $0 && $0 <= now() } ?? false
+            if !isOlder { heard[destination] = at }
             if heard.count > heardCapacityPerServer, let oldest = heard.min(by: { $0.value < $1.value })?.key {
                 heard[oldest] = nil
             }
             heardOn[server] = heard
             scheduleHeardSave()
+        case .pathFound(let destination, let at):
+            pathsFound[destination] = at
         case .peer(let announcement):
             if store.recordAnnouncement(announcement) != nil {
                 reloadPeers()
@@ -2178,6 +2192,7 @@ public final class MessengerModel {
             conversationHiddenInBackground = destination
             activeConversation = nil
         }
+        shareContactPathNeeds()
     }
 
     /// The conversation hidden by `hideConversationOnScreen()` is in sight again: it counts as
@@ -2191,6 +2206,7 @@ public final class MessengerModel {
             }
         }
         checkVideosAgain()
+        shareContactPathNeeds()
         updateNotifications()
     }
 
