@@ -449,6 +449,31 @@ struct RepeatedTextsTests {
         await harness.finish()
     }
 
+    @Test("When the contact changed its route after a burst on a slow one, its next message sends the texts again")
+    func burstOnAnOldRoute() async throws {
+        // The announce itself sends nothing here.
+        let harness = try await WaitHarness.start(hearsRelay: false) {
+            $0.repeatInterval = 0
+            $0.maximumAnnounceRetries = 0
+        }
+        await harness.engine.setRelayChoice(.off, previous: nil)
+        _ = try await harness.sendAnswered(after: 3)
+        for _ in 0 ..< 6 { _ = await harness.sendFirstCopy() }
+        await harness.pass(14)
+        let before = await harness.settledCopies()
+        harness.node.send(try PeerFactory.message("Back").packet)
+        #expect(await eventually { harness.copies.count == before + 6 })
+        await harness.pass(6)
+        var announce = PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now()))
+        announce[1] = 3
+        harness.node.send(announce)
+        #expect(await eventually { harness.events.peers.last?.hops == 4 })
+        #expect(await harness.settledCopies() == before + 6)
+        harness.node.send(try PeerFactory.message("On another network").packet)
+        #expect(await eventually { harness.copies.count == before + 12 })
+        await harness.finish()
+    }
+
     @Test("Many contacts away at once: five are repeated, those written to last, one text each")
     func manyContacts() async throws {
         let harness = try await WaitHarness.start(hearsRelay: false)
