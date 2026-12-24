@@ -116,8 +116,8 @@ def watch_resources(log):
     RNS.Resource.validate_proof = logged_validate_proof
 
 
-def write_config(directory, port, discovery, fixed_mtu):
-    """Writes an RNS config with one TCP client interface to the local rnsd."""
+def write_config(directory, port, discovery, fixed_mtu, second_port):
+    """Writes an RNS config with a TCP client interface to each local rnsd."""
     os.makedirs(directory, exist_ok=True)
     with open(os.path.join(directory, "config"), "w") as handle:
         handle.write(f"""[reticulum]
@@ -135,7 +135,12 @@ def write_config(directory, port, discovery, fixed_mtu):
     enabled = yes
     target_host = 127.0.0.1
     target_port = {port}
-""" + (f"    fixed_mtu = {fixed_mtu}\n" if fixed_mtu else ""))
+""" + (f"    fixed_mtu = {fixed_mtu}\n" if fixed_mtu else "") + (f"""  [[Lab 2]]
+    type = TCPClientInterface
+    enabled = yes
+    target_host = 127.0.0.1
+    target_port = {second_port}
+""" if second_port else ""))
 
 
 def make_message(destination, source, size, method):
@@ -170,6 +175,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("role", choices=["relay", "recipient", "chat"])
     parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--second-port", type=int, help="also connect to the rnsd on this port")
     parser.add_argument("--dir", required=True)
     parser.add_argument("--log", required=True)
     parser.add_argument("--send", type=int, default=0)
@@ -179,7 +185,7 @@ def main():
     args = parser.parse_args()
 
     config = os.path.join(args.dir, "rns")
-    write_config(config, args.port, not args.no_discovery, args.fixed_mtu)
+    write_config(config, args.port, not args.no_discovery, args.fixed_mtu, args.second_port)
     RNS.Reticulum(configdir=config)
     watch_resources(RoundLog(args.log))
 

@@ -135,7 +135,8 @@ extension EngineCore {
 
     /// Takes a new signature of the network path. The first one is only remembered; a different
     /// one waives the pause of every paused server once (see the extension's description), and
-    /// lets the preferred relay be tried again soon, unless the network is gone.
+    /// lets the preferred relay be tried again soon, unless the network is gone. For a while, the
+    /// connections whose local address is gone are closed (see `EngineCore+LostAddress`).
     func networkPathChanged(signature: String) {
         guard let previous = networkSignature else {
             networkSignature = signature
@@ -144,6 +145,7 @@ extension EngineCore {
         guard previous != signature else { return }
         networkSignature = signature
         reconnectNow(cause: .networkChange)
+        watchAddresses()
         if isConnected, !signature.hasPrefix("unsatisfied") {
             connectionReturnedForPreferredRelay(settling: configuration.networkChangeSettleTime)
         }
@@ -284,6 +286,17 @@ enum NetworkPathSignature {
 
     /// The IPv4 and global IPv6 addresses of the named interfaces (`getifaddrs`), sorted.
     static func localAddresses(of names: Set<String>) -> [String] {
+        addresses { names.contains($0) }.filter { !$0.lowercased().hasPrefix("fe80") }.sorted()
+    }
+
+    /// Every IP address of this device, as `TCPClientInterface.localAddress` writes them: without an
+    /// IPv6 zone, in lowercase. Empty when the system does not tell them.
+    static func deviceAddresses() -> Set<String> {
+        Set(addresses { _ in true }.map { String($0.prefix { $0 != "%" }).lowercased() })
+    }
+
+    /// The IPv4 and IPv6 addresses (`getifaddrs`) of the interfaces whose name `isIncluded` accepts.
+    private static func addresses(where isIncluded: (String) -> Bool) -> Set<String> {
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0, let first = head else { return [] }
         defer { freeifaddrs(first) }
@@ -291,16 +304,14 @@ enum NetworkPathSignature {
         var cursor: UnsafeMutablePointer<ifaddrs>? = first
         while let entry = cursor {
             cursor = entry.pointee.ifa_next
-            guard let address = entry.pointee.ifa_addr, names.contains(String(cString: entry.pointee.ifa_name)) else { continue }
+            guard let address = entry.pointee.ifa_addr, isIncluded(String(cString: entry.pointee.ifa_name)) else { continue }
             let family = Int32(address.pointee.sa_family)
             guard family == AF_INET || family == AF_INET6 else { continue }
             var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             let length = socklen_t(family == AF_INET ? MemoryLayout<sockaddr_in>.size : MemoryLayout<sockaddr_in6>.size)
             guard getnameinfo(address, length, &buffer, socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
-            let text = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            if text.lowercased().hasPrefix("fe80") { continue }
-            result.insert(text)
+            result.insert(String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
         }
-        return result.sorted()
+        return result
     }
 }

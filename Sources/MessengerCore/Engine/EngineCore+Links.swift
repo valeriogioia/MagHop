@@ -33,12 +33,14 @@ extension EngineCore {
     ///   - nextHop: The transport ID to address the request to, or nil, when no server knows
     ///     a path; otherwise the path's next hop is used.
     ///   - hops: Hops to the destination, when no server knows a path.
+    ///   - chosen: A faster route for a file, instead of the path (`EngineCore+TransferRates`).
     func ensureLink(
         _ purpose: OutboundLinkPurpose,
         publicKey: Data,
         linkCost: Double?,
         nextHop: Data?,
-        hops: Int
+        hops: Int,
+        chosen: LinkRoute? = nil
     ) -> LinkAvailability {
         if let (linkID, link) = links.first(where: { $0.value.purpose == purpose }) {
             if link.initiator.isActive {
@@ -53,7 +55,9 @@ extension EngineCore {
             return .pending
         }
         guard isConnected else { return .unavailable }
-        guard let (interface, nextHop, hops) = linkRoute(for: purpose, nextHop: nextHop, hops: hops) else {
+        let isChosen = chosen.map { connections[$0.interface]?.number == $0.connection } ?? false
+        guard let (interface, nextHop, hops) = isChosen
+                ? chosen.map({ ($0.interface, $0.nextHop, $0.hops) }) : linkRoute(for: purpose, nextHop: nextHop, hops: hops) else {
             return .pending
         }
         guard let connection = connections[interface] else { return .unavailable }
@@ -93,7 +97,7 @@ extension EngineCore {
             )
             await self?.linkOpened(initiator, purpose: purpose, run: run, route: route)
         }
-        openingLinks[purpose] = OpeningLink(route: route, task: task)
+        openingLinks[purpose] = OpeningLink(route: route, isChosen: isChosen, task: task)
         return .pending
     }
 
@@ -263,7 +267,7 @@ extension EngineCore {
     func linkOpened(_ initiator: LinkInitiator?, purpose: OutboundLinkPurpose, run: Int, route: LinkRoute) {
         // A cancelled search can finish after the replacement has started on the same connection.
         guard !Task.isCancelled, isCurrent(run), connections[route.interface]?.number == route.connection,
-              openingLinks[purpose]?.route == route else { return }
+              let opening = openingLinks[purpose], opening.route == route else { return }
         openingLinks[purpose] = nil
         guard let initiator else {
             log("LINK to \(purpose.destination.hex) could not be prepared")
@@ -271,9 +275,12 @@ extension EngineCore {
             return
         }
         links[initiator.linkID] = OutboundLink(
-            purpose: purpose, initiator: initiator, route: route, lastActivity: now()
+            purpose: purpose, initiator: initiator, route: route, lastActivity: now(), isChosen: opening.isChosen
         )
         enqueue(initiator.requestPacket, purpose: .link("LINKREQUEST to \(purpose.destination.hex)"), on: [route.interface])
+        if opening.isChosen {
+            fileLinkRequested(initiator.linkID, to: purpose.destination, on: route)
+        }
     }
 
     /// Whether a packet is addressed to one of our outbound links.
@@ -319,6 +326,9 @@ extension EngineCore {
         if packet.context == LinkPacket.Context.resourceRequest || packet.context == LinkPacket.Context.resourceProof {
             connections[interface]?.queue.noteAnswer(on: linkID, rtt: link.initiator.rtt ?? 0)
         }
+        if packet.context == LinkPacket.Context.resourceRequest {
+            noteFileRequested(on: linkID, at: time)
+        }
         // Keepalives and proofs do not count as use: only transfers keep a link from going idle.
         let output = link.initiator.receive(packet, at: time)
         links[linkID] = link
@@ -344,6 +354,7 @@ extension EngineCore {
             }
         }
         closeSilentLinks(at: time)
+        tickFileLinks(at: time)
         repeatLinkRequests(at: time)
         resumeLinkWaiters()
     }
@@ -416,11 +427,10 @@ extension EngineCore {
     ///   on the first large packets of a link, they may be the cause, and the next links to its
     ///   destination get the default MTU.
     func dropLinks(onConnection number: Int?, lost: Bool) {
-        let opening = openingLinks.keys.filter { purpose in
-            number == nil || openingLinks[purpose]?.route.connection == number
-        }
-        for purpose in opening {
-            openingLinks.removeValue(forKey: purpose)?.task.cancel()
+        let opening = openingLinks.filter { number == nil || $0.value.route.connection == number }
+        for (purpose, link) in opening {
+            openingLinks[purpose] = nil
+            link.task.cancel()
         }
         let dropped = links.filter { number == nil || $0.value.connection == number }
         for (linkID, link) in dropped {
@@ -429,13 +439,22 @@ extension EngineCore {
                 useDefaultMTU(for: link.purpose.destination, reason: "the connection ended on the first large packets")
             }
         }
-        for purpose in opening {
+        for (purpose, link) in opening {
             if case .relay = purpose { continue }
+            if link.isChosen {
+                fileLinkFailed(to: purpose.destination, on: link.route, reason: "the connection was lost")
+                continue
+            }
             linkFailed(purpose, linkID: nil, established: false, reason: "the connection was lost")
         }
         for (linkID, link) in dropped {
             // Pending relay work can resume on the next transport without blaming the relay.
             if case .relay = link.purpose, link.initiator.state == .pending { continue }
+            if link.isChosen, link.initiator.state == .pending {
+                fileLinkFailed(to: link.purpose.destination, on: link.route, reason: "the connection was lost")
+                continue
+            }
+            if link.isChosen { fileLinkLost(linkID, to: link.purpose.destination, on: link.route, reason: "the connection was lost") }
             linkFailed(link.purpose, linkID: linkID, established: link.initiator.isActive || link.initiator.activatedAt != nil,
                        reason: "the connection was lost")
         }
@@ -449,6 +468,7 @@ extension EngineCore {
     func process(_ output: LinkInitiator.Output, linkID: Data) {
         guard let link = links[linkID] else { return }
         let purpose = link.purpose
+        noteFileParts(output.packets, on: linkID)
         for packet in output.packets {
             enqueue(packet, purpose: .link(Self.label(ofLinkPacket: packet)), on: [link.interface])
         }
@@ -458,6 +478,11 @@ extension EngineCore {
         if case .closed = link.initiator.state {
             links[linkID] = nil
             connections[link.interface]?.queue.dropParts(of: linkID)
+            // Before the events: the first of them fails the files on the link, which would count as an
+            // attempt. After a loss of large packets, `largePacketsLost` starts them again.
+            if link.isChosen, link.initiator.activatedAt != nil, !output.events.contains(where: \.isLossOfLargePackets) {
+                fileLinkLost(linkID, to: purpose.destination, on: link.route, reason: "the link closed")
+            }
         }
         for event in output.events {
             switch event {
@@ -466,12 +491,17 @@ extension EngineCore {
                 if case .delivery(let destination) = purpose {
                     let requests = directAttempts.linkRequests.removeValue(forKey: destination)
                     noteLinkAnswer(rtt, from: destination, on: link.route, wasRepeated: requests != nil)
+                    if fileLinkGivesWay(linkID, to: destination, rtt: rtt, mtu: mtu) { continue }
                 }
                 linkEstablished(linkID, purpose: purpose)
             case .stale:
                 log("LINK \(linkID.hex) stale")
             case .closed(let reason):
                 let wasActive = link.initiator.activatedAt != nil
+                if link.isChosen, !wasActive {
+                    fileLinkFailed(to: purpose.destination, on: link.route, reason: "the link closed (\(reason))")
+                    continue
+                }
                 log("LINK \(linkID.hex) to \(purpose.destination.hex) closed: \(reason)")
                 var isNewFailure = true
                 if !wasActive, case .relay(let node) = purpose {
@@ -483,6 +513,7 @@ extension EngineCore {
                 links[linkID]?.lastActivity = now()
                 if case .largePacketsLost = transfer {
                     noteLargePacketsLost(to: purpose.destination, through: link.interface)
+                    if link.isChosen { leaveOut(link.route, to: purpose.destination, at: now()) }
                 }
                 linkTransfer(transfer, linkID: linkID, purpose: purpose)
             case .dropped(let reason):

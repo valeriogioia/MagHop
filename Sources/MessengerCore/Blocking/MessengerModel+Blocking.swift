@@ -276,6 +276,7 @@ extension MessengerModel {
         // Its messages waiting for the sender's key went with the store's chat; the engine
         // stops waiting for them too.
         await (engine as? any SenderKeyWaitPersisting)?.forgetMessagesAwaitingKey(from: [destination])
+        await (engine as? any ContactRouteForgetting)?.forgetRoutes(to: [destination])
         replyTargets[destination] = nil
         replyNotices[destination] = nil
         return .deleted(count: removed.count)
