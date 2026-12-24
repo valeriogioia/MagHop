@@ -85,7 +85,8 @@ sees the message once.
 - The same now applies when you lose the Wi-Fi with MagHop open, for example when you leave home. The
   old connection can look open for up to half a minute, and MagHop took that time for a normal
   connection: it could wait up to a minute to check your relay, or with two servers not check at all.
-  It now checks as soon as it is connected again.
+  It now checks as soon as it is connected again. When this happens twice within a minute, the second
+  check comes when a minute has passed since the first.
 - When your device has left a network and lost its address there, MagHop closes the old connection
   after 3 seconds and connects again, instead of waiting up to half a minute. A Wi-Fi that drops for
   a moment and comes back with the same address keeps its connection.
@@ -99,6 +100,11 @@ took 0.8 to 2.0 seconds instead of 4 to 11 after 20 seconds away, up to 1.5 inst
 small packets while the contact is away, instead of 2 or 3: 11 (2.5 KB) in 20 seconds, 23 (5 KB) in
 45 seconds, and without a relay 48 (11 KB) in 2 minutes. A text to a contact who changed servers
 arrived after 6 seconds instead of 31.
+
+When the connection went silent for 20 seconds with MagHop open, a text that waited on the relay arrived
+0.7 to 1.4 seconds after the new connection, instead of 34. With two servers that both went silent it
+took the same 0.7 to 1.4 seconds; before, it had not arrived 200 seconds later (3 texts each, with local
+servers). When it happened again within a minute with two servers, the text took 33 seconds (1 text).
 
 When the contact had just changed networks and was then away for 5 seconds, a text arrived 0.2 to 6.5
 seconds after they were back, instead of 25 (3 texts each, without a relay). After 20 seconds away it
@@ -114,6 +120,17 @@ connection that was lost, it used to take 9 to 10 seconds.
 When a server dropped at the very moment you sent a text, MagHop sent it through your other server,
 but could then take it for unsent. It stayed queued without another attempt, also not through a relay,
 until a server connected again or you restarted MagHop. It now goes on as usual.
+
+### A file that keeps failing no longer fills a slow connection
+
+When a file or photo kept failing on a slow connection, each message from your contact started it again
+from the beginning. MagHop now waits before it does that: 1 minute at first, then longer, up to
+15 minutes. It starts at once when the last try got farther than those before, or when the way to
+your contact changed. Short texts go as fast as before.
+
+- When your contact turns out to have a text already, MagHop also stops sending it to the relay.
+- When a contact on a slow connection returns and writes several messages, MagHop no longer sends each
+  text that waits for them again with every message. It first gives the answers time to arrive.
 
 ### A relay that stops answering no longer holds up the check for messages
 
