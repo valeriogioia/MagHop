@@ -1450,20 +1450,21 @@ actor EngineCore {
         serverLostAt[id] = now()
         router.interfaceDisconnected(id)
         // What the links peers open through this server learned about large packets outlives the
-        // connection, and so does a connection that ended on the first of them, unless a
-        // suspension ended it.
+        // connection, and so does a connection that ended on the first of them, unless something
+        // else explains its end: a suspension, the network, or the engine itself.
         let wasSuspended = endedWithSuspension(connectedAt: current.connectedAt, at: now())
+        let endedOnPackets = !wasSuspended && (closedByServer || Self.isBrokenPipe(reason))
         if closedByServer, !wasSuspended, awaitsLargePackets(onConnection: number, of: id) {
             largePacketsEndedConnection(to: id)
         }
         responderDefaultMTU[id] = responders[id].flatMap {
-            $0.awaitsLargePackets && !wasSuspended ? now().addingTimeInterval(LinkResponder.defaultMTUPeriod) : $0.defaultMTUUntil
+            $0.awaitsLargePackets && endedOnPackets ? now().addingTimeInterval(LinkResponder.defaultMTUPeriod) : $0.defaultMTUUntil
         }
         responders[id] = nil
         announceSchedules[id] = nil
         announceWanted.remove(id)
         announceWritten(on: id, connection: number, failed: true)
-        dropLinks(onConnection: number, lost: !wasSuspended)
+        dropLinks(onConnection: number, lost: endedOnPackets)
         requeueAfterConnectionLoss(number)
     }
 
@@ -2353,6 +2354,9 @@ actor EngineCore {
             case .largePacketsLost:
                 log("LINK \(transfer.linkID.hex): no large packet got through; links from peers use packets of"
                     + " \(LinkRequest.defaultMTU) B for \(Int(LinkResponder.defaultMTUPeriod)) s")
+                if isNetworkGone(on: interface) {
+                    responders[interface]?.defaultMTUUntil = smallPacketsUntil(on: interface)
+                }
             case .dropped(let reason) where reason == "resource from a refused source":
                 logBlockedDrop("link resource", source: nil)
             default:
