@@ -643,6 +643,8 @@ A check that takes too long, is cancelled or is stopped by iOS is `.undecided`: 
 
 **Received videos** (`MessengerModel+Videos`). The alert comes at once and says only "Attachment". Until the first check ends, the chat shows "Checking attachment…" with the size, and the text, name and type stay hidden. At most three checks run at once, one for each sender, and senders we neither saved nor answered take at most two of the places. On iOS checks start only in the foreground. A verdict is stored and final. After an undecided check the text shows, the file stays "Checking attachment…", and it is checked again when the conversation is shown or the app comes back; after five such checks it counts as not playable. A file whose check ended the app twice is not opened again.
 
+**Drafts** (`MessengerModel+Videos`). The model keeps the video of each draft, so a file that loads slowly, for example from iCloud, joins the draft of its own chat, also when another chat is open by then. While it loads, nothing is sent from that draft. An earlier video is kept aside and comes back when the new file cannot be read; the photo and the voice note leave the draft only once the video is there. `send` refuses a draft whose video is no longer the current one. The video counts as one of the 10 files a draft can hold.
+
 **Preparing** (`VideoPreparer`). The chosen file is cloned into `VideoPreparation/<id>/` in the temporary directory, protected until the first unlock like stored attachments. Results are written next to it, a cancelled or failed one is removed, `discard` removes the folder, and the whole directory is emptied at launch.
 
 | Quality | Picture | Video | Sound | 10 s | 30 s | 60 s |
