@@ -395,6 +395,8 @@ struct HomeView: View {
     @ViewState private var mayBecomeDuo = DuoDevice.mayBeFound
     /// Whether the sidebar toggle hid Chats beside the conversation.
     @ViewState private var isSidebarHidden = false
+    /// Whether the screens over the conversation are pushed or in a sheet, on iPhone Duo.
+    @ViewState private var overlays = DuoOverlayPlace()
     /// Where each conversation was being read, kept across iPad layout changes.
     @ViewState private var anchors = ConversationAnchors()
     /// Counts Show in chat and Chats search results opened beside Chats: each one rebuilds the
@@ -484,6 +486,7 @@ struct HomeView: View {
                 path = [.settings, .backup]
             }
             .onChange(of: path) { _, newPath in
+                overlays.follow(newPath, isSplit: windowLayout?.isSplit == true)
                 if case .chat(let destination)? = newPath.last {
                     savedConversation = destination.hex
                 } else if case .chatMessage(let destination, _, _)? = newPath.last {
@@ -550,7 +553,10 @@ struct HomeView: View {
         .environment(\.activePeerNavigation, ActivePeerNavigation(
             openChat: openConversation,
             // Beside Chats the details open over the conversation, as from its header.
-            openDetails: layout.isSplit ? { path = [.chat($0), .contact($0)] } : nil
+            openDetails: layout.isSplit ? { destination in
+                overlays = DuoOverlayPlace()
+                path = [.chat(destination), .contact(destination)]
+            } : nil
         ))
         .onChange(of: layout, initial: true) { previous, current in
             changeLayout(from: windowLayout == nil ? current : previous, to: current)
@@ -631,7 +637,10 @@ struct HomeView: View {
                         // Another chat, or another Show in chat, is another conversation.
                         .id(ConversationColumnID(route: route, request: messageRequest))
                         // Beside Chats there is nothing to go back to.
-                        .navigationBarBackButtonHidden(layout.isSplit && SplitRoutes(path: path).detail.isEmpty)
+                        .navigationBarBackButtonHidden(
+                            layout.isSplit && SplitRoutes(path: path).detail.isEmpty
+                                && !overlays.fillsDisplay(path, isSplit: true)
+                        )
                 } else {
                     destination(route)
                 }
@@ -640,10 +649,11 @@ struct HomeView: View {
     }
 
     /// The path of the stack that keeps the conversation: all of it in the single column and
-    /// while Connection has the whole display, the conversation and what is pushed over it
-    /// beside Chats.
+    /// while a pushed screen has the whole display; without what is in a sheet; and beside Chats
+    /// the conversation and what is pushed over it.
     private func keptRoutes(_ layout: WindowLayout) -> Binding<[MainRoute]> {
-        guard layout.isSplit, !SplitRoutes.fillsDuo(path) else { return $path }
+        let isInSheet = overlays.usesSheet(path, isSplit: layout.isSplit)
+        guard isInSheet || (layout.isSplit && !overlays.fillsDisplay(path, isSplit: true)) else { return $path }
         return Binding(
             get: { Array(path[SplitRoutes(path: path).stacked]) },
             set: { routes in
@@ -666,8 +676,10 @@ struct HomeView: View {
         layout: WindowLayout, listWidth: CGFloat, gap: CGFloat = 0, keepsConversation: Bool = false
     ) -> some View {
         let routes = SplitRoutes(path: path)
-        // Connection takes the place of Chats and the conversation on the opened iPhone Duo.
-        let fillsDuo = keepsConversation && SplitRoutes.fillsDuo(path)
+        // On the opened iPhone Duo pushed screens take the place of Chats and the conversation.
+        let fillsDuo = keepsConversation && overlays.fillsDisplay(path, isSplit: layout.isSplit)
+        // iPhone Duo keeps a sheet open when the device closes.
+        let usesSheets = keepsConversation ? overlays.usesSheet(path, isSplit: layout.isSplit) : layout.isSplit
         return HStack(spacing: 0) {
             if layout.isSplit, !fillsDuo, !isSidebarHidden || routes.conversation == nil {
                 NavigationStack {
@@ -685,11 +697,12 @@ struct HomeView: View {
             }
             shownConversation(layout, routes: routes, isKept: keepsConversation)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .environment(\.isContactPaneOpen, layout.isSplit && routes.contact != nil)
-                .environment(\.toggleSidebar, sidebarToggle(in: layout))
+                .environment(\.isContactPaneOpen, layout.isSplit && usesSheets && routes.contact != nil)
+                .environment(\.isConversationCovered, keepsConversation && usesSheets)
+                .environment(\.toggleSidebar, fillsDuo ? nil : sidebarToggle(in: layout))
                 .sheet(isPresented: Binding(
-                    get: { layout == .columns && SplitRoutes(path: path).contact != nil },
-                    set: { if !$0, layout == .columns { closeContact() } }
+                    get: { usesSheets && layout != .inspector && SplitRoutes(path: path).contact != nil },
+                    set: { if !$0, usesSheets, layout != .inspector { closeContact() } }
                 )) {
                     contactStack(showsClose: true)
                         .presentationSizing(.form)
@@ -721,8 +734,8 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { layout.isSplit && !fillsDuo && SplitRoutes(path: path).sheet != nil },
-            set: { if !$0, layout.isSplit, !fillsDuo { closeSheet() } }
+            get: { usesSheets && SplitRoutes(path: path).sheet != nil },
+            set: { if !$0, usesSheets { closeSheet() } }
         )) {
             sheetStack
         }
@@ -746,6 +759,8 @@ struct HomeView: View {
         return {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                 isSidebarHidden.toggle()
+                // Hidden while searching, Chats must not take the keyboard later.
+                chats.isSearchFocused = false
             }
         }
     }
@@ -841,10 +856,13 @@ struct HomeView: View {
             let root = path[range.lowerBound]
             let pushed = pushedRoutes { $0.sheet.map { ($0.lowerBound + 1)..<$0.upperBound } }
             if root == .settings {
-                // Two panes from 740 pt of sheet width, the iPhone list below (README).
+                // Two panes from 740 pt of sheet width, the iPhone list below (README). iPhone
+                // Duo keeps the panes when it closes, one at a time.
                 GeometryReader { proxy in
-                    if proxy.size.width >= 740 {
-                        PadSettingsView(pushed: pushed, close: closeSheet) { AnyView(destination($0)) }
+                    if proxy.size.width >= 740 || isOnDuo {
+                        PadSettingsView(pushed: pushed, isNarrow: proxy.size.width < 740, close: closeSheet) {
+                            AnyView(destination($0))
+                        }
                     } else {
                         sheetNavigation(root: root, pushed: pushed)
                     }
@@ -981,7 +999,9 @@ struct HomeView: View {
     /// it is already selected; the inspector keeps the details open, the contact sheet closes.
     private func showMessage(_ destination: Data, _ messageID: UUID) {
         let route = MainRoute.chatMessage(destination, messageID, query: "")
-        guard windowLayout?.isSplit == true else {
+        // From a sheet the conversation behind it shows the message, not a second one inside.
+        let isInSheet = isOnDuo && overlays.usesSheet(path, isSplit: windowLayout?.isSplit == true)
+        guard windowLayout?.isSplit == true || isInSheet else {
             path.append(route)
             return
         }
@@ -1024,7 +1044,8 @@ struct HomeView: View {
     /// takes the keyboard back if it was searching.
     private func changeLayout(from previous: WindowLayout, to current: WindowLayout) {
         windowLayout = current
-        if previous.isSplit != current.isSplit, chats.isSearchFocused, current.isSplit || path.isEmpty {
+        overlays.follow(path, isSplit: current.isSplit)
+        if previous.isSplit != current.isSplit, chats.takesSearchBack(isShown: current.isSplit || path.isEmpty) {
             searchesChats = true
         }
         guard !isOnDuo, previous.isSplit != current.isSplit, let destination = path.first?.conversationDestination else { return }

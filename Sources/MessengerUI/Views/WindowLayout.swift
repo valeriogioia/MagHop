@@ -97,6 +97,9 @@ enum ConversationLayout {
 /// - The contact details of that chat, when they come right after it: the inspector or a sheet.
 /// - A sheet: the first route opened from Chats that is not a chat (Settings, New chat, Add
 ///   contact, Connection, Show my code, Profile), with the screens pushed inside it.
+///
+/// Connection opened from another screen, such as Delivery path of a contact, is pushed there:
+/// a second sheet would open behind the first one.
 struct SplitRoutes: Equatable {
     /// The conversation's route (`chat` or `chatMessage`), if a chat is selected.
     let conversation: MainRoute?
@@ -137,7 +140,9 @@ struct SplitRoutes: Equatable {
             return
         }
         conversation = first
-        let sheetStart = path.indices.dropFirst().first { path[$0].opensSheetBesideChats } ?? path.count
+        let sheetStart = path.indices.dropFirst().first { index in
+            path[index].opensSheetBesideChats && (path[index] != .connection || index == 1)
+        } ?? path.count
         sheet = sheetStart < path.count ? sheetStart..<path.count : nil
         if sheetStart > 1, path[1] == .contact(destination) {
             detail = 1..<1
@@ -152,6 +157,52 @@ struct SplitRoutes: Equatable {
     var selectedDestination: Data? {
         conversation?.conversationDestination
     }
+}
+
+/// Where iPhone Duo shows Settings, New chat, the contact details and the other screens over a
+/// conversation. Beside Chats they open in a sheet, in the single column they are pushed; and
+/// they stay what they were when the device opens, closes or folds, until they are closed. So no
+/// screen is built again, and what was typed in it, its step and its selection survive.
+///
+/// A pushed screen takes the whole opened display, as Connection always does, which has two
+/// panes of its own (design/duo/README.md, Active peers).
+struct DuoOverlayPlace: Equatable {
+    /// Whether the open screens are in a sheet; nil while none is open.
+    private var isInSheet: Bool?
+
+    /// Whether `path` has a screen that a sheet can show.
+    private static func hasOverlay(_ path: [MainRoute]) -> Bool {
+        let routes = SplitRoutes(path: path)
+        return routes.sheet != nil || routes.contact != nil
+    }
+
+    /// Follows the path in the present layout: called for every change of either.
+    mutating func follow(_ path: [MainRoute], isSplit: Bool) {
+        if !Self.hasOverlay(path) {
+            isInSheet = nil
+        } else if SplitRoutes.fillsDuo(path) {
+            isInSheet = false
+        } else if isInSheet == nil {
+            isInSheet = isSplit
+        }
+    }
+
+    /// Whether the screens over the conversation are in a sheet, in either layout.
+    func usesSheet(_ path: [MainRoute], isSplit: Bool) -> Bool {
+        Self.hasOverlay(path) && !SplitRoutes.fillsDuo(path) && (isInSheet ?? isSplit)
+    }
+
+    /// Whether the pushed screens take the opened display, in place of Chats and the
+    /// conversation beside them.
+    func fillsDisplay(_ path: [MainRoute], isSplit: Bool) -> Bool {
+        isSplit && Self.hasOverlay(path) && !usesSheet(path, isSplit: isSplit)
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether a sheet covers the conversation on iPhone Duo: its messages can't be seen, so they
+    /// are not read.
+    @Entry var isConversationCovered = false
 }
 
 extension MainRoute {

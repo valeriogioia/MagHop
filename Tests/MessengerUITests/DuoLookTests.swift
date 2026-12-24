@@ -141,6 +141,69 @@ struct DuoLookTests {
     }
 
     #if os(macOS)
+    /// A conversation with or without a sheet over it.
+    private struct Covered: View {
+        /// What the test changes.
+        @MainActor @Observable final class Cover {
+            var isOn = true
+        }
+
+        let model: MessengerModel
+        let destination: Data
+        let cover: Cover
+
+        var body: some View {
+            NavigationStack { ChatView(model: model, destination: destination) }
+                .environment(\.windowLayout, .columns)
+                .environment(\.isDuo, true)
+                .environment(\.isConversationCovered, cover.isOn)
+        }
+    }
+
+    @Test("A sheet over the conversation keeps its messages unread")
+    func coveredConversationStaysUnread() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-duo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let engine = MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16))
+        let model = MessengerModel(engine: engine, store: try MessengerStore(directory: directory))
+        let peer = Data(repeating: 1, count: 16)
+        func receive(_ number: UInt8) {
+            let sent = Date(timeIntervalSince1970: 1_700_000_000 + Double(number) * 60)
+            model.handle(.received(InboundMessage(
+                messageHash: Data(repeating: number, count: 32), source: peer,
+                sentAt: sent, receivedAt: sent, title: "", content: "Trail \(number)", signature: .valid, route: .direct
+            )))
+        }
+        func wait(until isDone: () -> Bool) async throws {
+            for _ in 0..<50 where !isDone() { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        var unread: Int { model.peers.first { $0.destination == peer }?.unreadCount ?? 0 }
+        receive(1)
+        let cover = Covered.Cover()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 570, height: 669), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Covered(model: model, destination: peer, cover: cover))
+        defer { window.contentView = nil }
+
+        // The device opened with a sheet over the chat: nothing there was seen.
+        try await Task.sleep(for: .seconds(1))
+        #expect(model.activeConversation == nil)
+        #expect(unread == 1)
+
+        // The sheet closes: now it is read, and stays read.
+        cover.isOn = false
+        try await wait { model.activeConversation == peer }
+        #expect(model.activeConversation == peer)
+        receive(2)
+        #expect(unread == 0)
+
+        // Another sheet opens over it.
+        cover.isOn = true
+        try await wait { model.activeConversation == nil }
+        receive(3)
+        #expect(unread == 1)
+    }
+
     /// Everything VoiceOver finds in a view, without what a found element contains.
     private func spoken(in element: Any) -> [(label: String, isSelected: Bool)] {
         // The elements of SwiftUI answer the accessibility methods without declaring the protocol.
