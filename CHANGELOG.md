@@ -124,9 +124,10 @@ until a server connected again or you restarted MagHop. It now goes on as usual.
 ### A file that keeps failing no longer fills a slow connection
 
 When a file or photo kept failing on a slow connection, each message from your contact started it again
-from the beginning. MagHop now waits before it does that: 1 minute at first, then longer, up to
-15 minutes. It starts at once when the last try got farther than those before, or when the way to
-your contact changed. Short texts go as fast as before.
+from the beginning. On a connection measured as slow, MagHop now waits before it does that: 1 minute at
+first, then longer, up to 15 minutes. It starts at once when the last try got farther than those before,
+or when the way to your contact changed. On fast connections files start at once as before, and short
+texts go as fast as before.
 
 - When your contact turns out to have a text already, MagHop also stops sending it to the relay.
 - When a contact on a slow connection returns and writes several messages, MagHop no longer sends each

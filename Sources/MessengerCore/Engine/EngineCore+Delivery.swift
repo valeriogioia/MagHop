@@ -85,7 +85,7 @@ extension EngineCore {
             link.lastActivity = time
             links[linkID] = link
             message.directTransfer = sent.transfer
-            message.transferRoute = .init(interface: link.interface, nextHop: link.route.nextHop, hops: link.route.hops)
+            message.transferRoute = link.route
             message.directSince = message.directSince ?? time
             message.recipientPublicKey = recipient.publicKey
             message.phase = .directSending(linkID: linkID)

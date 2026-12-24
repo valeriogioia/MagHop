@@ -41,25 +41,37 @@ struct FailedTransfers: Sendable, Equatable {
 ///
 /// A transfer that stopped starts from zero, and each proof and each new message of the contact makes
 /// what waits for it go at once (`contactIsThere`). On a slow route, where a large file fails again and
-/// again, each short text of the contact would cost up to two more partial uploads. So a message that
-/// fails without getting farther than before waits, from `retryInterval` up to `maximumRetryInterval`,
-/// before such a sign starts it again. Each route has its own wait, so a new one is used at once.
-/// Attempts that never sent a part cost little and do not count: a contact that was away still gets its
-/// files at its first sign. Texts of one packet, the scheduled attempts and those after an announce,
-/// which have a limit of their own, do not change.
+/// again, each short text of the contact would cost up to two more partial uploads. So on a route measured
+/// as slow (`isSlow`), a message that fails without getting farther than before waits, from
+/// `retryInterval` up to `maximumRetryInterval`, before such a sign starts it again. Each route has its
+/// own wait, so a new one is used at once. On a fast route, or without a measurement, a sign always starts
+/// the message: there a file usually fails because the contact closed its app. Attempts that never sent a
+/// part cost little and do not count, nor does the loss of our own connection to the server. Texts of one
+/// packet, the scheduled attempts and those after an announce, which have a limit of their own, do not
+/// change.
 extension EngineCore {
     /// Counts the failure of the transfer that a message has in flight over a link to its contact.
     func noteFailedTransfer(_ message: inout OutboundMessage) {
         guard isConnected, running, message.directTransfer?.representation == .resource, let route = message.transferRoute,
+              // Our own connection was lost: that says nothing about the route beyond it.
+              connections[route.interface]?.number == route.connection,
               let completed = message.reportedProgress?.completed, completed > 0 else { return }
-        message.failedTransfers[route, default: FailedTransfers()].add(
+        let key = FailedTransfers.Route(interface: route.interface, nextHop: route.nextHop, hops: route.hops)
+        message.failedTransfers[key, default: FailedTransfers()].add(
             completed: completed, first: configuration.retryInterval, maximum: configuration.maximumRetryInterval, at: now()
         )
     }
 
+    /// Whether the present route to a contact is measured as slow for files: one text and its proof took
+    /// more than `repeatMaximumAnswerTime` at best (`answer`), or a full packet does at the rate of the
+    /// latest files.
+    func isSlow(to destination: Data, answer: TimeInterval?, at time: Date) -> Bool {
+        slowTextTime(to: destination, answer: answer, at: time) != nil || slowTextTime(to: destination, answer: nil, at: time) != nil
+    }
+
     /// Whether a message waits although its contact is there, because its transfers fail on the present
-    /// route. One that goes only to the contact itself starts when that wait ends, when its next attempt
-    /// is later; one that a relay may take keeps its next attempt there.
+    /// route, a slow one. One that goes only to the contact itself starts when that wait ends, when its
+    /// next attempt is later; one that a relay may take keeps its next attempt there.
     func holdsFile(_ id: UUID, at time: Date) -> Bool {
         guard let message = outbound[id], case .retryWait(let next) = message.phase,
               let path = router.path(to: message.destination, at: time),

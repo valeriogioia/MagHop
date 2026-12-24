@@ -31,9 +31,13 @@ private extension EngineCore {
 }
 
 private extension WaitHarness {
-    /// Starts without relays.
-    static func direct(_ change: (inout EngineConfiguration) -> Void = { _ in }) async throws -> WaitHarness {
-        let harness = try await WaitHarness.start(hearsRelay: false, change)
+    /// Starts without relays, on a route that counts as slow unless told otherwise.
+    static func direct(isSlow: Bool = true, _ change: (inout EngineConfiguration) -> Void = { _ in }) async throws -> WaitHarness {
+        let harness = try await WaitHarness.start(hearsRelay: false) {
+            // The links of a test answer at once: every measured answer counts as slow.
+            if isSlow { $0.repeatMaximumAnswerTime = -1 }
+            change(&$0)
+        }
         await harness.engine.setRelayChoice(.off, previous: nil)
         return harness
     }
@@ -133,6 +137,46 @@ struct FileRestartTests {
         #expect(harness.linksToPeer == 4)
         last.stop()
         await harness.finish()
+    }
+
+    @Test("On a fast route each text of the recipient starts the file at once, also after failures")
+    func fastRoute() async throws {
+        let harness = try await WaitHarness.direct(isSlow: false)
+        let peer = harness.pausingPeer()
+        let id = await harness.sendFile()
+        let next = await harness.breakBoth(id, on: peer)
+        #expect(harness.linksToPeer == 2)
+        try await harness.hearText("I'm here")
+        #expect(harness.linksToPeer == 3)
+        next.stop()
+        await harness.finish()
+    }
+
+    @Test("The loss of our own connection during a transfer counts as no failure of the route")
+    func ownConnectionLost() async throws {
+        let route = try await RouteHarness.start(testConfiguration(), servers: 2)
+        await route.engine.setRelayChoice(.off, previous: nil)
+        #expect(await eventually { route.nodes.allSatisfy { $0.connections == 1 } })
+        route.nodes[0].send(PeerFactory.relayed(try PeerFactory.announce(emitted: route.clock.now())))
+        #expect(await eventually { !route.events.peers.isEmpty })
+        let peer = LinkAgent(node: route.nodes[0], identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue)
+        peer.pauseAtNextPart()
+        let id = UUID()
+        await route.engine.send(
+            id: id, to: PeerFactory.destination, content: "",
+            attachments: LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(60_000))]),
+            directOnly: false, sentAt: route.clock.now(), retryUntil: route.clock.now().addingTimeInterval(24 * 3600)
+        )
+        #expect(await eventually { peer.isPaused })
+        for _ in 0 ..< 500 where await !route.engine.core.isCarrying(id) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(await route.engine.core.isCarrying(id))
+        route.nodes[0].dropClient()
+        for _ in 0 ..< 500 where await route.engine.core.isCarrying(id) { try await Task.sleep(for: .milliseconds(10)) }
+        let message = try #require(await route.engine.core.outbound[id])
+        #expect(message.directLinkAttempts > 0)
+        #expect(message.failedTransfers.isEmpty)
+        peer.stop()
+        await route.stop()
     }
 
     @Test("A recipient that was away gets the file at its first text; when it then fails, a text moves a late attempt forward")
