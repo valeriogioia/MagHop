@@ -147,8 +147,12 @@ struct ReconnectPolicyTests {
             ServerEndpoint(id: UUID(), endpoint: NodeEndpoint(host: "127.0.0.1", port: try await good.start())),
             ServerEndpoint(id: UUID(), endpoint: NodeEndpoint(host: "127.0.0.1", port: try await refusing.start())),
         ]
+        var configuration = refusingConfiguration()
+        // Long after the refusing node closed, also on a loaded machine: an announce on its
+        // connection would go to the good server too.
+        configuration.announceDelay = 1
         let engine = LXMFMessengerEngine(
-            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: refusingConfiguration()
+            identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration
         )
         let events = EventLog(engine.events())
         await engine.start(servers: servers, displayName: "Two", knownPeers: [])
