@@ -211,13 +211,15 @@ struct ContactPathEngineTests {
         await harness.finish()
     }
 
-    @Test("Without a measurement one contact is asked about, and the others follow a fast answer")
+    @Test("Without a measurement only the conversation on screen is asked about, and the others follow a fast answer")
     func unmeasuredRoute() async throws {
         let harness = try await PathHarness.start(answer: nil)
         await harness.engine.prepareContactPaths(recent: contacts, open: nil)
-        #expect(await harness.settled() == [contacts[0]])
+        #expect(await harness.settled().isEmpty)
+        await harness.engine.prepareContactPaths(recent: contacts, open: contacts[6])
+        #expect(await harness.settled() == [contacts[6]])
         await harness.engine.core.measure(0.05)
-        #expect(await harness.settled() == Array(contacts.prefix(5)))
+        #expect(await harness.settled() == [contacts[6]] + contacts.prefix(5))
         await harness.finish()
     }
 
@@ -312,6 +314,36 @@ struct ContactPathEngineTests {
         await harness.finish()
     }
 
+    @Test("A contact with a wrong clock keeps the time it was heard, and its new name counts", arguments: [-3600.0, 3600.0])
+    func wrongClock(offset: TimeInterval) async throws {
+        let harness = try await PathHarness.start()
+        let made = Date().addingTimeInterval(offset - 60)
+        harness.node.send(PeerFactory.relayed(try PeerFactory.announce(name: "Old name", emitted: made)))
+        #expect(await eventually { harness.events.peers.count == 1 })
+        let heardAt = try #require(harness.events.peers.first).heardAt
+        harness.node.dropClient()
+        #expect(await eventually { harness.events.connectedCount == 2 })
+        await harness.engine.core.measure(0.05)
+        await harness.engine.prepareContactPaths(recent: [PeerFactory.destination], open: nil)
+        #expect(await eventually { harness.asked(on: 2) == [PeerFactory.destination] })
+        var raw = PeerFactory.relayed(try PeerFactory.announce(name: "New name", emitted: made.addingTimeInterval(30)))
+        raw[34] = AnnounceBuilder.pathResponseContext
+        harness.node.send(raw)
+        #expect(await eventually { harness.events.peers.count == 2 })
+        let answer = try #require(harness.events.peers.last)
+        #expect(answer.displayName == "New name")
+        #expect(answer.heardAt == heardAt)
+        let heard = harness.events.all.compactMap { if case .heard(PeerFactory.destination, _, let at) = $0 { at } else { nil } }
+        #expect(heard.last == heardAt)
+        // The app keeps the new name, and the same time.
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("contact-paths-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try MessengerStore(directory: directory)
+        for announcement in harness.events.peers { store.recordAnnouncement(announcement) }
+        #expect(store.peer(PeerFactory.destination)?.displayName == "New name")
+        await harness.finish()
+    }
+
     @Test("An answer after a new connection makes the known path fresh again, also with the same announce")
     func answerAfterReconnect() async throws {
         let harness = try await PathHarness.start()
@@ -321,6 +353,7 @@ struct ContactPathEngineTests {
         harness.node.dropClient()
         #expect(await eventually { harness.events.connectedCount == 2 })
         #expect(await harness.engine.deliveryPathReport(to: PeerFactory.destination).path == .noPath)
+        await harness.engine.core.measure(0.05)
         await harness.engine.prepareContactPaths(recent: [PeerFactory.destination], open: nil)
         #expect(await eventually { harness.asked(on: 2) == [PeerFactory.destination] })
         raw[34] = AnnounceBuilder.pathResponseContext

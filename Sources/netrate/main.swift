@@ -57,6 +57,11 @@ struct Options {
     /// Whether the `reconnect` command names the recent contacts to the engine.
     var preparesPaths = true
 
+    /// Whether the `reconnect` command checks the relay of `tools/transfer_lab_peer.py` for messages.
+    var usesRelay = false
+    /// Whether every engine of the `reconnect` command knows how fast earlier answers were.
+    var keepsPacing = true
+
     /// Parses `arguments` (without the command).
     init(_ arguments: [String]) throws {
         var index = 0
@@ -89,6 +94,8 @@ struct Options {
             case "--extra-peers": extraPeers = Int(try value()) ?? extraPeers
             case "--quiet": verbose = false
             case "--no-contact-paths": preparesPaths = false
+            case "--relay": usesRelay = true
+            case "--no-history": keepsPacing = false
             case "--state": state = try value()
             case "--kind": kind = try value()
             case "--size": size = Int(try value()) ?? size
@@ -615,7 +622,9 @@ func runTransfer(_ options: Options) async throws {
 /// connect, and how long the first message, sent `every` seconds after the connect, took to be
 /// proved. With `--kind moved` the known route leads through a server that is not there, as after a
 /// change of server; otherwise it is still right. `--no-contact-paths` gives the times without the
-/// requests the engine sends on its own.
+/// requests the engine sends on its own. With `--relay` every connect also checks the relay of
+/// `tools/transfer_lab_peer.py relay` for messages, which goes first; otherwise there is no relay. With `--no-history` no engine knows how fast the answers
+/// were before.
 func runReconnect(_ options: Options) async throws {
     let identities = [(Harness.peer, Harness.peerStamp)] + (try await Harness.makeExtraPeers(ContactPathLimits.maximumContacts - 1))
     let destinations = identities.map { $0.0.destinationHash(for: .lxmfDelivery) }
@@ -625,6 +634,7 @@ func runReconnect(_ options: Options) async throws {
         await engine.start(servers: [options.servers.last!.server], displayName: "Contact \(index + 1)", knownPeers: [])
         others.append(engine)
     }
+    let relay = Harness.relays[0].identity.destinationHash(for: .lxmfPropagation)
     var known: [Data: Data] = [:]
     var pacing: EnginePacing?
     var results: [(first: Double?, all: Double?, message: Double?)] = []
@@ -641,12 +651,14 @@ func runReconnect(_ options: Options) async throws {
                 switch event {
                 case .connection(.connected): connectedAt.withLock { $0 = $0 ?? Date() }
                 case .peer(let peer): heard.withLock { $0[peer.destination] = peer.rawPacket }
+                case .propagationNode(let node): heard.withLock { $0[node.destination] = node.rawPacket }
                 case .outbound(let id, .delivered): delivered.withLock { $0[id] = Date() }
                 default: break
                 }
             }
         }
-        if let pacing { await engine.restorePacing(pacing) }
+        if let pacing, options.keepsPacing { await engine.restorePacing(pacing) }
+        await engine.setRelayChoice(options.usesRelay ? .specific(relay) : .off, previous: nil)
         await engine.start(servers: [options.servers[0].server], displayName: "Netrate", knownPeers: Array(known.values))
         while connectedAt.withLock({ $0 }) == nil { await pause(0.005) }
         let start = connectedAt.withLock { $0 }!
@@ -658,6 +670,8 @@ func runReconnect(_ options: Options) async throws {
             }
             while delivered.withLock({ $0.count }) < destinations.count, Date().timeIntervalSince(start) < 60 { await pause(0.1) }
             say("MARK warm-up: \(delivered.withLock { $0.count }) of \(destinations.count) messages proved")
+            // The server repeats the announces it just heard once more; later cycles must not hear that.
+            await pause(20)
         } else {
             if options.preparesPaths { await engine.prepareContactPaths(recent: destinations, open: nil) }
             var found: [Data: Double] = [:]
@@ -684,7 +698,7 @@ func runReconnect(_ options: Options) async throws {
         pacing = await engine.currentPacing()
         await engine.stop()
         watcher.cancel()
-        for (destination, raw) in heard.withLock({ $0 }) where destinations.contains(destination) {
+        for (destination, raw) in heard.withLock({ $0 }) where destinations.contains(destination) || destination == relay {
             known[destination] = raw
         }
         if options.kind == "moved" {
@@ -693,7 +707,8 @@ func runReconnect(_ options: Options) async throws {
                 raw[raw.startIndex] & 0x40 == 0 ? Harness.relayed(raw) : raw.prefix(2) + Harness.nodeTransportID + raw.dropFirst(18)
             }
         }
-        await pause(2)
+        // Longer than `returnSyncInterval`: the next connect counts as a return, and checks at once.
+        await pause(options.configuration.returnSyncInterval + 1)
     }
     for (name, values) in [("path to the first contact", results.map(\.first)), ("path to all", results.map(\.all)), ("first message", results.map(\.message))] {
         let sorted = values.compactMap { $0 }.sorted()
@@ -710,7 +725,7 @@ func main() async {
     guard let command = arguments.first else {
         print("usage: netrate engine|relaunch|model|transfer|reconnect --server label=127.0.0.1:port [...] [--minutes M] [--scale F] [--every S]"
             + " [--count N] [--cycle foreground|suspend|refresh|relaunch] [--no-messages] [--extra-peers N] [--quiet]"
-            + " [--kind relay|direct|inbox|incoming|moved] [--size BYTES] [--texts S] [--files N] [--no-contact-paths]")
+            + " [--kind relay|direct|inbox|incoming|moved] [--size BYTES] [--texts S] [--files N] [--no-contact-paths] [--relay] [--no-history]")
         exit(2)
     }
     arguments.removeFirst()

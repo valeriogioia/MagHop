@@ -44,8 +44,6 @@ struct ContactPathState: Sendable {
         var contacts: Set<Data> = []
         /// How many of them came from the list of recent contacts.
         var recentCount = 0
-        /// Whether one of those went out before any answer had measured this server.
-        var usedUnmeasured = false
         /// When the latest request left.
         var latest: Date
     }
@@ -113,17 +111,17 @@ struct ContactPathState: Sendable {
 ///
 /// These requests come last. None starts while a stamp for anything else is being computed or while
 /// another path request waits for its slot, and those for recent contacts also wait for the end of
-/// a check for messages. Any other path request replaces one still being prepared, and does not wait
-/// for the slot of one that left (`pathRequestDebt`). A message that needs a path already asked for
+/// a running check for messages. The stamp is the work of one task at a low priority. Any other path
+/// request ends it; a stamp for a message, a link or a relay that starts meanwhile runs beside it. No
+/// other request waits for the slot of one of these (`pathRequestDebt`). A message that needs a path already asked for
 /// waits for the same answer (`contactPathRequest(to:at:)`); without one after `linkPathWait` it asks
 /// again as if nothing had been asked before.
 ///
 /// Every request floods the network behind a server that does not know the contact, which costs much
 /// on a radio link. Only a measurement tells such a route from a fast one, so the recent contacts are
 /// asked about through a server only as far as answers through it were fast (`contactPathPace`).
-/// Before the first measurement one request goes out, for the most important contact: a slow link
-/// then carries one packet per connection, and a new installation still learns one path. The check
-/// for messages runs before and measures the server in most cases.
+/// Before the first measurement nobody is asked about, except the contact on screen. The link of the
+/// check for messages usually gives one on each connection, before the first request may go.
 extension EngineCore {
     // MARK: What to ask for
 
@@ -160,7 +158,7 @@ extension EngineCore {
 
     /// Whether something that matters more is being computed or waits for its turn.
     private var hasWorkBeforeContactPaths: Bool {
-        stampTask != nil || contactPaths.otherStamps > 0 || !openingLinks.isEmpty || !preparationTasks.isEmpty
+        stampTask != nil || relayCopies.stampTask != nil || contactPaths.otherStamps > 0 || !openingLinks.isEmpty || !preparationTasks.isEmpty
     }
 
     /// Starts the next request, if one is due. Runs with every tick, and when a conversation opens.
@@ -195,7 +193,8 @@ extension EngineCore {
         let tag = Data((0 ..< RNSHash.truncatedLength).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
         contactPaths.count += 1
         let number = contactPaths.count
-        // One worker at a low priority: nothing waits for this stamp.
+        // One worker at a low priority: it may run beside a stamp that is needed later, but never
+        // starts before one.
         let task = Task(priority: .utility) { [weak self] in
             let result = try? await PathRequest.generateStamp(destinationHash: contact, tag: tag, workerCount: 1, priority: .utility)
             guard let result, !Task.isCancelled else { return }
@@ -221,8 +220,7 @@ extension EngineCore {
         guard asked.map({ $0.recentCount < ContactPathLimits.maximumContacts }) ?? true else { return false }
         switch contactPathPace(to: contact, through: id) {
         case .fast: return true
-        case .slow: return false
-        case .unknown: return asked.map { !$0.usedUnmeasured } ?? true
+        case .slow, .unknown: return false
         }
     }
 
@@ -238,9 +236,8 @@ extension EngineCore {
         var sent: Set<Int> = []
         for (id, connection) in request.servers where connections[id]?.number == connection {
             guard mayAskForContact(request.destination, through: id, isOpen: request.isOpen, at: time) else { continue }
-            let isUnmeasured = contactPathPace(to: request.destination, through: id) == .unknown
             guard enqueue(packet, purpose: .pathRequest(request.destination), on: [id]) else { continue }
-            noteAsked(request.destination, on: id, isRecent: !request.isOpen, isUnmeasured: isUnmeasured, leftAt: time)
+            noteAsked(request.destination, on: id, isRecent: !request.isOpen, leftAt: time)
             sent.insert(connection)
         }
         guard !sent.isEmpty else { return }
@@ -250,14 +247,13 @@ extension EngineCore {
 
     /// Remembers that `contact` was asked about on the present connection of the server `id`.
     /// `leftAt` is nil when the request was not one of ours.
-    private func noteAsked(_ contact: Data, on id: InterfaceID, isRecent: Bool, isUnmeasured: Bool = false, leftAt: Date?) {
+    private func noteAsked(_ contact: Data, on id: InterfaceID, isRecent: Bool, leftAt: Date?) {
         guard let connection = connections[id] else { return }
         var asked = contactPaths.asked[id].flatMap { $0.connection == connection.number ? $0 : nil }
             ?? ContactPathState.Asked(connection: connection.number, latest: .distantPast)
         asked.contacts.insert(contact)
         if isRecent {
             asked.recentCount += 1
-            asked.usedUnmeasured = asked.usedUnmeasured || isUnmeasured
         }
         asked.latest = leftAt ?? asked.latest
         contactPaths.asked[id] = asked
@@ -300,13 +296,17 @@ extension EngineCore {
     /// other announce.
     ///
     /// A server answers with the last announce it kept, maybe hours old. That shows a route, not that
-    /// the contact is there now, so it counts from when the contact made it.
+    /// the contact is there now, so it counts from when the contact made it. The contact's clock may
+    /// be wrong: the time is never before we last heard the contact, or a new name would count as
+    /// older than the one we know, and an announce from the future says nothing new about it.
     func contactPathAnswer(_ announce: Announce, packet: Packet, from interface: InterfaceID, at time: Date) -> Date? {
         guard packet.context == AnnounceBuilder.pathResponseContext, let asked = contactPaths.asked[interface],
               asked.connection == connections[interface]?.number, asked.latest > .distantPast,
               asked.contacts.contains(announce.destinationHash) else { return nil }
-        let known = peers.entry(for: announce.destinationHash)?.announcement.heardAt
-        return min(announce.emittedAt ?? known ?? time, time)
+        guard let known = peers.entry(for: announce.destinationHash) else { return min(announce.emittedAt ?? time, time) }
+        let heardAt = known.announcement.heardAt
+        guard known.randomHash != announce.randomHash, let emittedAt = announce.emittedAt, emittedAt <= time else { return heardAt }
+        return max(heardAt, emittedAt)
     }
 
     // MARK: The route
