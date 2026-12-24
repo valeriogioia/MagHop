@@ -190,6 +190,8 @@ public struct LinkTransfers: Sendable {
         let resourceHash: Data?
         /// Hash of the resource that carries the response, once it started.
         var responseResourceHash: Data?
+        /// Whether the device was suspended while the request waited: its answer may have come then.
+        var wasSuspended = false
     }
 
     /// An incoming resource split into segments, joined as its segments complete.
@@ -290,6 +292,9 @@ public struct LinkTransfers: Sendable {
     private var largeOutgoingSince: Date?
     /// Since when large packets we asked for have not arrived.
     private var largeIncomingSince: Date?
+    /// Whether nothing arrived on the link since the device was last suspended: the connection may
+    /// have died meanwhile, so what goes unanswered says nothing about large packets.
+    private var isSilentSinceSuspension = false
 
     /// Number of data packet hashes remembered to drop duplicates.
     static let rememberedPacketHashes = 256
@@ -541,6 +546,7 @@ public struct LinkTransfers: Sendable {
     ///   machine itself (keepalives, RTT, identification, close).
     public mutating func handle(_ packet: Packet, at now: Date) -> Output? {
         var output = Output()
+        isSilentSinceSuspension = false
         if !largePacketsProven, packet.raw.count > LinkRequest.defaultMTU {
             largePacketsArrive()
         }
@@ -635,11 +641,13 @@ public struct LinkTransfers: Sendable {
         output.append(advanceQueue(at: now))
 
         var failed: [Data] = []
+        var isAnswerLost = false
         for request in requests {
             switch request.phase {
             case .sent where request.resourceHash == nil, .delivered:
                 if now >= request.deadlineBase.addingTimeInterval(request.timeout) {
                     failed.append(request.requestID)
+                    isAnswerLost = isAnswerLost || !request.wasSuspended
                 }
             case .sent, .receiving:
                 break
@@ -649,8 +657,9 @@ public struct LinkTransfers: Sendable {
             requests.removeAll { $0.requestID == requestID }
             output.events.append(.requestFailed(requestID: requestID, .timedOut))
         }
-        // A response may come as one packet as long as the MTU of the link.
-        if !largePacketsProven, !failed.isEmpty || largePacketsOverdue(at: now) {
+        // A response may come as one packet as long as the MTU of the link. One that was due while the
+        // device was suspended, or on a link silent since then, may be missing for that alone.
+        if !largePacketsProven, !isSilentSinceSuspension, isAnswerLost || largePacketsOverdue(at: now) {
             output.events.append(.largePacketsLost)
             output.closeLink = true
         }
@@ -672,10 +681,15 @@ public struct LinkTransfers: Sendable {
 
     /// Forgets since when large packets have shown no sign of arriving, because the device was
     /// suspended: nothing was read meanwhile, and the end of the connection would say nothing
-    /// about them. The next large ones on the link start the wait again.
+    /// about them. The next large ones on the link start the wait again. The requests that wait
+    /// still fail in time, but prove nothing either.
     public mutating func noteSuspension() {
         largeOutgoingSince = nil
         largeIncomingSince = nil
+        isSilentSinceSuspension = true
+        for index in requests.indices {
+            requests[index].wasSuspended = true
+        }
     }
 
     /// Whether large packets were sent or asked for and none is known to have arrived yet. When
