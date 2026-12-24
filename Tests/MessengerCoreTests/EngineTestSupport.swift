@@ -227,6 +227,8 @@ final class FakeNode: @unchecked Sendable {
 
     // Queue-confined state.
     private var connection: NWConnection?
+    /// What was sent before the first client was accepted.
+    private var waiting: [Data] = []
     private var deframer = HDLC.Deframer()
     private var startContinuation: CheckedContinuation<UInt16, any Error>?
 
@@ -343,9 +345,15 @@ final class FakeNode: @unchecked Sendable {
         write(HDLC.frame(Data()))
     }
 
-    /// Writes raw bytes to the current client.
+    /// Writes raw bytes to the current client. The system connects a client before the listener hands
+    /// it over, so on a busy Mac the engine can be connected while the node has no client yet: what is
+    /// sent before the first one goes to it once it is there.
     private func write(_ bytes: Data) {
         queue.async {
+            guard self.connections > 0 else {
+                self.waiting.append(bytes)
+                return
+            }
             self.connection?.send(content: bytes, completion: .contentProcessed { _ in })
         }
     }
@@ -384,6 +392,10 @@ final class FakeNode: @unchecked Sendable {
         }
         newConnection.start(queue: queue)
         receive(on: newConnection, number: number)
+        for bytes in waiting {
+            newConnection.send(content: bytes, completion: .contentProcessed { _ in })
+        }
+        waiting = []
         if let closeAfter = closeDelay.withLock({ $0 }) {
             queue.asyncAfter(deadline: .now() + closeAfter) {
                 newConnection.cancel()
