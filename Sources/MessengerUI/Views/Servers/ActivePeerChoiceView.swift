@@ -93,7 +93,7 @@ struct ActivePeerChoiceView: View {
     private func hero(now: Date) -> some View {
         let heard = ActivePeerText.lastHeard(peers.lastHeard, now: now)
         return VStack(spacing: 4) {
-            if let destination = peers.selection?.destination, !(isPhone && shownStep == .review) {
+            if let destination = peers.shown?.destination, !(isPhone && shownStep == .review) {
                 PeerAvatar(
                     peer: StoredPeer(destination: destination, displayName: peers.name),
                     size: isMac ? 54 : 62, tones: .candidates
@@ -137,7 +137,7 @@ struct ActivePeerChoiceView: View {
     /// to right, and VoiceOver reads it in groups of four digits.
     @ViewBuilder
     private var address: some View {
-        if let destination = peers.selection?.destination {
+        if let destination = peers.shown?.destination {
             VStack(alignment: isPhone ? .leading : .center, spacing: 4) {
                 Text("LXMF address")
                     .font(isMac ? .system(size: 12, weight: .semibold) : .footnote.weight(.semibold))

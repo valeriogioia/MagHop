@@ -56,10 +56,38 @@ private struct AttachmentHarness {
         #expect(await eventually { !events.peers.isEmpty })
     }
 
+    /// Sends the peer a file of large parts, directly only.
+    func sendFile() async {
+        await engine.send(
+            id: UUID(), to: PeerFactory.destination, content: "",
+            attachments: LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(200_000, seed: 11))]),
+            directOnly: true, sentAt: Date(), retryUntil: Date().addingTimeInterval(120)
+        )
+    }
+
     /// Stops the engine and the node.
     func finish() async {
         await engine.stop()
         node.stop()
+    }
+}
+
+private extension EngineCore {
+    /// Whether large packets are on their way on any connection, with no sign of their arrival.
+    var awaitsLargePackets: Bool {
+        connections.contains { awaitsLargePackets(onConnection: $0.value.number, of: $0.key) }
+    }
+
+    /// Ends every connection for `reason`, as the connection loop does when the server did not close it.
+    func loseConnection(_ reason: String) {
+        for (id, connection) in connections {
+            didDisconnect(server: id, number: connection.number, reason: reason)
+        }
+    }
+
+    /// Takes the network of the device away, while the connections still look open.
+    func loseNetwork() {
+        networkSignature = "unsatisfied"
     }
 }
 
@@ -209,6 +237,51 @@ struct AttachmentEngineTests {
             #expect(initiator.mtu == LinkRequest.defaultMTU)
             initiator.stop()
         }
+        await harness.finish()
+    }
+
+    @Test("A connection that ends on the first large packets blames them only when the other side ended it", arguments: [
+        ("Operation timed out", false), ("The network connection was lost", false), ("Broken pipe", true),
+    ])
+    func endOfConnection(reason: String, blamesPackets: Bool) async throws {
+        let harness = try await AttachmentHarness.start {
+            $0.linkEstablishmentTimeout = 30
+            $0.largePacketTimeout = 60
+        }
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            maximumMTU: LinkRequest.maximumMTU, largestPacket: LinkRequest.defaultMTU
+        )
+        try await harness.announcePeer()
+        await harness.sendFile()
+        let core = harness.engine.core
+        for _ in 0 ..< 500 where await !core.awaitsLargePackets { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(await core.awaitsLargePackets)
+        await core.loseConnection(reason)
+        #expect(await (core.defaultMTUDestinations[PeerFactory.destination] != nil) == blamesPackets)
+        #expect(await core.savedSmallPacketServers().isEmpty)
+        peer.stop()
+        await harness.finish()
+    }
+
+    @Test("Large packets lost without a network cost the contact a minute of small ones, and the server nothing")
+    func lossWithoutNetwork() async throws {
+        let harness = try await AttachmentHarness.start {
+            $0.linkEstablishmentTimeout = 30
+            $0.largePacketTimeout = 1
+        }
+        let peer = LinkAgent(
+            node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
+            maximumMTU: LinkRequest.maximumMTU, largestPacket: LinkRequest.defaultMTU
+        )
+        try await harness.announcePeer()
+        let core = harness.engine.core
+        await core.loseNetwork()
+        await harness.sendFile()
+        #expect(await eventually(timeout: 60) { peer.resources.count == 1 })
+        let until = try #require(await core.defaultMTUDestinations[PeerFactory.destination])
+        #expect(until <= Date().addingTimeInterval(60))
+        #expect(await core.largePackets.losses.isEmpty)
         await harness.finish()
     }
 

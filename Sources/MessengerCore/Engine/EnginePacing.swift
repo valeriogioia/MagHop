@@ -186,7 +186,9 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case identity, announces, relayBackoffs, lastAutomaticInboxCheck, shortSessions, hostAddresses, announceRates
         case inboxResumeWanted, downloadedTransientIDs, pathResponses, announceEmission, pathEmission, answerTimes
-        case smallPacketServers
+        /// Not `smallPacketServers`, the key of the test versions before 0.3.0: they also wrote servers whose
+        /// packets only a suspension or a lost network had cost, and nothing tells these apart.
+        case smallPacketServers = "serversLosingLargePackets"
         case transferRates
     }
 

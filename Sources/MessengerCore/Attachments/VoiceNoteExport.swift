@@ -143,7 +143,8 @@ public enum VoiceNoteExport {
 
 /// The one temporary copy of a voice note handed to the document picker or the share sheet.
 /// It is written with complete file protection, replaces any earlier copy, and is removed on
-/// completion, cancellation or error. The private original is never handed out.
+/// completion, cancellation or error, unless `handOver()` left it to the share sheet. The private
+/// original is never handed out.
 public final class VoiceNoteExportStaging {
     /// The folder of the temporary copy.
     public let folder: URL
@@ -187,6 +188,14 @@ public final class VoiceNoteExportStaging {
         guard let url = current else { return }
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
         current = nil
+    }
+
+    /// Gives up the temporary copy without removing it, and returns its URL: the app it is shared
+    /// with may read it after the share sheet closes. The caller removes it, with its folder;
+    /// `releaseAll()` does so at the latest.
+    public func handOver() -> URL? {
+        defer { current = nil }
+        return current
     }
 
     /// Removes every temporary copy left behind, for example by a relaunch during an export.

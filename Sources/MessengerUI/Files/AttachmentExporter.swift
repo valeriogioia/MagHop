@@ -32,7 +32,10 @@ struct AttachmentExporter: ViewModifier {
     /// The room under the confirmation.
     var noticeInset: CGFloat = 90
 
+    #if os(iOS)
+    /// The copy in the share sheet.
     @ViewState private var shareURL: URL?
+    #endif
     @ViewState private var exportDocument: AttachmentDocument?
     @ViewState private var exportName = ""
     @ViewState private var notice: String?
@@ -53,11 +56,6 @@ struct AttachmentExporter: ViewModifier {
                         .presentationDetents([.medium, .large])
                 }
             }
-            .onChange(of: shareURL) { old, new in
-                if new == nil { AttachmentExport.release(old) }
-            }
-            #else
-            .onDisappear { AttachmentExport.release(shareURL) }
             #endif
             .fileExporter(
                 isPresented: Binding(get: { exportDocument != nil }, set: { if !$0 { exportDocument = nil } }),
@@ -111,13 +109,11 @@ struct AttachmentExporter: ViewModifier {
             exportDocument = AttachmentDocument(data: data)
             #endif
         case .share:
+            let copy = AttachmentExport.sharingCopy(data, name: attachment.name)
             #if os(macOS)
-            // The share menu reads the copy after it closes; the previous one goes now.
-            AttachmentExport.release(shareURL)
-            shareURL = AttachmentExport.temporaryCopy(data, name: attachment.name)
-            if let shareURL { MacFileSaver.share(shareURL) }
+            if let copy { MacFileSaver.share(copy) }
             #else
-            shareURL = AttachmentExport.temporaryCopy(data, name: attachment.name)
+            shareURL = copy
             #endif
         }
     }

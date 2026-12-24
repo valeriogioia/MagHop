@@ -422,10 +422,9 @@ extension EngineCore {
     /// Forgets the outbound links of the connection `number` (nil: of every connection), when
     /// it is gone. Their work fails or requeues; links on other servers go on.
     ///
-    /// - Parameter lost: Whether the connection ended without us closing it, and not by a
-    ///   suspension of the device. When that happens
-    ///   on the first large packets of a link, they may be the cause, and the next links to its
-    ///   destination get the default MTU.
+    /// - Parameter lost: Whether the other side ended the connection, and not the network, a
+    ///   suspension of the device, or the engine. When that happens on the first large packets of a
+    ///   link, they may be the cause, and the next links to its destination get the default MTU.
     func dropLinks(onConnection number: Int?, lost: Bool) {
         let opening = openingLinks.filter { number == nil || $0.value.route.connection == number }
         for (purpose, link) in opening {
@@ -469,6 +468,7 @@ extension EngineCore {
         guard let link = links[linkID] else { return }
         let purpose = link.purpose
         noteFileParts(output.packets, on: linkID)
+        defer { watchIncomingParts() }
         for packet in output.packets {
             enqueue(packet, purpose: .link(Self.label(ofLinkPacket: packet)), on: [link.interface])
         }
@@ -512,8 +512,12 @@ extension EngineCore {
             case .transfer(let transfer):
                 links[linkID]?.lastActivity = now()
                 if case .largePacketsLost = transfer {
-                    noteLargePacketsLost(to: purpose.destination, through: link.interface)
+                    if !isNetworkGone(on: link.interface) {
+                        noteLargePacketsLost(to: purpose.destination, through: link.interface)
+                    }
                     if link.isChosen { leaveOut(link.route, to: purpose.destination, at: now()) }
+                    largePacketsLost(linkID: linkID, purpose: purpose, interface: link.interface)
+                    continue
                 }
                 linkTransfer(transfer, linkID: linkID, purpose: purpose)
             case .dropped(let reason):
@@ -522,19 +526,26 @@ extension EngineCore {
         }
     }
 
-    /// Opens the links to a destination with the default MTU for `defaultMTUPeriod`.
-    func useDefaultMTU(for destination: Data, reason: String) {
+    /// Opens the links to a destination with the default MTU for `period`, or for `defaultMTUPeriod`.
+    func useDefaultMTU(for destination: Data, period: TimeInterval? = nil, reason: String) {
+        let period = min(period ?? .infinity, configuration.defaultMTUPeriod)
         log("LINK to \(destination.hex): \(reason); packets of \(LinkRequest.defaultMTU) B"
-            + " for \(Int(configuration.defaultMTUPeriod)) s")
-        defaultMTUDestinations[destination] = now().addingTimeInterval(configuration.defaultMTUPeriod)
+            + " for \(Int(period)) s")
+        let until = now().addingTimeInterval(period)
+        defaultMTUDestinations[destination] = max(until, defaultMTUDestinations[destination] ?? until)
     }
 
     /// Handles a link on which no large packet got through, while the link closes: the next
     /// links to the destination use the default MTU for `defaultMTUPeriod`, and the messages on
     /// this one go again at once. That is no failure of the recipient or of the relay, so it
-    /// counts as none. An inbox check resumes when the link closes, as after any cut.
-    func largePacketsLost(linkID: Data, purpose: OutboundLinkPurpose) {
-        useDefaultMTU(for: purpose.destination, reason: "no large packet got through")
+    /// counts as none. An inbox check resumes when the link closes, as after any cut. Without a
+    /// network, which explains the loss, the small packets last only `networkGoneMTUPeriod`.
+    func largePacketsLost(linkID: Data, purpose: OutboundLinkPurpose, interface: InterfaceID) {
+        if isNetworkGone(on: interface) {
+            useDefaultMTU(for: purpose.destination, period: Self.networkGoneMTUPeriod, reason: "the network is gone")
+        } else {
+            useDefaultMTU(for: purpose.destination, reason: "no large packet got through")
+        }
         for id in outboundOrder {
             guard var message = outbound[id] else { continue }
             switch message.phase {
@@ -686,9 +697,8 @@ extension EngineCore {
             if case .relay(let node) = purpose {
                 inboxTransfer(event, node: node)
             }
-        case .largePacketsLost:
-            largePacketsLost(linkID: linkID, purpose: purpose)
-        case .resourceAdvertised, .duplicate:
+        case .largePacketsLost, .resourceAdvertised, .duplicate:
+            // `process` handles a loss, which depends on the server.
             break
         case .dropped(let reason):
             log("LINK \(linkID.hex): \(reason)")

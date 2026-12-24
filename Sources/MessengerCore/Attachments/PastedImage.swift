@@ -70,6 +70,27 @@ public enum PastedImage {
         readable(data) != nil
     }
 
+    /// Whether `data` is a drawing in a vector format (SVG, PDF, EPS). It counts as a document,
+    /// not as a photo: it travels as the file it is, whatever Remove photo metadata says. Its
+    /// first bytes decide; `fileExtension` only for bytes that are neither a drawing nor an
+    /// image, so that a damaged SVG stays a document too, and a photo with a wrong name does not
+    /// become one.
+    public static func isDrawing(_ data: Data, fileExtension: String? = nil) -> Bool {
+        let head = data.prefix(65_536)
+        // PDF (also Illustrator), PostScript, EPS with a preview, and compressed SVG (gzip).
+        let signatures: [[UInt8]] = [Array("%PDF-".utf8), Array("%!PS".utf8), [0xC5, 0xD0, 0xD3, 0xC6], [0x1F, 0x8B]]
+        if signatures.contains(where: { head.starts(with: $0) }) { return true }
+        let isUTF16 = head.starts(with: [0xFF, 0xFE]) || head.starts(with: [0xFE, 0xFF])
+        let text = (isUTF16 ? String(data: head, encoding: .utf16) : nil) ?? String(decoding: head, as: UTF8.self)
+        if text.drop(while: { $0.isWhitespace || $0 == "\u{FEFF}" }).first == "<",
+           text.range(of: "<([a-z0-9]+:)?svg[\\s>]", options: [.regularExpression, .caseInsensitive]) != nil {
+            return true
+        }
+        guard let fileExtension, let type = UTType(filenameExtension: fileExtension) else { return false }
+        let drawings = [UTType.svg, .pdf] + ["com.adobe.postscript", "com.adobe.encapsulated-postscript"].compactMap { UTType($0) }
+        return drawings.contains { type.conforms(to: $0) } && !isReadable(data)
+    }
+
     /// The image source of `data` with its stored pixel size, or nil when it is not an image.
     private static func readable(_ data: Data) -> (source: CGImageSource, width: Int, height: Int)? {
         guard !data.isEmpty,

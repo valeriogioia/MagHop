@@ -73,6 +73,12 @@ struct LargePacketServerTests {
         await third.restorePacing(damaged)
         #expect(await third.savedSmallPacketServers().count == EnginePacing.maximumSmallPacketServers)
 
+        // What test versions saved also held servers that had lost nothing: it is read no more.
+        let old = String(decoding: try JSONEncoder().encode(pacing), as: UTF8.self)
+            .replacingOccurrences(of: "serversLosingLargePackets", with: "smallPacketServers")
+        #expect(old.contains("\"smallPacketServers\""))
+        #expect(try JSONDecoder().decode(EnginePacing.self, from: Data(old.utf8)).smallPacketServers.isEmpty)
+
         let text = try #require(String(data: JSONEncoder().encode(EnginePacing(identity: contact(9), smallPacketServers: ["a:1": Date(timeIntervalSinceReferenceDate: 5)])), encoding: .utf8))
         for value in ["\"x\"", "[1]", "null"] {
             let broken = text.replacingOccurrences(of: "{\"a:1\":5}", with: value)

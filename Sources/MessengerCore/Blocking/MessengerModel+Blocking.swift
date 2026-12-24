@@ -287,7 +287,13 @@ extension MessengerModel {
     /// Hands the block list to the engine, when it applies one itself.
     func applyBlockListToEngine() async {
         guard let filtering = engine as? any BlockFiltering else { return }
-        await filtering.setBlockedDestinations(blockedDestinations)
+        var applied: Set<Data>
+        repeat {
+            applied = blockedDestinations
+            await filtering.setBlockedDestinations(applied)
+            // Two changes at once can reach the engine in either order: the older one is
+            // followed by the list that applies now.
+        } while applied != blockedDestinations
     }
 
     /// Whether an engine event comes from a blocked destination and must be dropped before any

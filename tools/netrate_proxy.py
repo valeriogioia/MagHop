@@ -32,6 +32,16 @@ router; the rest waits in the sockets.
 node does that passes a large link MTU on but cannot carry it. --break-frame N closes the
 connection on such a frame instead, as a node that restarts on it does.
 
+--small-buffer stands in for a small radio node: it holds 5,744 bytes for the client, takes a frame
+only while at least 2,800 of them are free, and drops it whole otherwise. The room of a frame is
+free again after 0.02 to 0.25 s, as when the client's acknowledgements arrive over Wi-Fi.
+
+--pauses stops everything for 0.1 to 0.2 s every 0.2 to 0.6 s, as Wi-Fi or a TCP retransmission
+does. Nothing is lost. It needs --delay or --rate.
+
+With --small-buffer or --pauses, the log of a closed connection tells how many frames went to the
+client, how many of them it had been sent before, and how many the node dropped.
+
 Only the Python standard library is used. Everything stays on 127.0.0.1.
 """
 
@@ -40,6 +50,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import random
 import socket
 import time
 
@@ -147,7 +158,8 @@ class Deframer:
 class DelayLine:
     """Writes chunks to a stream after a fixed delay and at a limited rate, in order."""
 
-    def __init__(self, sink, delay, rate):
+    def __init__(self, sink, delay, rate, pauses=False):
+        self.next_pause = 0.0 if pauses else float("inf")
         self.sink = sink
         self.delay = delay
         self.rate = rate
@@ -162,6 +174,9 @@ class DelayLine:
             return
         loop = asyncio.get_running_loop()
         start = max(loop.time(), self.free_at)
+        if start >= self.next_pause:
+            start += random.uniform(0.1, 0.2)
+            self.next_pause = start + random.uniform(0.2, 0.6)
         self.free_at = start + (len(data) / self.rate if self.rate else 0)
         self.queued += len(data)
         loop.call_at(self.free_at + self.delay, self.write, data)
@@ -174,6 +189,27 @@ class DelayLine:
         self.queued -= len(data)
         if not self.sink.is_closing():
             self.sink.write(data)
+
+
+class SmallBuffer:
+    """Decides which frames a node with a small send buffer passes on."""
+
+    SIZE = 5744
+    RESERVE = 2800
+
+    def __init__(self):
+        self.held = []
+        self.dropped = 0
+
+    def takes(self, frame):
+        """Whether a frame finds room now. It then holds its bytes for a moment."""
+        now = time.monotonic()
+        self.held = [(until, size) for until, size in self.held if until > now]
+        if self.SIZE - sum(size for _, size in self.held) < self.RESERVE:
+            self.dropped += 1
+            return False
+        self.held.append((now + random.uniform(0.02, 0.25), len(frame)))
+        return True
 
 
 class Log:
@@ -203,6 +239,8 @@ async def main():
     parser.add_argument("--rate", type=float, help="forwarding mode: bytes per second let through, in each direction")
     parser.add_argument("--max-frame", type=int, help="forwarding mode: drop frames longer than this many bytes")
     parser.add_argument("--break-frame", type=int, help="forwarding mode: close the session on a frame longer than this many bytes")
+    parser.add_argument("--small-buffer", action="store_true", help="forwarding mode: drop frames to the client as a small radio node does")
+    parser.add_argument("--pauses", action="store_true", help="forwarding mode: stop for 0.1 to 0.2 s now and then")
     parser.add_argument("--log", required=True)
     parser.add_argument("--replay")
     parser.add_argument("--replay-rate", type=float, default=5)
@@ -266,10 +304,13 @@ async def main():
             return
 
         ended = {"first": None}
+        sent = {"frames": 0, "repeated": 0, "dropped": 0}
+        seen = set()
 
         async def pump(source, sink, client_side):
-            line = DelayLine(sink, args.delay, args.rate)
-            sieve = Deframer() if args.max_frame or args.break_frame else None
+            line = DelayLine(sink, args.delay, args.rate, args.pauses)
+            small = SmallBuffer() if args.small_buffer and not client_side else None
+            sieve = Deframer() if args.max_frame or args.break_frame or small or (args.pauses and not client_side) else None
             try:
                 while True:
                     # With a rate, small chunks: each is held back for as long as it takes to pass.
@@ -286,6 +327,18 @@ async def main():
                             cut()
                             break
                         kept = [frame for frame in frames if not args.max_frame or len(frame) <= args.max_frame]
+                        if small:
+                            kept = [frame for frame in kept if frame and small.takes(frame)]
+                            sent["dropped"] = small.dropped
+                        if not client_side:
+                            for frame in kept:
+                                if not frame:
+                                    # The deframer finds an empty frame between the flags of two frames.
+                                    continue
+                                digest = hashlib.sha256(frame).digest()
+                                sent["frames"] += 1
+                                sent["repeated"] += digest in seen
+                                seen.add(digest)
                         data = b"".join(hdlc(frame) for frame in kept if frame)
                         if not data:
                             continue
@@ -318,7 +371,7 @@ async def main():
             cutter.cancel()
         # "by" is the side whose stream ended first: the client, the upstream server, or the proxy (--cut-after).
         log.write(ev="close", conn=number, by=ended["first"] or "either", duration=round(time.time() - opened, 4),
-                  up=totals["up"], down=totals["down"])
+                  up=totals["up"], down=totals["down"], **sent)
 
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

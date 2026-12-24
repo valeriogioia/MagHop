@@ -95,6 +95,56 @@ struct FileOpenerTests {
         }
     }
 
+    @Test("The copy for Share stays until the next Share, and leaves other copies alone")
+    func sharingCopy() throws {
+        let opened = try AttachmentExport.openingCopy(Data([1]), name: "open.txt")
+        defer { AttachmentExport.release(opened) }
+        let first = try #require(AttachmentExport.sharingCopy(Data([2]), name: "first.txt"))
+        #expect(try Data(contentsOf: first) == Data([2]))
+        let second = try #require(AttachmentExport.sharingCopy(Data([3]), name: "second.txt"))
+        defer { AttachmentExport.release(second) }
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        #expect(try Data(contentsOf: second) == Data([3]))
+        #expect(FileManager.default.fileExists(atPath: opened.path))
+    }
+
+    @Test("One shared copy stays at a time, whether a file, a photo or a voice note")
+    func sharedVoiceNoteCopy() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("maghop-voice-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: folder) }
+        let photo = try #require(AttachmentExport.sharingCopy(Data([1]), name: "photo.jpg"))
+        let staging = VoiceNoteExportStaging(folder: folder)
+        let note = try staging.stage(Data([2]), fileName: "note.ogg")
+        AttachmentExport.keepShared(staging.handOver())
+        #expect(!files.fileExists(atPath: photo.path))
+
+        // The screen of the voice note closes.
+        staging.release()
+        #expect(try Data(contentsOf: note) == Data([2]))
+
+        let next = try #require(AttachmentExport.sharingCopy(Data([3]), name: "photo.jpg"))
+        defer { AttachmentExport.keepShared(nil) }
+        #expect(!files.fileExists(atPath: note.path))
+        #expect(try Data(contentsOf: next) == Data([3]))
+    }
+
+    @Test("The start of the app removes every copy left behind, read-only ones too")
+    func releaseAll() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("maghop-exports-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: folder) }
+        for permissions in [0o600, 0o400] {
+            let directory = folder.appendingPathComponent(UUID().uuidString)
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+            let copy = directory.appendingPathComponent("notes.txt")
+            try Data([1]).write(to: copy)
+            try files.setAttributes([.posixPermissions: permissions], ofItemAtPath: copy.path)
+        }
+        AttachmentExport.releaseAll(in: folder)
+        #expect(!files.fileExists(atPath: folder.path))
+    }
+
     // MARK: - The first open
 
     @Test("A document from a contact opens at once, and the copy goes when the viewer closes")
@@ -113,6 +163,18 @@ struct FileOpenerTests {
         #expect(FileManager.default.fileExists(atPath: copy.path))
         opener.quickLookFile = nil
         #expect(!FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    @Test("A contact who is blocked: no preview, and the question first")
+    func blockedContact() async throws {
+        let harness = try Harness(name: "notes.txt", data: Data("Bring water.".utf8), isContact: true)
+        await harness.model.block(DemoReferences.maya)
+        let opener = await harness.opener()
+        #expect(opener.preview == .details)
+        opener.open(.quickLook)
+        await wait { opener.question != nil }
+        #expect(opener.question?.explanation.hasPrefix(FileOpenQuestion.blockedSender) == true)
+        #expect(opener.quickLookFile == nil)
     }
 
     @Test("An unknown sender: no preview and one question; Cancel asks again, Open remembers these bytes")

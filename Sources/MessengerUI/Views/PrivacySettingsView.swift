@@ -181,7 +181,7 @@ struct PrivacySettingsView: View {
         }
     }
 
-    /// The Remove photo metadata switch with what it does, the same on every device.
+    /// The Remove photo metadata switch with what it does.
     private var photosSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Photos")
@@ -201,10 +201,16 @@ struct PrivacySettingsView: View {
         }
     }
 
-    /// The note under Remove photo metadata.
-    static let photoMetadataNote =
-        "Removes the date, place and camera details from photos you send. When off, recipients can see them. "
-            + "Photos sent as files are never changed."
+    /// The note under Remove photo metadata. Files on iPhone and iPad sends a photo as the file
+    /// it is; the Mac has one button for photos and files, whose pictures follow the switch.
+    static var photoMetadataNote: String {
+        let note = "Removes the date, place and camera details from photos you send. When off, recipients can see them."
+        #if os(macOS)
+        return note
+        #else
+        return note + " Photos added from Files are never changed."
+        #endif
+    }
 
     /// The group with the Send delivery receipts switch, which reads `explanation` as its hint.
     private func receiptsGroup(explanation: [String]) -> some View {

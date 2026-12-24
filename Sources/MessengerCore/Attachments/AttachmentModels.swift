@@ -97,6 +97,9 @@ public struct StoredAttachment: Codable, Equatable, Identifiable, Sendable {
     /// Seconds of opening silence removed from our voice note before it was encoded (RM-086),
     /// for Message info on this device only. Nil when nothing was removed. Never sent.
     public var trimmedLead: Double?
+    /// Whether a file of ours is a picture that was added as a photo, so that Edit message lets
+    /// it follow Remove photo metadata again. Nil for other files. Never sent.
+    public var isPicture: Bool?
 
     /// Creates an attachment record.
     public init(
@@ -111,7 +114,8 @@ public struct StoredAttachment: Codable, Equatable, Identifiable, Sendable {
         usability: AttachmentUsability = .ready,
         isRemoved: Bool = false,
         geometry: PhotoGeometry? = nil,
-        trimmedLead: Double? = nil
+        trimmedLead: Double? = nil,
+        isPicture: Bool? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -127,6 +131,7 @@ public struct StoredAttachment: Codable, Equatable, Identifiable, Sendable {
         pixelHeight = geometry?.pixelHeight
         orientation = geometry?.orientation
         self.trimmedLead = trimmedLead
+        self.isPicture = isPicture
     }
 
     /// The name shown for a photo without a file name: "Photo.jpg".
@@ -156,15 +161,19 @@ public struct OutgoingAttachments: Equatable, Sendable {
     public var voiceDuration: Double?
     /// Seconds removed from the start of the voice note before encoding, kept locally only.
     public var voiceTrimmedLead: Double?
+    /// The positions in `fields.files` of pictures added as photos, kept locally only.
+    public var pictureFiles: Set<Int>
 
     /// Creates outgoing attachments.
     public init(fields: LXMFAttachmentFields = LXMFAttachmentFields(), photoQuality: PhotoQuality? = nil,
-                photoName: String? = nil, voiceDuration: Double? = nil, voiceTrimmedLead: Double? = nil) {
+                photoName: String? = nil, voiceDuration: Double? = nil, voiceTrimmedLead: Double? = nil,
+                pictureFiles: Set<Int> = []) {
         self.fields = fields
         self.photoQuality = photoQuality
         self.photoName = photoName
         self.voiceDuration = voiceDuration
         self.voiceTrimmedLead = voiceTrimmedLead
+        self.pictureFiles = pictureFiles
     }
 
     /// Whether nothing is attached.

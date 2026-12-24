@@ -136,6 +136,30 @@ struct SilentReturnTests {
         await harness.stop()
     }
 
+    @Test("With two servers, a second such return within a minute gets its check when the minute since the last one is over")
+    func secondReturn() async throws {
+        let harness = try await SilentHarness.start(servers: 2)
+        await harness.route.clock.pass(20)
+        await harness.route.engine.core.hearNothing(for: 20)
+        await harness.reconnect(1)
+        await harness.route.clock.pass(3)
+        try harness.hearRelay(on: 1)
+        await harness.route.clock.pass(2)
+        #expect(await eventually { harness.links(1) == 1 && harness.finishedChecks == 2 })
+        await harness.route.clock.pass(15)
+        await harness.route.engine.core.hearNothing(for: 40)
+        let asked = harness.pathRequests(0)
+        await harness.reconnect(0)
+        await harness.route.clock.pass(3)
+        #expect(await eventually { harness.pathRequests(0) > asked })
+        try harness.hearRelay(on: 0)
+        await harness.route.clock.pass(5)
+        #expect(harness.finishedChecks == 2)
+        await harness.route.clock.pass(45)
+        #expect(await eventually { harness.links(0) == 2 && harness.finishedChecks == 3 })
+        await harness.stop()
+    }
+
     @Test("With another server that was heard, a reconnect starts no check")
     func otherServerHeard() async throws {
         let harness = try await SilentHarness.start(servers: 2)

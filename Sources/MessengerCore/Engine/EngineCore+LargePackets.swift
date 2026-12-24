@@ -78,6 +78,23 @@ extension EngineCore {
         }
     }
 
+    /// Seconds a destination gets small packets when large ones were lost while the network was gone:
+    /// enough for the present messages, and nothing is learned from it.
+    static let networkGoneMTUPeriod: TimeInterval = 60
+
+    /// Whether the device has no network, or a connection lost its local address and is about to be
+    /// closed (`closeWithoutAddress`). Then nothing gets through, whatever its size.
+    func isNetworkGone(on interface: InterfaceID) -> Bool {
+        networkSignature?.hasPrefix("unsatisfied") == true
+            || connections[interface].map { addressWatch.missingSince[$0.number] != nil } == true
+    }
+
+    /// Whether a connection ended because we wrote to one the other side had closed already. It says as
+    /// much about the packets on their way as the close itself (`isServerClose`).
+    static func isBrokenPipe(_ reason: String) -> Bool {
+        reason.localizedCaseInsensitiveContains("broken pipe")
+    }
+
     /// Handles a server that closed the connection while the first large packets were on their way.
     /// The next one could end the next connection too, and a server may refuse an address after
     /// several short ones, so this counts at once.

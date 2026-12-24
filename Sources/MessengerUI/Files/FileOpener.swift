@@ -150,7 +150,8 @@ final class FileOpener {
     private func question(about copy: FileCopy) -> FileOpenQuestion? {
         guard !model.fileOpenApprovals.isApproved(digest: copy.digest, messageID: message.id, attachmentID: attachment.id) else { return nil }
         return FileOpenQuestion(
-            name: attachment.name, inspection: copy.inspection, sender: sender, isSenderKnown: model.isKnownSender(of: message)
+            name: attachment.name, inspection: copy.inspection, sender: sender, isSenderKnown: model.isKnownSender(of: message),
+            isSenderBlocked: model.isBlocked(message.peer)
         )
     }
 

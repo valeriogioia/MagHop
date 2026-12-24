@@ -134,6 +134,27 @@ struct VoiceNoteExportTests {
         #expect(!FileManager.default.fileExists(atPath: folder.path))
     }
 
+    @Test("A copy handed over for sharing outlives the export, until the next start")
+    func sharedCopyStays() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("VoiceNoteExportTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let staging = VoiceNoteExportStaging(folder: folder)
+        let bytes = Data([0x4F, 0x67, 0x67, 0x53])
+        let shared = try staging.stage(bytes, fileName: "shared.ogg")
+        #expect(staging.handOver() == shared)
+        #expect(staging.current == nil)
+
+        // Neither the end of the export nor a later save touches it.
+        staging.release()
+        _ = try staging.stage(bytes, fileName: "saved.ogg")
+        staging.release()
+        #expect(try Data(contentsOf: shared) == bytes)
+        #expect(staging.handOver() == nil)
+
+        VoiceNoteExportStaging(folder: folder).releaseAll()
+        #expect(!FileManager.default.fileExists(atPath: shared.path))
+    }
+
     @Test("The notice is shown once per identity on this device")
     func noticeOncePerIdentity() throws {
         let suite = "VoiceNoteExportTests-\(UUID().uuidString)"
