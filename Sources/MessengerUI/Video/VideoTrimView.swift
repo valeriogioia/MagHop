@@ -131,10 +131,10 @@ struct VideoTrimView: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .buttonStyle(.macPanel(.plain))
                     .keyboardShortcut(.cancelAction)
                 Button("Done", action: finish)
-                    .buttonStyle(.borderedProminent)
-                    .tint(MagHopThemedStyle.accent)
+                    .buttonStyle(.macPanel(.main))
                     .keyboardShortcut(.defaultAction)
             }
         }
