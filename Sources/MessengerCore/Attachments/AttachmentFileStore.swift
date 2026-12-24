@@ -127,8 +127,10 @@ public struct AttachmentFileStore: Sendable {
             }
             records.append(record)
         }
-        for file in fields.files {
-            let record = StoredAttachment(kind: .file, name: file.name, size: file.data.count)
+        for (index, file) in fields.files.enumerated() {
+            let record = StoredAttachment(
+                kind: .file, name: file.name, size: file.data.count, isPicture: attachments.pictureFiles.contains(index) ? true : nil
+            )
             try write(file.data, messageID: messageID, attachmentID: record.id)
             records.append(record)
         }

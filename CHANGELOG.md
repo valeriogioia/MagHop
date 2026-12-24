@@ -50,8 +50,14 @@ sent do not change.
 - With the switch on, an Original JPEG or PNG keeps exactly the same picture, and other formats are
   saved again at high quality. The extra HDR brightness of a photo is not kept.
 - Photos taken with the camera in MagHop hold the date and the camera, never the place.
-- Files are sent unchanged, also when they are photos. A message carries one photo: when you drop
-  several on iPad or Mac at once, the others are sent as files and keep their details.
+- A message carries one photo. When you add several pictures at once, by dropping them on iPad or Mac
+  or with **Attach…** on the Mac, the others are sent as files, and the switch holds for them too.
+  Photos you add with **Files** on iPhone and iPad are never changed, nor are documents and drawings
+  such as SVG.
+- An SVG drawing dropped first on iPad is now sent as a file. MagHop used to say that it could not be
+  read.
+- If MagHop cannot remove the details from a picture, for example because it is damaged, it does not
+  send the message and tells you.
 - Profile photos never carry these details, whatever the switch says.
 - A PNG photo saved with a rotation is no longer sent sideways in Small and Medium.
 - On a Mac, a photo you paste is now sent as it was copied. MagHop used to take a converted copy.
@@ -83,6 +89,8 @@ sees the message once.
   after 1 or 2 seconds without a sign of life. A transfer that is running is never cut.
 - When several texts wait for a contact, only the oldest is repeated. The others follow as soon as
   the contact answers. MagHop does this for five contacts at a time at most.
+- On a slow radio route, texts sent together are not sent again just because the answers come one after
+  the other.
 - MagHop also sends a waiting message again as soon as it hears a new announce of the contact, even
   when the usual three attempts are used up.
 - When a contact left one of your servers and you share another one, the second attempt goes through
@@ -118,6 +126,12 @@ A text of 2,000 characters, without a relay, arrived in under 2 seconds in every
 Sent while the contact was away for 3 seconds, it used to arrive 6 to 16 seconds after they were back.
 After 20 seconds away, five of six had not arrived 90 seconds later. Sent just after the return over a
 connection that was lost, it used to take 9 to 10 seconds.
+
+### A text no longer stays queued when a server drops
+
+When a server dropped at the very moment you sent a text, MagHop sent it through your other server,
+but could then take it for unsent. It stayed queued without another attempt, also not through a relay,
+until a server connected again or you restarted MagHop. It now goes on as usual.
 
 ### A relay that stops answering no longer holds up the check for messages
 

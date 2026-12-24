@@ -102,6 +102,8 @@ struct EngineTests {
         configuration.reconnectInitialDelay = 0.1
         configuration.reconnectMaximumDelay = 0.4
         configuration.reconnectJitter = 0
+        // Below the 5 s without a tick that count as a suspension, which skips the delay.
+        configuration.stableConnectionDuration = 2
 
         // Nothing listens on this port: every attempt fails at once.
         let closed = try FakeNode()
@@ -133,10 +135,7 @@ struct EngineTests {
         for connection in 1 ... 3 {
             #expect(await eventually { events.connectedCount == connection && node.connections == connection })
             if connection == 3 {
-                // In steps below 5 s: one jump would count as a suspension, which skips the delay.
-                for _ in 0 ..< 10 {
-                    await clock.step(by: configuration.stableConnectionDuration / 10)
-                }
+                await clock.step(by: configuration.stableConnectionDuration)
             }
             node.dropClient()
             #expect(await eventually { retryTimes(events).count == connection })

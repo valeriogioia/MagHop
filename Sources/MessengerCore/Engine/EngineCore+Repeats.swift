@@ -237,13 +237,14 @@ extension EngineCore {
     ///
     /// - Parameters:
     ///   - destination: The contact.
-    ///   - answerTime: How long the proof took that shows it, nil for a message. A younger copy of
-    ///     another text may still be answered in that time, as on a slow route.
+    ///   - answerTime: How long the proof took that shows it, nil for a message. The proof of
+    ///     another text that left at about the same time comes after it, as on a slow route, so the
+    ///     others have twice that time.
     ///   - time: The current time.
     func contactIsThere(_ destination: Data, answerTime: TimeInterval? = nil, at time: Date) {
         guard isConnected, running else { return }
         let measured = answerRoute(to: destination, at: time).flatMap { directAttempts.answers[destination]?.fastest(on: $0, of: 1) }
-        let grace = max(proofGrace(for: destination), 2 * (measured ?? 0), answerTime ?? 0)
+        let grace = max(proofGrace(for: destination), 2 * max(measured ?? 0, answerTime ?? 0))
         let waiting = directAttempts.repeats.filter {
             $0.value.destination == destination && time.timeIntervalSince($0.value.sentAt) >= grace
         }
@@ -274,7 +275,7 @@ extension EngineCore {
     ) -> Bool {
         guard let built = try? LXMFOpportunisticDelivery.build(
             message: message, signer: identity, recipient: recipient, stamp: recipient.stampCost == nil ? nil : stamp
-        ), enqueue(built.packet, purpose: .message(id, transmission: 0), on: interfaces) else { return false }
+        ), enqueue(built.packet, purpose: .message(id, copy: nil), on: interfaces) else { return false }
         let server = interfaces.count == 1 ? announceKey(of: interfaces[0]) : nil
         noteCopy(
             built.packetHash, to: recipient.destinationHash,
