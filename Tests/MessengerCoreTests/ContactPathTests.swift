@@ -90,9 +90,22 @@ private extension EngineCore {
         (inboxSync != nil, contactPaths.asked.values.reduce(0) { $0 + $1.contacts.count })
     }
 
+    /// Whether no stamp is being computed.
+    var isIdle: Bool {
+        announceStampValue != nil && stampTask == nil && contactPaths.otherStamps == 0
+    }
+
+    /// Waits until no stamp is being computed. Returns false when that takes 5 seconds.
+    func becomesIdle() async -> Bool {
+        for _ in 0 ..< 500 where !isIdle {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return isIdle
+    }
+
     /// Prepares a request for the contact on screen, and asks for something else before it left.
     /// Returns whether one was being prepared before and after.
-    func interrupt(_ contact: Data, by action: (EngineCore) -> Void) -> (before: Bool, after: Bool) {
+    func interrupt(_ contact: Data, by action: @Sendable (isolated EngineCore) -> Void) -> (before: Bool, after: Bool) {
         prepareContactPaths(recent: [], open: contact)
         let before = contactPaths.preparing != nil
         action(self)
@@ -149,15 +162,17 @@ struct ContactPathEngineTests {
     func preparationEnds() async throws {
         let harness = try await PathHarness.start()
         let core = harness.engine.core
+        #expect(await core.becomesIdle())
         let background = await core.interrupt(contacts[0]) { $0.setPublicHubAccess(.closed) }
         #expect(background.before && !background.after)
         await core.setPublicHubAccess(.afterDelay)
         let other = await core.interrupt(contacts[1]) { $0.requestPath(for: contacts[7]) }
         #expect(other.before && !other.after)
+        #expect(await core.becomesIdle())
         let lost = await core.interrupt(contacts[2]) { core in
             for id in core.connections.keys { core.closeServer(id, forget: false) }
         }
-        #expect(!lost.after)
+        #expect(lost.before && !lost.after)
         await harness.finish()
     }
 
@@ -225,7 +240,8 @@ struct ContactPathEngineTests {
         await harness.engine.prepareContactPaths(recent: contacts, open: contacts[6])
         #expect(await eventually(timeout: 1.5) { harness.asked() == [contacts[6]] })
         #expect(await core.checkState().isChecking)
-        #expect(await harness.settled() == [contacts[6]] + contacts.prefix(5))
+        // Once no check runs, the others follow.
+        #expect(await eventually(timeout: 20) { harness.asked() == [contacts[6]] + contacts.prefix(5) })
         await harness.finish()
     }
 

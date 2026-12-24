@@ -1419,6 +1419,7 @@ public final class MessengerModel {
         serverHasConnected = [:]
         serverLastFailure = [:]
         heardOn = [:]
+        pathsFound = [:]
         announceReceiptAt = nil
         profileWork.flushTask?.cancel()
         profileWork = ProfileWork()
