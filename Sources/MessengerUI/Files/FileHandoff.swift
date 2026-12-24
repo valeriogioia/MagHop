@@ -34,14 +34,23 @@ enum AttachmentExport {
     /// The copy of the last Share….
     @MainActor private static var sharedCopy: URL?
 
-    /// Writes the copy for Share… and returns its URL. It stays until the next Share… or the next
-    /// start of the app, not only until the screen closes: AirDrop or Mail may read it later,
-    /// and nothing tells when they are done.
+    /// Writes the copy for Share… and returns its URL. It stays as `keepShared` says.
     @MainActor
     static func sharingCopy(_ data: Data, name: String) -> URL? {
-        release(sharedCopy)
-        sharedCopy = temporaryCopy(data, name: name)
-        return sharedCopy
+        keepShared(nil)
+        let copy = temporaryCopy(data, name: name)
+        keepShared(copy)
+        return copy
+    }
+
+    /// Keeps the copy at `url`, alone in its folder, for the app it was shared with, and removes
+    /// the one shared before, of whatever kind. It stays until the next Share… or the next start
+    /// of the app, not only until the screen closes: AirDrop or Mail may read it later, and
+    /// nothing tells when they are done.
+    @MainActor
+    static func keepShared(_ url: URL?) {
+        if url != sharedCopy { release(sharedCopy) }
+        sharedCopy = url
     }
 
     /// Writes the copy that Quick Look or another app opens and returns its URL. It can only be

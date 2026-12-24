@@ -173,8 +173,9 @@ chat**. Text, PDF and audio still show right there.
   its name, size, sender and time. This also holds when the file goes away while its details are
   open. It keeps its place in the list, and neither the menu nor VoiceOver offers to save or share it.
 - The name under an audio player opens its details.
-- A file you share stays available to AirDrop, Mail and other apps after you leave the screen. MagHop
-  used to delete its copy at once; it now does so at the next share or the next start.
+- A file, photo or voice note you share stays available to AirDrop, Mail and other apps after you
+  leave the screen. MagHop used to delete its copy at once; it now does so at the next share or the
+  next start.
 
 ### Messages to a sleeping device reach the relay sooner
 
