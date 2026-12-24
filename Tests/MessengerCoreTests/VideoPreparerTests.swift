@@ -136,6 +136,60 @@ struct VideoPreparerTests {
         #expect(try await preparer.prepare(.init(source: source, quality: .small)) { _ in }.facts.size > 0)
     }
 
+    @Test("More videos at once than there are cores do not block each other")
+    func manyAtOnce() async throws {
+        // Blocked threads also stop time limits made of tasks or on the global queues, so this one
+        // has a serial queue, which gets a thread anyway.
+        let limit = DispatchWorkItem { fatalError("The videos block each other") }
+        DispatchQueue(label: "limit").asyncAfter(deadline: .now() + 300, execute: limit)
+        defer { limit.cancel() }
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let source = try await folder.sample("clip.mov", .init(duration: 1, captions: [.init("Hi", start: 0, end: 1)]))
+        // Straight to the transcoding: the preparer would let only one at a time in.
+        try await withThrowingTaskGroup(of: URL.self) { group in
+            for index in 0 ..< 3 * ProcessInfo.processInfo.activeProcessorCount {
+                let target = folder.url.appendingPathComponent("\(index).mov")
+                group.addTask {
+                    let range = VideoRange(start: 0.2, end: 0.8)
+                    try await VideoTranscoding(source: source, range: range, quality: .small, target: target).run(VideoProgress { _ in })
+                    return target
+                }
+            }
+            for try await target in group { #expect(try MovieFile(contentsOf: target).hasVideo) }
+        }
+    }
+
+    @Test("One job runs at a time, in order; one that is cancelled while it waits leaves at once")
+    func turns() async throws {
+        let turns = MediaTurns()
+        let order = OSAllocatedUnfairLock(initialState: [Int]())
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        let (entered, enter) = AsyncStream.makeStream(of: Void.self)
+        let first = Task {
+            try await turns.run {
+                enter.yield()
+                for await _ in gate { break }
+                order.withLock { $0.append(1) }
+            }
+        }
+        for await _ in entered { break }
+        let cancelled = Task { try await turns.run { order.withLock { $0.append(2) } } }
+        let last = Task { try await turns.run { order.withLock { $0.append(3) } } }
+        try await Task.sleep(for: .milliseconds(50))
+        cancelled.cancel()
+        // The first job still has the turn.
+        await #expect(throws: CancellationError.self) { try await cancelled.value }
+        #expect(order.withLock { $0 }.isEmpty)
+        open.yield()
+        try await first.value
+        try await last.value
+        #expect(order.withLock { $0 } == [1, 3])
+        // A job that fails gives the turn back.
+        await #expect(throws: VideoPreparationError.failed) { try await turns.run { throw VideoPreparationError.failed } }
+        #expect(try await turns.run { 4 } == 4)
+    }
+
     @Test("Leftovers of an earlier launch are removed")
     func leftovers() async throws {
         let folder = try VideoTestFolder()
@@ -185,6 +239,11 @@ struct VideoPreparerTests {
 
     /// The captions of a movie with their times.
     private func captions(in url: URL) async throws -> [SampleVideo.Caption] {
+        try await withTaskExecutorPreference(MediaThread()) { try await readCaptions(in: url) }
+    }
+
+    /// Reads the captions on the thread of the caller, and blocks it meanwhile.
+    private func readCaptions(in url: URL) async throws -> [SampleVideo.Caption] {
         let asset = AVURLAsset(url: url)
         let track = try #require(try await asset.loadTracks(withMediaType: .subtitle).first)
         let reader = try AVAssetReader(asset: asset)

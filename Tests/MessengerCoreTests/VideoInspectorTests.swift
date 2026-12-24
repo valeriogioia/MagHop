@@ -205,6 +205,16 @@ struct VideoInspectorTests {
             #expect(result == nil)
         }
         #expect(slow < .seconds(2))
+        // Work that blocks its thread, more of it than there are cores, leaves the others running.
+        let blocked = await clock.measure {
+            await withTaskGroup(of: Int?.self) { group in
+                for _ in 0 ..< 3 * ProcessInfo.processInfo.activeProcessorCount {
+                    group.addTask { await withTimeLimit(seconds: 0.1) { usleep(10_000_000); return 1 } }
+                }
+                for await result in group { #expect(result == nil) }
+            }
+        }
+        #expect(blocked < .seconds(8))
         let job = Task { await withTimeLimit(seconds: 60) { try? await Task.sleep(for: .seconds(60)); return 1 } }
         job.cancel()
         #expect(await clock.measure { _ = await job.value } < .seconds(2))

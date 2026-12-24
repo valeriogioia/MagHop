@@ -31,7 +31,9 @@ struct VideoCutTests {
 
         // Every stored picture looks like a source picture of the part.
         let originals = try await pictures(of: source.url), found = try await pictures(of: bare)
-        #expect(found.count >= 40 && found.count <= 43)
+        let stored = try storedPictures(of: result.url)
+        #expect(found.count == stored)
+        #expect((40 ... 43).contains(stored))
         for picture in found {
             let match = try #require(originals.min { difference($0.pixels, picture.pixels) < difference($1.pixels, picture.pixels) })
             #expect(match.time > Self.part.start - 1.0 / 30 && match.time < Self.part.end)
@@ -105,19 +107,52 @@ struct VideoCutTests {
         try (data.prefix(movie.movieOffset) + Data(box("moov", Array(movie.movie.dropFirst(8)) + metadata))).write(to: url)
     }
 
-    /// A copy of a movie that shows and plays everything stored in it.
+    /// A copy of a movie that shows and plays everything stored in it: without edit lists, and
+    /// with twice the length, because the pictures of an MP4 then start later and would end after it.
     private func withoutEditLists(_ url: URL, in folder: VideoTestFolder) throws -> URL {
         var data = try Data(contentsOf: url)
         let movie = try MovieFile(contentsOf: url)
+        /// Doubles the length in a header, which is `position` bytes into it, or `wide` with 64 bits.
+        func stretch(_ header: MovieFile.Box, position: Int, wide: Int) {
+            let isWide = movie.movie[header.payload.lowerBound] == 1
+            let start = header.payload.lowerBound + (isWide ? wide : position), length = isWide ? 8 : 4
+            let value = movie.movie[start ..< start + length].reduce(UInt64(0)) { $0 << 8 | UInt64($1) } * 2
+            let bytes = withUnsafeBytes(of: value.bigEndian) { Array($0) }
+            let offset = movie.movieOffset + start
+            data.replaceSubrange(offset ..< offset + length, with: bytes.suffix(length))
+        }
+        let children = try MovieFile.boxes(in: movie.movie, 8 ..< movie.movie.count)
+        for box in children where box.type == "mvhd" { stretch(box, position: 16, wide: 24) }
         for track in movie.tracks {
-            for part in try MovieFile.boxes(in: movie.movie, track.box.payload) where part.type == "edts" {
-                let type = movie.movieOffset + part.range.lowerBound + 4
-                data.replaceSubrange(type ..< type + 4, with: Data("free".utf8))
+            for part in try MovieFile.boxes(in: movie.movie, track.box.payload) {
+                switch part.type {
+                case "edts":
+                    let type = movie.movieOffset + part.range.lowerBound + 4
+                    data.replaceSubrange(type ..< type + 4, with: Data("free".utf8))
+                case "tkhd":
+                    stretch(part, position: 20, wide: 28)
+                case "mdia":
+                    for box in try MovieFile.boxes(in: movie.movie, part.payload) where box.type == "mdhd" {
+                        stretch(box, position: 16, wide: 24)
+                    }
+                default:
+                    break
+                }
             }
         }
         let bare = folder.url.appendingPathComponent("bare-" + url.lastPathComponent)
         try data.write(to: bare)
         return bare
+    }
+
+    /// How many pictures the first picture track of a movie stores.
+    private func storedPictures(of url: URL) throws -> Int {
+        let movie = try MovieFile(contentsOf: url)
+        var range = try #require(movie.tracks.first { $0.handler == "vide" }).box.payload
+        for type in ["mdia", "minf", "stbl", "stsz"] {
+            range = try #require(try MovieFile.boxes(in: movie.movie, range).first { $0.type == type }).payload
+        }
+        return movie.movie[range.lowerBound + 8 ..< range.lowerBound + 12].reduce(0) { $0 << 8 | Int($1) }
     }
 
     // MARK: - Content
@@ -182,15 +217,17 @@ struct VideoCutTests {
         return result
     }
 
-    /// Reads every sample of the first track of a kind.
+    /// Reads every sample of the first track of a kind, on a thread of its own.
     private func read(_ kind: AVMediaType, of url: URL, settings: [String: Any]?, _ use: (CMSampleBuffer) -> Void) async throws {
-        let asset = AVURLAsset(url: url)
-        let track = try #require(try await asset.loadTracks(withMediaType: kind).first)
-        let reader = try AVAssetReader(asset: asset)
-        let provider = reader.outputProvider(for: AVAssetReaderTrackOutput(track: track, outputSettings: settings))
-        try reader.start()
-        while let sample = try await provider.next() { sample.withUnsafeSampleBuffer { use($0) } }
-        #expect(reader.status != .failed)
+        try await withTaskExecutorPreference(MediaThread()) {
+            let asset = AVURLAsset(url: url)
+            let track = try #require(try await asset.loadTracks(withMediaType: kind).first)
+            let reader = try AVAssetReader(asset: asset)
+            let provider = reader.outputProvider(for: AVAssetReaderTrackOutput(track: track, outputSettings: settings))
+            try reader.start()
+            while let sample = try await provider.next() { sample.withUnsafeSampleBuffer { use($0) } }
+            #expect(reader.status != .failed)
+        }
     }
 
     /// How strong a pitch is in a piece of sound: about 0.09 for the tone of a sample video.
