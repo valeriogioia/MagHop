@@ -104,6 +104,9 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     public var downloadedTransientIDs: [Data]
     /// How fast the contacts answered lately, at most `maximumAnswerTimes`.
     public var answerTimes: [AnswerTime]
+    /// Until when the links through a server use small packets, because large ones were lost there,
+    /// by address (`key(for:)`), at most `maximumSmallPacketServers`.
+    public var smallPacketServers: [String: Date]
 
     /// Creates the state.
     public init(
@@ -119,7 +122,8 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         announceRates: AnnounceRateTable? = nil,
         inboxResumeWanted: Bool = false,
         downloadedTransientIDs: [Data] = [],
-        answerTimes: [AnswerTime] = []
+        answerTimes: [AnswerTime] = [],
+        smallPacketServers: [String: Date] = [:]
     ) {
         self.identity = identity
         self.announces = announces
@@ -134,16 +138,19 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         self.inboxResumeWanted = inboxResumeWanted
         self.downloadedTransientIDs = downloadedTransientIDs
         self.answerTimes = answerTimes
+        self.smallPacketServers = smallPacketServers
     }
 
     private enum CodingKeys: String, CodingKey {
         case identity, announces, relayBackoffs, lastAutomaticInboxCheck, shortSessions, hostAddresses, announceRates
         case inboxResumeWanted, downloadedTransientIDs, pathResponses, announceEmission, pathEmission, answerTimes
+        case smallPacketServers
     }
 
     /// Decodes the state; files written before `shortSessions`, `hostAddresses`,
     /// `announceRates`, `inboxResumeWanted`, `downloadedTransientIDs`, `pathResponses`,
-    /// `announceEmission`, `pathEmission`, or `answerTimes` existed have none.
+    /// `announceEmission`, `pathEmission`, `answerTimes`, or `smallPacketServers` existed have none.
+    /// `smallPacketServers` that cannot be read count as none.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         identity = try container.decode(Data.self, forKey: .identity)
@@ -159,6 +166,7 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         announceEmission = try container.decodeIfPresent(Date.self, forKey: .announceEmission)
         pathEmission = try container.decodeIfPresent(Date.self, forKey: .pathEmission)
         answerTimes = try container.decodeIfPresent([AnswerTime].self, forKey: .answerTimes) ?? []
+        smallPacketServers = (try? container.decodeIfPresent([String: Date].self, forKey: .smallPacketServers)) ?? [:]
     }
 
     /// The key of a server's host in `shortSessions`: a backbone blocks an address on every
@@ -190,6 +198,8 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     static let maximumAnswerTimes = 64
     /// The longest answer taken back from a file, in seconds.
     static let maximumAnswerSeconds: Double = 3600
+    /// Most servers kept in `smallPacketServers`; those that end first are dropped first.
+    static let maximumSmallPacketServers = 32
     /// Most transient IDs kept in `downloadedTransientIDs`. 2048 IDs are 64 KB of hashes
     /// (about 90 KB in the JSON file), small enough to save after every batch, and cover a
     /// backlog far larger than a node keeps for one recipient between checks; the engine

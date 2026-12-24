@@ -130,17 +130,17 @@ struct AttachmentEngineTests {
         await harness.finish()
     }
 
-    @Test("Large packets are asked for and confirmed only through a server known to carry them", arguments: [
-        ("RNS", "1.6.2", LinkRequest.maximumMTU), ("microReticulum", "1.6.2", LinkRequest.defaultMTU),
-        ("RNS", "1.5.0", LinkRequest.defaultMTU), ("", "", LinkRequest.defaultMTU),
+    @Test("A link asks any server for the largest MTU, and uses exactly what the proof confirms", arguments: [
+        ("RNS", "1.6.2", LinkRequest.maximumMTU), ("microReticulum", "1.6.2", 1064), ("RNS", "1.5.0", 1064),
+        ("", "", LinkRequest.maximumMTU), ("", "", LinkRequest.defaultMTU),
     ])
-    func largePacketsNeedAKnownServer(implementation: String, version: String, expected: Int) async throws {
+    func largestAgreedMTU(implementation: String, version: String, carried: Int) async throws {
         let harness = try await AttachmentHarness.start { $0.linkEstablishmentTimeout = 30 }
         let peer = LinkAgent(
             node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
-            maximumMTU: LinkRequest.maximumMTU
+            maximumMTU: carried, largestPacket: carried
         )
-        // The last case is a server that never presents itself.
+        // The last cases are a server that never presents itself.
         if !implementation.isEmpty { try await harness.presentServer(implementation, version) }
         try await harness.announcePeer()
         let id = UUID()
@@ -151,31 +151,32 @@ struct AttachmentEngineTests {
         )
         #expect(await eventually(timeout: 60) { harness.events.outbound(id).contains(where: isDelivered) })
         #expect(peer.linkRequests == 1)
-        // What our link request asked for.
         let request = try #require(harness.node.parsed(.linkRequest).first?.packet)
-        #expect(try LinkRequest(packet: request).requestedMTU == expected)
+        #expect(try LinkRequest(packet: request).requestedMTU == LinkRequest.maximumMTU)
+        // The parts fill the packets the link agreed on.
         let longest = harness.node.packets.map(\.raw.count).max() ?? 0
-        #expect(expected == LinkRequest.defaultMTU ? longest <= expected : longest > LinkRequest.defaultMTU)
-        // What a peer that asks for the largest one gets.
-        let initiator = try await InitiatorAgent(node: harness.node, mtu: LinkRequest.maximumMTU)
-        #expect(await eventually(timeout: 30) { initiator.isActive })
-        #expect(initiator.mtu == expected)
-        initiator.stop()
+        #expect(longest <= carried && longest > carried - 40)
+        // A peer gets what it asks for, or what the nodes on the way left of it.
+        for asked in [LinkRequest.maximumMTU, carried] {
+            let initiator = try await InitiatorAgent(node: harness.node, mtu: asked)
+            #expect(await eventually(timeout: 30) { initiator.isActive })
+            #expect(initiator.mtu == asked)
+            initiator.stop()
+        }
         await harness.finish()
     }
 
     @Test("When large packets never arrive, the message goes again in small ones at once, with no failed attempt",
-          arguments: [LinkRequest.maximumMTU, LinkRequest.defaultMTU])
-    func largePacketsLost(largestPacket: Int) async throws {
+          arguments: [nil, .drop, .cut, .close] as [LinkAgent.Oversize?])
+    func largePacketsLost(oversize: LinkAgent.Oversize?) async throws {
         let harness = try await AttachmentHarness.start {
             $0.linkEstablishmentTimeout = 30
-            $0.largePacketTimeout = 1
+            $0.largePacketTimeout = oversize == .close ? 60 : 1
         }
         let peer = LinkAgent(
             node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue,
-            maximumMTU: LinkRequest.maximumMTU, largestPacket: largestPacket
+            maximumMTU: LinkRequest.maximumMTU, largestPacket: oversize == nil ? .max : LinkRequest.defaultMTU, oversize: oversize ?? .drop
         )
-        try await harness.presentServer("RNS", "1.6.2")
         try await harness.announcePeer()
         let fields = LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: noise(200_000, seed: 7))])
         let sentAt = Date()
@@ -184,16 +185,30 @@ struct AttachmentEngineTests {
             id: id, to: PeerFactory.destination, content: "", attachments: fields, directOnly: true,
             sentAt: sentAt, retryUntil: sentAt.addingTimeInterval(120)
         )
+        if oversize == .close {
+            // The path was heard on the connection that ended.
+            #expect(await eventually(timeout: 30) { harness.node.connections == 2 && harness.events.connectedCount >= 2 })
+            harness.node.send(PeerFactory.relayed(try PeerFactory.announce(emitted: Date().addingTimeInterval(1))))
+        }
         #expect(await eventually(timeout: 60) { harness.events.outbound(id).contains(where: isDelivered) })
         let message = try LXMFMessage.unpack(try #require(peer.resources.first).data)
         #expect(LXMFMessage.attachments(of: message).fields == fields)
         #expect(peer.resources.count == 1)
         // One link when large packets arrive, a second one with small packets when they do not.
-        let lost = largestPacket == LinkRequest.defaultMTU
-        #expect(peer.linkRequests == (lost ? 2 : 1))
+        #expect(peer.linkRequests == (oversize == nil ? 1 : 2))
+        #expect(harness.node.connections == (oversize == .close ? 2 : 1))
         #expect(!harness.events.outbound(id).contains { if case .retrying = $0 { true } else { false } })
-        let remembered = await harness.engine.core.defaultMTUDestinations[PeerFactory.destination] != nil
-        #expect(remembered == lost)
+        let core = harness.engine.core
+        #expect(await (core.defaultMTUDestinations[PeerFactory.destination] != nil) == (oversize != nil))
+        // A closed connection tells at once that the server is the cause; a loss alone does not.
+        let saved = await harness.engine.currentPacing().smallPacketServers
+        #expect(saved.count == (oversize == .close ? 1 : 0))
+        if oversize == .close {
+            let initiator = try await InitiatorAgent(node: harness.node, mtu: LinkRequest.maximumMTU)
+            #expect(await eventually(timeout: 30) { initiator.isActive })
+            #expect(initiator.mtu == LinkRequest.defaultMTU)
+            initiator.stop()
+        }
         await harness.finish()
     }
 

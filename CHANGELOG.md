@@ -254,6 +254,22 @@ On a connection limited to 1 Mbit/s, with a short message every 2 s in each dire
 At 256 kbit/s (3 MB file) the file is about 6 to 14 % faster; the slowest proof of a short message
 took 1.7 s, against 1.2 s before.
 
+MagHop asks for the largest packets through every server, whatever its software, and uses exactly the
+size the two ends and the nodes between them agree on. With a 5 MB file to a contact and 80 ms of
+round trip:
+
+| packets agreed on | 3 runs |
+|---|---|
+| 500 bytes | 20.8 to 21.1 s, 238 to 241 KB/s |
+| 1,064 bytes, as small radio nodes with Wi-Fi carry | 12.6 to 12.7 s, 394 to 395 KB/s |
+| 16,384 bytes | 3.6 to 3.7 s, 1,361 to 1,377 KB/s |
+
+- A small radio node on a home network agreed on 1,064 bytes, but was not faster with them: 1 MB took
+  123 to 147 s, against 129 to 142 s with 500 bytes. The node itself is the limit there.
+- When a node agrees to large packets and then loses them, the file goes on in small ones after 8 s.
+  When the server closes the connection instead, it goes on after about 1.3 s, over one new connection.
+  MagHop remembers such a server for an hour, also when you open the app again.
+
 ## 0.2.0 - 2026-12-23
 
 ### Connects at once to the MagHop server
