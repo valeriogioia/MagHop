@@ -189,6 +189,11 @@ public struct AttachmentDraft: Equatable, Sendable {
         )
     }
 
+    /// Sets a photo that was encoded already, replacing any earlier one.
+    public mutating func setPhoto(_ photo: Photo) {
+        self.photo = photo
+    }
+
     /// Whether the photo and every picture beside it follow Remove photo metadata when it is
     /// `removed`, so that what the draft holds is what may be sent.
     public func followsPhotoMetadata(removed: Bool) -> Bool {

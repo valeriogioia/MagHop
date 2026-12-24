@@ -209,11 +209,25 @@ struct AppLockGuard: ViewModifier {
         return scenePhase != .active && lock.coversContentWhenInactive ? .cover : .none
     }
 
+    #if os(macOS)
+    /// Closes a file in Quick Look and a video in its window, which a cover cannot follow, while the
+    /// app is locked, and while it is covered with another app in front.
+    static func closeViewers(for shield: Shield, isActive: Bool) {
+        guard shield == .lockScreen || (shield == .cover && !isActive) else { return }
+        MacQuickLook.close()
+        VideoWindow.close()
+    }
+    #endif
+
     /// The content with the lock screen or the cover on top.
     func body(content: Content) -> some View {
         content
             .accessibilityHidden(lock.isLocked)
             .environment(lock)
+            .onChange(of: lock.isLocked) { _, isLocked in
+                // Nothing goes on playing behind the lock screen.
+                if isLocked { VideoPlaybackController.shared.pause() }
+            }
             #if os(iOS)
             .onChange(of: shield, initial: true) { _, shield in
                 if shield == .none {
@@ -233,8 +247,7 @@ struct AppLockGuard: ViewModifier {
             .onChange(of: shield, initial: true) { _, shield in
                 // Sheets are windows of their own on the Mac: cover them too.
                 MacSheetCover.update(covered: shield != .none, scene: sceneID)
-                // So is a file in Quick Look, which a cover cannot follow: it closes.
-                if shield == .lockScreen || (shield == .cover && !NSApp.isActive) { MacQuickLook.close() }
+                Self.closeViewers(for: shield, isActive: NSApp.isActive)
                 // The PIN takes the keyboard while locked: give each window its focus back.
                 if shield == .none {
                     MacFocusMemory.restore()

@@ -204,7 +204,7 @@ struct PrivacySettingsView: View {
     /// The note under Remove photo metadata. Files on iPhone and iPad sends a photo as the file
     /// it is; the Mac has one button for photos and files, whose pictures follow the switch.
     static var photoMetadataNote: String {
-        let note = "Removes the date, place and camera details from photos you send. When off, recipients can see them."
+        let note = "Removes the date, place and camera details from photos you send. When off, recipients can see them. Videos keep their details."
         #if os(macOS)
         return note
         #else

@@ -14,7 +14,7 @@ camera, or drop or paste it on iPad and Mac.
 - A message carries one video, and at most 25 MB with everything in it. A relay may take less, and so
   may the contact's app or an older MagHop version. Other LXMF apps receive the video as a file.
 - The sound plays when you press Play, never by itself. A video plays in the bubble or on the whole
-  screen. On the Mac it opens in its own window.
+  screen. On the Mac it opens in its own window, which closes when App Lock locks MagHop.
 - MagHop checks a received video before it shows anything about it. One that your device cannot play
   can still be saved and shared.
 - Photos in Shared in chat is now Media, with All, Photos and Videos.

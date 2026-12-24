@@ -132,7 +132,8 @@ public final class MacAppState {
     static func isMainWindow(_ window: NSWindow) -> Bool {
         // Settings carries the SwiftUI Settings identifier; panels and sheets are excluded.
         // Unknown windows count as main, so a missed identifier never disables the menus.
-        guard window.sheetParent == nil, !(window is NSPanel) else { return false }
+        // The player's window shows no conversation either.
+        guard window.sheetParent == nil, !(window is NSPanel), window.identifier != VideoWindow.identifier else { return false }
         return window.identifier?.rawValue.localizedCaseInsensitiveContains("settings") != true
     }
 }

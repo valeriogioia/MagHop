@@ -531,6 +531,25 @@ struct PhotoMetadataModelTests {
         #expect(names == ["Notes.txt", "One.JPG", "Two.heic", "Three.png", "Four.tif", "Five.jpg"])
     }
 
+    @Test("A photo that joins a draft as a file, because its chat was left, is still a photo for the choice", arguments: [false, true])
+    func latePhoto(removed: Bool) async throws {
+        let directory = try TemporaryDirectory()
+        let (model, engine) = try await makeModel(directory)
+        model.setRemovesPhotoMetadata(removed)
+        let (first, late) = try (MetadataSamples.photo(.jpeg), MetadataSamples.photo(.heic))
+        await model.setDraftPhoto(first, name: nil, to: Self.peer)
+        let photo = try #require(model.attachmentDraft(for: Self.peer).photo)
+        #expect(model.addDraftPicture(late, name: nil, to: Self.peer))
+        let draft = model.attachmentDraft(for: Self.peer)
+        #expect(draft.photo == photo)
+        #expect(draft.files.map(\.name) == ["Photo.heic"])
+        #expect(draft.files.first?.isPicture == true)
+        #expect(await model.send("Two", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
+        let file = try #require(sent(engine).last?.files.first)
+        #expect((file == late) == !removed)
+        if removed { try MetadataSamples.expectClean(file, "late photo") }
+    }
+
     @Test("Pictures in an open draft follow a change of the choice, and come back as they were added")
     func openPicturesFollow() async throws {
         let directory = try TemporaryDirectory()

@@ -24,6 +24,58 @@ extension MessengerModel {
         followPhotoMetadataSetting(in: destination)
     }
 
+    /// What became of an image chosen as a photo.
+    public enum PhotoAddResult: Equatable, Sendable {
+        /// It is the draft's photo now, with this size at Small.
+        case photo(size: Int)
+        /// It joined as a file, because the draft got another photo or a video meanwhile.
+        case file
+        /// It is not an image that can be read.
+        case unreadable
+        /// The draft holds as many files as a message carries.
+        case full
+    }
+
+    /// Makes an image the photo of a conversation's draft, encoded at Small off the main thread, in
+    /// place of its photo or its video. The caller has asked about replacing. What else was added
+    /// or removed meanwhile stays so, also when the conversation was left.
+    @discardableResult
+    public func setDraftPhoto(_ data: Data, name: String?, to destination: Data) async -> PhotoAddResult {
+        let (photo, video) = (attachmentDrafts[destination]?.photo, videoDrafts[destination]?.id)
+        guard let encoded = await Self.encodedPhoto(data, name: name, removingMetadata: removesPhotoMetadata) else { return .unreadable }
+        var draft = attachmentDrafts[destination] ?? AttachmentDraft()
+        // Nobody was asked about one that came meanwhile.
+        if let current = videoDrafts[destination]?.id, current != video {
+            return addDraftPicture(data, name: name, to: destination) ? .file : .full
+        }
+        if let current = draft.photo, current.source != photo?.source {
+            return addDraftPicture(data, name: name, to: destination) ? .file : .full
+        }
+        draft.setPhoto(encoded)
+        setAttachmentDraft(draft, for: destination)
+        removeVideo(for: destination)
+        return .photo(size: encoded.selected?.data.count ?? 0)
+    }
+
+    /// Adds an image to a conversation's draft as a file that follows Remove photo metadata, so that
+    /// it replaces nothing. Returns false when the draft holds as many files as a message carries.
+    @discardableResult
+    public func addDraftPicture(_ data: Data, name: String?, to destination: Data) -> Bool {
+        var draft = attachmentDraft(for: destination)
+        let fallback = StoredAttachment.photoName(format: PhotoEncoder.format(of: data) ?? "jpg")
+        guard draft.addPicture(name: name ?? fallback, data: data) else { return false }
+        setAttachmentDraft(draft, for: destination)
+        return true
+    }
+
+    /// A photo at Small, encoded off the main thread; nil when the bytes are not an image.
+    @concurrent
+    private static func encodedPhoto(_ data: Data, name: String?, removingMetadata: Bool) async -> AttachmentDraft.Photo? {
+        var draft = AttachmentDraft()
+        try? draft.setPhoto(data, name: name, removingMetadata: removingMetadata)
+        return draft.photo
+    }
+
     /// Settings → Privacy → Remove photo metadata.
     public var removesPhotoMetadata: Bool {
         settings.removesPhotoMetadata
@@ -129,6 +181,10 @@ extension MessengerModel {
         }
         let caption = MessageDraft(text: text, limit: maximumContentLength)
         guard !caption.isTooLong, draft.isReady, destination.count == 16, !isBlocked(destination) else { return .refused }
+        // Never an earlier video while a new one is loaded in its place, or one that was removed.
+        guard !isLoadingVideo(for: destination), draft.video.map({ $0.id == videoDrafts[destination]?.id }) ?? true else {
+            return .refused
+        }
         let body = caption.isBlank ? "" : text
         let decision = limitDecision(caption: body, draft: draft)
         guard !decision.exceedsSendLimit else { return .refused }
@@ -225,10 +281,12 @@ extension MessengerModel {
               video.map({ hasLocalCopy($0, of: message) }) ?? true else { return false }
         removeVideo(for: message.peer)
         if let video, let url = attachmentURL(video, of: message) {
+            // In the tray before this returns, so that the text cannot go without it.
+            let choice = beginChoice(name: video.name, quality: .original, for: message.peer)
             Task {
-                await addVideo(name: video.name, quality: .original, to: message.peer) {
-                    try PickedVideo(copying: url, name: video.name)
-                }
+                let result = await loadVideo(choice, for: message.peer) { try PickedVideo(copying: url, name: video.name) }
+                if case .notVideo(let picked) = result { picked.discard() }
+                if result != .added, result != .superseded { storageError = VideoText.unreadable }
             }
         }
         setAttachmentDraft(AttachmentDraft.restoring(records, fields: fields), for: message.peer)

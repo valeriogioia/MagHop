@@ -111,6 +111,8 @@ final class VideoPlaybackController {
     /// The system player, which the picture views draw.
     @ObservationIgnored let player = AVPlayer()
     @ObservationIgnored private var start: Double = 0
+    /// Counts what was loaded, so that a file that opens late is told from the current one.
+    @ObservationIgnored private var loadCount = 0
     @ObservationIgnored private var captions: (group: AVMediaSelectionGroup, option: AVMediaSelectionOption)?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var notifications: [any NSObjectProtocol] = []
@@ -134,7 +136,8 @@ final class VideoPlaybackController {
             let paused = player.timeControlStatus == .paused
             Task { @MainActor in
                 // The system paused it, for example when headphones were removed.
-                if paused, self?.isPlaying == true, self?.player.timeControlStatus == .paused { self?.isPlaying = false }
+                guard paused, let self, self.isPlaying, self.player.currentItem != nil else { return }
+                if self.player.timeControlStatus == .paused { self.isPlaying = false }
             }
         })
         #if os(iOS)
@@ -160,13 +163,28 @@ final class VideoPlaybackController {
         currentID = playback.id
         start = playback.range?.start ?? 0
         duration = playback.duration ?? 0
-        // The file was checked by its content. It may point to nothing outside itself.
-        let asset = VideoInspector.asset(for: playback.url)
+        loadCount += 1
+        let (count, url, end) = (loadCount, playback.url, playback.range?.end)
+        Task { [weak self] in
+            let asset = await Self.open(url)
+            guard let self, self.loadCount == count, self.currentID == playback.id else { return }
+            self.show(asset, until: end, of: playback.id)
+        }
+    }
+
+    /// Opens a file off the main thread, as its index is read for that. It was checked by its content
+    /// and may point to nothing outside itself.
+    @concurrent
+    private static func open(_ url: URL) async -> AVURLAsset {
+        VideoInspector.asset(for: url)
+    }
+
+    /// Gives the opened file to the player, which goes on from where the controls stand by now.
+    private func show(_ asset: AVURLAsset, until end: Double?, of id: UUID) {
         let item = AVPlayerItem(asset: asset)
-        if let end = playback.range?.end {
+        if let end {
             item.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 600)
         }
-        let id = playback.id
         observations.append(item.observe(\.status) { [weak self] item, _ in
             guard item.status == .failed else { return }
             Task { @MainActor in self?.fail(id) }
@@ -178,7 +196,8 @@ final class VideoPlaybackController {
         }
         player.isMuted = isMuted
         player.replaceCurrentItem(with: item)
-        if start > 0 { seek(to: 0) }
+        if start + position > 0 { seek(to: position) }
+        if isPlaying { player.play() }
         Task { [weak self] in
             guard let group = try? await asset.loadMediaSelectionGroup(for: .legible) else { return }
             guard let self, self.currentID == id else { return }
@@ -201,7 +220,8 @@ final class VideoPlaybackController {
         #endif
         hasStarted = true
         isPlaying = true
-        player.play()
+        // A file that is still being opened starts as soon as it is there.
+        if player.currentItem != nil { player.play() }
     }
 
     /// Pauses, keeping the position.

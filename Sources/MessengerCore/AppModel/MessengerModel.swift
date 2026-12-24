@@ -710,18 +710,18 @@ public final class MessengerModel {
         }
         saveNow()
         reloadAll()
-        if let videoTools {
-            PickedVideo.removeLeftovers()
-            await videoTools.preparer.removeLeftovers()
-            checkRemainingVideos()
-        }
-
         let events = engine.events()
         eventTask = Task { [weak self] in
             for await event in events {
                 guard let self else { return }
                 self.handle(event)
             }
+        }
+        // Only after the events have their one reader: this waits, and a second call must do nothing.
+        if let videoTools {
+            PickedVideo.removeLeftovers()
+            await videoTools.preparer.removeLeftovers()
+            checkRemainingVideos()
         }
         await startEngineIfReady()
     }

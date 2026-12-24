@@ -171,7 +171,7 @@ struct VideoDraftRow: View {
                 if !dynamicTypeSize.isAccessibilitySize {
                     Spacer(minLength: 0)
                 }
-                Text(VideoText.includesMetadata)
+                Text(VideoText.keepsMetadata)
                     .font(.caption)
                     .magHopSupportingText()
                     .fixedSize(horizontal: false, vertical: true)

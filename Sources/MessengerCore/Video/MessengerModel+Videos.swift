@@ -26,6 +26,9 @@ struct VideoWork {
     var interrupted: Set<Data> = []
     /// The file being loaded and copied for each conversation, by the id of its draft.
     var choices: [Data: UUID] = [:]
+    /// The earlier video of each conversation whose new one is still being loaded. It comes back
+    /// when the new file cannot be read.
+    var replaced: [Data: VideoDraft] = [:]
     /// The last of the checks of received videos, which run one after the other.
     var check: Task<Void, Never>?
 }
@@ -66,9 +69,10 @@ extension MessengerModel {
 
     /// Makes a file the draft's video and prepares it. The preparation goes on after this returns.
     ///
-    /// The tray shows the video at once, while its file is still loaded. An earlier video stays
-    /// until the new one can be read, so a file that fails replaces nothing. The caller has asked
-    /// about replacing.
+    /// The tray shows the video at once, while its file is still loaded, and Send waits for it. An
+    /// earlier video is kept aside until the new one can be read, so a file that fails replaces
+    /// nothing. The caller has asked about replacing: the photo and the voice note go as soon as
+    /// the video is there, also when the conversation was left meanwhile.
     ///
     /// - Parameters:
     ///   - name: The name to show until the file is there.
@@ -79,9 +83,22 @@ extension MessengerModel {
     public func addVideo(
         name: String, quality: PhotoQuality = .small, to destination: Data, load: @Sendable () async throws -> PickedVideo
     ) async -> VideoAddResult {
+        await loadVideo(beginChoice(name: name, quality: quality, for: destination), for: destination, load: load)
+    }
+
+    /// Shows a new video in the tray before its file is there, and keeps an earlier one aside.
+    func beginChoice(name: String, quality: PhotoQuality, for destination: Data) -> VideoDraft {
         let draft = VideoDraft(name: name, quality: quality)
+        endPreparation(for: destination)
+        // One that was still being loaded itself never replaced anything.
+        if let earlier = videoDrafts[destination], earlier.source != nil { videoWork.replaced[destination] = earlier }
         videoWork.choices[destination] = draft.id
-        if videoDrafts[destination] == nil { videoDrafts[destination] = draft }
+        videoDrafts[destination] = draft
+        return draft
+    }
+
+    /// Loads and copies the file of a choice, then prepares it (see `addVideo`).
+    func loadVideo(_ draft: VideoDraft, for destination: Data, load: @Sendable () async throws -> PickedVideo) async -> VideoAddResult {
         let picked: PickedVideo
         do {
             picked = try await load()
@@ -89,7 +106,9 @@ extension MessengerModel {
             return endChoice(draft.id, for: destination) ? .failed : .superseded
         }
         guard let tools = videoTools else {
-            return endChoice(draft.id, for: destination) ? .notVideo(picked) : .superseded
+            if endChoice(draft.id, for: destination) { return .notVideo(picked) }
+            picked.discard()
+            return .superseded
         }
         let source: VideoSource
         do {
@@ -106,24 +125,38 @@ extension MessengerModel {
             await tools.preparer.discard(source)
             return .superseded
         }
-        if videoDrafts[destination]?.id != draft.id {
-            removeVideo(for: destination)
-            videoDrafts[destination] = draft
-        }
         videoWork.choices[destination] = nil
+        discardVideo(videoWork.replaced.removeValue(forKey: destination))
+        if var others = attachmentDrafts[destination], others.photo != nil || others.voice != nil {
+            others.removePhoto()
+            others.removeVoice()
+            setAttachmentDraft(others, for: destination)
+        }
         videoDrafts[destination]?.setSource(source)
         drawDraftPoster(for: destination)
         prepareVideo(for: destination)
         return .added
     }
 
-    /// Ends a choice that gave no video, with its placeholder in the tray. Returns false when
-    /// another choice or a removal ended it before.
+    /// Ends a choice that gave no video: its placeholder leaves the tray and an earlier video
+    /// comes back. Returns false when another choice or a removal ended it before.
     private func endChoice(_ id: UUID, for destination: Data) -> Bool {
-        if videoDrafts[destination]?.id == id { videoDrafts[destination] = nil }
         guard videoWork.choices[destination] == id else { return false }
         videoWork.choices[destination] = nil
+        videoDrafts[destination] = videoWork.replaced.removeValue(forKey: destination)
+        prepareVideo(for: destination)
         return true
+    }
+
+    /// Whether the file of a conversation's video is still being loaded, so that nothing is sent.
+    func isLoadingVideo(for destination: Data) -> Bool {
+        videoWork.choices[destination] != nil
+    }
+
+    /// Removes the working files of a video that left its draft.
+    private func discardVideo(_ draft: VideoDraft?) {
+        guard let source = draft?.source, let tools = videoTools else { return }
+        Task { await tools.preparer.discard(source) }
     }
 
     /// Selects the quality of the draft's video and prepares it when needed.
@@ -161,8 +194,8 @@ extension MessengerModel {
     public func removeVideo(for destination: Data) {
         videoWork.choices[destination] = nil
         endPreparation(for: destination)
-        guard let draft = videoDrafts.removeValue(forKey: destination), let source = draft.source, let tools = videoTools else { return }
-        Task { await tools.preparer.discard(source) }
+        discardVideo(videoWork.replaced.removeValue(forKey: destination))
+        discardVideo(videoDrafts.removeValue(forKey: destination))
     }
 
     /// Prepares again what iOS stopped in the background. Called when the app is active again.
