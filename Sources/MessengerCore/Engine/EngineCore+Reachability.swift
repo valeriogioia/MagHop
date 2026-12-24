@@ -156,6 +156,10 @@ extension EngineCore {
             log("PATH LOOKUP for \(destination.hex) waits for the request sent \(Int(time.timeIntervalSince(last))) s ago")
             return .pending(since: last, eligibleAt: last.addingTimeInterval(gate))
         }
+        if let sentAt = contactPathRequest(to: destination, at: time) {
+            log("PATH LOOKUP for \(destination.hex) waits for the request the engine sent on its own")
+            return .pending(since: sentAt, eligibleAt: sentAt.addingTimeInterval(configuration.linkPathWait))
+        }
         guard !onlineInterfaces.isEmpty else { return .notConnected }
         log("PATH LOOKUP for \(destination.hex) asked by the user")
         requestPath(for: destination)

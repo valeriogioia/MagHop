@@ -86,6 +86,9 @@ extension EngineCore {
             publicHubWaitsLogged = []
         }
         publicHubAccess = access
+        if access != .afterDelay {
+            cancelContactPathRequest()
+        }
         if returnsToForeground {
             // Sockets may have died while the app was suspended: reconnect now, not at the end
             // of a backoff that grew in the background.
