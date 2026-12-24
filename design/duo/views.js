@@ -1,4 +1,12 @@
 // The prototype, gallery and 3× exports use the same screens.
+const duoPeerSearch = [
+  ['empty', 'Find a peer', 'Search by saved name, announced name or LXMF address. Only people heard in the last 30 minutes appear.'],
+  ['matches', 'Two matches', 'Both names match. Check the short addresses before choosing a person.'],
+  ['one', 'One match', 'On Prometheus One, the announced name Juniper finds the contact saved as Maya Chen.'],
+  ['none', 'No match', 'Search in New chat keeps your words and also looks through people heard earlier.'],
+  ['zero', 'No active peers', 'The server is connected. The field appears with the first recent peer.'],
+  ['offline', 'Disconnected', 'With no connection, show the connection state instead of an empty search.']
+];
 const duoViews = [
   ['chats', 'Cover', 'Chats', 'Choose a chat or pull down to check for messages.'],
   ['chat', 'Cover', 'Chat', 'Write a reply, then open the device to keep writing.'],
@@ -27,11 +35,15 @@ const duoViews = [
   ['peer-open', 'Open', 'Peer actions', 'Connection and the chosen person share the open screen. Fold the device without changing the address.', 'open'],
   ['peer-focus', 'Open', 'Focused row', 'Use the arrow keys to move between rows. Return, Space or Shift+F10 opens the actions.', 'open'],
   ['peer-seated', 'Seated', 'Peer actions', 'Keep the selected identity and its actions above the fold. The source list stays below.', 'seated-chats'],
-  ['video-download', 'Cover', 'Download', 'Only the attachment size is known while it downloads.', 'chat']
+  ['video-download', 'Cover', 'Download', 'Only the attachment size is known while it downloads.', 'chat'],
+  ...['Cover','Open','Seated'].flatMap(pose=>duoPeerSearch.map(([state,title,note])=>[
+    'peer-search-'+pose.toLowerCase()+'-'+state,pose,title,note,
+    pose==='Cover'?'chats':pose==='Open'?'open':'seated-chats'
+  ]))
 ].map(([id, pose, title, note, layout = id]) => {
   const split = pose === 'Open' || pose === 'Book';
   const [width, height] = split ? [951, 669] : pose === 'Cover' ? [466, 678] : [669, 951];
-  return {id, layout, peer:id.startsWith('peer-'), video:id.startsWith("video-"), pose, title, note, split, list: layout === 'chats' || title === 'Chats' || id==='peer-seated', width, height};
+  return {id, layout, peer:id.startsWith('peer-'), video:id.startsWith("video-"), pose, title, note, split, list: layout === 'chats' || title === 'Chats' || layout==='seated-chats', width, height};
 });
 
 // A transfer fraction and a finished-message count are independent.

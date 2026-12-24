@@ -57,7 +57,7 @@
     const size = D.view().layout==='open' ? 64 : D.view().layout==='chat' ? 44 : 52;
     const overflow = D.view().width===669 ? control('more','More','more') : '';
     const last = active.messages.at(-1)?.time||'';
-    const sub = person.live ? 'Connected' : person.peer?ActivePeers.last(person.peer):last.includes(':') ? 'Active' : last==='Yesterday'?'Last heard yesterday':'Last heard on '+last;
+    const sub = person.live ? 'Connected' : person.peer?(Number.isFinite(person.peer.heard)?ActivePeers.last(person.peer):'Not heard yet'):last.includes(':') ? 'Active' : last==='Yesterday'?'Last heard yesterday':'Last heard on '+last;
     return '<header class="dt-head"><div class="dt-contact">'+
       (headerBack?control('back','Back to Chats','back',29):'')+
       '<button class="dt-who" data-dt="info" aria-label="'+esc(person.name+', '+sub+'. Contact details')+'">'+
@@ -227,14 +227,14 @@
   sound.addEventListener('waiting',()=>clearTimeout(stopTimer));
 
   // The simulated keys edit the same native field as hardware typing, including selected text.
-  function drawKeys() {
+  function drawKeys(host=el('.dt-keys')) {
     const rows = keyboard==='letters'?['QWERTYUIOP','ASDFGHJKL','ZXCVBNM']:
       keyboard==='numbers'?['1234567890','-/:;()$&@“','.,?!’#+']:
       ['😀😊😌😅😂🥹😍😎😴🤓','🙌👍👏👋👌💪🤝🙏🤞','❤️💙✨🎉🔥🌲🏔'];
     const key=(value,label=value,face=esc(label),role='')=>'<button type="button" data-key="'+esc(value)+'" class="'+role+'" aria-label="'+esc(label)+'">'+face+'</button>';
     const glyphs=new Intl.Segmenter('en',{granularity:'grapheme'});
     const letters=row=>[...glyphs.segment(row)].map(({segment})=>key(segment)).join('');
-    el('.dt-keys').innerHTML=rows.map((row,i)=>'<div>'+
+    host.innerHTML=rows.map((row,i)=>'<div>'+
       (i===2?key('shift',shifted?'Shift on':'Shift',icon('shift',26),'dt-control'+(shifted?' dt-shifted':'')):'')+
       letters(row)+(i===2?key('delete','Delete',icon('delete',27),'dt-control'):'')+'</div>').join('')+
       '<div>'+key(keyboard==='numbers'?'ABC':'123',keyboard==='numbers'?'ABC':'123',keyboard==='numbers'?'ABC':'123','dt-control')+
@@ -246,9 +246,10 @@
     el('#duo-draft').blur();
     D.show('seated-chat');
   }
-  function typeKey(key) {
+  function typeKey(key,field,host,done) {
+    if(field&&(key==='hide'||key==='return'))return done();
     if(key==='hide')return hideKeyboard();
-    const search=el('.dt-find'),input=search.hidden?el('#duo-draft'):search.querySelector('input');
+    const search=field?null:el('.dt-find'),input=field||(search.hidden?el('#duo-draft'):search.querySelector('input'));
     const start=input.selectionStart,end=input.selectionEnd;
     input.focus({preventScroll:true});
     if(['shift','123','ABC','emoji'].includes(key)){
@@ -256,7 +257,7 @@
         if(keyboard!=='letters')keyboard='letters';
         else shifted=!shifted;
       }else keyboard=key==='123'?'numbers':key==='emoji'&&keyboard!=='emoji'?'emoji':'letters';
-      drawKeys();return;
+      drawKeys(host);return;
     }
     if(key==='return'&&!search.hidden)return moveResult();
     if(key==='delete'){
@@ -266,11 +267,13 @@
     }else{
       const text=key==='space'?' ':key==='return'?'\n':shifted?key:key.toLowerCase();
       input.setRangeText(text,start,end,'end');
-      if(shifted){shifted=false;drawKeys()}
+      if(shifted){shifted=false;drawKeys(host)}
     }
     input.dispatchEvent(new Event('input',{bubbles:true}));
   }
 
+  // The peer filter and conversation use the same keyboard and text editing behavior.
+  D.keyboard={draw:drawKeys,press:typeKey};
   function moveResult() {
     const field=el('.dt-find');
     root.querySelectorAll('.dt-hit').forEach(n=>n.classList.remove('dt-hit'));

@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 120 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 126 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -9,6 +9,25 @@
 Open the HTML files from a checkout. The gallery filters by feature and text. **Compare** shows Pop and Glass side by side in either appearance. The prototype starts in Pop with the system appearance. Choose a scene in the middle of the toolbar. Change the preview size to keep the current conversation and try another layout. The expand control removes the frame and uses the browser window. Press Escape to return after closing any open sheets.
 
 The [iOS reference](../MagHop-iOS.html) defines the product behavior, language and palette. This tablet reference extends the same app to resizable windows. It uses local fixtures and the existing design assets. It runs without a server or a checkout of another design branch.
+
+## Search active peers · after 0.3.0
+
+[Empty field](../MagHop-iPadOS.html?screen=peer-search-empty) · [Two matches](../MagHop-iPadOS.html?screen=peer-search-matches) · [One server](../MagHop-iPadOS.html?screen=peer-search-one) · [No match](../MagHop-iPadOS.html?screen=peer-search-none) · [Quiet network](../MagHop-iPadOS.html?screen=peer-search-zero) · [Disconnected](../MagHop-iPadOS.html?screen=peer-search-offline)
+
+Reuse the New chat field with **Name or address** above **Active peers** as soon as the list has one person. In Connection, combine the last 30 minutes from connected servers by full LXMF address. In Server details, use only that server. Keep each query separate. A quiet connection shows **No active peers**. Going offline shows **Disconnected** with the existing Connect button. Omit the field on initial empty and offline screens. If the last result expires while typing, keep the query, focus and keyboard.
+
+Filter on this device. Match the saved name, announced name or any part of the full address. Try **Juniper** to find Maya Chen. **Nina** returns two namesakes. Keep both short addresses even when an address fragment narrows the list to one person. Update **Active peers · 2 of 34** as observations change. Preserve the field, list anchor and selected address during live updates. Open the existing peer actions and return to the same result on dismissal.
+
+**Search in New chat** repeats the query across local history. Try **Robin** to find Robin Ellis outside the window. A complete address offers **Review in New chat**. Show the full address for review. Only **Message** opens the composer. Respect existing blocks and never send a message or save a contact from a search.
+
+| Hardware keyboard | Behavior |
+| --- | --- |
+| ⌘F or Tab | Focus **Search active peers** in this window. ⌘F selects the current text. |
+| ↓, ↑ | Move from the field to the first result and through matches. ↑ from the first returns to the field. Keep text editing shortcuts and input method composition intact. |
+| Return | Open actions for the focused result. With focus in the field, use the first match. |
+| Escape | Dismiss one popover step first. Then clear the query and keep focus. Escape in an empty field ends search and leaves the window open. The next Escape follows ordinary dismissal. |
+
+VoiceOver labels the field **Search active peers**. Speak **2 matches among 34 active peers.** once after 400 ms without editing. Avoid repeating the count on each live announcement. Preserve the full selection by address even if the row expires. Return to the heading if the selected address has gone.
 
 ## Active peers · 0.3.0
 
@@ -190,7 +209,7 @@ Follow the [shared relay rules](../README.md#choosing-an-offline-relay--rm-060) 
 | Task | Touch or pointer | Hardware keyboard |
 | --- | --- | --- |
 | New chat | Tap + and choose New chat | ⌘N |
-| Search | Search chats or use the magnifier in a thread | ⇧⌘F for Chats, ⌘F for this thread |
+| Search | Search chats or use the magnifier in a thread | ⇧⌘F for Chats, ⌘F for this thread or active peers in Connection and Server details |
 | Contact | Tap the contact name or Info | ⌘I |
 | Refresh | While connected in Automatic or Manual, pull from the top of Chats or use the split view’s refresh button | ⌘R |
 | Focused server | Hold and drag, or secondary-click to move one position | ⌥↑ / ⌥↓ |
@@ -219,6 +238,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 120 screens and 480 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 126 screens and 504 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

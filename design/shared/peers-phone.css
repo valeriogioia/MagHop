@@ -43,23 +43,89 @@
 .mv .ap-success{display:flex;align-items:center;justify-content:space-between;position:absolute;top:46px;left:73px;right:68px;padding:0 2px 0 12px;border-radius:21px;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 20px #0002;z-index:5}
 .mv .ap-success strong{font-size:15px}.mv .ap-success .mv-quiet{font-size:15px;min-height:44px}
 .mv .ap-banner{align-self:center}
-.mv:has(.ap-server[data-ap-stage^=apLarge]){font-size:53px}
-.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-sheet{max-height:93%}
-.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-top{height:60px}
-.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-sheet h3{font-size:1.04em}
-.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-address .mv-code{font-size:.74em}
-.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-address span,.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-sheet .mv-hint{font-size:.72em}
-.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-actions button{min-height:80px;white-space:normal;line-height:1.1;overflow-wrap:anywhere;border-radius:30px}
-.mv .ap-server[data-ap-stage^=apLarge] .mv-title{font-size:1.1em}
-.mv .ap-server[data-ap-stage^=apLarge] .mv-row{padding-block:16px}
-.mv .ap-server[data-ap-stage^=apLarge] .ap-row{display:grid;grid-template-columns:1fr auto;gap:7px}
-.mv .ap-server[data-ap-stage^=apLarge] .ap-row .mv-ava{width:56px;height:56px;font-size:21px}
-.mv .ap-server[data-ap-stage^=apLarge] .ap-row .mv-txt{grid-column:1;grid-row:2}
-.mv .ap-server[data-ap-stage^=apLarge] .ap-row .mv-tail{grid-column:2;grid-row:2}
-.mv .ap-server[data-ap-stage^=apLarge] .ap-marker{grid-column:2;grid-row:1}
-.mv .ap-server[data-ap-stage^=apLarge] .mv-row .mv-txt strong{font-size:.94em}
-.mv .ap-server[data-ap-stage^=apLarge]+.mv-foot button{font-size:.88em;border-radius:32px;overflow-wrap:anywhere}
-.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-scroll{padding-bottom:max(62px,env(safe-area-inset-bottom))}
-.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-identity p{text-wrap:balance}
-.mv:has(.ap-server[data-ap-stage^=apLarge]) .ap-address span{font-size:.67em}
+.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])){font-size:53px}
+.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])) .ap-sheet{max-height:93%}
+.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])) .ap-top{height:60px}
+.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])) .ap-sheet h3{font-size:1.04em}
+.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])) .ap-address .mv-code{font-size:.74em}
+.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])) .ap-address span,.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])) .ap-sheet .mv-hint{font-size:.72em}
+.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])) .ap-actions button{min-height:80px;white-space:normal;line-height:1.1;overflow-wrap:anywhere;border-radius:30px}
+.mv .ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge]) .mv-title{font-size:1.1em}
+.mv .ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge]) .mv-row{padding-block:16px}
+.mv .ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge]) .ap-row{display:grid;grid-template-columns:1fr auto;gap:7px}
+.mv .ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge]) .ap-row .mv-ava{width:56px;height:56px;font-size:21px}
+.mv .ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge]) .ap-row .mv-txt{grid-column:1;grid-row:2}
+.mv .ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge]) .ap-row .mv-tail{grid-column:2;grid-row:2}
+.mv .ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge]) .ap-marker{grid-column:2;grid-row:1}
+.mv .ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge]) .mv-row .mv-txt strong{font-size:.94em}
+.mv .ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])+.mv-foot button{font-size:.88em;border-radius:32px;overflow-wrap:anywhere}
+.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])) .ap-scroll{padding-bottom:max(62px,env(safe-area-inset-bottom))}
+.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])) .ap-identity p{text-wrap:balance}
+.mv:has(.ap-server:is([data-ap-stage^=apLarge],[data-ap-stage^=apSearchLarge])) .ap-address span{font-size:.67em}
 .mv .ap-confirm .id-alert-actions button{border-radius:0}
+
+/* The New chat field stays directly above the active list in both scopes. */
+.mv .ap-browser{margin-top:19px}
+.mv .ap-server .ap-browser{margin-top:14px}
+.mv .ap-browser .ap-results{margin-top:11px}
+.mv .ap-input{display:flex;align-items:center;position:relative}
+.mv .ap-input input{padding:9px 13px 9px 39px;min-height:44px;text-overflow:ellipsis}
+.mv .ap-input input::-webkit-search-cancel-button{display:none}
+.mv .ap-input input:not(:placeholder-shown){padding-inline-end:44px}
+.mv .ap-input .cs-clear{position:absolute;inset-inline-end:0;display:grid;place-items:center;width:44px;height:44px;padding:0;background:transparent;border:0;color:var(--sub)}
+.mv .ap-input .cs-clear svg{width:18px;height:18px}
+.mv .ap-input input:placeholder-shown+.cs-clear{display:none}
+.mv .ap-results>h3{display:flex;align-items:baseline;gap:3px 0;flex-wrap:wrap}
+.mv .ap-results>h3 .ap-total{white-space:pre}
+.mv .ap-results>h3>span:last-child{font-weight:460;margin-left:auto}
+.mv .ap-results .ap-row{flex-wrap:nowrap}
+.mv .ap-results .ap-row .mv-txt{flex:1}
+.mv .ap-no-match{padding:23px 15px 11px;text-align:center;overflow-wrap:anywhere}
+.mv .ap-no-match p{margin:4px 0 7px;font-size:.88em;color:var(--sub)}
+.mv .ap-no-match .mv-code{font-size:.84em;line-height:1.45;margin:10px auto 6px;max-width:23ch}
+.mv .ap-no-match .mv-quiet{white-space:normal;overflow-wrap:anywhere}
+.mv .ap-search-title,.mv [data-ap=done],.mv .ap-keyboard{display:none}
+/* Represent scrolling the existing section to the top without moving the input
+   node or replacing the keyboard when the result count changes. */
+.mv:has(.ap-editing) .mv-body{display:flex;flex-direction:column;overflow:hidden;padding-block:9px 0}
+.mv:has(.ap-editing) .mv-body>:not(.ap-browser),.mv:has(.ap-editing) .mv-foot,.mv:has(.ap-editing) .mv-trailing{display:none}
+.mv .mv-body .ap-browser.ap-editing{display:flex;flex-direction:column;flex:1;min-height:0;margin:0}
+.mv .ap-editing .ap-input{flex:none}
+.mv .ap-editing input{box-shadow:inset 0 0 0 1.6px var(--link);border-color:transparent;outline:0}
+.mv .ap-editing .ap-results{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;padding-bottom:16px;overscroll-behavior:contain}
+.mv:has(.ap-editing) .ap-search-title{display:block;flex:1;min-width:0;text-align:center;font-size:17px;font-weight:690;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv:has(.ap-editing) [data-ap=done]{display:block;padding:0;min-width:44px;min-height:44px;font-size:17px}
+.mv:has(.ap-editing) .mv-nav{align-items:center}
+.mv:has(.ap-editing) .ap-keyboard{
+ --key:#fff;--mod:#bec3ce;--kb:#d6dae2;--key-ink:#17181b;
+ display:grid;grid-template-columns:minmax(0,1fr);width:100%;flex:none;gap:11px;padding:16px 4px 14px;background:var(--kb);color:var(--key-ink);
+ font:400 24px/1 var(--rt-font);border-radius:23px 23px 0 0;border-top:1px solid var(--line);user-select:none
+}
+[data-theme=dark] .mv:has(.ap-editing) .ap-keyboard{--kb:#292a2e;--key:#595a61;--mod:#424349;--key-ink:#fff}
+.ap-keyboard div{display:flex;justify-content:center;align-items:center;gap:5px;height:43px}
+.ap-keyboard span{display:grid;place-items:center;width:34px;height:100%;border-radius:9px;background:var(--key);box-shadow:0 1px 1px #1114;padding-bottom:3px}
+.ap-keyboard span.ap-mod{width:48px;background:var(--mod);font-size:21px}
+.ap-keyboard div:nth-child(3){gap:5px}
+.ap-keyboard div:nth-child(3) span:first-child{margin-right:7px}
+.ap-keyboard div:nth-child(3) span:last-child{margin-left:7px}
+.ap-keyboard div:nth-child(4) span{width:91px;font-size:17px;padding:0}
+.ap-keyboard span.ap-return{color:#fff;background:#1262d5}
+.ap-keyboard span.ap-space{flex:1}
+.ap-keyboard div.ap-utility{justify-content:space-between;padding-inline:24px;height:33px;color:var(--key-ink)}
+.ap-keyboard .ap-utility svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+/* AX5. The heading wraps above, never beside the results. */
+.mv.ax .ap-browser .ap-results>h3{display:grid;gap:0;line-height:1.17;font-size:.72em;grid-template-columns:1fr auto;overflow-wrap:anywhere}
+.mv.ax .ap-browser .ap-results>h3>span:first-child{grid-column:1/-1}
+.mv.ax .ap-browser .ap-total>span{display:none}
+.mv.ax .ap-browser .ap-results>h3>span:not(:first-child){font-size:.86em;margin:4px 0 10px}
+.mv .ap-server[data-ap-stage^=apSearchLarge] .ap-row{grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px;padding-block:11px}
+.mv .ap-server[data-ap-stage^=apSearchLarge] .ap-row .mv-ava{width:44px;height:44px;font-size:17px}
+.mv .ap-server[data-ap-stage^=apSearchLarge] .ap-row .mv-txt{display:contents}
+.mv .ap-server[data-ap-stage^=apSearchLarge] .ap-row small{grid-column:1/3}
+.mv .ap-server[data-ap-stage^=apSearchLarge] .ap-row .mv-tail{grid-area:2/3}
+.mv .ap-server[data-ap-stage^=apSearchLarge] .ap-row .ap-marker{grid-area:1/3}
+.mv.ax .ap-input input{padding-block:8px;font-size:.88em;line-height:1.16}
+.mv.ax .ap-input .cs-clear svg,.mv.ax .ap-input>.glyph{width:24px;height:24px}
+.mv.ax .ap-input .glyph{inset-inline-start:10px}
+.mv.ax .ap-input input:placeholder-shown{font-size:.6em;min-height:71px}
+.mv.ax .ap-results .ap-row .mv-txt small{font-size:.69em;line-height:1.23}

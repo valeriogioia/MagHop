@@ -2920,6 +2920,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Reveal, copy, confirm</h4><p>Reveal the recovery words on request. After a successful copy, draw the checkmark over 320 ms and show “Copied to clipboard” for 2.6 seconds. Announce success once.</p><a href="#library" data-ds-screen="recovery">Open recovery screen →</a></div>
         <div><h4>Server order</h4><p>A brief lift on first use hints at the gesture. Hold any saved server for 350 ms. Lift the row, show a grip and move its neighbors aside as the insertion line changes. Release to save. Skip motion when requested. A tap opens details.</p><a href="#library" data-ds-screen="mvp-svOrder">Preview the gesture →</a></div>
         <div><h4>Active peer actions</h4><p>Use a full-width button with a last heard time and chevron in Connection and Server. Add a person-check for a saved contact. <a data-ds-screen="mvp-apServer" href="#library">Rows</a> · <a data-ds-screen="mvp-apNew" href="#library">Peer sheet</a> · <a data-ds-screen="mvp-apLarge" href="#library">Largest text</a></p></div>
+        <div><h4>Active peer search</h4><p>Reuse the New chat field directly above the active list. Pin it below the navigation bar while typing. The count and rows filter locally, with no change to the servers. <a data-ds-screen="mvp-apSearchEmpty" href="#library">Connection</a> · <a data-ds-screen="mvp-apSearchServer" href="#library">One server</a> · <a data-ds-screen="mvp-apSearchLarge" href="#library">Largest text</a></p></div>
         <div><h4>Server setup</h4><p>After the public name, offer Prometheus One or a custom server. Continue opens the custom form with port 4242 filled. Connect starts the connection immediately. For local addresses, keep the same-network hint in the form and let iOS handle permission.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a server →</a></div>
         <div><h4>PIN first, Face ID optional</h4><p>Choose and confirm a six-digit app PIN in Settings → Privacy → App Lock. Keep Use PIN available after a cancelled scan.</p><a href="#library" data-ds-screen="mvp-lkPrivacy">Open App Lock →</a></div>
         <div><h4>Import identity</h4><p>Distinguish a raw private key from an encrypted backup. Keep the key masked and show the full LXMF address before saving.</p><a href="#library" data-ds-screen="mvp-ikSource">Review import →</a></div>
@@ -4858,7 +4859,7 @@ function peerGroup(title,rows,group,mode,snapshot){
  const visible=group?rows.slice(0,peerGroupLimit):rows;
  const extra=rows.length-visible.length;
  const note=extra?'<p class="mv-hint peer-limit" data-peer-limit="'+group+'">Showing the '+peerGroupLimit+' most recent. Search by name or address to find '+extra+' more '+(extra===1?'peer':'peers')+'.</p>':'';
- const cells=visible.map(p=>!snapshot&&brBlocked(p.addr)?brResult(p,mode):mvRow(mvLabel(p),mvShort(p)+' · '+mvTime(p),'',mvAct(mode)+' data-addr="'+p.addr+'"',mvAvatar(p))).join('');
+ const cells=visible.map(p=>!snapshot&&p.blocked?mvRow(mvLabel(p),'Blocked · '+mvShort(p),'','disabled',mvAvatar(p)):!snapshot&&brBlocked(p.addr)?brResult(p,mode):mvRow(mvLabel(p),mvShort(p)+' · '+mvTime(p),'',mvAct(mode)+' data-addr="'+p.addr+'"',mvAvatar(p))).join('');
  return mvSection(title,mvCard(cells)+note);
 }
 /** Position the two scrolled design examples without changing the order or removing earlier rows. */
@@ -4877,17 +4878,19 @@ function positionPeerExample(results){
   showTitle();area.addEventListener('scroll',showTitle,{passive:true});
  }
 }
-function mvFindAddr(addr) {return mvState.contacts.get(addr)||mvPeers.find(p=>p.addr===addr)||peerSamples.find(p=>p.addr===addr)||[...inboxExamples,...profileThreads].find(row=>row.p.addr===addr)?.p||{name:'',addr};}
+function mvFindAddr(addr) {return mvState.contacts.get(addr)||phonePeers.history().find(p=>p.addr===addr)||mvPeers.find(p=>p.addr===addr)||peerSamples.find(p=>p.addr===addr)||[...inboxExamples,...profileThreads].find(row=>row.p.addr===addr)?.p||{name:'',addr};}
 function mvResults(query,mode,snapshot=false,frame=''){
  const pool=new Map([...mvPeers,...inboxExamples.map(row=>row.p)].map(p=>[p.addr,p]));
  if(frame==='new'||Object.hasOwn(peerQueries,frame))for(const p of peerSamples)pool.set(p.addr,p);
+ if(!snapshot&&frame==='new')for(const p of phonePeers.history())pool.set(p.addr,p);
  if(!snapshot)for(const [addr,p] of mvState.contacts)pool.set(addr,p);
  if(!snapshot&&mvState.quietNetwork&&!Object.hasOwn(peerQueries,frame)){
   for(const [addr,p] of pool)if(p.heard!=null&&p.heard<=30)pool.set(addr,{...p,heard:p.heard+43});
  }
  const q=peerFold(query.trim());
  const byName=(a,b)=>mvLabel(a).localeCompare(mvLabel(b));
- const found=[...pool.values()].filter(p=>[p.name,p.addr,mvLabel(p)].some(x=>peerFold(x).includes(q)))
+ const found=(!snapshot&&frame==='new'&&phonePeers.historyQuery()!=null?PeerSearch.match([...pool.values()],query):
+  [...pool.values()].filter(p=>[p.name,p.addr,mvLabel(p)].some(x=>peerFold(x).includes(q))))
   .sort((a,b)=>(a.heard??Infinity)-(b.heard??Infinity)||byName(a,b));
  if(frame==='ppContacts'){
   const saved=[ppLuca,mvPeers[0],inboxExamples[3].p].filter(p=>found.some(entry=>entry.addr===p.addr));
@@ -4895,7 +4898,7 @@ function mvResults(query,mode,snapshot=false,frame=''){
     p.addr===ppLuca.addr?mvAct('ppThread'):mvAct('openPeer')+' data-addr="'+p.addr+'"',
     ppFace(p,ppHasPhoto(p,frame,snapshot)?ppImage('luca'):null))).join(''))):mvEmpty('lookup','No matches','Try another name or address.');
  }
- const saved=p=>!snapshot&&mvState.contacts.has(p.addr);
+ const saved=p=>!snapshot&&(p.saved||mvState.contacts.has(p.addr));
  const groups=mode==='choose'?[['Matching peers',found]]:[
   ['Saved contacts',found.filter(saved).sort(byName)],
   ['Active · Last 30 min',found.filter(p=>p.heard!=null&&p.heard<=30&&!saved(p)),'active'],
@@ -7240,7 +7243,7 @@ function serverDetail(row,list,frame,snapshot){
  const ids=active?phonePeers.visible(row.peers,snapshot):[];
  return mvTitle(row.name)+(row.phase==='Waiting to retry'?serverBackoff(row):mvStateLabel(serverTone(row.phase),row.phase))+
  mvCard(mvRow('Address',row.host+':'+row.port,'globe')+mvRow('Last announce heard',row.heard,'time'))+
- (ids.length?phonePeers.rows(ids,frame,snapshot):mvSection('Active peers · 0',mvCard(mvRow('No active peers',active?'Listening for announces.':'Peers appear here when the server is connected.','nodes'))))+
+ (ids.length||!snapshot&&phonePeers.hasFilter()?phonePeers.rows(ids,frame,snapshot):phonePeers.cold(row.phase==='Disconnected'?'Disconnected':'No active peers',active?'Listening for announces.':'Peers appear here when the server is connected.'))+
  mvSection('Manage',mvCard(mvRow('Edit server','','compose',mvGo('svEdit'))+
  (list.length>1?mvRow('Remove server…','','idTrash',mvGo('svRemove')):'')))+
  (list.length>1?'':mvHint('Keep at least one saved server.'));
@@ -12272,7 +12275,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  if(maFrames.has(id.slice(4)))return maScreen(id.slice(4),snapshot);
  if(alIsFrame(id))return alScreen(id.slice(4),snapshot);
  const frame=id.slice(4),screen=phonePeers.host(frame)??inboxFrameAliases[frame]??frame,s=mvState;
- let back=true,nav='',trailing='',body='',foot='',composer='',kind='',result='';
+ let back=true,nav='',trailing='',body='',foot='',composer='',kind='',result='',peerTitle='Connection';
  const outgoingOffline=Object.hasOwn(offlineCopy,screen),inboxOffline=Object.hasOwn(syncCopy,screen);
  const contextSample=Object.hasOwn(ctxSamples,screen);
  const isThread=arrivalFrames.has(screen)||replyFrames.has(screen)||contextSample||outgoingOffline||screen==='offLate'||Object.hasOwn(mvSeedDraft,screen)||['thread','delivery','signature','largeChat'].includes(screen);
@@ -12387,7 +12390,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
    foot=mvButton(edit?'Save':'Add server',mvAct('svSave'),false,!edit);
   }else{
    kind='ap-server';
-   body=serverDetail(row,list,frame,snapshot);
+   peerTitle=row.name;body=serverDetail(row,list,frame,snapshot);
    foot=mvButton(row.phase==='Disconnected'?'Connect':'Disconnect',mvAct('serverToggle')+' data-id="'+h(row.id)+'"');
    if(screen==='svRemove')result='<div class="ctx-local-alert"><section role="alertdialog" aria-modal="true" aria-label="Remove server?" class="id-alert"><h3>Remove server?</h3><p>MagHop will stop using '+h(row.name)+'. Your chats and contacts stay on this device.</p><div class="id-alert-actions">'+mvButton('Cancel',mvAct('back'),true)+mvButton('Remove server',mvAct('svRemove'),true)+'</div></section></div>';
   }break;
@@ -12444,7 +12447,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   if(['online','zero','retry','offRoute','offNoRoute'].includes(screen)){
    const activePeer=['online','offRoute','offNoRoute'].includes(screen)&&!off;
    const recent=showList?phonePeers.activeAddresses(routes):phonePeers.addresses;
-   body+=(activePeer?phonePeers.rows(phonePeers.visible(recent,snapshot),frame,snapshot):mvSection('Active peers · 0',mvCard(mvEmpty('nodes',screen==='zero'?'No active peers':'No recent peers',screen==='zero'?'Listening for announces. You can still message a known address.':'Peers appear here after they announce.'))))+
+   body+=(activePeer||!snapshot&&phonePeers.hasFilter()?phonePeers.rows(phonePeers.visible(recent,snapshot),frame,snapshot):phonePeers.cold(off?'Disconnected':screen==='zero'?'No active peers':'No recent peers',off?'Peers appear when you reconnect.':screen==='zero'?'Listening for announces. You can still message a known address.':'Peers appear here after they announce.'))+
    mvSection('Last announce',mvCard(mvRow('Last announce received',off||screen==='retry'?'4 min ago':screen==='zero'?'47 min ago':'4 min ago','time')));
   }
   if(screen==='retry')foot=mvButton('Retry now',mvAct('retry'))+mvButton('Open chats',mvGo('chats'),true);
@@ -12566,6 +12569,10 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  }
  contextOverlay+=phonePeers.overlay(frame,snapshot);
  if(screen==='replyOriginal')composer=replyReturnButton()+composer;
+ if(body.includes('class="ap-browser')){
+  const chrome=phonePeers.searchChrome(peerTitle);
+  nav+=chrome.nav;composer+=chrome.keyboard;
+ }
  const backButton=back?mvNavButton('back','Back',mvAct('back')):'';
  return '<div class="phone mv '+(kind==='inbox-body'?'inbox ':'')+(large?'ax ':'')+'"><div class="mv-status" aria-hidden="true"><span>'+(sample?ctxHourText(ctxTime(sample)):isPullFrame(frame)||hit||csFrames[frame]?'15:52':screen==='offUpdated'?'9:43':'9:41')+'</span>'+mvSvgStatus+'</div><div class="mv-nav">'+backButton+nav+'<div class="mv-trailing">'+trailing+'</div></div><div class="mv-body '+kind+'"'+(kind==='ap-server'?' data-ap-stage="'+h(frame)+'"':'')+'>'+body+'</div>'+(foot?'<div class="mv-foot">'+foot+'</div>':'')+composer+'<span class="mv-a11y" role="status" data-mv-status></span>'+contextOverlay+'</div>';
 }
@@ -12702,7 +12709,7 @@ function mvAfterDraw(){
   },1000);
  }
 }
-const mvDefaultBack={...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,frame==='apConnection'?'chats':'svList'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
+const mvDefaultBack={...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,phonePeers.host(frame)==='svOK'?'svList':'chats'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
  phonePeers.prepare(id.slice(4),remember);
  viPhone.prepare(id.slice(4));
@@ -12800,9 +12807,9 @@ function mvPrep(id,from,remember=true){
  if(id!==from)mvState.revealed=false;
  if(id===mid('zero')||id===mid('empty'))mvState.quietNetwork=true;
  if(id===mid('online')||id===mid('chats'))mvState.quietNetwork=false;
- if(id===mid('find')||id===mid('new')||Object.hasOwn(peerQueries,example))mvState.query=peerQueries[example]||'';
+ if(id===mid('find')||id===mid('new')||Object.hasOwn(peerQueries,example))mvState.query=example==='new'&&phonePeers.historyQuery()!=null?phonePeers.historyQuery():peerQueries[example]||'';
  if(id===mid('edit'))mvState.editName=null;
- if(id===mid('addAddress')||id===mid('address'))mvState.addr='';
+ if(id===mid('addAddress')||id===mid('address'))mvState.addr=example==='address'?PeerSearch.complete(phonePeers.historyQuery()||''):'';
  if(id===mid('retry')){mvState.connected=false;mvState.statusView='retry'}
  if(id===mid('online')&&from===mid('retry')){mvState.connected=true;mvState.statusView='online'}
 }
@@ -13265,6 +13272,9 @@ const libraryBoardTags={
  'peer-rows':'peers active connection server pressed focus keyboard',
  'peer-actions':'peers contacts save review offline connection unblock',
  'peer-access':'peers accessibility largest text dynamic-type',
+ 'peer-search':'peers active connection server search filter name address keyboard local',
+ 'peer-search-states':'peers active connection server search filter no matches offline address new chat',
+ 'peer-search-access':'peers active search voiceover keyboard accessibility largest text dynamic-type',
  'shared-opening':'shared chat contacts attachments files opening signature warning failure',
  'shared-chat':'shared chat contacts attachments','shared-files':'shared chat contacts attachments files preview txt pdf audio gpx','shared-actions':'shared chat contacts attachments preview',
  'block-entry':'block report safety contacts messages chat stranger','block-inbox':'block safety chats delete','block-local':'block unblock safety privacy history',

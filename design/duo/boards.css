@@ -160,6 +160,10 @@ footer a:first-child {margin-right:auto}
 .example.back img{width:100%;left:0;top:0}
 .example.menu img{width:100%;left:0;top:0}
 .line .duo-progress{color:var(--accent);visibility:hidden;flex:none}
-.example.peer-row img{width:calc(100% * 951 / 381);left:0;top:-84%}
+.example.peer-row img{width:calc(100% * 951 / 381);left:0;top:-110%}
 .example.peer-choice img{width:calc(100% * 466 / 382);left:0;bottom:-2%}
 .example.peer-fold img{width:100%;left:0;top:-12%}
+
+.example.peer-search[data-pose=peer-search-cover-matches] img{width:calc(100% * 466 / 382);left:0;top:-19%}
+.example.peer-search[data-pose=peer-search-open-one] img{width:calc(100% * 951 / 381);left:0;top:-18%}
+.example.peer-search-seated img{width:100%;left:0;top:-11%}

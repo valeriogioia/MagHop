@@ -1,5 +1,7 @@
 # MagHop design
 
+[Search active peers · after 0.3.0](#search-active-peers) covers local search in Connection and server details, including [duplicate names](MagHop-iOS.html?screen=mvp-apSearchMatches#library), [New chat](MagHop-iOS.html?screen=mvp-apSearchNone#library) and [large text](MagHop-iOS.html?screen=mvp-apSearchLarge#library).
+
 [File details · 0.3.0](Transfers-and-files-0.3.0.md#file-details-review--23-december) covers the seven review decisions, [file state examples](Transfers-and-files-0.3.0.md#file-state-examples) and the [message menu at maximum text](Transfers-and-files-0.3.0.md#message-menu-at-maximum-text).
 
 [Active peers · 0.3.0](#active-peer-actions) covers messaging, adding and unblocking people from Connection or a server on all four devices.
@@ -16,7 +18,7 @@
 
 [Mac UI review](macos/UI-review.html) · [Developer findings](macos/UI-review-2026-12-21.md) · [Mac components](macos/README.md#approved-mac-components) · [Attach files](macos/README.md#attaching-files-on-mac) · [Save attachments](macos/README.md#saving-attachments) · [Mac backups](macos/README.md#mac-backups) · [App icon](macos/README.md#mac-app-icon)
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 113 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 119 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -34,11 +36,11 @@ Use **this device** or **your device** in app-authored English UI and accessibil
 
 ## iPhone Duo
 
-Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 112 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
+Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 184 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 120 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 126 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -190,6 +192,9 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | Active peer rows | Server, pressed, focused and Connection | [Light](mockups/mvp-peer-rows-light.png) | [Dark](mockups/mvp-peer-rows-dark.png) | [Light](mockups/glass/mvp-peer-rows-light.png) | [Dark](mockups/glass/mvp-peer-rows-dark.png) |
 | Peer actions | Review, name, save, confirm unblock and lost connection | [Light](mockups/mvp-peer-actions-light.png) | [Dark](mockups/mvp-peer-actions-dark.png) | [Light](mockups/glass/mvp-peer-actions-light.png) | [Dark](mockups/glass/mvp-peer-actions-dark.png) |
 | Active peers · AX5 | Largest text on iPhone, from the list to the actions | [Light](mockups/mvp-peer-access-light.png) | [Dark](mockups/mvp-peer-access-dark.png) | [Light](mockups/glass/mvp-peer-access-light.png) | [Dark](mockups/glass/mvp-peer-access-dark.png) |
+| Search active peers | Empty field, namesakes, announced name and server scope | [Light](mockups/mvp-peer-search-light.png) | [Dark](mockups/mvp-peer-search-dark.png) | [Light](mockups/glass/mvp-peer-search-light.png) | [Dark](mockups/glass/mvp-peer-search-dark.png) |
+| Search outcomes | No match, unknown address, quiet network and offline | [Light](mockups/mvp-peer-search-states-light.png) | [Dark](mockups/mvp-peer-search-states-dark.png) | [Light](mockups/glass/mvp-peer-search-states-light.png) | [Dark](mockups/glass/mvp-peer-search-states-dark.png) |
+| Peer search · AX5 | Largest text while typing and after Done | [Light](mockups/mvp-peer-search-access-light.png) | [Dark](mockups/mvp-peer-search-access-dark.png) | [Light](mockups/glass/mvp-peer-search-access-light.png) | [Dark](mockups/glass/mvp-peer-search-access-dark.png) |
 | Add a contact | Method picker, QR scanner, lookup by name, address entry | [Light](mockups/mvp-add-light.png) | [Dark](mockups/mvp-add-dark.png) | [Light](mockups/glass/mvp-add-light.png) | [Dark](mockups/glass/mvp-add-dark.png) |
 | Contact review & recovery | Review, saved contact, unsupported QR, camera access off | [Light](mockups/mvp-save-light.png) | [Dark](mockups/mvp-save-dark.png) | [Light](mockups/glass/mvp-save-light.png) | [Dark](mockups/glass/mvp-save-dark.png) |
 | Shared in chat | Media, files, voice notes and links | [Light](mockups/mvp-shared-chat-light.png) | [Dark](mockups/mvp-shared-chat-dark.png) | [Light](mockups/glass/mvp-shared-chat-light.png) | [Dark](mockups/glass/mvp-shared-chat-dark.png) |
@@ -972,6 +977,36 @@ In **Connection** and each server’s **Active peers**, tap anywhere on a row to
 **Large text and scrolling.** On iPhone the footer reserves its measured height and the bottom safe area. Keep **Remove server…** entirely above **Disconnect** with four peers at standard size. At [AX5](MagHop-iOS.html?screen=mvp-apLargeList#library) scroll the list independently, stack labels, keep the full address left to right and [scroll to the actions](MagHop-iOS.html?screen=mvp-apLargeActions#library) without shrinking text.
 
 **VoiceOver and keyboard.** Expose one button per row. For example, “Maya Chen, In contacts, Last heard 11 min ago, Address ending in 4 6 7 0, button.” Hint “Show actions.” Provide the same eligible custom actions. Move focus to the presented heading and read the complete address in groups of four. Announce **Contact saved** once. Keep sorting silent. On iPad and Mac, Tab and Shift-Tab move between controls, ↑ and ↓ move between peers, and Return, Space or Shift-F10 opens the choice. Keep Tab within the open panel. Escape steps back and ultimately restores focus to the same address or the section heading if the person left. If disconnection removes the section, use the screen heading.
+
+#### Search active peers
+
+**Release after 0.3.0.** Reuse the **New chat** search field directly above **Active peers** in [Connection](MagHop-iOS.html?screen=mvp-apSearchEmpty#library) and [server details](MagHop-iOS.html?screen=mvp-apSearchServer#library). Keep **Name or address** as the prompt. Show it as soon as the first person appears. A minimum of eight would move the field in and out of reach as people come and go.
+
+| Example | iPhone | iPad | Mac | Duo closed | Duo open | Duo half open |
+| --- | --- | --- | --- | --- | --- | --- |
+| Empty field | [Phone](MagHop-iOS.html?screen=mvp-apSearchEmpty#library) | [iPad](MagHop-iPadOS.html?screen=peer-search-empty) | [Mac](MagHop-macOS.html?screen=peer-search-empty) | [Cover](MagHop-iPhone-Duo.html?screen=peer-search-cover-empty) | [Open](MagHop-iPhone-Duo.html?screen=peer-search-open-empty) | [Seated](MagHop-iPhone-Duo.html?screen=peer-search-seated-empty) |
+| Two namesakes | [Phone](MagHop-iOS.html?screen=mvp-apSearchMatches#library) | [iPad](MagHop-iPadOS.html?screen=peer-search-matches) | [Mac](MagHop-macOS.html?screen=peer-search-matches) | [Cover](MagHop-iPhone-Duo.html?screen=peer-search-cover-matches) | [Open](MagHop-iPhone-Duo.html?screen=peer-search-open-matches) | [Seated](MagHop-iPhone-Duo.html?screen=peer-search-seated-matches) |
+| Announced name | [Phone](MagHop-iOS.html?screen=mvp-apSearchOne#library) | [iPad](MagHop-iPadOS.html?screen=peer-search-one) | [Mac](MagHop-macOS.html?screen=peer-search-one) | [Cover](MagHop-iPhone-Duo.html?screen=peer-search-cover-one) | [Open](MagHop-iPhone-Duo.html?screen=peer-search-open-one) | [Seated](MagHop-iPhone-Duo.html?screen=peer-search-seated-one) |
+| No match | [Phone](MagHop-iOS.html?screen=mvp-apSearchNone#library) | [iPad](MagHop-iPadOS.html?screen=peer-search-none) | [Mac](MagHop-macOS.html?screen=peer-search-none) | [Cover](MagHop-iPhone-Duo.html?screen=peer-search-cover-none) | [Open](MagHop-iPhone-Duo.html?screen=peer-search-open-none) | [Seated](MagHop-iPhone-Duo.html?screen=peer-search-seated-none) |
+| No active peers | [Phone](MagHop-iOS.html?screen=mvp-apSearchZero#library) | [iPad](MagHop-iPadOS.html?screen=peer-search-zero) | [Mac](MagHop-macOS.html?screen=peer-search-zero) | [Cover](MagHop-iPhone-Duo.html?screen=peer-search-cover-zero) | [Open](MagHop-iPhone-Duo.html?screen=peer-search-open-zero) | [Seated](MagHop-iPhone-Duo.html?screen=peer-search-seated-zero) |
+| Offline | [Phone](MagHop-iOS.html?screen=mvp-apSearchOffline#library) | [iPad](MagHop-iPadOS.html?screen=peer-search-offline) | [Mac](MagHop-macOS.html?screen=peer-search-offline) | [Cover](MagHop-iPhone-Duo.html?screen=peer-search-cover-offline) | [Open](MagHop-iPhone-Duo.html?screen=peer-search-open-offline) | [Seated](MagHop-iPhone-Duo.html?screen=peer-search-seated-offline) |
+
+**Which people appear.** Use the current identity’s local observations from the last 30 minutes, including the boundary. Connection combines connected servers. Server details includes only that server. Group by full LXMF destination and use the latest observation. Preserve list order and the **Last 30 min** label. With an empty query show **Active peers · 34**. While typing show **Active peers · 2 of 34**. Filtering never changes the connection summary or server counts.
+
+**Matching.** Filter on device as the user types. Ignore case, extra spaces and accents when matching part of a name. Search both the saved and announced names. Keep the saved name first and explain a match such as **Announced as Juniper**. Match any part of the full address, ignoring case and whitespace. Always show the short address for unnamed people and for names shared by several people in the original list, even after an address narrows the results to one. The name and photo are unverified. Keep blocked and saved markers. Searching sends no request or announce.
+
+**Focus and live updates.** On iPhone, scroll the same field beneath the navigation bar and keep it there while editing. Only the results scroll above the keyboard. **Done** restores the surrounding controls and keeps the filter. Clear removes the text and keeps focus. Update only the matching rows and count as people arrive or expire. Preserve caret, keyboard, first visible destination and offset. A tap opens the existing [peer actions](#active-peer-actions). Keep the selected destination through an expiry or disconnect. On dismissal return to that row at the same offset, or to the field if it left. Recheck the block before any action.
+
+| Situation | Response |
+| --- | --- |
+| No matches among recent peers | **No matching peers** and **Try a different name or address.** Offer **Search in New chat**. Carry the exact text to the wider history on this device. The example finds Robin Ellis outside the 30-minute window. |
+| [Complete address](MagHop-iOS.html?screen=mvp-apSearchAddress#library) outside this list | Offer **Review in New chat** only for 32 hexadecimal digits. Show the full address and check existing contacts and blocks. Require a separate action to open a conversation. Never save, unblock or send automatically. |
+| Connected with no recent peers | **No active peers**. Omit the idle field. Leave connection controls available. |
+| Offline | **Disconnected** with the existing **Connect** action. If the last person disappears or the connection drops during editing, retain the field and query. Reapply the query when peers return. |
+
+**Keyboard on Mac and iPad.** ⌘F focuses the field within the active Connection or server view. ↓ selects the first result. ↑ from the first row returns to the field. Arrow keys move between rows without wrapping. Return on a row opens its actions. Escape dismisses an open action first. With text, Escape clears and keeps focus. In an empty field it ends editing and returns focus to the view title. A further Escape follows the normal navigation behavior.
+
+**Accessibility.** Label the field **Search active peers** and its clear control **Clear search**. Announce a single polite result count 400 ms after the last edit, for example “2 matches among 34 active peers.” Keep network changes silent. Expose one button per person with saved or blocked status, last heard time and address suffix. At [AX5 with the keyboard](MagHop-iOS.html?screen=mvp-apSearchLarge#library) keep the count together, allow names to wrap and put address and time on separate lines. [After Done](MagHop-iOS.html?screen=mvp-apSearchLargeList#library) the list scrolls above the fixed footer.
 
 #### Server display order
 

@@ -14,6 +14,25 @@ This is the proposed desktop experience for macOS 26. Keep the product’s one-t
 4. Open [Appearance](../MagHop-macOS.html?screen=appearance) and switch themes and schemes independently. Try [the narrow window](../MagHop-macOS.html?screen=compact) and [Glass with details](../MagHop-macOS.html?screen=contact&theme=glass&scheme=dark).
 5. Choose [Connection](../MagHop-macOS.html?screen=connection), inspect a paused server and try a different relay. Filter [Activity log](../MagHop-macOS.html?screen=activity) by **Contacts only**, search for Maya and review a sample export.
 
+## Search active peers · after 0.3.0
+
+[Empty field](../MagHop-macOS.html?screen=peer-search-empty) · [Two matches](../MagHop-macOS.html?screen=peer-search-matches) · [One server](../MagHop-macOS.html?screen=peer-search-one) · [No match](../MagHop-macOS.html?screen=peer-search-none) · [Quiet network](../MagHop-macOS.html?screen=peer-search-zero) · [Disconnected](../MagHop-macOS.html?screen=peer-search-offline)
+
+Reuse the New chat field with **Name or address** above **Active peers** as soon as the list has one person. In Connection, combine the last 30 minutes from connected servers by full LXMF address. In Server details, use only that server. Keep each query separate. A quiet connection shows **No active peers**. Going offline shows **Disconnected** with the existing Connect button. Omit the field on initial empty and offline screens. If the last result expires while typing, keep the query, focus and keyboard.
+
+Filter on this device. Match the saved name, announced name or any part of the full address. Try **Juniper** to find Maya Chen. **Nina** returns two namesakes. Keep both short addresses even when an address fragment narrows the list to one person. Update **Active peers · 2 of 34** as observations change. Preserve the field, list anchor and selected address during live updates. Open the existing peer actions and return to the same result on dismissal.
+
+**Search in New chat** repeats the query across local history. Try **Robin** to find Robin Ellis outside the window. A complete address offers **Review in New chat**. Show the full address for review. Only **Message** opens the composer. Respect existing blocks and never send a message or save a contact from a search.
+
+| Hardware keyboard | Behavior |
+| --- | --- |
+| ⌘F or Tab | Focus **Search active peers** in this window. ⌘F selects the current text. |
+| ↓, ↑ | Move from the field to the first result and through matches. ↑ from the first returns to the field. Keep text editing shortcuts and input method composition intact. |
+| Return | Open actions for the focused result. With focus in the field, use the first match. |
+| Escape | Dismiss one popover step first. Then clear the query and keep focus. Escape in an empty field ends search and leaves the window open. The next Escape follows ordinary dismissal. |
+
+VoiceOver labels the field **Search active peers**. Speak **2 matches among 34 active peers.** once after 400 ms without editing. Avoid repeating the count on each live announcement. Preserve the full selection by address even if the row expires. Return to the heading if the selected address has gone.
+
 ## Active peers · 0.3.0
 
 [Server](../MagHop-macOS.html?screen=peer-server) · [Connection](../MagHop-macOS.html?screen=connection) · [Pressed](../MagHop-macOS.html?screen=peer-pressed) · [Keyboard focus](../MagHop-macOS.html?screen=peer-focused)
@@ -53,7 +72,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 113 named states and 452 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 119 named states and 476 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -283,7 +302,7 @@ Open **Settings → Privacy → Mac backups**. The [switch](../MagHop-macOS.html
 | MagHop → Settings… | ⌘, | Focus the Settings window. |
 | File → New Chat… | ⌘N | Search saved contacts and known peers. The plus menu also contains Add contact and Show my code. |
 | File → Attach File… | ⇧⌘A | Open the file picker directly. A drop or image paste uses the same tray. |
-| Edit → Find | ⌘F / Return | Search the current thread and move to the next match. |
+| Edit → Find | ⌘F / Return | Focus active peer search in Connection or Server details. In a conversation search the thread and move to the next match. |
 | Edit → Search Chats | ⇧⌘F | Search names, addresses and visible message text. Return opens a result. |
 | View → Show Sidebar | ⌃⌘S | Preserve the selected address across collapse. |
 | View → Contact Details | ⌘I | Toggle the inspector for this thread. |

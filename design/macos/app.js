@@ -128,7 +128,7 @@ function highlight(str){
  const i=str.toLowerCase().indexOf(find.toLowerCase());
  return !find||i<0?esc(str):esc(str.slice(0,i))+'<mark>'+esc(str.slice(i,i+find.length))+'</mark>'+esc(str.slice(i+find.length));
 }
-const searchField=(key,hint,v='')=>`<label class="mac-field">${icon('search',16)}<input type="search" id="${key}" placeholder="${hint}" aria-label="${hint}" autocomplete="off" value="${esc(v)}"><button data-act="clear:${key}" aria-label="Clear search" ${v?'':'hidden'}>${icon('close',14)}</button></label>`;
+const searchField=(key,hint,v='',label=hint)=>`<label class="mac-field">${icon('search',16)}<input type="search" id="${key}" placeholder="${hint}" aria-label="${label}" autocomplete="off" value="${esc(v)}"><button data-act="clear:${key}" aria-label="Clear search" ${v?'':'hidden'}>${icon('close',14)}</button></label>`;
 function row(p,hit){
  const m=hit||p.messages.at(-1),at=people.indexOf(p),status=prefs.isBlocked(p.name)?'Blocked':(live(p)?'Connected · ':'')+(m?.type==='photo'&&!m?.text?'Photo':m?.text||'Start a chat');
  return `<button class="mac-row ${p===current&&!hit&&!blank?'active':''}" data-act="pick:${at}:${hit?p.messages.indexOf(hit):-1}">${avatar(p.name,s.theme==='pop'?40:36,live(p),p.address)}
@@ -279,7 +279,8 @@ function thread(){
 const selection=()=>people.concat(extraPeers.filter(p=>!people.includes(p)));
 function results(term=''){
  const matchPeople=selection().filter(p=>match(p.name+' '+p.address,term));
- return matchPeople.map(p=>`<button class="mac-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36,false,p.address)}${ContactStatus.candidate(p,s.screen==='new'?p.elapsed:heard(p),prefs.isBlocked(p.name))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
+ const standard=matchPeople.map(p=>`<button class="mac-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36,false,p.address)}${ContactStatus.candidate(p,s.screen==='new'?p.elapsed:heard(p),prefs.isBlocked(p.name))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
+ return s.screen==='new'?WidePeers.historyResults(term,selection(),standard):standard;
 }
 const frame=(title,body,foot='',cls='')=>`<section class="mac-panel ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="panel-top">${traffic()}<strong>${esc(title)}</strong></div><div class="mac-scroll">${body}</div>${foot?'<div class="panel-foot">'+foot+'</div>':''}</section>`;
 const cancel=btn('close','Cancel');
@@ -456,7 +457,7 @@ function render(){
  const nextFocus=field?document.getElementById(field):action?$$('[data-act]').find(b=>b.dataset.act===action):null;
  if(nextFocus&&!nextFocus.closest('[inert]')){
  nextFocus.focus({preventScroll:true});if(caret!=null&&nextFocus.setSelectionRange)nextFocus.setSelectionRange(caret,caret);
- }else if(layer&&field!=='sceneQuery')$('.scrim input:not([type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
+ }else if(layer&&field!=='sceneQuery')$('.scrim input:not(#ap-search,[type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
  WidePeers.mount();
  if(jump){const n=$('[data-index="'+current.messages.indexOf(jump)+'"]');n?.scrollIntoView({block:'center'});n?.classList.add('focus-msg');jump=null}
 }
@@ -557,9 +558,9 @@ function full(){root.toggleAttribute('data-full');position()}
 /** Keep this demo contact local. Saving never opens or creates a conversation. */
 function savePeer(p){
  const chosen=selection().find(item=>item.address===p.addr);
- const elapsed=p.heard+' min ago';
+ const elapsed=p.heard==null?'Not heard yet':p.heard+' min ago';
  if(chosen){chosen.name=ActivePeers.label(p);return chosen}
- const item=person(ActivePeers.label(p),p.addr,'',0,'Active',elapsed);
+ const item=person(ActivePeers.label(p),p.addr,'',0,p.heard==null?'Not heard yet':'Active',elapsed);
  extraPeers.push(item);
  return item;
 }
@@ -570,12 +571,16 @@ function openPeer(p,details){
  selectChat(target);
  if(details){aside=true;render()}
 }
-window.M={copy,state,icon,esc,traffic,frame,btn,avatar,go,render,toast,appearance,savePeer,openPeer};
+function openKnown(address){
+ const person=selection().find(p=>p.address===address);
+ if(person)selectChat(person);
+}
+window.M={copy,state,searchField,openKnown,icon,esc,traffic,frame,btn,avatar,go,render,toast,appearance,savePeer,openPeer};
 
 
 function guide(mode){
  const d=$('#guide'),lib=mode==='library';
- const keys=[['⌘ N','New chat'],['⇧ ⌘ F','Search chats'],['⌘ F','Find in conversation'],['⌘ I','Contact details'],['⌘ ,','Settings'],['⌃ ⌘ S','Toggle sidebar'],['⇧ ⌘ A','Attach File…'],['⌘ R','Check for messages'],['Return','Send message'],['⇧ Return','Insert line break'],['⇧ F10','Message menu'],['Esc','Dismiss the active layer']];
+ const keys=[['⌘ N','New chat'],['⇧ ⌘ F','Search chats'],['⌘ F',document.getElementById('ap-search')?'Search active peers':'Find in conversation'],['⌘ I','Contact details'],['⌘ ,','Settings'],['⌃ ⌘ S','Toggle sidebar'],['⇧ ⌘ A','Attach File…'],['⌘ R','Check for messages'],['Return','Send message'],['⇧ Return','Insert line break'],['⇧ F10','Message menu'],['Esc','Dismiss the active layer']];
  d.innerHTML=`<div class="guide-head"><h2 id="guideTitle">${lib?'Screen library':screens[s.screen][0]}</h2>${ib('exitGuide','close','Close')}</div>`+
  (lib?searchField('sceneQuery','Search screens')+`<div class="lib-scroll">${Object.entries(catalog).map(([group,items])=>`<div class="lib-section"><div class="mini-heading">${group}</div>${Object.entries(items).map(([id,[label]])=>`<button class="scene-link" data-act="scene:${id}">${label}${icon(s.screen===id?'check':'chevron',15)}</button>`).join('')}</div>`).join('')}<p class="no-items" hidden>No matching screens</p></div>`:
  `<div class="lib-scroll notes"><p>${screens[s.screen][1]}</p><h3>Keyboard shortcuts</h3>${keys.map(([key,label])=>`<div>${label}<kbd>${key}</kbd></div>`).join('')}<p class="helper">This is an offline prototype with sample data. Your browser may reserve some shortcuts. Native permissions, file checks, security and network activity are simulated.</p><div><a href="macos/Boards.html#system">Design system</a><a href="macos/boards/${s.theme}-${root.dataset.mode}/${s.screen}.png">Open PNG</a><a href="macos/README.md">Handoff</a></div></div>`);
