@@ -1161,8 +1161,8 @@ actor EngineCore {
         let connectedAt = now()
         let first = connections.isEmpty
         let afterBreak = first && disconnectedAt.map { connectedAt.timeIntervalSince($0) >= configuration.returnAbsence } ?? true
-        let isSilentReturn = takeSilentReturn(at: connectedAt, afterBreak: afterBreak)
-        if afterBreak || isSilentReturn {
+        let silentReturn = takeSilentReturn(at: connectedAt, afterBreak: afterBreak)
+        if afterBreak || silentReturn == .full {
             returnedAt = connectedAt
         }
         if first {
@@ -1203,7 +1203,7 @@ actor EngineCore {
         log(servers.count > 1 ? "Connected to \(server.endpoint.host):\(server.endpoint.port)" : "Connected")
         // Before the check below picks its relay: this server may lead to the preferred one.
         connectionReturnedForPreferredRelay()
-        if isSilentReturn {
+        if silentReturn != .none {
             leaveSilentRoute(to: chosenRelay ?? selectedRelay, for: id, at: connectedAt)
         }
         // Check the relay for messages stored while we were away, once a node is known: on the
@@ -1214,7 +1214,7 @@ actor EngineCore {
             // An interrupted check goes on at once (see `startInboxSyncIfWanted`).
             inboxResumeOnConnect = true
         }
-        if !relaysAreOff, first || relayServer == id || isSilentReturn || inboxResumeWanted {
+        if !relaysAreOff, first || relayServer == id || silentReturn != .none || inboxResumeWanted {
             syncWanted = true
             relayDiscoveryDeadline = connectedAt.addingTimeInterval(configuration.relayDiscoveryWait)
         }

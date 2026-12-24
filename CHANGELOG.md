@@ -79,7 +79,8 @@ sees the message once.
 - The same now applies when you lose the Wi-Fi with MagHop open, for example when you leave home. The
   old connection can look open for up to half a minute, and MagHop took that time for a normal
   connection: it could wait up to a minute to check your relay, or with two servers not check at all.
-  It now checks as soon as it is connected again.
+  It now checks as soon as it is connected again. When this happens twice within a minute, the second
+  check comes when a minute has passed since the first.
 - When your device has left a network and lost its address there, MagHop closes the old connection
   after 3 seconds and connects again, instead of waiting up to half a minute. A Wi-Fi that drops for
   a moment and comes back with the same address keeps its connection.
