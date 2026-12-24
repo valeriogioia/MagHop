@@ -73,7 +73,7 @@ public enum DemoVideos {
     /// Puts the clip into Maya's draft; `isHeld` gives it the name whose sending never ends.
     public static func attach(_ url: URL, isHeld: Bool = false, in model: MessengerModel) async {
         let name = isHeld ? MockMessengerEngine.heldFileName : Self.name
-        await model.addVideo(name: name, to: maya) { try PickedVideo(copying: url) }
+        await model.addVideo(name: name, to: maya) { try PickedVideo(copying: url, name: name) }
     }
 }
 

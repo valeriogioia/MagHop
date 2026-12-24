@@ -564,14 +564,19 @@ struct SaveVideoSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(AttachmentSizeText.item(request.attachment.size))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .magHopSupportingText()
             }
         }
         .accessibilityElement(children: .combine)
-        Text(problem ?? VideoText.exportMetadata)
-            .font(.subheadline)
-            .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(MagHopTone.badText))
-            .fixedSize(horizontal: false, vertical: true)
+        Group {
+            if let problem {
+                Text(problem).foregroundStyle(MagHopTone.badText)
+            } else {
+                Text(VideoText.exportMetadata).magHopSupportingText()
+            }
+        }
+        .font(.subheadline)
+        .fixedSize(horizontal: false, vertical: true)
         VStack(spacing: 0) {
             row("Save to Photos", systemImage: "photo", action: saveToPhotos)
                 .disabled(isSaving)

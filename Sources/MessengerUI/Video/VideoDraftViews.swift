@@ -124,7 +124,7 @@ struct VideoDraftRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                 }
                 Spacer(minLength: 0)
             }
@@ -173,7 +173,7 @@ struct VideoDraftRow: View {
                 }
                 Text(VideoText.includesMetadata)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .magHopSupportingText()
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
