@@ -301,7 +301,8 @@ struct OwnServerTests {
         let port = try await node.start()
         let clock = ManualClock(start: Date())
         var configuration = loopback(own: own)
-        configuration.reconnectInitialDelay = 5
+        // Far above the time that a busy machine needs, which the checks below allow.
+        configuration.reconnectInitialDelay = 60
         configuration.reconnectJitter = 0
         let engine = LXMFMessengerEngine(
             identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: clock.now
@@ -316,7 +317,7 @@ struct OwnServerTests {
         clock.advance(by: 1)
         node.dropClient()
         if own {
-            #expect(await eventually(timeout: 3) { node.connections == 2 }, "no backoff of 5 s")
+            #expect(await eventually(timeout: 30) { node.connections == 2 }, "no backoff of 60 s")
             #expect(await eventually { events.connection.last == .connected })
             node.dropClient()
         }
@@ -334,7 +335,7 @@ struct OwnServerTests {
         let port = try await node.start()
         let clock = ManualClock(start: Date())
         var configuration = loopback(own: true)
-        configuration.reconnectInitialDelay = 30
+        configuration.reconnectInitialDelay = 60
         let engine = LXMFMessengerEngine(
             identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: clock.now
         )
@@ -343,7 +344,7 @@ struct OwnServerTests {
         #expect(await eventually { events.connection.last == .connected })
         clock.advance(by: 600)
         node.dropClient()
-        #expect(await eventually(timeout: 5) { node.connections == 2 }, "no backoff of 30 s")
+        #expect(await eventually(timeout: 30) { node.connections == 2 }, "no backoff of 60 s")
         await engine.stop()
         node.stop()
     }

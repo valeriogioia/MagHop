@@ -97,6 +97,12 @@ struct MacHomeView: View {
             guard let request = state.messageRequest else { return }
             showMessage(request.messageID, in: request.destination, query: "")
         }
+        .onChange(of: state.contactRequest?.sequence) { _, _ in
+            // Contact details of an active peer, in Settings or the Connection sheet.
+            guard let request = state.contactRequest else { return }
+            select(request.destination)
+            inspecting.insert(request.destination)
+        }
         .onChange(of: appLock?.pendingDestination, initial: true) { _, destination in
             // Forgot your PIN? → unlock with Touch ID opens Settings → Identity → Back up
             // identity, once, after the unlock (audit 18).
@@ -195,6 +201,18 @@ struct MacHomeView: View {
                 openSettings()
             } else {
                 sheet = .connection
+            }
+        }
+        // `--screen peers-*`: a server's details, or Connection, in Settings.
+        if options.useMockEngine, let screenshot = ActivePeerScreenshot(screen: options.screen) {
+            state.settingsPane = .connection
+            openSettings()
+            if screenshot.isServer {
+                let server = model.settings.servers.primary.id
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    state.settingsPathRequest = [.serverDetail(server)]
+                }
             }
         }
         // `--screen mac-review-contact`: Add contact with Review contact open on a heard peer.
