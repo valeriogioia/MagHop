@@ -342,7 +342,9 @@ struct RelaySoonerTests {
         let id = await harness.send()
         #expect(await eventually { harness.events.outbound(id).contains(where: isSent) })
         for _ in 0 ..< 3 { await harness.clock.step() }
-        await harness.clock.step(by: 20)
+        // Awake it waits 10 s in all. With the time asleep that stays well below the 30 s after which
+        // a second copy leaves, which would put off the relay.
+        await harness.clock.step(by: 15)
         #expect(harness.events.outbound(id).last.map(isSent) == true)
         let rest = try #require(await harness.seconds { harness.events.outbound(id).contains(where: isStored) })
         #expect(rest >= 6 && rest <= 10, "\(rest)")
