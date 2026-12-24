@@ -142,7 +142,7 @@ struct DuoLookTests {
 
     #if os(macOS)
     /// A conversation with or without a sheet over it.
-    private struct Covered: View {
+    struct Covered: View {
         /// What the test changes.
         @MainActor @Observable final class Cover {
             var isOn = true
