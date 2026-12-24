@@ -52,26 +52,23 @@ struct VideoLimitTests {
         #expect(small.noticeDetail == "Shorten the video or remove a file to stay within 25 MB.")
     }
 
-    @Test("Above the relay's limit or 1 MB the notice and the question are one decision")
+    @Test("The notice and the question are one decision; a relay that takes the video needs neither")
     func relayLimit() {
         let relay = RelaySelection(destination: Data(count: 16), name: nil, hops: 1, transferLimit: 256, syncLimit: 10_240)
         let both = AttachmentLimitDecision(total: 3_800_000, smallTotal: nil, relay: relay, videoQuality: .small)
         #expect(both.needsDirectConfirmation)
         #expect(both.noticeTitle == "Over the 256 KB relay limit")
-        #expect(both.noticeDetail == "MagHop 0.1.0 accepts up to 1 MB. Send directly when a link is available.")
-        #expect(both.confirmationText() == "3.8 MB is over the 256 KB relay limit. This message will wait for a direct link."
-            + "\n\nMagHop 0.1.0 accepts messages up to 1 MB. This message may not arrive.")
+        #expect(both.noticeDetail == "Send directly when a link is available.")
+        #expect(both.confirmationText() == "3.8 MB is over the 256 KB relay limit. This message will wait for a direct link.")
         let short = AttachmentLimitDecision(total: 800_000, smallTotal: nil, relay: relay, videoQuality: .small)
         #expect(short.noticeDetail == "Send directly when a link is available.")
-        #expect(!short.confirmationText().contains("0.1.0"))
-        // A relay that takes it: only the warning about the recipient.
+        // A relay that takes it: nothing to decide, so no notice and no question.
         let large = RelaySelection(destination: Data(count: 16), name: nil, hops: 1, transferLimit: 5_000, syncLimit: 10_240)
         let stored = AttachmentLimitDecision(total: 3_800_000, smallTotal: nil, relay: large, videoQuality: .small)
-        #expect(!stored.needsDirectConfirmation && stored.fitsRelay)
-        #expect(stored.noticeTitle == "Large message")
-        #expect(stored.noticeDetail == "MagHop 0.1.0 accepts up to 1 MB.")
+        #expect(!stored.needsDirectConfirmation && stored.fitsRelay && !stored.showsNotice)
         // Without a relay there is no limit to name.
         let none = AttachmentLimitDecision(total: 3_800_000, smallTotal: nil, relay: nil, videoQuality: .original)
-        #expect(none.confirmationText().hasPrefix("3.8 MB total. This message will wait for a direct link."))
+        #expect(none.showsNotice && none.noticeTitle == "Large message")
+        #expect(none.confirmationText() == "3.8 MB total. This message will wait for a direct link.")
     }
 }

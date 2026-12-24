@@ -192,9 +192,11 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
         !exceedsSendLimit && (exceedsRelayLimit || (exceedsTypicalDirectLimit && !fitsRelay))
     }
 
-    /// Whether the composer shows the amber notice.
+    /// Whether the composer shows the amber notice. A video over the typical direct limit alone
+    /// shows none when the relay takes the message: there is nothing left to say or to decide.
     public var showsNotice: Bool {
-        exceedsTypicalDirectLimit || exceedsRelayLimit || exceedsSendLimit
+        if videoQuality != nil { return needsDirectConfirmation || exceedsSendLimit }
+        return exceedsTypicalDirectLimit || exceedsRelayLimit || exceedsSendLimit
     }
 
     /// The notice title: "Over the 256 KB relay limit", "Over 1 MB" or "Too large to send"; with
@@ -228,10 +230,7 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
             return (quality == .small ? "Shorten" : "Choose Small, shorten")
                 + " the video or remove a file to stay within \(AttachmentSizeText.amount(Self.maximumMessageSize))."
         }
-        var lines: [String] = []
-        if exceedsTypicalDirectLimit { lines.append("MagHop 0.1.0 accepts up to 1 MB.") }
-        if needsDirectConfirmation { lines.append("Send directly when a link is available.") }
-        return lines.joined(separator: " ")
+        return needsDirectConfirmation ? "Send directly when a link is available." : ""
     }
 
     /// The body of the Send directly? confirmation of a message with a video.
@@ -242,11 +241,7 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
         } else {
             text += " total."
         }
-        text += " This message will wait for a direct link."
-        if exceedsTypicalDirectLimit {
-            text += "\n\nMagHop 0.1.0 accepts messages up to 1 MB. This message may not arrive."
-        }
-        return text
+        return text + " This message will wait for a direct link."
     }
 
     /// The body of the Send directly? confirmation.
