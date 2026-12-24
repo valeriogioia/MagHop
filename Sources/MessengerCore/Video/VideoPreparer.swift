@@ -16,6 +16,8 @@ import Foundation
 public struct VideoPreparer: VideoPreparing {
     /// The working directory.
     private let directory: URL
+    /// One video is compressed at a time: together they would not be faster, and each needs memory.
+    private static let turns = MediaTurns()
     /// The check of the copies and results.
     private let inspector = VideoInspector()
 
@@ -34,6 +36,12 @@ public struct VideoPreparer: VideoPreparing {
     // MARK: - Working copies
 
     public func importVideo(from url: URL, name: String) async throws -> VideoSource {
+        // A copy to another volume keeps its thread busy for long.
+        try await withTaskExecutorPreference(MediaThread()) { try await workingCopy(of: url, name: name) }
+    }
+
+    /// Checks and copies a video, on the thread of the caller.
+    private func workingCopy(of url: URL, name: String) async throws -> VideoSource {
         try Task.checkCancellation()
         let original = url.resolvingSymlinksInPath()
         guard let values = try? original.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), values.isRegularFile == true,
@@ -78,7 +86,7 @@ public struct VideoPreparer: VideoPreparing {
             let transcoding = VideoTranscoding(source: source.url, range: range, quality: request.quality, target: target)
             let sourceFits = try await transcoding.fitsUnchanged()
             if sourceFits, try await transcoding.isSmallEnough(source.facts) { return unchanged }
-            try await transcoding.run(reporter)
+            try await Self.turns.run { try await transcoding.run(reporter) }
             try Task.checkCancellation()
             try protect(target)
             guard let facts = await inspector.inspect(target, name: source.name).facts else { throw VideoPreparationError.failed }

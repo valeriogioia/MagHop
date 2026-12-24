@@ -49,6 +49,11 @@ public struct VideoInspector: VideoInspecting {
     }
 
     public func inspect(_ url: URL, name: String) async -> VideoVerdict {
+        await withTaskExecutorPreference(MediaThread()) { await verdict(url) }
+    }
+
+    /// The verdict about a file. It reads the file on the thread of the caller.
+    private func verdict(_ url: URL) async -> VideoVerdict {
         let movie: MovieFile
         do {
             movie = try MovieFile(contentsOf: url)
@@ -63,6 +68,11 @@ public struct VideoInspector: VideoInspecting {
     }
 
     public func poster(of url: URL, name: String, at time: Double, maximumPixelSize: Int) async -> Data? {
+        await withTaskExecutorPreference(MediaThread()) { await picture(of: url, at: time, maximumPixelSize: maximumPixelSize) }
+    }
+
+    /// A frame as JPEG. It reads the file on the thread of the caller.
+    private func picture(of url: URL, at time: Double, maximumPixelSize: Int) async -> Data? {
         guard let movie = try? MovieFile(contentsOf: url), movie.hasVideo, Self.isAllowed(movie) else { return nil }
         let side = min(max(16, maximumPixelSize), VideoLimits.maximumPosterSide)
         let asset = Self.asset(for: url)
@@ -166,7 +176,8 @@ public struct VideoInspector: VideoInspecting {
 /// The result of `work`, or nil when it needs longer than `seconds` or the task is cancelled.
 ///
 /// The system frameworks do not promise to stop when they are asked to, so this returns without
-/// waiting for work that goes on.
+/// waiting for work that goes on. The work has a thread of its own: a file that makes a framework
+/// hang holds that one, and none of the Swift concurrency pool.
 func withTimeLimit<Result: Sendable>(
     seconds: Double, _ work: @escaping @Sendable () async -> Result?
 ) async -> Result? {
@@ -178,7 +189,7 @@ func withTimeLimit<Result: Sendable>(
             return continuation
         }?.resume(returning: result)
     }
-    let worker = Task { await work() }
+    let worker = Task(executorPreference: MediaThread()) { await work() }
     return await withTaskCancellationHandler {
         await withCheckedContinuation { continuation in
             pending.withLock { $0 = continuation }

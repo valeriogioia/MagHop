@@ -145,10 +145,15 @@ struct VideoTranscoding: Sendable {
 
     // MARK: - Writing
 
-    /// Writes the copy.
+    /// Writes the copy, on threads of its own.
     ///
     /// - Throws: `VideoPreparationError`, `CancellationError`, or an error of the system.
     func run(_ progress: VideoProgress) async throws {
+        try await withTaskExecutorPreference(MediaThread()) { try await write(progress) }
+    }
+
+    /// Writes the copy.
+    private func write(_ progress: VideoProgress) async throws {
         let movie = try MovieFile(contentsOf: source)
         let asset = VideoInspector.asset(for: source)
         let (duration, tracks) = try await asset.load(.duration, .tracks)
@@ -214,7 +219,8 @@ struct VideoTranscoding: Sendable {
             try writer.start()
             writer.startSession(atSourceTime: start)
             try await withThrowingTaskGroup(of: Void.self) { group in
-                for pump in pumps { group.addTask { try await pump.run() } }
+                // A track that waits for the reader blocks its thread, so each has its own.
+                for pump in pumps { group.addTask(executorPreference: MediaThread()) { try await pump.run() } }
                 // Throws as soon as the preparation is cancelled. A track that waits for the
                 // writer does not notice that itself.
                 group.addTask { while true { try await Task.sleep(for: .seconds(3600)) } }
