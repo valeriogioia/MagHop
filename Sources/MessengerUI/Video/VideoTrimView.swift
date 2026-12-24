@@ -14,6 +14,9 @@ struct VideoTrimView: View {
     let length: Double
     /// Draws the pictures of the strip.
     let inspector: any VideoInspecting
+    /// Whether it is the panel of iPad and Mac. The presenter decides: inside its own sheet an iPad
+    /// is as narrow as an iPhone.
+    let isPanel: Bool
     /// Takes the selected part; nil for the whole video.
     let done: (VideoRange?) -> Void
     @State private var start: Double
@@ -22,7 +25,6 @@ struct VideoTrimView: View {
     /// The end being dragged, with its value when the drag began.
     @State private var drag: (isStart: Bool, from: Double)?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.horizontalSizeClass) private var sizeClass
     private var controller: VideoPlaybackController { .shared }
 
     /// The pictures in the strip.
@@ -31,10 +33,14 @@ struct VideoTrimView: View {
     private static let minimum = 1.0
 
     /// Creates the screen with the part selected now.
-    init(source: VideoSource, length: Double, range: VideoRange?, inspector: any VideoInspecting, done: @escaping (VideoRange?) -> Void) {
+    init(
+        source: VideoSource, length: Double, range: VideoRange?, inspector: any VideoInspecting, isPanel: Bool,
+        done: @escaping (VideoRange?) -> Void
+    ) {
         self.source = source
         self.length = length
         self.inspector = inspector
+        self.isPanel = isPanel
         self.done = done
         _start = State(initialValue: range?.start ?? 0)
         _end = State(initialValue: range?.end ?? length)
@@ -42,7 +48,7 @@ struct VideoTrimView: View {
 
     var body: some View {
         Group {
-            if isWide { panel } else { screen }
+            if isPanel { panel } else { screen }
         }
         .onAppear {
             controller.load(playback, on: .viewer)
@@ -62,15 +68,6 @@ struct VideoTrimView: View {
     /// The chosen file, whole.
     private var playback: VideoPlayback {
         VideoPlayback(source)
-    }
-
-    /// Whether the panel of iPad and Mac shows.
-    private var isWide: Bool {
-        #if os(macOS)
-        true
-        #else
-        sizeClass == .regular
-        #endif
     }
 
     /// The full screen of iPhone.
@@ -291,19 +288,19 @@ struct VideoTrimPresenter: ViewModifier {
         #if os(iOS)
         let isWide = sizeClass == .regular
         content
-            .sheet(isPresented: Binding(get: { isPresented && isWide }, set: { if !$0 { isPresented = false } })) { trim }
-            .fullScreenCover(isPresented: Binding(get: { isPresented && !isWide }, set: { if !$0 { isPresented = false } })) { trim }
+            .sheet(isPresented: Binding(get: { isPresented && isWide }, set: { if !$0 { isPresented = false } })) { trim(isPanel: true) }
+            .fullScreenCover(isPresented: Binding(get: { isPresented && !isWide }, set: { if !$0 { isPresented = false } })) { trim(isPanel: false) }
         #else
-        content.sheet(isPresented: $isPresented) { trim }
+        content.sheet(isPresented: $isPresented) { trim(isPanel: true) }
         #endif
     }
 
     /// The screen for the video as it is now.
     @ViewBuilder
-    private var trim: some View {
+    private func trim(isPanel: Bool) -> some View {
         if let draft = model.videoDraft(for: peer), let source = draft.source, let length = source.facts.duration, length > 0,
            let inspector = model.videoTools?.inspector {
-            VideoTrimView(source: source, length: length, range: draft.range, inspector: inspector) { range in
+            VideoTrimView(source: source, length: length, range: draft.range, inspector: inspector, isPanel: isPanel) { range in
                 model.setVideoRange(range, for: peer)
             }
         }

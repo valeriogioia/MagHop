@@ -147,6 +147,8 @@ struct VideoTransportBar: View {
                 if isWide {
                     Text(controller.isMuted ? "Muted" : "Sound")
                         .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize()
                 } else {
                     Image(systemName: controller.isMuted ? "speaker.slash" : "speaker.wave.2")
                         .font(.system(size: 16))
@@ -164,6 +166,8 @@ struct VideoTransportBar: View {
         Text(VideoText.clock(seconds))
             .font(.caption.weight(.semibold))
             .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
             .accessibilityHidden(true)
     }
 

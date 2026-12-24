@@ -19,6 +19,10 @@ struct VideoBubble: View {
     let outgoing: Bool
     /// Handles a request of the bubble.
     let request: (AttachmentRequest) -> Void
+    /// The widest picture on iPad and Mac (design/ipad `.picture`): the bubble is 360 pt wide.
+    static let wideMaximum: CGFloat = 350
+    /// From this width on the times fit beside the slider, with room to drag it.
+    private static let wideBarMinimum: CGFloat = 300
     /// The width of the picture.
     @State private var width: CGFloat = 0
     @Environment(\.windowLayout) private var windowLayout
@@ -91,7 +95,7 @@ struct VideoBubble: View {
                 }
             }
             if isActive {
-                VideoTransportBar(playback: playback, expand: { request(.viewVideo(attachment)) }, isWide: isWide && width >= 280)
+                VideoTransportBar(playback: playback, expand: { request(.viewVideo(attachment)) }, isWide: isWide && width >= Self.wideBarMinimum)
                     .frame(width: max(width, 220))
             } else if band {
                 HStack {
