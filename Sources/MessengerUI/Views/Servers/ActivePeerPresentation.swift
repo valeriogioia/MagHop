@@ -167,9 +167,15 @@ private struct ActivePeerChoicePresentation: ViewModifier {
 
     /// The choice at the popover's width.
     private func popoverContent(width: CGFloat) -> some View {
-        ActivePeerChoiceView(peers: peers, follow: follow) { contentHeight = $0 }
+        let choice = ActivePeerChoiceView(peers: peers, follow: follow) { contentHeight = $0 }
+        #if os(macOS)
+        // The Mac's popover follows a fixed size only: with an ideal one it keeps its first height.
+        return choice.frame(width: width, height: min(contentHeight, 620))
+        #else
+        return choice
             .frame(minWidth: width, idealWidth: width, idealHeight: contentHeight)
             .presentationDragIndicator(.visible)
+        #endif
     }
 
     /// The body of the iPhone's Unblock alert, with the full address in lines of sixteen digits,

@@ -177,7 +177,7 @@ struct ServerDetailView: View {
     /// problem, what the network shows, and the actions.
     private func paneContent(server: ServerEntry, now: Date) -> some View {
         let status = servers.status(of: server.id)
-        return SettingsPaneScroll(title: "Server details") {
+        return SettingsPaneScroll(title: "Server details", isTitleCovered: peers.savedContact != nil) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     MacSettingsHero(
