@@ -176,8 +176,9 @@ struct SettingsPaneScroll<Content: View>: View {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(title)
-                        .magHopLargeTitle()
+                        // Before the title's style, which adds the Back button beside it.
                         .opacity(isTitleCovered ? 0 : 1)
+                        .magHopLargeTitle()
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     if let note {
