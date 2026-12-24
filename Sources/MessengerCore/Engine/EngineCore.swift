@@ -1454,6 +1454,8 @@ actor EngineCore {
     /// - Parameter closedByServer: Whether the server ended it, and not the network or the engine.
     func didDisconnect(server id: InterfaceID, number: Int, reason: String, closedByServer: Bool = false) {
         guard let current = connections[id], current.number == number else { return }
+        // Asked before the connection is forgotten: it tells whether its local address is missing.
+        let networkGone = isNetworkGone(on: id)
         current.queue.finish()
         connections[id] = nil
         noteConnectionEnded(current, closedByServer: Self.isServerClose(reason))
@@ -1466,7 +1468,7 @@ actor EngineCore {
         let endedOnPackets = !wasSuspended && (closedByServer || Self.isBrokenPipe(reason))
         // A server that closes while we still write shows up as a close or as a broken pipe, by
         // chance. Without a network, neither tells anything about the server.
-        if endedOnPackets, !isNetworkGone(on: id), awaitsLargePackets(onConnection: number, of: id) {
+        if endedOnPackets, !networkGone, awaitsLargePackets(onConnection: number, of: id) {
             largePacketsEndedConnection(to: id)
         }
         responderDefaultMTU[id] = responders[id].flatMap {

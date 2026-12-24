@@ -89,6 +89,18 @@ private extension EngineCore {
     func loseNetwork() {
         networkSignature = "unsatisfied"
     }
+
+    /// Ends every connection for `reason` after the device lost `missing`: the network, or the local
+    /// address of the connection, before the engine closed it for that. In one step, since the tick of
+    /// the engine looks at the addresses again.
+    func loseConnection(_ reason: String, missing: MissingPart?) {
+        switch missing {
+        case .network: loseNetwork()
+        case .address: for connection in connections.values { addressWatch.missingSince[connection.number] = now() }
+        case nil: break
+        }
+        loseConnection(reason)
+    }
 }
 
 extension EventLog {
@@ -101,6 +113,11 @@ extension EventLog {
     var inboundTransfers: [InboundTransfer] {
         all.compactMap { if case .inboundTransfer(let transfer) = $0 { return transfer } else { return nil } }
     }
+}
+
+/// What a device lost when a connection ended.
+enum MissingPart: Sendable {
+    case network, address
 }
 
 /// Bytes that do not compress.
@@ -241,11 +258,12 @@ struct AttachmentEngineTests {
     }
 
     @Test("A connection that ends on the first large packets blames them only when the other side ended it", arguments: [
-        ("Operation timed out", false, false, false), ("The network connection was lost", false, false, false),
-        // The server closed while we still wrote. Without a network it may not have been the server.
-        ("Broken pipe", false, true, true), ("Broken pipe", true, true, false),
-    ])
-    func endOfConnection(reason: String, withoutNetwork: Bool, blamesPackets: Bool, blamesServer: Bool) async throws {
+        ("Operation timed out", nil, false, false), ("The network connection was lost", nil, false, false),
+        // The server closed while we still wrote. Without a network, or without the local address of
+        // the connection, it may not have been the server.
+        ("Broken pipe", nil, true, true), ("Broken pipe", .network, true, false), ("Broken pipe", .address, true, false),
+    ] as [(String, MissingPart?, Bool, Bool)])
+    func endOfConnection(reason: String, missing: MissingPart?, blamesPackets: Bool, blamesServer: Bool) async throws {
         let harness = try await AttachmentHarness.start {
             $0.linkEstablishmentTimeout = 30
             $0.largePacketTimeout = 60
@@ -260,8 +278,7 @@ struct AttachmentEngineTests {
         for _ in 0 ..< 500 where await !core.awaitsLargePackets { try await Task.sleep(for: .milliseconds(10)) }
         try #require(await core.awaitsLargePackets)
         let server = try #require(await core.connections.keys.first)
-        if withoutNetwork { await core.loseNetwork() }
-        await core.loseConnection(reason)
+        await core.loseConnection(reason, missing: missing)
         #expect(await (core.defaultMTUDestinations[PeerFactory.destination] != nil) == blamesPackets)
         #expect(await core.savedSmallPacketServers().count == (blamesServer ? 1 : 0))
         // The next contact behind that server does not pay for the same packets again.
