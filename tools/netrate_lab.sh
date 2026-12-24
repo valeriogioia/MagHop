@@ -18,6 +18,7 @@
 #                    at most FAR_RATE bytes per second, unlimited by default, and without the
 #                    frames longer than FAR_MAX_FRAME bytes, all let through by default; a frame
 #                    longer than FAR_BREAK_FRAME bytes closes the connection)
+#   far2  = base+13 (proxy to rnsd B with FAR2_DELAY, FAR2_RATE, like far)
 # NODE_BITRATE sets the bitrate rnsd A assumes for its interface, from which the reference takes the
 # largest link MTU it lets through: 16384 bytes at the default 10 Mbit/s, 1024 at 100000. Its TCP
 # interface fails below 62500.
@@ -80,8 +81,11 @@ EOF
         ${FAR_RATE:+--rate "$FAR_RATE"} ${FAR_MAX_FRAME:+--max-frame "$FAR_MAX_FRAME"} \
         ${FAR_BREAK_FRAME:+--break-frame "$FAR_BREAK_FRAME"} --log "$dir/far.jsonl" &
     echo $! >> "$dir/pids"
+    python3 "$here/netrate_proxy.py" --label far2 --listen $((base + 13)) --upstream $((base + 10)) --delay "${FAR2_DELAY:-0.04}" \
+        ${FAR2_RATE:+--rate "$FAR2_RATE"} --log "$dir/far2.jsonl" &
+    echo $! >> "$dir/pids"
     sleep 1
-    echo "lab up in $dir: good=$((base + 1)) good2=$((base + 11)) close=$((base + 2)) far=$((base + 3))"
+    echo "lab up in $dir: good=$((base + 1)) good2=$((base + 11)) close=$((base + 2)) far=$((base + 3)) far2=$((base + 13))"
     ;;
 stop)
     stop_lab

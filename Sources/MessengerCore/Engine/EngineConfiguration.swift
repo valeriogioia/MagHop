@@ -339,6 +339,16 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Seconds the first large packets of a link may take to show that they arrive
     /// (`LinkTransfers.Configuration.largePacketTimeout`).
     public var largePacketTimeout: TimeInterval = 8
+    /// The smallest message, in bytes, that takes the fastest route and whose speed is measured
+    /// (`EngineCore+TransferRates`). `Int.max` turns both off.
+    public var fileRouteMinimumSize = 128 * 1024
+    /// Seconds a file must arrive sooner on another route to leave the ordinary one.
+    public var fileRouteMinimumSaving: TimeInterval = 1
+    /// The longest wait, in seconds, for the answer of a route chosen for a file, before the
+    /// ordinary link request follows.
+    public var fileRouteWait: TimeInterval = 1
+    /// Seconds no file is sent on purpose on a route that did not answer, or lost one.
+    public var fileRouteLeaveOut: TimeInterval = 600
     /// Largest message received, attachments included, in bytes: on a link, or from a
     /// propagation node. The app shows it when it refuses a larger one. LXMF's default delivery
     /// limit is 1000 KB, so other clients may refuse what this one accepts.

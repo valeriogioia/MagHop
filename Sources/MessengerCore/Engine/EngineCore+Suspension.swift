@@ -72,6 +72,7 @@ extension EngineCore {
         guard let previous, wasSuspended else { return }
         let limit = suspensionLimit
         suspension.resumedAt = time
+        voidRunningFiles()
         log(String(format: "SUSPENDED for %.0f s", time.timeIntervalSince(previous)))
         if time.timeIntervalSince(previous) >= configuration.returnAbsence {
             returnedAt = time

@@ -181,11 +181,13 @@ public final class ContactsModel {
         reloadContacts()
     }
 
-    /// Removes a saved contact; its conversation stays.
+    /// Removes a saved contact; its conversation stays. The engine forgets how it was reached.
     public func remove(_ destination: Data) {
         store.remove(destination)
         persist()
         reloadContacts()
+        guard let engine = messenger.engine as? any ContactRouteForgetting else { return }
+        Task { await engine.forgetRoutes(to: [destination]) }
     }
 
     // MARK: - Conversations

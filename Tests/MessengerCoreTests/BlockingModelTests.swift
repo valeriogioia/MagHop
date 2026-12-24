@@ -229,6 +229,8 @@ struct BlockingModelTests {
         harness.receive("Two", hash: 2)
         #expect(await harness.model.block(Self.peer) == .changed)
         #expect(await harness.model.deleteChat(with: Self.peer) == .deleted(count: 2))
+        // The engine forgets how fast the contact answered and its files went.
+        #expect(harness.engine.calls.contains(.forgetRoutes([Self.peer])))
         #expect(harness.model.messages(with: Self.peer).isEmpty)
         #expect(harness.model.isBlocked(Self.peer))
         #expect(harness.contacts.isSaved(Self.peer))

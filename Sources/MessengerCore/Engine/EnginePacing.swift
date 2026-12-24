@@ -66,6 +66,44 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         }
     }
 
+    /// How fast files to and from a contact travelled on one route (`TransferRates`).
+    public struct TransferRate: Codable, Equatable, Sendable {
+        /// The contact's `lxmf.delivery` destination hash.
+        public var destination: Data
+        /// The server the route goes through, by `key(for:)`.
+        public var server: String
+        /// Hops to the contact.
+        public var hops: Int
+        /// Bytes per second of files sent; nil when none was measured.
+        public var sent: Int?
+        /// The day of the latest file sent, as days since 1970.
+        public var sentDay: Int?
+        /// Bytes per second of files received; nil when none was measured.
+        public var received: Int?
+        /// The day of the latest file received.
+        public var receivedDay: Int?
+        /// The day a file first tried the route without a measured speed.
+        public var triedDay: Int?
+
+        /// Creates a record.
+        public init(
+            destination: Data, server: String, hops: Int, sent: Int? = nil, sentDay: Int? = nil, received: Int? = nil,
+            receivedDay: Int? = nil, triedDay: Int? = nil
+        ) {
+            self.destination = destination
+            self.server = server
+            self.hops = hops
+            self.sent = sent
+            self.sentDay = sentDay
+            self.received = received
+            self.receivedDay = receivedDay
+            self.triedDay = triedDay
+        }
+
+        /// The latest day in the record.
+        var latestDay: Int { max(sentDay ?? .min, receivedDay ?? .min, triedDay ?? .min) }
+    }
+
     /// The identity's `lxmf.delivery` destination hash: state of another identity is ignored.
     public var identity: Data
     /// When the engine last sent the identity's announce on each server, by `key(for:)` of the
@@ -107,6 +145,8 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     /// Until when the links through a server use small packets, because large ones were lost there,
     /// by address (`key(for:)`), at most `maximumSmallPacketServers`.
     public var smallPacketServers: [String: Date]
+    /// The speed of files by contact and route, at most `maximumTransferRates`.
+    public var transferRates: [TransferRate]
 
     /// Creates the state.
     public init(
@@ -123,7 +163,8 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         inboxResumeWanted: Bool = false,
         downloadedTransientIDs: [Data] = [],
         answerTimes: [AnswerTime] = [],
-        smallPacketServers: [String: Date] = [:]
+        smallPacketServers: [String: Date] = [:],
+        transferRates: [TransferRate] = []
     ) {
         self.identity = identity
         self.announces = announces
@@ -139,18 +180,21 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         self.downloadedTransientIDs = downloadedTransientIDs
         self.answerTimes = answerTimes
         self.smallPacketServers = smallPacketServers
+        self.transferRates = transferRates
     }
 
     private enum CodingKeys: String, CodingKey {
         case identity, announces, relayBackoffs, lastAutomaticInboxCheck, shortSessions, hostAddresses, announceRates
         case inboxResumeWanted, downloadedTransientIDs, pathResponses, announceEmission, pathEmission, answerTimes
         case smallPacketServers
+        case transferRates
     }
 
     /// Decodes the state; files written before `shortSessions`, `hostAddresses`,
     /// `announceRates`, `inboxResumeWanted`, `downloadedTransientIDs`, `pathResponses`,
-    /// `announceEmission`, `pathEmission`, `answerTimes`, or `smallPacketServers` existed have none.
-    /// `smallPacketServers` that cannot be read count as none.
+    /// `announceEmission`, `pathEmission`, `answerTimes`, `smallPacketServers`, or `transferRates`
+    /// existed have none. The last two are dropped when they cannot be read: they only save time,
+    /// and must not cost the rest.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         identity = try container.decode(Data.self, forKey: .identity)
@@ -167,6 +211,7 @@ public struct EnginePacing: Codable, Equatable, Sendable {
         pathEmission = try container.decodeIfPresent(Date.self, forKey: .pathEmission)
         answerTimes = try container.decodeIfPresent([AnswerTime].self, forKey: .answerTimes) ?? []
         smallPacketServers = (try? container.decodeIfPresent([String: Date].self, forKey: .smallPacketServers)) ?? [:]
+        transferRates = (try? container.decodeIfPresent([TransferRate].self, forKey: .transferRates)) ?? []
     }
 
     /// The key of a server's host in `shortSessions`: a backbone blocks an address on every
@@ -200,6 +245,8 @@ public struct EnginePacing: Codable, Equatable, Sendable {
     static let maximumAnswerSeconds: Double = 3600
     /// Most servers kept in `smallPacketServers`; those that end first are dropped first.
     static let maximumSmallPacketServers = 32
+    /// Most records kept in `transferRates`; the oldest are dropped first.
+    static let maximumTransferRates = 128
     /// Most transient IDs kept in `downloadedTransientIDs`. 2048 IDs are 64 KB of hashes
     /// (about 90 KB in the JSON file), small enough to save after every batch, and cover a
     /// backlog far larger than a node keeps for one recipient between checks; the engine

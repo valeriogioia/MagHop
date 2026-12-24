@@ -237,6 +237,8 @@ actor EngineCore {
     var awaitingKeyRoutes: [Data: DeliveryRoute] = [:]
     /// Answer times, silent contacts and direct copies (see `EngineCore+DirectAttempts`).
     var directAttempts = DirectAttemptState()
+    /// The speed of files by route, and the routes chosen for them (`EngineCore+TransferRates`).
+    var fileRoutes = FileRouteState()
     var preparationTasks: [UUID: Task<Void, Never>] = [:]
     /// Messages that ended (stored, failed) recently, kept so that a retry by the app reuses
     /// their prepared deposits and never sends a stored message again.
@@ -1323,7 +1325,8 @@ actor EngineCore {
             inboxResumeWanted: inboxResumeWanted,
             downloadedTransientIDs: downloadedTransientIDs.mostRecent(EnginePacing.maximumDownloadedTransientIDs),
             answerTimes: savedAnswerTimes(),
-            smallPacketServers: savedSmallPacketServers()
+            smallPacketServers: savedSmallPacketServers(),
+            transferRates: fileRoutes.rates.saved(day: TransferRates.day(of: now()))
         )
     }
 
@@ -1397,6 +1400,7 @@ actor EngineCore {
         }
         restoreAnswerTimes(pacing.answerTimes, at: time)
         restoreSmallPacketServers(pacing.smallPacketServers, at: time)
+        fileRoutes.rates.restore(pacing.transferRates, day: TransferRates.day(of: time))
         // Oldest first, so that the most recent stay the most recent; what this run downloaded
         // already is newer and stays in front.
         let known = downloadedTransientIDs.recentFirst
@@ -1616,6 +1620,7 @@ actor EngineCore {
         tickPeriodicInboxCheck(at: time)
         tickRelayCopies(at: time)
         pruneDirectAttempts(at: time)
+        pruneFileRoutes(at: time)
         sendDirectCopies(at: time)
         sendRepeats(at: time)
         for id in outboundOrder {
@@ -2273,6 +2278,7 @@ actor EngineCore {
     /// Sends the packets of a server's link responder on that server and handles its events.
     func apply(_ output: LinkResponder.Output, on interface: InterfaceID) {
         trackIncomingTransfers(output, on: interface)
+        noteFilesOffered(output, at: now())
         for event in output.events {
             switch event {
             case .requestAccepted(let request, let value, let mtu):
@@ -2315,7 +2321,11 @@ actor EngineCore {
                     noteLargePacketsCrossed(interface)
                 }
                 log("LINK \(transfer.linkID.hex): resource of \(resource.data.count) B received")
-                if let result = receiver.receive(resource: resource, linkID: transfer.linkID, linkIdentityPublicKey: linkIdentity, at: now()) {
+                let result = receiver.receive(resource: resource, linkID: transfer.linkID, linkIdentityPublicKey: linkIdentity, at: now())
+                noteFileReceived(
+                    try? result?.get(), bytes: min(resource.transferSize, resource.data.count), on: transfer.linkID, through: interface, at: now()
+                )
+                if let result {
                     report(result, route: .direct, at: now())
                 }
             case .resourceFailed(let hash, _, let reason):
