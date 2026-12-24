@@ -141,6 +141,8 @@ public final class TCPClientInterface: @unchecked Sendable {
     private var lingerWhenReady = false
     /// The address of the node the connection reached, set once it is ready.
     private var connectedAddress: String?
+    /// The address of this device that the connection uses, set once it is ready.
+    private var ownAddress: String?
 
     /// Shortest time, in seconds, a connection stays open after it became ready when `stop()`
     /// closes it. A Python `BackboneInterface` (what public hubs run) counts every session
@@ -314,6 +316,13 @@ public final class TCPClientInterface: @unchecked Sendable {
     /// its own count by the server address it actually used. Safe to read from any thread.
     public var remoteAddress: String? {
         queue.sync { connectedAddress }
+    }
+
+    /// The IP address of this device that the connection uses, without an IPv6 zone; nil before the
+    /// connection is ready. The connection is dead for good once the device has lost this address.
+    /// Safe to read from any thread.
+    public var localAddress: String? {
+        queue.sync { ownAddress }
     }
 
     /// The host part of an endpoint as text: the IP address in its usual notation, without an
@@ -505,6 +514,7 @@ public final class TCPClientInterface: @unchecked Sendable {
             connected = true
             readyAt = .now()
             connectedAddress = connection?.currentPath?.remoteEndpoint.flatMap(Self.address(of:))
+            ownAddress = connection?.currentPath?.localEndpoint.flatMap(Self.address(of:))
             continuation?.yield(.state(.connected))
             receive()
             startKeepalives()
