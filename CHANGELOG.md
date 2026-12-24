@@ -225,6 +225,11 @@ other in the menu that opens when you hold a message on iPhone and iPad. Each ac
 its whole label. When the actions do not fit, only they scroll; the reactions and the message stay in
 place. The message above the actions now shows a file with its symbol, name and size.
 
+### Chats at the largest text sizes
+
+On iPhone, the title **Chats** stays on one line at the largest text size. Before, its last letter moved to a
+second line.
+
 ### Large files transfer much faster
 
 Files, photos and long voice notes now travel several times faster through servers that can carry
