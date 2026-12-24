@@ -41,6 +41,8 @@ struct ConnectionOverviewView: View {
     /// Where VoiceOver returns to when the choice of a peer closes.
     @AccessibilityFocusState private var spokenPeer: ActivePeerFocus?
     @Environment(\.openURL) private var openURL
+    /// How the list shares iPhone Duo with the choice of a peer; nil on every other device.
+    @Environment(\.activePeerSplit) private var split
 
     /// Creates the screen for the app model.
     ///
@@ -105,11 +107,13 @@ struct ConnectionOverviewView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Connection")
-                        .font(.largeTitle.bold())
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($spokenPeer, equals: .screen)
-                    StatusLabel(tone: MagHopTone(phase), text: phase.label(now: now))
+                    if split?.isSeated != true {
+                        Text("Connection")
+                            .font(.largeTitle.bold())
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityFocused($spokenPeer, equals: .screen)
+                        StatusLabel(tone: MagHopTone(phase), text: phase.label(now: now))
+                    }
                     if let summary = serversSummary(phase: phase, now: now) {
                         Text(summary)
                             .font(.subheadline)
@@ -120,16 +124,24 @@ struct ConnectionOverviewView: View {
 
                 serversSection(now: now)
 
-                relaySection(now: now)
+                // Beside the choice on iPhone Duo the people come first (`peer-open`).
+                if split == nil {
+                    relaySection(now: now)
+                }
 
                 notice(for: phase, now: now)
 
                 switch phase {
                 case .connected, .connecting, .delayed, .lost, .off:
                     peersSection(phase: phase, now: now)
+                    if split != nil {
+                        relaySection(now: now)
+                    }
                     lastAnnounceSection(now: now)
                 case .unreachable, .localNetworkDenied:
-                    EmptyView()
+                    if split != nil {
+                        relaySection(now: now)
+                    }
                 }
 
                 if let error = model.storageError {
@@ -140,7 +152,7 @@ struct ConnectionOverviewView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
+            .padding(.top, split?.isSeated == true ? 0 : 12)
             .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
@@ -149,11 +161,30 @@ struct ConnectionOverviewView: View {
                 ConnectionActionsMenu(model: model)
             }
         }
+        .activePeerSeatedBar(split?.isSeated == true)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if split?.isSeated == true {
+                ActivePeerSeatedHeader(parent: "Chats", title: "Connection", titleFocus: $spokenPeer) {
+                    StatusLabel(tone: MagHopTone(phase), text: phase.label(now: now))
+                    ConnectionActionsMenu(model: model)
+                }
+            }
+        }
         .safeAreaInset(edge: .bottom) {
-            actions(for: phase)
-                .padding(.horizontal, MagHopStyle.screenInset)
-                .padding(.vertical, 8)
-                .background(MagHopSurface.background.opacity(0.94))
+            if split == nil || offersRecovery(phase) {
+                actions(for: phase)
+                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .padding(.vertical, 8)
+                    .background(MagHopSurface.background.opacity(0.94))
+            }
+        }
+    }
+
+    /// Whether the actions at the end do more than open the chats, which Back does on iPhone Duo.
+    private func offersRecovery(_ phase: ConnectionPhase) -> Bool {
+        switch phase {
+        case .connected, .connecting, .delayed: false
+        case .off, .lost, .unreachable, .localNetworkDenied: true
         }
     }
 
@@ -204,7 +235,7 @@ struct ConnectionOverviewView: View {
                         now: now
                     )
                 } destination: { id in
-                    ServerDetailView(servers: servers, serverID: id)
+                    ServerDetailView(servers: servers, serverID: id, parent: "Connection")
                 }
             }
             RowGroup {
@@ -273,6 +304,9 @@ struct ConnectionOverviewView: View {
             ActivePeersHeading(count: rows.count, focus: peerFocus)
             if !rows.isEmpty {
                 ActivePeersGroup(rows: rows, now: now, peers: peers, focus: peerFocus)
+                if split != nil {
+                    ActivePeersNote()
+                }
             } else {
                 RowGroup {
                     if phase == .connected {

@@ -86,6 +86,7 @@ private struct ActivePeerRowView: View {
     @Environment(\.magHopSettingsPane) private var settingsPane
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.followActivePeer) private var follow
+    @Environment(\.activePeerSplit) private var split
 
     /// F10, which with Shift is the keyboard's secondary click.
     private static let functionTen = KeyEquivalent("\u{F70D}")
@@ -100,7 +101,7 @@ private struct ActivePeerRowView: View {
             isOpen: peers.selection?.destination == row.destination,
             isFocused: focus.keyboard.wrappedValue == row.destination
         ))
-        .modifier(ActivePeerRowKeyboard(isOn: !MagHopDevice.isPhone, open: open, moveFocus: moveFocus))
+        .modifier(ActivePeerRowKeyboard(isOn: !MagHopDevice.isPhone || split != nil, open: open, moveFocus: moveFocus))
         .focused(focus.keyboard, equals: row.destination)
         .onKeyPress(keys: [Self.functionTen], phases: .down) { press in
             guard press.modifiers.contains(.shift) else { return .ignored }
@@ -216,8 +217,13 @@ private struct ActivePeerRowView: View {
     private var name: some View {
         Text(verbatim: row.title)
             .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
-            .foregroundStyle(Color.primary)
+            .foregroundStyle(isChosenBesideList ? AnyShapeStyle(MagHopThemedStyle.accent) : AnyShapeStyle(Color.primary))
             .multilineTextAlignment(.leading)
+    }
+
+    /// Whether the choice of this person stands beside the list, on iPhone Duo.
+    private var isChosenBesideList: Bool {
+        split != nil && peers.selection?.destination == row.destination
     }
 
     /// "Blocked · 2ea9c0…4cc3 · 26 min ago", with only the parts that apply.

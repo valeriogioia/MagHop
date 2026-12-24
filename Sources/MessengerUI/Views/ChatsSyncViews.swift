@@ -34,8 +34,8 @@ private struct ChatsSyncReader<Content: View>: View {
 }
 
 /// The connection and sync status under Chats: a 7 pt dot and one line of text (13 pt on iPhone,
-/// 14 pt on iPad), as tall in every phase, in a 44 pt target. A tap opens Connection; a long
-/// press offers Announce now (`mvp-manual-announce-*`), which runs only once chosen, and
+/// 14 pt on iPad; 9 pt and 16 pt on iPhone Duo), as tall in every phase, in a 44 pt target. A tap
+/// opens Connection; a long press offers Announce now (`mvp-manual-announce-*`), which runs only once chosen, and
 /// VoiceOver gets it as a custom action while connected. When the complete status does not fit,
 /// the line leaves out "Connected"; VoiceOver always reads it all, on focus only. The 17 pt ring of
 /// the message now arriving follows the count, where the refresh button of the split window, which
@@ -50,6 +50,9 @@ struct ChatsConnectionButton: View {
     @ViewState private var width: CGFloat = 0
     @ScaledMetric(relativeTo: .subheadline) private var phoneSize: CGFloat = 13
     @ScaledMetric(relativeTo: .subheadline) private var padSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .subheadline) private var duoSize: CGFloat = 16
+    @Environment(\.isDuo) private var isDuo
+    @Environment(\.isDuoCover) private var isDuoCover
     @Environment(\.magHopTheme) private var theme
     @Environment(\.windowLayout) private var windowLayout
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -59,11 +62,12 @@ struct ChatsConnectionButton: View {
     var body: some View {
         ChatsSyncReader(model: model) { status in
             Button(action: openConnection) {
-                HStack(spacing: 6) {
+                HStack(spacing: isDuo ? 7 : 6) {
                     Circle()
                         .fill(Self.tone(of: model.connectionPhase.summary).color)
-                        .frame(width: 7, height: 7)
-                    let progress = windowLayout?.isSplit == true ? nil : status.progress
+                        .frame(width: isDuo ? 9 : 7, height: isDuo ? 9 : 7)
+                    // The refresh button of the inner display of iPhone Duo shows the ring.
+                    let progress = (isDuo && !isDuoCover) || windowLayout?.isSplit == true ? nil : status.progress
                     ViewThatFits(in: .horizontal) {
                         line(status.label, progress: progress)
                         line(status.shortLabel, progress: progress)
@@ -103,12 +107,17 @@ struct ChatsConnectionButton: View {
         }
     }
 
-    /// The text of the status, and after it the ring while the progress is known.
+    /// The text of the status, and after it the ring while the progress is known. The cover
+    /// display of iPhone Duo keeps the place of the ring also without it (design/duo/README.md,
+    /// Inbox activity), so the text never changes its room when a transfer starts.
     private func line(_ text: String, progress: Double?) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: isDuoCover ? 7 : 5) {
             Text(text)
             if let progress {
                 ChatsSyncRing(progress: progress, diameter: 17)
+            } else if isDuoCover {
+                Color.clear
+                    .frame(width: 17, height: 17)
             }
         }
     }
@@ -116,7 +125,7 @@ struct ChatsConnectionButton: View {
     /// The text size, the same in every phase: it follows the text size of the system, up to what
     /// leaves the short status on one line at accessibility sizes.
     private var textSize: CGFloat {
-        let size = windowLayout == nil ? phoneSize : padSize
+        let size = isDuo ? duoSize : windowLayout == nil ? phoneSize : padSize
         guard dynamicTypeSize.isAccessibilitySize, width > 0 else { return size }
         return min(size, width * 0.075)
     }

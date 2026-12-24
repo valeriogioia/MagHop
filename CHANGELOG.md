@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### iPhone Duo: chats beside the conversation
+
+On iPhone Duo, opening the device shows **Chats** beside the conversation you were reading, and
+closing it keeps that conversation on the cover display. Partly folded like a book, the two
+columns meet at the fold. Other iPhones and the Mac are unchanged.
+
+Half open on a table, the conversation stays above the fold, and the latest message and the field to
+write in are below it. While you type, both move above the keyboard, and a photo with a caption shows
+small beside it, to leave room for the messages. The actions of a message always open above the fold.
+In **Chats** no row stops on the fold, and Settings and your code are at the bottom of the inner
+display.
+
+Opening, closing or folding the device keeps your place in the conversation, the count of new
+messages, what you were typing and its selection, the reply, the attachments, a voice recording or
+playback, and the search. Settings, contact details and every other screen also stay open as they
+were, with what you typed in them. It never sends anything, and messages you can't see stay unread. Going
+back finds **Chats** with the same search, filter and position.
+
+On iPad, a window that changes between one and two columns now also keeps the exact place in the
+conversation, not only the message, and the search, filter and position in **Chats**.
+
+On iPhone Duo, Pop draws your messages in cobalt with white text in Light too, and the conversation
+header has the color of the page. The selected chat is solid blue with white text, and the actions
+of Chats and of a conversation are standard toolbar items that the system can place beside the
+camera. At the largest text sizes the time and the unread count move under the message, so names
+and previews have the whole width.
+
 ### Where to find the source code
 
 **Settings › Licenses** now starts with the license of MagHop and a **Source code** link to
@@ -22,6 +49,8 @@ the people on a server's screen could not be opened, and those in Connection ope
 - On iPad and Mac the arrow keys move between people, and Return, Space or Shift-F10 opens the choice.
 - On the Mac a server's details now list its active peers instead of only counting them.
 - A chat without messages with somebody who isn't a contact offers **Add contact**.
+- On iPhone Duo **Connection** uses the whole opened display, with the people on one side and the one you
+  chose on the other. Half open, the person stands above the fold and the list below it.
 
 ### Photos keep their metadata, unless you remove it
 
@@ -244,6 +273,11 @@ At the largest text sizes, long actions such as **Message info** and **Report me
 other in the menu that opens when you hold a message on iPhone and iPad. Each action is now as tall as
 its whole label. When the actions do not fit, only they scroll; the reactions and the message stay in
 place. The message above the actions now shows a file with its symbol, name and size.
+
+### Chats at the largest text sizes
+
+On iPhone, the title **Chats** stays on one line at the largest text size. Before, its last letter moved to a
+second line.
 
 ### Large files transfer much faster
 
