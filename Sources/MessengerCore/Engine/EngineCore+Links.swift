@@ -405,17 +405,23 @@ extension EngineCore {
         for current in connections.values {
             current.queue.finish()
         }
-        // Give the queues half a second to drain; the connections close right after.
-        let drained = Task {
+        // Give the queues half a second to drain; the connections close right after. A write on
+        // a stalled connection ends only when that closes, and waiting for a task cannot be
+        // cancelled, so the first of the two ends the wait by finishing the stream. The wait has
+        // a task of its own: a caller already cancelled (a background refresh that iOS ends
+        // early) still gives the last packets their time.
+        let (wait, end) = AsyncStream<Void>.makeStream()
+        Task {
             for sender in senders {
                 await sender.value
             }
+            end.finish()
         }
         let timeout = Task {
             try? await Task.sleep(for: .milliseconds(500))
-            drained.cancel()
+            end.finish()
         }
-        await drained.value
+        await Task { for await _ in wait {} }.value
         timeout.cancel()
     }
 

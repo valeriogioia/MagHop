@@ -1080,6 +1080,8 @@ public final class MessengerModel {
         isEngineRunning = false
         lastConnectionFailure = nil
         await engine.stop()
+        // Connected again while the engine was stopping: the state is that of the new run.
+        guard !isEngineRunning else { return }
         connection = .disconnected
         serverStatuses = [:]
         finishAllServerRetries()
@@ -2117,6 +2119,8 @@ public final class MessengerModel {
         for _ in 0..<25 where connection != .disconnected {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
+        // Started again meanwhile: the state is that of the new run.
+        guard !isEngineRunning else { return }
         connection = .disconnected
         openDirectLinks = []
         // The pacing state is saved before the app is suspended: it may never run again.
