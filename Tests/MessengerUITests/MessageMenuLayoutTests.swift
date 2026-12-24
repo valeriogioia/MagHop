@@ -110,6 +110,10 @@ struct MessageMenuLayoutTests {
         #expect(files([attachment("a.pdf", isRemoved: true)]).isEmpty)
         #expect(files([attachment("song.mp3")]).isEmpty)
         #expect(files([]).isEmpty)
+        // A video has its own screens, and one that is still to be checked hides its name.
+        for state in [StoredVideoState.unchecked, .playable, .unsupported] {
+            #expect(files([StoredAttachment(kind: .file, name: "clip.mov", size: 1_000, video: state)]).isEmpty)
+        }
         #expect(LiftedFilesPreview.size(of: [attachment("a.pdf"), attachment("b.gpx")]) == AttachmentSizeText.item(2_000))
     }
 }

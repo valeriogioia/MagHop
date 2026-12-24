@@ -251,6 +251,7 @@ extension MessengerModel {
         // message; forget it, or the deleted chat comes back as an empty row until relaunch.
         ContactsModel.existingShared(for: self)?.forgetStartedConversation(destination)
         attachmentDrafts[destination] = nil
+        removeVideo(for: destination)
         inboundTransfers[destination] = nil
         saveNow()
         reloadPeers()

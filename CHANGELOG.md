@@ -12,7 +12,8 @@ Half open on a table, the conversation stays above the fold, and the latest mess
 write in are below it. While you type, both move above the keyboard, and a photo with a caption shows
 small beside it, to leave room for the messages. The actions of a message always open above the fold.
 In **Chats** no row stops on the fold, and Settings and your code are at the bottom of the inner
-display.
+display. A video shows its picture above the fold and its controls below it, and it keeps its place
+and sound when you change the position of the device.
 
 Opening, closing or folding the device keeps your place in the conversation, the count of new
 messages, what you were typing and its selection, the reply, the attachments, a voice recording or
@@ -27,6 +28,24 @@ header has the color of the page. The selected chat is solid blue with white tex
 of Chats and of a conversation are standard toolbar items that the system can place beside the
 camera. At the largest text sizes the time and the unread count move under the message, so names
 and previews have the whole width.
+
+### Videos in chats
+
+You can now send a video in a chat, with sound. Choose it from Photos or Files, record it with the
+camera, or drop or paste it on iPad and Mac.
+
+- Before sending you see the length and the size. You can shorten the video, choose Small, Medium or
+  Original, and cancel while MagHop prepares it.
+- MagHop makes the video smaller on your device and keeps its metadata, including the date and the
+  location if they were recorded. **Remove photo metadata** is for photos and does not change videos.
+- A message carries one video, and at most 25 MB with everything in it. A relay may take less, and so
+  may the contact's app or an older MagHop version. Other LXMF apps receive the video as a file.
+- The sound plays when you press Play, never by itself. A video plays in the bubble or on the whole
+  screen. On the Mac it opens in its own window.
+- MagHop checks a received video before it shows anything about it. One that your device cannot play
+  can still be saved and shared.
+- Photos in Shared in chat is now Media, with All, Photos and Videos.
+- Message info shows the video, with Save and Remove video….
 
 ### Message or add the people a server hears
 
@@ -232,6 +251,10 @@ count still says **receiving 0 of 1**. On iPhone it follows the count under **Ch
 Mac it is in the refresh button, as before. It starts again with each message, and goes away when
 the progress is not known. It used to follow the number of messages too, so it could stand still.
 VoiceOver reads the percent when you select the status, and stays silent while it changes.
+
+### Attach menu in line
+
+The four choices of the Attach menu now start at the same place.
 
 ### Message menu at the largest text sizes
 

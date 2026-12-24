@@ -157,8 +157,7 @@ enum QuoteThumbnailCache {
 }
 
 /// The photo of a bubble (RM-084): the whole image at its fitted size, inside a button of at
-/// least 44 × 44 pt with a 4 pt inset. A quiet frame of the same size stands in until the
-/// display copy is decoded, off the main thread, so the row never changes height.
+/// least 44 × 44 pt with a 4 pt inset.
 struct ChatPhoto: View {
     let attachment: StoredAttachment
     /// The upright geometry of the image.
@@ -169,6 +168,33 @@ struct ChatPhoto: View {
     let url: URL?
     /// Opens the viewer.
     let open: () -> Void
+    @Environment(\.attachmentBubbleKind) private var kind
+    @Environment(\.isPhotoBesideCaption) private var isBesideCaption
+
+    var body: some View {
+        Button(action: open) {
+            ChatPhotoFrame(attachment: attachment, geometry: geometry, outgoing: outgoing, url: url)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The parts of a bundle share its inset; beside a caption the bubble sets it.
+        .padding(kind == .bundle || isBesideCaption ? 0 : PhotoFit.inset)
+        .layoutValue(key: BubbleColumnCentered.self, value: true)
+        .accessibilityLabel("Photo, \(AttachmentSizeText.item(attachment.size))")
+        .accessibilityHint("Opens the photo")
+    }
+}
+
+/// The picture of a photo or a video at its fitted size. A quiet frame of the same size stands in
+/// until the display copy is decoded, off the main thread, so the row never changes height.
+struct ChatPhotoFrame: View {
+    let attachment: StoredAttachment
+    /// The upright geometry of the image.
+    let geometry: PhotoGeometry
+    /// Whether the bubble is ours.
+    let outgoing: Bool
+    /// The private file, read off the main thread.
+    let url: URL?
     @Environment(\.photoFitBounds) private var bounds
     @Environment(\.displayScale) private var displayScale
     @Environment(\.conversationColors) private var colors
@@ -181,35 +207,26 @@ struct ChatPhoto: View {
         if let fit {
             let key = cacheKey(fit)
             let image = decoded ?? PhotoThumbnailCache.image(key)
-            Button(action: open) {
-                ZStack {
-                    if let image, isBesideCaption {
-                        Image(decorative: image, scale: displayScale)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: fit.targetSize.width, height: fit.targetSize.height)
-                    } else if let image {
-                        Image(decorative: image, scale: displayScale)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: fit.imageSize.width, height: fit.imageSize.height)
-                    } else {
-                        Rectangle()
-                            .fill(placeholder)
-                            .frame(width: fit.imageSize.width, height: fit.imageSize.height)
-                    }
+            ZStack {
+                if let image, isBesideCaption {
+                    Image(decorative: image, scale: displayScale)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: fit.targetSize.width, height: fit.targetSize.height)
+                } else if let image {
+                    Image(decorative: image, scale: displayScale)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: fit.imageSize.width, height: fit.imageSize.height)
+                } else {
+                    Rectangle()
+                        .fill(placeholder)
+                        .frame(width: fit.imageSize.width, height: fit.imageSize.height)
                 }
-                .frame(width: fit.targetSize.width, height: fit.targetSize.height)
-                // The photo and its loading frame follow the bubble's corners.
-                .clipShape(RoundedRectangle(cornerRadius: ConversationLayout.photoRadius(for: windowLayout), style: .continuous))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            // The parts of a bundle share its inset; beside a caption the bubble sets it.
-            .padding(kind == .bundle || isBesideCaption ? 0 : PhotoFit.inset)
-            .layoutValue(key: BubbleColumnCentered.self, value: true)
-            .accessibilityLabel("Photo, \(AttachmentSizeText.item(attachment.size))")
-            .accessibilityHint("Opens the photo")
+            .frame(width: fit.targetSize.width, height: fit.targetSize.height)
+            // The photo and its loading frame follow the bubble's corners.
+            .clipShape(RoundedRectangle(cornerRadius: ConversationLayout.photoRadius(for: windowLayout), style: .continuous))
             .task(id: key) {
                 await load(key)
             }

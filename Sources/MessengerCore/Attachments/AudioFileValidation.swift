@@ -148,7 +148,7 @@ public enum AudioFileValidator {
     /// Whether a stored record may become an inline player: a file, still on this device,
     /// whose name has an allowlisted audio extension.
     public static func isCandidate(_ attachment: StoredAttachment) -> Bool {
-        attachment.kind == .file && !attachment.isRemoved && attachment.usability == .ready
+        attachment.kind == .file && !attachment.isRemoved && attachment.usability == .ready && attachment.video == nil
             && AudioFileSniffer.hint(forName: attachment.name) != nil
     }
 

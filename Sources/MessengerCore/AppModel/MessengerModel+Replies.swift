@@ -60,7 +60,7 @@ extension MessengerModel {
     /// Stored for delivery or Delivered. Messages pending verification, with an invalid
     /// signature (even revealed), with active attempts, failed or stopped are not.
     public func canReference(_ message: StoredMessage) -> Bool {
-        guard !isBlocked(message.peer), Self.stableHash(of: message) != nil else { return false }
+        guard !isBlocked(message.peer), Self.stableHash(of: message) != nil, !message.isCheckingAttachment else { return false }
         switch message.direction {
         case .inbound:
             return message.signature == .valid || message.signature == nil

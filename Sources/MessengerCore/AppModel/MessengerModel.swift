@@ -222,6 +222,15 @@ public final class MessengerModel {
     /// The attachments of each conversation's unsent message, kept while the app runs (see
     /// `MessengerModel+Attachments.swift`).
     public internal(set) var attachmentDrafts: [Data: AttachmentDraft] = [:]
+    /// The video of each conversation's unsent message, apart from its other attachments: its
+    /// preparation changes it while the composer edits the rest (see `MessengerModel+Videos`).
+    public internal(set) var videoDrafts: [Data: VideoDraft] = [:]
+    /// The share done of each running video preparation, from 0 to 1; missing while unknown.
+    public internal(set) var videoProgress: [Data: Double] = [:]
+    /// The running preparations and checks of videos.
+    @ObservationIgnored var videoWork = VideoWork()
+    /// What checks and prepares videos; nil treats them as plain files.
+    @ObservationIgnored public var videoTools: VideoTools?
     /// The conversations whose photo is being encoded again as part of a send, so that a second
     /// press of Send does not send it twice.
     @ObservationIgnored var photoSendsInPreparation: Set<Data> = []
@@ -701,6 +710,11 @@ public final class MessengerModel {
         }
         saveNow()
         reloadAll()
+        if let videoTools {
+            PickedVideo.removeLeftovers()
+            await videoTools.preparer.removeLeftovers()
+            checkRemainingVideos()
+        }
 
         let events = engine.events()
         eventTask = Task { [weak self] in
@@ -728,6 +742,7 @@ public final class MessengerModel {
     /// such an attempt by itself, without reaching the server.
     public func sceneDidBecomeActive() async {
         pruneStrangersIfDue()
+        resumeInterruptedVideos()
         await reconcileReachability()
         guard isEngineRunning, settings.isComplete, settings.connectionEnabled else { return }
         for server in engineServers where connectionPhase(of: server.id) == .localNetworkDenied {
@@ -1507,6 +1522,7 @@ public final class MessengerModel {
                 unconfirmedInbox.append(inbound.messageHash)
             }
             if let stored = storeInbound(inbound, read: isOnScreen) {
+                checkVideo(of: stored)
                 if inbound.route == .propagated {
                     syncBatch[inbound.source, default: 0] += 1
                 }
@@ -2284,6 +2300,11 @@ public final class MessengerModel {
                 sentMessage = true
             }
             let previousUnread = previous?.unread ?? 0
+            if peer.unreadCount > previousUnread, latestInbound(from: peer.destination)?.isCheckingAttachment == true {
+                // The alert waits until the check of the attachment ends and calls this again.
+                snapshot[peer.destination]?.unread = previousUnread
+                continue
+            }
             if peer.unreadCount > previousUnread, !isInForeground, !isBlocked(peer.destination), !isMuted(peer.destination),
                let message = latestInbound(from: peer.destination) {
                 let name = notificationSenderName?(peer.destination) ?? peer.trimmedName
