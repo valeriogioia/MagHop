@@ -183,7 +183,7 @@ struct DuoOverlayPlaceTests {
     /// voice recording in it.
     @Test func showInChatStaysOneConversation() {
         let path: [MainRoute] = [
-            .chat(maya), .contact(maya), .sharedInChat(maya, .media), .chatMessage(maya, UUID(), query: ""),
+            .chat(maya), .contact(maya), .sharedInChat(maya), .chatMessage(maya, UUID(), query: ""),
         ]
         let place = place(path, through: [false, true])
         #expect(!place.usesSheet(path, isSplit: true))
