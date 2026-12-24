@@ -113,7 +113,7 @@ The answers as entered on 2026-12-24:
 | Advertising | No | |
 | All other questions (parts 2 to 6) | None or No | MagHop ships no content of its own. |
 
-**Result.** App Store Connect calculated **4+** from these answers. The owner decides whether to set a higher rating. One reason to consider it: strangers who know an address can write, and messages are end-to-end encrypted, so nobody can filter them on a server.
+**Rating: 13+.** App Store Connect calculated 4+ from these answers. The owner chose the higher rating 13+ on 2026-12-24, which matches the privacy policy. Strangers who know an address can write, and messages are end-to-end encrypted, so nobody can filter them on a server.
 
 **Guideline 1.2 (user-generated content).** Apple asks for a way to report content, to block abusive users, a timely response to reports and published contact details. MagHop has in-app reports sent to the moderators, blocking (also by typing an address), and support at https://maghop.app/support/ and abuse@maghop.app. There is no content filter: say so plainly if App Review asks, and explain that end-to-end encryption means only the two devices can read a message; blocking takes effect on the device before a blocked sender's data is accepted.
 
