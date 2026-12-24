@@ -48,12 +48,10 @@ enum AttachSource: CaseIterable, Identifiable {
 /// The paperclip beside the composer, which opens the attach menu.
 struct AttachButton: View {
     let action: () -> Void
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The round button: an ink paperclip on the surface in Pop, the accent in Glass.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Button(action: action) {
             Image(systemName: "paperclip")
                 .font(.system(size: ComposerGeometry.attachSymbol, weight: .medium))

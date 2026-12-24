@@ -27,8 +27,7 @@ struct ReplyStrip: View {
     /// Cancel reply, or dismisses the notice.
     let cancel: () -> Void
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The title of the strip.
@@ -38,7 +37,6 @@ struct ReplyStrip: View {
 
     /// The card with the leading rule, the title and excerpt, and the cancel button.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         HStack(alignment: .center, spacing: 8) {
             if let target {
                 HStack(spacing: 10) {
@@ -108,13 +106,11 @@ struct ReplyQuoteView: View {
     /// and "Photo" (RM-084); nil shows the label alone.
     var thumbnail: Image?
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The inset quote.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let fill = outgoing ? colors.outgoingTile(glassOpacity: 0.18) : colors.accentTile
         let rule = outgoing ? colors.outgoingText : colors.accent
         switch quote {
@@ -279,8 +275,7 @@ struct SwipeToReply: ViewModifier {
     /// Whether releasing now selects Reply.
     @ViewState private var isArmed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The drag distance that arms Reply.
     static let threshold: CGFloat = 54
@@ -290,7 +285,6 @@ struct SwipeToReply: ViewModifier {
     /// The content, following the drag, with the arrow behind it.
     func body(content: Content) -> some View {
         if isEnabled {
-            let colors = ConversationColors(theme: theme, scheme: colorScheme)
             content
                 .offset(x: offset)
                 .background(alignment: .leading) {
@@ -414,12 +408,10 @@ private struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
 /// Back to reply, above the composer after a jump to the original: returns to the reply.
 struct BackToReplyButton: View {
     let action: () -> Void
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule button with a down chevron.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Button(action: action) {
             Label("Back to reply", systemImage: "chevron.down")
                 .font(.subheadline.weight(.semibold))

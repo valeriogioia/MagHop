@@ -80,12 +80,10 @@ struct QuickReactionBar: View {
     let more: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The bar.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let slots = QuickReactions.slots(selected: selected)
         let layout = isLarge
@@ -251,8 +249,10 @@ struct MessageMenuOverlay: View {
     @ViewState private var menuHeight: CGFloat = 0
     @ViewState private var isShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
+    /// The halves of a seated iPhone Duo; nil in every other pose and on every other device.
+    @Environment(\.duoSeating) private var duoSeating
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AccessibilityFocusState private var barFocused: Bool
 
@@ -274,9 +274,11 @@ struct MessageMenuOverlay: View {
             let origin = proxy.frame(in: .global).origin
             let alignment: HorizontalAlignment = request.isOutgoing ? .trailing : .leading
             let desired = request.frame.minY - origin.y - (barHeight > 0 ? barHeight + MessageMenuFit.gap : 0)
-            let maxY = max(8, proxy.size.height - columnHeight - 8)
+            // Seated, the whole menu stays above the fold, also for the message below it.
+            let height = min(proxy.size.height, duoSeating?.seats.above.maxY ?? .infinity)
+            let maxY = max(8, height - columnHeight - 8)
             let y = min(max(desired, 8), maxY)
-            let fit = MessageMenuFit(height: proxy.size.height, bar: barHeight, preview: previewHeight, actions: menuHeight)
+            let fit = MessageMenuFit(height: height, bar: barHeight, preview: previewHeight, actions: menuHeight)
             // At accessibility sizes the menu takes the width inside the margins.
             let largeWidth = dynamicTypeSize.isAccessibilitySize ? min(max(0, proxy.size.width - 32), 420) : nil
             ZStack(alignment: .topLeading) {
@@ -321,7 +323,6 @@ struct MessageMenuOverlay: View {
 
     /// The actions in a rounded group, which scroll inside it when they do not fit.
     private func actions(width: CGFloat?, scrollHeight: CGFloat?) -> some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return Group {
             if let scrollHeight {
@@ -434,8 +435,7 @@ struct LiftedFilesPreview: View {
     let isOutgoing: Bool
     /// The most lines of the name.
     let lines: Int
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The files a lifted preview draws this way: all the attachments of a message, when none is
     /// a photo, a video, a voice note or an audio file with a player. A video that is still to be
@@ -454,7 +454,6 @@ struct LiftedFilesPreview: View {
 
     /// The tile and the name.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         HStack(spacing: 12) {
             Image(systemName: files.count == 1 ? FileAttachmentRow.symbol(for: files[0].name) : "folder")
                 .font(.system(size: 20))
@@ -491,8 +490,7 @@ struct MacMessageMenu: View {
     @ViewState private var isShown = false
     @FocusState private var isFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// A clear layer that closes on a click, and the card beside the bubble.
     var body: some View {
@@ -553,7 +551,6 @@ struct MacMessageMenu: View {
 
     /// The quick reactions and the actions on one menu surface.
     private var card: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return VStack(alignment: .leading, spacing: 0) {
             if let reactions {
                 reactionRow(selected: reactions.ownEmoji, colors: colors)
@@ -673,12 +670,10 @@ struct ReactionChipView: View {
     /// Opens the Reactions sheet; nil makes the chip static.
     var open: (() -> Void)?
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let chips = reactions.chips
         let includesYou = chips.contains(where: \.includesYou)
         let label = HStack(spacing: 2) {
@@ -796,12 +791,10 @@ struct ReactionFailureLine: View {
     var retry: (() -> Void)?
     let dismiss: () -> Void
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The line.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         HStack(spacing: 4) {
             Text(failure.text)
                 .foregroundStyle(MagHopTone.badText)
@@ -853,12 +846,10 @@ struct ReactionsSheet: View {
     /// Change reaction: closes the sheet and opens the quick bar; nil when it cannot change.
     var changeReaction: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The sheet.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let message = model.message(messageID, with: destination)
         let reactions = message.map { model.reactions(for: $0) } ?? MessageReactions()
         let canEdit = message.map { model.canReact(to: $0) } ?? false

@@ -50,6 +50,10 @@ import RNSKit
 ///   `medium` (the photo at Medium, over the relay limit), `original` (at Original, over 1 MB), or
 ///   `none` (no draft and nothing sent at launch).
 /// - `--draft TEXT`: with `--open-chat`, puts `TEXT` in the composer.
+/// - `--duo-poses LIST`: with `--mock-engine`, goes through these poses of iPhone Duo on an
+///   iPhone, each at its size in the design scaled to fit the screen: `closed`, `open`, `seated`,
+///   `typing` (seated, with the room an open keyboard leaves).
+/// - `--duo-interval SECONDS`: with `--duo-poses`, the time in each pose (5 s).
 /// - `--draft-sample NAME`: puts a draft of the composer boards in the composer: `everyday`,
 ///   `near` (80% of the limit), `warning` (95%), `exact` (the limit), `over` (42 characters
 ///   over), or `over-one` (one joined emoji over). With `--mock-engine` it opens Alice's chat
@@ -143,6 +147,12 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
     /// (`--window-size 1194x834`), for screenshots of every width on a simulator that cannot
     /// rotate or resize its window. nil measures the real window.
     public var windowSize: CGSize?
+    /// The poses of iPhone Duo to go through on an iPhone, one after the other and then again
+    /// (`--duo-poses closed,open,seated`), to test changes of arrangement on a simulator without
+    /// a fold. nil uses the real device.
+    var duoPoses: [DuoPose]?
+    /// The seconds between two poses (`--duo-interval`).
+    var duoPoseInterval: TimeInterval = 5
 
     /// Whether a mock run without an identity creates one at once instead of showing the choice
     /// between a new identity and a backup: automated runs that open a screen or act at launch.
@@ -185,6 +195,14 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
             attachSample = Self.value(after: "--attach-sample", in: arguments)
         }
         windowSize = Self.value(after: "--window-size", in: arguments).flatMap(Self.size)
+        if useMockEngine {
+            duoPoses = Self.value(after: "--duo-poses", in: arguments).map {
+                $0.split(separator: ",").compactMap { DuoPose(rawValue: String($0)) }
+            }
+        }
+        if let seconds = Self.value(after: "--duo-interval", in: arguments).flatMap(Double.init), seconds >= 0.1 {
+            duoPoseInterval = seconds
+        }
         if useMockEngine, let seconds = Self.value(after: "--auto-retry", in: arguments).flatMap(Double.init), seconds >= 0 {
             autoRetryAfter = seconds
         }

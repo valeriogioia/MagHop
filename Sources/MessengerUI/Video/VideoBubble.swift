@@ -192,12 +192,10 @@ struct VideoNoticeRow: View {
     let outgoing: Bool
     let notice: Notice
     let request: (AttachmentRequest) -> Void
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @Environment(\.windowLayout) private var windowLayout
 
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
                 Image(systemName: notice == .unsupported && !Self.isWide(windowLayout) ? "video" : "doc.text")

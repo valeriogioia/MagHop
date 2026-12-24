@@ -60,6 +60,9 @@ struct ChatView: View {
     @ViewState private var knownDeliveries: [UUID: DeliveryState] = [:]
     /// Whether the conversation is the screen on top, so delivery changes are announced.
     @ViewState private var isOnScreen = false
+    /// Whether the conversation was closed because a sheet covers it, on iPhone Duo.
+    @ViewState private var isClosedBehindSheet = false
+    @Environment(\.isConversationCovered) private var isCovered
     /// The message whose deletion waits for the user's confirmation in the alert.
     @ViewState private var pendingDeletion: DeletionRequest?
     /// Whether the alert was opened for the launch argument already.
@@ -94,6 +97,11 @@ struct ChatView: View {
     /// The row the scroll view keeps in place when rows are inserted above it, such as a message
     /// of a batch that goes to its place by send time.
     @ViewState private var scrollAnchor: AnyHashable?
+    /// Where the conversation is being read, kept while iPhone Duo or an iPad window changes
+    /// width; it follows nothing on other iPhones and on the Mac.
+    @ViewState private var reading = ConversationReading()
+    /// Brings the reading position back after a new width; replaced by each further one.
+    @ViewState private var holdTask: Task<Void, Never>?
     /// Whether the opening position was applied; the conversation stays hidden until then, so
     /// the first frame already shows it.
     @ViewState private var isPositioned = false
@@ -129,12 +137,19 @@ struct ChatView: View {
     @AccessibilityFocusState private var accessibilityFocus: ChatFocus?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// Where conversations were being read, kept across iPad layout changes; nil on iPhone.
     @Environment(\.conversationAnchors) private var anchors
     /// The iPad window layout: the leading header and 20 pt margins beside Chats; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
+    /// Whether the app runs on iPhone Duo, which has a toolbar of its own.
+    @Environment(\.isDuo) private var isDuo
+    /// The halves of a seated iPhone Duo with their free space; nil in every other pose and on
+    /// every other device.
+    @Environment(\.duoSeating) private var duoSeating
+    /// The height of the composer, or of the footer in its place, on a seated iPhone Duo.
+    @ViewState private var composerHeight: CGFloat = 0
     /// Shows or hides Chats beside the conversation on iPad; nil in the stack and on iPhone.
     @Environment(\.toggleSidebar) private var toggleSidebar
     /// Where VoiceOver focus goes back after the contact details closed beside the conversation.
@@ -143,11 +158,6 @@ struct ChatView: View {
     @Environment(\.isContactPaneOpen) private var isContactPaneOpen
     /// Asks the open Search in chat field to take the keyboard again (Command-F while open).
     @ViewState private var searchFieldRequest = 0
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
 
     /// The composer's text, for actions. Reading it in `body` would make every keystroke
     /// re-render the conversation, so views that show it read `composerDraft` themselves.
@@ -215,6 +225,11 @@ struct ChatView: View {
         let firstOfDay = ConversationDays.firstOfDay(in: messages)
         let deliveredLater = ConversationLateness.deliveredLater(in: messages)
         let safety = model.conversationSafety(with: destination)
+        let rows = RowContext(
+            peer: peer, now: now, firstOfDay: firstOfDay, deliveredLater: deliveredLater, isReadOnly: safety.isReadOnly
+        )
+        let lowerHalf = self.lowerHalf
+        let lowerMessage = self.lowerMessage(in: messages)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
@@ -239,60 +254,13 @@ struct ChatView: View {
                         )
                         .padding(.top, 40)
                     }
-                    ForEach(messages) { message in
-                        // A day left without messages by a deletion loses its chip.
-                        if firstOfDay.contains(message.id) {
-                            DayChip(text: Formatting.dayChip(message.orderingTime, now: now))
-                                .padding(.vertical, 4)
-                                .id(Self.dayID(message.id))
-                        }
-                        if message.id == unread.firstID {
-                            UnreadDivider(count: unread.count)
-                                .padding(.vertical, 4)
-                                .id(AnyHashable(Self.unreadID))
-                                .accessibilityFocused($accessibilityFocus, equals: .unreadDivider)
-                        }
-                        let quote = model.replyQuote(for: message)
-                        MessageRow(
-                            message: message,
-                            senderName: Formatting.peerName(peer),
-                            recipientName: peer.trimmedName,
-                            now: now,
-                            isRevealed: revealed.contains(message.id),
-                            toggleReveal: { toggleReveal(message.id) },
-                            retry: { retry(message.id) },
-                            stopSending: { stopSending(message.id) },
-                            showInfo: unlessMenuJustOpened(infoAction(for: message.id)),
-                            delete: { origin in requestDeletion(message.id, from: origin) },
-                            accessibilityFocus: $accessibilityFocus,
-                            model: model,
-                            transfer: model.visibleOutboundTransfer(for: message),
-                            attempt: model.attemptState(for: message),
-                            openAttachment: { request in
-                                guard !menuJustOpened else { return }
-                                attachmentRequest = (message.id, request)
-                            },
-                            editMessage: { editMessage(message.id) },
-                            unreadAtOpen: unread.isInterleaved && unread.contains(message.id),
-                            reportMessage: message.direction == .inbound
-                                ? { reportStart = ReportStart(destination: destination, message: message.id) } : nil,
-                            deliveredLater: deliveredLater.contains(message.id),
-                            replyQuote: quote,
-                            quoteAuthorName: quote.map(quoteAuthorName) ?? "",
-                            quoteThumbnail: quoteThumbnail(quote),
-                            reply: model.canReference(message) ? { selectReply(message.id) } : nil,
-                            showOriginal: originalAction(for: message, quote: quote),
-                            isHighlighted: highlighted == message.id,
-                            reactions: model.reactions(for: message),
-                            canReact: model.canReact(to: message),
-                            openMenu: { request in openMenu(request) },
-                            viewReactions: { reactionsTarget = MessageTarget(id: message.id) },
-                            retryReaction: safety.isReadOnly ? nil : { retryReaction(message.id) },
-                            dismissReactionFailure: { model.dismissReactionFailure(for: message) },
-                            requestsMenu: menuTrigger == message.id
-                        )
+                    // Seated, iPhone Duo shows the latest message below the fold instead.
+                    ForEach(lowerMessage == nil ? messages : messages.dropLast()) { message in
+                        rowHeading(for: message, in: rows)
+                        messageRow(message, in: rows)
                         .equatable()
                         .id(AnyHashable(message.id))
+                        .readingRow(AnyHashable(message.id), in: followedReading) { holdPosition(proxy) }
                         #if os(macOS)
                         .onAppear {
                             // Seen: it leaves the live count.
@@ -300,13 +268,8 @@ struct ChatView: View {
                         }
                         #endif
                     }
-                    ForEach(model.inboundTransfers[destination] ?? [], id: \.id) { transfer in
-                        InboundTransferCard(transfer: transfer) {
-                            model.askToResend(transfer.id, from: destination)
-                            draft = model.draft(for: destination)
-                            inputFocused = true
-                        }
-                        .id(AnyHashable(transfer.id))
+                    if lowerMessage == nil {
+                        transferCards
                     }
                     // The end of the conversation.
                     Color.clear
@@ -327,6 +290,7 @@ struct ChatView: View {
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
                 #endif
+                .coordinateSpace(.named(ConversationReading.space))
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
             }
             .scrollDismissesKeyboard(.interactively)
@@ -336,6 +300,11 @@ struct ChatView: View {
                 // composer.
                 scrollToBottom(proxy, animated: animated && isPositioned)
             })
+            .readingViewport(followedReading, hasLatest: lowerMessage == nil) {
+                holdPosition(proxy)
+            } moved: {
+                recordAnchor()
+            }
             // A message delivered later inserts above the reader without moving what they read.
             .scrollPosition(id: $scrollAnchor)
             #if os(iOS)
@@ -344,7 +313,8 @@ struct ChatView: View {
             // not necessarily seen.
             .onScrollTargetVisibilityChange(idType: AnyHashable.self, threshold: 0.5) { ids in
                 visibleRows.ids = Set(ids)
-                if !pendingNew.isEmpty {
+                // Rows that pass by while a new width is laid out were not seen.
+                if !pendingNew.isEmpty, !reading.isHeld {
                     pendingNew.removeAll { visibleRows.ids.contains(AnyHashable($0)) }
                 }
             }
@@ -432,6 +402,10 @@ struct ChatView: View {
                     scrollToBottom(proxy, animated: true)
                 }
             }
+            .onChange(of: lowerMessage?.id) { _, latest in
+                // Below the fold it is on screen, wherever the thread is.
+                if let latest { pendingNew.removeAll { $0 == latest } }
+            }
             .onChange(of: messages) { _, updated in
                 receive(updated, proxy: proxy)
                 announceDeliveryChanges(in: updated)
@@ -454,25 +428,51 @@ struct ChatView: View {
             // Pop's header: cobalt in Light, graphite in Dark, under the status and navigation
             // bars; clear in Glass, which keeps the system bar.
             GeometryReader { proxy in
+                // On iPhone Duo also over the bars beside the conversation, whose upper end would
+                // show the system's bar.
+                let beside = isDuo ? proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing : 0
                 Rectangle()
                     .fill(colors.header)
-                    .frame(height: proxy.safeAreaInsets.top)
-                    .offset(y: -proxy.safeAreaInsets.top)
+                    .frame(width: proxy.size.width + beside, height: proxy.safeAreaInsets.top)
+                    .offset(x: isDuo ? -proxy.safeAreaInsets.leading : 0, y: -proxy.safeAreaInsets.top)
             }
             .frame(height: 0)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
         .safeAreaInset(edge: .bottom) {
-            if safety.isReadOnly {
-                BlockedFooter(name: title) {
-                    safetyRequest = .unblock(destination)
+            VStack(spacing: 0) {
+                if let lowerHalf {
+                    lowerThread(lowerMessage, in: rows, half: lowerHalf)
                 }
-            } else {
-                composer
+                // In one place of the view tree in every pose, so a move across the fold keeps
+                // the draft, the selection and the keyboard.
+                Group {
+                    if safety.isReadOnly {
+                        BlockedFooter(name: title) {
+                            safetyRequest = .unblock(destination)
+                        }
+                    } else {
+                        composer
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { [isSeated = duoSeating != nil] proxy in
+                    isSeated ? proxy.size.height : 0
+                } action: { height in
+                    composerHeight = height
+                }
+            }
+            .frame(height: lowerHalf?.height, alignment: .top)
+            .background {
+                if lowerHalf != nil {
+                    // The rest of the lower half is the page, which also stops taps on the thread.
+                    MagHopSurface.background.ignoresSafeArea(edges: [.horizontal, .bottom])
+                }
             }
         }
         .safetyPresentations(model: model, request: $safetyRequest, report: $reportStart)
+        // The latest message crosses the fold as another view, with the focus it had.
+        .keepsSpokenPlace($accessibilityFocus, pose: [duoSeating != nil, lowerHalf != nil, windowLayout?.isSplit == true])
         .task {
             await openScreenshotState()
         }
@@ -501,6 +501,7 @@ struct ChatView: View {
                 dismiss: { closeMenu(focus: request.id) }
             )
         }))
+        .environment(\.showsPhotosBesideCaptions, showsPhotosBesideCaptions)
         .sheet(item: $pickerTarget) { target in
             EmojiPickerSheet(selected: ownReaction(target.id)) { emoji in
                 react(emoji, to: target.id)
@@ -569,7 +570,9 @@ struct ChatView: View {
         #endif
         #if os(iOS)
         .toolbar {
-            if windowLayout != nil {
+            if isDuo {
+                duoToolbar(peer: peer, title: title, isBlocked: safety == .blocked)
+            } else if windowLayout != nil {
                 padToolbar(peer: peer, title: title, isBlocked: safety == .blocked)
             } else {
                 phoneToolbar(peer: peer, title: title, messages: messages, isBlocked: safety == .blocked)
@@ -577,8 +580,8 @@ struct ChatView: View {
         }
         #endif
         #if os(iOS)
-        // White back button and symbols on Pop's header; the system's in Glass.
-        .toolbarColorScheme(colors.isPop ? .dark : nil, for: .navigationBar)
+        // White back button and symbols on Pop's header; the system's in Glass and on iPhone Duo.
+        .toolbarColorScheme(colors.hasDarkHeader ? .dark : nil, for: .navigationBar)
         #endif
         .task {
             // Outside the body, so the conversation does not observe the whole peer list.
@@ -593,18 +596,27 @@ struct ChatView: View {
             }
         }
         .onAppear {
-            isOnScreen = true
             if knownDeliveries.isEmpty {
                 knownDeliveries = Self.deliveries(in: messages)
             }
-            if let focusMessageID, messages.contains(where: { $0.id == focusMessageID }) {
-                // A search result: messages skipped over stay unread until the end is reached.
-                model.openConversation(with: destination, at: focusMessageID)
+            if isCovered {
+                isClosedBehindSheet = true
             } else {
-                model.openConversation(with: destination)
+                comeOnScreen(messages)
+            }
+        }
+        .onChange(of: isCovered) { _, isCovered in
+            if isCovered, isOnScreen {
+                isClosedBehindSheet = true
+                isOnScreen = false
+                model.closeConversation(with: destination)
+            } else if !isCovered, isClosedBehindSheet {
+                comeOnScreen(model.messages(with: destination))
             }
         }
         .onChange(of: isNearBottom) { _, isNear in
+            // The end can pass by while a new width is laid out; `finishHold` looks again.
+            guard !reading.isHeld else { return }
             #if os(iOS)
             if isNear {
                 // Also a message too tall to ever show by half was seen at the end.
@@ -614,14 +626,13 @@ struct ChatView: View {
             if isNear, isPositioned, focusMessageID != nil {
                 model.readConversationToEnd(with: destination)
             }
-            recordAnchor()
-        }
-        .onChange(of: scrollAnchor) { _, _ in
-            recordAnchor()
         }
         .onDisappear {
             isOnScreen = false
-            model.closeConversation(with: destination)
+            if !isClosedBehindSheet {
+                model.closeConversation(with: destination)
+            }
+            isClosedBehindSheet = false
         }
         .onChange(of: model.isDirectLinkOpen(destination)) { _, isOpen in
             announceLinkChange(isOpen: isOpen)
@@ -723,11 +734,46 @@ struct ChatView: View {
                         }
                         .contentShape(Circle())
                 }
-                .tint(headerGlyphTint)
+                .tint(colors.headerGlyph)
                 .accessibilityLabel("Contact details")
                 .accessibilityAddTraits(isContactPaneOpen ? .isSelected : [])
             }
             conversationMenu(isBlocked: isBlocked, name: title)
+        }
+        .sharedBackgroundVisibility(colors.isPop ? .hidden : .automatic)
+    }
+
+    /// The iPhone Duo header (design/duo/README.md, Closed and Open): the avatar, name and
+    /// activity on the leading side, then Search, Info and More. Back is the system's.
+    ///
+    /// The items are a plain title with a symbol, so that the system can put them in the bar at
+    /// the side of the display, or with their titles in its overflow menu; it keeps the name, a
+    /// view of our own, above the conversation. Pop draws them as plain glyphs.
+    @ToolbarContentBuilder
+    private func duoToolbar(peer: StoredPeer, title: String, isBlocked: Bool) -> some ToolbarContent {
+        ToolbarItem(placement: Self.leadingPlacement) {
+            ChatHeader(
+                model: model,
+                destination: destination,
+                peer: peer,
+                title: title,
+                openContact: openContact,
+                accessibilityFocus: $accessibilityFocus,
+                avatarScheme: colorScheme
+            )
+            // As on iPad: the bar would keep only the avatar.
+            .fixedSize()
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItemGroup(placement: .primaryAction) {
+            searchButton
+            if let openContact {
+                Button("Contact details", systemImage: "info.circle", action: openContact)
+                    .tint(colors.headerGlyph)
+                    .accessibilityAddTraits(isContactPaneOpen ? .isSelected : [])
+            }
+            conversationMenu(isBlocked: isBlocked, name: title)
+                .tint(colors.headerGlyph)
         }
         .sharedBackgroundVisibility(colors.isPop ? .hidden : .automatic)
     }
@@ -737,13 +783,6 @@ struct ChatView: View {
     /// header, the ink at 6% in Glass.
     private var padSelectedFill: Color {
         colors.isPop ? Color.white.opacity(0.19) : Color.primary.opacity(0.06)
-    }
-
-    /// The color of Search and Info in the header, like More: the header text on Pop's solid
-    /// header (white), the accent in Glass. Without it they take the app's accent, which is
-    /// blue on Pop's blue header.
-    private var headerGlyphTint: Color {
-        colors.isPop ? colors.headerText : colors.accent
     }
 
     /// The leading side of the bar: after Back in the stack, at the start beside Chats.
@@ -765,9 +804,13 @@ struct ChatView: View {
                 isSearching = true
             }
         } label: {
-            Image(systemName: "magnifyingglass")
+            if isDuo {
+                Label("Search in chat", systemImage: "magnifyingglass")
+            } else {
+                Image(systemName: "magnifyingglass")
+            }
         }
-        .tint(headerGlyphTint)
+        .tint(colors.headerGlyph)
         .accessibilityLabel("Search in chat")
         .padKeyboardShortcut("f")
     }
@@ -810,22 +853,31 @@ struct ChatView: View {
             }
             .accessibilityLabel("Delete chat with \(name)")
         } label: {
-            Image(systemName: "ellipsis")
-                #if os(macOS)
-                // As Search and Contact details beside it (MacHeaderButton).
-                .font(.system(size: 17))
-                #else
-                .font(.body.weight(.semibold))
-                #endif
-                .foregroundStyle(colors.isPop ? AnyShapeStyle(colors.headerText) : AnyShapeStyle(MagHopThemedStyle.accent))
-                #if os(macOS)
-                .frame(width: 34, height: 34)
-                #else
-                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
-                #endif
-                .contentShape(Rectangle())
+            if isDuo {
+                Label("Conversation actions", systemImage: "ellipsis")
+            } else {
+                conversationMenuSymbol
+            }
         }
         .accessibilityLabel("Conversation actions")
+    }
+
+    /// The symbol of More, with its target, on every device but iPhone Duo.
+    private var conversationMenuSymbol: some View {
+        Image(systemName: "ellipsis")
+            #if os(macOS)
+            // As Search and Contact details beside it (MacHeaderButton).
+            .font(.system(size: 17))
+            #else
+            .font(.body.weight(.semibold))
+            #endif
+            .foregroundStyle(colors.isPop ? AnyShapeStyle(colors.headerText) : AnyShapeStyle(MagHopThemedStyle.accent))
+            #if os(macOS)
+            .frame(width: 34, height: 34)
+            #else
+            .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+            #endif
+            .contentShape(Rectangle())
     }
 
     /// Add contact from the first-contact banner: saves the sender, which ends the banner.
@@ -845,6 +897,18 @@ struct ChatView: View {
             try? await Task.sleep(nanoseconds: 900_000_000)
             let held = step == .message ? model.reportableMessages(about: destination).dropFirst().first?.id : nil
             reportStart = ReportStart(destination: destination, message: held, screenshot: screenshot)
+        }
+    }
+
+    /// Makes this the conversation on screen, whose messages are read.
+    private func comeOnScreen(_ messages: [StoredMessage]) {
+        isOnScreen = true
+        isClosedBehindSheet = false
+        if let focusMessageID, messages.contains(where: { $0.id == focusMessageID }) {
+            // A search result: messages skipped over stay unread until the end is reached.
+            model.openConversation(with: destination, at: focusMessageID)
+        } else {
+            model.openConversation(with: destination)
         }
     }
 
@@ -995,6 +1059,141 @@ struct ChatView: View {
             cancel: { model.cancelVideoPreparation(for: destination) },
             prepare: { model.restartVideoPreparation(for: destination) }
         )
+    }
+
+    /// What every row of the conversation shares.
+    private struct RowContext {
+        let peer: StoredPeer
+        let now: Date
+        let firstOfDay: Set<UUID>
+        let deliveredLater: Set<UUID>
+        let isReadOnly: Bool
+    }
+
+    /// The day chip and the unread divider above a message, where they belong.
+    @ViewBuilder
+    private func rowHeading(for message: StoredMessage, in rows: RowContext) -> some View {
+        // A day left without messages by a deletion loses its chip.
+        if rows.firstOfDay.contains(message.id) {
+            DayChip(text: Formatting.dayChip(message.orderingTime, now: rows.now))
+                .padding(.vertical, 4)
+                .id(Self.dayID(message.id))
+        }
+        if message.id == unread.firstID {
+            UnreadDivider(count: unread.count)
+                .padding(.vertical, 4)
+                .id(AnyHashable(Self.unreadID))
+                .accessibilityFocused($accessibilityFocus, equals: .unreadDivider)
+        }
+    }
+
+    /// The row of a message.
+    private func messageRow(_ message: StoredMessage, in rows: RowContext) -> MessageRow {
+        let quote = model.replyQuote(for: message)
+        return MessageRow(
+            message: message,
+            senderName: Formatting.peerName(rows.peer),
+            recipientName: rows.peer.trimmedName,
+            now: rows.now,
+            isRevealed: revealed.contains(message.id),
+            toggleReveal: { toggleReveal(message.id) },
+            retry: { retry(message.id) },
+            stopSending: { stopSending(message.id) },
+            showInfo: unlessMenuJustOpened(infoAction(for: message.id)),
+            delete: { origin in requestDeletion(message.id, from: origin) },
+            accessibilityFocus: $accessibilityFocus,
+            model: model,
+            transfer: model.visibleOutboundTransfer(for: message),
+            attempt: model.attemptState(for: message),
+            openAttachment: { request in
+                guard !menuJustOpened else { return }
+                attachmentRequest = (message.id, request)
+            },
+            editMessage: { editMessage(message.id) },
+            unreadAtOpen: unread.isInterleaved && unread.contains(message.id),
+            reportMessage: message.direction == .inbound
+                ? { reportStart = ReportStart(destination: destination, message: message.id) } : nil,
+            deliveredLater: rows.deliveredLater.contains(message.id),
+            replyQuote: quote,
+            quoteAuthorName: quote.map(quoteAuthorName) ?? "",
+            quoteThumbnail: quoteThumbnail(quote),
+            reply: model.canReference(message) ? { selectReply(message.id) } : nil,
+            showOriginal: originalAction(for: message, quote: quote),
+            isHighlighted: highlighted == message.id,
+            reactions: model.reactions(for: message),
+            canReact: model.canReact(to: message),
+            openMenu: { request in openMenu(request) },
+            viewReactions: { reactionsTarget = MessageTarget(id: message.id) },
+            retryReaction: rows.isReadOnly ? nil : { retryReaction(message.id) },
+            dismissReactionFailure: { model.dismissReactionFailure(for: message) },
+            requestsMenu: menuTrigger == message.id
+        )
+    }
+
+    /// The cards of the files on their way here, after the messages.
+    private var transferCards: some View {
+        ForEach(model.inboundTransfers[destination] ?? [], id: \.id) { transfer in
+            InboundTransferCard(transfer: transfer) {
+                model.askToResend(transfer.id, from: destination)
+                draft = model.draft(for: destination)
+                inputFocused = true
+            }
+            .id(AnyHashable(transfer.id))
+        }
+    }
+
+    /// The lower half of a seated iPhone Duo while the composer stands there; nil while it ends
+    /// the thread above the fold, in every other pose and on every other device.
+    private var lowerHalf: DuoSeating.LowerHalf? {
+        // Not measured yet, it is at least as tall as its buttons.
+        duoSeating?.lowerHalf(composer: max(composerHeight, MagHopStyle.minimumTarget))
+    }
+
+    /// Whether photos stand small beside their captions: the upper half of a seated iPhone Duo
+    /// holds the whole thread and the composer. Accessibility text sizes need the whole width.
+    private var showsPhotosBesideCaptions: Bool {
+        duoSeating != nil && lowerHalf == nil && !dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// The latest message when a seated iPhone Duo shows it below the fold, out of the thread, so
+    /// that it never shows twice; nil when the thread has them all.
+    private func lowerMessage(in messages: [StoredMessage]) -> StoredMessage? {
+        guard let lowerHalf, lowerHalf.latestHeight > 0 else { return nil }
+        return messages.last
+    }
+
+    /// The empty strip of the fold, then the latest message above the composer, with the files on
+    /// their way here. A message taller than the space scrolls in it.
+    @ViewBuilder
+    private func lowerThread(_ message: StoredMessage?, in rows: RowContext, half: DuoSeating.LowerHalf) -> some View {
+        Color.clear
+            .frame(height: half.fold)
+            .accessibilityHidden(true)
+        if let message {
+            DuoLatestMessage(maximumHeight: half.latestHeight) {
+                VStack(spacing: 10) {
+                    rowHeading(for: message, in: rows)
+                    messageRow(message, in: rows)
+                        .equatable()
+                    transferCards
+                }
+                .frame(maxWidth: ConversationLayout.readingWidth)
+                .padding(.horizontal, ConversationLayout.sideMargin(for: windowLayout))
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+                .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
+            }
+            .id(message.id)
+        }
+    }
+
+    /// Whether a scroll id is in the lower half of a seated iPhone Duo: the latest message, its
+    /// day chip, the unread divider above it, or a file on its way here.
+    private func isInLowerHalf(_ id: AnyHashable) -> Bool {
+        guard let latest = lowerMessage(in: model.messages(with: destination)) else { return false }
+        return id == AnyHashable(latest.id) || id == Self.dayID(latest.id)
+            || (id == AnyHashable(Self.unreadID) && latest.id == unread.firstID)
+            || (model.inboundTransfers[destination] ?? []).contains { id == AnyHashable($0.id) }
     }
 
     /// The tray, then the composer bar, or the voice note recorder in its place.
@@ -1384,7 +1583,12 @@ struct ChatView: View {
     /// starts in a conversation.
     private func scroll(_ proxy: ScrollViewProxy, to id: AnyHashable, anchor: UnitPoint) {
         guard !contentFits else { return }
-        proxy.scrollTo(id, anchor: anchor)
+        if isInLowerHalf(id) {
+            // Already on screen below the fold; the thread shows what comes right before it.
+            proxy.scrollTo(AnyHashable(Self.bottomID), anchor: .bottom)
+        } else {
+            proxy.scrollTo(id, anchor: anchor)
+        }
     }
 
     /// Scrolls to the end of the conversation, below the latest message and transfer card.
@@ -1398,18 +1602,67 @@ struct ChatView: View {
         }
     }
 
-    /// The message being read before an iPad layout change rebuilt the conversation, if one
-    /// was armed (see `ConversationAnchors`); nil opens as usual. A reader at the end stays there.
-    private func restoredTarget(focus: UUID?) -> (id: AnyHashable, anchor: UnitPoint)? {
-        guard focus == nil, let anchor = anchors?.takeRestore(for: destination), !anchor.isNearBottom else { return nil }
-        isNearBottom = false
-        return (anchor.id, .top)
+    /// The reading position to follow; nil on iPhone and on the Mac, where the width stays.
+    private var followedReading: ConversationReading? {
+        anchors == nil ? nil : reading
     }
 
-    /// Keeps the reading position for an iPad layout change; nothing is kept on iPhone.
+    /// Keeps the reading position for a layout change that rebuilds the conversation; nothing is
+    /// kept on iPhone.
     private func recordAnchor() {
-        guard isPositioned, let anchors, let scrollAnchor else { return }
-        anchors.record(ConversationAnchors.Anchor(id: scrollAnchor, isNearBottom: isNearBottom), for: destination)
+        guard isPositioned, let anchors, let position = reading.position else { return }
+        anchors.record(position, for: destination)
+    }
+
+    /// Scrolls to a reading position: the end for a reader who was there, else the message at its
+    /// distance from the header.
+    private func scroll(_ proxy: ScrollViewProxy, to position: ReadingPosition) {
+        if position.isNearBottom {
+            scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
+        } else {
+            let anchor = position.scrollAnchor(newHeight: reading.height(of: position.id), visibleHeight: reading.visibleHeight)
+            scroll(proxy, to: position.id, anchor: anchor)
+        }
+    }
+
+    /// Keeps the reading position while a new width wraps the messages again, never animated:
+    /// at once, then as the row heights settle. A reader who starts to drag takes over.
+    private func holdPosition(_ proxy: ScrollViewProxy) {
+        holdTask?.cancel()
+        guard isPositioned, let position = reading.position else {
+            // Still opening: the opening position is applied to the new width.
+            reading.release()
+            return
+        }
+        holdTask = Task { @MainActor in
+            for delay: UInt64 in [0, 50_000_000, 150_000_000, 300_000_000] {
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: delay)
+                }
+                guard !Task.isCancelled else { return }
+                if isDragging { break }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    scroll(proxy, to: position)
+                }
+            }
+            reading.release()
+            finishHold()
+        }
+    }
+
+    /// Looks at what the new width shows once it is laid out: only now messages count as seen.
+    private func finishHold() {
+        if isNearBottom {
+            pendingNew = []
+            if focusMessageID != nil {
+                model.readConversationToEnd(with: destination)
+            }
+        } else {
+            pendingNew.removeAll { visibleRows.ids.contains(AnyHashable($0)) }
+        }
+        recordAnchor()
     }
 
     /// Where the conversation opens (RM-062): the day chip at a date boundary, else one short
@@ -1442,12 +1695,15 @@ struct ChatView: View {
     /// Positions the conversation at open, never animated. A lazy stack ignores a scroll before
     /// its rows exist, so it waits for the first layout, then scrolls again once the estimated
     /// row heights settle. VoiceOver starts on the divider, else on the latest message; a
-    /// search result opens centered on its message and outlines it.
+    /// search result opens centered on its message and outlines it. A conversation rebuilt by a
+    /// layout change opens where it was being read instead (see `ConversationAnchors`).
     private func positionAtOpen(_ proxy: ScrollViewProxy, messages: [StoredMessage]) async {
         let focus = focusMessageID.flatMap { id in messages.contains { $0.id == id } ? id : nil }
-        let target = focus.map { (id: AnyHashable($0), anchor: UnitPoint.center) }
-            ?? restoredTarget(focus: focus)
-            ?? openingTarget(in: messages)
+        let kept = anchors?.takeRestore(for: destination)
+        let target = focus.map { (id: AnyHashable($0), anchor: UnitPoint.center) } ?? openingTarget(in: messages)
+        if let kept {
+            isNearBottom = kept.isNearBottom
+        }
         for delay: UInt64 in [0, 50_000_000, 150_000_000] {
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: delay)
@@ -1458,11 +1714,20 @@ struct ChatView: View {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
-                scroll(proxy, to: target.id, anchor: target.anchor)
+                if let kept {
+                    scroll(proxy, to: kept)
+                } else {
+                    scroll(proxy, to: target.id, anchor: target.anchor)
+                }
             }
             isPositioned = true
         }
-        if let focus {
+        if let kept {
+            if focus != nil, isNearBottom {
+                model.readConversationToEnd(with: destination)
+            }
+            accessibilityFocus = (kept.id.base as? UUID).map { .message($0) }
+        } else if let focus {
             // A search result: the same reveal as a reply's original, outlined briefly.
             scrollRequest = ScrollRequest(id: focus, highlights: true)
             if isNearBottom {
@@ -1478,9 +1743,10 @@ struct ChatView: View {
 
     #if os(iOS)
     /// Shows the conversation again after a screen that covered it, where it was being read. A
-    /// reader at the end stays at the end, below the messages that arrived meanwhile.
+    /// reader at the end stays at the end, below the messages that arrived meanwhile. A new width
+    /// that came meanwhile is held by `holdPosition`.
     private func keepPosition(_ proxy: ScrollViewProxy) {
-        if isNearBottom {
+        if isNearBottom, !reading.isHeld {
             scrollToBottom(proxy, animated: false)
         }
     }
@@ -1491,6 +1757,8 @@ struct ChatView: View {
     /// and is announced once, without moving the focus. Our own new message always shows.
     private func receive(_ updated: [StoredMessage], proxy: ScrollViewProxy) {
         let fresh = ConversationUnread.newIncoming(in: updated, known: knownIDs)
+        // While a new width is laid out, what counts is where the reader was before it.
+        let isNearBottom = reading.isHeld ? reading.position?.isNearBottom ?? isNearBottom : isNearBottom
         let sentNew = updated.contains { $0.direction == .outbound && !knownIDs.contains($0.id) }
         knownIDs = Set(updated.map(\.id))
         let present = Set(knownIDs)
@@ -1502,7 +1770,9 @@ struct ChatView: View {
             // In conversation order, so the live count goes first to the topmost new message,
             // also when one delivered later sits above those already waiting.
             // A message whose place is already on screen was seen at once.
-            let waiting = Set(pendingNew).union(fresh).filter { !visibleRows.ids.contains(AnyHashable($0)) }
+            let waiting = Set(pendingNew).union(fresh).filter {
+                !visibleRows.ids.contains(AnyHashable($0)) && !isInLowerHalf(AnyHashable($0))
+            }
             pendingNew = updated.map(\.id).filter { waiting.contains($0) }
             AccessibilityNotification.Announcement(ConversationUnread.newMessagesTitle(fresh.count)).post()
         }
@@ -1564,8 +1834,7 @@ struct ComposerBar: View {
     var maximumLargeLines = 3
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, for the reading area and its margins; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
 
@@ -1712,7 +1981,6 @@ struct ComposerBar: View {
 
     /// The round Send button, at least 44 × 44 pt.
     private func sendButton(enabled: Bool) -> some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return Button(action: send) {
             Image(systemName: "arrow.up")
                 .font(.system(size: ComposerGeometry.action > 40 ? 18 : 15, weight: .semibold))
@@ -2004,12 +2272,10 @@ extension View {
 /// The outlined capsule that starts each day of a conversation.
 private struct DayChip: View {
     let text: String
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule with the day: outlined in Glass, filled with the surface in Pop.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Text(text)
             .font(.footnote.weight(.medium))
             .magHopSupportingText()
@@ -2030,12 +2296,10 @@ private struct DayChip: View {
 private struct UnreadDivider: View {
     /// How many messages were unread at open; kept for the visit.
     let count: Int
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The label between the rules.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let title = ConversationUnread.dividerTitle(count)
         HStack(spacing: 12) {
             rule(colors)
@@ -2069,12 +2333,10 @@ private struct NewMessagesButton: View {
     /// How many new messages wait below.
     let count: Int
     let action: () -> Void
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule button.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(ConversationUnread.newMessagesTitle(count))
@@ -2192,13 +2454,10 @@ struct MessageRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, which caps the bubbles at 490 pt beside Chats.
+    @Environment(\.showsPhotosBesideCaptions) private var showsPhotosBesideCaptions
     @Environment(\.windowLayout) private var windowLayout
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
 
     /// The room kept free beside the widest bubble: on the Mac, Reply and More fit in it.
     private static var oppositeRoom: CGFloat {
@@ -3019,15 +3278,26 @@ struct MessageRow: View {
                     .padding(.bottom, message.hasAttachments && kind == nil ? 6 : 0)
                     .stretchesInBubble()
             }
-            if message.hasAttachments, let model {
+            if showsPhotoBesideCaption, let model {
+                HStack(spacing: DuoCaptionedPhoto.spacing) {
+                    AttachmentBubbleContent(model: model, message: message, outgoing: outgoing) { request in
+                        openAttachment?(request)
+                    }
+                    .fixedSize()
+                    .environment(\.isPhotoBesideCaption, true)
+                    BubbleText(message: message, selectable: selectable)
+                }
+                .padding(DuoCaptionedPhoto.insets)
+            } else if message.hasAttachments, let model {
                 AttachmentBubbleContent(model: model, message: message, outgoing: outgoing) { request in
                     openAttachment?(request)
                 }
                 .environment(\.voiceBubbleAccessories, voiceFooter ? voiceAccessories(outgoing: outgoing, selectable: selectable) : nil)
                 .environment(\.attachmentBubbleKind, kind)
             }
-            if voiceFooter {
-                // The caption and the timing live inside the player (`mvp-maVCompact`).
+            if voiceFooter || showsPhotoBesideCaption {
+                // The caption and the timing live inside the player (`mvp-maVCompact`), or the
+                // caption beside the photo.
                 EmptyView()
             } else if hasCaption {
                 BubbleText(message: message, selectable: selectable)
@@ -3072,6 +3342,14 @@ struct MessageRow: View {
     private var isPictureOnly: Bool {
         guard let attachments = message.attachments, !attachments.isEmpty, !hasCaption else { return false }
         return attachments.allSatisfy(showsPicture)
+    }
+
+    /// Whether the caption stands beside a small photo: the conversation asks for it, and the
+    /// message has one photo that can be shown, with a caption and nothing else.
+    private var showsPhotoBesideCaption: Bool {
+        guard showsPhotosBesideCaptions, hasCaption, bubbleKind == nil, let model, let attachments = message.attachments,
+              attachments.count == 1, let photo = attachments.first, photo.kind == .image else { return false }
+        return AttachmentBubbleContent.photoGeometry(photo, of: message, model: model) != nil
     }
 
     /// Whether the bubble shows text: always without attachments, else when a caption remains
@@ -3528,14 +3806,15 @@ private struct ChatHeader: View {
     var avatarScheme: ColorScheme? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, for the 44 pt avatar; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
+    /// Whether the app runs on iPhone Duo, with a larger name.
+    @Environment(\.isDuo) private var isDuo
 
     /// The header button.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let isLinkOpen = model.isDirectLinkOpen(destination)
         let lines = dynamicTypeSize.isAccessibilitySize ? 2 : 1
         Button {
@@ -3551,7 +3830,7 @@ private struct ChatHeader: View {
                 )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(ConversationType.headerName(pop: colors.isPop))
+                        .font(nameFont)
                         .foregroundStyle(colors.headerText)
                         .lineLimit(lines)
                     if model.isBlocked(destination) {
@@ -3561,9 +3840,10 @@ private struct ChatHeader: View {
                     } else {
                         ContactStatusText(model: model, destination: destination, font: ConversationType.headerStatus, lineLimit: lines)
                             // Light text on Pop's header in both schemes.
-                            .environment(\.colorScheme, colors.isPop ? .dark : colorScheme)
+                            .environment(\.colorScheme, colors.hasDarkHeader ? .dark : colorScheme)
                     }
                 }
+                .duoTextColors()
             }
             .contentShape(Rectangle())
         }
@@ -3575,6 +3855,14 @@ private struct ChatHeader: View {
         .accessibilityHint("Opens contact details")
         .accessibilityAddTraits(.isButton)
         .accessibilityFocused(accessibilityFocus, equals: .header)
+    }
+
+    /// The font of the name.
+    private var nameFont: Font {
+        #if os(iOS)
+        if isDuo { return ConversationType.duoHeaderName(pop: colors.isPop) }
+        #endif
+        return ConversationType.headerName(pop: colors.isPop)
     }
 
     /// "Maya Chen, direct link open", or the name and the last-heard tier.

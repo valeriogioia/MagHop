@@ -74,14 +74,14 @@ struct ResourceWindowControllerTests {
         #expect(settled(rate: 2_000_000, rtt: 0.6) >= 60)
     }
 
-    @Test("A loss halves the window, ends slow start, and growth becomes additive")
+    @Test("The first loss halves the window and ends the slow start; then it grows by one size at a time")
     func shrinkOnLoss() {
         var controller = ResourceWindowController(partSize: partSize, linkRTT: 0.05, initialWindow: 40, initialThroughput: 1_000_000)
         controller.recordLoss()
         #expect(controller.window == 20)
         #expect(!controller.inSlowStart)
         controller.recordCompletedRound(bytes: 20 * partSize, duration: 0.06)
-        #expect(controller.window == 21)
+        #expect(controller.window == 25)
         for _ in 0 ..< 10 { controller.recordLoss() }
         #expect(controller.window == ResourceTransfer.minimumWindow)
     }

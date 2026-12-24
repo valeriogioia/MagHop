@@ -97,6 +97,9 @@ enum ConversationLayout {
 /// - The contact details of that chat, when they come right after it: the inspector or a sheet.
 /// - A sheet: the first route opened from Chats that is not a chat (Settings, New chat, Add
 ///   contact, Connection, Show my code, Profile), with the screens pushed inside it.
+///
+/// Connection opened from another screen, such as Delivery path of a contact, is pushed there:
+/// a second sheet would open behind the first one.
 struct SplitRoutes: Equatable {
     /// The conversation's route (`chat` or `chatMessage`), if a chat is selected.
     let conversation: MainRoute?
@@ -106,6 +109,18 @@ struct SplitRoutes: Equatable {
     let contact: Range<Int>?
     /// The range of the sheet's routes, if a sheet is open.
     let sheet: Range<Int>?
+
+    /// The routes of the stack that holds the conversation beside Chats on iPhone Duo: the
+    /// conversation first, with the screens pushed over it. Without a chat it is empty.
+    var stacked: Range<Int> {
+        conversation == nil ? 0..<0 : 0..<detail.upperBound
+    }
+
+    /// Whether the opened iPhone Duo shows Connection on the whole display instead of a sheet
+    /// (design/duo/README.md, Active peers): it has two panes of its own.
+    static func fillsDuo(_ path: [MainRoute]) -> Bool {
+        SplitRoutes(path: path).sheet.map { path[$0.lowerBound] == .connection } ?? false
+    }
 
     /// Cuts `path` into the parts of a split window.
     init(path: [MainRoute]) {
@@ -125,7 +140,9 @@ struct SplitRoutes: Equatable {
             return
         }
         conversation = first
-        let sheetStart = path.indices.dropFirst().first { path[$0].opensSheetBesideChats } ?? path.count
+        let sheetStart = path.indices.dropFirst().first { index in
+            path[index].opensSheetBesideChats && (path[index] != .connection || index == 1)
+        } ?? path.count
         sheet = sheetStart < path.count ? sheetStart..<path.count : nil
         if sheetStart > 1, path[1] == .contact(destination) {
             detail = 1..<1
@@ -140,6 +157,52 @@ struct SplitRoutes: Equatable {
     var selectedDestination: Data? {
         conversation?.conversationDestination
     }
+}
+
+/// Where iPhone Duo shows Settings, New chat, the contact details and the other screens over a
+/// conversation. Beside Chats they open in a sheet, in the single column they are pushed; and
+/// they stay what they were when the device opens, closes or folds, until they are closed. So no
+/// screen is built again, and what was typed in it, its step and its selection survive.
+///
+/// A pushed screen takes the whole opened display, as Connection always does, which has two
+/// panes of its own (design/duo/README.md, Active peers).
+struct DuoOverlayPlace: Equatable {
+    /// Whether the open screens are in a sheet; nil while none is open.
+    private var isInSheet: Bool?
+
+    /// Whether `path` has a screen that a sheet can show.
+    private static func hasOverlay(_ path: [MainRoute]) -> Bool {
+        let routes = SplitRoutes(path: path)
+        return routes.sheet != nil || routes.contact != nil
+    }
+
+    /// Follows the path in the present layout: called for every change of either.
+    mutating func follow(_ path: [MainRoute], isSplit: Bool) {
+        if !Self.hasOverlay(path) {
+            isInSheet = nil
+        } else if SplitRoutes.fillsDuo(path) {
+            isInSheet = false
+        } else if isInSheet == nil {
+            isInSheet = isSplit
+        }
+    }
+
+    /// Whether the screens over the conversation are in a sheet, in either layout.
+    func usesSheet(_ path: [MainRoute], isSplit: Bool) -> Bool {
+        Self.hasOverlay(path) && !SplitRoutes.fillsDuo(path) && (isInSheet ?? isSplit)
+    }
+
+    /// Whether the pushed screens take the opened display, in place of Chats and the
+    /// conversation beside them.
+    func fillsDisplay(_ path: [MainRoute], isSplit: Bool) -> Bool {
+        isSplit && Self.hasOverlay(path) && !usesSheet(path, isSplit: isSplit)
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether a sheet covers the conversation on iPhone Duo: its messages can't be seen, so they
+    /// are not read.
+    @Entry var isConversationCovered = false
 }
 
 extension MainRoute {
@@ -161,16 +224,14 @@ extension MainRoute {
 }
 
 /// Where each open conversation was being read, so that a change of window layout, which
-/// rebuilds the conversation in its new place, reopens it at the same message instead of the
-/// first unread or the end. Only an armed restore is used: opening a chat from Chats keeps
-/// today's first unread or latest message.
+/// rebuilds the conversation in its new place, reopens it at the same message and offset instead
+/// of the first unread or the end. Only an armed restore is used: opening a chat from Chats keeps
+/// today's first unread or latest message. iPhone Duo keeps the conversation itself instead, with
+/// everything in it (see `HomeView.keptConversation`).
 @MainActor
 final class ConversationAnchors {
-    /// The top visible item of a conversation and whether the reader was at the end.
-    struct Anchor: Equatable {
-        let id: AnyHashable
-        let isNearBottom: Bool
-    }
+    /// The first message in view with its place, and whether the reader was at the end.
+    typealias Anchor = ReadingPosition
 
     /// The latest anchor of each conversation on screen.
     private var anchors: [Data: Anchor] = [:]
@@ -199,9 +260,10 @@ final class ConversationAnchors {
     }
 }
 
-/// The opaque selection of the iPad (design/ipad/README.md, Selected conversation), for the
-/// selected chat and the selected Settings pane: Pop's cobalt in both schemes, Glass's blue
-/// (#145BBC in Light, #22559C in Dark), with white text. Translucent fills stay for controls.
+/// The opaque selection of the iPad (design/ipad/README.md, Selected conversation) and of iPhone
+/// Duo (design/duo/README.md, Selection and identity), for the selected chat and the selected
+/// Settings pane: Pop's cobalt in both schemes, Glass's blue (#145BBC in Light, #22559C in Dark),
+/// with white text. Translucent fills stay for controls.
 enum PadSelection {
     /// The fill for a theme and color scheme.
     static func fill(theme: MagHopTheme, scheme: ColorScheme) -> Color {
