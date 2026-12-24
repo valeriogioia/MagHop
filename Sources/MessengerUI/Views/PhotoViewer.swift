@@ -66,7 +66,12 @@ struct PhotoViewer: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Whether the photo is there to share.
+    @State private var canShare = false
+    #if os(iOS)
+    /// The copy in the share sheet.
     @State private var shareURL: URL?
+    #endif
     /// "Saved to Photos", or why it was not.
     @State private var saveResult: String?
     /// The viewer's own decode of the photo.
@@ -92,21 +97,45 @@ struct PhotoViewer: View {
         }
     }
 
-    /// The viewer, with the temporary copy for Share and the decode tied to its lifetime.
+    /// Share: hands a copy of the original to the share sheet, or to the share menu on the Mac.
+    /// It is written only now, so looking at a photo leaves the copy shared before alone. The
+    /// preview names a received photo "Photo", never its file name.
+    private func share() {
+        guard let data = model.attachmentData(attachment, of: message),
+              let copy = AttachmentExport.sharingCopy(data, name: attachment.name) else {
+            saveResult = "This file isn’t available."
+            AccessibilityNotification.Announcement(saveResult ?? "").post()
+            return
+        }
+        #if os(macOS)
+        let title = PhotoCaption.displayName(of: attachment, in: message)
+        MacFileSaver.share(items: [NSPreviewRepresentingActivityItem(item: copy as NSURL, title: title, image: nil, icon: nil)])
+        #else
+        shareURL = copy
+        #endif
+    }
+
+    /// The viewer, with the share sheet, and the decode tied to its lifetime.
     var body: some View {
         viewer
         .onAppear {
             focused = true
-            if let data = model.attachmentData(attachment, of: message) {
-                shareURL = AttachmentExport.temporaryCopy(data, name: attachment.name)
-            }
+            canShare = model.attachmentData(attachment, of: message) != nil
         }
         .task {
             await load()
         }
-        .onDisappear {
-            AttachmentExport.release(shareURL)
+        #if os(iOS)
+        .sheet(isPresented: Binding(get: { shareURL != nil }, set: { if !$0 { shareURL = nil } })) {
+            if let shareURL {
+                ActivityShareSheet(file: shareURL, title: PhotoCaption.displayName(of: attachment, in: message)) { _ in
+                    self.shareURL = nil
+                }
+                .ignoresSafeArea()
+                .presentationDetents([.medium, .large])
+            }
         }
+        #endif
     }
 
     /// Full screen on black on iOS; on the Mac, the `photo` board's dark sheet sized to the
@@ -302,15 +331,8 @@ struct PhotoViewer: View {
                     .font(.headline)
                     .foregroundStyle(.white)
                 Spacer()
-                if let url = shareURL {
-                    // The preview names a received photo "Photo", never its file name.
-                    ShareLink(item: url, preview: SharePreview(PhotoCaption.displayName(of: attachment, in: message))) {
-                        Image(systemName: "square.and.arrow.up")
-                            .foregroundStyle(.black)
-                            .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
-                            .background(Color.white, in: Circle())
-                    }
-                    .accessibilityLabel("Share photo")
+                if canShare {
+                    circleButton("square.and.arrow.up", label: "Share photo") { share() }
                 } else {
                     Color.clear.frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
                 }
@@ -376,17 +398,8 @@ struct PhotoViewer: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
             Spacer(minLength: 8)
-            if let url = shareURL {
-                ShareLink(item: url, preview: SharePreview(PhotoCaption.displayName(of: attachment, in: message))) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Share")
-                .accessibilityLabel("Share photo")
+            if canShare {
+                macBarButton("square.and.arrow.up", label: "Share photo") { share() }
             }
             macBarButton("square.and.arrow.down", label: AttachmentSaveText.save) { saveOnMac() }
                 .keyboardShortcut("s", modifiers: .command)

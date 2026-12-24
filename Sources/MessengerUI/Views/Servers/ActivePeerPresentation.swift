@@ -152,7 +152,7 @@ private struct ActivePeerChoicePresentation: ViewModifier {
     /// or eight with the largest text: the system would break it with a hyphen that is not part
     /// of it.
     private var unblockMessage: String {
-        let digits = Array(peers.selection.map { PeerPresentation.fullAddress($0.destination) } ?? "")
+        let digits = Array(peers.shown.map { PeerPresentation.fullAddress($0.destination) } ?? "")
         let length = dynamicTypeSize.isAccessibilitySize ? 8 : 16
         let lines = stride(from: 0, to: digits.count, by: length).map { String(digits[$0..<min($0 + length, digits.count)]) }
         return "LXMF address\n\(lines.joined(separator: "\n"))\n\n\(ActivePeerText.unblockMessage)"

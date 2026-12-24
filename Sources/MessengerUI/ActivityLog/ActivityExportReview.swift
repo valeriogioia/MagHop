@@ -6,6 +6,7 @@ import Foundation
 import MessengerCore
 import SwiftUI
 #if canImport(UIKit)
+import LinkPresentation
 import UIKit
 #endif
 
@@ -278,14 +279,17 @@ struct SharedActivityFile: Identifiable {
 
 #if os(iOS)
 /// The system share sheet for one file; reports whether sharing completed, on completion and
-/// on cancellation alike, so the temporary file is always removed.
+/// on cancellation alike, so the caller can remove a temporary file.
 struct ActivityShareSheet: UIViewControllerRepresentable {
     let file: URL
+    /// What the preview calls the file, if not by its name.
+    var title: String?
     let finished: (Bool) -> Void
 
     /// Creates the share sheet.
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        let item: Any = title.map { TitledShareItem(file: file, title: $0) } ?? file
+        let controller = UIActivityViewController(activityItems: [item], applicationActivities: nil)
         controller.completionWithItemsHandler = { _, completed, _, _ in
             finished(completed)
         }
@@ -294,5 +298,34 @@ struct ActivityShareSheet: UIViewControllerRepresentable {
 
     /// Nothing changes after creation.
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// A file for the share sheet whose preview shows a title of ours instead of the file name.
+private final class TitledShareItem: NSObject, UIActivityItemSource {
+    private let file: URL
+    private let title: String
+
+    /// Creates the item for `file`, called `title` in the preview.
+    init(file: URL, title: String) {
+        self.file = file
+        self.title = title
+    }
+
+    /// The file, from which the sheet chooses the apps to offer.
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any {
+        file
+    }
+
+    /// The file, whatever app was chosen.
+    func activityViewController(_ controller: UIActivityViewController, itemForActivityType type: UIActivity.ActivityType?) -> Any? {
+        file
+    }
+
+    /// The preview: the title alone.
+    func activityViewControllerLinkMetadata(_ controller: UIActivityViewController) -> LPLinkMetadata? {
+        let metadata = LPLinkMetadata()
+        metadata.title = title
+        return metadata
+    }
 }
 #endif

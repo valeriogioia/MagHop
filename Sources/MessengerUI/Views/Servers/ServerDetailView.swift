@@ -28,6 +28,8 @@ struct ServerDetailView: View {
     @ViewState private var confirmsPaneRemoval = false
     @ViewState private var errorMessage: String?
     @ViewState private var isWorking = false
+    /// When Disconnect last took the place of Connect, or in the Mac pane of "Connecting…".
+    @ViewState private var disconnectMoved: Date?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.magHopSettingsPane) private var settingsPane
 
@@ -69,6 +71,9 @@ struct ServerDetailView: View {
             }
         }
         .magHopNavigationTitle()
+        .onChange(of: disconnectStandsLast) { _, isLast in
+            if isLast { disconnectMoved = .now }
+        }
         .activePeerChoice(peers, focus: peerFocus, rows: listedPeers)
     }
 
@@ -342,6 +347,14 @@ struct ServerDetailView: View {
         }
     }
 
+    /// Whether Disconnect stands where Connect or, in the Mac pane, "Connecting…" stands at other
+    /// times. On iPhone and iPad "Connecting…" is a button above it and never shares its place.
+    private var disconnectStandsLast: Bool {
+        let status = servers.status(of: serverID)
+        if status == .disconnected { return false }
+        return !(settingsPane && (status.offersRetry || servers.isRetrying(serverID)))
+    }
+
     /// Retry now: one attempt on this server.
     private func retry() {
         Task { await servers.retry(serverID) }
@@ -352,8 +365,10 @@ struct ServerDetailView: View {
         run { await servers.connect(serverID) }
     }
 
-    /// Turns this server off and announces it.
+    /// Turns this server off and announces it. A tap within a second after the button took the
+    /// place of another one was meant for that one and does nothing.
     private func disconnect() {
+        if let disconnectMoved, Date.now.timeIntervalSince(disconnectMoved) < 1 { return }
         run {
             await servers.disconnect(serverID)
             AccessibilityNotification.Announcement("Disconnected").post()

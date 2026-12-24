@@ -55,6 +55,19 @@ struct FileOpeningTests {
         _ = ContactsModel.shared(for: harness.model).save(received.peer)
         #expect(harness.model.isKnownSender(of: received))
         #expect(!harness.model.isKnownSender(of: MessageSearchTests.message("", signature: .unknownSender)))
+        await harness.model.block(received.peer)
+        #expect(!harness.model.isKnownSender(of: received), "saved, but blocked")
+        await harness.model.unblock(received.peer)
+        #expect(harness.model.isKnownSender(of: received))
+    }
+
+    @Test("The question about a blocked sender names the block, not the contacts")
+    func blockedSender() throws {
+        let question = try #require(FileOpenQuestion(
+            name: "a.docx", inspection: document, sender: "Maya Chen",
+            isSenderKnown: false, isSenderBlocked: true
+        ))
+        #expect(question.explanation == "You blocked this sender. Only open it if you trust the sender and expected this file.")
     }
 
     // MARK: - The copy and the approval
