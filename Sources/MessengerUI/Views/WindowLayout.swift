@@ -113,6 +113,12 @@ struct SplitRoutes: Equatable {
         conversation == nil ? 0..<0 : 0..<detail.upperBound
     }
 
+    /// Whether the opened iPhone Duo shows Connection on the whole display instead of a sheet
+    /// (design/duo/README.md, Active peers): it has two panes of its own.
+    static func fillsDuo(_ path: [MainRoute]) -> Bool {
+        SplitRoutes(path: path).sheet.map { path[$0.lowerBound] == .connection } ?? false
+    }
+
     /// Cuts `path` into the parts of a split window.
     init(path: [MainRoute]) {
         guard let first = path.first else {

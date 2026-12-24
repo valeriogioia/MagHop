@@ -422,7 +422,7 @@ func unblockActivePeer(_ peers: ActivePeerActionsModel) async {
 
 /// The capsules of the choice (`.ap-command`): the action fill for the main one, the soft fill
 /// for the other.
-private struct ActivePeerCommandStyle: ButtonStyle {
+struct ActivePeerCommandStyle: ButtonStyle {
     let isMain: Bool
     @Environment(\.isEnabled) private var isEnabled
 

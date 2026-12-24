@@ -533,6 +533,11 @@ struct HomeView: View {
         .background(MagHopSurface.background.ignoresSafeArea())
         .environment(\.windowLayout, layout)
         .environment(\.conversationAnchors, anchors)
+        .environment(\.activePeerNavigation, ActivePeerNavigation(
+            openChat: openConversation,
+            // Beside Chats the details open over the conversation, as from its header.
+            openDetails: layout.isSplit ? { path = [.chat($0), .contact($0)] } : nil
+        ))
         .onChange(of: layout, initial: true) { previous, current in
             changeLayout(from: windowLayout == nil ? current : previous, to: current)
         }
@@ -620,10 +625,11 @@ struct HomeView: View {
         }
     }
 
-    /// The path of the stack that keeps the conversation: all of it in the single column, the
-    /// conversation and what is pushed over it beside Chats.
+    /// The path of the stack that keeps the conversation: all of it in the single column and
+    /// while Connection has the whole display, the conversation and what is pushed over it
+    /// beside Chats.
     private func keptRoutes(_ layout: WindowLayout) -> Binding<[MainRoute]> {
-        guard layout.isSplit else { return $path }
+        guard layout.isSplit, !SplitRoutes.fillsDuo(path) else { return $path }
         return Binding(
             get: { Array(path[SplitRoutes(path: path).stacked]) },
             set: { routes in
@@ -646,8 +652,10 @@ struct HomeView: View {
         layout: WindowLayout, listWidth: CGFloat, gap: CGFloat = 0, keepsConversation: Bool = false
     ) -> some View {
         let routes = SplitRoutes(path: path)
+        // Connection takes the place of Chats and the conversation on the opened iPhone Duo.
+        let fillsDuo = keepsConversation && SplitRoutes.fillsDuo(path)
         return HStack(spacing: 0) {
-            if layout.isSplit, !isSidebarHidden || routes.conversation == nil {
+            if layout.isSplit, !fillsDuo, !isSidebarHidden || routes.conversation == nil {
                 NavigationStack {
                     ChatsView(
                         model: model, selection: routes.selectedDestination, searchFocusRequest: $searchesChats, keptList: chats
@@ -699,8 +707,8 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { layout.isSplit && SplitRoutes(path: path).sheet != nil },
-            set: { if !$0, layout.isSplit { closeSheet() } }
+            get: { layout.isSplit && !fillsDuo && SplitRoutes(path: path).sheet != nil },
+            set: { if !$0, layout.isSplit, !fillsDuo { closeSheet() } }
         )) {
             sheetStack
         }
@@ -712,6 +720,7 @@ struct HomeView: View {
     private func shownConversation(_ layout: WindowLayout, routes: SplitRoutes, isKept: Bool) -> some View {
         if isKept {
             keptConversation(layout)
+                .environment(\.offersActivePeerPanes, true)
         } else {
             conversationColumn(routes)
         }
@@ -1374,7 +1383,9 @@ struct HomeView: View {
         case .activityEvent(let id, let expanded):
             ActivityEventDetailView(model: model, eventID: id, expanded: expanded) { path.append($0) }
         case .serverDetail(let id):
-            ServerDetailView(servers: ServersModel(model: model), serverID: id)
+            ServerDetailView(
+                servers: ServersModel(model: model), serverID: id, parent: path.contains(.connection) ? "Connection" : "Servers"
+            )
         case .offlineDelivery:
             OfflineDeliveryView(model: model, navigation: relayNavigation)
         case .chooseRelay:

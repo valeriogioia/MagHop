@@ -243,4 +243,68 @@ struct DuoLayoutTests {
         DuoDevice.remember(model: "", in: defaults)
         #expect(!DuoDevice.isKnown(model: "", in: defaults))
     }
+
+    // MARK: - Active peers
+
+    /// On the opened display the list keeps the column of Chats, and the choice has the rest.
+    @Test func activePeersStandBesideTheirChoice() throws {
+        let split = try #require(ActivePeerSplit(arrangement: .columns(listWidth: 381, gap: 0), seating: nil))
+        let frames = split.frames(in: CGSize(width: 951, height: 600))
+        #expect(frames.list == CGRect(x: 0, y: 0, width: 381, height: 600))
+        #expect(frames.pane == CGRect(x: 381, y: 0, width: 570, height: 600))
+        #expect(!split.isSeated)
+    }
+
+    /// In book pose neither the list nor the choice reaches into the fold.
+    @Test func activePeersLeaveTheFoldEmptyInBookPose() throws {
+        let split = try #require(ActivePeerSplit(arrangement: .columns(listWidth: 455.5, gap: 40), seating: nil))
+        let frames = split.frames(in: CGSize(width: 951, height: 600))
+        #expect(frames.list.maxX == 455.5)
+        #expect(frames.pane.minX == 495.5)
+        #expect(frames.pane.maxX == 951)
+    }
+
+    /// Half open the choice ends above the fold and the list starts below it, whether or not a
+    /// navigation bar takes some height above.
+    @Test(arguments: [951, 899] as [CGFloat])
+    func activePeersStandBelowTheirChoiceHalfOpen(height: CGFloat) throws {
+        let fold = DuoMeasurements.Fold(frame: CGRect(x: 0, y: 455.5, width: 669, height: 40), isActive: true)
+        let device = measured(669, 951, fold: fold)
+        let arrangement = DuoArrangement.resolve(device, isAccessibilitySize: false)
+        let split = try #require(ActivePeerSplit(arrangement: arrangement, seating: arrangement.seating(in: device)))
+        let frames = split.frames(in: CGSize(width: 669, height: height))
+        let top = 951 - height
+        #expect(split.isSeated)
+        #expect(frames.pane.maxY + top == 455.5)
+        #expect(frames.list.minY + top == 495.5)
+        #expect(frames.list.maxY + top == 951)
+    }
+
+    /// The system keyboard takes the lower half: the choice keeps all the space that is left.
+    @Test func activePeersKeepTheNameAboveTheKeyboard() throws {
+        let fold = DuoMeasurements.Fold(frame: CGRect(x: 0, y: 455.5, width: 669, height: 40), isActive: true)
+        var device = measured(669, 951, fold: fold)
+        device.available.size.height = 455.5
+        let arrangement = DuoArrangement.resolve(device, isAccessibilitySize: false)
+        let split = try #require(ActivePeerSplit(arrangement: arrangement, seating: arrangement.seating(in: device)))
+        let frames = split.frames(in: CGSize(width: 669, height: 455.5))
+        #expect(frames.pane.height == 455.5)
+        #expect(frames.list.height == 0)
+    }
+
+    /// One column, and every other device, keep the sheet.
+    @Test func activePeersKeepTheSheetInOneColumn() {
+        #expect(ActivePeerSplit(arrangement: .single, seating: nil) == nil)
+        #expect(ActivePeerSplit(arrangement: nil, seating: nil) == nil)
+    }
+
+    /// Connection takes the whole opened display when it opens from Chats, not inside Settings.
+    @Test func connectionFillsTheOpenedDisplay() {
+        let peer = Data(repeating: 7, count: 16)
+        #expect(SplitRoutes.fillsDuo([.connection]))
+        #expect(SplitRoutes.fillsDuo([.chat(peer), .connection, .serverDetail(UUID())]))
+        #expect(!SplitRoutes.fillsDuo([.chat(peer)]))
+        #expect(!SplitRoutes.fillsDuo([.chat(peer), .settings, .connection]))
+        #expect(!SplitRoutes.fillsDuo([]))
+    }
 }

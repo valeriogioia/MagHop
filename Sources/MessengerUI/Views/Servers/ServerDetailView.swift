@@ -15,6 +15,8 @@ import SwiftUI
 struct ServerDetailView: View {
     let servers: ServersModel
     let serverID: UUID
+    /// The screen that Back names below the fold of iPhone Duo.
+    private let parent: String
 
     /// What a row of the active peers opens.
     @ViewState private var peers: ActivePeerActionsModel
@@ -30,11 +32,14 @@ struct ServerDetailView: View {
     @ViewState private var isWorking = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.magHopSettingsPane) private var settingsPane
+    /// How the list shares iPhone Duo with the choice of a peer; nil on every other device.
+    @Environment(\.activePeerSplit) private var split
 
-    /// Creates the details of a server.
-    init(servers: ServersModel, serverID: UUID) {
+    /// Creates the details of a server, opened from the screen named `parent`.
+    init(servers: ServersModel, serverID: UUID, parent: String = "Servers") {
         self.servers = servers
         self.serverID = serverID
+        self.parent = parent
         _peers = ViewState(initialValue: ActivePeerActionsModel(contacts: .shared(for: servers.model), server: serverID))
     }
 
@@ -78,16 +83,23 @@ struct ServerDetailView: View {
         return ScrollView {
             // On iPhone the groups sit closer, so that four peers leave Remove server… in sight.
             VStack(alignment: .leading, spacing: MagHopDevice.isPhone ? 14 : MagHopStyle.groupGap) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(server.label)
-                        .font(.largeTitle.bold())
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($spokenPeer, equals: .screen)
-                    StatusLabel(tone: MagHopTone(status), text: status.label(now: now))
+                if split?.isSeated != true {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(server.label)
+                            .font(.largeTitle.bold())
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityFocused($spokenPeer, equals: .screen)
+                        StatusLabel(tone: MagHopTone(status), text: status.label(now: now))
+                    }
                 }
 
                 notice(for: status)
+
+                // Below the fold of iPhone Duo the people come first (`peer-seated`).
+                if split?.isSeated == true {
+                    peersSection(server: server, status: status, now: now)
+                }
 
                 RowGroup {
                     CardRow(systemImage: server.isLocalNetwork ? "wifi" : "globe", title: "Address", subtitle: server.address)
@@ -99,7 +111,9 @@ struct ServerDetailView: View {
                     )
                 }
 
-                peersSection(server: server, status: status, now: now)
+                if split?.isSeated != true {
+                    peersSection(server: server, status: status, now: now)
+                }
 
                 manageSection(server: server)
 
@@ -108,25 +122,41 @@ struct ServerDetailView: View {
                         .font(.footnote)
                         .foregroundStyle(MagHopTone.badText)
                 }
+
+                // The half below the fold is too low for actions that stay in place.
+                if split?.isSeated == true {
+                    connectionAction(status: status)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, MagHopDevice.isPhone ? 4 : 12)
+            .padding(.top, split?.isSeated == true ? 0 : MagHopDevice.isPhone ? 4 : 12)
             .padding(.bottom, 16)
         }
         #if DEBUG
         .defaultScrollAnchor(ActivePeerScreenshot.listAnchor)
         #endif
         .background(MagHopSurface.background.ignoresSafeArea())
+        .activePeerSeatedBar(split?.isSeated == true)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if split?.isSeated == true {
+                ActivePeerSeatedHeader(parent: parent, title: server.label, titleFocus: $spokenPeer) {
+                    StatusLabel(tone: MagHopTone(status), text: "\(status.label(now: now)) · \(server.address)")
+                        .lineLimit(1)
+                }
+            }
+        }
         // The actions take their measured height, so the last row always scrolls clear of them.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 4) {
-                connectionAction(status: status)
+            if split?.isSeated != true {
+                VStack(spacing: 4) {
+                    connectionAction(status: status)
+                }
+                .padding(.horizontal, MagHopStyle.screenInset)
+                .padding(.vertical, 9)
+                .background(MagHopSurface.background.ignoresSafeArea())
+                .overlay(alignment: .top) { Divider() }
             }
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.vertical, 9)
-            .background(MagHopSurface.background.ignoresSafeArea())
-            .overlay(alignment: .top) { Divider() }
         }
         .confirmationDialog(
             "Remove \(server.label)?",
@@ -263,6 +293,9 @@ struct ServerDetailView: View {
                 }
             } else {
                 ActivePeersGroup(rows: rows, now: now, peers: peers, focus: peerFocus)
+                if split != nil {
+                    ActivePeersNote()
+                }
             }
         }
     }

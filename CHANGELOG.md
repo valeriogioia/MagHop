@@ -42,6 +42,8 @@ the people on a server's screen could not be opened, and those in Connection ope
 - On iPad and Mac the arrow keys move between people, and Return, Space or Shift-F10 opens the choice.
 - On the Mac a server's details now list its active peers instead of only counting them.
 - A chat without messages with somebody who isn't a contact offers **Add contact**.
+- On iPhone Duo **Connection** uses the whole opened display, with the people on one side and the one you
+  chose on the other. Half open, the person stands above the fold and the list below it.
 
 ### Photos keep their metadata, unless you remove it
 
