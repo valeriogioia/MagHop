@@ -108,6 +108,8 @@ struct VideoTransportBar: View {
                 if isWide {
                     Text(controller.isMuted ? "Muted" : "Sound")
                         .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize()
                 } else {
                     Image(systemName: controller.isMuted ? "speaker.slash" : "speaker.wave.2")
                         .font(.system(size: 16))
@@ -125,6 +127,8 @@ struct VideoTransportBar: View {
         Text(VideoText.clock(seconds))
             .font(.caption.weight(.semibold))
             .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
             .accessibilityHidden(true)
     }
 
@@ -554,6 +558,8 @@ struct SaveVideoSheet: View {
     @State private var poster: Image?
     /// The height of the content, which the sheet takes at normal text sizes.
     @State private var contentHeight: CGFloat = 380
+    /// The common width of the symbols, which grow with the text.
+    @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 26
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -650,7 +656,7 @@ struct SaveVideoSheet: View {
             HStack(spacing: 14) {
                 Image(systemName: systemImage)
                     .foregroundStyle(MagHopThemedStyle.accent)
-                    .frame(width: 24)
+                    .frame(width: symbolWidth)
                     .accessibilityHidden(true)
                 Text(title)
                 Spacer(minLength: 0)

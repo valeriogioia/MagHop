@@ -19,6 +19,10 @@ struct VideoBubble: View {
     let outgoing: Bool
     /// Handles a request of the bubble.
     let request: (AttachmentRequest) -> Void
+    /// The widest picture on iPad and Mac (design/ipad `.picture`): the bubble is 360 pt wide.
+    static let wideMaximum: CGFloat = 350
+    /// From this width on the times fit beside the slider, with room to drag it.
+    private static let wideBarMinimum: CGFloat = 300
     /// The width of the picture.
     @State private var width: CGFloat = 0
     @Environment(\.windowLayout) private var windowLayout
@@ -91,7 +95,7 @@ struct VideoBubble: View {
                 }
             }
             if isActive {
-                VideoTransportBar(playback: playback, expand: { request(.viewVideo(attachment)) }, isWide: isWide && width >= 280)
+                VideoTransportBar(playback: playback, expand: { request(.viewVideo(attachment)) }, isWide: isWide && width >= Self.wideBarMinimum)
                     .frame(width: max(width, 220))
             } else if band {
                 HStack {
@@ -214,7 +218,8 @@ struct VideoNoticeRow: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                // On iPad and Mac the bubble is only as wide as its content.
+                if !Self.isWide(windowLayout) { Spacer(minLength: 0) }
             }
             if notice == .unsupported, Self.isWide(windowLayout) {
                 VideoExportActions(attachment: attachment, tint: outgoing ? colors.outgoingText : colors.accent, request: request)
@@ -258,10 +263,18 @@ struct VideoExportActions: View {
     let request: (AttachmentRequest) -> Void
 
     var body: some View {
-        HStack(spacing: 18) {
-            button(AttachmentSaveText.save) { request(.saveVideo(attachment)) }
-            button(FileDetailsText.share) { request(.shareVideo(attachment)) }
+        // One above the other where large text leaves no room side by side.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) { buttons }
+            VStack(alignment: .leading, spacing: 0) { buttons }
         }
+    }
+
+    /// The two actions, in order.
+    @ViewBuilder
+    private var buttons: some View {
+        button(AttachmentSaveText.save) { request(.saveVideo(attachment)) }
+        button(FileDetailsText.share) { request(.shareVideo(attachment)) }
     }
 
     /// One of the two actions.

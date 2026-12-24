@@ -234,23 +234,28 @@ struct ChatPhotoFrame: View {
     }
 
     /// The size of the photo: up to 280 pt wide, 310 pt on the Mac (desktop.css .mac-image),
-    /// where the bubble also leaves room for Reply and More. Beside its caption it is small.
+    /// where the bubble also leaves room for Reply and More. A video of its own is wider on iPad and
+    /// Mac, for its controls. Beside its caption a photo is small.
     private var fit: PhotoFit? {
         if isBesideCaption { return PhotoFit.fill(geometry, size: DuoCaptionedPhoto.size) }
         #if os(macOS)
         let bubble = kind == .bundle ? AttachmentBubbleKind.bundle.contentInsets.leading * 2 - PhotoFit.inset * 2 : 0
         let column = bounds.columnWidth - (MacLayout.hoverActionsRoom - PhotoFit.oppositeSpacer) - bubble
         return PhotoFit.fit(
-            geometry, displayScale: displayScale, columnWidth: column, windowHeight: bounds.windowHeight, widthCap: MacLayout.photoMaximum
+            geometry, displayScale: displayScale, columnWidth: column, windowHeight: bounds.windowHeight,
+            widthCap: attachment.isVideo && kind != .bundle ? VideoBubble.wideMaximum : MacLayout.photoMaximum
         )
         #else
-        return PhotoFit.fit(geometry, displayScale: displayScale, columnWidth: bounds.columnWidth, windowHeight: bounds.windowHeight)
+        return PhotoFit.fit(
+            geometry, displayScale: displayScale, columnWidth: bounds.columnWidth, windowHeight: bounds.windowHeight,
+            widthCap: attachment.isVideo && windowLayout != nil ? VideoBubble.wideMaximum : PhotoFit.widthCap
+        )
         #endif
     }
 
     /// The tint of the frame before the pixels are ready.
     private var placeholder: Color {
-        return outgoing ? colors.outgoingTile(glassOpacity: 0.18) : colors.accentTile
+        outgoing ? colors.outgoingTile(glassOpacity: 0.18) : colors.accentTile
     }
 
     /// The cache key of the display copy at this fit.
