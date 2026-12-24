@@ -241,9 +241,11 @@ struct AttachmentEngineTests {
     }
 
     @Test("A connection that ends on the first large packets blames them only when the other side ended it", arguments: [
-        ("Operation timed out", false), ("The network connection was lost", false), ("Broken pipe", true),
+        ("Operation timed out", false, false, false), ("The network connection was lost", false, false, false),
+        // The server closed while we still wrote. Without a network it may not have been the server.
+        ("Broken pipe", false, true, true), ("Broken pipe", true, true, false),
     ])
-    func endOfConnection(reason: String, blamesPackets: Bool) async throws {
+    func endOfConnection(reason: String, withoutNetwork: Bool, blamesPackets: Bool, blamesServer: Bool) async throws {
         let harness = try await AttachmentHarness.start {
             $0.linkEstablishmentTimeout = 30
             $0.largePacketTimeout = 60
@@ -257,9 +259,14 @@ struct AttachmentEngineTests {
         let core = harness.engine.core
         for _ in 0 ..< 500 where await !core.awaitsLargePackets { try await Task.sleep(for: .milliseconds(10)) }
         try #require(await core.awaitsLargePackets)
+        let server = try #require(await core.connections.keys.first)
+        if withoutNetwork { await core.loseNetwork() }
         await core.loseConnection(reason)
         #expect(await (core.defaultMTUDestinations[PeerFactory.destination] != nil) == blamesPackets)
-        #expect(await core.savedSmallPacketServers().isEmpty)
+        #expect(await core.savedSmallPacketServers().count == (blamesServer ? 1 : 0))
+        // The next contact behind that server does not pay for the same packets again.
+        let next = await core.linkMTU(to: Data(repeating: 0x5A, count: 16), through: server)
+        #expect(next == (blamesServer ? LinkRequest.defaultMTU : LinkRequest.maximumMTU))
         peer.stop()
         await harness.finish()
     }

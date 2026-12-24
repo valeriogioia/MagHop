@@ -1464,7 +1464,9 @@ actor EngineCore {
         // else explains its end: a suspension, the network, or the engine itself.
         let wasSuspended = endedWithSuspension(connectedAt: current.connectedAt, at: now())
         let endedOnPackets = !wasSuspended && (closedByServer || Self.isBrokenPipe(reason))
-        if closedByServer, !wasSuspended, awaitsLargePackets(onConnection: number, of: id) {
+        // A server that closes while we still write shows up as a close or as a broken pipe, by
+        // chance. Without a network, neither tells anything about the server.
+        if endedOnPackets, !isNetworkGone(on: id), awaitsLargePackets(onConnection: number, of: id) {
             largePacketsEndedConnection(to: id)
         }
         responderDefaultMTU[id] = responders[id].flatMap {
