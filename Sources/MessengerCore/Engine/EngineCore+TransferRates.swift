@@ -410,6 +410,7 @@ extension EngineCore {
 
     /// Forgets how these contacts were reached: the time of their answers and the speed of their files.
     func forgetRoutes(to contacts: Set<Data>) {
+        forgetContactPaths(to: contacts)
         for contact in contacts {
             directAttempts.answers[contact] = nil
             directAttempts.copyTimes = directAttempts.copyTimes.filter { $0.value.destination != contact }
