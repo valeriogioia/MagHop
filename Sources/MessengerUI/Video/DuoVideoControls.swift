@@ -47,23 +47,10 @@ struct DuoVideoControls: View {
             }
             .frame(height: panel.fold)
             .accessibilityHidden(true)
-            GeometryReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        position
-                        Spacer(minLength: 16)
-                        transport
-                        Spacer(minLength: 16)
-                        if playback.stored != nil {
-                            Divider()
-                            exports
-                        }
-                    }
-                    .padding(.horizontal, 45)
-                    .padding(.vertical, 20)
-                    .frame(minHeight: proxy.size.height)
-                }
-                .scrollBounceBehavior(.basedOnSize)
+            // Spread over the half, or scrolling when large text needs more.
+            ViewThatFits(in: .vertical) {
+                controls
+                ScrollView { controls }
             }
         }
         .frame(height: panel.height)
@@ -73,6 +60,22 @@ struct DuoVideoControls: View {
                 .ignoresSafeArea(edges: .bottom)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// The position at the top, the transport in the middle and the ways to keep the file at the end.
+    private var controls: some View {
+        VStack(spacing: 0) {
+            position
+            Spacer(minLength: 16)
+            transport
+            Spacer(minLength: 16)
+            if playback.stored != nil {
+                Divider()
+                exports
+            }
+        }
+        .padding(.horizontal, 45)
+        .padding(.vertical, 20)
     }
 
     /// The length of the video.
