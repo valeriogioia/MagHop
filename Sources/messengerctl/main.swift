@@ -28,6 +28,9 @@ struct ControlOptions {
     /// starts every run without one.
     var pacingPath: String?
 
+    /// Whether no relay is used (`--no-relay`): messages go directly only, and no inbox is checked.
+    var withoutRelay = false
+
     /// The hub guard file: `--hub-guard`, or `<identity>.hub-guard.json`.
     var resolvedHubGuardPath: String {
         hubGuardPath ?? identityPath + ".hub-guard.json"
@@ -45,7 +48,7 @@ struct ControlOptions {
         usage: messengerctl <host> <port> --identity <file> [--name NAME] [--seconds N]
                             [--stamp-file FILE] [--also HOST:PORT ...] [--quiet]
                             [--hub-guard FILE] [--public-hubs] [--public-hub-delay N]
-                            [--pacing FILE]
+                            [--pacing FILE] [--no-relay]
                messengerctl import-identity <key file> [--identity <file>]
 
         THIS TOOL TRANSMITS. It runs the messaging engine of the app: it keeps a
@@ -73,6 +76,8 @@ struct ControlOptions {
           --pacing FILE      keeps the pacing state (announce times and rate records, relay
                              back-offs) in FILE, as the app does, so that the next run
                              behaves like a relaunch of the app
+          --no-relay         use no relay at all: messages go directly only, and no
+                             inbox is checked
 
         Commands, one per line on standard input:
           send <destination hash> <text>   send a text message
@@ -103,7 +108,7 @@ struct ControlOptions {
             let argument = arguments[index]
             if argument == "--quiet" {
                 quiet = true
-            } else if argument == "--public-hubs" {
+            } else if ["--public-hubs", "--no-relay"].contains(argument) {
                 values[argument] = "1"
             } else if argument == "--also" {
                 index += 1
@@ -131,6 +136,7 @@ struct ControlOptions {
         options.hubGuardPath = values["--hub-guard"]
         options.pacingPath = values["--pacing"]
         options.treatAsPublic = values["--public-hubs"] != nil
+        options.withoutRelay = values["--no-relay"] != nil
         if let text = values["--public-hub-delay"] {
             guard let delay = Double(text), delay.isFinite, delay >= 0 else { return nil }
             options.publicHubDelay = delay
@@ -515,6 +521,9 @@ if let path = options.pacingPath, let data = FileManager.default.contents(atPath
     } catch {
         emitError("messengerctl: pacing file not used: \(error)")
     }
+}
+if options.withoutRelay {
+    await engine.setRelayChoice(.off, previous: nil)
 }
 await engine.start(servers: options.servers, displayName: options.name, knownPeers: [])
 let commands = Task {

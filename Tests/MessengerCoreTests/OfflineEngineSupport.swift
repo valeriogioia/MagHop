@@ -78,6 +78,16 @@ final class LinkAgent: @unchecked Sendable {
         case silent
     }
 
+    /// What the node on the way does to a packet longer than it carries.
+    enum Oversize: Sendable, CaseIterable {
+        /// It drops the packet.
+        case drop
+        /// It passes on the beginning only.
+        case cut
+        /// It closes the connection.
+        case close
+    }
+
     /// Whether the agent stops reading in the middle of a resource.
     private enum Pause {
         case off
@@ -100,6 +110,7 @@ final class LinkAgent: @unchecked Sendable {
         var mode: Mode
         var deadLinks: Set<Data> = []
         var largestPacket: Int
+        var oversize: Oversize
         var pause = Pause.off
         var losesParts = false
         var onData: (@Sendable (Data, Data, inout LinkResponder) -> [Data])?
@@ -121,7 +132,8 @@ final class LinkAgent: @unchecked Sendable {
     ///   - mode: How it answers.
     ///   - proveData: Whether data packets on its links are proved.
     ///   - maximumMTU: The largest link MTU it confirms.
-    ///   - largestPacket: Longer packets never reach it, as behind a node that cannot carry them.
+    ///   - largestPacket: Longer packets never reach it whole, as behind a node that cannot carry them.
+    ///   - oversize: What that node does to them.
     ///   - onData: Called for each data packet on a link with the link id and the plaintext;
     ///     returns raw packets to send back.
     init(
@@ -132,6 +144,7 @@ final class LinkAgent: @unchecked Sendable {
         proveData: Bool = true,
         maximumMTU: Int = LinkRequest.defaultMTU,
         largestPacket: Int = .max,
+        oversize: Oversize = .drop,
         onData: (@Sendable (Data, Data, inout LinkResponder) -> [Data])? = nil
     ) {
         self.node = node
@@ -141,7 +154,7 @@ final class LinkAgent: @unchecked Sendable {
         )
         destinationHash = responder.destinationHash
         // Only what the engine sends from now on concerns this agent.
-        state = OSAllocatedUnfairLock(initialState: State(responder: responder, cursor: node.packets.count, mode: mode, largestPacket: largestPacket, onData: onData))
+        state = OSAllocatedUnfairLock(initialState: State(responder: responder, cursor: node.packets.count, mode: mode, largestPacket: largestPacket, oversize: oversize, onData: onData))
         task = Task { [weak self] in
             while !Task.isCancelled {
                 self?.pump()
@@ -243,13 +256,19 @@ final class LinkAgent: @unchecked Sendable {
             let start = min(state.cursor, packets.count)
             state.cursor = packets.count
             for (index, received) in packets[start...].enumerated() {
-                guard let packet = try? Packet(raw: LinkAgent.lastHop(received.raw)), state.responder.isAddressed(packet) else { continue }
+                var raw = received.raw
+                if raw.count > state.largestPacket, state.oversize == .cut { raw = Data(raw.prefix(state.largestPacket)) }
+                guard let packet = try? Packet(raw: LinkAgent.lastHop(raw)), state.responder.isAddressed(packet) else { continue }
                 if state.pause == .atNextPart, packet.context == LinkPacket.Context.resource {
                     state.pause = .paused
                     state.cursor = start + index
                     break
                 }
-                guard received.raw.count <= state.largestPacket else { continue }
+                guard raw.count <= state.largestPacket else {
+                    // Only the connection that carried it: the packets of a round are read together.
+                    if state.oversize == .close, received.connection == node.connections { node.dropClient() }
+                    continue
+                }
                 guard state.mode == .answer, !state.deadLinks.contains(packet.destinationHash) else { continue }
                 if state.losesParts, packet.context == LinkPacket.Context.resource { continue }
                 let output = state.responder.receive(packet)
