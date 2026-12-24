@@ -193,6 +193,10 @@ Mac it is in the refresh button, as before. It starts again with each message, a
 the progress is not known. It used to follow the number of messages too, so it could stand still.
 VoiceOver reads the percent when you select the status, and stays silent while it changes.
 
+### Attach menu in line
+
+The four choices of the Attach menu now start at the same place.
+
 ### Message menu at the largest text sizes
 
 At the largest text sizes, long actions such as **Message info** and **Report message** ran into each

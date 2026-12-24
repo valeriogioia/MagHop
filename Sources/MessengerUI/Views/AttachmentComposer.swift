@@ -116,6 +116,9 @@ struct AttachMenuSheet: View {
     /// The sources offered, in order.
     let sources: [AttachSource]
     let choose: (AttachSource) -> Void
+    /// The common width of the symbols, so that all labels start at the same place. It grows with
+    /// the text, as the symbols do.
+    @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 26
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -151,6 +154,7 @@ struct AttachMenuSheet: View {
                     } icon: {
                         Image(systemName: source.systemImage)
                             .foregroundStyle(MagHopThemedStyle.accent)
+                            .frame(width: symbolWidth)
                     }
                     .font(.body)
                     .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
