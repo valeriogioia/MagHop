@@ -143,6 +143,7 @@ public enum PhotoCaption {
         if message.isCheckingAttachment { return "Attachment" }
         let text = visibleText(of: message).trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { return text }
+        if message.hasUncheckedAttachment { return "Attachment" }
         if let video = message.video { return VideoText.summary(duration: video.duration) }
         guard let first = message.attachments?.first else { return "Message" }
         switch first.kind {

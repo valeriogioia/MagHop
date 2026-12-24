@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
+import AVFoundation
 import Foundation
 import ImageIO
 import Testing
@@ -119,6 +120,51 @@ struct VideoInspectorTests {
         let codec = try offset(of: "avc1", in: bytes, after: movie) + 4
         bytes.replaceSubrange(codec ..< codec + 4, with: Array("zzz9".utf8))
         #expect(await VideoInspector().inspect(try stored(bytes, folder), name: "a.mov") == .unsupported)
+    }
+
+    @Test("The track that plays counts: one that is off before it changes nothing", arguments: ["zzz9", "avc1"])
+    func firstTrackIsOff(codec: String) async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let bytes = try await clip(folder)
+        let file = try MovieFile(contentsOf: try stored(bytes, folder))
+        try #require(file.topLevel.last?.type == "moov")
+        let video = try #require(file.tracks.first { $0.handler == "vide" })
+        // A second picture track in front: off, smaller, and perhaps of an unknown codec.
+        var track = Array(file.movie[video.box.range])
+        let header = video.header.payload.lowerBound - video.box.range.lowerBound
+        try #require(track[header] == 0)
+        track[header + 3] = 0
+        track.replaceSubrange(header + 12 ..< header + 16, with: [0, 0, 0, 99])
+        track.replaceSubrange(header + 76 ..< header + 84, with: [0, 64, 0, 0, 0, 36, 0, 0])
+        let name = try offset(of: "avc1", in: track) + 4
+        track.replaceSubrange(name ..< name + 4, with: Array(codec.utf8))
+        let content = Array(file.movie[8 ..< video.box.range.lowerBound]) + track + file.movie[video.box.range.lowerBound...]
+        let size = withUnsafeBytes(of: UInt32(content.count + 8).bigEndian) { Array($0) }
+        let url = try stored(Array(bytes.prefix(file.movieOffset)) + size + Array("moov".utf8) + content, folder)
+        #expect(try MovieFile(contentsOf: url).tracks.count == file.tracks.count + 1)
+        let facts = try #require(await VideoInspector().inspect(url, name: "a.mov").facts)
+        #expect(facts.geometry == PhotoGeometry(pixelWidth: 320, pixelHeight: 180))
+    }
+
+    @Test("A check that is stopped says nothing about the file")
+    func undecided() async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let url = try stored(try await clip(folder), folder)
+        let job = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return await VideoInspector().inspect(url, name: "a.mov")
+        }
+        job.cancel()
+        #expect(await job.value == .undecided)
+        for code in [-11_818, -11_819, -11_839, -11_847] {
+            #expect(VideoInspector.verdict(after: NSError(domain: AVFoundationErrorDomain, code: code)) == .undecided)
+        }
+        #expect(VideoInspector.verdict(after: NSError(domain: AVFoundationErrorDomain, code: -11_829)) == .unsupported)
+        // A file that is there but cannot be read now.
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        #expect(await VideoInspector().inspect(url, name: "a.mov") == .undecided)
     }
 
     @Test("A clip cut off anywhere is not playable and does not end the app")

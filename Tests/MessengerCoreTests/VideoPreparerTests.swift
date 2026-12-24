@@ -190,6 +190,27 @@ struct VideoPreparerTests {
         #expect(try await turns.run { 4 } == 4)
     }
 
+    @Test("A result that is no longer wanted goes; the working copy and the other results stay")
+    func discardingResults() async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let work = folder.url.appendingPathComponent("work")
+        let preparer = VideoPreparer(directory: work)
+        let source = try await preparer.importVideo(from: try await folder.sample("clip.mov", .init(duration: 2)), name: "clip.mov")
+        let first = try await preparer.prepare(.init(source: source, range: .init(start: 0, end: 1), quality: .small)) { _ in }
+        let second = try await preparer.prepare(.init(source: source, range: .init(start: 1, end: 2), quality: .small)) { _ in }
+        #expect(files(in: work).count == 3)
+        await preparer.discard(first)
+        #expect(files(in: work).count == 2 && FileManager.default.fileExists(atPath: second.url.path))
+        // The original is its own result, and stays.
+        await preparer.discard(try await preparer.prepare(.init(source: source, quality: .original)) { _ in })
+        #expect(FileManager.default.fileExists(atPath: source.url.path))
+        // A result that names a file elsewhere removes nothing.
+        let other = folder.url.appendingPathComponent("clip.mov")
+        await preparer.discard(PreparedVideo(request: first.request, url: other, name: "clip.mov", facts: first.facts))
+        #expect(FileManager.default.fileExists(atPath: other.path))
+    }
+
     @Test("Leftovers of an earlier launch are removed")
     func leftovers() async throws {
         let folder = try VideoTestFolder()

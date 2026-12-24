@@ -12,6 +12,9 @@ private final class FakeInspector: VideoInspecting, @unchecked Sendable {
     private let lock = NSLock()
     private var verdicts: [String: VideoVerdict]
     private var inspected: [String] = []
+    private var held: Set<String> = []
+    private var active: [String] = []
+    private var most = 0
 
     /// Creates an inspector with the verdict of each file name; others are `.unsupported`.
     init(_ verdicts: [String: VideoVerdict] = [:]) {
@@ -27,9 +30,38 @@ private final class FakeInspector: VideoInspecting, @unchecked Sendable {
         ["mov", "mp4", "webm"].contains((name as NSString).pathExtension.lowercased())
     }
 
+    /// The names whose checks run now.
+    var running: [String] {
+        lock.withLock { active }
+    }
+
+    /// The most checks that ran at once.
+    var mostAtOnce: Int {
+        lock.withLock { most }
+    }
+
+    /// Makes the checks of these names last until `set(_:for:)`.
+    func hold(_ names: [String]) {
+        lock.withLock { held.formUnion(names) }
+    }
+
+    /// Changes the verdict of a name, and ends its held check.
+    func set(_ verdict: VideoVerdict, for name: String) {
+        lock.withLock {
+            verdicts[name] = verdict
+            held.remove(name)
+        }
+    }
+
     func inspect(_ url: URL, name: String) async -> VideoVerdict {
         lock.withLock {
             inspected.append(name)
+            active.append(name)
+            most = max(most, active.count)
+        }
+        while lock.withLock({ held.contains(name) }) { try? await Task.sleep(for: .milliseconds(2)) }
+        return lock.withLock {
+            active.removeAll { $0 == name }
             return verdicts[name] ?? .unsupported
         }
     }
@@ -154,9 +186,11 @@ struct VideoModelTests {
     }
 
     /// A received message with files.
-    private func inbound(_ files: [(String, Int)], text: String = "The lake this morning") -> InboundMessage {
+    private func inbound(
+        _ files: [(String, Int)], text: String = "The lake this morning", number: UInt8 = 0x61, from source: Data = VideoModelTests.peer
+    ) -> InboundMessage {
         InboundMessage(
-            messageHash: Fixture.hash(0x61), source: Self.peer, sentAt: Date(), receivedAt: Date(), title: "", content: text,
+            messageHash: Fixture.hash(number), source: source, sentAt: Date(), receivedAt: Date(), title: "", content: text,
             signature: .valid, route: .direct,
             attachments: LXMFAttachmentFields(files: files.map { LXMFAttachmentFields.File(name: $0.0, data: Data(repeating: 3, count: $0.1)) })
         )
@@ -492,6 +526,110 @@ struct VideoModelTests {
         try await wait("the check ends") { store.messages(with: Self.peer).first?.isCheckingAttachment == false }
         #expect(inspector.names.isEmpty)
         #expect(store.messages(with: Self.peer).first?.video?.video == .unsupported)
+    }
+
+    @Test("A check without a result shows the text, runs again later, and gives up after a few times")
+    func undecided() async throws {
+        let directory = try TemporaryDirectory()
+        let name = "Lake trail.mov"
+        let inspector = FakeInspector([name: .undecided])
+        let (model, _, store) = try makeModel(directory, inspector: inspector)
+        model.handle(.received(inbound([(name, 700)])))
+        try await wait("the check has no result") { store.messages(with: Self.peer).first?.isCheckingAttachment == false }
+        let message = try #require(model.messages(with: Self.peer).first)
+        // The text shows; of the file nothing but that it is there.
+        #expect(message.visibleText == "The lake this morning")
+        #expect(message.hasUncheckedAttachment && message.video == nil)
+        #expect(FileExport.files(of: message).isEmpty)
+        #expect(SharedCollection.items(of: message) { _, _ in true }.isEmpty)
+        // Its check comes again when the app comes back, now with a result.
+        inspector.set(.playable(Self.facts(duration: 18, size: 700)), for: name)
+        model.showConversationOnScreenAgain()
+        try await wait("the second check ends") { store.messages(with: Self.peer).first?.hasUncheckedAttachment == false }
+        let video = try #require(store.messages(with: Self.peer).first?.video)
+        #expect(video.video == .playable && video.undecidedVideoChecks == nil)
+        // A verdict is final: nothing checks the file again.
+        model.showConversationOnScreenAgain()
+        model.checkRemainingVideos()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(inspector.names.count == 2)
+
+        let other = try TemporaryDirectory()
+        let stuck = FakeInspector([name: .undecided])
+        let (second, _, secondStore) = try makeModel(other, inspector: stuck)
+        second.handle(.received(inbound([(name, 700)])))
+        for round in 1 ... MessengerModel.maximumUndecidedVideoChecks {
+            try await wait("check \(round)") { stuck.names.count == round && second.videoWork.runningChecks.isEmpty }
+            second.showConversationOnScreenAgain()
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(stuck.names.count == MessengerModel.maximumUndecidedVideoChecks)
+        #expect(secondStore.messages(with: Self.peer).first?.video?.video == .unsupported)
+    }
+
+    @Test("Slow files of strangers hold up neither a friend's video nor each other's senders")
+    func sideBySide() async throws {
+        let directory = try TemporaryDirectory()
+        let playable = VideoVerdict.playable(Self.facts(duration: 18, size: 700))
+        let slow = (0 ..< 12).map { "Slow \($0).mov" }
+        let inspector = FakeInspector(["Lake trail.mov": playable])
+        inspector.hold(slow)
+        let (model, _, store) = try makeModel(directory, inspector: inspector)
+        model.savedContacts = [Self.peer]
+        // Three strangers with four files each, then a friend.
+        for (index, name) in slow.enumerated() {
+            model.handle(.received(inbound([(name, 700)], number: UInt8(index + 1), from: Fixture.destination(UInt8(0x70 + index % 3)))))
+        }
+        try await wait("the first checks run") { inspector.running.count == 2 }
+        model.handle(.received(inbound([("Lake trail.mov", 700)])))
+        try await wait("the friend's video is ready") { store.messages(with: Self.peer).first?.video != nil }
+        // One file of each stranger at a time, and one place left free.
+        #expect(Set(inspector.running) == ["Slow 0.mov", "Slow 1.mov"])
+        for name in slow { inspector.set(playable, for: name) }
+        try await wait("all are checked") { inspector.names.count == 13 && model.videoWork.runningChecks.isEmpty }
+        #expect(inspector.mostAtOnce <= MessengerModel.maximumRunningVideoChecks)
+        #expect(Set(inspector.names).count == 13)
+    }
+
+    @Test("The alert comes at once and says only that an attachment arrived; the check brings no second one")
+    func alertAtOnce() async throws {
+        let directory = try TemporaryDirectory()
+        let name = "Lake trail.mov"
+        let inspector = FakeInspector([name: .playable(Self.facts(duration: 18, size: 700))])
+        inspector.hold([name])
+        let (model, _, store) = try makeModel(directory, inspector: inspector)
+        let notifier = RecordingNotifier()
+        model.enableNotifications(notifier)
+        model.handle(.received(inbound([(name, 700)])))
+        model.updateNotifications()
+        #expect(notifier.delivered.map(\.body) == ["Attachment"])
+        inspector.set(.playable(Self.facts(duration: 18, size: 700)), for: name)
+        try await wait("the check ends") { store.messages(with: Self.peer).first?.video != nil }
+        model.updateNotifications()
+        #expect(notifier.delivered.count == 1)
+    }
+
+    @Test("Where the app is suspended in the background, checks wait for the foreground")
+    func foregroundOnly() async throws {
+        let directory = try TemporaryDirectory()
+        let name = "Lake trail.mov"
+        let inspector = FakeInspector([name: .playable(Self.facts(duration: 18, size: 700))])
+        let (model, _, store) = try makeModel(directory, inspector: inspector)
+        model.videoWork.checksNeedForeground = true
+        model.isInForeground = false
+        model.handle(.received(inbound([(name, 700)])))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(inspector.names.isEmpty)
+        #expect(store.messages(with: Self.peer).first?.attachments?.first?.videoChecks == nil)
+        // A check that runs when the app leaves the screen does not count as one that ended it.
+        inspector.hold([name])
+        model.showConversationOnScreenAgain()
+        try await wait("the check runs") { inspector.running == [name] }
+        #expect(store.messages(with: Self.peer).first?.attachments?.first?.videoChecks == 1)
+        model.appDidEnterBackground()
+        #expect(store.messages(with: Self.peer).first?.attachments?.first?.videoChecks == nil)
+        inspector.set(.playable(Self.facts(duration: 18, size: 700)), for: name)
+        try await wait("the check ends") { store.messages(with: Self.peer).first?.video != nil }
     }
 
     // MARK: Texts

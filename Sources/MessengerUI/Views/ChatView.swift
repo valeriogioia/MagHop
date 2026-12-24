@@ -2929,6 +2929,7 @@ struct MessageRow: View {
             let size = AttachmentSizeText.item(attachment.size)
             switch attachment.kind {
             case .image: return "Photo, \(size)"
+            case .file where attachment.isUncheckedVideo: return "Checking attachment, \(size)"
             case .file where attachment.isVideo: return videoSummary(attachment, size: size)
             case .file: return "File \(attachment.name), \(size)"
             case .audio:

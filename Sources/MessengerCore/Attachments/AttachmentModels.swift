@@ -31,6 +31,9 @@ public enum AttachmentUsability: String, Codable, Equatable, Sendable {
 public enum StoredVideoState: String, Codable, Equatable, Sendable {
     /// The complete file is here and still to be checked. Nothing about it is shown.
     case unchecked
+    /// Its check had no result, because it took too long or iOS stopped it. It is checked again.
+    /// The text of its message shows, but nothing about the file except its size.
+    case undecided
     /// It plays in the conversation.
     case playable
     /// This device cannot play it. It can be saved and shared.
@@ -114,6 +117,8 @@ public struct StoredAttachment: Codable, Equatable, Identifiable, Sendable {
     public var video: StoredVideoState?
     /// How often the check of a received video was started without an end; nil once it ended.
     public var videoChecks: Int?
+    /// How often the check of a received video had no result; nil before and after a verdict.
+    public var undecidedVideoChecks: Int?
     /// Whether a file of ours is a picture that was added as a photo, so that Edit message lets
     /// it follow Remove photo metadata again. Nil for other files. Never sent.
     public var isPicture: Bool?
@@ -153,6 +158,11 @@ public struct StoredAttachment: Codable, Equatable, Identifiable, Sendable {
         self.isPicture = isPicture
     }
 
+    /// Whether it may be a video and has no verdict yet.
+    public var isUncheckedVideo: Bool {
+        video == .unchecked || video == .undecided
+    }
+
     /// Whether it was checked and is a video, playable here or not.
     public var isVideo: Bool {
         video == .playable || video == .unsupported
@@ -172,6 +182,8 @@ public struct StoredAttachment: Codable, Equatable, Identifiable, Sendable {
             record.video = .unsupported
         case .notVideo:
             record.video = nil
+        case .undecided:
+            record.video = .undecided
         }
         return record
     }

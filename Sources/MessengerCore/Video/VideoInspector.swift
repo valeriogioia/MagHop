@@ -57,14 +57,18 @@ public struct VideoInspector: VideoInspecting {
         let movie: MovieFile
         do {
             movie = try MovieFile(contentsOf: url)
-        } catch {
+        } catch is MovieFile.Failure {
             return Self.isOtherVideo(url) ? .unsupported : .notVideo
+        } catch {
+            // The file is there, but cannot be read now: a protected one before the first unlock.
+            var isFolder: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
+            return exists && !isFolder.boolValue ? .undecided : .notVideo
         }
         guard movie.hasVideo else { return .notVideo }
         guard Self.isAllowed(movie) else { return .unsupported }
         let asset = Self.asset(for: url)
-        let facts = await withTimeLimit(seconds: VideoLimits.inspectionTime) { await Self.facts(of: asset, size: movie.size) }
-        return facts.map(VideoVerdict.playable) ?? .unsupported
+        return await withTimeLimit(seconds: VideoLimits.inspectionTime) { await Self.verdict(of: asset, size: movie.size) } ?? .undecided
     }
 
     public func poster(of url: URL, name: String, at time: Double, maximumPixelSize: Int) async -> Data? {
@@ -77,10 +81,10 @@ public struct VideoInspector: VideoInspecting {
         let side = min(max(16, maximumPixelSize), VideoLimits.maximumPosterSide)
         let asset = Self.asset(for: url)
         return await withTimeLimit(seconds: VideoLimits.posterTime) {
-            guard let facts = await Self.details(of: asset, size: movie.size) else { return nil }
+            guard let facts = try? await Self.details(of: asset, size: movie.size) else { return nil }
             let latest = max(0, (facts.duration ?? 0) - 0.05)
             let position = time.isFinite ? min(max(0, time), latest) : 0
-            guard let image = await Self.frame(of: asset, at: position, maximumSide: side) else { return nil }
+            guard let image = try? await Self.frame(of: asset, at: position, maximumSide: side) else { return nil }
             return Self.jpeg(image)
         }
     }
@@ -117,20 +121,45 @@ public struct VideoInspector: VideoInspecting {
 
     // MARK: - Reading
 
-    /// The facts of a video that this device plays and that is within limits; nil for any other.
-    private static func facts(of asset: AVURLAsset, size: Int) async -> VideoFacts? {
-        guard let facts = await details(of: asset, size: size),
-              await frame(of: asset, at: 0, maximumSide: 64) != nil else { return nil }
-        return facts
+    /// Whether this device plays a video that is within limits, with one frame decoded as proof.
+    private static func verdict(of asset: AVURLAsset, size: Int) async -> VideoVerdict {
+        do {
+            guard let facts = try await details(of: asset, size: size) else { return .unsupported }
+            _ = try await frame(of: asset, at: 0, maximumSide: 64)
+            return .playable(facts)
+        } catch {
+            return verdict(after: error)
+        }
     }
 
-    /// What the tracks of a playable video say, without decoding one.
-    private static func details(of asset: AVURLAsset, size: Int) async -> VideoFacts? {
-        guard let (isPlayable, isProtected, duration, tracks) = try? await asset.load(
-            .isPlayable, .hasProtectedContent, .duration, .tracks
-        ), isPlayable, !isProtected, let video = tracks.first(where: { $0.mediaType == .video }),
-        let (naturalSize, transform, isDecodable) = try? await video.load(.naturalSize, .preferredTransform, .isDecodable),
-        isDecodable, let geometry = geometry(naturalSize, transform) else { return nil }
+    /// What an error of the system says about the file: nothing when the check was stopped.
+    static func verdict(after error: any Error) -> VideoVerdict {
+        let reason = VideoPreparer.failure(error)
+        return reason is CancellationError || reason as? VideoPreparationError == .interrupted ? .undecided : .unsupported
+    }
+
+    /// The track of a kind that a player shows or plays: the first one that is on and that this
+    /// device decodes.
+    static func mainTrack(_ kind: AVMediaType, in tracks: [AVAssetTrack]) async throws -> AVAssetTrack? {
+        for track in tracks where track.mediaType == kind {
+            let (isEnabled, isDecodable) = try await track.load(.isEnabled, .isDecodable)
+            if isEnabled, isDecodable { return track }
+        }
+        return nil
+    }
+
+    /// What the tracks of a playable video say, without decoding one; nil for a video that is not
+    /// playable or outside the limits.
+    private static func details(of asset: AVURLAsset, size: Int) async throws -> VideoFacts? {
+        let (isPlayable, isProtected, duration, tracks) = try await asset.load(.isPlayable, .hasProtectedContent, .duration, .tracks)
+        guard isPlayable, !isProtected, let video = try await mainTrack(.video, in: tracks) else { return nil }
+        // Every picture that is on must be within the limits, the one that is played gives the facts.
+        for track in tracks where track.mediaType == .video && track != video {
+            let (isEnabled, size, transform) = try await track.load(.isEnabled, .naturalSize, .preferredTransform)
+            if isEnabled, geometry(size, transform) == nil { return nil }
+        }
+        let (naturalSize, transform) = try await video.load(.naturalSize, .preferredTransform)
+        guard let geometry = geometry(naturalSize, transform) else { return nil }
         let seconds = duration.isNumeric ? duration.seconds : nil
         if let seconds {
             guard seconds.isFinite, seconds > 0, seconds <= VideoLimits.maximumDuration else { return nil }
@@ -155,13 +184,13 @@ public struct VideoInspector: VideoInspecting {
     // MARK: - Pictures
 
     /// An upright frame near `seconds`, at most `maximumSide` pixels wide and high.
-    private static func frame(of asset: AVURLAsset, at seconds: Double, maximumSide: Int) async -> CGImage? {
+    private static func frame(of asset: AVURLAsset, at seconds: Double, maximumSide: Int) async throws -> CGImage {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: maximumSide, height: maximumSide)
         generator.requestedTimeToleranceBefore = CMTime(seconds: 0.1, preferredTimescale: 600)
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.1, preferredTimescale: 600)
-        return try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+        return try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
     }
 
     /// The image as JPEG without any metadata.
