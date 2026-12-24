@@ -277,6 +277,27 @@ These times are from a computer with little else to do. While it was busy with o
   the ordinary route at once.
 - The speeds stay on your device for up to 14 days, and go when you delete the chat or the contact.
 
+### Files arrive faster behind small radio nodes
+
+A small radio node can hold only a few kilobytes for your device and drops what does not fit. MagHop
+asked for more and more until something was lost, waited about two seconds, and started over. It now
+learns from the losses how much arrives best and stays there, and it notices a loss from the rhythm of
+the parts instead of after a fixed time. This works for everything you receive: photos and files from
+contacts, and messages from your relay. On connections without losses nothing changes.
+
+Measured on a remote Mac against the reference implementation (RNS 1.6.2), before and after, with a
+local server that drops packets as such a node does, with a fast one (80 ms round trip), and with a
+fast one that stops for 0.1 to 0.2 s now and then:
+
+| Received | Before | After |
+|---|---|---|
+| 1 MB, server that drops packets (3 runs) | 333 to 343 s | 122 to 126 s |
+| 5 MB, server that drops packets (3 runs) | not finished after 22 minutes, at about 78% | 616 to 646 s |
+| 1 MB from the relay, server that drops packets (1 run) | 337 s | 127 s |
+| 1 MB, fast server (6 runs) | 0.9 s | 0.9 s |
+| 5 MB, fast server (6 runs) | 2.4 to 2.5 s | 2.4 to 2.5 s |
+| Parts sent twice, fast server with pauses (18 files) | 1 | 1 |
+
 ## 0.2.0 - 2026-12-23
 
 ### Connects at once to the MagHop server

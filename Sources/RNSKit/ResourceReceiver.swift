@@ -100,6 +100,20 @@ public struct ResourceReceiver: Sendable {
     private var roundAnswered = false
     /// Bytes of the parts received since the last request.
     private var roundBytes = 0
+    /// Parts of the last request.
+    private var roundParts = 0
+    /// Its last part: a sender sends them in order.
+    private var roundLastIndex: Int?
+    /// Whether it repeats an earlier one, whose parts may still arrive.
+    private var isRepeat = false
+    /// Requests until the first part to arrive certainly answers the last one: after a repeat, a part of an
+    /// earlier request may still come.
+    private var doubtfulRounds = 0
+    /// The silence before the last repeat, and the controller before it, until a part shows that the
+    /// repeat came too early.
+    private var latestLoss: (pause: TimeInterval, previous: ResourceWindowController)?
+    /// When the first and the latest part since the last request arrived, and the bytes of the first.
+    private var roundArrival: (first: Date, latest: Date, firstBytes: Int)?
 
     /// Accepts an advertisement, after checking it against the limits. The
     /// advertisement may offer one segment of a split resource; the segment is
@@ -116,6 +130,7 @@ public struct ResourceReceiver: Sendable {
     ///     of a split one, may transfer and decompress to.
     ///   - previousWindow: The window of the previous transfer on the link, if any.
     ///   - previousExpectedRate: The rate of the previous transfer on the link, if any.
+    ///   - previousLosses: The losses of the previous transfers on the link.
     ///   - now: The time of reception.
     /// - Throws: `ResourceFailure` when the advertisement is refused.
     public init(
@@ -127,6 +142,7 @@ public struct ResourceReceiver: Sendable {
         maximumSize: Int,
         previousWindow: Int? = nil,
         previousExpectedRate: Double? = nil,
+        previousLosses: ResourceLossHistory = ResourceLossHistory(),
         at now: Date
     ) throws(ResourceFailure) {
         try advertisement.validateSegmentFields()
@@ -162,7 +178,9 @@ public struct ResourceReceiver: Sendable {
         if seed == nil, linkRTT > 0, establishmentCost > 0 {
             seed = Double(establishmentCost) / linkRTT
         }
-        flow = ResourceWindowController(partSize: partSize, linkRTT: linkRTT, initialWindow: previousWindow, initialThroughput: seed)
+        flow = ResourceWindowController(
+            partSize: partSize, linkRTT: linkRTT, initialWindow: previousWindow, initialThroughput: seed, losses: previousLosses
+        )
     }
 
     /// Starts the transfer (`Resource.hashmap_update(0, m)`): takes the map
@@ -211,14 +229,20 @@ public struct ResourceReceiver: Sendable {
         guard state == .transferring else { return ([], .none) }
         lastActivity = now
         retriesLeft = ResourceTransfer.maximumRetries
+        let part = Data(payload)
+        guard !part.isEmpty, part.count <= partSize else { return ([], .none) }
+        guard store(part) else {
+            noteRepeated(part)
+            return ([], .none)
+        }
         if !roundAnswered, let requestSentAt {
             roundAnswered = true
-            flow.recordRTT(now.timeIntervalSince(requestSentAt))
+            let sample = now.timeIntervalSince(requestSentAt)
+            // A part of an earlier request makes the time too short, never too long.
+            if doubtfulRounds == 0 || sample > flow.smoothedRTT { flow.recordRTT(sample) }
         }
-
-        let part = Data(payload)
-        guard !part.isEmpty, part.count <= partSize, store(part) else { return ([], .none) }
         lastNewPartAt = now
+        noteArrival(bytes: part.count, at: now)
         if receivedCount == partCount {
             return assemble()
         }
@@ -226,10 +250,40 @@ public struct ResourceReceiver: Sendable {
             return ([], .progress(received: receivedCount, total: partCount))
         }
         // The round is complete: let the controller learn from it, then ask for the next window.
+        recordArrivalRate()
         if let requestSentAt {
-            flow.recordCompletedRound(bytes: roundBytes, duration: now.timeIntervalSince(requestSentAt))
+            // Late parts of the request before can fill a repeated round at once, which is no rate.
+            flow.recordCompletedRound(bytes: isRepeat ? 0 : roundBytes, duration: now.timeIntervalSince(requestSentAt), parts: roundParts)
         }
         return (requestNext(at: now), .progress(received: receivedCount, total: partCount))
+    }
+
+    /// Learns the rhythm of the parts from one that arrived.
+    private mutating func noteArrival(bytes: Int, at now: Date) {
+        if let arrival = roundArrival {
+            flow.recordGap(now.timeIntervalSince(arrival.latest))
+            roundArrival = (arrival.first, now, arrival.firstBytes)
+        } else {
+            roundArrival = (now, now, bytes)
+        }
+    }
+
+    /// Learns how fast the parts of the round that ends followed each other.
+    private mutating func recordArrivalRate() {
+        guard let arrival = roundArrival, !isRepeat else { return }
+        flow.recordArrival(bytes: roundBytes - arrival.firstBytes, duration: arrival.latest.timeIntervalSince(arrival.first))
+    }
+
+    /// Notes a part that arrived a second time: it was asked for again too early. Only the parts of
+    /// the last window are compared, and only the first one after a repeat counts.
+    private mutating func noteRepeated(_ part: Data) {
+        guard let latestLoss else { return }
+        let mapHash = ResourceTransfer.mapHash(part: part, randomHash: advertisement.randomHash)
+        let first = max(0, consecutiveHeight + 1 - ResourceTransfer.maximumWindowFast)
+        let last = min(consecutiveHeight + 1 + ResourceTransfer.maximumWindowFast, partCount)
+        guard first < last, (first ..< last).contains(where: { parts[$0] != nil && hashmap[$0] == mapHash }) else { return }
+        flow.recordEarlyRepeat(after: latestLoss.pause, before: latestLoss.previous)
+        self.latestLoss = nil
     }
 
     /// Stores a part in every empty slot that expects its map hash, among the
@@ -261,24 +315,40 @@ public struct ResourceReceiver: Sendable {
 
     /// Runs the timer: when the requested parts do not arrive within the
     /// controller's timeout, records a loss (which shrinks the window) and
-    /// asks again; gives up when the retries are exhausted.
+    /// asks again; gives up when the retries are exhausted. Call it at `deadline`,
+    /// or about once a second.
     ///
     /// - Returns: Packets to send and what changed.
     public mutating func tick(at now: Date) -> (packets: [Data], update: Update) {
-        guard state == .transferring else { return ([], .none) }
-        let wait = flow.timeout(
-            outstandingBytes: outstandingParts * partSize,
-            awaitingHashmap: waitingForHashmap || outstandingParts == 0,
-            retriesUsed: ResourceTransfer.maximumRetries - retriesLeft
-        )
-        guard now >= lastActivity.addingTimeInterval(wait) else { return ([], .none) }
+        guard let deadline, now >= deadline else { return ([], .none) }
         guard retriesLeft > 0 else {
             return failing(.timedOut)
         }
-        flow.recordLoss()
+        recordArrivalRate()
+        let pause = now.timeIntervalSince(lastActivity)
+        latestLoss = (pause, flow)
+        flow.recordLoss(parts: roundParts, arrived: max(0, roundParts - outstandingParts), wait: pause)
         retriesLeft -= 1
         waitingForHashmap = false
-        return (requestNext(at: now), .none)
+        let packets = requestNext(at: now)
+        isRepeat = true
+        doubtfulRounds = 2
+        return (packets, .none)
+    }
+
+    /// When the parts still missing count as lost, unless one arrives before; nil when the transfer is over.
+    public var deadline: Date? {
+        guard state == .transferring else { return nil }
+        let outstandingBytes = outstandingParts * partSize
+        var wait = flow.timeout(
+            outstandingBytes: outstandingBytes, awaitingHashmap: waitingForHashmap || outstandingParts == 0,
+            retriesUsed: ResourceTransfer.maximumRetries - retriesLeft
+        )
+        if !waitingForHashmap, outstandingParts > 0, roundArrival != nil,
+           let silence = flow.silenceTimeout(outstandingBytes: outstandingBytes, lastPartArrived: !isRepeat && roundLastIndex.map { parts[$0] != nil } ?? false) {
+            wait = min(wait, silence)
+        }
+        return lastActivity.addingTimeInterval(wait)
     }
 
     /// Cancels the transfer and tells the sender with RESOURCE_RCL (`Resource.cancel` of a receiver).
@@ -325,16 +395,18 @@ public struct ResourceReceiver: Sendable {
     /// What the next request asks for: the map hashes of the missing parts in
     /// the window, and the flag that tells the sender whether the receiver
     /// needs more of the hashmap first.
-    private func nextRequestContents() -> (flag: UInt8, mapHashes: [Data]) {
-        guard partCount > 0, hashmap[0] != nil else { return (ResourceTransfer.hashmapEmpty, []) }
+    private func nextRequestContents() -> (flag: UInt8, mapHashes: [Data], last: Int?) {
+        guard partCount > 0, hashmap[0] != nil else { return (ResourceTransfer.hashmapEmpty, [], nil) }
         var mapHashes: [Data] = []
+        var last: Int?
         let first = consecutiveHeight + 1
         for index in first ..< max(first, min(first + window, partCount)) where parts[index] == nil {
             // A missing map hash means the known hashmap ends here: ask for its next segment.
-            guard let mapHash = hashmap[index] else { return (ResourceTransfer.hashmapExhausted, mapHashes) }
+            guard let mapHash = hashmap[index] else { return (ResourceTransfer.hashmapExhausted, mapHashes, last) }
             mapHashes.append(mapHash)
+            last = index
         }
-        return (ResourceTransfer.hashmapNotExhausted, mapHashes)
+        return (ResourceTransfer.hashmapNotExhausted, mapHashes, last)
     }
 
     /// Builds the next part request (RESOURCE_REQ): the flag, the last known
@@ -342,7 +414,7 @@ public struct ResourceReceiver: Sendable {
     /// requested map hashes.
     private mutating func requestNext(at now: Date) -> [Data] {
         guard state == .transferring, !waitingForHashmap else { return [] }
-        let (flag, mapHashes) = nextRequestContents()
+        let (flag, mapHashes, last) = nextRequestContents()
         var payload = Data([flag])
         switch flag {
         case ResourceTransfer.hashmapExhausted:
@@ -356,6 +428,11 @@ public struct ResourceReceiver: Sendable {
         payload.append(hash)
         for mapHash in mapHashes { payload.append(mapHash) }
         outstandingParts = mapHashes.count
+        roundParts = mapHashes.count
+        roundLastIndex = last
+        roundArrival = nil
+        isRepeat = false
+        doubtfulRounds = max(0, doubtfulRounds - 1)
         lastActivity = now
         requestSentAt = now
         roundAnswered = false

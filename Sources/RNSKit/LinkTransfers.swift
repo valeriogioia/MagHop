@@ -286,6 +286,7 @@ public struct LinkTransfers: Sendable {
     /// Window and rate of the last incoming transfer.
     private var lastWindow: Int?
     private var lastExpectedRate: Double?
+    private var lastLosses = ResourceLossHistory()
     /// Whether packets longer than the default MTU are known to cross the link, or never needed.
     public private(set) var largePacketsProven: Bool
     /// Since when large packets we sent have shown no sign of arriving.
@@ -595,6 +596,11 @@ public struct LinkTransfers: Sendable {
         return output
     }
 
+    /// When an incoming resource next asks for missing parts, if none arrives before.
+    public var nextPartDeadline: Date? {
+        incoming.values.compactMap(\.deadline).min()
+    }
+
     /// Runs the timers of receipts, requests, and resources.
     public mutating func tick(at now: Date) -> Output {
         var output = Output()
@@ -886,7 +892,7 @@ public struct LinkTransfers: Sendable {
                 receiver = try ResourceReceiver(
                     advertisement: advertisement, cipher: cipher, mtu: mtu, linkRTT: rtt,
                     establishmentCost: establishmentCost, maximumSize: limit,
-                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, at: now
+                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses, at: now
                 )
             } catch {
                 refusal = error
@@ -971,7 +977,7 @@ public struct LinkTransfers: Sendable {
                 receiver = try ResourceReceiver(
                     advertisement: advertisement, cipher: cipher, mtu: mtu, linkRTT: rtt,
                     establishmentCost: establishmentCost, maximumSize: assembly.limit,
-                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, at: now
+                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses, at: now
                 )
             } catch {
                 failure = error
@@ -1183,6 +1189,7 @@ public struct LinkTransfers: Sendable {
         if let receiver = incoming[hash] {
             lastWindow = receiver.window
             lastExpectedRate = receiver.expectedRate
+            lastLosses = receiver.flow.losses
         }
         removeIncoming(hash)
         var reported = hash
@@ -1217,6 +1224,7 @@ public struct LinkTransfers: Sendable {
             if let receiver = incoming[hash] {
                 lastWindow = receiver.window
                 lastExpectedRate = receiver.expectedRate
+                lastLosses = receiver.flow.losses
             }
             removeIncoming(hash)
             var joined = assembly
@@ -1288,6 +1296,7 @@ public struct LinkTransfers: Sendable {
             if let receiver = incoming[hash] {
                 lastWindow = receiver.window
                 lastExpectedRate = receiver.expectedRate
+                lastLosses = receiver.flow.losses
             }
             removeIncoming(hash)
             output.append(deliver(resource))
