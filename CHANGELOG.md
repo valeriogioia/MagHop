@@ -109,6 +109,15 @@ When a server dropped at the very moment you sent a text, MagHop sent it through
 but could then take it for unsent. It stayed queued without another attempt, also not through a relay,
 until a server connected again or you restarted MagHop. It now goes on as usual.
 
+### A file that keeps failing no longer fills a slow connection
+
+When a file or photo kept failing on a slow connection, each message from your contact started it again
+from the beginning. MagHop now waits before it does that: 1 minute at first, then longer, up to
+15 minutes. It starts at once when the last try got farther than those before, or when the way to
+your contact changed. Short texts go as fast as before.
+
+- When your contact turns out to have a text already, MagHop also stops sending it to the relay.
+
 ### A relay that stops answering no longer holds up the check for messages
 
 When a relay accepted the connection but never sent the list of your messages, MagHop asked the

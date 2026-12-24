@@ -839,6 +839,7 @@ actor EngineCore {
             earlier.depositTransfer = nil
             earlier.depositLink = nil
             earlier.directTransfer = nil
+            earlier.failedTransfers = [:]
             earlier.windowStart = windowStart
             earlier.deadline = deadline
             earlier.retryDelay = nil
@@ -2837,8 +2838,13 @@ actor EngineCore {
         directAttempts.repeats[entry.id] = nil
         log("PROOF <  late proof: message \(entry.id) delivered")
         dropRelayCopies([entry.id], reason: "delivered")
-        // Sent again meanwhile (Try again): nothing more to do.
+        // Sent again meanwhile (Try again): the rest of an upload to a relay is not needed.
+        let again = outbound[entry.id]
+        let uploading = again.map { $0.stage == .relay && !isDepositHandedOver($0) } ?? false
         finish(entry.id)
+        if uploading {
+            cancelDeposit(again?.depositTransfer, on: again?.depositLink)
+        }
         emit(.outbound(id: entry.id, status: .delivered(at: time)))
         if let destination {
             contactIsThere(destination, answerTime: answerTime, at: time)

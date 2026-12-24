@@ -85,6 +85,7 @@ extension EngineCore {
             link.lastActivity = time
             links[linkID] = link
             message.directTransfer = sent.transfer
+            message.transferRoute = .init(interface: link.interface, nextHop: link.route.nextHop, hops: link.route.hops)
             message.directSince = message.directSince ?? time
             message.recipientPublicKey = recipient.publicKey
             message.phase = .directSending(linkID: linkID)
@@ -171,6 +172,7 @@ extension EngineCore {
             // The recipient was there, or we were not: the wait for a relay starts again.
             message.directSince = nil
         }
+        noteFailedTransfer(&message)
         noteTransferInterrupted(&message)
         message.directTransfer = nil
         message.phase = .queued

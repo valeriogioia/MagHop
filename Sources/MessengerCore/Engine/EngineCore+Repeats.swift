@@ -233,7 +233,8 @@ extension EngineCore {
 
     /// Sends at once what waits for a contact that just proved a message or sent one: the texts whose
     /// latest copy had enough time for its own proof, and the messages waiting for their next
-    /// attempt. Each proof and each new message of the contact does this once.
+    /// attempt. Each proof and each new message of the contact does this once. A file that keeps failing
+    /// waits (`holdsFile`).
     ///
     /// - Parameters:
     ///   - destination: The contact.
@@ -254,7 +255,7 @@ extension EngineCore {
         replaceUnansweredLink(to: destination, at: time)
         for id in outboundOrder {
             guard let message = outbound[id], message.destination == destination, case .retryWait = message.phase,
-                  waiting[id] == nil, !message.depositUnconfirmed, isWithinWindow(message) else { continue }
+                  waiting[id] == nil, !message.depositUnconfirmed, isWithinWindow(message), !holdsFile(id, at: time) else { continue }
             retryNow(id, direct: true)
         }
     }
