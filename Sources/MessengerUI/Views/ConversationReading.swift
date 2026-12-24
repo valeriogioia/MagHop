@@ -41,7 +41,8 @@ struct ReadingPosition: Equatable {
 }
 
 /// Follows the reading position of the conversation on screen, and holds it while a new width
-/// (iPhone Duo opened, closed or folded; an iPad window resized) moves everything. Not observed:
+/// (iPhone Duo opened, closed or folded; an iPad window resized) moves everything, or while the
+/// latest message crosses the fold (iPhone Duo half open, with the keyboard). Not observed:
 /// scrolling never renders the conversation again.
 ///
 /// Rows report their place in the content, which scrolling does not change, so a scroll costs one
@@ -58,11 +59,14 @@ final class ConversationReading {
         var height: CGFloat
         /// How much of the conversation is below the visible part.
         var distanceToEnd: CGFloat
+        /// Whether the latest message is in the conversation, not below the fold of an iPhone Duo.
+        var hasLatest = true
     }
 
     /// The latest position; the one before the change while it is held.
     private(set) var position: ReadingPosition?
-    /// Whether a new width is being laid out: the position waits, and nothing counts as seen.
+    /// Whether a new width, or the latest message in its new place, is being laid out: the
+    /// position waits, and nothing counts as seen.
     private(set) var isHeld = false
     /// The rows built, by scroll id, in the content.
     private var rows: [AnyHashable: CGRect] = [:]
@@ -98,14 +102,16 @@ final class ConversationReading {
 
     /// Records the visible part.
     ///
-    /// - Returns: true when its width starts or prolongs a hold, which the caller ends with
-    ///   `release` once the conversation is laid out.
+    /// - Returns: true when its width, or the latest message that came or went, starts or prolongs
+    ///   a hold, which the caller ends with `release` once the conversation is laid out.
     func show(_ new: Viewport) -> Bool {
         let previous = viewport
         // A view on its way in or out has no size: nothing is read there.
         guard new.width > 0, new.height > 0 else { return false }
         viewport = new
-        if let previous, abs(previous.width - new.width) > 0.5 {
+        // The latest message moves the end away before its row has a height, so the reader's
+        // place is the one before.
+        if let previous, abs(previous.width - new.width) > 0.5 || previous.hasLatest != new.hasLatest {
             return hold()
         }
         update()
@@ -141,12 +147,12 @@ final class ConversationReading {
 }
 
 extension ConversationReading.Viewport {
-    /// The visible part of a scroll view.
-    init(_ geometry: ScrollGeometry) {
+    /// The visible part of a scroll view that shows the latest message or leaves it out.
+    init(_ geometry: ScrollGeometry, hasLatest: Bool) {
         let viewport = ConversationViewport(geometry)
         self.init(
             top: geometry.visibleRect.minY + geometry.contentInsets.top, width: geometry.containerSize.width,
-            height: viewport.visibleHeight, distanceToEnd: viewport.distanceToEnd
+            height: viewport.visibleHeight, distanceToEnd: viewport.distanceToEnd, hasLatest: hasLatest
         )
     }
 }
@@ -166,10 +172,13 @@ extension View {
     }
 
     /// Reports the visible part of the conversation to `reading`, and calls `changed` when a new
-    /// width starts to move the messages; nil, on iPhone and on the Mac, reports nothing.
-    func readingViewport(_ reading: ConversationReading?, changed: @escaping () -> Void, moved: @escaping () -> Void) -> some View {
+    /// width, or the latest message that comes or goes (`hasLatest`), starts to move the messages;
+    /// nil, on iPhone and on the Mac, reports nothing.
+    func readingViewport(
+        _ reading: ConversationReading?, hasLatest: Bool, changed: @escaping () -> Void, moved: @escaping () -> Void
+    ) -> some View {
         onScrollGeometryChange(for: ConversationReading.Viewport?.self) { geometry in
-            reading == nil ? nil : ConversationReading.Viewport(geometry)
+            reading == nil ? nil : ConversationReading.Viewport(geometry, hasLatest: hasLatest)
         } action: { _, viewport in
             guard let reading, let viewport else { return }
             if reading.show(viewport) { changed() }

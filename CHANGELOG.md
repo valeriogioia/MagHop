@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Videos in chats
+
+You can now send a video in a chat, with sound. Choose it from Photos or Files, record it with the
+camera, or drop or paste it on iPad and Mac.
+
+- Before sending you see the length and the size. You can shorten the video, choose Small, Medium or
+  Original, and cancel while MagHop prepares it.
+- MagHop makes the video smaller on your device and keeps its metadata, including the date and the
+  location if they were recorded. **Remove photo metadata** is for photos and does not change videos.
+- A message carries one video, and at most 25 MB with everything in it. A relay may take less, and so
+  may the contact's app or an older MagHop version. Other LXMF apps receive the video as a file.
+- The sound plays when you press Play, never by itself. A video plays in the bubble or on the whole
+  screen. On the Mac it opens in its own window, which closes when App Lock locks MagHop.
+- MagHop checks a received video before it shows anything about it. One that your device cannot play
+  can still be saved and shared.
+- Photos in Shared in chat is now Media, with All, Photos and Videos.
+- Message info shows the video, with Save and Remove video….
+
 ### iPhone Duo: chats beside the conversation
 
 On iPhone Duo, opening the device shows **Chats** beside the conversation you were reading, and
@@ -29,24 +47,6 @@ header has the color of the page. The selected chat is solid blue with white tex
 of Chats and of a conversation are standard toolbar items that the system can place beside the
 camera. At the largest text sizes the time and the unread count move under the message, so names
 and previews have the whole width.
-
-### Videos in chats
-
-You can now send a video in a chat, with sound. Choose it from Photos or Files, record it with the
-camera, or drop or paste it on iPad and Mac.
-
-- Before sending you see the length and the size. You can shorten the video, choose Small, Medium or
-  Original, and cancel while MagHop prepares it.
-- MagHop makes the video smaller on your device and keeps its metadata, including the date and the
-  location if they were recorded. **Remove photo metadata** is for photos and does not change videos.
-- A message carries one video, and at most 25 MB with everything in it. A relay may take less, and so
-  may the contact's app or an older MagHop version. Other LXMF apps receive the video as a file.
-- The sound plays when you press Play, never by itself. A video plays in the bubble or on the whole
-  screen. On the Mac it opens in its own window, which closes when App Lock locks MagHop.
-- MagHop checks a received video before it shows anything about it. One that your device cannot play
-  can still be saved and shared.
-- Photos in Shared in chat is now Media, with All, Photos and Videos.
-- Message info shows the video, with Save and Remove video….
 
 ### Where to find the source code
 
@@ -374,6 +374,27 @@ These times are from a computer with little else to do. While it was busy with o
   away in the middle of a file, or the contact closes the connection there, the file starts again on
   the ordinary route at once.
 - The speeds stay on your device for up to 14 days, and go when you delete the chat or the contact.
+
+### Files arrive faster behind small radio nodes
+
+A small radio node can hold only a few kilobytes for your device and drops what does not fit. MagHop
+asked for more and more until something was lost, waited about two seconds, and started over. It now
+learns from the losses how much arrives best and stays there, and it notices a loss from the rhythm of
+the parts instead of after a fixed time. This works for everything you receive: photos and files from
+contacts, and messages from your relay. On connections without losses nothing changes.
+
+Measured on a remote Mac against the reference implementation (RNS 1.6.2), before and after, with a
+local server that drops packets as such a node does, with a fast one (80 ms round trip), and with a
+fast one that stops for 0.1 to 0.2 s now and then:
+
+| Received | Before | After |
+|---|---|---|
+| 1 MB, server that drops packets (3 runs) | 333 to 343 s | 122 to 126 s |
+| 5 MB, server that drops packets (3 runs) | not finished after 22 minutes, at about 78% | 616 to 646 s |
+| 1 MB from the relay, server that drops packets (1 run) | 337 s | 127 s |
+| 1 MB, fast server (6 runs) | 0.9 s | 0.9 s |
+| 5 MB, fast server (6 runs) | 2.4 to 2.5 s | 2.4 to 2.5 s |
+| Parts sent twice, fast server with pauses (18 files) | 1 | 1 |
 
 ### No accidental Disconnect after Connect
 

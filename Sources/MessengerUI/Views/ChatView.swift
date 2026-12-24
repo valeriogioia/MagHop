@@ -300,7 +300,7 @@ struct ChatView: View {
                 // composer.
                 scrollToBottom(proxy, animated: animated && isPositioned)
             })
-            .readingViewport(followedReading) {
+            .readingViewport(followedReading, hasLatest: lowerMessage == nil) {
                 holdPosition(proxy)
             } moved: {
                 recordAnchor()
@@ -1044,6 +1044,23 @@ struct ChatView: View {
         }
     }
 
+    /// The draft with its video, which the model keeps.
+    private var wholeDraft: AttachmentDraft {
+        attachments.with(video: model.videoDraft(for: destination))
+    }
+
+    /// What the tray asks for the draft's video.
+    private var videoActions: VideoDraftActions {
+        VideoDraftActions(
+            setQuality: { model.setVideoQuality($0, for: destination) },
+            shorten: { attach.isTrimming = true },
+            preview: { attach.showsVideoPreview = true },
+            remove: { model.removeVideo(for: destination) },
+            cancel: { model.cancelVideoPreparation(for: destination) },
+            prepare: { model.restartVideoPreparation(for: destination) }
+        )
+    }
+
     /// What every row of the conversation shares.
     private struct RowContext {
         let peer: StoredPeer
@@ -1177,24 +1194,6 @@ struct ChatView: View {
         return id == AnyHashable(latest.id) || id == Self.dayID(latest.id)
             || (id == AnyHashable(Self.unreadID) && latest.id == unread.firstID)
             || (model.inboundTransfers[destination] ?? []).contains { id == AnyHashable($0.id) }
-    }
-
-
-    /// The draft with its video, which the model keeps.
-    private var wholeDraft: AttachmentDraft {
-        attachments.with(video: model.videoDraft(for: destination))
-    }
-
-    /// What the tray asks for the draft's video.
-    private var videoActions: VideoDraftActions {
-        VideoDraftActions(
-            setQuality: { model.setVideoQuality($0, for: destination) },
-            shorten: { attach.isTrimming = true },
-            preview: { attach.showsVideoPreview = true },
-            remove: { model.removeVideo(for: destination) },
-            cancel: { model.cancelVideoPreparation(for: destination) },
-            prepare: { model.restartVideoPreparation(for: destination) }
-        )
     }
 
     /// The tray, then the composer bar, or the voice note recorder in its place.

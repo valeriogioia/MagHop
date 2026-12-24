@@ -70,6 +70,28 @@ struct ConversationReadingTests {
         #expect(reading.position == ReadingPosition(id: before.id, isNearBottom: true, offset: -20, height: 100))
     }
 
+    @Test("The latest message crossing the fold holds the end, before its row has a height", arguments: [true, false])
+    func holdsWhileTheLatestMessageCrosses(returns: Bool) {
+        let reading = ConversationReading()
+        _ = fill(reading, heights: [100, 200, 300, 400], width: 382)
+        var seated = viewport(top: 530, width: 382, total: 1_030)
+        seated.hasLatest = !returns
+        _ = reading.show(seated)
+        #expect(reading.position?.isNearBottom == true)
+        // The keyboard takes room and the message counts in the same moment.
+        var typing = viewport(top: 530, width: 382, height: 300, total: returns ? 1_230 : 1_030)
+        typing.hasLatest = returns
+        #expect(reading.show(typing))
+        #expect(reading.isHeld)
+        #expect(reading.position?.isNearBottom == true)
+        // Followed again from where the hold ends.
+        typing.top = 930
+        typing.distanceToEnd = 0
+        #expect(!reading.show(typing))
+        reading.release()
+        #expect(reading.position?.isNearBottom == true)
+    }
+
     @Test("The keyboard and a taller composer change the height, not the position")
     func heightOnly() {
         let reading = ConversationReading()

@@ -112,6 +112,8 @@ actor EngineCore {
     var transportEpoch = 0
     var connectionTasks: [InterfaceID: Task<Void, Never>] = [:]
     var tickTask: Task<Void, Never>?
+    /// Asks for the missing parts of incoming resources between two ticks (`EngineCore+PartTimer`).
+    var partTimer: Task<Void, Never>?
     /// The connections that are up, by server.
     var connections: [InterfaceID: Connection] = [:]
     /// The combined status reported with `.connection`.
@@ -1514,6 +1516,8 @@ actor EngineCore {
         connectionTasks = [:]
         tickTask?.cancel()
         tickTask = nil
+        partTimer?.cancel()
+        partTimer = nil
         closeReasons = [:]
         let closing = connections
         connections = [:]
@@ -2309,6 +2313,7 @@ actor EngineCore {
     func apply(_ output: LinkResponder.Output, on interface: InterfaceID) {
         trackIncomingTransfers(output, on: interface)
         noteFilesOffered(output, at: now())
+        defer { watchIncomingParts() }
         for event in output.events {
             switch event {
             case .requestAccepted(let request, let value, let mtu):
