@@ -222,6 +222,32 @@ struct VideoModelTests {
         try await wait("the failure") { model.videoDraft(for: Self.peer)?.phase == .failed }
     }
 
+    @Test("A failure that would repeat offers the unchanged file, when it fits and is not shortened")
+    func finalFailure() async throws {
+        let directory = try TemporaryDirectory()
+        let preparer = FakePreparer(directory: directory.url)
+        let (model, _, _) = try makeModel(directory, preparer: preparer)
+        let file = try picked(directory)
+        await model.addVideo(name: "Video", to: Self.peer) { file }
+        try await wait("the preparation") { await preparer.requests.count == 1 }
+        await preparer.end(error: .metadataNotKept)
+        try await wait("the failure") { model.videoDraft(for: Self.peer)?.phase == .failed }
+        var draft = try #require(model.videoDraft(for: Self.peer))
+        #expect(draft.isFailureFinal)
+        #expect(draft.canUseOriginal(within: 1_000))
+        #expect(!draft.canUseOriginal(within: 900))
+        draft.setRange(VideoRange(start: 2, end: 9))
+        #expect(!draft.canUseOriginal(within: 1_000))
+
+        // Another reason may pass: the same preparation can be tried again.
+        model.setVideoQuality(.original, for: Self.peer)
+        #expect(model.videoDraft(for: Self.peer)?.canUseOriginal(within: 1_000) == false)
+        try await wait("Original") { await preparer.requests.count == 2 }
+        await preparer.end(error: .noSpace)
+        try await wait("the second failure") { model.videoDraft(for: Self.peer)?.phase == .failed }
+        #expect(model.videoDraft(for: Self.peer)?.isFailureFinal == false)
+    }
+
     @Test("The result of an earlier choice never becomes the current one")
     func staleResult() async throws {
         let directory = try TemporaryDirectory()

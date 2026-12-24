@@ -249,13 +249,13 @@ struct TrayRemoveButton: View {
 struct VideoPreparationLine: View {
     let model: MessengerModel
     let destination: Data
-    let phase: VideoDraft.Phase
+    let draft: VideoDraft
     let actions: VideoDraftActions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 10) {
-            switch phase {
+            switch draft.phase {
             case .preparing:
                 let share = model.videoProgress[destination]
                 VStack(alignment: .leading, spacing: 4) {
@@ -279,7 +279,11 @@ struct VideoPreparationLine: View {
             case .failed:
                 text(VideoText.failed)
                     .foregroundStyle(MagHopTone.badText)
-                button("Try again", action: actions.prepare)
+                if !draft.isFailureFinal {
+                    button("Try again", action: actions.prepare)
+                } else if draft.canUseOriginal(within: model.maximumMessageSize) {
+                    button("Use Original") { actions.setQuality(.original) }
+                }
             case .ready:
                 EmptyView()
             }

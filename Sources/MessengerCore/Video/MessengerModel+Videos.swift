@@ -171,6 +171,10 @@ extension MessengerModel {
         guard let before = videoDrafts[destination] else { return }
         videoDrafts[destination]?.setRange(range)
         guard videoDrafts[destination]?.range != before.range else { return }
+        if let tools = videoTools {
+            // The results of the earlier range fit no more.
+            Task { for result in before.results.values { await tools.preparer.discard(result) } }
+        }
         drawDraftPoster(for: destination)
         prepareVideo(for: destination)
     }
@@ -267,7 +271,7 @@ extension MessengerModel {
                 videoWork.interrupted.insert(destination)
                 return
             }
-            videoDrafts[destination]?.stop(failed: true)
+            videoDrafts[destination]?.stop(failed: true, isFinal: (error as? VideoPreparationError)?.isFinal == true)
             announce(VideoText.failed)
         }
     }

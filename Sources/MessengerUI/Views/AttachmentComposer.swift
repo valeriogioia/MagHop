@@ -239,7 +239,7 @@ struct AttachmentTray: View {
                 }
                 if let video, video.draft.prepared == nil {
                     // No total before the video is ready.
-                    VideoPreparationLine(model: model, destination: destination, phase: video.draft.phase, actions: video.actions)
+                    VideoPreparationLine(model: model, destination: destination, draft: video.draft, actions: video.actions)
                 } else {
                     HStack(alignment: .firstTextBaseline) {
                         Text(whole.countText)
