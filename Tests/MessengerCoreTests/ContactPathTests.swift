@@ -156,7 +156,11 @@ struct ContactPathEngineTests {
             #expect(await harness.settled().isEmpty)
         }
         await harness.engine.setPublicHubAccess(.afterDelay)
-        #expect(await harness.settled(6) == [contacts[7]] + contacts.prefix(5))
+        // Apart, so that a failure shows what was asked, and whether the connection was replaced: the
+        // new one would have no measurement.
+        let asked = await harness.settled(6)
+        #expect(asked == [contacts[7]] + contacts.prefix(5))
+        #expect(harness.events.connectedCount == 1)
         await harness.finish()
     }
 
@@ -227,25 +231,21 @@ struct ContactPathEngineTests {
 
     @Test("The check for messages goes first; the conversation on screen does not wait for its end")
     func checkGoesFirst() async throws {
-        let harness = try await PathHarness.start { $0.linkEstablishmentTimeout = 3 }
+        // The relay never answers, so the check runs until the test ends it, on a slow Mac too.
+        let harness = try await PathHarness.start { $0.linkEstablishmentTimeout = 600 }
         harness.node.send(try RelayFactory.announce(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge"))
         let core = harness.engine.core
         #expect(await eventually { !harness.node.parsed(.linkRequest).isEmpty })
-        #expect(await core.checkState().isChecking)
         await harness.engine.prepareContactPaths(recent: contacts, open: nil)
-        var seen = 0
-        while case let state = await core.checkState(), state.isChecking {
-            #expect(state.asked == 0)
-            seen += 1
-            if seen == 20 { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        #expect(seen == 20, "the check still runs")
+        #expect(await harness.settled().isEmpty)
+        #expect(await core.checkState() == (true, 0))
         await harness.engine.prepareContactPaths(recent: contacts, open: contacts[6])
-        #expect(await eventually(timeout: 1.5) { harness.asked() == [contacts[6]] })
-        #expect(await core.checkState().isChecking)
+        #expect(await harness.settled(1) == [contacts[6]])
+        #expect(await core.checkState() == (true, 1))
         // Once no check runs, the others follow.
-        #expect(await eventually(timeout: 20) { harness.asked() == [contacts[6]] + contacts.prefix(5) })
+        await harness.engine.setRelayChoice(.off, previous: nil)
+        #expect(await harness.settled(6) == [contacts[6]] + contacts.prefix(5))
+        #expect(await core.checkState() == (false, 6))
         await harness.finish()
     }
 
