@@ -140,6 +140,10 @@ struct ContactsView: View {
         .onChange(of: place.saved, initial: true) { _, saved in
             if let saved { show(saved, in: proxy) }
         }
+        // Unfolded with the details open: their row is chosen, so it has to be in view.
+        .onChange(of: split?.isSeated, initial: true) { _, isSeated in
+            if isSeated != nil, let chosen = book.selection { keepInView(chosen, in: proxy) }
+        }
         .accessibilityElement(children: .contain)
     }
 
@@ -413,6 +417,14 @@ struct ContactsView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(100))
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(destination, anchor: .center) }
+        }
+    }
+
+    /// Scrolls as little as needed to show a row, once the list has the size of the new pose.
+    private func keepInView(_ destination: Data, in proxy: ScrollViewProxy) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(100))
+            proxy.scrollTo(destination)
         }
     }
 
