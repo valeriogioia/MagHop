@@ -107,7 +107,9 @@ struct ActivePeersGroup: View {
             if let maxHeight {
                 ScrollViewReader { reader in
                     ScrollView {
-                        rows.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                        rows
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                            .activePeerRowSpace()
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .keepsActivePeerInPlace(results)
@@ -130,10 +132,8 @@ struct ActivePeersGroup: View {
     private var rows: some View {
         if results.matches.count > 50 {
             LazyVStack(alignment: .leading, spacing: 0) { people }
-                .scrollTargetLayout()
         } else {
             VStack(alignment: .leading, spacing: 0) { people }
-                .scrollTargetLayout()
         }
     }
 
@@ -146,6 +146,7 @@ struct ActivePeersGroup: View {
                 }
                 ActivePeerRowView(match: match, now: now, peers: peers, focus: focus, press: press)
             }
+            .activePeerRowPlace(match.id)
         }
     }
 }

@@ -381,13 +381,12 @@ struct ContactsView: View {
         }
     }
 
-    /// Scrolls to a contact that was just saved and says so.
+    /// Scrolls to a contact that was just saved, which Review contact has already announced.
     private func show(_ destination: Data, in proxy: ScrollViewProxy) {
         place.saved = nil
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(100))
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(destination, anchor: .center) }
-            Self.speak(SavedContactText.saved)
         }
     }
 

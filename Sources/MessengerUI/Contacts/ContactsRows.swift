@@ -122,7 +122,7 @@ struct ContactsRow: View {
     private var details: some View {
         if row.shortAddress != nil || row.status != nil {
             HStack(spacing: 5) {
-                if row.isBlocked, surface == .phone || ContactsRowMetrics.marksBlocked { Image(systemName: "nosign") }
+                if row.isBlocked, surface != .duo { Image(systemName: "nosign") }
                 if let address = row.shortAddress {
                     let digits: Text = Text(verbatim: address).font(surface == .phone ? .system(.subheadline, design: .monospaced) : ContactsRowMetrics.details)
                     Text("\(Text(verbatim: row.isBlocked ? "Blocked · " : ""))\(digits)")
@@ -156,8 +156,6 @@ private enum ContactsRowMetrics {
     static let minimumHeight: CGFloat = 50
     static let name = Font.system(size: 14, weight: .semibold)
     static let details = Font.system(size: 12)
-    /// Whether the symbol leads "Blocked" also away from iPhone.
-    static let marksBlocked = true
     #else
     static let avatar: CGFloat = 40
     static let gap: CGFloat = 12
@@ -167,8 +165,6 @@ private enum ContactsRowMetrics {
     static let minimumHeight: CGFloat = 60
     static let name = Font.callout.weight(.semibold)
     static let details = Font.subheadline
-    /// Whether the symbol leads "Blocked" also away from iPhone.
-    static let marksBlocked = false
     #endif
 }
 

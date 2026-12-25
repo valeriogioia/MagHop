@@ -168,24 +168,121 @@ extension ActivePeerResults {
 
 extension View {
     /// Keeps the first person in view in place, by address, while people come, go and move in
-    /// the list that this scroll view holds. New words start at the top again.
+    /// the list that this scroll view holds. New words start at the top again. The content needs
+    /// `activePeerRowSpace()`.
     func keepsActivePeerInPlace(_ results: ActivePeerResults) -> some View {
         modifier(ActivePeerPlaceKeeper(results: results))
+    }
+
+    /// The content of a scroll view, in which the rows measure their places.
+    func activePeerRowSpace() -> some View {
+        coordinateSpace(.named(ActivePeerRowPlaces.space))
+    }
+
+    /// Reports the place of a row to the scroll view that keeps it.
+    func activePeerRowPlace(_ destination: Data) -> some View {
+        modifier(ActivePeerRowPlaceReporter(destination: destination))
     }
 }
 
 /// See `keepsActivePeerInPlace(_:)`.
 private struct ActivePeerPlaceKeeper: ViewModifier {
     let results: ActivePeerResults
-    /// The first row in view, by address.
-    @ViewState private var position = ScrollPosition(idType: Data.self)
+    @ViewState private var position = ScrollPosition()
 
-    /// The scroll view, which follows the person at its top.
+    /// The scroll view, which moves with the person at its top.
     func body(content: Content) -> some View {
         content
-            .scrollPosition($position, anchor: .top)
+            .scrollPosition($position)
+            .modifier(ActivePeerPlaceFollower(results: results, position: $position))
             .onChange(of: results.query) { position.scrollTo(edge: .top) }
     }
+}
+
+/// Scrolls `position` with the first person in view when the list changes above them.
+private struct ActivePeerPlaceFollower: ViewModifier {
+    let results: ActivePeerResults
+    @Binding var position: ScrollPosition
+    @ViewState private var places = ActivePeerRowPlaces()
+
+    /// The scroll view, whose rows report their places.
+    func body(content: Content) -> some View {
+        content
+            .environment(\.activePeerRowPlaces, places)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
+                places.offset = offset
+            }
+            .onScrollPhaseChange { _, phase in
+                places.isMoving = phase.isScrolling
+            }
+            .onChange(of: results) { previous, results in
+                places.keep(among: previous.query == results.query ? results.destinations : [])
+            }
+            .onAppear {
+                places.move = { position.scrollTo(y: $0) }
+            }
+    }
+}
+
+/// See `activePeerRowPlace(_:)`.
+private struct ActivePeerRowPlaceReporter: ViewModifier {
+    let destination: Data
+    @Environment(\.activePeerRowPlaces) private var places
+
+    /// The row, measured in the content of its scroll view.
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .named(ActivePeerRowPlaces.space))
+        } action: { frame in
+            places?.report(frame, of: destination)
+        }
+    }
+}
+
+/// Where the rows of a list stand in its scroll view, so that the list can follow one of them.
+/// Not observed: the rows report their places while they are laid out.
+@MainActor
+final class ActivePeerRowPlaces {
+    /// The name of the coordinate space of the content.
+    nonisolated static let space = "activePeerRows"
+
+    /// How far the list is scrolled.
+    var offset: CGFloat = 0
+    /// Whether a finger moves the list or it still coasts: it then goes where the finger sent it.
+    var isMoving = false
+    /// The person to keep in place, with the top of the row before the change.
+    var kept: (destination: Data, top: CGFloat)?
+    /// Scrolls the list.
+    var move: (CGFloat) -> Void = { _ in }
+    /// The top and the height of each row, by address, measured from the top of the content.
+    private var rows: [Data: (top: CGFloat, height: CGFloat)] = [:]
+
+    /// Before a new list is laid out, chooses the first person in view who stays in it. While the
+    /// top of the list shows, it stays there, so the newest person shows too.
+    func keep(among destinations: [Data]) {
+        let staying = Set(destinations)
+        kept = nil
+        if !isMoving, let first = rows.values.map(\.top).min(), first < offset {
+            kept = rows.filter { $0.value.top + $0.value.height > offset && staying.contains($0.key) }
+                .min { $0.value.top < $1.value.top }
+                .map { ($0.key, $0.value.top) }
+        }
+        rows = rows.filter { staying.contains($0.key) }
+    }
+
+    /// Notes the place of a row, and scrolls by as much as the person kept in place moved.
+    func report(_ frame: CGRect, of destination: Data) {
+        rows[destination] = (frame.minY, frame.height)
+        guard let kept, kept.destination == destination, abs(frame.minY - kept.top) > 0.5 else { return }
+        self.kept = nil
+        move(max(0, offset + frame.minY - kept.top))
+    }
+}
+
+extension EnvironmentValues {
+    /// Where the rows of the active peers report their places; nil in a list that keeps nobody
+    /// in place.
+    @Entry var activePeerRowPlaces: ActivePeerRowPlaces?
 }
 
 /// A screen with a list of active peers that can be searched in place, on iPhone and iPad:
@@ -216,6 +313,9 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
     @ViewState private var position = ScrollPosition()
     /// The place on the screen when the search began.
     @ViewState private var place = ActivePeerSearchPlace()
+    /// How far the screen scrolls to bring the field below the bar. The field keeps its place in
+    /// the content, so only the scrolling moves it.
+    @ViewState private var lift: CGFloat = 0
     /// The height between the bars and the keyboard.
     @ViewState private var viewport: CGFloat = 0
     /// What New chat opens with.
@@ -249,12 +349,14 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, isPinned ? 8 : margins.top)
+            .padding(.top, isPinned ? lift + Self.fieldGap : margins.top)
             .padding(.bottom, isPinned ? 0 : margins.bottom)
-            .frame(height: isPinned ? viewport : nil, alignment: .top)
+            .frame(height: isPinned ? lift + viewport : nil, alignment: .top)
             .coordinateSpace(.named(ActivePeerSearchPlace.space))
+            .activePeerRowSpace()
         }
         .scrollPosition($position)
+        .modifier(ActivePeerPlaceFollower(results: results, position: $position))
         .scrollDisabled(isPinned)
         .scrollDismissesKeyboard(.never)
         // The size of the scroll view leaves out what the bars and the keyboard cover.
@@ -262,7 +364,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top
         } action: { _, offset in
-            if !search.isPinned, !place.isReturning { place.offset = offset }
+            place.offset = offset
         }
         .background { findShortcut(isOn: results.showsField) }
         .toolbar { searchBar(isPinned: isPinned) }
@@ -276,14 +378,8 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         .onChange(of: results.focus(keeping: focus.keyboard.wrappedValue)) { _, kept in
             if peers.selection == nil, focus.keyboard.wrappedValue != kept { focus.keyboard.wrappedValue = kept }
         }
-        .onChange(of: search.isPinned) { _, isPinned in
-            place.isReturning = !isPinned
-        }
-        // Only the whole content can scroll to the place, so it waits for its size.
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
-            guard place.isReturning, !search.isPinned else { return }
-            place.isReturning = false
-            position.scrollTo(y: place.destination(viewport: viewport))
+        .onChange(of: isPinned) { _, isPinned in
+            if !isPinned { returnToPlace() }
         }
         .onChange(of: search.announcement) { _, announcement in
             if let announcement { Self.speak(announcement.text) }
@@ -318,11 +414,13 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
                     list(results)
                         .padding(.horizontal, MagHopStyle.screenInset)
                         .padding(.bottom, 16)
+                        .activePeerRowSpace()
                 }
                 .scrollDismissesKeyboard(.never)
                 .keepsActivePeerInPlace(results)
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
-                    place.resultsOffset = max(0, offset)
+                    // The list goes back to its top while it leaves the screen.
+                    if search.isPinned { place.resultsOffset = max(0, offset) }
                 }
                 .padding(.horizontal, -MagHopStyle.screenInset)
             } else {
@@ -423,7 +521,11 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         guard !search.isEditing else { return }
         place.start = place.offset
         place.resultsOffset = 0
-        withAnimation(animation) { search.isEditing = true }
+        lift = max(0, place.fieldTop - Self.fieldGap)
+        withAnimation(animation) {
+            search.isEditing = true
+            if search.isPinned { position.scrollTo(y: lift) }
+        }
     }
 
     /// Ends the search and keeps the words.
@@ -432,6 +534,21 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         guard search.isEditing else { return }
         withAnimation(animation) { search.endEditing() }
     }
+
+    /// Goes from the field below the bar to the people being read, or to where the search began
+    /// when the field shows there. The whole content has to be laid out first.
+    private func returnToPlace() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !search.isEditing else { return }
+            let destination = place.destination(viewport: viewport, gap: Self.fieldGap)
+            guard abs(destination - place.offset) > 1 else { return }
+            withAnimation(animation) { position.scrollTo(y: destination) }
+        }
+    }
+
+    /// The space between the bar and the field while searching.
+    private static var fieldGap: CGFloat { 8 }
 
     /// How the field moves.
     private var animation: Animation? {
@@ -479,14 +596,14 @@ final class ActivePeerSearchPlace {
     var fieldTop: CGFloat = 0
     /// How far the results were scrolled.
     var resultsOffset: CGFloat = 0
-    /// Whether the search ended and the screen still has to go back.
-    var isReturning = false
 
     /// Where the screen goes when the search ends.
     ///
-    /// - Parameter viewport: The height between the bars.
-    func destination(viewport: CGFloat) -> CGFloat {
-        let top = max(0, fieldTop - 8)
+    /// - Parameters:
+    ///   - viewport: The height between the bars.
+    ///   - gap: The space between the bar and the field.
+    func destination(viewport: CGFloat, gap: CGFloat) -> CGFloat {
+        let top = max(0, fieldTop - gap)
         if resultsOffset > 0 { return top + resultsOffset }
         let isFieldInView = start <= top && fieldTop + MagHopStyle.fieldHeight <= start + viewport
         return isFieldInView ? start : top
