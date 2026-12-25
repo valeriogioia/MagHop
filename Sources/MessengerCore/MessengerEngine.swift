@@ -118,7 +118,8 @@ public struct PeerAnnouncement: Equatable, Sendable {
     public var displayName: String?
     /// Hash of the peer's identity (16 bytes).
     public var identityHash: Data
-    /// When the announce was received.
+    /// When the contact was heard: when a fresh announce was received. A stored one, as in the answer
+    /// to a path request, counts from when the contact made it, as far as its clock can be trusted.
     public var heardAt: Date
     /// Hops to the peer as seen by the node (the announce's hop field plus one).
     public var hops: Int
@@ -409,11 +410,13 @@ public enum MessengerEvent: Equatable, Sendable {
     /// The connection state of one server changed (`ServerEndpoint.id`).
     case serverStatus(id: UUID, ConnectionStatus)
     /// A valid announce of a peer or propagation node was heard through the server `server`,
-    /// also when it was a copy of one already heard through another server.
+    /// also when it was a copy of one already heard through another server. `at` is when the contact
+    /// was heard: a copy and a stored announce do not count as heard now (`PeerAnnouncement.heardAt`).
+    /// For a propagation node it is always the time of arrival.
     case heard(destination: Data, server: UUID, at: Date)
-    /// A path to a contact arrived because the engine asked for it on its own
-    /// (`ContactPathPreparing`). It shows a route, not that the contact is there: the `.heard` event
-    /// sent with it carries the time at which the contact made the announce.
+    /// A path to a contact arrived with a stored announce: the answer to a path request, or a copy
+    /// that changed the path. It shows a route, not that the contact is there: the `.heard` event
+    /// sent with it carries the time at which the contact was heard.
     case pathFound(destination: Data, at: Date)
     /// A peer announced itself (also sent for peers seeded at start).
     case peer(PeerAnnouncement)
