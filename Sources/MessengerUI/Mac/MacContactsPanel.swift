@@ -58,6 +58,8 @@ struct MacContactsSheet: View {
         }
         .frame(width: 440)
         .macClosesOnOutsideClick(!isAdding, action: close)
+        // Escape in Add contact presses its Cancel instead of closing the sheet.
+        .interactiveDismissDisabled(isAdding)
         .magHopAppearance()
     }
 
