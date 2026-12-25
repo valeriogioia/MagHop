@@ -9,6 +9,9 @@ import Foundation
 import RNSKit
 
 extension MockMessengerEngine: AttachmentSending {
+    /// The name of a file whose demo transfer never ends, for a picture of the progress.
+    static let heldFileName = "Held.mov"
+
     /// The largest message the demo sends: the real engine's default.
     public var maximumMessageSize: Int {
         EngineConfiguration().maximumOutgoingMessageSize
@@ -16,7 +19,8 @@ extension MockMessengerEngine: AttachmentSending {
 
     /// Records the call; in demo mode, plays the transfer of a message with attachments: four
     /// progress steps, Sent and Delivered. A caption containing "interrupt" stops halfway
-    /// (Transfer interrupted), one containing "large" is refused as too large.
+    /// (Transfer interrupted), one containing "large" is refused as too large. A file named
+    /// `heldFileName` stays on its way at 50%.
     public func send(
         id: UUID, to destination: Data, content: String, attachments: LXMFAttachmentFields, directOnly: Bool,
         sentAt: Date, retryUntil: Date?
@@ -31,12 +35,14 @@ extension MockMessengerEngine: AttachmentSending {
             return
         }
         later(0.4) { $0.emit(.outboundRoute(id: id, route: .direct)) }
-        let steps = lowered.contains("interrupt") ? 2 : 4
+        let isHeld = attachments.files.contains { $0.name == Self.heldFileName }
+        let steps = isHeld || lowered.contains("interrupt") ? 2 : 4
         for step in 1 ... steps {
             later(0.4 + 0.5 * Double(step)) {
                 $0.emit(.outboundTransfer(id: id, .progress(TransferProgress(completed: total * step / 4, total: total))))
             }
         }
+        if isHeld { return }
         if steps < 4 {
             later(0.6 + 0.5 * Double(steps)) {
                 $0.emit(.outboundTransfer(id: id, .interrupted))

@@ -32,6 +32,8 @@ struct LinkPair {
         recipient: Identity,
         linkCost: Double = 3.25,
         configuration: LinkTransfers.Configuration = LinkTransfers.Configuration(),
+        mtu: Int = LinkRequest.defaultMTU,
+        alteringRequest: (Data) -> Data = { $0 },
         at start: Date
     ) throws -> LinkPair {
         let signing = Curve25519.Signing.PrivateKey()
@@ -42,11 +44,12 @@ struct LinkPair {
             destinationPublicKey: recipient.publicKey,
             encryptionKey: key,
             signingKey: signing,
+            mtu: mtu,
             configuration: configuration,
             at: start
         )
         var pair = LinkPair(initiator: initiator, responder: responder, now: start)
-        pair.toResponder.append(initiator.requestPacket)
+        pair.toResponder.append(alteringRequest(initiator.requestPacket))
         pair.run()
         return pair
     }

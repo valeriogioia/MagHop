@@ -46,8 +46,9 @@ private struct VoiceNoteExportPresentation: Identifiable {
 
 /// Runs voice note exports for a screen: rechecks availability, shows the notice once per
 /// identity, stages one protected temporary copy, opens the document picker or the share
-/// sheet, removes the copy on completion, cancellation or error, and confirms a save only
-/// when the picker reported it.
+/// sheet, and confirms a save only when the picker reported it. The copy to save goes on
+/// completion, cancellation or error; the copy shared stays until the next share or the next
+/// start of the app (`AttachmentExport.keepShared`).
 struct VoiceNoteExporter: ViewModifier {
     @Bindable var model: MessengerModel
     /// Set by the screen to start an export; cleared once it is taken.
@@ -183,6 +184,7 @@ struct VoiceNoteExporter: ViewModifier {
         )
         do {
             let url = try staging.stage(data, fileName: name)
+            if request.action == .share { AttachmentExport.keepShared(staging.handOver()) }
             outcome = .cancelled
             lastRequest = request
             #if os(macOS)
@@ -196,8 +198,8 @@ struct VoiceNoteExporter: ViewModifier {
         }
     }
 
-    /// After the picker or the share sheet closes: removes the copy, then confirms, offers
-    /// Try again, or returns quietly.
+    /// After the picker or the share sheet closes: removes the copy to save, then confirms,
+    /// offers Try again, or returns quietly.
     private func presentationDismissed() {
         staging.release()
         guard let request = lastRequest else { return }
@@ -215,8 +217,7 @@ struct VoiceNoteExporter: ViewModifier {
 
     #if os(macOS)
     /// Save…: the save panel, where the user chooses the folder; Share…: the share menu at
-    /// the pointer. The copy shared stays until the next export or until the screen goes,
-    /// since the chosen service reads it after the menu closes.
+    /// the pointer.
     private func exportOnMac(_ request: VoiceNoteExportRequest, url: URL, name: String) {
         switch request.action {
         case .saveToFiles:

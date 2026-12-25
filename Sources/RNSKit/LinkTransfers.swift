@@ -60,6 +60,11 @@ public struct LinkTransfers: Sendable {
         /// The wait also covers the advertisement retries of the reference
         /// sender on the link's RTT; when it passes, the whole resource fails.
         public var minimumSegmentWait: TimeInterval
+        /// Seconds the first packets longer than the default MTU may take to show that they
+        /// arrive, on a link with a larger MTU (at least the link RTT times 6). After that the
+        /// link reports `Event.largePacketsLost` and closes. A connection too slow for the first
+        /// round of large parts in this time is better off with small ones too.
+        public var largePacketTimeout: TimeInterval
         /// LXMF sources whose incoming resources are dropped unproved once complete (see
         /// `LXMFSourceFilter`). Responses to our own requests are never filtered.
         public var refusedSources: LXMFSourceFilter
@@ -75,6 +80,7 @@ public struct LinkTransfers: Sendable {
             provesDataPackets: Bool = true,
             minimumReceiptTimeout: TimeInterval = 1,
             minimumSegmentWait: TimeInterval = 30,
+            largePacketTimeout: TimeInterval = 8,
             refusedSources: LXMFSourceFilter = LXMFSourceFilter()
         ) {
             self.acceptsResources = acceptsResources
@@ -86,6 +92,7 @@ public struct LinkTransfers: Sendable {
             self.provesDataPackets = provesDataPackets
             self.minimumReceiptTimeout = max(0, minimumReceiptTimeout)
             self.minimumSegmentWait = max(0, minimumSegmentWait)
+            self.largePacketTimeout = max(0, largePacketTimeout)
             self.refusedSources = refusedSources
         }
     }
@@ -123,6 +130,10 @@ public struct LinkTransfers: Sendable {
         /// A resource transfer failed. `outgoing` tells its direction. A failed
         /// segment fails the whole resource, named by its original hash.
         case resourceFailed(hash: Data, outgoing: Bool, ResourceFailure)
+        /// The link has an MTU above the default, and no packet longer than the default got
+        /// through in time: a node on the way may pass the larger MTU on without being able to
+        /// carry it. The link closes; the owner opens the next one with the default MTU.
+        case largePacketsLost
         /// A packet was not used. Carries a readable reason.
         case dropped(String)
     }
@@ -179,6 +190,8 @@ public struct LinkTransfers: Sendable {
         let resourceHash: Data?
         /// Hash of the resource that carries the response, once it started.
         var responseResourceHash: Data?
+        /// Whether the device was suspended while the request waited: its answer may have come then.
+        var wasSuspended = false
     }
 
     /// An incoming resource split into segments, joined as its segments complete.
@@ -273,6 +286,16 @@ public struct LinkTransfers: Sendable {
     /// Window and rate of the last incoming transfer.
     private var lastWindow: Int?
     private var lastExpectedRate: Double?
+    private var lastLosses = ResourceLossHistory()
+    /// Whether packets longer than the default MTU are known to cross the link, or never needed.
+    public private(set) var largePacketsProven: Bool
+    /// Since when large packets we sent have shown no sign of arriving.
+    private var largeOutgoingSince: Date?
+    /// Since when large packets we asked for have not arrived.
+    private var largeIncomingSince: Date?
+    /// Whether nothing arrived on the link since the device was last suspended: the connection may
+    /// have died meanwhile, so what goes unanswered says nothing about large packets.
+    private var isSilentSinceSuspension = false
 
     /// Number of data packet hashes remembered to drop duplicates.
     static let rememberedPacketHashes = 256
@@ -309,6 +332,7 @@ public struct LinkTransfers: Sendable {
         self.peerSigningKey = Data(peerSigningKey)
         self.establishmentCost = establishmentCost
         self.configuration = configuration
+        largePacketsProven = mtu <= LinkRequest.defaultMTU
     }
 
     /// The link id.
@@ -364,7 +388,9 @@ public struct LinkTransfers: Sendable {
     }
 
     /// Sends a request (`RNS.Link.request`): MessagePack `[timestamp, path hash, data]`,
-    /// in one REQUEST packet when it fits, otherwise as a resource.
+    /// in one REQUEST packet when it fits the default MTU, otherwise as a resource. The
+    /// reference fills a packet up to the MTU of the link; it takes a request either way, and a
+    /// small packet does not depend on every node on the way carrying large ones.
     ///
     /// - Parameters:
     ///   - path: The request path, for example "/get".
@@ -392,7 +418,7 @@ public struct LinkTransfers: Sendable {
         let wait = timeout ?? rtt * LinkSession.trafficTimeoutFactor + ResourceTransfer.responseMaxGraceTime * 1.125
         let limit = maximumResponseSize ?? configuration.maximumResourceSize
         var output = Output()
-        if packed.count <= mdu {
+        if packed.count <= min(mdu, LinkPacket.mdu(mtu: LinkRequest.defaultMTU)) {
             let raw = cipher.encryptedPacket(context: LinkPacket.Context.request, plaintext: packed, iv: iv)
             let requestID = Data(Self.packetHash(raw).prefix(RNSHash.truncatedLength))
             requests.append(PendingRequest(
@@ -491,6 +517,10 @@ public struct LinkTransfers: Sendable {
         var output = Output()
         if let index = outgoing.firstIndex(where: { ($0.originalHash == hash || $0.hash == hash) && !$0.state.isFinished }) {
             let original = outgoing[index].originalHash
+            if outgoing[index].state != .queued {
+                // No sign of its large packets can come any more; the next resource waits anew.
+                largeOutgoingSince = nil
+            }
             output.packets += outgoing[index].cancel()
             outgoingSegments[original] = nil
             output.events.append(.resourceFailed(hash: original, outgoing: true, .cancelled))
@@ -517,6 +547,10 @@ public struct LinkTransfers: Sendable {
     ///   machine itself (keepalives, RTT, identification, close).
     public mutating func handle(_ packet: Packet, at now: Date) -> Output? {
         var output = Output()
+        isSilentSinceSuspension = false
+        if !largePacketsProven, packet.raw.count > LinkRequest.defaultMTU {
+            largePacketsArrive()
+        }
         switch packet.packetType {
         case .data:
             switch packet.context {
@@ -560,6 +594,11 @@ public struct LinkTransfers: Sendable {
             return nil
         }
         return output
+    }
+
+    /// When an incoming resource next asks for missing parts, if none arrives before.
+    public var nextPartDeadline: Date? {
+        incoming.values.compactMap(\.deadline).min()
     }
 
     /// Runs the timers of receipts, requests, and resources.
@@ -608,11 +647,13 @@ public struct LinkTransfers: Sendable {
         output.append(advanceQueue(at: now))
 
         var failed: [Data] = []
+        var isAnswerLost = false
         for request in requests {
             switch request.phase {
             case .sent where request.resourceHash == nil, .delivered:
                 if now >= request.deadlineBase.addingTimeInterval(request.timeout) {
                     failed.append(request.requestID)
+                    isAnswerLost = isAnswerLost || !request.wasSuspended
                 }
             case .sent, .receiving:
                 break
@@ -622,7 +663,70 @@ public struct LinkTransfers: Sendable {
             requests.removeAll { $0.requestID == requestID }
             output.events.append(.requestFailed(requestID: requestID, .timedOut))
         }
+        // A response may come as one packet as long as the MTU of the link. One that was due while the
+        // device was suspended, or on a link silent since then, may be missing for that alone.
+        if !largePacketsProven, !isSilentSinceSuspension, isAnswerLost || largePacketsOverdue(at: now) {
+            output.events.append(.largePacketsLost)
+            output.closeLink = true
+        }
         return output
+    }
+
+    /// Tells the link that packets of its outgoing resources still wait to be written: the
+    /// waits for the receiver's answer start only once they have left.
+    public mutating func noteSendBacklog(at now: Date) {
+        for index in outgoing.indices {
+            outgoing[index].noteSendBacklog(at: now)
+        }
+        if largeOutgoingSince != nil {
+            largeOutgoingSince = now
+        }
+    }
+
+    // MARK: - Large packets
+
+    /// Forgets since when large packets have shown no sign of arriving, because the device was
+    /// suspended: nothing was read meanwhile, and the end of the connection would say nothing
+    /// about them. The next large ones on the link start the wait again. The requests that wait
+    /// still fail in time, but prove nothing either.
+    public mutating func noteSuspension() {
+        largeOutgoingSince = nil
+        largeIncomingSince = nil
+        isSilentSinceSuspension = true
+        for index in requests.indices {
+            requests[index].wasSuspended = true
+        }
+    }
+
+    /// Whether large packets were sent or asked for and none is known to have arrived yet. When
+    /// the connection ends in this state, the packets may be what ended it: a small node can
+    /// restart on a packet it has no memory for.
+    public var awaitsLargePackets: Bool {
+        largeOutgoingSince != nil || largeIncomingSince != nil
+    }
+
+    /// Records that packets longer than the default MTU cross the link.
+    private mutating func largePacketsArrive() {
+        largePacketsProven = true
+        largeOutgoingSince = nil
+        largeIncomingSince = nil
+    }
+
+    /// Whether large packets sent or asked for have shown no sign of arriving for
+    /// `Configuration.largePacketTimeout`. Forgets the waits of transfers that are over.
+    private mutating func largePacketsOverdue(at now: Date) -> Bool {
+        if !outgoing.contains(where: { !$0.state.isFinished }) { largeOutgoingSince = nil }
+        if incoming.isEmpty { largeIncomingSince = nil }
+        guard let since = [largeOutgoingSince, largeIncomingSince].compactMap({ $0 }).min() else { return false }
+        let wait = max(configuration.largePacketTimeout, rtt * LinkSession.trafficTimeoutFactor)
+        return now >= since.addingTimeInterval(wait)
+    }
+
+    /// Notes that parts of an incoming resource were asked for, when they are large.
+    private mutating func expectParts(of receiver: ResourceReceiver, at now: Date) {
+        guard !largePacketsProven, largeIncomingSince == nil,
+              receiver.advertisement.transferSize > LinkPacket.resourcePartSize(mtu: LinkRequest.defaultMTU) else { return }
+        largeIncomingSince = now
     }
 
     /// Fails every transfer without sending anything, when the link closed.
@@ -788,7 +892,7 @@ public struct LinkTransfers: Sendable {
                 receiver = try ResourceReceiver(
                     advertisement: advertisement, cipher: cipher, mtu: mtu, linkRTT: rtt,
                     establishmentCost: establishmentCost, maximumSize: limit,
-                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, at: now
+                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses, at: now
                 )
             } catch {
                 refusal = error
@@ -822,6 +926,7 @@ public struct LinkTransfers: Sendable {
             ))
         }
         output.events.append(.resourceOffered(advertisement, accepted: true))
+        expectParts(of: receiver, at: now)
         output.packets += receiver.start(at: now)
         incoming[hash] = receiver
         incomingOrder.append(hash)
@@ -872,7 +977,7 @@ public struct LinkTransfers: Sendable {
                 receiver = try ResourceReceiver(
                     advertisement: advertisement, cipher: cipher, mtu: mtu, linkRTT: rtt,
                     establishmentCost: establishmentCost, maximumSize: assembly.limit,
-                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, at: now
+                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses, at: now
                 )
             } catch {
                 failure = error
@@ -910,7 +1015,16 @@ public struct LinkTransfers: Sendable {
             return
         }
         let before = outgoing[index].state
+        let sentBefore = outgoing[index].sentPartCount
         output.packets += outgoing[index].handleRequest(plaintext: plaintext, packetHash: LinkPacket.packetHash(of: packet), at: now)
+        if !largePacketsProven, outgoing[index].hasLargeParts, outgoing[index].sentPartCount > sentBefore {
+            if sentBefore > 0 {
+                // A receiver asks for new parts only once the earlier ones arrived.
+                largePacketsArrive()
+            } else if largeOutgoingSince == nil {
+                largeOutgoingSince = now
+            }
+        }
         if case .failed(let reason) = outgoing[index].state, before != outgoing[index].state {
             let original = outgoing[index].originalHash
             outgoingSegments[original] = nil
@@ -1001,6 +1115,9 @@ public struct LinkTransfers: Sendable {
             return
         }
         let proved = outgoing[index]
+        if proved.hasLargeParts {
+            largePacketsArrive()
+        }
         let original = proved.originalHash
         if proved.segmentIndex < proved.segmentCount, let plan = outgoingSegments[original] {
             // Resource.validate_proof: the next segment is advertised once the previous one is proved.
@@ -1072,6 +1189,7 @@ public struct LinkTransfers: Sendable {
         if let receiver = incoming[hash] {
             lastWindow = receiver.window
             lastExpectedRate = receiver.expectedRate
+            lastLosses = receiver.flow.losses
         }
         removeIncoming(hash)
         var reported = hash
@@ -1106,6 +1224,7 @@ public struct LinkTransfers: Sendable {
             if let receiver = incoming[hash] {
                 lastWindow = receiver.window
                 lastExpectedRate = receiver.expectedRate
+                lastLosses = receiver.flow.losses
             }
             removeIncoming(hash)
             var joined = assembly
@@ -1177,6 +1296,7 @@ public struct LinkTransfers: Sendable {
             if let receiver = incoming[hash] {
                 lastWindow = receiver.window
                 lastExpectedRate = receiver.expectedRate
+                lastLosses = receiver.flow.losses
             }
             removeIncoming(hash)
             output.append(deliver(resource))

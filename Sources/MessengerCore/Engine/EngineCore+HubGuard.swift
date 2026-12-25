@@ -86,6 +86,9 @@ extension EngineCore {
             publicHubWaitsLogged = []
         }
         publicHubAccess = access
+        if access != .afterDelay {
+            cancelContactPathRequest()
+        }
         if returnsToForeground {
             // Sockets may have died while the app was suspended: reconnect now, not at the end
             // of a backoff that grew in the background.
@@ -156,6 +159,10 @@ extension EngineCore {
     /// removes both. Logs the decision once per stay and host.
     func publicHubDelay(for endpoint: NodeEndpoint) -> (until: Date, reason: String)? {
         let host = EnginePacing.hostKey(for: endpoint)
+        if let ownKey = ownServerKey(forHost: host) {
+            logOwnServerDecision(for: endpoint, key: ownKey)
+            return nil
+        }
         if publicHubDelaySkips.contains(host) { return nil }
         let time = now()
         let maximum = max(0, configuration.publicHubMaximumDelay)
@@ -193,9 +200,10 @@ extension EngineCore {
 
     /// Seconds until a socket to `endpoint` may open by the spacing of public hubs
     /// (`publicHubSessionSpacing` from the start of its last session), or 0: for a local host, a
-    /// hub whose delay the user skipped, or outside the foreground.
+    /// hub whose delay the user skipped, one of our servers, or outside the foreground.
     func publicHubSpacingWait(for endpoint: NodeEndpoint) -> TimeInterval {
-        guard scope(of: endpoint) == .public, publicHubAccess == .afterDelay else { return 0 }
+        guard scope(of: endpoint) == .public, publicHubAccess == .afterDelay,
+              !configuration.isOwnServer(host: endpoint.host) else { return 0 }
         let host = EnginePacing.hostKey(for: endpoint)
         guard !publicHubDelaySkips.contains(host), let last = lastSessionStarts[host] else { return 0 }
         let spacing = PublicHubDelay.spacing(sinceLastStart: now().timeIntervalSince(last), configuration: configuration)

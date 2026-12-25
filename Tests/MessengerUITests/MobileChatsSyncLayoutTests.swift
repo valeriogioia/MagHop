@@ -79,6 +79,7 @@ struct MobileChatsSyncLayoutTests {
         let phases: [(name: String, state: InboxSyncState?, label: String)] = [
             ("asked for", nil, "Connected, checking for messages…"), ("checking", .checking, "Connected, checking for messages…"),
             ("receiving", .downloading(completed: 4, total: 7), "Connected, receiving 4 of 7"),
+            ("ring", .transferring(completed: 4, total: 7, batch: 1, fraction: 0.42), "Connected, receiving 4 of 7"),
             ("done", .finished(at: Date(), downloaded: 0), "Connected"),
         ]
         var statusRows: Set<Int> = []

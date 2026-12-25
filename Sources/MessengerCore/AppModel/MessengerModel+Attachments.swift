@@ -10,15 +10,105 @@ import RNSKit
 extension MessengerModel {
     // MARK: Drafts
 
-    /// The attachments of a conversation's unsent message.
+    /// The attachments of a conversation's unsent message, with its video.
     public func attachmentDraft(for destination: Data) -> AttachmentDraft {
-        attachmentDrafts[destination] ?? AttachmentDraft()
+        (attachmentDrafts[destination] ?? AttachmentDraft()).with(video: videoDrafts[destination])
     }
 
     /// Keeps the attachments of a conversation's unsent message while the app runs, also while
-    /// a system picker or a permission prompt is shown.
+    /// a system picker or a permission prompt is shown. Its video is not taken from `draft`: the
+    /// model keeps that itself (see `MessengerModel+Videos`).
     public func setAttachmentDraft(_ draft: AttachmentDraft, for destination: Data) {
+        let draft = draft.with(video: nil)
         attachmentDrafts[destination] = draft.isEmpty ? nil : draft
+        followPhotoMetadataSetting(in: destination)
+    }
+
+    /// What became of an image chosen as a photo.
+    public enum PhotoAddResult: Equatable, Sendable {
+        /// It is the draft's photo now, with this size at Small.
+        case photo(size: Int)
+        /// It joined as a file, because the draft got another photo or a video meanwhile.
+        case file
+        /// It is not an image that can be read.
+        case unreadable
+        /// The draft holds as many files as a message carries.
+        case full
+    }
+
+    /// Makes an image the photo of a conversation's draft, encoded at Small off the main thread, in
+    /// place of its photo or its video. The caller has asked about replacing. What else was added
+    /// or removed meanwhile stays so, also when the conversation was left.
+    @discardableResult
+    public func setDraftPhoto(_ data: Data, name: String?, to destination: Data) async -> PhotoAddResult {
+        let (photo, video) = (attachmentDrafts[destination]?.photo, videoDrafts[destination]?.id)
+        guard let encoded = await Self.encodedPhoto(data, name: name, removingMetadata: removesPhotoMetadata) else { return .unreadable }
+        var draft = attachmentDrafts[destination] ?? AttachmentDraft()
+        // Nobody was asked about one that came meanwhile.
+        if let current = videoDrafts[destination]?.id, current != video {
+            return addDraftPicture(data, name: name, to: destination) ? .file : .full
+        }
+        if let current = draft.photo, current.source != photo?.source {
+            return addDraftPicture(data, name: name, to: destination) ? .file : .full
+        }
+        draft.setPhoto(encoded)
+        setAttachmentDraft(draft, for: destination)
+        removeVideo(for: destination)
+        return .photo(size: encoded.selected?.data.count ?? 0)
+    }
+
+    /// Adds an image to a conversation's draft as a file that follows Remove photo metadata, so that
+    /// it replaces nothing. Returns false when the draft holds as many files as a message carries.
+    @discardableResult
+    public func addDraftPicture(_ data: Data, name: String?, to destination: Data) -> Bool {
+        var draft = attachmentDraft(for: destination)
+        let fallback = StoredAttachment.photoName(format: PhotoEncoder.format(of: data) ?? "jpg")
+        guard draft.addPicture(name: name ?? fallback, data: data) else { return false }
+        setAttachmentDraft(draft, for: destination)
+        return true
+    }
+
+    /// A photo at Small, encoded off the main thread; nil when the bytes are not an image.
+    @concurrent
+    private static func encodedPhoto(_ data: Data, name: String?, removingMetadata: Bool) async -> AttachmentDraft.Photo? {
+        var draft = AttachmentDraft()
+        try? draft.setPhoto(data, name: name, removingMetadata: removingMetadata)
+        return draft.photo
+    }
+
+    /// Settings → Privacy → Remove photo metadata.
+    public var removesPhotoMetadata: Bool {
+        settings.removesPhotoMetadata
+    }
+
+    /// Turns Remove photo metadata on or off. It applies to every photo sent from now on, also
+    /// those already in a draft, whose sizes are computed again; messages already sent keep their
+    /// photo as it is, through their retries.
+    public func setRemovesPhotoMetadata(_ enabled: Bool) {
+        guard settings.removesPhotoMetadata != enabled else { return }
+        var updated = settings
+        updated.removesPhotoMetadata = enabled
+        settings = updated
+        store.updateSettings(updated)
+        saveNow()
+        for destination in Array(attachmentDrafts.keys) {
+            followPhotoMetadataSetting(in: destination)
+        }
+    }
+
+    /// Encodes the photo of a conversation's draft and the pictures beside it again when they do
+    /// not follow Remove photo metadata, so that the sizes shown are those that would be sent.
+    /// `send` checks it again.
+    private func followPhotoMetadataSetting(in destination: Data) {
+        let removed = settings.removesPhotoMetadata
+        guard let draft = attachmentDrafts[destination], !draft.followsPhotoMetadata(removed: removed) else { return }
+        Task {
+            guard let encoded = try? await draft.settingPhotoMetadata(removed: removed),
+                  var current = attachmentDrafts[destination] else { return }
+            // What was added to the draft meanwhile stays; a newer choice is followed next.
+            current.takePhotoMetadata(from: encoded, madeFrom: draft)
+            setAttachmentDraft(current, for: destination)
+        }
     }
 
     /// The largest message with attachments the engine sends.
@@ -39,6 +129,7 @@ extension MessengerModel {
         }
         return AttachmentLimitDecision(
             total: draft.total(caption: caption, carriesReceiptMarker: marker), smallTotal: smallTotal, relay: relay,
+            videoQuality: draft.video?.quality,
             sendLimit: maximumMessageSize
         )
     }
@@ -57,7 +148,8 @@ extension MessengerModel {
         case sent
         /// The size needs the user's confirmation first (Send directly?).
         case needsDirectConfirmation(AttachmentLimitDecision)
-        /// Nothing to send, the caption is too long, or the message exceeds the send limit.
+        /// Nothing to send, the caption is too long, the video is not ready, or the message
+        /// exceeds the send limit.
         case refused
         /// The attachments could not be saved on this device.
         case storageFailed
@@ -72,11 +164,28 @@ extension MessengerModel {
     @discardableResult
     public func send(_ text: String, attachments draft: AttachmentDraft, sendDirectly: Bool, to destination: Data) async
         -> AttachmentSendResult {
+        var draft = draft
         guard !draft.isEmpty else {
             return await send(text, to: destination) ? .sent : .refused
         }
+        guard !photoSendsInPreparation.contains(destination) else { return .refused }
+        // The setting as it is now decides, also for a photo chosen before it changed.
+        while !draft.followsPhotoMetadata(removed: settings.removesPhotoMetadata) {
+            photoSendsInPreparation.insert(destination)
+            defer { photoSendsInPreparation.remove(destination) }
+            do {
+                draft = try await draft.settingPhotoMetadata(removed: settings.removesPhotoMetadata)
+            } catch {
+                storageError = error.text
+                return .storageFailed
+            }
+        }
         let caption = MessageDraft(text: text, limit: maximumContentLength)
-        guard !caption.isTooLong, destination.count == 16, !isBlocked(destination) else { return .refused }
+        guard !caption.isTooLong, draft.isReady, destination.count == 16, !isBlocked(destination) else { return .refused }
+        // Never an earlier video while a new one is loaded in its place, or one that was removed.
+        guard !isLoadingVideo(for: destination), draft.video.map({ $0.id == videoDrafts[destination]?.id }) ?? true else {
+            return .refused
+        }
         let body = caption.isBlank ? "" : text
         let decision = limitDecision(caption: body, draft: draft)
         guard !decision.exceedsSendLimit else { return .refused }
@@ -96,12 +205,18 @@ extension MessengerModel {
             storageError = "Could not save the attachments: \(error.localizedDescription)"
             return .storageFailed
         }
+        if let poster = draft.video?.poster, let record = records.first(where: \.isVideo) {
+            try? store.attachmentFiles.writePoster(poster, messageID: id, attachmentID: record.id)
+        }
         let stored = store.addOutbound(
             id: id, to: destination, text: body, at: sentAt, attachments: records, encodedSize: decision.total,
             sendsDirectly: sendDirectly ? true : nil, reply: reference.reply
         )
         finishReply(for: destination)
         attachmentDrafts[destination] = nil
+        if let sent = draft.video?.id, videoDrafts[destination]?.id == sent {
+            removeVideo(for: destination)
+        }
         setDraft("", for: destination)
         saveNow()
         reloadPeers()
@@ -156,13 +271,26 @@ extension MessengerModel {
     }
 
     /// Turns a failed message back into a draft so that its payload can be reduced (Edit
-    /// message): the caption and the attachments return to the composer, the photo at
-    /// Original. The failed message stays.
+    /// message): the caption and the attachments return to the composer, the photo and the video
+    /// at Original. The failed message stays.
     @discardableResult
     public func editMessage(messageID: UUID) -> Bool {
-        guard let message = store.outboundMessage(id: messageID), let records = message.attachments,
-              let fields = store.attachmentFiles.fields(for: records, messageID: messageID) else { return false }
-        attachmentDrafts[message.peer] = AttachmentDraft.restoring(records, fields: fields)
+        guard let message = store.outboundMessage(id: messageID), let all = message.attachments else { return false }
+        let video = message.video
+        let records = all.filter { $0.id != video?.id }
+        guard let fields = store.attachmentFiles.fields(for: records, messageID: messageID),
+              video.map({ hasLocalCopy($0, of: message) }) ?? true else { return false }
+        removeVideo(for: message.peer)
+        if let video, let url = attachmentURL(video, of: message) {
+            // In the tray before this returns, so that the text cannot go without it.
+            let choice = beginChoice(name: video.name, quality: .original, for: message.peer)
+            Task {
+                let result = await loadVideo(choice, for: message.peer) { try PickedVideo(copying: url, name: video.name) }
+                if case .notVideo(let picked) = result { picked.discard() }
+                if result != .added, result != .superseded { storageError = VideoText.unreadable }
+            }
+        }
+        setAttachmentDraft(AttachmentDraft.restoring(records, fields: fields), for: message.peer)
         setDraft(message.text, for: message.peer)
         return true
     }
@@ -181,7 +309,7 @@ extension MessengerModel {
         guard !store.hasReceived(messageHash: inbound.messageHash) else { return nil }
         let id = UUID()
         var records: [StoredAttachment] = []
-        for (record, data) in ReceivedAttachments.records(for: fields) {
+        for (record, data) in markingVideo(ReceivedAttachments.records(for: fields)) {
             var kept = record
             do {
                 try store.attachmentFiles.write(data, messageID: id, attachmentID: record.id)
@@ -281,7 +409,7 @@ extension MessengerModel {
         var list = inboundTransfers[sender] ?? []
         let existing = list.firstIndex { $0.id == transfer.id }
         switch transfer.state {
-        case .completed:
+        case .completed, .cancelled:
             if let existing { list.remove(at: existing) }
         case .receiving, .refused, .interrupted:
             if case .refused = transfer.state { announce("Attachment too large") }

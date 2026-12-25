@@ -33,12 +33,14 @@ extension EngineCore {
     ///   - nextHop: The transport ID to address the request to, or nil, when no server knows
     ///     a path; otherwise the path's next hop is used.
     ///   - hops: Hops to the destination, when no server knows a path.
+    ///   - chosen: A faster route for a file, instead of the path (`EngineCore+TransferRates`).
     func ensureLink(
         _ purpose: OutboundLinkPurpose,
         publicKey: Data,
         linkCost: Double?,
         nextHop: Data?,
-        hops: Int
+        hops: Int,
+        chosen: LinkRoute? = nil
     ) -> LinkAvailability {
         if let (linkID, link) = links.first(where: { $0.value.purpose == purpose }) {
             if link.initiator.isActive {
@@ -53,7 +55,9 @@ extension EngineCore {
             return .pending
         }
         guard isConnected else { return .unavailable }
-        guard let (interface, nextHop, hops) = linkRoute(for: purpose, nextHop: nextHop, hops: hops) else {
+        let isChosen = chosen.map { connections[$0.interface]?.number == $0.connection } ?? false
+        guard let (interface, nextHop, hops) = isChosen
+                ? chosen.map({ ($0.interface, $0.nextHop, $0.hops) }) : linkRoute(for: purpose, nextHop: nextHop, hops: hops) else {
             return .pending
         }
         guard let connection = connections[interface] else { return .unavailable }
@@ -67,13 +71,15 @@ extension EngineCore {
         }
         let run = runNumber
         let number = connection.number
-        let mtu = LinkRequest.defaultMTU
+        let mtu = linkMTU(to: purpose.destination, through: interface)
         // An inbox response carries a whole message and what the node adds around it.
         let transfers = LinkTransfers.Configuration(
             maximumResourceSize: configuration.maximumInboxResponseSize,
-            largeResourceBudget: configuration.maximumLargeIncomingBytes
+            largeResourceBudget: configuration.maximumLargeIncomingBytes,
+            largePacketTimeout: configuration.largePacketTimeout
         )
         let establishmentTimeout = configuration.linkEstablishmentTimeout
+        let clock = now
         log("LINK opening to \(purpose.destination.hex) (\(hops) hops\(nextHop.map { ", via \($0.hex)" } ?? "")"
             + "\(servers.count > 1 ? ", through \(interface)" : ""))")
         let route = LinkRoute(interface: interface, connection: number, nextHop: nextHop, hops: hops)
@@ -86,17 +92,25 @@ extension EngineCore {
                 hops: max(1, hops),
                 mtu: mtu,
                 establishmentTimeout: establishmentTimeout,
-                configuration: transfers
+                configuration: transfers,
+                clock: clock
             )
             await self?.linkOpened(initiator, purpose: purpose, run: run, route: route)
         }
-        openingLinks[purpose] = OpeningLink(route: route, task: task)
+        openingLinks[purpose] = OpeningLink(route: route, isChosen: isChosen, task: task)
         return .pending
     }
 
     /// Adopts a newly learned path without interrupting an established link or resending
-    /// a deposit that could already be on the relay.
-    func refreshRelayRoute(_ node: Data, at time: Date) {
+    /// a deposit that could already be on the relay. A relay that failed is tried again at once
+    /// on a new route, and once on the same route when the path answers our own request.
+    ///
+    /// - Parameters:
+    ///   - node: The relay.
+    ///   - time: The current time.
+    ///   - isPathResponse: Whether the path came as the answer to a path request, not as a
+    ///     broadcast.
+    func refreshRelayRoute(_ node: Data, at time: Date, isPathResponse: Bool) {
         guard router.hasFreshPath(to: node, at: time), let path = router.path(to: node, at: time),
               let connection = connections[path.interface] else { return }
         let route = LinkRoute(interface: path.interface, connection: connection.number, nextHop: path.nextHop, hops: path.hops)
@@ -114,15 +128,30 @@ extension EngineCore {
         }
 
         guard let failure = relays[node]?.routeFailure else { return }
+        let asked = relays[node]?.routeRetry == .asked
         switch failure {
         case .unanswered(let previous):
-            // A repeated broadcast on the failed route cannot waive the relay backoff.
-            guard previous.interface != route.interface || previous.nextHop != route.nextHop else { return }
+            // A repeated broadcast on the failed route cannot waive the relay backoff. The answer
+            // to the request sent after the failure can, once: a server that had lost the relay
+            // finds it again while it answers.
+            guard previous.interface != route.interface || previous.nextHop != route.nextHop
+                    || (asked && isPathResponse) else { return }
         case .missing:
             // Any current path ends a missing one: it comes from a path response or an announce.
             break
         }
-        relayFailures.recordSuccess(of: node)
+        if asked {
+            let failures = relayFailures.entries[node]?.count ?? 1
+            relays[node]?.routeRetry = .granted(failures: failures, since: time)
+            log("RELAY \(node.hex) has a path again; trying it once more")
+        }
+        if node == preferredRelay {
+            // Tried again at once, but still to be proven: its check runs, and deposits wait for
+            // that before they go to it.
+            relayFailures.setRetryTime(of: node, to: time)
+        } else {
+            relayFailures.recordSuccess(of: node)
+        }
         relays[node]?.routeFailure = nil
         guard chosenRelay == nil || chosenRelay == node else { return }
         if syncRetryAt != nil, syncRetryNodes.contains(node) {
@@ -130,13 +159,70 @@ extension EngineCore {
             tickSyncRetry(at: time)
             startInboxSyncIfWanted()
         }
+        if asked {
+            // What went on to another relay comes back to this one only if that one fails too.
+            inboxSync?.tried.removeAll { $0 == node }
+        }
         for id in outboundOrder {
-            guard let message = outbound[id], case .retryWait = message.phase,
-                  message.stage == .relay, message.lastRelayFailure == .unreachable,
+            guard let message = outbound[id] else { continue }
+            // A deposit still being prepared for another relay goes there: once ready, it would
+            // choose between both again and could wait for a second handshake here.
+            if case .depositPreparing = message.phase { continue }
+            guard case .retryWait = message.phase else {
+                if asked { outbound[id]?.unreachableNodes.removeAll { $0 == node } }
+                continue
+            }
+            guard message.stage == .relay, message.lastRelayFailure == .unreachable,
                   message.unreachableNodes.contains(node), !message.depositUnconfirmed,
                   isWithinWindow(message) else { continue }
             retryNow(id, direct: false)
         }
+    }
+
+    /// Handles a relay link whose handshake went unanswered: asks for a new path to the relay,
+    /// which gets one more try when the answer comes (`refreshRelayRoute`). Nothing waits for it:
+    /// the inbox check and the deposits go on to the next relay at once.
+    ///
+    /// A server can lose a relay that restarted, or keep an old route to it, while we still hold
+    /// the path; it drops our link requests until someone asks for the path. Within
+    /// `pathRequestGate` of an earlier request nothing is asked: that answer is still recent.
+    ///
+    /// - Parameters:
+    ///   - node: The relay.
+    ///   - link: The link that closed.
+    /// - Returns: Whether this counts as a new failure. The second try does not: the relay backs
+    ///   off again from now, as long as after the first one, and no path is asked for, so a relay
+    ///   gets at most two link requests before each back-off.
+    func relayLinkUnanswered(_ node: Data, link: OutboundLink) -> Bool {
+        let retry = relays[node]?.routeRetry
+        relays[node]?.routeFailure = .unanswered(link.route)
+        relays[node]?.routeRetry = nil
+        if case .granted(let failures, let since) = retry,
+           link.initiator.requestedAt.timeIntervalSince(since) < configuration.pathRequestGate {
+            log("RELAY \(node.hex) did not answer on the new path either")
+            relayFailures.recordSuccess(of: node)
+            relayFailures.restore(node, count: failures, last: now())
+            return false
+        }
+        if chosenRelay == nil || chosenRelay == node, requestPath(for: node) {
+            relays[node]?.routeRetry = .asked
+        }
+        return true
+    }
+
+    /// Replaces a link request to a contact that is still without an answer when the contact made a
+    /// new announce, by one on the route of that announce. A request that left less than
+    /// `proofGrace` ago stays: its answer may be on its way.
+    func replaceUnansweredLink(to destination: Data, at time: Date) {
+        let purpose = OutboundLinkPurpose.delivery(destination)
+        guard let (linkID, link) = links.first(where: { $0.value.purpose == purpose && $0.value.initiator.state == .pending }),
+              time.timeIntervalSince(link.initiator.requestedAt) >= proofGrace(for: destination),
+              // Not a link beside a relay: a message there may have no attempt left for another one.
+              outbound.values.contains(where: { $0.destination == destination && $0.phase == .linking }) else { return }
+        // As the reference does with a link whose proof never came, nothing is sent.
+        setAsideRequest(linkID, to: destination, at: time)
+        log("LINK \(linkID.hex) to \(destination.hex) had no answer; opening a new one on the new announce")
+        resumePathWaiters(for: destination)
     }
 
     /// Uses only a path learned on a live connection for a relay. Direct links can fall
@@ -181,7 +267,7 @@ extension EngineCore {
     func linkOpened(_ initiator: LinkInitiator?, purpose: OutboundLinkPurpose, run: Int, route: LinkRoute) {
         // A cancelled search can finish after the replacement has started on the same connection.
         guard !Task.isCancelled, isCurrent(run), connections[route.interface]?.number == route.connection,
-              openingLinks[purpose]?.route == route else { return }
+              let opening = openingLinks[purpose], opening.route == route else { return }
         openingLinks[purpose] = nil
         guard let initiator else {
             log("LINK to \(purpose.destination.hex) could not be prepared")
@@ -189,14 +275,17 @@ extension EngineCore {
             return
         }
         links[initiator.linkID] = OutboundLink(
-            purpose: purpose, initiator: initiator, route: route, lastActivity: now()
+            purpose: purpose, initiator: initiator, route: route, lastActivity: now(), isChosen: opening.isChosen
         )
         enqueue(initiator.requestPacket, purpose: .link("LINKREQUEST to \(purpose.destination.hex)"), on: [route.interface])
+        if opening.isChosen {
+            fileLinkRequested(initiator.linkID, to: purpose.destination, on: route)
+        }
     }
 
     /// Whether a packet is addressed to one of our outbound links.
     func isOutboundLinkPacket(_ packet: Packet) -> Bool {
-        links[packet.destinationHash]?.initiator.isAddressed(packet) ?? false
+        (links[packet.destinationHash] ?? earlierRequest(packet.destinationHash))?.initiator.isAddressed(packet) ?? false
     }
 
     /// Bytes of the large resources arriving now (`ResourceTransfer.largeSize`), over every
@@ -222,7 +311,10 @@ extension EngineCore {
     /// Hands a packet to its outbound link, when it came from the link's server.
     func receiveOnLink(_ packet: Packet, from interface: InterfaceID, at time: Date) {
         let linkID = packet.destinationHash
-        guard var link = links[linkID] else { return }
+        guard var link = links[linkID] else {
+            receiveOnEarlierRequest(packet, from: interface, at: time)
+            return
+        }
         guard link.interface == interface else {
             log("LINK \(linkID.hex): packet received through another server dropped")
             return
@@ -230,6 +322,12 @@ extension EngineCore {
         if packet.context == LinkPacket.Context.resourceAdvertisement {
             let others = largeIncomingBytes() - link.initiator.largeIncomingBytes
             link.initiator.setLargeResourceBudget(configuration.maximumLargeIncomingBytes - others)
+        }
+        if packet.context == LinkPacket.Context.resourceRequest || packet.context == LinkPacket.Context.resourceProof {
+            connections[interface]?.queue.noteAnswer(on: linkID, rtt: link.initiator.rtt ?? 0)
+        }
+        if packet.context == LinkPacket.Context.resourceRequest {
+            noteFileRequested(on: linkID, at: time)
         }
         // Keepalives and proofs do not count as use: only transfers keep a link from going idle.
         let output = link.initiator.receive(packet, at: time)
@@ -241,6 +339,9 @@ extension EngineCore {
     func tickLinks(at time: Date) {
         for linkID in Array(links.keys) {
             guard var link = links[linkID] else { continue }
+            if connections[link.interface]?.queue.holdsParts(of: linkID) == true {
+                link.initiator.noteSendBacklog(at: time)
+            }
             let output = link.initiator.tick(at: time)
             links[linkID] = link
             process(output, linkID: linkID)
@@ -252,6 +353,9 @@ extension EngineCore {
                 closeLink(linkID, reason: "idle")
             }
         }
+        closeSilentLinks(at: time)
+        tickFileLinks(at: time)
+        repeatLinkRequests(at: time)
         resumeLinkWaiters()
     }
 
@@ -259,6 +363,7 @@ extension EngineCore {
     func isInUse(_ linkID: Data) -> Bool {
         guard let link = links[linkID] else { return false }
         if let run = inboxSync, link.purpose == .relay(run.node) { return true }
+        if relayCopies.active?.linkID == linkID { return true }
         return outboundOrder.contains { id in
             guard let message = outbound[id] else { return false }
             switch message.phase {
@@ -300,40 +405,61 @@ extension EngineCore {
         for current in connections.values {
             current.queue.finish()
         }
-        // Give the queues half a second to drain; the connections close right after.
-        let drained = Task {
+        // Give the queues half a second to drain; the connections close right after. A write on
+        // a stalled connection ends only when that closes, and waiting for a task cannot be
+        // cancelled, so the first of the two ends the wait by finishing the stream. The wait has
+        // a task of its own: a caller already cancelled (a background refresh that iOS ends
+        // early) still gives the last packets their time.
+        let (wait, end) = AsyncStream<Void>.makeStream()
+        Task {
             for sender in senders {
                 await sender.value
             }
+            end.finish()
         }
         let timeout = Task {
             try? await Task.sleep(for: .milliseconds(500))
-            drained.cancel()
+            end.finish()
         }
-        await drained.value
+        await Task { for await _ in wait {} }.value
         timeout.cancel()
     }
 
     /// Forgets the outbound links of the connection `number` (nil: of every connection), when
     /// it is gone. Their work fails or requeues; links on other servers go on.
-    func dropLinks(onConnection number: Int?) {
-        let opening = openingLinks.keys.filter { purpose in
-            number == nil || openingLinks[purpose]?.route.connection == number
-        }
-        for purpose in opening {
-            openingLinks.removeValue(forKey: purpose)?.task.cancel()
+    ///
+    /// - Parameter lost: Whether the other side ended the connection, and not the network, a
+    ///   suspension of the device, or the engine. When that happens on the first large packets of a
+    ///   link, they may be the cause, and the next links to its destination get the default MTU.
+    func dropLinks(onConnection number: Int?, lost: Bool) {
+        let opening = openingLinks.filter { number == nil || $0.value.route.connection == number }
+        for (purpose, link) in opening {
+            openingLinks[purpose] = nil
+            link.task.cancel()
         }
         let dropped = links.filter { number == nil || $0.value.connection == number }
-        for linkID in dropped.keys {
+        for (linkID, link) in dropped {
             links[linkID] = nil
+            if lost, link.initiator.transfers?.awaitsLargePackets == true {
+                useDefaultMTU(for: link.purpose.destination, reason: "the connection ended on the first large packets")
+            }
         }
-        for purpose in opening {
+        for (purpose, link) in opening {
             if case .relay = purpose { continue }
+            if link.isChosen {
+                fileLinkFailed(to: purpose.destination, on: link.route, reason: "the connection was lost")
+                continue
+            }
             linkFailed(purpose, linkID: nil, established: false, reason: "the connection was lost")
         }
         for (linkID, link) in dropped {
             // Pending relay work can resume on the next transport without blaming the relay.
             if case .relay = link.purpose, link.initiator.state == .pending { continue }
+            if link.isChosen, link.initiator.state == .pending {
+                fileLinkFailed(to: link.purpose.destination, on: link.route, reason: "the connection was lost")
+                continue
+            }
+            if link.isChosen { fileLinkLost(linkID, to: link.purpose.destination, on: link.route, reason: "the connection was lost") }
             linkFailed(link.purpose, linkID: linkID, established: link.initiator.isActive || link.initiator.activatedAt != nil,
                        reason: "the connection was lost")
         }
@@ -347,28 +473,59 @@ extension EngineCore {
     func process(_ output: LinkInitiator.Output, linkID: Data) {
         guard let link = links[linkID] else { return }
         let purpose = link.purpose
+        noteFileParts(output.packets, on: linkID)
+        defer { watchIncomingParts() }
         for packet in output.packets {
             enqueue(packet, purpose: .link(Self.label(ofLinkPacket: packet)), on: [link.interface])
         }
+        if let transfers = link.initiator.transfers, transfers.largePacketsProven, (link.initiator.mtu ?? 0) > LinkRequest.defaultMTU {
+            noteLargePacketsCrossed(link.interface)
+        }
         if case .closed = link.initiator.state {
             links[linkID] = nil
+            connections[link.interface]?.queue.dropParts(of: linkID)
+            // Before the events: the first of them fails the files on the link, which would count as an
+            // attempt. After a loss of large packets, `largePacketsLost` starts them again.
+            if link.isChosen, link.initiator.activatedAt != nil, !output.events.contains(where: \.isLossOfLargePackets) {
+                fileLinkLost(linkID, to: purpose.destination, on: link.route, reason: "the link closed")
+            }
         }
         for event in output.events {
             switch event {
             case .established(let rtt, let mtu):
                 log(String(format: "LINK %@ to %@ established, rtt %.3f s, mtu %d", linkID.hex, purpose.destination.hex, rtt, mtu))
+                noteServerAnswer(rtt, on: link.route)
+                if case .delivery(let destination) = purpose {
+                    let requests = directAttempts.linkRequests.removeValue(forKey: destination)
+                    noteLinkAnswer(rtt, from: destination, on: link.route, wasRepeated: requests != nil)
+                    if fileLinkGivesWay(linkID, to: destination, rtt: rtt, mtu: mtu) { continue }
+                }
                 linkEstablished(linkID, purpose: purpose)
             case .stale:
                 log("LINK \(linkID.hex) stale")
             case .closed(let reason):
                 let wasActive = link.initiator.activatedAt != nil
-                if !wasActive, case .relay(let node) = purpose {
-                    relays[node]?.routeFailure = .unanswered(link.route)
+                if link.isChosen, !wasActive {
+                    fileLinkFailed(to: purpose.destination, on: link.route, reason: "the link closed (\(reason))")
+                    continue
                 }
                 log("LINK \(linkID.hex) to \(purpose.destination.hex) closed: \(reason)")
-                linkFailed(purpose, linkID: linkID, established: wasActive, reason: "the link closed (\(reason))")
+                var isNewFailure = true
+                if !wasActive, case .relay(let node) = purpose {
+                    isNewFailure = relayLinkUnanswered(node, link: link)
+                }
+                linkFailed(purpose, linkID: linkID, established: wasActive, reason: "the link closed (\(reason))",
+                           recordFailure: isNewFailure)
             case .transfer(let transfer):
                 links[linkID]?.lastActivity = now()
+                if case .largePacketsLost = transfer {
+                    if !isNetworkGone(on: link.interface) {
+                        noteLargePacketsLost(to: purpose.destination, through: link.interface)
+                    }
+                    if link.isChosen { leaveOut(link.route, to: purpose.destination, at: now()) }
+                    largePacketsLost(linkID: linkID, purpose: purpose, interface: link.interface)
+                    continue
+                }
                 linkTransfer(transfer, linkID: linkID, purpose: purpose)
             case .dropped(let reason):
                 log("LINK \(linkID.hex): packet dropped: \(reason)")
@@ -376,9 +533,54 @@ extension EngineCore {
         }
     }
 
+    /// Opens the links to a destination with the default MTU for `period`, or for `defaultMTUPeriod`.
+    func useDefaultMTU(for destination: Data, period: TimeInterval? = nil, reason: String) {
+        let period = min(period ?? .infinity, configuration.defaultMTUPeriod)
+        log("LINK to \(destination.hex): \(reason); packets of \(LinkRequest.defaultMTU) B"
+            + " for \(Int(period)) s")
+        let until = now().addingTimeInterval(period)
+        defaultMTUDestinations[destination] = max(until, defaultMTUDestinations[destination] ?? until)
+    }
+
+    /// Handles a link on which no large packet got through, while the link closes: the next
+    /// links to the destination use the default MTU for `defaultMTUPeriod`, and the messages on
+    /// this one go again at once. That is no failure of the recipient or of the relay, so it
+    /// counts as none. An inbox check resumes when the link closes, as after any cut. Without a
+    /// network, which explains the loss, the small packets last only `networkGoneMTUPeriod`.
+    func largePacketsLost(linkID: Data, purpose: OutboundLinkPurpose, interface: InterfaceID) {
+        if isNetworkGone(on: interface) {
+            useDefaultMTU(for: purpose.destination, period: Self.networkGoneMTUPeriod, reason: "the network is gone")
+        } else {
+            useDefaultMTU(for: purpose.destination, reason: "no large packet got through")
+        }
+        for id in outboundOrder {
+            guard var message = outbound[id] else { continue }
+            switch message.phase {
+            case .directSending(let used) where used == linkID:
+                message.directTransfer = nil
+                // The recipient answered the link: it is no silent one, and the wait for a relay
+                // starts again with the next link.
+                message.directSince = nil
+            case .depositing where message.depositLink == linkID:
+                message.depositTransfer = nil
+                message.depositLink = nil
+            default:
+                continue
+            }
+            noteTransferInterrupted(&message)
+            message.phase = .queued
+            outbound[id] = message
+            log("MESSAGE \(id): sending again in small packets")
+            advance(id)
+        }
+    }
+
     /// Resumes the work that waited for a link.
     func linkEstablished(_ linkID: Data, purpose: OutboundLinkPurpose) {
-        if case .relay(let node) = purpose { relays[node]?.routeFailure = nil }
+        if case .relay(let node) = purpose {
+            relays[node]?.routeFailure = nil
+            relays[node]?.routeRetry = nil
+        }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
             switch (message.phase, purpose) {
@@ -403,7 +605,8 @@ extension EngineCore {
     ///   - established: Whether the link had been established.
     ///   - reason: Why, for the log.
     ///   - recordFailure: Whether a relay link that never opened counts as a relay failure;
-    ///     false when the failure was already counted (`isFirstExpiryOfPathRequest(to:)`).
+    ///     false when the failure was already counted (`isFirstExpiryOfPathRequest(to:)`,
+    ///     `relayLinkUnanswered(_:link:)`).
     ///
     /// Work that waits for a link fails only with a link that never opened: when an established
     /// one closes, it waits for another link, which is still to come (a message that just left
@@ -412,12 +615,18 @@ extension EngineCore {
     /// A relay link that never opened counts as one relay failure, whether its handshake went
     /// unanswered or no current path arrived within `linkPathWait`: a relay that ignores our
     /// path requests then backs off like one that ignores our link requests (5 minutes,
-    /// doubling up to 60), instead of being asked for its path at every path request gate.
+    /// doubling up to 60; less for the preferred relay), instead of being asked for its path at
+    /// every path request gate.
     /// One unanswered path request counts once, however many path waits ended on it.
     /// A new route waives that back-off (see `refreshRelayRoute`).
     func linkFailed(
         _ purpose: OutboundLinkPurpose, linkID: Data?, established: Bool, reason: String, recordFailure: Bool = true
     ) {
+        if let linkID {
+            relayCopyLinkClosed(linkID)
+        }
+        // A link that does not open even with small packets: their size was not the problem.
+        if !established { defaultMTUDestinations[purpose.destination] = nil }
         // Count one failure even when an inbox check and several deposits share the link.
         if case .relay(let node) = purpose, !established, running, recordFailure {
             relayFailures.recordFailure(of: node, at: now())
@@ -426,6 +635,9 @@ extension EngineCore {
         // heard the contact, if any.
         if case .delivery(let destination) = purpose, !established, running {
             router.markPathUnresponsive(destination)
+        }
+        if case .delivery(let destination) = purpose, !established {
+            directAttempts.linkRequests[destination] = nil
         }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
@@ -480,7 +692,7 @@ extension EngineCore {
         case .response(let requestID, let response, _):
             inboxResponse(requestID: requestID, response: response, linkID: linkID)
         case .requestFailed(let requestID, let failure):
-            inboxRequestFailed(requestID: requestID, failure: failure)
+            inboxRequestFailed(requestID: requestID, failure: failure, linkID: linkID)
         case .packetDelivered, .packetTimedOut, .resourceSent, .resourceFailed:
             transferOutcome(event, linkID: linkID)
         case .resourceOffered(let advertisement, let accepted):
@@ -492,7 +704,8 @@ extension EngineCore {
             if case .relay(let node) = purpose {
                 inboxTransfer(event, node: node)
             }
-        case .resourceAdvertised, .duplicate:
+        case .largePacketsLost, .resourceAdvertised, .duplicate:
+            // `process` handles a loss, which depends on the server.
             break
         case .dropped(let reason):
             log("LINK \(linkID.hex): \(reason)")
@@ -502,6 +715,7 @@ extension EngineCore {
     /// Applies the outcome of a packet or resource we sent on a link to its message. As LXMF
     /// does, a deposit without a confirmation closes its link: the retry opens a new one.
     func transferOutcome(_ event: LinkTransfers.Event, linkID: Data) {
+        if relayCopyOutcome(event, linkID: linkID) { return }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
             if case .directSending(let used) = message.phase, used == linkID, let transfer = message.directTransfer,

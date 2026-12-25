@@ -6,6 +6,7 @@
 import MessengerCore
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// The composer's "Message" field on iOS: a text view that looks and behaves like the vertical
 /// `TextField` it replaces (body text with Dynamic Type, the "Message" placeholder, growing up
@@ -20,6 +21,8 @@ struct ComposerTextView: View {
     let maximumLines: Int
     /// Receives the bytes of a pasted image; nil leaves Paste to text only.
     var pasteImage: ((Data) -> Void)?
+    /// Receives a copy of a pasted video; nil leaves Paste to text and images.
+    var pasteVideo: ComposerVideoPaste?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -30,13 +33,14 @@ struct ComposerTextView: View {
             isFocused: $isFocused,
             maximumLines: maximumLines,
             sizeCategory: UIContentSizeCategory(dynamicTypeSize),
-            pasteImage: pasteImage
+            pasteImage: pasteImage,
+            pasteVideo: pasteVideo
         )
         .background(alignment: .topLeading) {
             if text.isEmpty {
                 Text("Message")
                     .font(.body)
-                    .foregroundStyle(Color(uiColor: .placeholderText))
+                    .magHopSupportingText(otherwise: Color(uiColor: .placeholderText))
                     .lineLimit(1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -53,6 +57,7 @@ private struct ComposerTextViewRepresentable: UIViewRepresentable {
     /// The text size of the SwiftUI environment, so previews and launch overrides apply.
     let sizeCategory: UIContentSizeCategory
     var pasteImage: ((Data) -> Void)?
+    var pasteVideo: ComposerVideoPaste?
 
     /// Creates the text view with the field's look: clear, no insets, body text.
     func makeUIView(context: Context) -> PasteAwareTextView {
@@ -92,6 +97,7 @@ private struct ComposerTextViewRepresentable: UIViewRepresentable {
         }
         coordinator.lastText = text
         view.pasteImage = pasteImage
+        view.pasteVideo = pasteVideo
         if isFocused, !view.isFirstResponder, view.window != nil {
             DispatchQueue.main.async { view.becomeFirstResponder() }
         } else if !isFocused, view.isFirstResponder {
@@ -154,15 +160,29 @@ private struct ComposerTextViewRepresentable: UIViewRepresentable {
     }
 }
 
-/// A text view whose Paste also accepts an image.
+/// Receives a private copy of a pasted video, or nil when it could not be read.
+typealias ComposerVideoPaste = @MainActor (PickedVideo?) -> Void
+
+/// A text view whose Paste also accepts an image or a video.
 final class PasteAwareTextView: UITextView {
     /// Receives the bytes of a pasted image; nil leaves Paste to text only.
     var pasteImage: ((Data) -> Void)?
 
-    /// Offers Paste when the pasteboard holds an image. `hasImages` only looks at the types,
+    /// Receives a copy of a pasted video; nil leaves Paste to text and images.
+    var pasteVideo: ComposerVideoPaste?
+
+    /// The video types Paste accepts.
+    private static let videoTypes = [UTType.mpeg4Movie, .quickTimeMovie, .appleProtectedMPEG4Video, .movie].map(\.identifier)
+
+    /// Whether the pasteboard holds a video, from its types only.
+    private var pasteboardHasVideo: Bool {
+        pasteVideo != nil && UIPasteboard.general.contains(pasteboardTypes: Self.videoTypes)
+    }
+
+    /// Offers Paste when the pasteboard holds an image or a video. This only looks at the types,
     /// so this does not read the pasteboard or ask for access.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(paste(_:)), pasteImage != nil, isEditable, UIPasteboard.general.hasImages {
+        if action == #selector(paste(_:)), isEditable, pasteboardHasVideo || (pasteImage != nil && UIPasteboard.general.hasImages) {
             return true
         }
         return super.canPerformAction(action, withSender: sender)
@@ -171,6 +191,16 @@ final class PasteAwareTextView: UITextView {
     /// An explicit Paste: an image goes to `pasteImage` (any text beside it stays on the
     /// pasteboard); anything else is pasted as text.
     override func paste(_ sender: Any?) {
+        if let pasteVideo, pasteboardHasVideo, let provider = UIPasteboard.general.itemProviders.first(where: {
+            $0.hasItemConformingToTypeIdentifier(UTType.movie.identifier)
+        }) {
+            // As a file, never as bytes in memory. It is only readable inside this closure.
+            _ = provider.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { url, _ in
+                let picked = url.flatMap { try? PickedVideo(copying: $0) }
+                Task { @MainActor in pasteVideo(picked) }
+            }
+            return
+        }
         if let pasteImage, UIPasteboard.general.hasImages, let data = Self.imageData(in: .general) {
             pasteImage(data)
             return

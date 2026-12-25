@@ -18,8 +18,10 @@ import AppKit
 
 /// One action of the message menu, below the preview.
 struct MessageMenuItem: Identifiable {
-    /// A stable id (the title).
-    var id: String { title }
+    /// A stable id: the title, or `key` when several items can share a title.
+    var id: String { key ?? title }
+    /// What tells this item from others with the same title, such as the file it acts on.
+    var key: String?
     /// The label.
     let title: String
     /// The SF Symbol at the trailing edge.
@@ -65,7 +67,8 @@ enum QuickReactions {
 
 /// The quick reaction bar above the lifted bubble: six emoji and More reactions (+). The owner's
 /// choice has a ring and a check; tapping it again removes it. At accessibility sizes it wraps
-/// to two rows of four and the emoji scale with Dynamic Type. Every target is at least 44 pt.
+/// to two rows, four and three, as wide as the menu; the emoji grow with Dynamic Type up to the
+/// size of the board, so that room is left for the actions. Every target is at least 44 pt.
 struct QuickReactionBar: View {
     /// The owner's current choice.
     let selected: String?
@@ -77,12 +80,10 @@ struct QuickReactionBar: View {
     let more: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The bar.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let slots = QuickReactions.slots(selected: selected)
         let layout = isLarge
@@ -94,16 +95,18 @@ struct QuickReactionBar: View {
             }
             Button(action: more) {
                 Image(systemName: "plus")
-                    .font(.body.weight(.semibold))
+                    // It stays inside its circle at the largest text sizes.
+                    .font(isLarge ? .system(size: 20, weight: .semibold) : .body.weight(.semibold))
                     .foregroundStyle(colors.accent)
                     .frame(width: 32, height: 32)
                     .background(colors.accentTile, in: Circle())
-                    .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget)
+                    .frame(minWidth: MagHopStyle.minimumTarget, maxWidth: isLarge ? .infinity : nil, minHeight: isLarge ? 56 : MagHopStyle.minimumTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("More reactions")
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: isLarge ? 22 : 30, style: .continuous))
@@ -119,6 +122,7 @@ struct QuickReactionBar: View {
     /// One emoji: a ring and a check when it is the owner's choice.
     private func emojiButton(_ emoji: String, colors: ConversationColors) -> some View {
         let isSelected = emoji == selected
+        let isLarge = dynamicTypeSize.isAccessibilitySize
         return Button {
             if isSelected { remove() } else { react(emoji) }
         } label: {
@@ -139,6 +143,7 @@ struct QuickReactionBar: View {
                             .accessibilityHidden(true)
                     }
                 }
+                .frame(maxWidth: isLarge ? .infinity : nil, minHeight: isLarge ? 56 : nil)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -148,14 +153,15 @@ struct QuickReactionBar: View {
     }
 }
 
-/// Rows of `columns` equal cells, for the wrapped quick bar at accessibility sizes.
+/// Rows of `columns` equal cells over the proposed width, for the wrapped quick bar at
+/// accessibility sizes.
 struct GridRows: Layout {
     let columns: Int
     let spacing: CGFloat
 
     /// The size of the cells in rows.
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let cell = cellSize(subviews)
+        let cell = cellSize(subviews, width: proposal.width)
         let rows = (subviews.count + columns - 1) / columns
         let count = min(columns, subviews.count)
         return CGSize(
@@ -166,7 +172,7 @@ struct GridRows: Layout {
 
     /// Places the cells row by row, leading first.
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let cell = cellSize(subviews)
+        let cell = cellSize(subviews, width: bounds.width)
         for (index, subview) in subviews.enumerated() {
             let x = bounds.minX + CGFloat(index % columns) * (cell.width + spacing)
             let y = bounds.minY + CGFloat(index / columns) * (cell.height + spacing)
@@ -174,12 +180,48 @@ struct GridRows: Layout {
         }
     }
 
-    /// The largest natural size of the cells.
-    private func cellSize(_ subviews: Subviews) -> CGSize {
-        subviews.reduce(.zero) { size, subview in
+    /// The largest natural size of the cells, wider where `width` leaves room.
+    private func cellSize(_ subviews: Subviews, width: CGFloat?) -> CGSize {
+        var cell = subviews.reduce(CGSize.zero) { size, subview in
             let natural = subview.sizeThatFits(.unspecified)
             return CGSize(width: max(size.width, natural.width), height: max(size.height, natural.height))
         }
+        if let width, width.isFinite {
+            cell.width = max(cell.width, (width - CGFloat(columns - 1) * spacing) / CGFloat(columns))
+        }
+        return cell
+    }
+}
+
+/// Shares the height of the screen between the parts of the touch menu. The quick bar and the
+/// lifted bubble stand still; only the actions scroll, when they are taller than what is left.
+struct MessageMenuFit: Equatable {
+    /// The space between two parts, and above and below the column.
+    static let gap: CGFloat = 8
+    /// The least height of the actions: two rows.
+    static let minimumActions: CGFloat = 2 * minimumRow
+    /// The least height of a row.
+    static let minimumRow: CGFloat = 46
+
+    /// Whether the lifted bubble is drawn. It makes room when the actions would get less than
+    /// `minimumActions`, as on an iPhone on its side at the largest text sizes.
+    let showsPreview: Bool
+    /// The height the actions scroll in; nil when they fit as they are.
+    let scrollHeight: CGFloat?
+
+    /// Divides `height`.
+    ///
+    /// - Parameters:
+    ///   - height: The height between the safe areas.
+    ///   - bar: The height of the quick bar; 0 without one.
+    ///   - preview: The height of the lifted bubble.
+    ///   - actions: The height of all actions at their final width, with their separators.
+    init(height: CGFloat, bar: CGFloat, preview: CGFloat, actions: CGFloat) {
+        let room = height - 2 * Self.gap - (bar > 0 ? bar + Self.gap : 0)
+        let besidePreview = room - preview - Self.gap
+        showsPreview = besidePreview >= min(actions, Self.minimumActions)
+        let available = max(showsPreview ? besidePreview : room, MessageMenuFit.minimumRow)
+        scrollHeight = actions > available ? available : nil
     }
 }
 
@@ -199,7 +241,7 @@ struct MessageMenuOverlay: View {
 
     /// The height of the column, to keep it on screen.
     @ViewState private var columnHeight: CGFloat = 0
-    /// The height of the quick bar and its gap, so the preview lifts in place.
+    /// The height of the quick bar, so the preview lifts in place.
     @ViewState private var barHeight: CGFloat = 0
     /// The height of the lifted preview, so the actions scroll when they do not fit.
     @ViewState private var previewHeight: CGFloat = 0
@@ -207,8 +249,11 @@ struct MessageMenuOverlay: View {
     @ViewState private var menuHeight: CGFloat = 0
     @ViewState private var isShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
+    /// The halves of a seated iPhone Duo; nil in every other pose and on every other device.
+    @Environment(\.duoSeating) private var duoSeating
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AccessibilityFocusState private var barFocused: Bool
 
     /// The dimmed background and the column; on the Mac, a context menu beside the bubble.
@@ -228,9 +273,14 @@ struct MessageMenuOverlay: View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
             let alignment: HorizontalAlignment = request.isOutgoing ? .trailing : .leading
-            let desired = request.frame.minY - origin.y - barHeight
-            let maxY = max(8, proxy.size.height - columnHeight - 8)
+            let desired = request.frame.minY - origin.y - (barHeight > 0 ? barHeight + MessageMenuFit.gap : 0)
+            // Seated, the whole menu stays above the fold, also for the message below it.
+            let height = min(proxy.size.height, duoSeating?.seats.above.maxY ?? .infinity)
+            let maxY = max(8, height - columnHeight - 8)
             let y = min(max(desired, 8), maxY)
+            let fit = MessageMenuFit(height: height, bar: barHeight, preview: previewHeight, actions: menuHeight)
+            // At accessibility sizes the menu takes the width inside the margins.
+            let largeWidth = dynamicTypeSize.isAccessibilitySize ? min(max(0, proxy.size.width - 32), 420) : nil
             ZStack(alignment: .topLeading) {
                 Rectangle()
                     .fill(.ultraThinMaterial)
@@ -238,29 +288,21 @@ struct MessageMenuOverlay: View {
                     .ignoresSafeArea()
                     .onTapGesture(perform: dismiss)
                     .accessibilityHidden(true)
-                VStack(alignment: alignment, spacing: 8) {
+                VStack(alignment: alignment, spacing: MessageMenuFit.gap) {
                     if let reactions {
                         QuickReactionBar(selected: reactions.ownEmoji, react: react, remove: removeReaction, more: moreReactions)
                             .accessibilityFocused($barFocused)
-                            .padding(.bottom, 0)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height + 8 } action: { barHeight = $0 }
+                            .frame(width: largeWidth)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
                     }
-                    request.preview
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { previewHeight = $0 }
-                    // At large text sizes the actions scroll when they do not fit.
-                    let available = max(MagHopStyle.minimumTarget * 2, proxy.size.height - barHeight - previewHeight - 32)
-                    if menuHeight > available {
-                        ScrollView {
-                            measuredMenu
-                        }
-                        .scrollBounceBehavior(.basedOnSize)
-                        .frame(height: available)
-                        .fixedSize(horizontal: true, vertical: false)
-                    } else {
-                        measuredMenu
+                    if fit.showsPreview {
+                        request.preview
+                            .frame(width: largeWidth, alignment: Alignment(horizontal: alignment, vertical: .top))
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { previewHeight = $0 }
                     }
+                    actions(width: largeWidth, scrollHeight: fit.scrollHeight)
                 }
                 .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .top))
                 .padding(.horizontal, 16)
@@ -279,55 +321,152 @@ struct MessageMenuOverlay: View {
         .accessibilityAction(.escape, dismiss)
     }
 
-    /// The actions, reporting their natural height.
-    private var measuredMenu: some View {
-        menuList
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
-    }
-
-    /// The text actions in a rounded group, each at least 44 pt tall.
-    private var menuList: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
-        return VStack(spacing: 0) {
-            ForEach(Array(request.items.enumerated()), id: \.element.id) { index, item in
-                if index > 0 {
-                    if item.startsGroup {
-                        Rectangle()
-                            .fill(Color.primary.opacity(0.07))
-                            .frame(height: 6)
-                            .accessibilityHidden(true)
-                    } else {
-                        Divider()
-                    }
+    /// The actions in a rounded group, which scroll inside it when they do not fit.
+    private func actions(width: CGFloat?, scrollHeight: CGFloat?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return Group {
+            if let scrollHeight {
+                ScrollView {
+                    measuredActions(width: width)
                 }
-                Button {
-                    dismiss()
-                    item.action()
-                } label: {
-                    HStack(spacing: 12) {
-                        Text(item.title)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 8)
-                        Image(systemName: item.systemImage)
-                            .accessibilityHidden(true)
-                    }
-                    .foregroundStyle(item.isDestructive ? AnyShapeStyle(MagHopTone.badText) : AnyShapeStyle(Color.primary))
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: MagHopStyle.minimumTarget + 2)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicatorsFlash(onAppear: true)
+                #if DEBUG
+                .defaultScrollAnchor(FileScreenshot.showsMenuEnd ? .bottom : .top)
+                #endif
+                .frame(height: scrollHeight)
+                .fixedSize(horizontal: true, vertical: false)
+            } else {
+                measuredActions(width: width)
             }
         }
-        .frame(minWidth: 230, maxWidth: 300)
-        .fixedSize(horizontal: true, vertical: false)
-        .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(colors.hairline, lineWidth: 1)
-        }
+        .background(MagHopSurface.group, in: shape)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(colors.hairline, lineWidth: 1) }
         .shadow(color: Color.black.opacity(0.12), radius: 12, y: 4)
+    }
+
+    /// The actions, reporting their height at the final width.
+    private func measuredActions(width: CGFloat?) -> some View {
+        MessageMenuActions(items: request.items, width: width, dismiss: dismiss)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
+    }
+}
+
+/// The text actions of the touch menu. Each row is as tall as its wrapped label with 8 pt above
+/// and below, and at least 46 pt; the separators stand between the buttons.
+struct MessageMenuActions: View {
+    let items: [MessageMenuItem]
+    /// The width of the group; nil for the natural width of the labels, from 230 to 300 pt.
+    var width: CGFloat?
+    let dismiss: () -> Void
+
+    /// The rows, at one width and never compressed in height.
+    var body: some View {
+        NaturalWidthColumn(widths: width.map { $0 ... $0 } ?? 230 ... 300) {
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 {
+                        if item.startsGroup {
+                            Rectangle()
+                                .fill(Color.primary.opacity(0.07))
+                                .frame(height: 6)
+                                .accessibilityHidden(true)
+                        } else {
+                            Divider()
+                        }
+                    }
+                    row(item)
+                }
+            }
+        }
+    }
+
+    /// One action: the whole label beside its symbol.
+    private func row(_ item: MessageMenuItem) -> some View {
+        Button {
+            dismiss()
+            item.action()
+        } label: {
+            HStack(spacing: 12) {
+                Text(item.title)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: item.systemImage)
+                    // The symbol leaves the room to the label at the largest sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(item.isDestructive ? AnyShapeStyle(MagHopTone.badText) : AnyShapeStyle(Color.primary))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: MessageMenuFit.minimumRow)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Lays its one child out at the child's natural width within `widths` and at the height it needs
+/// there, whatever the parent proposes. A `fixedSize` after a maximum width measures the height
+/// of the unwrapped text instead, and wrapped rows then run into each other.
+struct NaturalWidthColumn: Layout {
+    /// The narrowest and the widest the child can be.
+    let widths: ClosedRange<CGFloat>
+
+    /// The size of the child at its width.
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let width = min(max(child.sizeThatFits(.unspecified).width, widths.lowerBound), widths.upperBound)
+        return CGSize(width: width, height: child.sizeThatFits(ProposedViewSize(width: width, height: nil)).height)
+    }
+
+    /// Places the child over the bounds.
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// The files of a message in the lifted preview of its menu (`mvp-file-menu-*`): the symbol on
+/// its tile beside the name of one file, or a folder with the number of files.
+struct LiftedFilesPreview: View {
+    let files: [StoredAttachment]
+    let isOutgoing: Bool
+    /// The most lines of the name.
+    let lines: Int
+    @Environment(\.conversationColors) private var colors
+
+    /// The files a lifted preview draws this way: all the attachments of a message, when none is
+    /// a photo, a video, a voice note or an audio file with a player. A video that is still to be
+    /// checked has none either, so its name stays hidden.
+    static func files(of attachments: [StoredAttachment]) -> [StoredAttachment] {
+        let isPlain = attachments.allSatisfy {
+            $0.kind == .file && $0.video == nil && !$0.isRemoved && !AudioFileValidator.isCandidate($0)
+        }
+        return isPlain ? attachments : []
+    }
+
+    /// The size of all files together.
+    static func size(of files: [StoredAttachment]) -> String {
+        AttachmentSizeText.item(files.reduce(0) { $0 + $1.size })
+    }
+
+    /// The tile and the name.
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: files.count == 1 ? FileAttachmentRow.symbol(for: files[0].name) : "folder")
+                .font(.system(size: 20))
+                .foregroundStyle(isOutgoing ? colors.outgoingText : colors.accent)
+                .frame(width: 42, height: 44)
+                .background(isOutgoing ? colors.outgoingTile(glassOpacity: 0.18) : colors.accentTile,
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Text(files.count == 1 ? FileNameText.wrapping(files[0].name) : "\(files.count) files")
+                .fontWeight(.semibold)
+                .lineLimit(lines)
+                // The extension stays in sight.
+                .truncationMode(.middle)
+        }
     }
 }
 
@@ -351,8 +490,7 @@ struct MacMessageMenu: View {
     @ViewState private var isShown = false
     @FocusState private var isFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// A clear layer that closes on a click, and the card beside the bubble.
     var body: some View {
@@ -413,7 +551,6 @@ struct MacMessageMenu: View {
 
     /// The quick reactions and the actions on one menu surface.
     private var card: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return VStack(alignment: .leading, spacing: 0) {
             if let reactions {
                 reactionRow(selected: reactions.ownEmoji, colors: colors)
@@ -533,12 +670,10 @@ struct ReactionChipView: View {
     /// Opens the Reactions sheet; nil makes the chip static.
     var open: (() -> Void)?
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let chips = reactions.chips
         let includesYou = chips.contains(where: \.includesYou)
         let label = HStack(spacing: 2) {
@@ -656,12 +791,10 @@ struct ReactionFailureLine: View {
     var retry: (() -> Void)?
     let dismiss: () -> Void
 
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The line.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         HStack(spacing: 4) {
             Text(failure.text)
                 .foregroundStyle(MagHopTone.badText)
@@ -713,12 +846,10 @@ struct ReactionsSheet: View {
     /// Change reaction: closes the sheet and opens the quick bar; nil when it cannot change.
     var changeReaction: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The sheet.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let message = model.message(messageID, with: destination)
         let reactions = message.map { model.reactions(for: $0) } ?? MessageReactions()
         let canEdit = message.map { model.canReact(to: $0) } ?? false

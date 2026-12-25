@@ -115,6 +115,13 @@ extension MessengerModel {
         return hasInbound && !hasOutbound ? .firstContact : .normal
     }
 
+    /// Whether an empty conversation offers Add contact: with somebody heard on this device who
+    /// is neither saved nor blocked, such as an active peer opened with Message.
+    public func offersContactBeforeFirstMessage(with destination: Data) -> Bool {
+        destination != ownDestination && !isBlocked(destination) && !savedContacts.contains(destination)
+            && knownPeer(destination) != nil && messages(with: destination).isEmpty
+    }
+
     /// Whether a message can be sent to `destination` now: a valid address, not our own, not
     /// blocked. `send` checks the same again at send time.
     public func canSend(to destination: Data) -> Bool {
@@ -232,6 +239,8 @@ extension MessengerModel {
     public func deleteChat(with destination: Data) async -> ChatDeletionResult {
         let removed: [StoredMessage]
         let reactionChanges = store.pendingReactions(with: destination)
+        // Messages stored on a relay whose copy still waits for the MagHop inbox.
+        let copies = Set(store.relayCopies(at: now()).map(\.id))
         do {
             removed = try store.deleteConversation(with: destination)
         } catch {
@@ -242,13 +251,23 @@ extension MessengerModel {
         // message; forget it, or the deleted chat comes back as an empty row until relaunch.
         ContactsModel.existingShared(for: self)?.forgetStartedConversation(destination)
         attachmentDrafts[destination] = nil
+        removeVideo(for: destination)
         inboundTransfers[destination] = nil
         saveNow()
         reloadPeers()
         reloadConversation(destination)
-        for message in removed where message.direction == .outbound && (message.delivery ?? .queued).isInProgress {
+        for message in removed where message.direction == .outbound {
+            let delivery = message.delivery ?? .queued
+            if case .storedForDelivery = delivery {
+                // A relay holds it, but the engine may still send copies straight to the contact.
+                await engine.stopSending(id: message.id)
+            }
+            guard delivery.isInProgress else { continue }
             outboundTransfers[message.id] = nil
             outboundAttempts[message.id] = nil
+            await engine.stopSending(id: message.id)
+        }
+        for message in removed where copies.contains(message.id) {
             await engine.stopSending(id: message.id)
         }
         // Reaction changes on their way stop with the chat (the store discarded them).
@@ -258,6 +277,7 @@ extension MessengerModel {
         // Its messages waiting for the sender's key went with the store's chat; the engine
         // stops waiting for them too.
         await (engine as? any SenderKeyWaitPersisting)?.forgetMessagesAwaitingKey(from: [destination])
+        await (engine as? any ContactRouteForgetting)?.forgetRoutes(to: [destination])
         replyTargets[destination] = nil
         replyNotices[destination] = nil
         return .deleted(count: removed.count)
@@ -268,7 +288,13 @@ extension MessengerModel {
     /// Hands the block list to the engine, when it applies one itself.
     func applyBlockListToEngine() async {
         guard let filtering = engine as? any BlockFiltering else { return }
-        await filtering.setBlockedDestinations(blockedDestinations)
+        var applied: Set<Data>
+        repeat {
+            applied = blockedDestinations
+            await filtering.setBlockedDestinations(applied)
+            // Two changes at once can reach the engine in either order: the older one is
+            // followed by the list that applies now.
+        } while applied != blockedDestinations
     }
 
     /// Whether an engine event comes from a blocked destination and must be dropped before any

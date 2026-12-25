@@ -60,6 +60,9 @@ struct ChatView: View {
     @ViewState private var knownDeliveries: [UUID: DeliveryState] = [:]
     /// Whether the conversation is the screen on top, so delivery changes are announced.
     @ViewState private var isOnScreen = false
+    /// Whether the conversation was closed because a sheet covers it, on iPhone Duo.
+    @ViewState private var isClosedBehindSheet = false
+    @Environment(\.isConversationCovered) private var isCovered
     /// The message whose deletion waits for the user's confirmation in the alert.
     @ViewState private var pendingDeletion: DeletionRequest?
     /// Whether the alert was opened for the launch argument already.
@@ -68,7 +71,7 @@ struct ChatView: View {
     @ViewState private var showsDeletedNotice = false
     /// Hides "Message deleted." after a moment; replaced by each new deletion.
     @ViewState private var noticeTask: Task<Void, Never>?
-    /// The photo, files and voice note of the draft.
+    /// The photo, files and voice note of the draft. Its video is the model's (`wholeDraft`).
     @ViewState private var attachments: AttachmentDraft
     /// The attach menu, pickers, recorder and confirmations.
     @ViewState private var attach = AttachFlow()
@@ -94,6 +97,11 @@ struct ChatView: View {
     /// The row the scroll view keeps in place when rows are inserted above it, such as a message
     /// of a batch that goes to its place by send time.
     @ViewState private var scrollAnchor: AnyHashable?
+    /// Where the conversation is being read, kept while iPhone Duo or an iPad window changes
+    /// width; it follows nothing on other iPhones and on the Mac.
+    @ViewState private var reading = ConversationReading()
+    /// Brings the reading position back after a new width; replaced by each further one.
+    @ViewState private var holdTask: Task<Void, Never>?
     /// Whether the opening position was applied; the conversation stays hidden until then, so
     /// the first frame already shows it.
     @ViewState private var isPositioned = false
@@ -129,12 +137,19 @@ struct ChatView: View {
     @AccessibilityFocusState private var accessibilityFocus: ChatFocus?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// Where conversations were being read, kept across iPad layout changes; nil on iPhone.
     @Environment(\.conversationAnchors) private var anchors
     /// The iPad window layout: the leading header and 20 pt margins beside Chats; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
+    /// Whether the app runs on iPhone Duo, which has a toolbar of its own.
+    @Environment(\.isDuo) private var isDuo
+    /// The halves of a seated iPhone Duo with their free space; nil in every other pose and on
+    /// every other device.
+    @Environment(\.duoSeating) private var duoSeating
+    /// The height of the composer, or of the footer in its place, on a seated iPhone Duo.
+    @ViewState private var composerHeight: CGFloat = 0
     /// Shows or hides Chats beside the conversation on iPad; nil in the stack and on iPhone.
     @Environment(\.toggleSidebar) private var toggleSidebar
     /// Where VoiceOver focus goes back after the contact details closed beside the conversation.
@@ -143,11 +158,6 @@ struct ChatView: View {
     @Environment(\.isContactPaneOpen) private var isContactPaneOpen
     /// Asks the open Search in chat field to take the keyboard again (Command-F while open).
     @ViewState private var searchFieldRequest = 0
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
 
     /// The composer's text, for actions. Reading it in `body` would make every keystroke
     /// re-render the conversation, so views that show it read `composerDraft` themselves.
@@ -182,7 +192,7 @@ struct ChatView: View {
         _composerDraft = ViewState(initialValue: ComposerDraft(text: model.draft(for: destination)) { [model] text in
             model.setDraft(text, for: destination)
         })
-        _attachments = ViewState(initialValue: model.attachmentDraft(for: destination))
+        _attachments = ViewState(initialValue: model.attachmentDraft(for: destination).with(video: nil))
         _presentation = ViewState(initialValue: ChatPeerPresentation(model: model, destination: destination))
         // Captured here, before `openConversation` marks the conversation read on appear.
         let messages = model.messages(with: destination)
@@ -215,6 +225,11 @@ struct ChatView: View {
         let firstOfDay = ConversationDays.firstOfDay(in: messages)
         let deliveredLater = ConversationLateness.deliveredLater(in: messages)
         let safety = model.conversationSafety(with: destination)
+        let rows = RowContext(
+            peer: peer, now: now, firstOfDay: firstOfDay, deliveredLater: deliveredLater, isReadOnly: safety.isReadOnly
+        )
+        let lowerHalf = self.lowerHalf
+        let lowerMessage = self.lowerMessage(in: messages)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
@@ -227,6 +242,10 @@ struct ChatView: View {
                         )
                         .padding(.bottom, 6)
                     }
+                    if model.offersContactBeforeFirstMessage(with: destination) {
+                        FirstContactBanner(name: title, addContact: { addContact() })
+                            .padding(.bottom, 6)
+                    }
                     if messages.isEmpty {
                         EmptyStateView(
                             systemImage: "text.bubble",
@@ -235,60 +254,13 @@ struct ChatView: View {
                         )
                         .padding(.top, 40)
                     }
-                    ForEach(messages) { message in
-                        // A day left without messages by a deletion loses its chip.
-                        if firstOfDay.contains(message.id) {
-                            DayChip(text: Formatting.dayChip(message.orderingTime, now: now))
-                                .padding(.vertical, 4)
-                                .id(Self.dayID(message.id))
-                        }
-                        if message.id == unread.firstID {
-                            UnreadDivider(count: unread.count)
-                                .padding(.vertical, 4)
-                                .id(AnyHashable(Self.unreadID))
-                                .accessibilityFocused($accessibilityFocus, equals: .unreadDivider)
-                        }
-                        let quote = model.replyQuote(for: message)
-                        MessageRow(
-                            message: message,
-                            senderName: Formatting.peerName(peer),
-                            recipientName: peer.trimmedName,
-                            now: now,
-                            isRevealed: revealed.contains(message.id),
-                            toggleReveal: { toggleReveal(message.id) },
-                            retry: { retry(message.id) },
-                            stopSending: { stopSending(message.id) },
-                            showInfo: unlessMenuJustOpened(infoAction(for: message.id)),
-                            delete: { origin in requestDeletion(message.id, from: origin) },
-                            accessibilityFocus: $accessibilityFocus,
-                            model: model,
-                            transfer: model.visibleOutboundTransfer(for: message),
-                            attempt: model.attemptState(for: message),
-                            openAttachment: { request in
-                                guard !menuJustOpened else { return }
-                                attachmentRequest = (message.id, request)
-                            },
-                            editMessage: { editMessage(message.id) },
-                            unreadAtOpen: unread.isInterleaved && unread.contains(message.id),
-                            reportMessage: message.direction == .inbound
-                                ? { reportStart = ReportStart(destination: destination, message: message.id) } : nil,
-                            deliveredLater: deliveredLater.contains(message.id),
-                            replyQuote: quote,
-                            quoteAuthorName: quote.map(quoteAuthorName) ?? "",
-                            quoteThumbnail: quoteThumbnail(quote),
-                            reply: model.canReference(message) ? { selectReply(message.id) } : nil,
-                            showOriginal: originalAction(for: message, quote: quote),
-                            isHighlighted: highlighted == message.id,
-                            reactions: model.reactions(for: message),
-                            canReact: model.canReact(to: message),
-                            openMenu: { request in openMenu(request) },
-                            viewReactions: { reactionsTarget = MessageTarget(id: message.id) },
-                            retryReaction: safety.isReadOnly ? nil : { retryReaction(message.id) },
-                            dismissReactionFailure: { model.dismissReactionFailure(for: message) },
-                            requestsMenu: menuTrigger == message.id
-                        )
+                    // Seated, iPhone Duo shows the latest message below the fold instead.
+                    ForEach(lowerMessage == nil ? messages : messages.dropLast()) { message in
+                        rowHeading(for: message, in: rows)
+                        messageRow(message, in: rows)
                         .equatable()
                         .id(AnyHashable(message.id))
+                        .readingRow(AnyHashable(message.id), in: followedReading) { holdPosition(proxy) }
                         #if os(macOS)
                         .onAppear {
                             // Seen: it leaves the live count.
@@ -296,13 +268,8 @@ struct ChatView: View {
                         }
                         #endif
                     }
-                    ForEach(model.inboundTransfers[destination] ?? [], id: \.id) { transfer in
-                        InboundTransferCard(transfer: transfer) {
-                            model.askToResend(transfer.id, from: destination)
-                            draft = model.draft(for: destination)
-                            inputFocused = true
-                        }
-                        .id(AnyHashable(transfer.id))
+                    if lowerMessage == nil {
+                        transferCards
                     }
                     // The end of the conversation.
                     Color.clear
@@ -323,6 +290,7 @@ struct ChatView: View {
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
                 #endif
+                .coordinateSpace(.named(ConversationReading.space))
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
             }
             .scrollDismissesKeyboard(.interactively)
@@ -332,6 +300,11 @@ struct ChatView: View {
                 // composer.
                 scrollToBottom(proxy, animated: animated && isPositioned)
             })
+            .readingViewport(followedReading, hasLatest: lowerMessage == nil) {
+                holdPosition(proxy)
+            } moved: {
+                recordAnchor()
+            }
             // A message delivered later inserts above the reader without moving what they read.
             .scrollPosition(id: $scrollAnchor)
             #if os(iOS)
@@ -340,7 +313,8 @@ struct ChatView: View {
             // not necessarily seen.
             .onScrollTargetVisibilityChange(idType: AnyHashable.self, threshold: 0.5) { ids in
                 visibleRows.ids = Set(ids)
-                if !pendingNew.isEmpty {
+                // Rows that pass by while a new width is laid out were not seen.
+                if !pendingNew.isEmpty, !reading.isHeld {
                     pendingNew.removeAll { visibleRows.ids.contains(AnyHashable($0)) }
                 }
             }
@@ -411,6 +385,14 @@ struct ChatView: View {
                 promptDeletionForScreenshot(in: messages)
             }
             .task {
+                #if os(iOS)
+                // The task runs again each time the conversation shows again, as after contact
+                // details; only the first time opens it.
+                if isPositioned {
+                    keepPosition(proxy)
+                    return
+                }
+                #endif
                 await positionAtOpen(proxy, messages: messages)
             }
             .onChange(of: messages.last) { previous, last in
@@ -419,6 +401,10 @@ struct ChatView: View {
                 if last?.id == previous?.id, isNearBottom, !isDragging {
                     scrollToBottom(proxy, animated: true)
                 }
+            }
+            .onChange(of: lowerMessage?.id) { _, latest in
+                // Below the fold it is on screen, wherever the thread is.
+                if let latest { pendingNew.removeAll { $0 == latest } }
             }
             .onChange(of: messages) { _, updated in
                 receive(updated, proxy: proxy)
@@ -442,25 +428,53 @@ struct ChatView: View {
             // Pop's header: cobalt in Light, graphite in Dark, under the status and navigation
             // bars; clear in Glass, which keeps the system bar.
             GeometryReader { proxy in
+                // On iPhone Duo also over the bars beside the conversation, whose upper end would
+                // show the system's bar.
+                let beside = isDuo ? proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing : 0
                 Rectangle()
                     .fill(colors.header)
-                    .frame(height: proxy.safeAreaInsets.top)
-                    .offset(y: -proxy.safeAreaInsets.top)
+                    .frame(width: proxy.size.width + beside, height: proxy.safeAreaInsets.top)
+                    .offset(x: isDuo ? -proxy.safeAreaInsets.leading : 0, y: -proxy.safeAreaInsets.top)
             }
             .frame(height: 0)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
         .safeAreaInset(edge: .bottom) {
-            if safety.isReadOnly {
-                BlockedFooter(name: title) {
-                    safetyRequest = .unblock(destination)
+            VStack(spacing: 0) {
+                if let lowerHalf {
+                    lowerThread(lowerMessage, in: rows, half: lowerHalf)
                 }
-            } else {
-                composer
+                // In one place of the view tree in every pose, so a move across the fold keeps
+                // the draft, the selection and the keyboard.
+                Group {
+                    if safety.isReadOnly {
+                        BlockedFooter(name: title) {
+                            safetyRequest = .unblock(destination)
+                        }
+                    } else {
+                        composer
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { [isSeated = duoSeating != nil] proxy in
+                    isSeated ? proxy.size.height : 0
+                } action: { height in
+                    composerHeight = height
+                }
             }
+            .frame(height: lowerHalf?.height, alignment: .top)
+            .background {
+                if lowerHalf != nil {
+                    // The rest of the lower half is the page, which also stops taps on the thread.
+                    MagHopSurface.background.ignoresSafeArea(edges: [.horizontal, .bottom])
+                }
+            }
+            // An inset is read before what it is on: below the fold comes after the thread above it.
+            .accessibilitySortPriority(lowerHalf == nil ? 0 : -1)
         }
         .safetyPresentations(model: model, request: $safetyRequest, report: $reportStart)
+        // The latest message crosses the fold as another view, with the focus it had.
+        .keepsSpokenPlace($accessibilityFocus, pose: [duoSeating != nil, lowerHalf != nil, windowLayout?.isSplit == true])
         .task {
             await openScreenshotState()
         }
@@ -489,6 +503,7 @@ struct ChatView: View {
                 dismiss: { closeMenu(focus: request.id) }
             )
         }))
+        .environment(\.showsPhotosBesideCaptions, showsPhotosBesideCaptions)
         .sheet(item: $pickerTarget) { target in
             EmojiPickerSheet(selected: ownReaction(target.id)) { emoji in
                 react(emoji, to: target.id)
@@ -557,7 +572,9 @@ struct ChatView: View {
         #endif
         #if os(iOS)
         .toolbar {
-            if windowLayout != nil {
+            if isDuo {
+                duoToolbar(peer: peer, title: title, isBlocked: safety == .blocked)
+            } else if windowLayout != nil {
                 padToolbar(peer: peer, title: title, isBlocked: safety == .blocked)
             } else {
                 phoneToolbar(peer: peer, title: title, messages: messages, isBlocked: safety == .blocked)
@@ -565,8 +582,8 @@ struct ChatView: View {
         }
         #endif
         #if os(iOS)
-        // White back button and symbols on Pop's header; the system's in Glass.
-        .toolbarColorScheme(colors.isPop ? .dark : nil, for: .navigationBar)
+        // White back button and symbols on Pop's header; the system's in Glass and on iPhone Duo.
+        .toolbarColorScheme(colors.hasDarkHeader ? .dark : nil, for: .navigationBar)
         #endif
         .task {
             // Outside the body, so the conversation does not observe the whole peer list.
@@ -581,18 +598,27 @@ struct ChatView: View {
             }
         }
         .onAppear {
-            isOnScreen = true
             if knownDeliveries.isEmpty {
                 knownDeliveries = Self.deliveries(in: messages)
             }
-            if let focusMessageID, messages.contains(where: { $0.id == focusMessageID }) {
-                // A search result: messages skipped over stay unread until the end is reached.
-                model.openConversation(with: destination, at: focusMessageID)
+            if isCovered {
+                isClosedBehindSheet = true
             } else {
-                model.openConversation(with: destination)
+                comeOnScreen(messages)
+            }
+        }
+        .onChange(of: isCovered) { _, isCovered in
+            if isCovered, isOnScreen {
+                isClosedBehindSheet = true
+                isOnScreen = false
+                model.closeConversation(with: destination)
+            } else if !isCovered, isClosedBehindSheet {
+                comeOnScreen(model.messages(with: destination))
             }
         }
         .onChange(of: isNearBottom) { _, isNear in
+            // The end can pass by while a new width is laid out; `finishHold` looks again.
+            guard !reading.isHeld else { return }
             #if os(iOS)
             if isNear {
                 // Also a message too tall to ever show by half was seen at the end.
@@ -602,14 +628,13 @@ struct ChatView: View {
             if isNear, isPositioned, focusMessageID != nil {
                 model.readConversationToEnd(with: destination)
             }
-            recordAnchor()
-        }
-        .onChange(of: scrollAnchor) { _, _ in
-            recordAnchor()
         }
         .onDisappear {
             isOnScreen = false
-            model.closeConversation(with: destination)
+            if !isClosedBehindSheet {
+                model.closeConversation(with: destination)
+            }
+            isClosedBehindSheet = false
         }
         .onChange(of: model.isDirectLinkOpen(destination)) { _, isOpen in
             announceLinkChange(isOpen: isOpen)
@@ -711,11 +736,46 @@ struct ChatView: View {
                         }
                         .contentShape(Circle())
                 }
-                .tint(headerGlyphTint)
+                .tint(colors.headerGlyph)
                 .accessibilityLabel("Contact details")
                 .accessibilityAddTraits(isContactPaneOpen ? .isSelected : [])
             }
             conversationMenu(isBlocked: isBlocked, name: title)
+        }
+        .sharedBackgroundVisibility(colors.isPop ? .hidden : .automatic)
+    }
+
+    /// The iPhone Duo header (design/duo/README.md, Closed and Open): the avatar, name and
+    /// activity on the leading side, then Search, Info and More. Back is the system's.
+    ///
+    /// The items are a plain title with a symbol, so that the system can put them in the bar at
+    /// the side of the display, or with their titles in its overflow menu; it keeps the name, a
+    /// view of our own, above the conversation. Pop draws them as plain glyphs.
+    @ToolbarContentBuilder
+    private func duoToolbar(peer: StoredPeer, title: String, isBlocked: Bool) -> some ToolbarContent {
+        ToolbarItem(placement: Self.leadingPlacement) {
+            ChatHeader(
+                model: model,
+                destination: destination,
+                peer: peer,
+                title: title,
+                openContact: openContact,
+                accessibilityFocus: $accessibilityFocus,
+                avatarScheme: colorScheme
+            )
+            // As on iPad: the bar would keep only the avatar.
+            .fixedSize()
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItemGroup(placement: .primaryAction) {
+            searchButton
+            if let openContact {
+                Button("Contact details", systemImage: "info.circle", action: openContact)
+                    .tint(colors.headerGlyph)
+                    .accessibilityAddTraits(isContactPaneOpen ? .isSelected : [])
+            }
+            conversationMenu(isBlocked: isBlocked, name: title)
+                .tint(colors.headerGlyph)
         }
         .sharedBackgroundVisibility(colors.isPop ? .hidden : .automatic)
     }
@@ -725,13 +785,6 @@ struct ChatView: View {
     /// header, the ink at 6% in Glass.
     private var padSelectedFill: Color {
         colors.isPop ? Color.white.opacity(0.19) : Color.primary.opacity(0.06)
-    }
-
-    /// The color of Search and Info in the header, like More: the header text on Pop's solid
-    /// header (white), the accent in Glass. Without it they take the app's accent, which is
-    /// blue on Pop's blue header.
-    private var headerGlyphTint: Color {
-        colors.isPop ? colors.headerText : colors.accent
     }
 
     /// The leading side of the bar: after Back in the stack, at the start beside Chats.
@@ -753,9 +806,13 @@ struct ChatView: View {
                 isSearching = true
             }
         } label: {
-            Image(systemName: "magnifyingglass")
+            if isDuo {
+                Label("Search in chat", systemImage: "magnifyingglass")
+            } else {
+                Image(systemName: "magnifyingglass")
+            }
         }
-        .tint(headerGlyphTint)
+        .tint(colors.headerGlyph)
         .accessibilityLabel("Search in chat")
         .padKeyboardShortcut("f")
     }
@@ -798,22 +855,31 @@ struct ChatView: View {
             }
             .accessibilityLabel("Delete chat with \(name)")
         } label: {
-            Image(systemName: "ellipsis")
-                #if os(macOS)
-                // As Search and Contact details beside it (MacHeaderButton).
-                .font(.system(size: 17))
-                #else
-                .font(.body.weight(.semibold))
-                #endif
-                .foregroundStyle(colors.isPop ? AnyShapeStyle(colors.headerText) : AnyShapeStyle(MagHopThemedStyle.accent))
-                #if os(macOS)
-                .frame(width: 34, height: 34)
-                #else
-                .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
-                #endif
-                .contentShape(Rectangle())
+            if isDuo {
+                Label("Conversation actions", systemImage: "ellipsis")
+            } else {
+                conversationMenuSymbol
+            }
         }
         .accessibilityLabel("Conversation actions")
+    }
+
+    /// The symbol of More, with its target, on every device but iPhone Duo.
+    private var conversationMenuSymbol: some View {
+        Image(systemName: "ellipsis")
+            #if os(macOS)
+            // As Search and Contact details beside it (MacHeaderButton).
+            .font(.system(size: 17))
+            #else
+            .font(.body.weight(.semibold))
+            #endif
+            .foregroundStyle(colors.isPop ? AnyShapeStyle(colors.headerText) : AnyShapeStyle(MagHopThemedStyle.accent))
+            #if os(macOS)
+            .frame(width: 34, height: 34)
+            #else
+            .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+            #endif
+            .contentShape(Rectangle())
     }
 
     /// Add contact from the first-contact banner: saves the sender, which ends the banner.
@@ -833,6 +899,18 @@ struct ChatView: View {
             try? await Task.sleep(nanoseconds: 900_000_000)
             let held = step == .message ? model.reportableMessages(about: destination).dropFirst().first?.id : nil
             reportStart = ReportStart(destination: destination, message: held, screenshot: screenshot)
+        }
+    }
+
+    /// Makes this the conversation on screen, whose messages are read.
+    private func comeOnScreen(_ messages: [StoredMessage]) {
+        isOnScreen = true
+        isClosedBehindSheet = false
+        if let focusMessageID, messages.contains(where: { $0.id == focusMessageID }) {
+            // A search result: messages skipped over stay unread until the end is reached.
+            model.openConversation(with: destination, at: focusMessageID)
+        } else {
+            model.openConversation(with: destination)
         }
     }
 
@@ -968,6 +1046,158 @@ struct ChatView: View {
         }
     }
 
+    /// The draft with its video, which the model keeps.
+    private var wholeDraft: AttachmentDraft {
+        attachments.with(video: model.videoDraft(for: destination))
+    }
+
+    /// What the tray asks for the draft's video.
+    private var videoActions: VideoDraftActions {
+        VideoDraftActions(
+            setQuality: { model.setVideoQuality($0, for: destination) },
+            shorten: { attach.isTrimming = true },
+            preview: { attach.showsVideoPreview = true },
+            remove: { model.removeVideo(for: destination) },
+            cancel: { model.cancelVideoPreparation(for: destination) },
+            prepare: { model.restartVideoPreparation(for: destination) }
+        )
+    }
+
+    /// What every row of the conversation shares.
+    private struct RowContext {
+        let peer: StoredPeer
+        let now: Date
+        let firstOfDay: Set<UUID>
+        let deliveredLater: Set<UUID>
+        let isReadOnly: Bool
+    }
+
+    /// The day chip and the unread divider above a message, where they belong.
+    @ViewBuilder
+    private func rowHeading(for message: StoredMessage, in rows: RowContext) -> some View {
+        // A day left without messages by a deletion loses its chip.
+        if rows.firstOfDay.contains(message.id) {
+            DayChip(text: Formatting.dayChip(message.orderingTime, now: rows.now))
+                .padding(.vertical, 4)
+                .id(Self.dayID(message.id))
+        }
+        if message.id == unread.firstID {
+            UnreadDivider(count: unread.count)
+                .padding(.vertical, 4)
+                .id(AnyHashable(Self.unreadID))
+                .accessibilityFocused($accessibilityFocus, equals: .unreadDivider)
+        }
+    }
+
+    /// The row of a message.
+    private func messageRow(_ message: StoredMessage, in rows: RowContext) -> MessageRow {
+        let quote = model.replyQuote(for: message)
+        return MessageRow(
+            message: message,
+            senderName: Formatting.peerName(rows.peer),
+            recipientName: rows.peer.trimmedName,
+            now: rows.now,
+            isRevealed: revealed.contains(message.id),
+            toggleReveal: { toggleReveal(message.id) },
+            retry: { retry(message.id) },
+            stopSending: { stopSending(message.id) },
+            showInfo: unlessMenuJustOpened(infoAction(for: message.id)),
+            delete: { origin in requestDeletion(message.id, from: origin) },
+            accessibilityFocus: $accessibilityFocus,
+            model: model,
+            transfer: model.visibleOutboundTransfer(for: message),
+            attempt: model.attemptState(for: message),
+            openAttachment: { request in
+                guard !menuJustOpened else { return }
+                attachmentRequest = (message.id, request)
+            },
+            editMessage: { editMessage(message.id) },
+            unreadAtOpen: unread.isInterleaved && unread.contains(message.id),
+            reportMessage: message.direction == .inbound
+                ? { reportStart = ReportStart(destination: destination, message: message.id) } : nil,
+            deliveredLater: rows.deliveredLater.contains(message.id),
+            replyQuote: quote,
+            quoteAuthorName: quote.map(quoteAuthorName) ?? "",
+            quoteThumbnail: quoteThumbnail(quote),
+            reply: model.canReference(message) ? { selectReply(message.id) } : nil,
+            showOriginal: originalAction(for: message, quote: quote),
+            isHighlighted: highlighted == message.id,
+            reactions: model.reactions(for: message),
+            canReact: model.canReact(to: message),
+            openMenu: { request in openMenu(request) },
+            viewReactions: { reactionsTarget = MessageTarget(id: message.id) },
+            retryReaction: rows.isReadOnly ? nil : { retryReaction(message.id) },
+            dismissReactionFailure: { model.dismissReactionFailure(for: message) },
+            requestsMenu: menuTrigger == message.id
+        )
+    }
+
+    /// The cards of the files on their way here, after the messages.
+    private var transferCards: some View {
+        ForEach(model.inboundTransfers[destination] ?? [], id: \.id) { transfer in
+            InboundTransferCard(transfer: transfer) {
+                model.askToResend(transfer.id, from: destination)
+                draft = model.draft(for: destination)
+                inputFocused = true
+            }
+            .id(AnyHashable(transfer.id))
+        }
+    }
+
+    /// The lower half of a seated iPhone Duo while the composer stands there; nil while it ends
+    /// the thread above the fold, in every other pose and on every other device.
+    private var lowerHalf: DuoSeating.LowerHalf? {
+        // Not measured yet, it is at least as tall as its buttons.
+        duoSeating?.lowerHalf(composer: max(composerHeight, MagHopStyle.minimumTarget))
+    }
+
+    /// Whether photos stand small beside their captions: the upper half of a seated iPhone Duo
+    /// holds the whole thread and the composer. Accessibility text sizes need the whole width.
+    private var showsPhotosBesideCaptions: Bool {
+        duoSeating != nil && lowerHalf == nil && !dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// The latest message when a seated iPhone Duo shows it below the fold, out of the thread, so
+    /// that it never shows twice; nil when the thread has them all.
+    private func lowerMessage(in messages: [StoredMessage]) -> StoredMessage? {
+        guard let lowerHalf, lowerHalf.latestHeight > 0 else { return nil }
+        return messages.last
+    }
+
+    /// The empty strip of the fold, then the latest message above the composer, with the files on
+    /// their way here. A message taller than the space scrolls in it.
+    @ViewBuilder
+    private func lowerThread(_ message: StoredMessage?, in rows: RowContext, half: DuoSeating.LowerHalf) -> some View {
+        Color.clear
+            .frame(height: half.fold)
+            .accessibilityHidden(true)
+        if let message {
+            DuoLatestMessage(maximumHeight: half.latestHeight, opensAtEnd: message.direction == .outbound) {
+                VStack(spacing: 10) {
+                    rowHeading(for: message, in: rows)
+                    messageRow(message, in: rows)
+                        .equatable()
+                    transferCards
+                }
+                .frame(maxWidth: ConversationLayout.readingWidth)
+                .padding(.horizontal, ConversationLayout.sideMargin(for: windowLayout))
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+                .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
+            }
+            .id(message.id)
+        }
+    }
+
+    /// Whether a scroll id is in the lower half of a seated iPhone Duo: the latest message, its
+    /// day chip, the unread divider above it, or a file on its way here.
+    private func isInLowerHalf(_ id: AnyHashable) -> Bool {
+        guard let latest = lowerMessage(in: model.messages(with: destination)) else { return false }
+        return id == AnyHashable(latest.id) || id == Self.dayID(latest.id)
+            || (id == AnyHashable(Self.unreadID) && latest.id == unread.firstID)
+            || (model.inboundTransfers[destination] ?? []).contains { id == AnyHashable($0.id) }
+    }
+
     /// The tray, then the composer bar, or the voice note recorder in its place.
     @ViewBuilder
     private var composer: some View {
@@ -975,11 +1205,15 @@ struct ChatView: View {
             // The one-time opening pause suggestion (RM-086), outside the transcript.
             VoicePauseSuggestionCard()
                 .background(MagHopSurface.background)
-            if !attachments.isEmpty {
+            let whole = wholeDraft
+            if !whole.isEmpty {
                 ComposerDraftReader(draft: composerDraft) { caption in
                     AttachmentTray(
                         draft: $attachments,
-                        decision: model.limitDecision(caption: caption, draft: attachments),
+                        video: whole.video.map { ($0, videoActions) },
+                        model: model,
+                        destination: destination,
+                        decision: model.limitDecision(caption: caption, draft: whole),
                         setQuality: setPhotoQuality,
                         sendDirectly: { send(sendDirectly: false, confirmFirst: true) }
                     )
@@ -989,7 +1223,11 @@ struct ChatView: View {
             if attach.isRecording, let recorder = VoiceNoteSlots.recorder {
                 recorder(destination) { note in
                     attach.isRecording = false
-                    if let note { attach.add(voice: note, to: &attachments) }
+                    if let note {
+                        // It takes the place of a video, which was asked for before the recording.
+                        model.removeVideo(for: destination)
+                        attach.add(voice: note, to: &attachments)
+                    }
                     #if os(macOS)
                     // Back to the composer with the keyboard, the note in the review tray.
                     inputFocused = true
@@ -1026,12 +1264,25 @@ struct ChatView: View {
                     send: { send(sendDirectly: false) },
                     attach: { openAttach() },
                     record: recordAction,
-                    hasAttachments: !attachments.isEmpty,
+                    hasAttachments: !whole.isEmpty,
+                    isWaiting: !whole.isReady,
                     pasteImage: { data in attach.paste(data) },
+                    pasteVideo: pasteVideo,
                     maximumLargeLines: target == nil ? 3 : 2
                 )
             }
         }
+    }
+
+    /// Takes a video pasted into the field: a copy on iPhone and iPad, its file on the Mac.
+    private var pasteVideo: ComposerVideoPaste {
+        #if os(macOS)
+        { urls in attach.droppedFiles = urls }
+        #else
+        { picked in
+            if let picked { attach.pickedVideo = picked } else { attach.problem = "This video could not be read." }
+        }
+        #endif
     }
 
     /// The composer's mic on the Mac (`chat` board): records a voice note in the composer's
@@ -1066,27 +1317,28 @@ struct ChatView: View {
     private func editMessage(_ id: UUID) {
         guard model.editMessage(messageID: id) else { return }
         draft = model.draft(for: destination)
-        attachments = model.attachmentDraft(for: destination)
+        attachments = model.attachmentDraft(for: destination).with(video: nil)
         inputFocused = true
     }
 
     /// Sends the draft with its attachments. A message no known relay limit allows for asks
     /// Send directly? first; `sendDirectly` is the confirmed choice.
     private func send(sendDirectly: Bool, confirmFirst: Bool = false) {
-        guard !attachments.isEmpty else {
+        let pending = wholeDraft
+        guard !pending.isEmpty else {
             send()
             return
         }
+        guard pending.isReady else { return }
         let state = MessageDraft(text: draft, limit: model.maximumContentLength)
         guard !state.isTooLong else { return }
-        let decision = model.limitDecision(caption: draft, draft: attachments)
+        let decision = model.limitDecision(caption: draft, draft: pending)
         if confirmFirst || (decision.needsDirectConfirmation && !sendDirectly) {
             guard decision.needsDirectConfirmation else { return }
             attach.directConfirmation = DirectConfirmation(decision: decision)
             return
         }
         let text = draft
-        let pending = attachments
         Task {
             switch await model.send(text, attachments: pending, sendDirectly: sendDirectly, to: destination) {
             case .sent:
@@ -1098,7 +1350,11 @@ struct ChatView: View {
                 attachments.removeSent(pending)
             case .needsDirectConfirmation(let decision):
                 attach.directConfirmation = DirectConfirmation(decision: decision)
-            case .refused, .storageFailed:
+            case .storageFailed:
+                // Nothing was sent, for example because the metadata of a picture could not be
+                // removed: say so here, the draft stays.
+                attach.problem = model.storageError
+            case .refused:
                 break
             }
         }
@@ -1237,7 +1493,12 @@ struct ChatView: View {
     /// its source. Never copied into the reply.
     private func photoThumbnail(of id: UUID) -> Image? {
         guard let original = model.message(id, with: destination),
-              let photo = original.attachments?.first(where: { $0.kind == .image && !$0.isRemoved }) else { return nil }
+              let photo = original.attachments?.first(where: { ($0.kind == .image || $0.video == .playable) && !$0.isRemoved }) else { return nil }
+        if photo.isVideo {
+            return QuoteThumbnailCache.image(photo) {
+                model.posterURL(photo, of: original).flatMap { try? Data(contentsOf: $0) }
+            }
+        }
         return QuoteThumbnailCache.image(photo, data: { model.attachmentData(photo, of: original) })
     }
 
@@ -1324,7 +1585,12 @@ struct ChatView: View {
     /// starts in a conversation.
     private func scroll(_ proxy: ScrollViewProxy, to id: AnyHashable, anchor: UnitPoint) {
         guard !contentFits else { return }
-        proxy.scrollTo(id, anchor: anchor)
+        if isInLowerHalf(id) {
+            // Already on screen below the fold; the thread shows what comes right before it.
+            proxy.scrollTo(AnyHashable(Self.bottomID), anchor: .bottom)
+        } else {
+            proxy.scrollTo(id, anchor: anchor)
+        }
     }
 
     /// Scrolls to the end of the conversation, below the latest message and transfer card.
@@ -1338,18 +1604,67 @@ struct ChatView: View {
         }
     }
 
-    /// The message being read before an iPad layout change rebuilt the conversation, if one
-    /// was armed (see `ConversationAnchors`); nil opens as usual. A reader at the end stays there.
-    private func restoredTarget(focus: UUID?) -> (id: AnyHashable, anchor: UnitPoint)? {
-        guard focus == nil, let anchor = anchors?.takeRestore(for: destination), !anchor.isNearBottom else { return nil }
-        isNearBottom = false
-        return (anchor.id, .top)
+    /// The reading position to follow; nil on iPhone and on the Mac, where the width stays.
+    private var followedReading: ConversationReading? {
+        anchors == nil ? nil : reading
     }
 
-    /// Keeps the reading position for an iPad layout change; nothing is kept on iPhone.
+    /// Keeps the reading position for a layout change that rebuilds the conversation; nothing is
+    /// kept on iPhone.
     private func recordAnchor() {
-        guard isPositioned, let anchors, let scrollAnchor else { return }
-        anchors.record(ConversationAnchors.Anchor(id: scrollAnchor, isNearBottom: isNearBottom), for: destination)
+        guard isPositioned, let anchors, let position = reading.position else { return }
+        anchors.record(position, for: destination)
+    }
+
+    /// Scrolls to a reading position: the end for a reader who was there, else the message at its
+    /// distance from the header.
+    private func scroll(_ proxy: ScrollViewProxy, to position: ReadingPosition) {
+        if position.isNearBottom {
+            scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
+        } else {
+            let anchor = position.scrollAnchor(newHeight: reading.height(of: position.id), visibleHeight: reading.visibleHeight)
+            scroll(proxy, to: position.id, anchor: anchor)
+        }
+    }
+
+    /// Keeps the reading position while a new width wraps the messages again, never animated:
+    /// at once, then as the row heights settle. A reader who starts to drag takes over.
+    private func holdPosition(_ proxy: ScrollViewProxy) {
+        holdTask?.cancel()
+        guard isPositioned, let position = reading.position else {
+            // Still opening: the opening position is applied to the new width.
+            reading.release()
+            return
+        }
+        holdTask = Task { @MainActor in
+            for delay: UInt64 in [0, 50_000_000, 150_000_000, 300_000_000] {
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: delay)
+                }
+                guard !Task.isCancelled else { return }
+                if isDragging { break }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    scroll(proxy, to: position)
+                }
+            }
+            reading.release()
+            finishHold()
+        }
+    }
+
+    /// Looks at what the new width shows once it is laid out: only now messages count as seen.
+    private func finishHold() {
+        if isNearBottom {
+            pendingNew = []
+            if focusMessageID != nil {
+                model.readConversationToEnd(with: destination)
+            }
+        } else {
+            pendingNew.removeAll { visibleRows.ids.contains(AnyHashable($0)) }
+        }
+        recordAnchor()
     }
 
     /// Where the conversation opens (RM-062): the day chip at a date boundary, else one short
@@ -1382,12 +1697,15 @@ struct ChatView: View {
     /// Positions the conversation at open, never animated. A lazy stack ignores a scroll before
     /// its rows exist, so it waits for the first layout, then scrolls again once the estimated
     /// row heights settle. VoiceOver starts on the divider, else on the latest message; a
-    /// search result opens centered on its message and outlines it.
+    /// search result opens centered on its message and outlines it. A conversation rebuilt by a
+    /// layout change opens where it was being read instead (see `ConversationAnchors`).
     private func positionAtOpen(_ proxy: ScrollViewProxy, messages: [StoredMessage]) async {
         let focus = focusMessageID.flatMap { id in messages.contains { $0.id == id } ? id : nil }
-        let target = focus.map { (id: AnyHashable($0), anchor: UnitPoint.center) }
-            ?? restoredTarget(focus: focus)
-            ?? openingTarget(in: messages)
+        let kept = anchors?.takeRestore(for: destination)
+        let target = focus.map { (id: AnyHashable($0), anchor: UnitPoint.center) } ?? openingTarget(in: messages)
+        if let kept {
+            isNearBottom = kept.isNearBottom
+        }
         for delay: UInt64 in [0, 50_000_000, 150_000_000] {
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: delay)
@@ -1398,11 +1716,20 @@ struct ChatView: View {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
-                scroll(proxy, to: target.id, anchor: target.anchor)
+                if let kept {
+                    scroll(proxy, to: kept)
+                } else {
+                    scroll(proxy, to: target.id, anchor: target.anchor)
+                }
             }
             isPositioned = true
         }
-        if let focus {
+        if let kept {
+            if focus != nil, isNearBottom {
+                model.readConversationToEnd(with: destination)
+            }
+            accessibilityFocus = (kept.id.base as? UUID).map { .message($0) }
+        } else if let focus {
             // A search result: the same reveal as a reply's original, outlined briefly.
             scrollRequest = ScrollRequest(id: focus, highlights: true)
             if isNearBottom {
@@ -1416,11 +1743,24 @@ struct ChatView: View {
         }
     }
 
+    #if os(iOS)
+    /// Shows the conversation again after a screen that covered it, where it was being read. A
+    /// reader at the end stays at the end, below the messages that arrived meanwhile. A new width
+    /// that came meanwhile is held by `holdPosition`.
+    private func keepPosition(_ proxy: ScrollViewProxy) {
+        if isNearBottom, !reading.isHeld {
+            scrollToBottom(proxy, animated: false)
+        }
+    }
+    #endif
+
     /// Handles a change of the messages: a batch of new incoming messages is followed by a
     /// reader within 44 pt of the end who is not dragging; otherwise it joins the live count
     /// and is announced once, without moving the focus. Our own new message always shows.
     private func receive(_ updated: [StoredMessage], proxy: ScrollViewProxy) {
         let fresh = ConversationUnread.newIncoming(in: updated, known: knownIDs)
+        // While a new width is laid out, what counts is where the reader was before it.
+        let isNearBottom = reading.isHeld ? reading.position?.isNearBottom ?? isNearBottom : isNearBottom
         let sentNew = updated.contains { $0.direction == .outbound && !knownIDs.contains($0.id) }
         knownIDs = Set(updated.map(\.id))
         let present = Set(knownIDs)
@@ -1432,7 +1772,9 @@ struct ChatView: View {
             // In conversation order, so the live count goes first to the topmost new message,
             // also when one delivered later sits above those already waiting.
             // A message whose place is already on screen was seen at once.
-            let waiting = Set(pendingNew).union(fresh).filter { !visibleRows.ids.contains(AnyHashable($0)) }
+            let waiting = Set(pendingNew).union(fresh).filter {
+                !visibleRows.ids.contains(AnyHashable($0)) && !isInLowerHalf(AnyHashable($0))
+            }
             pendingNew = updated.map(\.id).filter { waiting.contains($0) }
             AccessibilityNotification.Announcement(ConversationUnread.newMessagesTitle(fresh.count)).post()
         }
@@ -1483,15 +1825,18 @@ struct ComposerBar: View {
     var record: (() -> Void)?
     /// Whether the draft has attachments, so that Send works with no text.
     var hasAttachments = false
+    /// Whether Send waits for the video of the draft; the text can be edited meanwhile.
+    var isWaiting = false
     /// Receives the bytes of an image pasted into the field (iOS); nil pastes text only.
     var pasteImage: ((Data) -> Void)?
+    /// Receives a video pasted into the field; nil pastes text only.
+    var pasteVideo: ComposerVideoPaste?
     /// The most lines the field grows to at accessibility sizes: fewer under a reply strip, so
     /// the editor and Cancel reply stay reachable.
     var maximumLargeLines = 3
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, for the reading area and its margins; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
 
@@ -1566,7 +1911,7 @@ struct ComposerBar: View {
                     // Send back, disabled while the draft is invalid (Mac kit).
                     recordButton(record)
                 } else {
-                    sendButton(enabled: state.canSend || (hasAttachments && !state.isTooLong))
+                    sendButton(enabled: canSend(state))
                 }
             }
         }
@@ -1589,14 +1934,19 @@ struct ComposerBar: View {
     @ViewBuilder
     private func input(maximumLines: Int) -> some View {
         #if os(iOS)
-        ComposerTextView(text: $composerDraft.text, isFocused: $focused, maximumLines: maximumLines, pasteImage: pasteImage)
+        ComposerTextView(text: $composerDraft.text, isFocused: $focused, maximumLines: maximumLines, pasteImage: pasteImage, pasteVideo: pasteVideo)
         #else
         // Return sends when Send would, Shift-Return breaks the line (MacComposerField).
         MacComposerField(text: $composerDraft.text, focused: focused, maximumLines: maximumLines, send: {
             let state = MessageDraft(text: composerDraft.text, limit: limit)
-            if state.canSend || (hasAttachments && !state.isTooLong) { send() }
-        }, pasteImage: pasteImage)
+            if canSend(state) { send() }
+        }, pasteImage: pasteImage, pasteVideo: pasteVideo)
         #endif
+    }
+
+    /// Whether Send works: there is something to send, not too long and ready.
+    private func canSend(_ state: MessageDraft) -> Bool {
+        !isWaiting && (state.canSend || (hasAttachments && !state.isTooLong))
     }
 
     /// "Remove N characters", in the error color.
@@ -1633,7 +1983,6 @@ struct ComposerBar: View {
 
     /// The round Send button, at least 44 × 44 pt.
     private func sendButton(enabled: Bool) -> some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         return Button(action: send) {
             Image(systemName: "arrow.up")
                 .font(.system(size: ComposerGeometry.action > 40 ? 18 : 15, weight: .semibold))
@@ -1734,10 +2083,31 @@ final class FrameBox {
 
 extension View {
     /// Keeps this view's frame in the window in `box`.
+    /// On the Mac, Reply and More hang from it too.
     func reportsFrame(to box: FrameBox) -> some View {
         onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.frame = $0 }
+            #if os(macOS)
+            .anchorPreference(key: MacBubbleBounds.self, value: .bounds) { $0 }
+            #endif
     }
 }
+
+#if os(macOS)
+extension EnvironmentValues {
+    /// Whether every message shows its Reply and More without the pointer or the keyboard focus.
+    @Entry var alwaysShowsMessageActions = false
+}
+
+/// The bounds of the painted bubble of a message, without its time line, receipt and reaction.
+private struct MacBubbleBounds: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+
+    /// Keeps the first: a row has one bubble.
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+#endif
 
 /// A message that a sheet is about.
 struct MessageTarget: Identifiable, Equatable {
@@ -1904,15 +2274,13 @@ extension View {
 /// The outlined capsule that starts each day of a conversation.
 private struct DayChip: View {
     let text: String
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule with the day: outlined in Glass, filled with the surface in Pop.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Text(text)
             .font(.footnote.weight(.medium))
-            .foregroundStyle(.secondary)
+            .magHopSupportingText()
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
             .background(colors.chipFill, in: Capsule())
@@ -1930,12 +2298,10 @@ private struct DayChip: View {
 private struct UnreadDivider: View {
     /// How many messages were unread at open; kept for the visit.
     let count: Int
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The label between the rules.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let title = ConversationUnread.dividerTitle(count)
         HStack(spacing: 12) {
             rule(colors)
@@ -1969,12 +2335,10 @@ private struct NewMessagesButton: View {
     /// How many new messages wait below.
     let count: Int
     let action: () -> Void
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
 
     /// The capsule button.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(ConversationUnread.newMessagesTitle(count))
@@ -2012,8 +2376,8 @@ private struct NewMessagesButton: View {
 /// over a preview of the bubble limited to four lines (two at accessibility sizes); the same
 /// actions are VoiceOver custom actions of the message.
 ///
-/// Ours trail in a solid blue bubble with one receipt below (icon and text: Queued, Waiting for
-/// path, Sent, Delivered, Preparing for offline delivery…, Sending to relay…, Stored for
+/// Ours trail in a solid blue bubble with one receipt below (icon and text: Queued, Trying to
+/// reach Maya…, Waiting for path, Waiting for link, Sent, Delivered, Preparing for offline delivery…, Sending to relay…, Stored for
 /// delivery, Storage unconfirmed, or Not delivered), the note of offline delivery, and, when the
 /// failure can be retried, Try again and a trash button on the next line
 /// (`mvp-failed-message-*`). Received messages lead in a card; a pending signature keeps
@@ -2092,13 +2456,10 @@ struct MessageRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, which caps the bubbles at 490 pt beside Chats.
+    @Environment(\.showsPhotosBesideCaptions) private var showsPhotosBesideCaptions
     @Environment(\.windowLayout) private var windowLayout
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
 
     /// The room kept free beside the widest bubble: on the Mac, Reply and More fit in it.
     private static var oppositeRoom: CGFloat {
@@ -2119,7 +2480,8 @@ struct MessageRow: View {
                     // Secondary click or Control-click; no primary hold, so a press selects
                     // text and opens items at once (audit 08).
                     .onMacSecondaryClick { presentMenu() }
-                    .overlay(alignment: .topLeading) { macHoverActions(leading: true) }
+                    .overlayPreferenceValue(MacBubbleBounds.self) { macHoverActions(leading: true, bubble: $0) }
+                    .transformPreference(MacBubbleBounds.self) { $0 = nil }
                     .frame(maxWidth: MacLayout.messageMaximum, alignment: .trailing)
                     #else
                     .simultaneousGesture(longPress)
@@ -2127,15 +2489,21 @@ struct MessageRow: View {
                     .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
             } else {
                 Group {
-                    switch SignatureNotice(message) {
-                    case .none: incoming
-                    case .pending, .unavailable: pending.reportsFrame(to: frameBox)
-                    case .invalid: invalid.reportsFrame(to: frameBox)
+                    let notice = SignatureNotice(message)
+                    if message.isCheckingAttachment, notice != .invalid {
+                        CheckingAttachmentCard(size: (message.attachments ?? []).reduce(0) { $0 + $1.size }).reportsFrame(to: frameBox)
+                    } else {
+                        switch notice {
+                        case .none: received
+                        case .pending, .unavailable: pending.reportsFrame(to: frameBox)
+                        case .invalid: invalid.reportsFrame(to: frameBox)
+                        }
                     }
                 }
                 #if os(macOS)
                 .onMacSecondaryClick { presentMenu() }
-                .overlay(alignment: .topTrailing) { macHoverActions(leading: false) }
+                .overlayPreferenceValue(MacBubbleBounds.self) { macHoverActions(leading: false, bubble: $0) }
+                .transformPreference(MacBubbleBounds.self) { $0 = nil }
                 .frame(maxWidth: MacLayout.messageMaximum, alignment: .leading)
                 #else
                 .simultaneousGesture(longPress)
@@ -2145,11 +2513,13 @@ struct MessageRow: View {
             }
         }
         #if os(macOS)
-        // Reply and More show while the pointer is over the row; with keyboard navigation the
-        // message takes focus and Shift-F10 opens its actions (audit 08).
+        // Reply and More show while the pointer is over the row, which spans the gap beside the
+        // bubble too; with keyboard navigation the message takes focus, which shows them for the
+        // next Tab, and Shift-F10 opens its actions (audit 08).
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .focusable(interactions: .activate)
+        .focused($macFocus, equals: .message)
         .onKeyPress(phases: .down) { press in
             guard press.key.character == Character(UnicodeScalar(NSF10FunctionKey)!),
                   press.modifiers.contains(.shift), openMenu != nil else { return .ignored }
@@ -2161,6 +2531,14 @@ struct MessageRow: View {
         .onChange(of: requestsMenu) { _, requested in
             if requested { presentMenu() }
         }
+        #if DEBUG
+        .task {
+            // `--screen file-menu` and `files-menu`.
+            guard FileScreenshot.requested != nil else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled, FileScreenshot.takeMenu(message) { presentMenu() }
+        }
+        #endif
         .onAppear {
             if requestsMenu { presentMenu() }
             if VoiceMenuScreenshot.isRequested, exportableVoiceNote != nil {
@@ -2180,44 +2558,60 @@ struct MessageRow: View {
     /// Whether the pointer is over the message's row, which shows Reply and More.
     @ViewState private var isHovered = false
 
-    /// Reply and More beside the message while the pointer is over its row, outside the bubble
-    /// on the side of the conversation's middle (`.context-btns` of the Mac boards). VoiceOver
-    /// reaches the same actions on the message itself.
+    /// What has the keyboard focus in the row.
+    private enum MacFocus: Hashable {
+        /// The message itself, and its Reply and More.
+        case message, reply, more
+    }
+
+    /// The part of the row with the keyboard focus, which also shows Reply and More.
+    @FocusState private var macFocus: MacFocus?
+
+    /// Whether Reply and More always show, for tests, which have no pointer.
+    @Environment(\.alwaysShowsMessageActions) private var alwaysShowsActions
+
+    /// Reply and More beside the message while the pointer is over its row or the keyboard focus
+    /// is in it, outside the bubble on the side of the conversation's middle (`.context-btns` of
+    /// the Mac boards). VoiceOver reaches the same actions on the message itself.
     ///
-    /// They hang from a point on the message's top edge, so they never cover it nor change the
-    /// size of the row.
+    /// They hang from the painted bubble (`MacLayout.hoverActionsOrigin`), so a wider receipt, a
+    /// note or a reaction does not move them, and they do not change the size of the row.
+    ///
+    /// - Parameters:
+    ///   - leading: Whether they are on the leading side: our messages.
+    ///   - bubble: The bounds of the painted bubble.
     @ViewBuilder
-    private func macHoverActions(leading: Bool) -> some View {
-        if isHovered, openMenu != nil || reply != nil {
-            Color.clear
-                .frame(width: 0, height: 0)
-                .overlay(alignment: leading ? .topTrailing : .topLeading) {
-                    HStack(spacing: 2) {
-                        if let reply {
-                            hoverButton("arrowshape.turn.up.left", help: "Reply", action: reply)
-                        }
-                        if openMenu != nil {
-                            hoverButton("ellipsis", help: "More", action: presentMenu)
-                        }
+    private func macHoverActions(leading: Bool, bubble: Anchor<CGRect>?) -> some View {
+        if isHovered || macFocus != nil || alwaysShowsActions, openMenu != nil || reply != nil, let bubble {
+            GeometryReader { proxy in
+                let count = (reply == nil ? 0 : 1) + (openMenu == nil ? 0 : 1)
+                let origin = MacLayout.hoverActionsOrigin(bubble: proxy[bubble], count: count, leading: leading)
+                HStack(spacing: 0) {
+                    if let reply {
+                        hoverButton("arrowshape.turn.up.left", help: "Reply", action: reply)
+                            .focused($macFocus, equals: .reply)
                     }
-                    .padding(2)
-                    .background(MagHopSurface.group, in: Capsule())
-                    .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
-                    .fixedSize()
-                    .padding(leading ? .trailing : .leading, MacLayout.hoverActionsGap)
-                    .padding(.top, 4)
+                    if openMenu != nil {
+                        hoverButton("ellipsis", help: "More", action: presentMenu)
+                            .focused($macFocus, equals: .more)
+                    }
                 }
-                .accessibilityHidden(true)
+                .fixedSize()
+                .offset(x: origin.x, y: origin.y)
+            }
+            .accessibilityHidden(true)
         }
     }
 
-    /// One 26 pt round button of the hover actions.
+    /// One 28 pt round button of the hover actions.
     private func hoverButton(_ systemImage: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 26, height: 26)
+                .frame(width: MacLayout.hoverActionSize, height: MacLayout.hoverActionSize)
+                .background(MagHopSurface.group, in: Circle())
+                .overlay { Circle().strokeBorder(colors.hairline, lineWidth: 1) }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -2254,8 +2648,8 @@ struct MessageRow: View {
         if let reply {
             items.append(MessageMenuItem(title: "Reply", systemImage: "arrowshape.turn.up.left", action: reply))
         }
-        // Save to Files and Share… of a voice note, grouped above Message info (RM-085).
-        let exports = voiceNoteExportItems + audioFileExportItems
+        // Save to Files and Share… of a voice note or of files, grouped above Message info (RM-085).
+        let exports = voiceNoteExportItems + videoExportItems + fileExportItems
         var exportIndex: Int?
         // Copy transcript and Hide transcript follow the caption's Copy, else Reply (RM-088).
         var transcriptItems = transcriptMenuItems
@@ -2320,25 +2714,43 @@ struct MessageRow: View {
         return (message.attachments ?? []).filter(AudioFileValidator.isCandidate)
     }
 
-    /// The files whose Save… and Share… are in the menu: the inline audio files, and on the
-    /// Mac every complete file of a verified message, ZIP and GPX included (audit 07).
-    private var exportableFiles: [StoredAttachment] {
-        #if os(macOS)
-        guard openAttachment != nil, SignatureNotice(message) == .none else { return [] }
-        return (message.attachments ?? []).filter { $0.kind == .file && !$0.isRemoved && $0.usability == .ready }
-        #else
-        return audioFiles
-        #endif
+    /// What the menu and VoiceOver offer for the files of the bubble, checked when they are
+    /// asked for: Save and Share… for one file whose copy is here, Files… for two or more.
+    private var fileChoice: FileExport.MenuChoice {
+        guard let model, openAttachment != nil else { return .nothing }
+        return FileExport.menuChoice(FileExport.files(of: message)) { model.hasLocalCopy($0, of: message) }
     }
 
-    /// Save to Files and Share… for each audio file of the bubble (each file on the Mac).
-    private var audioFileExportItems: [MessageMenuItem] {
+    /// Save video (Save… on the Mac) and Share… of a video whose copy is here.
+    private var videoExportItems: [MessageMenuItem] {
+        guard let openAttachment, let video else { return [] }
+        if case .gone = video.content { return [] }
+        let attachment = video.attachment
+        return [
+            MessageMenuItem(key: "save-\(attachment.id)", title: VideoText.saveAction, systemImage: "square.and.arrow.down") {
+                openAttachment(.chooseVideoExport(attachment))
+            },
+            MessageMenuItem(key: "share-\(attachment.id)", title: FileDetailsText.share, systemImage: "square.and.arrow.up") {
+                openAttachment(.shareVideo(attachment))
+            },
+        ]
+    }
+
+    /// Save to Files (Save… on the Mac) and Share… of the one file, or Files… for the list.
+    private var fileExportItems: [MessageMenuItem] {
         guard let openAttachment else { return [] }
-        return exportableFiles.flatMap { file in
-            [
-                MessageMenuItem(title: AttachmentSaveText.save, systemImage: "folder") { openAttachment(.saveToFiles(file)) },
-                MessageMenuItem(title: "Share…", systemImage: "square.and.arrow.up") { openAttachment(.share(file)) },
+        switch fileChoice {
+        case .nothing:
+            return []
+        case .one(let file):
+            return [
+                MessageMenuItem(key: "save-\(file.id)", title: AttachmentSaveText.save, systemImage: "folder") { openAttachment(.saveToFiles(file)) },
+                MessageMenuItem(key: "share-\(file.id)", title: FileDetailsText.share, systemImage: "square.and.arrow.up") {
+                    openAttachment(.share(file))
+                },
             ]
+        case .several:
+            return [MessageMenuItem(title: FileDetailsText.filesAction, systemImage: "folder") { openAttachment(.chooseFile) }]
         }
     }
 
@@ -2457,7 +2869,9 @@ struct MessageRow: View {
         let lines = dynamicTypeSize.isAccessibilitySize ? 2 : 4
         let hidden = SignatureNotice(message) == .invalid && !isRevealed
         let outgoing = message.direction == .outbound
-        return BubbleColumn {
+        let files = hidden ? [] : LiftedFilesPreview.files(of: message.attachments ?? [])
+        let width = dynamicTypeSize.isAccessibilitySize ? 420 : ConversationLayout.bubbleWidth(for: windowLayout)
+        return BubbleColumn(maximumWidth: files.isEmpty ? nil : width, fillsWidth: !files.isEmpty) {
             VStack(alignment: .leading, spacing: 4) {
                 if hidden {
                     Label(SignatureNotice.invalid.title ?? "", systemImage: "exclamationmark.triangle")
@@ -2489,31 +2903,42 @@ struct MessageRow: View {
                         .padding(.horizontal, -14)
                         .padding(.top, -10)
                     }
+                    if !files.isEmpty {
+                        LiftedFilesPreview(files: files, isOutgoing: outgoing, lines: lines)
+                    }
                     if !message.visibleText.isEmpty {
-                        Text(message.visibleText)
-                            .lineLimit(lines)
-                            .truncationMode(.tail)
-                    } else if previewVoiceNote == nil, audioFiles.isEmpty {
+                        // At accessibility sizes the files leave no room for their caption.
+                        if files.isEmpty || !dynamicTypeSize.isAccessibilitySize {
+                            Text(message.visibleText)
+                                .lineLimit(lines)
+                                .truncationMode(.tail)
+                        }
+                    } else if previewVoiceNote == nil, audioFiles.isEmpty, files.isEmpty {
                         // No caption: a short label ("Photo") instead of an empty row.
                         Text(message.hasAttachments ? PhotoCaption.summary(of: message) : "")
                             .lineLimit(lines)
                             .truncationMode(.tail)
                     }
                 }
-                if outgoing {
-                    receiptText(receipt)
-                        .font(ConversationType.secondary)
-                        .foregroundStyle(colors.outgoingSecondary)
-                } else {
-                    Text(MessageInfo.timeLabel(for: message, time: time))
-                        .font(ConversationType.secondary)
-                        .foregroundStyle(.secondary)
+                Group {
+                    if outgoing {
+                        (files.isEmpty ? receiptText(receipt) : Text("\(LiftedFilesPreview.size(of: files)) · \(receiptText(receipt))"))
+                            .foregroundStyle(colors.outgoingSecondary)
+                    } else {
+                        let arrival = MessageInfo.timeLabel(for: message, time: time)
+                        Text(files.isEmpty ? arrival : "\(LiftedFilesPreview.size(of: files)) · \(arrival)")
+                            .magHopSupportingText()
+                    }
                 }
+                .font(ConversationType.secondary)
+                .frame(maxWidth: files.isEmpty ? nil : .infinity, alignment: .trailing)
             }
             .foregroundStyle(outgoing ? colors.outgoingText : colors.incomingText)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
+        // The largest text gives way to the actions of the menu first.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .fixedSize(horizontal: false, vertical: true)
         .background(outgoing ? colors.outgoingFill : colors.incomingFill, in: BubbleShape(outgoing: outgoing, isPop: colors.isPop))
         .overlay {
@@ -2522,7 +2947,7 @@ struct MessageRow: View {
                     .strokeBorder(colors.incomingEdge, lineWidth: colors.incomingEdgeWidth)
             }
         }
-        .frame(maxWidth: ConversationLayout.bubbleWidth(for: windowLayout), alignment: outgoing ? .trailing : .leading)
+        .frame(maxWidth: width, alignment: outgoing ? .trailing : .leading)
         .environment(\.magHopTheme, theme)
         .environment(\.colorScheme, colorScheme)
     }
@@ -2626,34 +3051,37 @@ struct MessageRow: View {
                         // The receipt sits in the voice note's footer; no duplicate outside.
                         Color.clear.frame(width: 0, height: 0)
                     } else {
-                        receiptText(receipt)
-                            .font(ConversationType.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .foregroundStyle(Color.secondary)
-                            .multilineTextAlignment(.trailing)
-                            // Stored for delivery → Delivered crossfades the icon and label for
-                            // 160 ms; with Reduce Motion the label changes at once.
-                            .contentTransition(.opacity)
-                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: receipt?.kind)
+                        // Stored for delivery → Delivered crossfades the icon and label for
+                        // 160 ms; with Reduce Motion the label changes at once. Each label keeps its
+                        // own place at the trailing edge: a content transition would draw the old one
+                        // from the leading edge of the new one, past the bubble or jumping away.
+                        ZStack(alignment: .topTrailing) {
+                            receiptText(receipt)
+                                .font(ConversationType.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .magHopSupportingText(otherwise: Color.secondary)
+                                .multilineTextAlignment(.trailing)
+                                .id(receipt?.kind)
+                                .transition(.opacity)
+                        }
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: receipt?.kind)
                     }
                     chip
                 }
                 reactionFailureLine
                 if let note = receipt?.note {
-                    Text(note)
+                    RetryNoteText(text: note, nextStep: receipt?.nextStep)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .magHopSupportingText()
                         .padding(.top, 2)
                 }
                 if let transfer, receipt?.kind != .failed {
-                    OutgoingTransferLine(state: transfer, interruptionText: receipt?.interruptionText)
+                    OutgoingTransferLine(state: transfer, interruptionText: receipt?.interruptionText, nextStep: receipt?.nextStep)
                 }
                 if isTooLarge {
                     Text("Lower the quality or send fewer files.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
@@ -2661,7 +3089,7 @@ struct MessageRow: View {
                 if let deadline = receipt?.deadlineText {
                     Text(deadline)
                         .font(ConversationType.secondary)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -2674,7 +3102,10 @@ struct MessageRow: View {
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             if receipt?.canRetry == true, retry != nil || delete != nil {
                 recoveryActions
+            } else {
+                stopSendingButton
             }
+            unsupportedVideoActions
         }
     }
 
@@ -2711,7 +3142,7 @@ struct MessageRow: View {
                 } label: {
                     Image(systemName: "trash")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .padding(.top, 1)
                         .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: .top)
                         .contentShape(Rectangle())
@@ -2754,11 +3185,13 @@ struct MessageRow: View {
     /// "Photo, 92 KB. File Trail notes.txt, 2.4 KB", for VoiceOver.
     private var attachmentSummary: String? {
         guard let attachments = message.attachments, !attachments.isEmpty else { return nil }
-        if attachments.allSatisfy(\.isRemoved) { return "Attachments removed" }
+        if message.video == nil, attachments.allSatisfy(\.isRemoved) { return "Attachments removed" }
         return attachments.map { attachment in
             let size = AttachmentSizeText.item(attachment.size)
             switch attachment.kind {
             case .image: return "Photo, \(size)"
+            case .file where attachment.isUncheckedVideo: return "Checking attachment, \(size)"
+            case .file where attachment.isVideo: return videoSummary(attachment, size: size)
             case .file: return "File \(attachment.name), \(size)"
             case .audio:
                 // "Voice note, 23 seconds. Transcript: …" with the visible transcript (RM-088).
@@ -2769,6 +3202,69 @@ struct MessageRow: View {
                 return "Voice note, \(length)\(size)"
             }
         }.joined(separator: ". ")
+    }
+
+    /// "Video, 18 seconds, 3.8 MB", or why the video cannot be watched, for VoiceOver.
+    private func videoSummary(_ attachment: StoredAttachment, size: String) -> String {
+        guard let model else { return "" }
+        switch VideoBubble.content(attachment, of: message, model: model) {
+        case .playable: return VideoText.spokenSummary(duration: attachment.duration) + ", " + size
+        case .unsupported: return "\(attachment.name), \(size). \(VideoText.unsupported)"
+        case .gone(let reason): return reason
+        }
+    }
+
+    /// The video of the message with what shows of it.
+    private var video: (attachment: StoredAttachment, content: VideoBubble.Content)? {
+        guard let model, let video = message.video, SignatureNotice(message) == .none else { return nil }
+        return (video, VideoBubble.content(video, of: message, model: model))
+    }
+
+    /// Save to Files and Share… below the bubble of a video this device cannot play, on iPhone.
+    @ViewBuilder
+    private var unsupportedVideoActions: some View {
+        if let openAttachment, let video, case .unsupported = video.content, !VideoNoticeRow.isWide(windowLayout) {
+            VideoExportActions(attachment: video.attachment, tint: colors.accent, request: openAttachment)
+                .padding(.leading, message.direction == .outbound ? 0 : 4)
+        }
+    }
+
+    /// Play or Pause, the player, and Save and Share… of a video, for VoiceOver.
+    @ViewBuilder
+    private var videoAccessibilityActions: some View {
+        if let openAttachment, let video {
+            switch video.content {
+            case .playable(let playback, _):
+                let controller = VideoPlaybackController.shared
+                let isPlaying = controller.isPlaying && controller.shows(playback.id, on: .inline)
+                Button(isPlaying ? "Pause" : VideoText.play(duration: playback.duration, muted: controller.isMuted)) {
+                    controller.load(playback, on: .inline)
+                    controller.toggle()
+                }
+                Button(VideoTransportBar.expandLabel) { openAttachment(.viewVideo(video.attachment)) }
+            case .unsupported:
+                Button(AttachmentSaveText.save) { openAttachment(.saveVideo(video.attachment)) }
+                Button(FileDetailsText.share) { openAttachment(.shareVideo(video.attachment)) }
+            case .gone:
+                EmptyView()
+            }
+        }
+    }
+
+    /// Stop sending, in sight below our video while it is on its way.
+    @ViewBuilder
+    private var stopSendingButton: some View {
+        if message.video != nil, let stopSending, actions.contains(.stopSending) {
+            Button(action: stopSending) {
+                Text(MessageAction.stopSending.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.accent)
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: .top)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     /// The attachments, then the title and text when there are any.
@@ -2784,15 +3280,26 @@ struct MessageRow: View {
                     .padding(.bottom, message.hasAttachments && kind == nil ? 6 : 0)
                     .stretchesInBubble()
             }
-            if message.hasAttachments, let model {
+            if showsPhotoBesideCaption, let model {
+                HStack(spacing: DuoCaptionedPhoto.spacing) {
+                    AttachmentBubbleContent(model: model, message: message, outgoing: outgoing) { request in
+                        openAttachment?(request)
+                    }
+                    .fixedSize()
+                    .environment(\.isPhotoBesideCaption, true)
+                    BubbleText(message: message, selectable: selectable)
+                }
+                .padding(DuoCaptionedPhoto.insets)
+            } else if message.hasAttachments, let model {
                 AttachmentBubbleContent(model: model, message: message, outgoing: outgoing) { request in
                     openAttachment?(request)
                 }
                 .environment(\.voiceBubbleAccessories, voiceFooter ? voiceAccessories(outgoing: outgoing, selectable: selectable) : nil)
                 .environment(\.attachmentBubbleKind, kind)
             }
-            if voiceFooter {
-                // The caption and the timing live inside the player (`mvp-maVCompact`).
+            if voiceFooter || showsPhotoBesideCaption {
+                // The caption and the timing live inside the player (`mvp-maVCompact`), or the
+                // caption beside the photo.
                 EmptyView()
             } else if hasCaption {
                 BubbleText(message: message, selectable: selectable)
@@ -2806,9 +3313,9 @@ struct MessageRow: View {
     /// The designed bubble of the attachments on the Mac; nil elsewhere, for a photo of its own
     /// and for a message without attachments.
     private var bubbleKind: AttachmentBubbleKind? {
-        guard let model else { return nil }
+        guard model != nil else { return nil }
         return AttachmentBubbleKind.of(
-            message, showsPhoto: { AttachmentBubbleContent.photoGeometry($0, of: message, model: model) != nil },
+            message, showsPhoto: { showsPicture($0) },
             verdict: { AudioFileVerdicts.shared.verdicts[$0] }
         )
     }
@@ -2818,16 +3325,33 @@ struct MessageRow: View {
     /// corners of a text message (`.bundle`).
     private var framesPhoto: Bool {
         ConversationLayout.framesPhotos(in: windowLayout) && bubbleKind != .bundle
-            && message.attachments?.contains { $0.kind == .image && !$0.isRemoved } == true
+            && message.attachments?.contains { ($0.kind == .image || ($0.isVideo && showsPicture($0))) && !$0.isRemoved } == true
+    }
+
+    /// Whether the bubble draws an attachment as a picture: a photo that can be shown or a video
+    /// that can be played.
+    private func showsPicture(_ attachment: StoredAttachment) -> Bool {
+        guard let model else { return false }
+        if attachment.isVideo {
+            if case .playable = VideoBubble.content(attachment, of: message, model: model) { return true }
+            return false
+        }
+        return attachment.kind == .image && AttachmentBubbleContent.photoGeometry(attachment, of: message, model: model) != nil
     }
 
     /// A photo without a caption or files, also under a quote: its 4 pt inset runs all round, with
     /// no strip below (RM-084). A photo that cannot be shown is a file row, which keeps the strip.
     private var isPictureOnly: Bool {
         guard let attachments = message.attachments, !attachments.isEmpty, !hasCaption else { return false }
-        return attachments.allSatisfy { attachment in
-            attachment.kind == .image && model.map { AttachmentBubbleContent.photoGeometry(attachment, of: message, model: $0) != nil } == true
-        }
+        return attachments.allSatisfy(showsPicture)
+    }
+
+    /// Whether the caption stands beside a small photo: the conversation asks for it, and the
+    /// message has one photo that can be shown, with a caption and nothing else.
+    private var showsPhotoBesideCaption: Bool {
+        guard showsPhotosBesideCaptions, hasCaption, bubbleKind == nil, let model, let attachments = message.attachments,
+              attachments.count == 1, let photo = attachments.first, photo.kind == .image else { return false }
+        return AttachmentBubbleContent.photoGeometry(photo, of: message, model: model) != nil
     }
 
     /// Whether the bubble shows text: always without attachments, else when a caption remains
@@ -2874,17 +3398,22 @@ struct MessageRow: View {
     private func voiceTimingButton(stacked: Bool, outgoing: Bool) -> some View {
         let label = voiceTimingText(stacked: stacked, outgoing: outgoing)
             .font(.footnote)
-            .foregroundStyle(outgoing ? colors.outgoingSecondary : Color.secondary)
+            .magHopSupportingText(otherwise: outgoing ? colors.outgoingSecondary : Color.secondary, isTinted: outgoing)
             .multilineTextAlignment(.trailing)
             .frame(minHeight: VoiceNoteFooter.minimumHeight, alignment: .trailing)
             .contentShape(Rectangle())
         if let showInfo {
             Button(action: showInfo) { label }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Message info, \(outgoing ? (receipt?.spokenText ?? time) : spokenTime)")
+                .accessibilityLabel(outgoing ? spokenTiming : "Message info, \(spokenTime)")
         } else {
             label
         }
+    }
+
+    /// The timing button of ours for VoiceOver: "09:42, Trying to reach Maya, Message info".
+    private var spokenTiming: String {
+        [time, receipt?.spokenText, "Message info"].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// The text of `voiceTimingButton(stacked:outgoing:)`.
@@ -2946,7 +3475,7 @@ struct MessageRow: View {
                     Button(action: showInfo) {
                         incomingTimeText
                             .font(ConversationType.secondary)
-                            .foregroundStyle(.secondary)
+                            .magHopSupportingText()
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -2955,7 +3484,7 @@ struct MessageRow: View {
                 } else {
                     incomingTimeText
                         .font(ConversationType.secondary)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                         .padding(.leading, 4)
                 }
                 chip
@@ -2981,6 +3510,14 @@ struct MessageRow: View {
                                      unreadAtOpen ? ConversationUnread.unreadAtOpen : nil, spokenReactions].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityActions { accessibilityActionButtons }
                 .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
+        }
+    }
+
+    /// The received message, with what follows the bubble of a video that does not play.
+    private var received: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            incoming
+            unsupportedVideoActions
         }
     }
 
@@ -3024,8 +3561,8 @@ struct MessageRow: View {
             cardTime(
                 (detail.map { Text("\(incomingTimeText) · \($0)") } ?? incomingTimeText)
                     .font(ConversationType.secondary)
-                    .foregroundStyle(.secondary)
             )
+            .magHopSupportingText()
             .padding(.top, 2)
             .accessibilityHidden(!opensInfo)
         }
@@ -3063,7 +3600,7 @@ struct MessageRow: View {
                 if !opensInfo {
                     incomingTimeText
                         .font(ConversationType.secondary)
-                        .foregroundStyle(.secondary)
+                        .magHopSupportingText()
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -3074,7 +3611,8 @@ struct MessageRow: View {
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             if opensInfo {
-                cardTime(incomingTimeText.font(ConversationType.secondary).foregroundStyle(.secondary))
+                cardTime(incomingTimeText.font(ConversationType.secondary))
+                    .magHopSupportingText()
             }
         }
         .padding(.horizontal, 14)
@@ -3121,6 +3659,7 @@ struct MessageRow: View {
         ForEach(actions, id: \.self) { action in
             Button(action.title) { perform(action) }
         }
+        videoAccessibilityActions
         transcriptAccessibilityActions
         if let note = exportableVoiceNote, let openAttachment {
             ForEach(VoiceNoteExport.Action.allCases, id: \.self) { action in
@@ -3128,9 +3667,12 @@ struct MessageRow: View {
             }
         }
         if let openAttachment {
-            ForEach(exportableFiles) { file in
-                Button(AttachmentSaveText.spoken(file.name)) { openAttachment(.saveToFiles(file)) }
-                Button("Share \(file.name)") { openAttachment(.share(file)) }
+            // The bubble reads as one element, so the details of its file are an action as well.
+            if let file = FileExport.files(of: message).first, FileExport.files(of: message).count == 1 {
+                Button(FileDetailsText.title) { openAttachment(.preview(file)) }
+            }
+            ForEach(fileExportItems) { item in
+                Button(item.title, action: item.action)
             }
         }
         if let reportMessage {
@@ -3142,13 +3684,14 @@ struct MessageRow: View {
     static func symbol(for kind: DeliveryReceipt.Kind) -> String {
         switch kind {
         case .queued: "clock"
-        case .waitingForPath: "hourglass"
+        case .reaching: "antenna.radiowaves.left.and.right"
+        case .waitingForPath, .waitingForLink: "hourglass"
         case .sending: "arrow.up.circle"
         case .sent: "checkmark"
         case .delivered: "checkmark.circle"
         case .failed: "exclamationmark.triangle"
         case .preparing: "clock"
-        case .sendingToRelay: "square.and.arrow.up"
+        case .sendingToRelay: "paperplane"
         case .stored: "tray"
         case .unconfirmed: "clock"
         case .retrying: "clock"
@@ -3265,14 +3808,15 @@ private struct ChatHeader: View {
     var avatarScheme: ColorScheme? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     /// The iPad window layout, for the 44 pt avatar; nil on iPhone.
     @Environment(\.windowLayout) private var windowLayout
+    /// Whether the app runs on iPhone Duo, with a larger name.
+    @Environment(\.isDuo) private var isDuo
 
     /// The header button.
     var body: some View {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
         let isLinkOpen = model.isDirectLinkOpen(destination)
         let lines = dynamicTypeSize.isAccessibilitySize ? 2 : 1
         Button {
@@ -3288,7 +3832,7 @@ private struct ChatHeader: View {
                 )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(ConversationType.headerName(pop: colors.isPop))
+                        .font(nameFont)
                         .foregroundStyle(colors.headerText)
                         .lineLimit(lines)
                     if model.isBlocked(destination) {
@@ -3298,9 +3842,10 @@ private struct ChatHeader: View {
                     } else {
                         ContactStatusText(model: model, destination: destination, font: ConversationType.headerStatus, lineLimit: lines)
                             // Light text on Pop's header in both schemes.
-                            .environment(\.colorScheme, colors.isPop ? .dark : colorScheme)
+                            .environment(\.colorScheme, colors.hasDarkHeader ? .dark : colorScheme)
                     }
                 }
+                .duoTextColors()
             }
             .contentShape(Rectangle())
         }
@@ -3312,6 +3857,14 @@ private struct ChatHeader: View {
         .accessibilityHint("Opens contact details")
         .accessibilityAddTraits(.isButton)
         .accessibilityFocused(accessibilityFocus, equals: .header)
+    }
+
+    /// The font of the name.
+    private var nameFont: Font {
+        #if os(iOS)
+        if isDuo { return ConversationType.duoHeaderName(pop: colors.isPop) }
+        #endif
+        return ConversationType.headerName(pop: colors.isPop)
     }
 
     /// "Maya Chen, direct link open", or the name and the last-heard tier.

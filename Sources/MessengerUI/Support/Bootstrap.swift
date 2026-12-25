@@ -152,6 +152,8 @@ enum MessengerBootstrap {
         VoiceMenuScreenshot.isRequested = options.useMockEngine && options.screen == "voice-menu"
         // A server row held in the middle of a drag (`--screen server-order`).
         ServerOrderScreenshot.isRequested = options.useMockEngine && options.screen?.hasPrefix("server-order") == true
+        // The active peer boards (`--screen peers-…`), played by the list on screen.
+        ActivePeerScreenshot.request(options.useMockEngine ? ActivePeerScreenshot(screen: options.screen) : nil)
         let safetyScreenshot = options.useMockEngine ? SafetyScreenshot(screen: options.screen) : nil
         if safetyScreenshot != nil {
             // Luca, the unsaved sender of the block and report boards.
@@ -168,6 +170,17 @@ enum MessengerBootstrap {
             // Maya Chen's photos, files, voice notes and links (Shared in chat boards).
             DemoSharedItems.seed(store, now: Date())
             SharedScreenshot.seedEmpty(store, now: Date())
+            FileScreenshot.action = SharedScreenshot(screen: options.screen)?.fileAction
+            try store.flush()
+        }
+        if options.useMockEngine, let screenshot = FileScreenshot(screen: options.screen) {
+            // One message with files from Maya Chen or Alex Rivera (File details boards).
+            screenshot.seed(store, now: Date())
+            try store.flush()
+        }
+        if options.useMockEngine, VideoScreenshot(screen: options.screen) != nil {
+            // Maya Chen's conversation of the video boards.
+            DemoVideos.seed(store, now: Date())
             try store.flush()
         }
         if options.useMockEngine, let story = DemoPathStory(screen: options.screen), story.hasHistory {
@@ -181,7 +194,7 @@ enum MessengerBootstrap {
             // while a real run keeps the name and opens the setup at Choose a server.
             var base = store.settings
             #if DEBUG
-            if options.useMockEngine, options.mockScenario == .servers, let servers = DemoNetwork.boardServers {
+            if options.useMockEngine, [.servers, .activePeers].contains(options.mockScenario), let servers = DemoNetwork.boardServers {
                 base.servers = servers
             } else if options.useMockEngine, base.endpoint.host.isEmpty {
                 base.endpoint = DemoNetwork.serverEndpoint
@@ -224,6 +237,7 @@ enum MessengerBootstrap {
         #else
         model.reportSubmitter = HTTPSReportSubmitter(identity: identity)
         #endif
+        model.videoTools = VideoTools(inspector: VideoInspector(), preparer: VideoPreparer())
         activity.attach(model)
         // A voice note that can't be played logs its audio mode, size and reason.
         VoiceNotePlayer.shared.report = { [weak activity] line in activity?.record(line: line) }
@@ -233,6 +247,11 @@ enum MessengerBootstrap {
             DemoActivity.seed(activity, server: store.settings.servers.primary)
         }
         referenceScreenshot?.prepare(model)
+        if options.useMockEngine {
+            SharedScreenshot(screen: options.screen)?.prepare(model)
+            FileScreenshot(screen: options.screen)?.prepare(model)
+            VideoScreenshot(screen: options.screen)?.prepare(model)
+        }
         #endif
         if let draft = options.draft, let destination = options.openChat {
             model.setDraft(draft, for: destination)
@@ -279,6 +298,9 @@ enum LaunchActions {
     /// Runs the requested actions: the demo conversation, or the single send, then the
     /// automatic Try again.
     static func run(_ options: MessengerLaunchOptions, model: MessengerModel) async {
+        if options.useMockEngine, ActivePeerScreenshot(screen: options.screen) != nil {
+            await ActivePeerScreenshot.prepare(model)
+        }
         if options.useMockEngine, let screenshot = SafetyScreenshot(screen: options.screen) {
             await screenshot.prepare(model)
         }

@@ -9,8 +9,8 @@ import RNSKit
 /// deposits on a propagation node (the relay stage).
 ///
 /// One message keeps its id, its LXMF message, and its hash through every stage. Once a node
-/// confirmed a deposit, the message is never sent again; a proof of an earlier direct copy
-/// still turns it into delivered.
+/// confirmed a deposit, the message is never deposited again; the proof of a direct copy
+/// (`EngineCore+DirectAttempts`) still turns it into delivered.
 extension EngineCore {
     /// Whether the message travels as one opportunistic packet.
     func fitsOnePacket(_ message: OutboundMessage) -> Bool {
@@ -31,7 +31,15 @@ extension EngineCore {
 
     /// The node selector.
     var relaySelector: PropagationNodeSelector {
-        PropagationNodeSelector(configuration: configuration.relaySelection)
+        var selection = configuration.relaySelection
+        // From the identity: the same in every launch, and spread evenly over the apps.
+        selection.preferredBackoffShare = ownDestination.prefix(2).reduce(0) { $0 * 256 + Double($1) } / 65_535
+        return PropagationNodeSelector(configuration: selection)
+    }
+
+    /// The end of a relay's back-off under the owner's choice, or nil when it has none.
+    func relayBackoffEnd(of node: Data) -> Date? {
+        relayFailures.backoffEnd(of: node, configuration: relaySelector.configuration, preferred: preferredRelay)
     }
 
     // MARK: Direct
@@ -48,9 +56,13 @@ extension EngineCore {
             prepareStamp(id, cost: cost)
             return
         }
+        let chosen = fileRoute(for: message, at: now())
+        if let chosen {
+            leaveIdleLink(to: message.destination, for: chosen)
+        }
         switch ensureLink(
             .delivery(message.destination), publicKey: recipient.publicKey, linkCost: peer.linkCost,
-            nextHop: recipient.nextHop, hops: recipient.pathHops
+            nextHop: recipient.nextHop, hops: recipient.pathHops, chosen: chosen
         ) {
         case .active(let linkID):
             sendDirect(id, on: linkID)
@@ -73,6 +85,8 @@ extension EngineCore {
             link.lastActivity = time
             links[linkID] = link
             message.directTransfer = sent.transfer
+            message.transferRoute = link.route
+            message.directSince = message.directSince ?? time
             message.recipientPublicKey = recipient.publicKey
             message.phase = .directSending(linkID: linkID)
             // A packet is sent once it is written. A resource is sent only once its last part
@@ -91,6 +105,10 @@ extension EngineCore {
             }
             noteAttempt(id)
             process(sent.output, linkID: linkID)
+            // The link is open, so the attempt to reach the recipient ended. The progress comes
+            // first: the message goes from that attempt to Sending with nothing between them.
+            reportTransferProgress()
+            reportAttemptState(id)
         } catch {
             directAttemptFailed(id, reason: "the message could not be sent on the link: \(error)")
         }
@@ -105,8 +123,11 @@ extension EngineCore {
             // bar is completed first, so the last progress reported is always the full one.
             let reportSent = outbound[id].map { !$0.sentReported } ?? false
             let reported = outbound[id]?.reportedProgress
-            finish(id)
             let time = now()
+            if let message = outbound[id], let transfer = message.directTransfer, transfer.representation == .resource {
+                noteFileDelivered(transfer.transferID, on: linkID, to: message.destination, at: time)
+            }
+            finish(id)
             if let reported, reported.completed < reported.total {
                 emit(.outboundTransfer(id: id, .progress(TransferProgress(completed: reported.total, total: reported.total))))
             }
@@ -122,6 +143,10 @@ extension EngineCore {
         case .failed(let reason):
             // As LXMF does, tear the link down and start again with a new one. The link goes
             // first: a message that moved on while it was still open went out over it again.
+            if let link = links[linkID], link.isChosen {
+                fileLinkLost(linkID, to: link.purpose.destination, on: link.route, reason: reason)
+                return
+            }
             recordDirectFailure(id, reason: reason)
             closeLink(linkID, reason: "the delivery failed")
             advance(id)
@@ -143,6 +168,11 @@ extension EngineCore {
         if isConnected, running {
             message.directLinkAttempts += 1
         }
+        if !isConnected || (message.reportedProgress?.completed ?? 0) > 0 {
+            // The recipient was there, or we were not: the wait for a relay starts again.
+            message.directSince = nil
+        }
+        noteFailedTransfer(&message)
         noteTransferInterrupted(&message)
         message.directTransfer = nil
         message.phase = .queued
@@ -162,8 +192,9 @@ extension EngineCore {
 
     // MARK: Relay
 
-    /// Moves a message to the relay stage after its direct attempts. In Off, and for a message
-    /// the user sends directly, the direct attempts start again later instead.
+    /// Moves a message to the relay stage, when the recipient did not answer in time or the direct
+    /// attempts are used up; the copies it has left go on. In Off, and for a message the user sends
+    /// directly, the direct attempts start again later instead.
     func goToRelay(_ id: UUID, reason: String) {
         guard var message = outbound[id] else { return }
         if relaysAreOff || message.directOnly {
@@ -176,6 +207,7 @@ extension EngineCore {
             return
         }
         log("MESSAGE \(id) goes to a relay: \(reason)")
+        keepDirectCopies(of: message)
         message.stage = .relay
         message.phase = .queued
         message.unreachableNodes = []
@@ -202,11 +234,11 @@ extension EngineCore {
             return
         }
         guard message.unreachableNodes.count < max(1, configuration.maximumRelayNodesPerAttempt) else {
-            relayAttemptFailed(id, failure: .unreachable)
+            relayAttemptFailed(id, failure: message.relayFailure)
             return
         }
         guard let node = chooseRelay(for: message) else {
-            relayAttemptFailed(id, failure: message.unreachableNodes.isEmpty ? .noRelay : .unreachable)
+            relayAttemptFailed(id, failure: message.relayFailure)
             return
         }
         guard message.deposits[node] != nil else {
@@ -238,7 +270,9 @@ extension EngineCore {
 
     /// The node to deposit a message on: the node of the previous attempt on a retry, otherwise
     /// the selected node when it can take the message, otherwise the best ranked one. Nodes
-    /// backing off after a failure come last, and are tried when no other node is left.
+    /// backing off after a failure come last, and are tried when no other node is left. The
+    /// preferred relay takes no deposit after a failure until a check of it completed, while
+    /// another node can take it: no message waits to find out whether it is back.
     ///
     /// With a specific relay, that relay or nothing: a relay that did not answer in this attempt,
     /// is unknown, asks for more work than the budget, or does not take the message's size is
@@ -251,19 +285,21 @@ extension EngineCore {
         }
         let candidates = relays.values.map(\.candidate)
         let preferred = preferredRelay
-        var ranked = relaySelector.ranked(
+        var order = relaySelector.ranked(
             candidates, now: now(), messageSize: size, failures: relayFailures, preferred: preferred
-        )
-        if ranked.isEmpty {
-            // Every eligible node failed recently: trying one is better than giving up.
-            ranked = relaySelector.ranked(candidates, now: now(), messageSize: size, preferred: preferred)
+        ).map(\.destinationHash).filter { !message.unreachableNodes.contains($0) }
+        let othersFailed = order.isEmpty
+        if othersFailed {
+            // Every eligible node left failed recently: trying one is better than giving up.
+            order = relaySelector.ranked(candidates, now: now(), messageSize: size, preferred: preferred)
+                .map(\.destinationHash).filter { !message.unreachableNodes.contains($0) }
         }
-        let order = ranked.map(\.destinationHash).filter { !message.unreachableNodes.contains($0) }
         if message.userRetry, let last = message.lastNode, order.contains(last) {
             return last
         }
         if let preferred, order.first == preferred {
-            return preferred
+            guard relayFailures.isUnproven(preferred), !othersFailed, order.count > 1 else { return preferred }
+            order.removeFirst()
         }
         if let selected = selectedRelay, order.contains(selected) {
             return selected
@@ -277,8 +313,25 @@ extension EngineCore {
 
     /// Seals and stamps the message for `node` in the background.
     func prepareDeposit(_ id: UUID, node: Data, recipient: LXMFRecipient) {
-        guard let message = outbound[id], let relay = relays[node] else { return }
+        guard let message = outbound[id], relays[node] != nil else { return }
         outbound[id]?.phase = .depositPreparing(node: node)
+        outbound[id]?.preparingAhead = nil
+        // Under way already when it was started ahead for this node.
+        if message.preparingAhead != node || preparationTasks[id] == nil {
+            preparationTasks.removeValue(forKey: id)?.cancel()
+            startDepositPreparation(id, node: node, recipient: recipient)
+        }
+        let delay = configuration.preparingReportDelay
+        preparingReports[id] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await self?.reportPreparing(id)
+        }
+    }
+
+    /// Starts the work of `prepareDeposit`; `depositPrepared` takes its result.
+    func startDepositPreparation(_ id: UUID, node: Data, recipient: LXMFRecipient) {
+        guard let message = outbound[id], let relay = relays[node] else { return }
         let signer = identity
         let lxmf = message.message
         let stamp = recipient.stampCost == nil ? nil : message.stamp
@@ -300,12 +353,6 @@ extension EngineCore {
             }
             await self?.depositPrepared(id, node: node, result: result)
         }
-        let delay = configuration.preparingReportDelay
-        preparingReports[id] = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled else { return }
-            await self?.reportPreparing(id)
-        }
     }
 
     /// Reports `.preparing` when the propagation stamp is still being generated.
@@ -313,11 +360,22 @@ extension EngineCore {
         preparingReports[id] = nil
         guard case .depositPreparing? = outbound[id]?.phase else { return }
         emit(.outbound(id: id, status: .preparing))
+        reportAttemptState(id)
     }
 
     /// Resumes a message once its deposit is ready.
     func depositPrepared(_ id: UUID, node: Data, result: Result<LXMFPropagationDeposit, any Error>) {
+        // A cancelled search must not end the one that replaced it.
+        guard !Task.isCancelled else { return }
         preparationTasks[id] = nil
+        if outbound[id]?.preparingAhead == node {
+            // Ready before the wait ended. A refusal shows again when the relay's turn comes.
+            if case .success(let deposit) = result {
+                outbound[id]?.deposits[node] = deposit
+                log("MESSAGE \(id): deposit ready ahead, \(deposit.container.count) B, transient ID \(deposit.transientID.hex)")
+            }
+            return
+        }
         preparingReports.removeValue(forKey: id)?.cancel()
         guard case .depositPreparing(let preparing)? = outbound[id]?.phase, preparing == node else { return }
         switch result {
@@ -326,9 +384,11 @@ extension EngineCore {
             outbound[id]?.phase = .queued
             log("MESSAGE \(id): deposit ready, \(deposit.container.count) B, transient ID \(deposit.transientID.hex)")
         case .failure(let error):
-            // The node does not take this message (size, disabled): try another one.
+            // The node does not take this message (size, disabled): try another one. Nothing was
+            // sent, so the message must not say that this node did not answer.
             log("MESSAGE \(id): no deposit for \(node.hex): \(error)")
             outbound[id]?.unreachableNodes.append(node)
+            outbound[id]?.refusedNodes.insert(node)
             outbound[id]?.phase = .queued
         }
         advance(id)
@@ -368,7 +428,13 @@ extension EngineCore {
         relayFailures.recordSuccess(of: node)
         reportRelayActivity(node, .depositAccepted)
         outbound[id]?.storedOn = node
+        let stored = outbound[id]
         retire(id, status: .storedForDelivery(at: now(), node: node))
+        // After the report, so that the app knows the message as stored when it saves the copy.
+        if let stored {
+            dropRelayCopies([id], reason: "stored again")
+            keepRelayCopy(of: stored, storedOn: node)
+        }
     }
 
     /// Handles a deposit that left but was never confirmed. Inside the retry window the same
@@ -463,6 +529,7 @@ extension EngineCore {
     func retryNow(_ id: UUID, direct: Bool) {
         guard var message = outbound[id], case .retryWait = message.phase else { return }
         message.phase = .queued
+        message.resumesOnRoute = false
         message.unreachableNodes = []
         message.userRetry = message.depositUnconfirmed
         if !message.depositUnconfirmed {
@@ -470,9 +537,15 @@ extension EngineCore {
         }
         if direct || message.stage == .direct {
             message.stage = .direct
+            directAttempts.copies[id] = nil
+            message.directSince = nil
+            message.directSentAt = nil
+            message.preparingAhead = nil
             message.transmissions = 0
             message.directLinkAttempts = 0
             message.waitedForFreshRoute = false
+            message.awaitsNewRoute = false
+            message.retriesOnAnnounce = false
         }
         outbound[id] = message
         log("MESSAGE \(id): trying again\(direct ? " directly" : "")")
@@ -480,7 +553,9 @@ extension EngineCore {
     }
 
     /// Starts again the messages that wait because no relay was available, when one appears.
-    /// With a specific relay, only when that relay is known. Never in Off.
+    /// With a specific relay, only when that relay is known. Never in Off. A message that a known
+    /// relay did not take waits for its next attempt: announces repeat, and would prepare the same
+    /// deposit each time.
     func relayBecameAvailable() {
         guard !relaysAreOff else { return }
         if let chosen = chosenRelay, relays[chosen] == nil {
@@ -488,7 +563,8 @@ extension EngineCore {
         }
         for id in outboundOrder {
             guard let message = outbound[id], case .retryWait = message.phase,
-                  message.stage == .relay, message.lastRelayFailure == .noRelay else { continue }
+                  message.stage == .relay, message.lastRelayFailure == .noRelay,
+                  message.unreachableNodes.isEmpty else { continue }
             retryNow(id, direct: false)
         }
     }
@@ -564,6 +640,7 @@ extension EngineCore {
 
     /// Handles the signal a node sends before it tears down a link whose deposit it refused.
     func depositRejected(on linkID: Data, node: Data, code: LXMFPropagationSync.ErrorCode) {
+        relayCopyRejected(on: linkID, code: code)
         for id in outboundOrder {
             guard let message = outbound[id], case .depositing = message.phase, message.depositLink == linkID else { continue }
             depositDeclined(id, node: node, reason: "error \(code)")
@@ -580,6 +657,7 @@ extension EngineCore {
             log("MESSAGE \(id): relay \(node.hex) unreachable: \(reason)")
             if recordFailure { relayFailures.recordFailure(of: node, at: now()) }
             message.unreachableNodes.append(node)
+            message.refusedNodes.remove(node)
         }
         outbound[id] = message
         updateRelaySelection()

@@ -186,7 +186,7 @@ struct LinkFailureTests {
         }
         #expect(await eventually { ids.allSatisfy { harness.linksUsed(by: $0).count == 1 } })
         await harness.engine.stop()
-        #expect(ids.allSatisfy { harness.events.outbound($0).last == .queued })
+        #expect(await eventually { ids.allSatisfy { harness.events.outbound($0).last == .queued } })
         try await harness.connect()
         for (id, content) in zip(ids, contents) {
             await harness.engine.resume(
@@ -210,13 +210,13 @@ struct AttemptStateTests {
         }
     }
 
-    @Test("Trying, then the scheduled time, then waiting for the connection, each reported once")
+    @Test("Reaching the recipient through both links, then the scheduled time, then waiting for the connection, each reported once")
     func states() async throws {
         let harness = try await LinkFailureHarness.start(linkTimeout: 30)
         let id = UUID()
         // A long message for a peer that opens no link, without a relay.
         await harness.send(id, noiseText(2_000, seed: 40))
-        #expect(await eventually { schedule(harness, id) == [.trying] })
+        #expect(await eventually { schedule(harness, id) == [.reachingRecipient] })
         #expect(await harness.advance(upTo: 100) { harness.events.outbound(id).last == .retrying(.noRelay) })
         let scheduledAt = try #require(schedule(harness, id).last.flatMap { $0 }.flatMap { state -> Date? in
             if case .scheduled(let date) = state { return date } else { return nil }
@@ -224,11 +224,11 @@ struct AttemptStateTests {
         // The time is the engine's own: the retry interval of the test after the failure.
         let wait = scheduledAt.timeIntervalSince(harness.clock.now())
         #expect(wait > 0 && wait <= 20)
-        #expect(schedule(harness, id) == [.trying, .scheduled(at: scheduledAt)])
+        #expect(schedule(harness, id) == [.reachingRecipient, .scheduled(at: scheduledAt)])
 
         harness.node.dropClient()
         #expect(await eventually { schedule(harness, id).contains(.waitingForConnection) })
-        #expect(schedule(harness, id).prefix(3) == [.trying, .scheduled(at: scheduledAt), .waitingForConnection])
+        #expect(schedule(harness, id).prefix(3) == [.reachingRecipient, .scheduled(at: scheduledAt), .waitingForConnection])
         await harness.finish()
         #expect(schedule(harness, id).last == .waitingForConnection)
     }
@@ -244,7 +244,7 @@ struct AttemptStateTests {
         )
         #expect(await harness.advance(upTo: 150) { harness.events.outbound(id).last == .retrying(.noRelay) })
         #expect(await eventually { schedule(harness, id).count == 2 })
-        #expect(schedule(harness, id) == [.trying, nil])
+        #expect(schedule(harness, id) == [.reachingRecipient, nil])
         await harness.finish()
     }
 }

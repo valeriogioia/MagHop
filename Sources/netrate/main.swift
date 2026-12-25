@@ -4,6 +4,7 @@
 
 import Foundation
 import MessengerCore
+import os
 import RNSKit
 
 // Drives the real messaging engine (and the app model) through the situations that decide how
@@ -43,6 +44,23 @@ struct Options {
     /// A directory with the app's `peers.json` and `relays.json`, whose announces replace the
     /// built-in test peers and relays.
     var state: String?
+    /// What the `transfer` command moves: `relay`, `direct`, `inbox` or `incoming`.
+    var kind = "relay"
+    /// Size of the file the `transfer` command moves, in bytes.
+    var size = 16_000_000
+    /// How many such files the `direct` kind of `transfer` sends, one after the other.
+    var files = 1
+    /// Seconds between two short messages to the `chat` peer of `tools/transfer_lab_peer.py`
+    /// while the `transfer` command runs; 0 for none.
+    var texts: Double = 0
+
+    /// Whether the `reconnect` command names the recent contacts to the engine.
+    var preparesPaths = true
+
+    /// Whether the `reconnect` command checks the relay of `tools/transfer_lab_peer.py` for messages.
+    var usesRelay = false
+    /// Whether every engine of the `reconnect` command knows how fast earlier answers were.
+    var keepsPacing = true
 
     /// Parses `arguments` (without the command).
     init(_ arguments: [String]) throws {
@@ -75,7 +93,14 @@ struct Options {
             case "--no-messages": messages = false
             case "--extra-peers": extraPeers = Int(try value()) ?? extraPeers
             case "--quiet": verbose = false
+            case "--no-contact-paths": preparesPaths = false
+            case "--relay": usesRelay = true
+            case "--no-history": keepsPacing = false
             case "--state": state = try value()
+            case "--kind": kind = try value()
+            case "--size": size = Int(try value()) ?? size
+            case "--files": files = max(1, Int(try value()) ?? files)
+            case "--texts": texts = Double(try value()) ?? texts
             default: throw HarnessError.usage("unknown option \(arguments[index])")
             }
             index += 1
@@ -96,6 +121,8 @@ struct Options {
         configuration.automaticSyncInterval /= scale
         configuration.relaySelection.failureBackoff /= scale
         configuration.relaySelection.maximumFailureBackoff /= scale
+        configuration.relaySelection.preferredFailureBackoff /= scale
+        configuration.relaySelection.preferredMaximumFailureBackoff /= scale
         return configuration
     }
 }
@@ -122,6 +149,8 @@ enum Harness {
             + "dec06562e5cacf31baedd4cc49452c946943fdabccb97ca3f706ff3dba60b9af")!)
     /// Stamp of the peer's `lxmf.delivery` destination.
     static let peerStamp = Data(hex: "96d99f1c3d3d00050000002fd978")!
+    /// Destination of the `chat` peer of `tools/transfer_lab_peer.py`.
+    static let chat = Data(hex: "7bd6ef2f1c59da9f6c28066242f5d1cc")!
     /// Two propagation nodes that are known but never answer.
     static let relays: [(identity: Identity, stamp: Data, name: String)] = [
         (try! Identity(privateKey: Data(hex:
@@ -402,13 +431,301 @@ func runModel(_ options: Options, known: [Data]) async throws {
     await pause(1)
 }
 
+/// The bytes of one transfer over time, as the engine reports them.
+struct TransferRecord {
+    /// When the first progress was reported, and the reports since.
+    private var samples: [(at: Date, bytes: Int)] = []
+
+    /// Takes one report of the bytes that crossed the link so far.
+    mutating func add(_ bytes: Int) {
+        samples.append((Date(), bytes))
+    }
+
+    /// The bytes at `date`, interpolated between two reports.
+    private func bytes(at date: Date) -> Double {
+        guard let after = samples.firstIndex(where: { $0.at >= date }), after > 0 else { return Double(samples.last?.bytes ?? 0) }
+        let (from, to) = (samples[after - 1], samples[after])
+        let share = date.timeIntervalSince(from.at) / max(0.001, to.at.timeIntervalSince(from.at))
+        return Double(from.bytes) + share * Double(to.bytes - from.bytes)
+    }
+
+    /// The rate in the first minute, the rate after it, and the total time since `start`.
+    func summary(from start: Date, to end: Date, size: Int) -> String {
+        let total = end.timeIntervalSince(start)
+        let minute = start.addingTimeInterval(60)
+        guard total > 60 else {
+            return String(format: "%.1f s, %.0f KB/s (under a minute)", total, Double(size) / total / 1000)
+        }
+        let first = bytes(at: minute)
+        return String(format: "%.1f s, first minute %.0f KB/s, then %.0f KB/s, overall %.0f KB/s",
+                      total, first / 60 / 1000, (Double(size) - first) / (total - 60) / 1000, Double(size) / total / 1000)
+    }
+}
+
+/// `transfer`: moves one large file through the engine and prints how fast it went. The other
+/// end is `tools/transfer_lab_peer.py`.
+///
+/// Kinds:
+/// - `relay`: a message for an offline contact, deposited on the relay;
+/// - `direct`: a message to the contact, over a link;
+/// - `inbox`: a message the relay holds for us (`relay --send SIZE`);
+/// - `incoming`: a message the contact sends us (`recipient --send SIZE`).
+func runTransfer(_ options: Options) async throws {
+    var configuration = options.configuration
+    configuration.directLinkAttempts = 1
+    let verbose = options.verbose
+    let recipient = Harness.peer.destinationHash(for: .lxmfDelivery)
+    let labels = options.servers.map { ($0.server.id.uuidString, $0.label) }
+    let latestServer = OSAllocatedUnfairLock(initialState: "")
+    let engine = LXMFMessengerEngine(
+        identity: Harness.identity, announceStamp: Harness.stamp, configuration: configuration,
+        logHandler: { line in
+            if verbose { say(line) }
+            // The engine names the server of a link when it opens one.
+            if line.contains("LINK opening to \(recipient.hex)"), let label = labels.first(where: { line.contains($0.0) })?.1 {
+                latestServer.withLock { $0 = label }
+            }
+        }
+    )
+    let events = engine.events()
+    // The offline contact of `relay` is known from an earlier announce.
+    let known = options.kind == "relay" ? [try Harness.knownAnnounces(extraPeers: [])[0]] : []
+    await engine.start(servers: options.servers.map(\.server), displayName: "Netrate", knownPeers: known)
+    var message = UUID()
+    var filesSent = 0
+    var sentAt = Date()
+    var heard: Set<UUID> = []
+    var record = TransferRecord()
+    var start: Date?
+    var requested = false
+    let deadline = Task {
+        await pause(options.minutes * 60)
+        guard !Task.isCancelled else { return }
+        say("TRANSFER \(options.kind) TIMED OUT")
+        exit(1)
+    }
+    var texts: [UUID: Date] = [:]
+    var textTimes: [Double] = []
+    let ticks = Task {
+        while !Task.isCancelled, options.texts > 0 {
+            await pause(options.texts)
+            guard !Task.isCancelled else { return }
+            await engine.send(id: UUID(), to: Harness.chat, content: "Text", sentAt: Date(), retryUntil: Date().addingTimeInterval(600))
+        }
+    }
+    /// Sends the file, once.
+    func send() async {
+        guard !requested else { return }
+        requested = true
+        var generator = SystemRandomNumberGenerator()
+        var data = Data(capacity: options.size + 8)
+        while data.count < options.size {
+            withUnsafeBytes(of: generator.next()) { data.append(contentsOf: $0) }
+        }
+        say("MARK send \(options.size) B, \(options.kind)")
+        sentAt = Date()
+        filesSent += 1
+        await engine.send(
+            id: message, to: recipient, content: "Lab file",
+            attachments: LXMFAttachmentFields(files: [.init(name: "lab.bin", data: data.prefix(options.size))]),
+            directOnly: options.kind == "direct", sentAt: Date(), retryUntil: Date().addingTimeInterval(options.minutes * 60)
+        )
+    }
+    /// Takes one report; the clock starts with the first one.
+    func note(_ bytes: Int) {
+        if start == nil {
+            start = Date()
+            say("MARK transfer starts")
+        }
+        record.add(bytes)
+    }
+    for await event in events {
+        var done = false
+        switch event {
+        case .relay(.some) where options.kind == "relay":
+            await send()
+        case .relay(.some) where options.kind == "inbox" && !requested:
+            requested = true
+            await engine.checkForMessages()
+        case .heard(let destination, let server, _) where options.kind == "direct" && destination == recipient:
+            // With several servers, once all of them can reach the contact.
+            heard.insert(server)
+            if heard.count == options.servers.count { await send() }
+        case .outboundTransfer(message, .progress(let progress)):
+            note(progress.completed)
+        case .outboundTransfer(message, .interrupted):
+            say("TRANSFER INTERRUPTED")
+        case .outbound(message, let status):
+            say("EVENT message: \(status)")
+            switch status {
+            case .delivered, .storedForDelivery:
+                let time = Date().timeIntervalSince(sentAt)
+                say(String(format: "FILE \(filesSent), \(options.size) B: %.1f s, %.0f KB/s, through \(latestServer.withLock { $0 })",
+                           time, Double(options.size) / time / 1000))
+                done = filesSent >= options.files || options.kind != "direct"
+                if !done {
+                    await pause(2)
+                    message = UUID()
+                    requested = false
+                    await send()
+                }
+            default: break
+            }
+        case .outbound(let id, let status):
+            // A short message: report how long its proof took.
+            if case .queued = status, texts[id] == nil {
+                texts[id] = Date()
+            } else if case .delivered = status, let sent = texts[id] {
+                let time = Date().timeIntervalSince(sent)
+                texts[id] = nil
+                if start != nil { textTimes.append(time) }
+                say(String(format: "TEXT to the chat peer proved after %.2f s", time))
+            } else if status != .queued {
+                say("TEXT \(id.uuidString.prefix(8)): \(status)")
+            }
+        case .inboxSync(let state):
+            if case .transferring(_, _, _, let fraction) = state {
+                note(Int(fraction * Double(options.size)))
+            } else {
+                say("EVENT inbox: \(state)")
+            }
+        case .inboundTransfer(let transfer):
+            if case .receiving(let progress) = transfer.state { note(progress.completed) }
+        case .received(let message) where message.source != Harness.chat:
+            done = options.kind == "inbox" || options.kind == "incoming"
+        default:
+            break
+        }
+        if done { break }
+    }
+    deadline.cancel()
+    ticks.cancel()
+    let end = Date()
+    if options.texts > 0 {
+        let sorted = textTimes.sorted()
+        let late = texts.values.map { end.timeIntervalSince($0) }.max() ?? 0
+        say(String(format: "TEXTS to the chat peer during the transfer: %d proved, median %.2f s, longest %.2f s; %d open, oldest %.1f s",
+                   sorted.count, sorted.isEmpty ? 0 : sorted[sorted.count / 2], sorted.last ?? 0, texts.count, late))
+    }
+    var usage = rusage()
+    getrusage(RUSAGE_SELF, &usage)
+    say("TRANSFER \(options.kind) \(options.size) B: \(record.summary(from: start ?? end, to: end, size: options.size));"
+        + " peak memory \(usage.ru_maxrss / 1_000_000) MB, CPU \(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) s")
+    await engine.stop()
+}
+
+/// `reconnect`: opens the app again and again and measures the paths to five contacts and the first
+/// message. The contacts are engines of this process on the last `--server`; ours is on the first.
+///
+/// Every cycle is a new engine with the peers and the pacing state of the one before, as after a
+/// relaunch. It prints when the path to the most recent contact and to all five was known after the
+/// connect, and how long the first message, sent `every` seconds after the connect, took to be
+/// proved. With `--kind moved` the known route leads through a server that is not there, as after a
+/// change of server; otherwise it is still right. `--no-contact-paths` gives the times without the
+/// requests the engine sends on its own. With `--relay` every connect also checks the relay of
+/// `tools/transfer_lab_peer.py relay` for messages, which goes first; otherwise there is no relay. With `--no-history` no engine knows how fast the answers
+/// were before.
+func runReconnect(_ options: Options) async throws {
+    let identities = [(Harness.peer, Harness.peerStamp)] + (try await Harness.makeExtraPeers(ContactPathLimits.maximumContacts - 1))
+    let destinations = identities.map { $0.0.destinationHash(for: .lxmfDelivery) }
+    var others: [LXMFMessengerEngine] = []
+    for (index, entry) in identities.enumerated() {
+        let engine = LXMFMessengerEngine(identity: entry.0, announceStamp: entry.1, configuration: options.configuration)
+        await engine.start(servers: [options.servers.last!.server], displayName: "Contact \(index + 1)", knownPeers: [])
+        others.append(engine)
+    }
+    let relay = Harness.relays[0].identity.destinationHash(for: .lxmfPropagation)
+    var known: [Data: Data] = [:]
+    var pacing: EnginePacing?
+    var results: [(first: Double?, all: Double?, message: Double?)] = []
+    for cycle in 0 ... max(1, options.count) {
+        // The first cycle hears the contacts and measures the route with one message to each.
+        let isWarmUp = cycle == 0
+        let engine = Harness.makeEngine(options, tag: "#\(cycle) ")
+        let connectedAt = OSAllocatedUnfairLock<Date?>(initialState: nil)
+        let delivered = OSAllocatedUnfairLock<[UUID: Date]>(initialState: [:])
+        let heard = OSAllocatedUnfairLock<[Data: Data]>(initialState: [:])
+        let events = engine.events()
+        let watcher = Task {
+            for await event in events {
+                switch event {
+                case .connection(.connected): connectedAt.withLock { $0 = $0 ?? Date() }
+                case .peer(let peer): heard.withLock { $0[peer.destination] = peer.rawPacket }
+                case .propagationNode(let node): heard.withLock { $0[node.destination] = node.rawPacket }
+                case .outbound(let id, .delivered): delivered.withLock { $0[id] = Date() }
+                default: break
+                }
+            }
+        }
+        if let pacing, options.keepsPacing { await engine.restorePacing(pacing) }
+        await engine.setRelayChoice(options.usesRelay ? .specific(relay) : .off, previous: nil)
+        await engine.start(servers: [options.servers[0].server], displayName: "Netrate", knownPeers: Array(known.values))
+        while connectedAt.withLock({ $0 }) == nil { await pause(0.005) }
+        let start = connectedAt.withLock { $0 }!
+        say(String(format: "MARK cycle %d connected, epoch %.3f", cycle, start.timeIntervalSince1970))
+        if isWarmUp {
+            for destination in destinations {
+                await engine.requestPath(for: destination)
+                await engine.send(id: UUID(), to: destination, content: "Hello", sentAt: Date(), retryUntil: nil)
+            }
+            while delivered.withLock({ $0.count }) < destinations.count, Date().timeIntervalSince(start) < 60 { await pause(0.1) }
+            say("MARK warm-up: \(delivered.withLock { $0.count }) of \(destinations.count) messages proved")
+            // The server repeats the announces it just heard once more; later cycles must not hear that.
+            await pause(20)
+        } else {
+            if options.preparesPaths { await engine.prepareContactPaths(recent: destinations, open: nil) }
+            var found: [Data: Double] = [:]
+            while Date().timeIntervalSince(start) < options.every {
+                for destination in destinations where found[destination] == nil {
+                    if case .known = await engine.deliveryPathReport(to: destination).path {
+                        found[destination] = Date().timeIntervalSince(start)
+                    }
+                }
+                await pause(0.02)
+            }
+            let id = UUID()
+            let sentAt = Date()
+            await engine.send(id: id, to: destinations[0], content: "First", sentAt: sentAt, retryUntil: nil)
+            while delivered.withLock({ $0[id] }) == nil, Date().timeIntervalSince(sentAt) < 60 { await pause(0.005) }
+            let result = (
+                first: found[destinations[0]], all: found.count == destinations.count ? found.values.max() : nil,
+                message: delivered.withLock { $0[id] }.map { $0.timeIntervalSince(sentAt) }
+            )
+            results.append(result)
+            let text = { (value: Double?) in value.map { String(format: "%.2f s", $0) } ?? "never" }
+            say("CYCLE \(cycle): path to the first contact \(text(result.first)), to all \(text(result.all)), first message \(text(result.message))")
+        }
+        pacing = await engine.currentPacing()
+        await engine.stop()
+        watcher.cancel()
+        for (destination, raw) in heard.withLock({ $0 }) where destinations.contains(destination) || destination == relay {
+            known[destination] = raw
+        }
+        if options.kind == "moved" {
+            known = known.mapValues { raw in
+                // The same announce as another server passed it on.
+                raw[raw.startIndex] & 0x40 == 0 ? Harness.relayed(raw) : raw.prefix(2) + Harness.nodeTransportID + raw.dropFirst(18)
+            }
+        }
+        // Longer than `returnSyncInterval`: the next connect counts as a return, and checks at once.
+        await pause(options.configuration.returnSyncInterval + 1)
+    }
+    for (name, values) in [("path to the first contact", results.map(\.first)), ("path to all", results.map(\.all)), ("first message", results.map(\.message))] {
+        let sorted = values.compactMap { $0 }.sorted()
+        say(String(format: "RESULT %@: %d of %d, median %.2f s, %.2f to %.2f s", name, sorted.count, values.count,
+                   sorted.isEmpty ? 0 : sorted[sorted.count / 2], sorted.first ?? 0, sorted.last ?? 0))
+    }
+    for engine in others { await engine.stop() }
+}
+
 /// Parses the command line and runs the command.
 @MainActor
 func main() async {
     var arguments = Array(CommandLine.arguments.dropFirst())
     guard let command = arguments.first else {
-        print("usage: netrate engine|relaunch|model --server label=127.0.0.1:port [...] [--minutes M] [--scale F] [--every S]"
-            + " [--count N] [--cycle foreground|suspend|refresh|relaunch] [--no-messages] [--extra-peers N] [--quiet]")
+        print("usage: netrate engine|relaunch|model|transfer|reconnect --server label=127.0.0.1:port [...] [--minutes M] [--scale F] [--every S]"
+            + " [--count N] [--cycle foreground|suspend|refresh|relaunch] [--no-messages] [--extra-peers N] [--quiet]"
+            + " [--kind relay|direct|inbox|incoming|moved] [--size BYTES] [--texts S] [--files N] [--no-contact-paths] [--relay] [--no-history]")
         exit(2)
     }
     arguments.removeFirst()
@@ -416,6 +733,14 @@ func main() async {
         let options = try Options(arguments)
         Harness.startedAt = Date()
         say("MARK epoch \(String(format: "%.3f", Harness.startedAt.timeIntervalSince1970)) scale \(options.scale)")
+        if command == "transfer" {
+            try await runTransfer(options)
+            exit(0)
+        }
+        if command == "reconnect" {
+            try await runReconnect(options)
+            exit(0)
+        }
         let known: [Data]
         if let state = options.state {
             known = try loadState(state)

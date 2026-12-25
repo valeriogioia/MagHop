@@ -46,12 +46,25 @@ extension MagHopPalette {
             headerText = ink
             lime = action
             inkOnLime = actionText
-            filterSelected = accent
+            // Dark: a deep fill under white text; `accent` there is for links only.
+            filterSelected = dark ? color(0x264D86) : accent
             filterSelectedText = color(0xFFFFFF)
             unreadBadge = accent
             unreadBadgeText = color(0xFFFFFF)
             chatsTitle = ink
         }
+    }
+}
+
+/// The device behind the few color roles that the design sets apart for iPhone.
+enum MagHopDevice {
+    /// Whether the app runs on iPhone; false on iPad and Mac.
+    @MainActor static var isPhone: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
     }
 }
 
@@ -81,6 +94,44 @@ extension MagHopTheme {
     /// Pop draws solid surfaces instead.
     var usesSystemMaterials: Bool {
         self == .glass
+    }
+}
+
+extension MagHopTheme {
+    /// Supporting text on the canvas, a neutral row or a white card of the light iPhone screens
+    /// (design/Implementation-review-2026-12-23.md, 2): an opaque color, readable at caption
+    /// size. Nil where the system's secondary stays: in Dark, with Increase Contrast, and on
+    /// iPad and Mac.
+    func supportingText(scheme: ColorScheme, contrast: ColorSchemeContrast, isPhone: Bool) -> Color? {
+        guard isPhone, scheme == .light, contrast == .standard else { return nil }
+        return self == .pop ? palette(for: .light).muted : MagHopPalette.color(0x475970)
+    }
+}
+
+/// The foreground of supporting text; see `MagHopTheme.supportingText(scheme:contrast:isPhone:)`.
+private struct MagHopSupportingTextModifier: ViewModifier {
+    /// The style where the theme sets no color of its own.
+    let standard: AnyShapeStyle
+    let isTinted: Bool
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The content in the theme's color, or in `standard`.
+    func body(content: Content) -> some View {
+        let color = isTinted ? nil : theme.supportingText(scheme: scheme, contrast: contrast, isPhone: MagHopDevice.isPhone)
+        content.foregroundStyle(color.map { AnyShapeStyle($0) } ?? standard)
+    }
+}
+
+extension View {
+    /// Colors supporting text: previews, times, neutral receipts and notes. It is opaque in
+    /// Light on iPhone and `standard`, by default the system's secondary, elsewhere. Text on a
+    /// tinted fill, such as our own bubble, passes `isTinted` and keeps `standard` everywhere.
+    func magHopSupportingText(
+        otherwise standard: some ShapeStyle = HierarchicalShapeStyle.secondary, isTinted: Bool = false
+    ) -> some View {
+        modifier(MagHopSupportingTextModifier(standard: AnyShapeStyle(standard), isTinted: isTinted))
     }
 }
 
@@ -122,7 +173,10 @@ struct MagHopThemedStyle: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> Color {
         let theme = environment.magHopTheme
         let palette = theme.palette(for: environment.colorScheme)
-        guard theme == .pop else {
+        // Glass on iPhone Duo has the roles of its boards (design/duo), except that Increase
+        // Contrast keeps the system's own accent.
+        let hasDuoRoles = environment.isDuo && !(role == .accent && environment.colorSchemeContrast == .increased)
+        guard theme == .pop || hasDuoRoles else {
             // Increase Contrast keeps the system's own hue.
             return role == .accent && environment.colorSchemeContrast == .standard ? palette.accent : Self.original(role)
         }

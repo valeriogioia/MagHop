@@ -135,7 +135,15 @@ public final class MessengerModel {
     /// know when to rebuild.
     @ObservationIgnored public private(set) var peersRevision = 0
     /// The peer whose conversation is on screen; its messages do not count as unread.
-    public private(set) var activeConversation: Data?
+    public private(set) var activeConversation: Data? {
+        didSet {
+            if activeConversation != oldValue { shareContactPathNeeds() }
+        }
+    }
+    /// When a path last arrived with a stored announce, by contact.
+    private var pathsFound: [Data: Date] = [:]
+    /// Whether the contacts for `ContactPathPreparing` are about to be handed to the engine.
+    @ObservationIgnored var isSharingContactPathNeeds = false
     /// Conversations opened at a search result and not yet read to the end: the messages the
     /// reader skipped over, and those arriving meanwhile, stay unread.
     @ObservationIgnored private var partiallyReadConversations: Set<Data> = []
@@ -222,6 +230,18 @@ public final class MessengerModel {
     /// The attachments of each conversation's unsent message, kept while the app runs (see
     /// `MessengerModel+Attachments.swift`).
     public internal(set) var attachmentDrafts: [Data: AttachmentDraft] = [:]
+    /// The video of each conversation's unsent message, apart from its other attachments: its
+    /// preparation changes it while the composer edits the rest (see `MessengerModel+Videos`).
+    public internal(set) var videoDrafts: [Data: VideoDraft] = [:]
+    /// The share done of each running video preparation, from 0 to 1; missing while unknown.
+    public internal(set) var videoProgress: [Data: Double] = [:]
+    /// The running preparations and checks of videos.
+    @ObservationIgnored var videoWork = VideoWork()
+    /// What checks and prepares videos; nil treats them as plain files.
+    @ObservationIgnored public var videoTools: VideoTools?
+    /// The conversations whose photo is being encoded again as part of a send, so that a second
+    /// press of Send does not send it twice.
+    @ObservationIgnored var photoSendsInPreparation: Set<Data> = []
     /// The reply target of each conversation's draft, by message id, kept while the app runs
     /// (see `MessengerModel+Replies`).
     public internal(set) var replyTargets: [Data: UUID] = [:]
@@ -330,8 +350,9 @@ public final class MessengerModel {
     @ObservationIgnored private var announcementCount = 0
     /// Counter of the message deletions, so that each one is reported once.
     @ObservationIgnored private var deletionCount = 0
-    /// Whether the engine was started and not stopped since.
-    @ObservationIgnored public private(set) var isEngineRunning = false
+    /// Whether the engine was started and not stopped since. Observed: `canAnnounce` looks at it
+    /// before the connection, so a screen drawn while the engine is stopped follows nothing else.
+    public private(set) var isEngineRunning = false
     /// The servers the engine was last started or updated with.
     @ObservationIgnored private var startedServers: [ServerEndpoint]?
     /// Most destinations remembered per server in `heardOn`, as many as `heard.json` keeps.
@@ -627,11 +648,11 @@ public final class MessengerModel {
     }
 
     /// The newest time the engine may have learned a path to `destination`: an announce heard
-    /// through any server while the app runs, or the contact's last-heard time. Screens that
-    /// show the cached path read it again whenever this changes.
+    /// through any server while the app runs, a path that came with a stored announce, or the contact's
+    /// last-heard time. Screens that show the cached path read it again whenever this changes.
     public func lastPathEvidence(_ destination: Data) -> Date? {
         let heard = heardOn.values.compactMap { $0[destination] }.max()
-        return [heard, lastHeard(destination)].compactMap { $0 }.max()
+        return [heard, pathsFound[destination], lastHeard(destination)].compactMap { $0 }.max()
     }
 
     /// The newest attributable observation of a contact: its latest valid announce or a
@@ -669,7 +690,7 @@ public final class MessengerModel {
     }
 
     /// The newest inbound-message observation of a contact, cached per loaded conversation.
-    private func lastInboundObservation(_ destination: Data) -> Date? {
+    func lastInboundObservation(_ destination: Data) -> Date? {
         if let cached = inboundEvidence[destination] {
             return cached
         }
@@ -698,13 +719,18 @@ public final class MessengerModel {
         }
         saveNow()
         reloadAll()
-
         let events = engine.events()
         eventTask = Task { [weak self] in
             for await event in events {
                 guard let self else { return }
                 self.handle(event)
             }
+        }
+        // Only after the events have their one reader: this waits, and a second call must do nothing.
+        if let videoTools {
+            PickedVideo.removeLeftovers()
+            await videoTools.preparer.removeLeftovers()
+            checkRemainingVideos()
         }
         await startEngineIfReady()
     }
@@ -725,6 +751,7 @@ public final class MessengerModel {
     /// such an attempt by itself, without reaching the server.
     public func sceneDidBecomeActive() async {
         pruneStrangersIfDue()
+        resumeInterruptedVideos()
         await reconcileReachability()
         guard isEngineRunning, settings.isComplete, settings.connectionEnabled else { return }
         for server in engineServers where connectionPhase(of: server.id) == .localNetworkDenied {
@@ -1076,6 +1103,8 @@ public final class MessengerModel {
         isEngineRunning = false
         lastConnectionFailure = nil
         await engine.stop()
+        // Connected again while the engine was stopping: the state is that of the new run.
+        guard !isEngineRunning else { return }
         connection = .disconnected
         serverStatuses = [:]
         finishAllServerRetries()
@@ -1102,6 +1131,7 @@ public final class MessengerModel {
         reloadPeers()
         reloadConversation(destination)
         scheduleSave()
+        checkVideosAgain(from: destination)
     }
 
     /// Opens a conversation at a message found by Chats search (`mvp-csJump` board): only that
@@ -1408,6 +1438,7 @@ public final class MessengerModel {
         serverHasConnected = [:]
         serverLastFailure = [:]
         heardOn = [:]
+        pathsFound = [:]
         announceReceiptAt = nil
         profileWork.flushTask?.cancel()
         profileWork = ProfileWork()
@@ -1464,6 +1495,7 @@ public final class MessengerModel {
             case .connected:
                 hasConnectedToServer = true
                 lastConnectionFailure = nil
+                shareContactPathNeeds()
             case .waitingToReconnect(_, let reason) where !ConnectionStatus.isPublicHubDelayReason(reason):
                 lastConnectionFailure = reason
             case .waitingToReconnect, .connecting, .disconnected:
@@ -1484,12 +1516,19 @@ public final class MessengerModel {
             }
         case .heard(let destination, let server, let at):
             var heard = heardOn[server] ?? [:]
-            heard[destination] = at
+            // A stored announce can be older than the last one heard here.
+            let isOlder = heard[destination].map { at < $0 && $0 <= now() } ?? false
+            if !isOlder { heard[destination] = at }
             if heard.count > heardCapacityPerServer, let oldest = heard.min(by: { $0.value < $1.value })?.key {
                 heard[oldest] = nil
             }
             heardOn[server] = heard
             scheduleHeardSave()
+        case .pathFound(let destination, let at):
+            pathsFound[destination] = at
+            if pathsFound.count > heardCapacityPerServer, let oldest = pathsFound.min(by: { $0.value < $1.value })?.key {
+                pathsFound[oldest] = nil
+            }
         case .peer(let announcement):
             if store.recordAnnouncement(announcement) != nil {
                 reloadPeers()
@@ -1504,6 +1543,7 @@ public final class MessengerModel {
                 unconfirmedInbox.append(inbound.messageHash)
             }
             if let stored = storeInbound(inbound, read: isOnScreen) {
+                checkVideo(of: stored)
                 if inbound.route == .propagated {
                     syncBatch[inbound.source, default: 0] += 1
                 }
@@ -1569,6 +1609,9 @@ public final class MessengerModel {
             for peer in ended {
                 reloadConversation(peer)
             }
+        case .relayCopies(let change):
+            store.applyRelayCopiesChange(change, at: now())
+            saveNow()
         case .pacing(let pacing):
             guard pacing.identity == engine.ownDestination else { return }
             let announced = pacing.lastAnnounce != lastOwnAnnounceAt
@@ -1581,13 +1624,6 @@ public final class MessengerModel {
                 scheduleSave()
             }
         }
-    }
-
-    /// The share of the progress bar shown so far in the running check, or nil before its
-    /// first download report.
-    private var inboxDownloadFill: Double? {
-        if case .downloading(_, _, let fill) = inboxSync { return fill }
-        return nil
     }
 
     /// Applies a step of the inbox check: progress, then one summary of what was saved.
@@ -1625,14 +1661,11 @@ public final class MessengerModel {
                 inboxSync = .lookingForRelay(since: now(), until: until)
             }
         case .downloading(let completed, let total):
-            let fill = InboxDownloadFill.next(previous: inboxDownloadFill, completed: completed, total: total)
-            inboxSync = .downloading(completed: completed, total: total, fill: fill)
-        case .transferring(let completed, let total, let batch, let fraction):
-            // The count stays per message; only the bar moves with the batch in flight.
-            let fill = InboxDownloadFill.next(
-                previous: inboxDownloadFill, completed: completed, total: total, batch: batch, fraction: fraction
-            )
-            inboxSync = .downloading(completed: completed, total: total, fill: fill)
+            // Between two transfers nothing is known of the next one.
+            inboxSync = .downloading(completed: completed, total: total)
+        case .transferring(let completed, let total, _, let fraction):
+            // The count stays per message; only the ring moves with the transfer in flight.
+            inboxSync = .downloading(completed: completed, total: total, transfer: fraction)
         case .finished(let at, _):
             // Count what the store saved, after its duplicate check, not what the engine sent.
             let messages = syncBatch.values.reduce(0, +)
@@ -1787,6 +1820,13 @@ public final class MessengerModel {
                 await engine.restoreMessagesAwaitingKey(saved)
             }
         }
+        if !areRelayCopiesRestored, let engine = engine as? any RelayCopyPersisting {
+            areRelayCopiesRestored = true
+            let saved = store.relayCopies(at: now())
+            if !saved.isEmpty {
+                await engine.restoreRelayCopies(saved)
+            }
+        }
         await prepareReceiptsForStart()
         await pushRelayChoice()
         // Profile messages wait until the engine started and the pending ones went back.
@@ -1794,6 +1834,7 @@ public final class MessengerModel {
         await prepareProfilesForStart()
         statusWork.isResumed = false
         await prepareStatusesForStart()
+        await (engine as? any LastHeardRestoring)?.restoreLastHeard(store.lastHeardTimes)
         await engine.start(
             servers: servers,
             displayName: settings.displayName,
@@ -2014,6 +2055,9 @@ public final class MessengerModel {
     /// Whether the saved messages waiting for their sender's key went back to the engine
     /// in this launch (`SenderKeyWaitPersisting`).
     @ObservationIgnored private var isAwaitingKeyRestored = false
+    /// Whether the saved copies for the MagHop inbox went back to the engine in this launch
+    /// (`RelayCopyPersisting`).
+    @ObservationIgnored private var areRelayCopiesRestored = false
     /// Hashes of messages received from a propagation node and not yet confirmed written to
     /// the engine (`InboxStorageConfirming`): confirmed after the next successful write.
     @ObservationIgnored private var unconfirmedInbox: [Data] = []
@@ -2110,6 +2154,8 @@ public final class MessengerModel {
         for _ in 0..<25 where connection != .disconnected {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
+        // Started again meanwhile: the state is that of the new run.
+        guard !isEngineRunning else { return }
         connection = .disconnected
         openDirectLinks = []
         // The pacing state is saved before the app is suspended: it may never run again.
@@ -2137,6 +2183,7 @@ public final class MessengerModel {
         isPublicHubAccessClosedForBackground = true
         requestPublicHubAccess(.closed)
         hideConversationOnScreen()
+        uncountRunningVideoChecks()
         saveHeardPeers()
     }
 
@@ -2149,6 +2196,7 @@ public final class MessengerModel {
             conversationHiddenInBackground = destination
             activeConversation = nil
         }
+        shareContactPathNeeds()
     }
 
     /// The conversation hidden by `hideConversationOnScreen()` is in sight again: it counts as
@@ -2161,6 +2209,8 @@ public final class MessengerModel {
                 showConversation(destination)
             }
         }
+        checkVideosAgain()
+        shareContactPathNeeds()
         updateNotifications()
     }
 
@@ -2236,7 +2286,8 @@ public final class MessengerModel {
         notifier
     }
 
-    /// The name a reaction alert shows for `peer`, as for message alerts.
+    /// The name a reaction alert shows for `peer`, as for message alerts, and the status of a direct
+    /// attempt in Message info; nil when it has none.
     func reactionSenderName(_ peer: Data) -> String? {
         notificationSenderName?(peer) ?? self.peer(peer).trimmedName
     }

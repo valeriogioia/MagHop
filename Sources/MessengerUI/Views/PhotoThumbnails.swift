@@ -66,12 +66,7 @@ enum PhotoDecoder {
         await Task.detached(priority: .userInitiated) {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
                   CGImageSourceGetCount(source) > 0,
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                      kCGImageSourceCreateThumbnailFromImageAlways: true,
-                      kCGImageSourceCreateThumbnailWithTransform: true,
-                      kCGImageSourceShouldCacheImmediately: true,
-                      kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixelSize),
-                  ] as CFDictionary)
+                  let image = UprightImage.make(from: source, maximumPixelSize: maxPixelSize)
             else { return nil }
             return DecodedPhoto(image: image)
         }.value
@@ -148,11 +143,7 @@ enum QuoteThumbnailCache {
         if let cached = images[attachment.id] { return cached }
         guard attachment.usability == .ready, let bytes = data(),
               let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-              let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 120,
-              ] as CFDictionary) else { return nil }
+              let cgImage = UprightImage.make(from: source, maximumPixelSize: 120) else { return nil }
         if images.count > 64 { images.removeAll() }
         let image = Image(decorative: cgImage, scale: 1)
         images[attachment.id] = image
@@ -166,8 +157,7 @@ enum QuoteThumbnailCache {
 }
 
 /// The photo of a bubble (RM-084): the whole image at its fitted size, inside a button of at
-/// least 44 × 44 pt with a 4 pt inset. A quiet frame of the same size stands in until the
-/// display copy is decoded, off the main thread, so the row never changes height.
+/// least 44 × 44 pt with a 4 pt inset.
 struct ChatPhoto: View {
     let attachment: StoredAttachment
     /// The upright geometry of the image.
@@ -178,42 +168,65 @@ struct ChatPhoto: View {
     let url: URL?
     /// Opens the viewer.
     let open: () -> Void
+    @Environment(\.attachmentBubbleKind) private var kind
+    @Environment(\.isPhotoBesideCaption) private var isBesideCaption
+
+    var body: some View {
+        Button(action: open) {
+            ChatPhotoFrame(attachment: attachment, geometry: geometry, outgoing: outgoing, url: url)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The parts of a bundle share its inset; beside a caption the bubble sets it.
+        .padding(kind == .bundle || isBesideCaption ? 0 : PhotoFit.inset)
+        .layoutValue(key: BubbleColumnCentered.self, value: true)
+        .accessibilityLabel("Photo, \(AttachmentSizeText.item(attachment.size))")
+        .accessibilityHint("Opens the photo")
+    }
+}
+
+/// The picture of a photo or a video at its fitted size. A quiet frame of the same size stands in
+/// until the display copy is decoded, off the main thread, so the row never changes height.
+struct ChatPhotoFrame: View {
+    let attachment: StoredAttachment
+    /// The upright geometry of the image.
+    let geometry: PhotoGeometry
+    /// Whether the bubble is ours.
+    let outgoing: Bool
+    /// The private file, read off the main thread.
+    let url: URL?
     @Environment(\.photoFitBounds) private var bounds
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.conversationColors) private var colors
     @Environment(\.windowLayout) private var windowLayout
     @Environment(\.attachmentBubbleKind) private var kind
+    @Environment(\.isPhotoBesideCaption) private var isBesideCaption
     @State private var decoded: CGImage?
 
     var body: some View {
         if let fit {
             let key = cacheKey(fit)
             let image = decoded ?? PhotoThumbnailCache.image(key)
-            Button(action: open) {
-                ZStack {
-                    if let image {
-                        Image(decorative: image, scale: displayScale)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: fit.imageSize.width, height: fit.imageSize.height)
-                    } else {
-                        Rectangle()
-                            .fill(placeholder)
-                            .frame(width: fit.imageSize.width, height: fit.imageSize.height)
-                    }
+            ZStack {
+                if let image, isBesideCaption {
+                    Image(decorative: image, scale: displayScale)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: fit.targetSize.width, height: fit.targetSize.height)
+                } else if let image {
+                    Image(decorative: image, scale: displayScale)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: fit.imageSize.width, height: fit.imageSize.height)
+                } else {
+                    Rectangle()
+                        .fill(placeholder)
+                        .frame(width: fit.imageSize.width, height: fit.imageSize.height)
                 }
-                .frame(width: fit.targetSize.width, height: fit.targetSize.height)
-                // The photo and its loading frame follow the bubble's corners.
-                .clipShape(RoundedRectangle(cornerRadius: ConversationLayout.photoRadius(for: windowLayout), style: .continuous))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            // The parts of a bundle share its inset.
-            .padding(kind == .bundle ? 0 : PhotoFit.inset)
-            .layoutValue(key: BubbleColumnCentered.self, value: true)
-            .accessibilityLabel("Photo, \(AttachmentSizeText.item(attachment.size))")
-            .accessibilityHint("Opens the photo")
+            .frame(width: fit.targetSize.width, height: fit.targetSize.height)
+            // The photo and its loading frame follow the bubble's corners.
+            .clipShape(RoundedRectangle(cornerRadius: ConversationLayout.photoRadius(for: windowLayout), style: .continuous))
             .task(id: key) {
                 await load(key)
             }
@@ -221,23 +234,28 @@ struct ChatPhoto: View {
     }
 
     /// The size of the photo: up to 280 pt wide, 310 pt on the Mac (desktop.css .mac-image),
-    /// where the bubble also leaves room for Reply and More.
+    /// where the bubble also leaves room for Reply and More. A video of its own is wider on iPad and
+    /// Mac, for its controls. Beside its caption a photo is small.
     private var fit: PhotoFit? {
+        if isBesideCaption { return PhotoFit.fill(geometry, size: DuoCaptionedPhoto.size) }
         #if os(macOS)
         let bubble = kind == .bundle ? AttachmentBubbleKind.bundle.contentInsets.leading * 2 - PhotoFit.inset * 2 : 0
         let column = bounds.columnWidth - (MacLayout.hoverActionsRoom - PhotoFit.oppositeSpacer) - bubble
         return PhotoFit.fit(
-            geometry, displayScale: displayScale, columnWidth: column, windowHeight: bounds.windowHeight, widthCap: MacLayout.photoMaximum
+            geometry, displayScale: displayScale, columnWidth: column, windowHeight: bounds.windowHeight,
+            widthCap: attachment.isVideo && kind != .bundle ? VideoBubble.wideMaximum : MacLayout.photoMaximum
         )
         #else
-        return PhotoFit.fit(geometry, displayScale: displayScale, columnWidth: bounds.columnWidth, windowHeight: bounds.windowHeight)
+        return PhotoFit.fit(
+            geometry, displayScale: displayScale, columnWidth: bounds.columnWidth, windowHeight: bounds.windowHeight,
+            widthCap: attachment.isVideo && windowLayout != nil ? VideoBubble.wideMaximum : PhotoFit.widthCap
+        )
         #endif
     }
 
     /// The tint of the frame before the pixels are ready.
     private var placeholder: Color {
-        let colors = ConversationColors(theme: theme, scheme: colorScheme)
-        return outgoing ? colors.outgoingTile(glassOpacity: 0.18) : colors.accentTile
+        outgoing ? colors.outgoingTile(glassOpacity: 0.18) : colors.accentTile
     }
 
     /// The cache key of the display copy at this fit.

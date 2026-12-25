@@ -118,7 +118,8 @@ public struct PeerAnnouncement: Equatable, Sendable {
     public var displayName: String?
     /// Hash of the peer's identity (16 bytes).
     public var identityHash: Data
-    /// When the announce was received.
+    /// When the contact was heard: when a fresh announce was received. A stored one, as in the answer
+    /// to a path request, counts from when the contact made it, as far as its clock can be trusted.
     public var heardAt: Date
     /// Hops to the peer as seen by the node (the announce's hop field plus one).
     public var hops: Int
@@ -249,7 +250,13 @@ public enum RelayFailure: String, Codable, Equatable, Sendable {
 
 /// What the engine does next for a message it is still trying to deliver.
 public enum OutboundAttemptState: Equatable, Sendable {
-    /// An attempt is under way: a link is opening, or the message is being prepared or sent.
+    /// A direct attempt is under way: the engine asked the network for the recipient's path and
+    /// its answer is still due, or a link to the recipient is opening. Reported when that work
+    /// starts, and replaced by another state when it ends.
+    case reachingRecipient
+    /// Every link the engine may open is in use: the message waits for one to close.
+    case waitingForLink
+    /// Another step is under way: the message is being prepared, sent, or left on a relay.
     case trying
     /// The next attempt starts at this time, or earlier when the recipient or a relay is heard.
     case scheduled(at: Date)
@@ -403,8 +410,14 @@ public enum MessengerEvent: Equatable, Sendable {
     /// The connection state of one server changed (`ServerEndpoint.id`).
     case serverStatus(id: UUID, ConnectionStatus)
     /// A valid announce of a peer or propagation node was heard through the server `server`,
-    /// also when it was a copy of one already heard through another server.
+    /// also when it was a copy of one already heard through another server. `at` is when the contact
+    /// was heard: a copy and a stored announce do not count as heard now (`PeerAnnouncement.heardAt`).
+    /// For a propagation node it is always the time of arrival.
     case heard(destination: Data, server: UUID, at: Date)
+    /// A path to a contact arrived with a stored announce: the answer to a path request, or a copy
+    /// that changed the path. It shows a route, not that the contact is there: the `.heard` event
+    /// sent with it carries the time at which the contact was heard.
+    case pathFound(destination: Data, at: Date)
     /// A peer announced itself (also sent for peers seeded at start).
     case peer(PeerAnnouncement)
     /// A message arrived. Duplicates are not reported twice in one run.
@@ -466,6 +479,9 @@ public enum MessengerEvent: Equatable, Sendable {
     /// Messages started or stopped waiting for their sender's key (see `SenderKeyWaitPersisting`):
     /// the app saves the waiting ones so their signature is still checked after a relaunch.
     case messagesAwaitingKey(MessagesAwaitingKeyChange)
+    /// Copies of messages started or stopped waiting for the MagHop inbox (see
+    /// `RelayCopyPersisting`): the app saves the waiting ones.
+    case relayCopies(RelayCopiesChange)
 }
 
 /// The messaging engine: one identity, one node connection, LXMF text messages, delivered

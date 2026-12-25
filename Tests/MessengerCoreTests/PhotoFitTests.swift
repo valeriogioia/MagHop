@@ -136,6 +136,20 @@ struct PhotoFitTests {
         #expect(sent.first?.geometry == PhotoGeometry(pixelWidth: 1600, pixelHeight: 400, orientation: 1))
     }
 
+    /// The small photo beside a caption covers its frame, and a very long one decodes few pixels.
+    @Test func smallPhotoFillsItsFrame() throws {
+        let size = CGSize(width: 84, height: 58)
+        for geometry in [PhotoGeometry(pixelWidth: 4000, pixelHeight: 3000), PhotoGeometry(pixelWidth: 3000, pixelHeight: 4000)] {
+            let fit = try #require(PhotoFit.fill(geometry, size: size))
+            #expect(fit.targetSize == size)
+            #expect(fit.imageSize.width >= 84 - 0.01 && fit.imageSize.height >= 58 - 0.01)
+            #expect(min(fit.imageSize.width - 84, fit.imageSize.height - 58) < 0.01)
+        }
+        let long = PhotoGeometry(pixelWidth: 20000, pixelHeight: 100)
+        #expect(try #require(PhotoFit.fill(long, size: size)).targetPixels(displayScale: 3, source: long).width <= 1008)
+        #expect(PhotoFit.fill(long, size: .zero) == nil)
+    }
+
     @Test func olderRecordsDecodeWithoutGeometry() throws {
         let record = StoredAttachment(kind: .image, name: "Photo.jpg", size: 10, format: "jpg")
         var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as? [String: Any])

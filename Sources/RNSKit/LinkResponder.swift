@@ -267,10 +267,12 @@ public struct LinkResponder: Sendable {
     public let destinationHash: Data
     /// Link cost announced by the destination: the value key stamps must reach.
     public let linkCost: Double
-    /// Highest MTU confirmed to an initiator. The reference clamps the MTU to
-    /// what the receiving interface supports; 500 bytes is what it confirms on
-    /// an interface without MTU autoconfiguration.
-    public let maximumMTU: Int
+    /// Highest MTU confirmed to an initiator, at most `LinkRequest.maximumMTU`. The reference
+    /// clamps the MTU to what the receiving interface supports; 500 bytes is what it confirms
+    /// on an interface without MTU autoconfiguration. A change counts for the next links.
+    public var maximumMTU: Int {
+        didSet { maximumMTU = max(LinkRequest.minimumMTU, min(maximumMTU, LinkRequest.maximumMTU)) }
+    }
     /// Whether data packets are proved, as `LXMF.LXMRouter.delivery_packet` does.
     public let proveDataPackets: Bool
     /// Whether resource advertisements are rejected (`RNS.Resource.reject`).
@@ -298,11 +300,22 @@ public struct LinkResponder: Sendable {
             }
         }
     }
+    /// Whether a link asked for large packets and none is known to have arrived yet (see
+    /// `LinkTransfers.awaitsLargePackets`).
+    public var awaitsLargePackets: Bool {
+        sessions.values.contains { $0.transfers.awaitsLargePackets }
+    }
     /// Bytes of data, all together over every link, of the incoming resources above
     /// `ResourceTransfer.largeSize` in transfer.
     public var largeIncomingBytes: Int {
         sessions.values.reduce(0) { $0 + $1.transfers.largeIncomingBytes }
     }
+    /// Until when new links get the default MTU, after large packets were lost on a link
+    /// (`LinkTransfers.Event.largePacketsLost`). A request does not tell who sent it, so this
+    /// holds for every new link of the responder.
+    public var defaultMTUUntil: Date?
+    /// Seconds new links get the default MTU after large packets were lost.
+    public static let defaultMTUPeriod: TimeInterval = 600
     /// Ids of links that closed, oldest first.
     private var closedLinkIDs: [Data] = []
 
@@ -337,7 +350,7 @@ public struct LinkResponder: Sendable {
         self.identity = identity
         destinationHash = identity.destinationHash(fullName: fullName)
         self.linkCost = linkCost
-        self.maximumMTU = max(1, min(maximumMTU, LinkRequest.mtuMask))
+        self.maximumMTU = max(LinkRequest.minimumMTU, min(maximumMTU, LinkRequest.maximumMTU))
         self.proveDataPackets = proveDataPackets
         self.rejectResources = rejectResources
         self.maximumResourceSize = max(0, min(maximumResourceSize, ResourceTransfer.maximumSegmentedSize))
@@ -422,14 +435,24 @@ public struct LinkResponder: Sendable {
             }
             if session.state != .handshake {
                 let result = session.transfers.tick(at: now)
-                absorb(result, linkID: linkID, into: &output)
-                if !result.packets.isEmpty {
-                    session.lastOutbound = now
-                }
+                absorb(result, linkID: linkID, session: &session, at: now, into: &output)
+                if result.closeLink { continue }
             }
             sessions[linkID] = session
         }
         return output
+    }
+
+    /// When a resource that arrives on any link next asks for missing parts, if none arrives before.
+    public var nextPartDeadline: Date? {
+        sessions.values.compactMap(\.transfers.nextPartDeadline).min()
+    }
+
+    /// Tells every link that the device was suspended (see `LinkTransfers.noteSuspension`).
+    public mutating func noteSuspension() {
+        for linkID in Array(sessions.keys) {
+            sessions[linkID]?.transfers.noteSuspension()
+        }
     }
 
     /// Builds a data packet (context `none`) with `plaintext` on an established link, for
@@ -488,6 +511,10 @@ public struct LinkResponder: Sendable {
             output.events.append(.requestRejected(request, .duplicate))
             return
         }
+        if let asked = request.requestedMTU, asked < LinkRequest.minimumMTU {
+            output.events.append(.requestRejected(request, .malformed("MTU of \(asked)")))
+            return
+        }
         let value = request.stampValue
         // RNS.Transport.LR_STAMPS_ENFORCED is on by default.
         guard request.stampSatisfies(cost: linkCost) else {
@@ -510,7 +537,11 @@ public struct LinkResponder: Sendable {
         }
 
         let ephemeralPublicKey = ephemeralKey.publicKey.rawRepresentation
-        let mtu = min(request.requestedMTU ?? LinkRequest.defaultMTU, maximumMTU)
+        let limited = defaultMTUUntil.map { now < $0 } ?? false
+        let mtu = min(
+            request.requestedMTU ?? LinkRequest.defaultMTU,
+            limited ? min(maximumMTU, LinkRequest.defaultMTU) : maximumMTU
+        )
         let token: Token
         let cipher: LinkCipher
         let proof: Data
@@ -719,6 +750,9 @@ public struct LinkResponder: Sendable {
         absorb(result, linkID: linkID, into: &output)
         if !result.packets.isEmpty {
             session.lastOutbound = now
+        }
+        if result.events.contains(.largePacketsLost) {
+            defaultMTUUntil = now.addingTimeInterval(Self.defaultMTUPeriod)
         }
         if result.closeLink {
             // RNS.Resource.cancel tears the link down after a corrupt resource.

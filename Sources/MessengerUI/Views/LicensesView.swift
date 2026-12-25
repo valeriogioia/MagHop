@@ -3,6 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
+import MessengerCore
 import SwiftUI
 
 /// The iOS target bundles these files directly from the repository root.
@@ -41,11 +42,32 @@ enum LicenseDocument: String, Sendable {
     }
 }
 
-/// Settings → Licenses. All documents are available offline.
+/// Settings → Licenses: the license and where the source is, then the documents, all available
+/// offline. Condition 2 of `LICENSE-EXCEPTION` depends on the first part.
 struct LicensesView: View {
-    /// The project license, the additional permission and the original third-party notices.
+    /// The license of MagHop, in one sentence.
+    static let statement = "MagHop is free software under the GNU General Public License, version 3 or later."
+
+    @Environment(\.openURL) private var openURL
+
+    /// The source, the project license, the additional permission and the original third-party
+    /// notices.
     var body: some View {
-        ContactScreen(title: "Licenses", message: "MagHop © 2026 Valerio Gioia") {
+        ContactScreen(title: "Licenses", message: Self.statement) {
+            RowGroup {
+                Button {
+                    openURL(SupportContact.sourceCodeURL)
+                } label: {
+                    ContactRow(
+                        systemImage: "chevron.left.forwardslash.chevron.right",
+                        title: "Source code",
+                        subtitle: SupportContact.sourceCodeAddress
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Source code, \(SupportContact.sourceCodeAddress)")
+                .accessibilityHint(HelpText.webHint)
+            }
             RowGroup {
                 link(.gpl, systemImage: "doc.text", subtitle: "GNU General Public License")
                 ContactRowDivider()
@@ -53,7 +75,8 @@ struct LicensesView: View {
                 ContactRowDivider()
                 link(.notice, systemImage: "books.vertical", subtitle: "Protocols and the bzip2 license")
             }
-            ReportHint("MagHop is free software. You can share and modify it under the GNU GPL version 3 or later. It comes without warranty.")
+            ReportHint("MagHop © 2026 Valerio Gioia")
+            ReportHint("You can share and modify MagHop under this license. It comes without warranty.")
         }
     }
 

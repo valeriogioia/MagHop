@@ -20,6 +20,7 @@ extension EngineCore {
         let existing = relays[destination]
         let sameAnnounce = existing?.randomHash == announce.randomHash
         guard packet.hops < PathTable.maximumHops else { return false }
+        let isPathResponse = packet.context == AnnounceBuilder.pathResponseContext
         if let existing {
             if seeded && sameAnnounce { return true }
             if let previous = existing.announce.emittedAt, let emitted = info.emittedAt, emitted < previous {
@@ -38,6 +39,11 @@ extension EngineCore {
                 let preferred = path.interface == interface || packet.hops + 1 < path.hops || existing?.routeFailure != nil
                 guard changed && preferred else {
                     notePath(packet: packet, announce: announce, on: interface, at: time)
+                    if isPathResponse, existing?.routeRetry == .asked {
+                        // The server found the relay again on the route we hold.
+                        refreshRelayRoute(destination, at: time, isPathResponse: true)
+                        updateRelaySelection()
+                    }
                     return true
                 }
                 router.removePath(to: destination)
@@ -49,7 +55,8 @@ extension EngineCore {
             heardAt: heardAt,
             linkCost: announce.destinationStamp?.linkCost,
             randomHash: announce.randomHash,
-            routeFailure: existing?.routeFailure
+            routeFailure: existing?.routeFailure,
+            routeRetry: existing?.routeRetry
         )
         // The chosen relay, the previous one and the MagHop inbox are never evicted: they are
         // used by address.
@@ -60,7 +67,7 @@ extension EngineCore {
         }
         if !seeded, let interface {
             notePath(packet: packet, announce: announce, on: interface, at: time)
-            refreshRelayRoute(destination, at: time)
+            refreshRelayRoute(destination, at: time, isPathResponse: isPathResponse)
             if selectedRelay == destination, existing?.announce.pathHops != info.pathHops {
                 relayReported = false
             }
@@ -167,7 +174,28 @@ extension EngineCore {
         startInboxSyncIfWanted()
     }
 
+    /// Whether the latest automatic check started less than `automaticSyncInterval` ago, or less than
+    /// `returnSyncInterval` when we came back since. One in the future (the clock was set back) does
+    /// not count, or it would hold back every check.
+    func isWithinAutomaticSyncInterval(at time: Date) -> Bool {
+        guard let last = lastAutomaticSync else { return false }
+        let elapsed = time.timeIntervalSince(last)
+        let hasReturned = returnedAt.map { $0 > last } ?? false
+        let interval = hasReturned ? min(configuration.returnSyncInterval, configuration.automaticSyncInterval) : configuration.automaticSyncInterval
+        return elapsed >= 0 && elapsed < interval
+    }
+
+    /// Forgets an automatic check asked for while the one that just ended ran: that one did its
+    /// work. Without this, it would follow as soon as `automaticSyncInterval` is over.
+    func dropInboxCheckAskedMeanwhile() {
+        guard !syncWantedByUser, isWithinAutomaticSyncInterval(at: now()) else { return }
+        syncWanted = false
+    }
+
     /// Starts the inbox check that was asked for, when connected and a node is known.
+    ///
+    /// An automatic check waits until `automaticSyncInterval` after the previous one, also across
+    /// a relaunch.
     ///
     /// The check tries the selected node first, then the next ones of the ranking, up to
     /// `maximumRelayNodesPerAttempt`. Nodes backing off after recent failures are left out of
@@ -188,8 +216,8 @@ extension EngineCore {
         guard syncWanted || preferredDue else { return }
         let byUser = syncWantedByUser
         let resuming = !byUser && inboxResumeOnConnect && inboxResumeWanted
-        if !byUser, !resuming, !preferredDue, let last = lastAutomaticSync, time.timeIntervalSince(last) < configuration.automaticSyncInterval {
-            syncWanted = false
+        if !byUser, !resuming, !preferredDue, isWithinAutomaticSyncInterval(at: time) {
+            // Postponed, not dropped: the tick comes back here until the interval is over.
             inboxResumeOnConnect = false
             return
         }
@@ -210,7 +238,9 @@ extension EngineCore {
                 }
                 return
             }
-            if let retryAt = relaySelector.nextRetry(relays.values.map(\.candidate), now: time, failures: relayFailures) {
+            if let retryAt = relaySelector.nextRetry(
+                relays.values.map(\.candidate), now: time, failures: relayFailures, preferred: preferredRelay
+            ) {
                 log("INBOX every propagation node is backing off after failures; next check at \(clock.string(from: retryAt))")
                 reportSyncUnreachable(retryAt: retryAt)
             } else {
@@ -247,16 +277,17 @@ extension EngineCore {
         openInboxLink()
     }
 
-    /// The nodes an inbox check tries, in order: the selected node first, then the ranking. With
-    /// a specific relay, that relay alone once it is known, and only after its back-off for an
-    /// automatic check.
+    /// The nodes an inbox check tries, in order: the selected node first, then the ranking. The
+    /// preferred relay comes before the selected one, so a check the user asks for tries it first
+    /// even while it backs off and another relay is in use. With a specific relay, that relay
+    /// alone once it is known, and only after its back-off for an automatic check.
     ///
     /// - Parameter ignoringBackoff: Whether nodes backing off after failures are included, for
     ///   a check the user asked for.
     func inboxSyncOrder(ignoringBackoff: Bool) -> [Data] {
         if let chosen = chosenRelay {
             guard relays[chosen] != nil else { return [] }
-            if !ignoringBackoff, let end = relayFailures.backoffEnd(of: chosen, configuration: configuration.relaySelection),
+            if !ignoringBackoff, let end = relayBackoffEnd(of: chosen),
                end > now() {
                 return []
             }
@@ -268,7 +299,7 @@ extension EngineCore {
             preferred: preferredRelay
         ).map(\.destinationHash)
         var order = ranked
-        if let selected = selectedRelay, let index = order.firstIndex(of: selected) {
+        if order.first != preferredRelay, let selected = selectedRelay, let index = order.firstIndex(of: selected) {
             order.remove(at: index)
             order.insert(selected, at: 0)
         }
@@ -282,6 +313,9 @@ extension EngineCore {
                 inboxNodeFailed(run.node, reason: "the node is no longer known")
             }
             return
+        }
+        if run.node == preferredRelay {
+            preferredInboxAttemptedAt = now()
         }
         switch ensureLink(
             .relay(run.node), publicKey: relay.announce.publicKey, linkCost: relay.linkCost,
@@ -333,8 +367,9 @@ extension EngineCore {
         updateRelaySelection()
         syncRetryNodes = Set(run.tried)
         // A missing path backs off like an unanswered handshake; a new route retries earlier.
-        let retryAt = relaySelector.nextRetry(relays.values.map(\.candidate), now: time, failures: relayFailures)
-            ?? time.addingTimeInterval(configuration.relaySelection.failureBackoff)
+        let retryAt = relaySelector.nextRetry(
+            relays.values.map(\.candidate), now: time, failures: relayFailures, preferred: preferredRelay
+        ) ?? time.addingTimeInterval(configuration.relaySelection.failureBackoff)
         log("INBOX failed: no propagation node answered; next check at \(clock.string(from: retryAt))")
         reportSyncUnreachable(retryAt: retryAt)
         continueInboxChecks(after: run)
@@ -361,7 +396,7 @@ extension EngineCore {
             emit(.inboxSync(.failed(.noRelay)))
             return
         }
-        let retryAt = relayFailures.backoffEnd(of: chosen, configuration: configuration.relaySelection)
+        let retryAt = relayBackoffEnd(of: chosen)
             ?? time.addingTimeInterval(configuration.relaySelection.failureBackoff)
         log("INBOX chosen relay \(chosen.hex) is backing off after failures; next check at \(clock.string(from: retryAt))")
         reportSyncUnreachable(retryAt: retryAt)
@@ -394,13 +429,15 @@ extension EngineCore {
             }
             let sent = try link.initiator.request(
                 path: LXMFPropagationSync.path, data: LXMFPropagationSync.Request.list.value,
-                timeout: configuration.syncRequestTimeout, at: time
+                timeout: configuration.listTimeout(roundTrip: link.initiator.rtt), at: time
             )
             output.events += sent.output.events
             output.packets += sent.output.packets
             link.lastActivity = time
             links[linkID] = link
             run.phase = .listing(requestID: sent.requestID)
+            run.listRequestedAt = time
+            run.listWasSuspended = false
             inboxSync = run
             process(output, linkID: linkID)
         } catch {
@@ -697,9 +734,20 @@ extension EngineCore {
     }
 
     /// Handles a list or download request that got no answer.
-    func inboxRequestFailed(requestID: Data, failure: LinkRequestFailure) {
+    ///
+    /// A node that opens the link but never sends the list does not work now, like one that
+    /// does not answer a link request: it counts a failure and backs off, and the check goes on
+    /// with the next node. Its link is closed when nothing else uses it, since the node may have
+    /// restarted and forgotten it. Not after a suspension, when the answer may have come unread,
+    /// nor once a list arrived: the check then resumes.
+    func inboxRequestFailed(requestID: Data, failure: LinkRequestFailure, linkID: Data) {
         guard let run = inboxSync else { return }
         switch run.phase {
+        case .listing(let pending) where pending == requestID && failure == .timedOut && !run.listWasSuspended:
+            inboxNodeFailed(run.node, reason: "no answer to the list request")
+            if !isInUse(linkID) {
+                closeLink(linkID, reason: "the node did not send the list")
+            }
         case .listing(let pending) where pending == requestID, .downloading(let pending) where pending == requestID:
             log("INBOX request failed: \(failure)")
             endInboxSync(failure: .interrupted, resumable: true)
@@ -716,6 +764,7 @@ extension EngineCore {
             return
         }
         inboxSync = nil
+        dropInboxCheckAskedMeanwhile()
         lastInboxActivity = now()
         lastSyncFailure = nil
         syncRetryAt = nil
@@ -750,6 +799,7 @@ extension EngineCore {
             return
         }
         inboxSync = nil
+        dropInboxCheckAskedMeanwhile()
         lastInboxActivity = now()
         lastSyncFailure = failure
         lastInboxNode = run.node

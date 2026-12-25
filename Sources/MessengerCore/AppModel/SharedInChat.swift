@@ -6,8 +6,8 @@ import Foundation
 
 /// A category of Shared in chat (`mvp-shared-chat-*` boards).
 public enum SharedCategory: String, CaseIterable, Hashable, Sendable {
-    /// Photos (`FIELD_IMAGE`).
-    case photos
+    /// Photos (`FIELD_IMAGE`) and checked videos.
+    case media
     /// Named files, audio documents included.
     case files
     /// Voice notes (`FIELD_AUDIO`).
@@ -15,40 +15,90 @@ public enum SharedCategory: String, CaseIterable, Hashable, Sendable {
     /// Web links in the visible text.
     case links
 
-    /// The label of the category: "Photos", "Files", "Voice notes", "Links".
+    /// The label of the category: "Media", "Files", "Voice notes", "Links".
     public var title: String {
         switch self {
-        case .photos: return "Photos"
+        case .media: return "Media"
         case .files: return "Files"
         case .voiceNotes: return "Voice notes"
         case .links: return "Links"
         }
     }
 
-    /// The lowercase name used in sentences: "photos", "voice notes".
+    /// The lowercase name used in sentences: "media", "voice notes".
     public var noun: String {
         title.lowercased()
     }
 
-    /// The placeholder of the search field: "Search photos".
+    /// The placeholder of the search field: "Search media".
     public var searchPrompt: String {
         "Search " + noun
     }
 
-    /// The title of an empty category: "No photos yet".
+    /// The title of an empty category: "No media yet".
     public var emptyTitle: String {
         "No " + noun + " yet"
     }
 
-    /// The explanation of an empty category: "Photos you and Maya Chen share in this chat will
+    /// The explanation of an empty category: "Media you and Maya Chen share in this chat will
     /// appear here."
     public func emptyMessage(name: String) -> String {
         title + " you and " + name + " share in this chat will appear here."
     }
 
-    /// The explanation of a search without matches: "Try another search in photos."
+    /// The explanation of a search without matches: "Try another search in links."
     public var noMatchesMessage: String {
         "Try another search in " + noun + "."
+    }
+}
+
+/// What Media lists: everything, or only its photos or its videos.
+public enum SharedMediaFilter: String, CaseIterable, Hashable, Sendable {
+    /// Photos and videos.
+    case all
+    /// Photos only.
+    case photos
+    /// Videos only.
+    case videos
+
+    /// The label of the filter: "All", "Photos", "Videos".
+    public var title: String {
+        switch self {
+        case .all: return "All"
+        case .photos: return "Photos"
+        case .videos: return "Videos"
+        }
+    }
+
+    /// The word for what it lists, in sentences.
+    private var noun: String {
+        self == .all ? SharedCategory.media.noun : title.lowercased()
+    }
+
+    /// The title when it lists nothing: "No videos yet".
+    public var emptyTitle: String {
+        "No " + noun + " yet"
+    }
+
+    /// The explanation when it lists nothing: "Videos you and Maya Chen share in this chat will
+    /// appear here."
+    public func emptyMessage(name: String) -> String {
+        self == .all ? SharedCategory.media.emptyMessage(name: name)
+            : title + " you and " + name + " share in this chat will appear here."
+    }
+
+    /// The explanation of a search without matches: "Try another search in videos."
+    public var noMatchesMessage: String {
+        "Try another search in " + noun + "."
+    }
+
+    /// Whether it lists `item`.
+    public func includes(_ item: SharedItem) -> Bool {
+        switch self {
+        case .all: return true
+        case .photos: return !item.isVideo
+        case .videos: return item.isVideo
+        }
     }
 }
 
@@ -72,7 +122,7 @@ public struct SharedItemID: Hashable, Sendable {
 public struct SharedItem: Identifiable, Equatable, Sendable {
     /// What the item is.
     public enum Content: Equatable, Sendable {
-        /// A photo, file or voice note record.
+        /// A photo, video, file or voice note record.
         case attachment(StoredAttachment)
         /// A validated web link.
         case link(URL)
@@ -111,10 +161,15 @@ public struct SharedItem: Identifiable, Equatable, Sendable {
         self.isAvailable = isAvailable
     }
 
-    /// The attachment record, for photos, files and voice notes.
+    /// The attachment record, for photos, videos, files and voice notes.
     public var attachment: StoredAttachment? {
         if case .attachment(let attachment) = content { return attachment }
         return nil
+    }
+
+    /// Whether it is a checked video.
+    public var isVideo: Bool {
+        attachment?.isVideo == true
     }
 
     /// The destination, for links.
@@ -150,13 +205,14 @@ public struct SharedMonth: Identifiable, Equatable, Sendable {
     public var id: Date { start }
 }
 
-/// What Shared in chat lists for one conversation: the photos, files, voice notes and links of
+/// What Shared in chat lists for one conversation: the media, files, voice notes and links of
 /// sent and received messages, newest first in the conversation's arrival order.
 ///
 /// Built from local data only: it never fetches a link preview and never downloads a missing
 /// attachment. Messages hidden behind an invalid signature are left out, and so are quotes
 /// (a reply stores only a reference to its original, never a copy of its attachments) and
-/// automatic labels (`PhotoCaption`). Audio documents stay under Files.
+/// automatic labels (`PhotoCaption`). Audio documents stay under Files; a video is listed under
+/// Media only, and a message whose attachment is still to be checked not at all.
 public struct SharedCollection: Equatable, Sendable {
     /// Every item, newest first.
     public let items: [SharedItem]
@@ -186,7 +242,7 @@ public struct SharedCollection: Equatable, Sendable {
 
     /// Up to `limit` locally available photos, newest first, for the stack of the contact row.
     public func previewPhotos(limit: Int = 3) -> [SharedItem] {
-        Array(items.lazy.filter { $0.category == .photos && $0.isAvailable && $0.attachment?.usability == .ready }.prefix(max(0, limit)))
+        Array(items.lazy.filter { $0.category == .media && !$0.isVideo && $0.isAvailable && $0.attachment?.usability == .ready }.prefix(max(0, limit)))
     }
 
     /// The item with `id`, if it is still listed.
@@ -196,22 +252,28 @@ public struct SharedCollection: Equatable, Sendable {
 
     /// The items of `category` that match `query`, newest first: case- and
     /// diacritic-insensitive over the name, the link's destination, the visible caption, the
-    /// sender and the date as shown. A blank query matches every item.
+    /// sender, the date as shown and the length of a video. A blank query matches every item.
     ///
     /// - Parameters:
     ///   - category: The selected category.
+    ///   - filter: The selected filter of Media; ignored for the other categories.
     ///   - query: The words typed, as one phrase.
     ///   - sender: The sender label of an item ("You" or the contact's name).
     ///   - dateText: The date of an item as the list shows it.
     public func search(
-        _ category: SharedCategory, query: String, sender: (SharedItem) -> String, dateText: (Date) -> String
+        _ category: SharedCategory, filter: SharedMediaFilter = .all, query: String, sender: (SharedItem) -> String,
+        dateText: (Date) -> String
     ) -> [SharedItem] {
-        let listed = items(in: category)
+        let listed = items(in: category).filter { category != .media || filter.includes($0) }
         let needle = MessageSearchIndex.fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !needle.isEmpty else { return listed }
         return listed.filter { item in
             var fields = [item.title, item.caption, sender(item), dateText(item.date)]
             if let url = item.url { fields.append(url.absoluteString) }
+            if item.isVideo {
+                // "video", "0:18" and "video 0:18".
+                fields.append((["Video"] + [item.attachment?.duration.map(VideoText.clock)].compactMap { $0 }).joined(separator: " "))
+            }
             return fields.contains { MessageSearchIndex.fold($0).contains(needle) }
         }
     }
@@ -250,19 +312,19 @@ public struct SharedCollection: Equatable, Sendable {
     }
 
     /// The shared items of one message, in index order; none for a message hidden behind an
-    /// invalid signature.
+    /// invalid signature or while its attachment is still to be checked.
     static func items(of message: StoredMessage, isAvailable: (StoredMessage, StoredAttachment) -> Bool) -> [SharedItem] {
-        guard SignatureNotice(message) != .invalid else { return [] }
+        guard SignatureNotice(message) != .invalid, !message.isCheckingAttachment else { return [] }
         let visible = PhotoCaption.visibleText(of: message)
         let links = webLinks(in: visible)
         let caption = excerpt(of: visible, without: links.map(\.range))
         let attachments = message.attachments ?? []
         var result: [SharedItem] = []
-        for (index, attachment) in attachments.enumerated() {
+        for (index, attachment) in attachments.enumerated() where !attachment.isUncheckedVideo {
             let category: SharedCategory
             switch attachment.kind {
-            case .image: category = .photos
-            case .file: category = .files
+            case .image: category = .media
+            case .file: category = attachment.isVideo ? .media : .files
             case .audio: category = .voiceNotes
             }
             result.append(SharedItem(
@@ -433,6 +495,7 @@ extension MessengerModel {
             hasher.combine(message.title.count)
             for attachment in message.attachments ?? [] {
                 hasher.combine(attachment.isRemoved)
+                hasher.combine(attachment.video)
             }
         }
         return hasher.finalize()

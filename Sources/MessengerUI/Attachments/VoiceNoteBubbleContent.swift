@@ -51,13 +51,7 @@ struct VoiceNoteBubbleContent: View {
     @Environment(\.voiceBubbleAccessories) private var bubbleAccessories
     /// The Mac bubble around a chat note, for its insets; nil elsewhere.
     @Environment(\.attachmentBubbleKind) private var kind
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
-
-    /// The conversation's colors in the active theme and color scheme.
-    private var colors: ConversationColors {
-        ConversationColors(theme: theme, scheme: colorScheme)
-    }
+    @Environment(\.conversationColors) private var colors
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -244,7 +238,7 @@ struct VoiceNoteBubbleContent: View {
                     Text(AttachmentSizeText.item(size))
                 }
                 .font(large ? .body : .caption)
-                .foregroundStyle(isOutgoing ? colors.outgoingSecondary : Color.secondary)
+                .magHopSupportingText(otherwise: isOutgoing ? colors.outgoingSecondary : Color.secondary, isTinted: isOutgoing)
                 .accessibilityElement(children: .combine)
                 if large, showsSpeed {
                     Spacer(minLength: 0)
@@ -264,7 +258,7 @@ struct VoiceNoteBubbleContent: View {
                 Text(AttachmentSizeText.item(size))
             }
             .font(.caption)
-            .foregroundStyle(isOutgoing ? colors.outgoingSecondary : Color.secondary)
+            .magHopSupportingText(otherwise: isOutgoing ? colors.outgoingSecondary : Color.secondary, isTinted: isOutgoing)
             .accessibilityElement(children: .combine)
         }
     }
@@ -323,7 +317,7 @@ struct VoiceNoteBubbleContent: View {
                         .font(.subheadline.weight(.semibold))
                     Text(VoiceNotePlayability.unsupportedReason(mode: mode))
                         .font(.caption)
-                        .foregroundStyle(isOutgoing ? colors.outgoingSecondary : Color.secondary)
+                        .magHopSupportingText(otherwise: isOutgoing ? colors.outgoingSecondary : Color.secondary, isTinted: isOutgoing)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)

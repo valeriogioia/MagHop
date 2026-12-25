@@ -255,6 +255,32 @@ struct TCPClientSendTests {
         #expect(interface.statistics.bytesSent == 2)
     }
 
+    @Test("Several packets go in one write, each in its frame; an invalid one does not hold back the others")
+    func sendsSeveralPackets() async throws {
+        let node = try RecordingNode()
+        let port = try await node.start()
+        defer { node.stop() }
+        let interface = TCPClientInterface(host: "127.0.0.1", port: port, keepaliveInterval: 0)
+        let log = StateLog(interface.start())
+        #expect(await eventually { interface.statistics.keepalivesSent == 1 })
+        let large = LinkPacket.build(
+            destination: Data(repeating: 9, count: 16), packetType: .data, context: LinkPacket.Context.resource,
+            payload: Data(repeating: 0x7E, count: 16_000)
+        )
+        // Only a packet of a link may be longer than the MTU of Reticulum.
+        let tooLong = packetWithReservedBytes + Data(count: LinkRequest.defaultMTU)
+        let results = await interface.send(packets: [packetWithReservedBytes, Data(), large, tooLong])
+        #expect(results == [nil, .invalidPacket, nil, .packetTooLarge(tooLong.count)])
+        let expected = HDLC.frame(Data()) + HDLC.frame(packetWithReservedBytes) + HDLC.frame(large)
+        #expect(await eventually { node.received.count >= expected.count })
+        #expect(node.received == expected)
+        #expect(interface.statistics.packetsSent == 2)
+        interface.stop()
+        #expect(await eventually { log.isFinished })
+        let closed = await interface.send(packets: [packetWithReservedBytes])
+        #expect(closed == [.closed])
+    }
+
     @Test("Sending before the connection exists throws")
     func sendBeforeConnectingThrows() async throws {
         let interface = TCPClientInterface(host: "127.0.0.1", port: 9)

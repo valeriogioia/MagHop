@@ -5,7 +5,7 @@
 import MessengerCore
 import SwiftUI
 
-// Shared in chat (`mvp-shared-chat-*` boards, design/README.md "Shared in chat"): the photos,
+// Shared in chat (`mvp-shared-chat-*` boards, design/README.md "Shared in chat"): the media,
 // files, voice notes and links of one conversation, browsed from local data only.
 
 /// The texts Shared in chat shows for dates and senders.
@@ -152,7 +152,7 @@ struct SharedInChatEntry: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Shared in chat with \(model.titleName(destination)), \(SharedText.count(count))")
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Opens the photos, files, voice notes and links of this chat")
+            .accessibilityHint("Opens the media, files, voice notes and links of this chat")
         }
         .sharedCollection($collection, model: model, destination: destination)
     }
@@ -236,9 +236,14 @@ struct SharedPhotoStack: View {
 struct SharedInChatView: View {
     let model: MessengerModel
     let destination: Data
+    /// Opens the conversation at a message, from the player of a video.
+    let showInChat: ((UUID) -> Void)?
 
     @State private var collection: SharedCollection?
     @State private var category: SharedCategory
+    @State private var filter = SharedMediaFilter.all
+    /// The video open in the player.
+    @State private var playing: VideoPlayback?
     @State private var query = ""
     @State private var isSearching = false
     @State private var width: CGFloat = 0
@@ -247,9 +252,10 @@ struct SharedInChatView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     /// Creates the screen, opening at `category`.
-    init(model: MessengerModel, destination: Data, category: SharedCategory = .photos) {
+    init(model: MessengerModel, destination: Data, category: SharedCategory = .media, showInChat: ((UUID) -> Void)? = nil) {
         self.model = model
         self.destination = destination
+        self.showInChat = showInChat
         _category = State(initialValue: category)
     }
 
@@ -319,6 +325,7 @@ struct SharedInChatView: View {
         }
         .onAppear { SharedPlaybackScope.enter() }
         .onDisappear { SharedPlaybackScope.leave() }
+        .videoPlayer($playing, model: model) { showInChat?($0) }
         .sharedCollection($collection, model: model, destination: destination)
     }
 
@@ -408,7 +415,7 @@ struct SharedInChatView: View {
     /// The symbol of a category in the sidebar.
     static func symbol(_ category: SharedCategory) -> String {
         switch category {
-        case .photos: return "photo"
+        case .media: return "photo"
         case .files: return "doc.text"
         case .voiceNotes: return "waveform"
         case .links: return "link"
@@ -418,11 +425,16 @@ struct SharedInChatView: View {
     /// The search field, the months and their items, or an empty state.
     private var feed: some View {
         let matches = collection?.search(
-            category, query: query, sender: { SharedText.sender($0, name: name) }, dateText: SharedText.day
+            category, filter: filter, query: query, sender: { SharedText.sender($0, name: name) }, dateText: SharedText.day
         ) ?? []
-        let hasItems = (collection?.count(of: category) ?? 0) > 0
+        let listed = collection?.items(in: category) ?? []
+        let isFiltered = category == .media && filter != .all
+        let hasItems = isFiltered ? listed.contains(where: filter.includes) : !listed.isEmpty
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if category == .media, !listed.isEmpty {
+                    mediaFilter
+                }
                 if isSearching {
                     searchField
                 }
@@ -432,11 +444,13 @@ struct SharedInChatView: View {
                         .padding(.top, 40)
                 } else if !hasItems {
                     EmptyStateView(
-                        systemImage: Self.symbol(category), title: category.emptyTitle, message: category.emptyMessage(name: name)
+                        systemImage: isFiltered && filter == .videos ? "video" : Self.symbol(category),
+                        title: isFiltered ? filter.emptyTitle : category.emptyTitle,
+                        message: isFiltered ? filter.emptyMessage(name: name) : category.emptyMessage(name: name)
                     )
                 } else if matches.isEmpty {
                     VStack(spacing: 4) {
-                        EmptyStateView(systemImage: "magnifyingglass", title: "No results", message: category.noMatchesMessage)
+                        EmptyStateView(systemImage: "magnifyingglass", title: "No results", message: isFiltered ? filter.noMatchesMessage : category.noMatchesMessage)
                         MagHopSecondaryButton(title: "Clear search") {
                             query = ""
                             searchFocused = true
@@ -454,6 +468,31 @@ struct SharedInChatView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .accessibilityLabel(category.title)
+    }
+
+    /// All, Photos and Videos (`sc-kind`): small capsules with a 44 pt target.
+    private var mediaFilter: some View {
+        HStack(spacing: 6) {
+            ForEach(SharedMediaFilter.allCases, id: \.self) { option in
+                let selected = option == filter
+                Button {
+                    filter = option
+                } label: {
+                    Text(option.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(selected ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 6)
+                        .background(selected ? selectedCategoryFill : AnyShapeStyle(MagHopSurface.field), in: Capsule())
+                        .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Media filter")
     }
 
     /// The field that searches the selected category.
@@ -504,8 +543,8 @@ struct SharedInChatView: View {
             .accessibilityLabel("\(SharedText.month(month.start)), \(SharedText.count(month.items.count))")
             .accessibilityAddTraits(.isHeader)
             switch category {
-            case .photos:
-                photoGrid(month.items)
+            case .media:
+                mediaGrid(month.items)
             case .voiceNotes:
                 RowGroup(isLazy: true) {
                     ForEach(Array(month.items.enumerated()), id: \.element.id) { offset, item in
@@ -535,24 +574,67 @@ struct SharedInChatView: View {
     }
 
     /// Three columns of square crops (four from 660 pt), without file name labels.
-    private func photoGrid(_ items: [SharedItem]) -> some View {
+    private func mediaGrid(_ items: [SharedItem]) -> some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 5), count: width >= Self.sidebarWidth ? 4 : 3)
         return LazyVGrid(columns: columns, spacing: 5) {
             ForEach(items) { item in
-                NavigationLink(value: MainRoute.sharedItem(destination, item.id)) {
-                    Color.clear
-                        .aspectRatio(1, contentMode: .fit)
-                        .overlay {
-                            SharedPhotoThumbnail(model: model, destination: destination, item: item)
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .contentShape(Rectangle())
+                if item.isVideo {
+                    videoTile(item)
+                } else {
+                    NavigationLink(value: MainRoute.sharedItem(destination, item.id)) {
+                        tile(item)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Photo, \(SharedText.spokenMeta(item, name: name))\(item.isAvailable ? "" : ", unavailable")")
+                    .accessibilityHint("Opens the photo")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Photo, \(SharedText.spokenMeta(item, name: name))\(item.isAvailable ? "" : ", unavailable")")
-                .accessibilityHint("Opens the photo")
             }
         }
+    }
+
+    /// A video of the grid with its length: it opens the player, paused. One this device cannot
+    /// play or no longer has opens its details.
+    @ViewBuilder
+    private func videoTile(_ item: SharedItem) -> some View {
+        let duration = item.isAvailable ? item.attachment?.duration : nil
+        let label = [VideoText.spokenSummary(duration: duration), item.caption, SharedText.spokenMeta(item, name: name)]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+        let content = tile(item).overlay(alignment: .bottomTrailing) {
+            if let duration {
+                Label(VideoText.clock(duration), systemImage: "play.fill")
+                    .labelStyle(VideoBadgeStyle())
+                    .padding(5)
+            }
+        }
+        if item.isAvailable, let attachment = item.attachment, attachment.video == .playable,
+           let message = model.messages(with: destination).first(where: { $0.id == item.id.messageID }) {
+            Button {
+                playing = VideoPlayback(attachment, of: message, model: model)
+            } label: {
+                content
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+            .accessibilityHint("Opens the video")
+        } else {
+            NavigationLink(value: MainRoute.sharedItem(destination, item.id)) {
+                content
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.isAvailable ? label : label + ", unavailable")
+            .accessibilityHint("Opens the file details")
+        }
+    }
+
+    /// The square crop of a photo or a video.
+    private func tile(_ item: SharedItem) -> some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                SharedPhotoThumbnail(model: model, destination: destination, item: item)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
     }
 }
 
@@ -723,7 +805,7 @@ struct SharedVoicePlayer: View {
     }
 }
 
-/// A square crop of a shared photo, decoded off the main thread from the local copy; a quiet
+/// A square crop of a shared photo, or of the still picture of a video, decoded off the main thread from the local copy; a quiet
 /// tile with a symbol while it loads or when the photo is not on this device.
 struct SharedPhotoThumbnail: View {
     let model: MessengerModel
@@ -744,7 +826,10 @@ struct SharedPhotoThumbnail: View {
                         .frame(width: proxy.size.width, height: proxy.size.height)
                         .clipped()
                 } else if !item.isAvailable || item.attachment?.usability != .ready {
-                    Image(systemName: "photo.badge.exclamationmark")
+                    Image(systemName: item.isVideo ? "video.slash" : "photo.badge.exclamationmark")
+                        .foregroundStyle(.secondary)
+                } else if item.isVideo {
+                    Image(systemName: "video")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -764,7 +849,8 @@ struct SharedPhotoThumbnail: View {
     private func load(side: Int) async {
         guard side > 0, item.isAvailable, let attachment = item.attachment, attachment.usability == .ready,
               let message = model.messages(with: destination).first(where: { $0.id == item.id.messageID }),
-              let url = model.attachmentURL(attachment, of: message) else { return }
+              let url = item.isVideo ? model.posterURL(attachment, of: message) : model.attachmentURL(attachment, of: message)
+        else { return }
         // A square crop needs the short side at `side`: decode the long side proportionally.
         let geometry = PhotoThumbnailCache.geometry(attachment) { url }
         let ratio = geometry.map { Double(max($0.pixelWidth, $0.pixelHeight)) / Double(max(1, min($0.pixelWidth, $0.pixelHeight))) } ?? 1

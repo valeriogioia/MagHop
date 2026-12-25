@@ -57,6 +57,42 @@ public enum PastedImage {
     /// become a PNG of their first frame, at most `maximumStillPixelSize` on the longest side.
     /// Large images are scaled later by the photo encoding, like a picked photo.
     public static func photoSource(from data: Data) -> Data? {
+        guard let (source, width, height) = readable(data) else { return nil }
+        if let identifier = CGImageSourceGetType(source) as String?, let type = UTType(identifier),
+           keptTypes.contains(where: { type.conforms(to: $0) }) {
+            return data
+        }
+        return still(of: source, longestSide: min(max(width, height), maximumStillPixelSize))
+    }
+
+    /// Whether ImageIO reads an image in `data`, judged by its header only.
+    public static func isReadable(_ data: Data) -> Bool {
+        readable(data) != nil
+    }
+
+    /// Whether `data` is a drawing in a vector format (SVG, PDF, EPS). It counts as a document,
+    /// not as a photo: it travels as the file it is, whatever Remove photo metadata says. Its
+    /// first bytes decide; `fileExtension` only for bytes that are neither a drawing nor an
+    /// image, so that a damaged SVG stays a document too, and a photo with a wrong name does not
+    /// become one.
+    public static func isDrawing(_ data: Data, fileExtension: String? = nil) -> Bool {
+        let head = data.prefix(65_536)
+        // PDF (also Illustrator), PostScript, EPS with a preview, and compressed SVG (gzip).
+        let signatures: [[UInt8]] = [Array("%PDF-".utf8), Array("%!PS".utf8), [0xC5, 0xD0, 0xD3, 0xC6], [0x1F, 0x8B]]
+        if signatures.contains(where: { head.starts(with: $0) }) { return true }
+        let isUTF16 = head.starts(with: [0xFF, 0xFE]) || head.starts(with: [0xFE, 0xFF])
+        let text = (isUTF16 ? String(data: head, encoding: .utf16) : nil) ?? String(decoding: head, as: UTF8.self)
+        if text.drop(while: { $0.isWhitespace || $0 == "\u{FEFF}" }).first == "<",
+           text.range(of: "<([a-z0-9]+:)?svg[\\s>]", options: [.regularExpression, .caseInsensitive]) != nil {
+            return true
+        }
+        guard let fileExtension, let type = UTType(filenameExtension: fileExtension) else { return false }
+        let drawings = [UTType.svg, .pdf] + ["com.adobe.postscript", "com.adobe.encapsulated-postscript"].compactMap { UTType($0) }
+        return drawings.contains { type.conforms(to: $0) } && !isReadable(data)
+    }
+
+    /// The image source of `data` with its stored pixel size, or nil when it is not an image.
+    private static func readable(_ data: Data) -> (source: CGImageSource, width: Int, height: Int)? {
         guard !data.isEmpty,
               let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(source) > 0,
@@ -66,28 +102,14 @@ public enum PastedImage {
               width > 0, height > 0 else {
             return nil
         }
-        if let identifier = CGImageSourceGetType(source) as String?, let type = UTType(identifier),
-           keptTypes.contains(where: { type.conforms(to: $0) }) {
-            return data
-        }
-        return still(of: source, longestSide: min(max(width, height), maximumStillPixelSize))
+        return (source, width, height)
     }
 
     /// The first frame of `source` as an upright PNG, scaled to `longestSide` at most.
     private static func still(of source: CGImageSource, longestSide: Int) -> Data? {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: longestSide,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        guard let frame = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else {
-            return nil
-        }
-        CGImageDestinationAddImage(destination, frame, nil)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return output as Data
+        guard let frame = UprightImage.make(from: source, maximumPixelSize: longestSide) else { return nil }
+        // The photo encoding removes the metadata later when the user asked for it.
+        let metadata = PhotoMetadata.carried(from: source, width: frame.width, height: frame.height)
+        return PhotoEncoder.write(frame, as: .png, metadata: metadata) ?? PhotoEncoder.write(frame, as: .png, metadata: nil)
     }
 }

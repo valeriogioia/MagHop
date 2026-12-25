@@ -83,7 +83,10 @@ extension EngineCore {
             }
         }
         var resumeAt: Date?
-        if configuration.minimumSessionDuration > 0 {
+        let ownKey = ownServerKey(forHost: endpoint.host)
+        if configuration.minimumSessionDuration > 0, let ownKey {
+            resumeAt = ownServerPause(forKey: ownKey)
+        } else if configuration.minimumSessionDuration > 0 {
             for key in keys {
                 guard let record = shortSessions[key] else { continue }
                 let expiry = record.last.addingTimeInterval(configuration.shortSessionMemory)
@@ -105,11 +108,14 @@ extension EngineCore {
             emitPacingIfChanged()
             persistHubGuard()
         }
-        if waiver.waived {
+        // Only the user cuts the wait of our own servers short: any other waiver skips a block alone.
+        let ownWaitHolds = ownKey != nil && resumeAt != nil
+            && pauseWaivers[EnginePacing.hostKey(for: endpoint)]?.cause != .user
+        if waiver.waived, !ownWaitHolds {
             // One careful attempt: at once, or after the delay of a public hub.
             return waiver.until.map { ServerPause(until: $0, blockedByHub: blockedUntil != nil) }
         }
-        if let blockedUntil {
+        if let blockedUntil, !waiver.waived {
             return ServerPause(until: blockedUntil, blockedByHub: true)
         }
         return resumeAt.map { ServerPause(until: $0, blockedByHub: false) }
@@ -154,6 +160,10 @@ extension EngineCore {
     /// than `shortSessionPauseInitial`.
     func addShortSession(host: String, address: String?, endedAt: Date, lasted: TimeInterval, note: String?, escalates: Bool = true) {
         var keys = [host]
+        if let ownKey = ownServerKey(forHost: host) {
+            countOwnServerSession(key: ownKey, host: host, endedAt: endedAt, lasted: lasted, note: note)
+            keys = []
+        }
         if let address, address != host {
             keys.append(address)
         }

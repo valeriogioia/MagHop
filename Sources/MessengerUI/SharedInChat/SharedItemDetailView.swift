@@ -44,7 +44,7 @@ struct SharedItemDetailView: View {
         Group {
             if let item = collection?.item(current) {
                 content(item)
-                    .navigationTitle(Self.title(item.category))
+                    .navigationTitle(item.isVideo ? "File details" : Self.title(item.category))
                     .navigationSubtitle(SharedText.meta(item, name: name))
             } else if collection != nil {
                 EmptyStateView(
@@ -101,7 +101,7 @@ struct SharedItemDetailView: View {
     /// The screen title of a category's item.
     static func title(_ category: SharedCategory) -> String {
         switch category {
-        case .photos: return "Photo"
+        case .media: return "Photo"
         case .files: return "File details"
         case .voiceNotes: return "Voice note"
         case .links: return "Link details"
@@ -119,10 +119,21 @@ struct SharedItemDetailView: View {
         switch item.category {
         case .files:
             if let attachment = item.attachment, let message = message(of: item) {
-                FilePreviewContent(model: model, message: message, attachment: attachment)
-                    .safeAreaInset(edge: .bottom) { footer(item) }
+                SharedFileDetails(model: model, message: message, attachment: attachment) {
+                    VoiceNotePlayer.shared.stop()
+                    showInChat(item.id.messageID)
+                }
+                .id(attachment.id)
             }
-        case .photos:
+        case .media where item.isVideo:
+            // A playable video opens the player instead; this is one that is missing here or that
+            // this device cannot play.
+            if let attachment = item.attachment, let message = message(of: item) {
+                SharedVideoDetails(model: model, message: message, attachment: attachment) {
+                    showInChat(item.id.messageID)
+                }
+            }
+        case .media:
             photo(item)
         case .voiceNotes:
             ScrollView {
@@ -149,7 +160,7 @@ struct SharedItemDetailView: View {
 
     /// The fitted photo, its caption, and previous and next.
     private func photo(_ item: SharedItem) -> some View {
-        let photos = collection?.items(in: .photos) ?? []
+        let photos = collection?.items(in: .media).filter { !$0.isVideo } ?? []
         let position = photos.firstIndex { $0.id == item.id } ?? 0
         return VStack(spacing: 12) {
             Spacer(minLength: 0)

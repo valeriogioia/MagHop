@@ -49,9 +49,9 @@ targets:
         # MessengerAppDelegate in MessengerUI).
         BGTaskSchedulerPermittedIdentifiers:
           - com.valeriogioia.maghop.refresh
-        NSCameraUsageDescription: Scan a contact's LXMF QR code, or take a photo to send in a chat.
-        NSPhotoLibraryAddUsageDescription: Save photos from your chats to your library.
-        NSMicrophoneUsageDescription: Record a voice note for this chat.
+        NSCameraUsageDescription: Scan a contact's LXMF QR code, or take a photo or a video to send in a chat.
+        NSPhotoLibraryAddUsageDescription: Save photos and videos from your chats to your library.
+        NSMicrophoneUsageDescription: Record a voice note, or the sound of a video, for this chat.
         NSLocalNetworkUsageDescription: Connects to Reticulum nodes on your local network.
         # Voice note transcription on this device (RM-088); SpeechAnalyzer, never a server.
         NSSpeechRecognitionUsageDescription: Turn voice notes into text on this device. Your audio and transcripts stay here.

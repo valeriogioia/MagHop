@@ -9,23 +9,41 @@ import SwiftUI
 /// Disconnect, Edit, and Remove (confirmed). The last server cannot be removed, only
 /// disconnected, and the screen says so.
 ///
-/// No mockup yet: built from the Connection screen. Needs a design review. In a Mac Settings
-/// pane it follows the server details of design/macos/network.js, which count the active peers
-/// (Connection lists them) and offer Remove server… only while another server is saved.
+/// The people heard through it follow `mvp-peer-rows` and the `peer-server` boards, with what a
+/// row opens (see `ActivePeerChoiceView`). In a Mac Settings pane it follows the server details
+/// of design/macos/network.js, which offer Remove server… only while another server is saved.
 struct ServerDetailView: View {
-    /// The active theme, for the list avatar size.
-    @Environment(\.magHopTheme) private var theme
-
     let servers: ServersModel
     let serverID: UUID
+    /// The screen that Back names below the fold of iPhone Duo.
+    private let parent: String
+
+    /// What a row of the active peers opens.
+    @ViewState private var peers: ActivePeerActionsModel
+    /// The active peer with the keyboard focus.
+    @FocusState private var focusedPeer: Data?
+    /// Where VoiceOver returns to when the choice of a peer closes.
+    @AccessibilityFocusState private var spokenPeer: ActivePeerFocus?
 
     @ViewState private var confirmsRemoval = false
     /// Whether the Mac panel asks Remove server?.
     @ViewState private var confirmsPaneRemoval = false
     @ViewState private var errorMessage: String?
     @ViewState private var isWorking = false
+    /// When Disconnect last took the place of Connect, or in the Mac pane of "Connecting…".
+    @ViewState private var disconnectMoved: Date?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.magHopSettingsPane) private var settingsPane
+    /// How the list shares iPhone Duo with the choice of a peer; nil on every other device.
+    @Environment(\.activePeerSplit) private var split
+
+    /// Creates the details of a server, opened from the screen named `parent`.
+    init(servers: ServersModel, serverID: UUID, parent: String = "Servers") {
+        self.servers = servers
+        self.serverID = serverID
+        self.parent = parent
+        _peers = ViewState(initialValue: ActivePeerActionsModel(contacts: .shared(for: servers.model), server: serverID))
+    }
 
     /// The screen, refreshed every second for the announce times, or a note once the server
     /// was removed.
@@ -58,22 +76,35 @@ struct ServerDetailView: View {
             }
         }
         .magHopNavigationTitle()
+        .onChange(of: disconnectStandsLast) { _, isLast in
+            if isLast { disconnectMoved = .now }
+        }
+        .activePeerChoice(peers, focus: peerFocus, rows: listedPeers)
     }
 
     /// The screen at a given time.
     private func content(server: ServerEntry, now: Date) -> some View {
         let status = servers.status(of: server.id)
         return ScrollView {
-            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(server.label)
-                        .font(.largeTitle.bold())
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    StatusLabel(tone: MagHopTone(status), text: status.label(now: now))
+            // On iPhone the groups sit closer, so that four peers leave Remove server… in sight.
+            VStack(alignment: .leading, spacing: MagHopDevice.isPhone ? 14 : MagHopStyle.groupGap) {
+                if split?.isSeated != true {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(server.label)
+                            .font(.largeTitle.bold())
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityFocused($spokenPeer, equals: .screen)
+                        StatusLabel(tone: MagHopTone(status), text: status.label(now: now))
+                    }
                 }
 
                 notice(for: status)
+
+                // Below the fold of iPhone Duo the people come first (`peer-seated`).
+                if split?.isSeated == true {
+                    peersSection(server: server, status: status, now: now)
+                }
 
                 RowGroup {
                     CardRow(systemImage: server.isLocalNetwork ? "wifi" : "globe", title: "Address", subtitle: server.address)
@@ -85,7 +116,9 @@ struct ServerDetailView: View {
                     )
                 }
 
-                peersSection(server: server, status: status, now: now)
+                if split?.isSeated != true {
+                    peersSection(server: server, status: status, now: now)
+                }
 
                 manageSection(server: server)
 
@@ -94,20 +127,41 @@ struct ServerDetailView: View {
                         .font(.footnote)
                         .foregroundStyle(MagHopTone.badText)
                 }
+
+                // The half below the fold is too low for actions that stay in place.
+                if split?.isSeated == true {
+                    connectionAction(status: status)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
-            .padding(.bottom, 24)
+            .padding(.top, split?.isSeated == true ? 0 : MagHopDevice.isPhone ? 4 : 12)
+            .padding(.bottom, 16)
         }
+        #if DEBUG
+        .defaultScrollAnchor(ActivePeerScreenshot.listAnchor)
+        #endif
         .background(MagHopSurface.background.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) {
-                connectionAction(status: status)
+        .activePeerSeatedBar(split?.isSeated == true)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if split?.isSeated == true {
+                ActivePeerSeatedHeader(parent: parent, title: server.label, titleFocus: $spokenPeer) {
+                    StatusLabel(tone: MagHopTone(status), text: "\(status.label(now: now)) · \(server.address)")
+                        .lineLimit(1)
+                }
             }
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.vertical, 8)
-            .background(MagHopSurface.background.opacity(0.94))
+        }
+        // The actions take their measured height, so the last row always scrolls clear of them.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if split?.isSeated != true {
+                VStack(spacing: 4) {
+                    connectionAction(status: status)
+                }
+                .padding(.horizontal, MagHopStyle.screenInset)
+                .padding(.vertical, 9)
+                .background(MagHopSurface.background.ignoresSafeArea())
+                .overlay(alignment: .top) { Divider() }
+            }
         }
         .confirmationDialog(
             "Remove \(server.label)?",
@@ -128,7 +182,7 @@ struct ServerDetailView: View {
     /// problem, what the network shows, and the actions.
     private func paneContent(server: ServerEntry, now: Date) -> some View {
         let status = servers.status(of: server.id)
-        return SettingsPaneScroll(title: "Server details") {
+        return SettingsPaneScroll(title: "Server details", isTitleCovered: peers.savedContact != nil) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     MacSettingsHero(
@@ -139,17 +193,16 @@ struct ServerDetailView: View {
                     StatusLabel(tone: MagHopTone(status), text: status.label(now: now), font: .system(size: 12))
                         .fixedSize()
                 }
+                .accessibilityFocused($spokenPeer, equals: .screen)
                 notice(for: status)
             }
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Network")
                 RowGroup {
-                    CardRow(
-                        systemImage: "person.2",
-                        title: "Active peers",
-                        value: status.isConnected ? String(servers.activePeerCount(on: server.id, now: now)) : "—"
-                    )
-                    Divider().magHopGroupDividerInsets(leading: 56)
+                    if !status.isConnected {
+                        CardRow(systemImage: "person.2", title: "Active peers", value: "—")
+                        Divider().magHopGroupDividerInsets(leading: 56)
+                    }
                     CardRow(
                         systemImage: "clock",
                         title: "Last announce received",
@@ -160,6 +213,9 @@ struct ServerDetailView: View {
                     Text("This is your only server. You can disconnect it, but you can’t remove it.")
                         .magHopSettingsNote()
                 }
+            }
+            if status.isConnected {
+                peersSection(server: server, status: status, now: now)
             }
             if let errorMessage {
                 SettingsPaneError(text: errorMessage)
@@ -225,48 +281,52 @@ struct ServerDetailView: View {
         }
     }
 
-    /// "Active peers · N": the peers heard through this server recently.
+    /// "Active peers · N": the people heard through this server recently, each opening what can
+    /// be done with them.
     private func peersSection(server: ServerEntry, status: ServerStatus, now: Date) -> some View {
-        let peers = servers.activePeers(on: server.id, now: now)
-        return VStack(alignment: .leading, spacing: 7) {
-            SectionTitle(text: "Active peers · \(peers.count)")
-            RowGroup {
-                if peers.isEmpty {
+        let rows = peerRows(now: now)
+        return VStack(alignment: .leading, spacing: settingsPane ? 8 : 7) {
+            ActivePeersHeading(count: rows.count, focus: peerFocus)
+            if rows.isEmpty {
+                RowGroup {
                     Text(status.isActive ? "Peers heard through this server appear here." : "Connect to this server to hear peers.")
-                        .font(.subheadline)
+                        .font(settingsPane ? .system(size: 12) : .subheadline)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 18)
+                        .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 16)
+                        .padding(.vertical, settingsPane ? 13 : 18)
                 }
-                ForEach(Array(peers.enumerated()), id: \.element.id) { index, peer in
-                    if index > 0 {
-                        Divider().padding(.leading, 72)
-                    }
-                    HStack(spacing: 14) {
-                        PeerAvatar(peer: peer, size: theme.listAvatarSize)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Formatting.peerName(peer))
-                                .font(.body.weight(.semibold))
-                                .lineLimit(2)
-                            Text(peer.lastHeard.map { Formatting.heardAgo($0, now: now) } ?? "Never heard")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .frame(minHeight: 62)
-                    .accessibilityElement(children: .combine)
+            } else {
+                ActivePeersGroup(rows: rows, now: now, peers: peers, focus: peerFocus)
+                if split != nil {
+                    ActivePeersNote()
                 }
             }
         }
     }
 
+    /// The people heard through this server, with the time they were heard on it.
+    private func peerRows(now: Date) -> [ActivePeerRow] {
+        peers.contacts.activePeerRows(servers.activePeers(on: serverID, now: now)) {
+            servers.model.lastHeard($0, onAnyOf: [serverID])
+        }
+    }
+
+    /// The keyboard and VoiceOver focus of the people.
+    private var peerFocus: ActivePeerListFocus {
+        ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer)
+    }
+
+    /// The addresses listed now; nil in a Mac pane without a connection, which has no list.
+    private func listedPeers() -> [Data]? {
+        if settingsPane, !servers.status(of: serverID).isConnected { return nil }
+        return servers.activePeers(on: serverID, now: Date()).map(\.destination)
+    }
+
     /// Edit and Remove; Remove is unavailable for the last server, with the reason.
     private func manageSection(server: ServerEntry) -> some View {
         VStack(alignment: .leading, spacing: 7) {
+            SectionTitle(text: "Manage")
             RowGroup {
                 NavigationLink {
                     ServerFormView(servers: servers, mode: .edit(server.id))
@@ -274,16 +334,12 @@ struct ServerDetailView: View {
                     CardRow(systemImage: "pencil", title: "Edit server", showsChevron: true)
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 16)
+                Divider().padding(.leading, 56)
                 Button {
                     confirmsRemoval = true
                 } label: {
-                    Text("Remove server")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(servers.canRemoveServers ? MagHopStyle.error : Color.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .contentShape(Rectangle())
+                    let tint = servers.canRemoveServers ? MagHopStyle.error : Color.secondary
+                    CardRow(systemImage: "trash", title: "Remove server…", tint: tint, titleTint: tint)
                 }
                 .buttonStyle(.plain)
                 .disabled(!servers.canRemoveServers || isWorking)
@@ -313,11 +369,23 @@ struct ServerDetailView: View {
         if status == .disconnected {
             MagHopPrimaryButton(title: "Connect", action: connect)
             .disabled(isWorking)
-        } else {
+        } else if status.offersRetry || retrying {
             MagHopSecondaryButton(title: "Disconnect", action: disconnect)
             .disabled(isWorking)
             .accessibilityHint("Your chats and contacts stay on this device")
+        } else {
+            MagHopPrimaryButton(title: "Disconnect", action: disconnect)
+            .disabled(isWorking)
+            .accessibilityHint("Your chats and contacts stay on this device")
         }
+    }
+
+    /// Whether Disconnect stands where Connect or, in the Mac pane, "Connecting…" stands at other
+    /// times. On iPhone and iPad "Connecting…" is a button above it and never shares its place.
+    private var disconnectStandsLast: Bool {
+        let status = servers.status(of: serverID)
+        if status == .disconnected { return false }
+        return !(settingsPane && (status.offersRetry || servers.isRetrying(serverID)))
     }
 
     /// Retry now: one attempt on this server.
@@ -330,8 +398,10 @@ struct ServerDetailView: View {
         run { await servers.connect(serverID) }
     }
 
-    /// Turns this server off and announces it.
+    /// Turns this server off and announces it. A tap within a second after the button took the
+    /// place of another one was meant for that one and does nothing.
     private func disconnect() {
+        if let disconnectMoved, Date.now.timeIntervalSince(disconnectMoved) < 1 { return }
         run {
             await servers.disconnect(serverID)
             AccessibilityNotification.Announcement("Disconnected").post()

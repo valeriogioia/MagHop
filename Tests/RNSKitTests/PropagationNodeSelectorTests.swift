@@ -195,6 +195,54 @@ struct PropagationNodeSelectorTests {
         #expect(selector.nextRetry([try Self.node(2, hops: 1)], now: Self.now, failures: failures) == nil)
     }
 
+    @Test("The preferred node backs off for minutes, spread over the apps, and the others as before")
+    func preferredBackoff() throws {
+        let preferred = Data(repeating: 9, count: 16)
+        let other = Data(repeating: 1, count: 16)
+        var configuration = PropagationNodeSelector.Configuration()
+        var failures = PropagationNodeSelector.FailureLog()
+        var delays: [[TimeInterval]] = [[], [], []]
+        for _ in 0 ..< 5 {
+            failures.recordFailure(of: preferred, at: Self.now)
+            failures.recordFailure(of: other, at: Self.now)
+            for (index, (node, share)) in [(preferred, 0.0), (preferred, 1.0), (other, 1.0)].enumerated() {
+                configuration.preferredBackoffShare = share
+                let end = try #require(failures.backoffEnd(of: node, configuration: configuration, preferred: preferred))
+                delays[index].append(end.timeIntervalSince(Self.now))
+            }
+        }
+        #expect(delays[0] == [60, 120, 240, 240, 240])
+        #expect(delays[1] == [75, 150, 300, 300, 300])
+        #expect(delays[2] == [300, 600, 1200, 2400, 3600])
+        // The same node, not preferred, follows the ordinary rule.
+        #expect(failures.backoffEnd(of: preferred, configuration: configuration) == Self.now.addingTimeInterval(3600))
+    }
+
+    @Test("A retry time replaces the back-off of the preferred node only, until its next failure or success")
+    func retryTime() throws {
+        let preferred = Data(repeating: 9, count: 16)
+        let nodes = [try Self.node(1, hops: 1), try Self.node(9, hops: 6)]
+        var failures = PropagationNodeSelector.FailureLog()
+        failures.recordFailure(of: preferred, at: Self.now)
+        failures.setRetryTime(of: preferred, to: Self.now.addingTimeInterval(10))
+        let later = Self.now.addingTimeInterval(10)
+        #expect(Self.ids(selector.ranked(nodes, now: Self.now, failures: failures, preferred: preferred)) == [1])
+        #expect(selector.nextRetry(nodes, now: Self.now, failures: failures, preferred: preferred) == later)
+        #expect(Self.ids(selector.ranked(nodes, now: later, failures: failures, preferred: preferred)) == [9, 1])
+        #expect(Self.ids(selector.ranked(nodes, now: later, failures: failures)) == [1])
+        #expect(failures.isUnproven(preferred))
+        failures.recordFailure(of: preferred, at: later)
+        #expect(failures.entries[preferred]?.count == 2)
+        #expect(selector.nextRetry(nodes, now: later, failures: failures, preferred: preferred) == later.addingTimeInterval(120))
+        // Also without a failure, and gone with a success.
+        failures.recordSuccess(of: preferred)
+        #expect(!failures.isUnproven(preferred))
+        failures.setRetryTime(of: preferred, to: later)
+        #expect(Self.ids(selector.ranked(nodes, now: Self.now, failures: failures, preferred: preferred)) == [1])
+        failures.recordSuccess(of: preferred)
+        #expect(Self.ids(selector.ranked(nodes, now: Self.now, failures: failures, preferred: preferred)) == [9, 1])
+    }
+
     @Test("Candidates come from announces with their path hops")
     func fromAnnounce() throws {
         let fixture = try PropagationFixture.load()

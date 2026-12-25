@@ -111,7 +111,8 @@ public struct LinkInitiator: Sendable {
     private let encryptionKey: Data
     /// Our ephemeral Ed25519 private key (seed).
     private let signingKey: Data
-    private var lastInbound: Date
+    /// When the latest packet of the destination arrived; the time of the request before that.
+    public private(set) var lastInbound: Date
     private var lastOutbound: Date
     private var lastKeepalive: Date = .distantPast
     private var staleDeadline: Date?
@@ -148,6 +149,7 @@ public struct LinkInitiator: Sendable {
     ///   - mtu: The MTU to ask for.
     ///   - establishmentTimeout: Seconds to wait for the proof; by default 6 s for the first hop plus 6 s per hop.
     ///   - configuration: Limits and policies for the link's traffic.
+    ///   - clock: The clock of the times the caller passes to `tick` and `receive`.
     public static func open(
         destinationHash: Data,
         destinationPublicKey: Data,
@@ -156,7 +158,8 @@ public struct LinkInitiator: Sendable {
         hops: Int = 1,
         mtu: Int = LinkRequest.defaultMTU,
         establishmentTimeout: TimeInterval? = nil,
-        configuration: LinkTransfers.Configuration = LinkTransfers.Configuration()
+        configuration: LinkTransfers.Configuration = LinkTransfers.Configuration(),
+        clock: @Sendable () -> Date = { Date() }
     ) async throws -> LinkInitiator {
         let cost = linkCost ?? Stamp.defaultLinkRequestCost
         guard cost.isFinite, cost >= 0, cost <= Stamp.linkCostCap else { throw Error.invalidLinkCost(cost) }
@@ -182,7 +185,7 @@ public struct LinkInitiator: Sendable {
             mtu: mtu,
             establishmentTimeout: establishmentTimeout,
             configuration: configuration,
-            at: Date()
+            at: clock()
         )
     }
 
@@ -370,7 +373,12 @@ public struct LinkInitiator: Sendable {
                 return
             }
             let mtu = LinkPacket.mtu(fromSignalling: bytes) ?? LinkRequest.defaultMTU
-            confirmedMTU = mtu
+            guard mtu == 0 || mtu >= LinkRequest.minimumMTU else {
+                output.events.append(.dropped("link proof with an MTU of \(mtu)"))
+                return
+            }
+            // A zero MTU counts as none, as in the reference.
+            confirmedMTU = mtu == 0 ? nil : mtu
             signalling = LinkPacket.signallingBytes(mtu: mtu, mode: mode)
         }
         let peerKey = data.slice(64, IdentityEncryption.x25519KeyLength)
@@ -455,6 +463,10 @@ public struct LinkInitiator: Sendable {
             self.transfers = transfers
             output.events += result.events.map { .transfer($0) }
             output.packets += result.packets
+            if result.closeLink {
+                output.packets.append(closePacket())
+                closeLocally(.initiatorClosed, into: &output)
+            }
         }
         return finish(output, at: now)
     }
@@ -577,6 +589,17 @@ public struct LinkInitiator: Sendable {
     /// (`LinkTransfers.Configuration.largeResourceBudget`), for an owner that shares one over several links.
     public mutating func setLargeResourceBudget(_ budget: Int) {
         transfers?.configuration.largeResourceBudget = max(0, budget)
+    }
+
+    /// Tells the link that packets of its resources still wait to be written to the interface
+    /// (see `LinkTransfers.noteSendBacklog`).
+    public mutating func noteSendBacklog(at now: Date = Date()) {
+        transfers?.noteSendBacklog(at: now)
+    }
+
+    /// Tells the link that the device was suspended (see `LinkTransfers.noteSuspension`).
+    public mutating func noteSuspension() {
+        transfers?.noteSuspension()
     }
 
     /// Cancels a resource in either direction.

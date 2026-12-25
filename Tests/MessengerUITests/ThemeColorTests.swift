@@ -7,7 +7,8 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// The switch and selection colors of design/Implementation-review-2026-12-22.md. On the main
+/// The switch and selection colors of design/Implementation-review-2026-12-22.md, the filter
+/// and the supporting text of design/Implementation-review-2026-12-23.md. On the main
 /// actor: AppKit resolves its dynamic colors there.
 @MainActor
 @Suite("Theme colors")
@@ -83,5 +84,52 @@ struct ThemeColorTests {
     func glassFill() {
         let environment = environment(Self.rows[3])
         #expect(rgb(MagHopThemedStyle.accentFill.resolve(in: environment), in: environment) == rgb(MagHopStyle.accent, in: environment))
+    }
+
+    @Test("The selected filter in Dark: white on a deep fill, one for iPhone and one for iPad and Mac")
+    func darkFilter() throws {
+        let environment = environment(Self.rows[3])
+        let text = rgb(MagHopTheme.glass.palette(for: .dark).filterSelectedText, in: environment)
+        #expect(text == 0xFFFFFF)
+        for (isPhone, fill) in [(true, UInt32(0x264D86)), (false, 0x22559C)] {
+            let color = try #require(MagHopFilterChip.selectedFill(theme: .glass, scheme: .dark, isPhone: isPhone))
+            #expect(rgb(color, in: environment) == fill)
+            #expect(contrast(text, fill) >= 4.5)
+        }
+        // Pop keeps its cobalt, and Glass Light its outlined chip.
+        for scheme in [ColorScheme.light, .dark] {
+            let color = try #require(MagHopFilterChip.selectedFill(theme: .pop, scheme: scheme, isPhone: true))
+            #expect(rgb(color, in: environment) == 0x0A32E5)
+        }
+        #expect(MagHopFilterChip.selectedFill(theme: .glass, scheme: .light, isPhone: true) == nil)
+        // On iPhone Duo Glass fills it like the selected chat (design/duo, `--chosen`).
+        for (scheme, fill) in [(ColorScheme.light, UInt32(0x145BBC)), (.dark, 0x22559C)] {
+            let color = try #require(MagHopFilterChip.selectedFill(theme: .glass, scheme: scheme, isPhone: true, isDuo: true))
+            #expect(rgb(color, in: environment) == fill)
+        }
+    }
+
+    @Test("Supporting text on iPhone in Light is opaque and readable", arguments: [(MagHopTheme.pop, UInt32(0x525562)), (.glass, 0x475970)])
+    func supportingText(theme: MagHopTheme, value: UInt32) throws {
+        let color = try #require(theme.supportingText(scheme: .light, contrast: .standard, isPhone: true))
+        let environment = environment(Row(theme: theme, scheme: .light, switchOn: 0, accent: 0))
+        #expect(rgb(color, in: environment) == value)
+        #expect(color.resolve(in: environment).opacity == 1)
+        // The canvas, cards and incoming bubbles, the search field, and the card of a message
+        // whose signature is invalid.
+        let palette = theme.palette(for: .light)
+        for background in [palette.canvas, palette.surface, palette.incoming, palette.fill, MagHopTone.badFill] {
+            #expect(contrast(value, rgb(background, in: environment)) >= 4.5)
+        }
+        // Glass draws its screens on the system's grouped background.
+        #expect(contrast(value, 0xF2F2F7) >= 4.5)
+    }
+
+    @Test("Supporting text stays the system's elsewhere", arguments: [MagHopTheme.pop, .glass])
+    func systemSupportingText(theme: MagHopTheme) {
+        #expect(theme.supportingText(scheme: .dark, contrast: .standard, isPhone: true) == nil)
+        #expect(theme.supportingText(scheme: .light, contrast: .increased, isPhone: true) == nil)
+        #expect(theme.supportingText(scheme: .light, contrast: .standard, isPhone: false) == nil)
+        #expect(!MagHopDevice.isPhone)
     }
 }

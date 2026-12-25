@@ -13,8 +13,8 @@ import RNSKit
 /// It records every call. In the `.recording` behavior it emits only what a test passes to
 /// `emit(_:)`. In the `.demo` behavior it also plays a small scripted network: it connects,
 /// reports a few peers and messages, moves sent messages through their states, and echoes them.
-public final class MockMessengerEngine: DisplayNameUpdating, ContactReachabilityReporting, DeliveryPathInspecting, RelayChoosing,
-    @unchecked Sendable {
+public final class MockMessengerEngine: DisplayNameUpdating, ContactReachabilityReporting, DeliveryPathInspecting, RelayChoosing, ContactPathPreparing,
+    LastHeardRestoring, @unchecked Sendable {
     /// How the mock reacts to calls.
     public enum Behavior: Sendable {
         /// Records calls; emits only what `emit(_:)` is given.
@@ -66,6 +66,10 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         case restoreMessagesAwaitingKey([Data])
         /// `forgetMessagesAwaitingKey(from:)`.
         case forgetMessagesAwaitingKey(Set<Data>)
+        /// `forgetRoutes(to:)`.
+        case forgetRoutes(Set<Data>)
+        /// `restoreRelayCopies(_:)`, with the ids of the messages.
+        case restoreRelayCopies([UUID])
     }
 
     /// How the mock answers `lookUpPath(for:)` for a destination (`setPathLookup(_:for:)`).
@@ -76,6 +80,14 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         case silent
         /// Returns this start and never answers.
         case start(PathLookupStart)
+    }
+
+    /// What one call of `prepareContactPaths(recent:open:)` named.
+    public struct ContactPathNeeds: Equatable, Sendable {
+        /// The contacts to ask about after a connect.
+        public let recent: [Data]
+        /// The contact whose conversation is on screen.
+        public let open: Data?
     }
 
     /// Our own destination hash.
@@ -110,6 +122,10 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     private var pathReports: [Data: DeliveryPathReport] = [:]
     /// How `lookUpPath(for:)` answers, by destination; a silent request by default.
     private var pathLookups: [Data: PathLookupBehavior] = [:]
+    /// The contacts of each `prepareContactPaths(recent:open:)`, in order.
+    private var pathNeeds: [ContactPathNeeds] = []
+    /// The times given with the latest `restoreLastHeard(_:)`.
+    private var lastHeardTimes: [Data: Date] = [:]
     /// The path request gate the mock reports, in seconds.
     public var pathRequestGate: TimeInterval = 45
     private let stream: AsyncStream<MessengerEvent>
@@ -158,6 +174,28 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     /// Every call made so far, in order.
     public var calls: [Call] {
         lock.withLock { recordedCalls }
+    }
+
+    /// What each `prepareContactPaths(recent:open:)` named, in order. Not in `calls`: the app hands
+    /// the list over whenever it may have changed.
+    public var contactPathNeeds: [ContactPathNeeds] {
+        lock.withLock { pathNeeds }
+    }
+
+    /// Records the contacts whose paths the engine may ask for (see `ContactPathPreparing`).
+    public func prepareContactPaths(recent: [Data], open: Data?) async {
+        lock.withLock { pathNeeds.append(ContactPathNeeds(recent: recent, open: open)) }
+    }
+
+    /// The times given with the latest `restoreLastHeard(_:)`. Not in `calls`: it comes before every
+    /// `start`.
+    public var restoredLastHeard: [Data: Date] {
+        lock.withLock { lastHeardTimes }
+    }
+
+    /// Records when the persisted contacts were last heard (see `LastHeardRestoring`).
+    public func restoreLastHeard(_ times: [Data: Date]) async {
+        lock.withLock { lastHeardTimes = times }
     }
 
     /// The stream of events.
@@ -366,14 +404,14 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
                         retryAt: Date().addingTimeInterval(600), reason: failure ?? ""
                     )))
                 }
-            case 1 where scenario == .servers:
+            case 1 where scenario == .servers || scenario == .activePeers:
                 later(0.4) { engine in
                     engine.emit(.serverStatus(id: server.id, .connected))
                     engine.emit(.serverStatus(id: server.id, .waitingToReconnect(
                         retryAt: Date().addingTimeInterval(480), reason: ConnectionStatus.refusedReason
                     )))
                 }
-            case 2 where scenario == .servers:
+            case 2 where scenario == .servers || scenario == .activePeers:
                 later(1.4) { engine in engine.emit(.serverStatus(id: server.id, .connected)) }
             case 0:
                 later(0.4) { engine in engine.emit(.serverStatus(id: server.id, .connected)) }
@@ -633,11 +671,12 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
             emit(.inboxSync(.checking))
             later(0.8) { $0.emit(.inboxSync(.downloading(completed: 0, total: batch.count))) }
             later(1.6) { $0.emit(.inboxSync(.downloading(completed: 8, total: batch.count))) }
+            later(1.8) { $0.emit(.inboxSync(.transferring(completed: 8, total: batch.count, batch: 4, fraction: 0.7))) }
         case .offBatchOne:
             emit(.inboxSync(.checking))
             later(0.8) { $0.emit(.inboxSync(.downloading(completed: 0, total: 1))) }
             later(1.2) { $0.emit(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0))) }
-            later(2.0) { $0.emit(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0.5))) }
+            later(2.0) { $0.emit(.inboxSync(.transferring(completed: 0, total: 1, batch: 1, fraction: 0.42))) }
         case .offDone, .offUpdated:
             let finishedAt = scenario == .offUpdated ? now.addingTimeInterval(-120) : nil
             emit(.inboxSync(.checking))
@@ -688,8 +727,11 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
                     content: "I’ll be there by noon.", signature: .valid, route: .direct, requestsDeliveryReceipt: true
                 )))
             }
-            later(0.5) { $0.emit(.outbound(id: id, status: .waitingForPath)) }
-            later(1.5) { $0.emit(.outbound(id: id, status: .sendingToRelay(node: node))) }
+            later(0.5) { $0.emit(.outboundSchedule(id: id, .reachingRecipient)) }
+            later(1.5) { engine in
+                engine.emit(.outbound(id: id, status: .sendingToRelay(node: node)))
+                engine.emit(.outboundSchedule(id: id, .trying))
+            }
             later(2.3) { $0.emit(.outbound(id: id, status: .storedForDelivery(at: Date(), node: node))) }
             if receipts == .confirmed {
                 later(4.0) { engine in
@@ -704,9 +746,36 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
             playRetry(story, id: id)
             return
         }
-        later(0.5) { $0.emit(.outbound(id: id, status: .waitingForPath)) }
+        guard scenario != .offQueued else { return }
+        if scenario == .offWaitingLink {
+            emit(.outboundSchedule(id: id, .waitingForLink))
+            return
+        }
+        if scenario == .offQuick {
+            emit(.outboundSchedule(id: id, .reachingRecipient))
+            later(1.2) { engine in
+                engine.emit(.outbound(id: id, status: .sent(at: Date())))
+                engine.emit(.outboundSchedule(id: id, .trying))
+            }
+            later(1.8) { $0.emit(.outbound(id: id, status: .delivered(at: Date()))) }
+            return
+        }
+        if scenario == .offDirectLong {
+            emit(.peer(PeerAnnouncement(
+                destination: destination, displayName: "Alexandria Montgomery-Featherstone of Upper Ridge Station",
+                identityHash: Data(repeating: destination[0], count: 16), heardAt: Date(), hops: 1,
+                rawPacket: Data("mock-announce".utf8) + destination
+            )))
+        }
+        later(0.5) { $0.emit(.outboundSchedule(id: id, .reachingRecipient)) }
         switch scenario {
-        case .offDirect:
+        case .offDirect, .offDirectLong:
+            return
+        case .offWaitingPath:
+            later(1.5) { engine in
+                engine.emit(.outbound(id: id, status: .waitingForPath))
+                engine.emit(.outboundSchedule(id: id, .scheduled(at: Date().addingTimeInterval(4 * 60))))
+            }
             return
         case .offNoRelay:
             later(1.5) { $0.emit(.outbound(id: id, status: .relayFailed(.noRelay))) }
@@ -714,7 +783,10 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         default:
             break
         }
-        later(1.5) { $0.emit(.outbound(id: id, status: .preparing)) }
+        later(1.5) { engine in
+            engine.emit(.outbound(id: id, status: .preparing))
+            engine.emit(.outboundSchedule(id: id, .trying))
+        }
         guard scenario != .offPrepare else { return }
         later(2.3) { $0.emit(.outbound(id: id, status: .sendingToRelay(node: node))) }
         switch scenario {
@@ -770,7 +842,7 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     /// recent peers (the latest announce is 47 minutes old) and no messages.
     private func playDemoNetwork(quiet: Bool) {
         let now = Date()
-        for peer in DemoNetwork.peers {
+        for peer in scenario == .activePeers ? DemoNetwork.boardPeers : DemoNetwork.peers {
             let age = quiet ? peer.heardSecondsAgo + 47 * 60 - 30 : peer.heardSecondsAgo
             emit(.peer(PeerAnnouncement(
                 destination: peer.destination,
@@ -903,8 +975,18 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Never connects: iOS denies local network access.
     case localNetworkDenied = "denied"
 
-    /// Sending: the direct attempt stays at Waiting for path.
+    /// Sending: nothing happens yet (Queued).
+    case offQueued = "off-queued"
+    /// Sending: the direct attempt keeps running (Trying to reach Alice…).
     case offDirect = "off-direct"
+    /// Sending: the same attempt to a contact with a long name.
+    case offDirectLong = "off-direct-long"
+    /// Sending: the contact answers after 1.2 seconds (Sent, then Delivered).
+    case offQuick = "off-quick"
+    /// Sending: the direct attempt ended without a path; the next one is four minutes away.
+    case offWaitingPath = "off-waiting-path"
+    /// Sending: every link of the engine is in use.
+    case offWaitingLink = "off-waiting-link"
     /// Sending: the anti-spam stamp is still being prepared after a second.
     case offPrepare = "off-prepare"
     /// Sending: the message is being uploaded to the relay.
@@ -943,7 +1025,7 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case offCheck = "off-check"
     /// Chats: 8 of 12 messages downloaded.
     case offBatch = "off-batch"
-    /// Chats: a single message half downloaded (0 of 1, the ring half full).
+    /// Chats: a single large message at 42% (0 of 1, with its ring).
     case offBatchOne = "off-batch-one"
     /// Chats: 12 new messages in 3 chats.
     case offDone = "off-done"
@@ -975,6 +1057,8 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case offNoRoute = "off-no-route"
     /// Alice's conversation of the composer boards, for drafts of every size.
     case composer
+    /// The three servers of the boards with the four people of the active peer boards.
+    case activePeers = "active-peers"
     /// The usual demo network with a direct link open to Alice (`mvp-contact-links-*`).
     case contactLink = "contact-link"
     /// Alice's conversation of the attachment boards: received photo, file and Codec2 voice
@@ -1029,7 +1113,8 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Whether the scenario sends `DemoNetwork.offlineOutgoing` to Alice and plays its delivery.
     public var sendsOfflineMessage: Bool {
         switch self {
-        case .offDirect, .offPrepare, .offUpload, .offStored, .offProof, .offNoRelay, .offUnconfirmed, .offDeclined,
+        case .offQueued, .offDirect, .offDirectLong, .offQuick, .offWaitingPath, .offWaitingLink,
+             .offPrepare, .offUpload, .offStored, .offProof, .offNoRelay, .offUnconfirmed, .offDeclined,
              .offReceipt, .offReceiptPending, .offReceiptUnknown, .offReceiptOff,
              .offInterruptedNow, .offInterruptedWait, .offInterruptedOffline, .offInterruptedInfo, .offRetryWait:
             return true
@@ -1179,6 +1264,14 @@ public enum DemoNetwork {
         "I can send the coordinates.": .queued,
         "The key is in the lockbox.": .storedForDelivery(at: Date(timeIntervalSince1970: 0), node: northRidge.destination),
         "Trying the ridge again.": .failed(reason: "The recipient was not found: no announce within 60 s"),
+    ]
+
+    /// The people of the active peer boards: new, saved, blocked, and without a name.
+    public static let boardPeers: [Peer] = [
+        Peer(destination: Data(hex: "f781cb3e604792d88043e5cb3bbaea30")!, name: "Nina Vale", hops: 1, heardSecondsAgo: 5 * 60 + 5),
+        Peer(destination: Data(hex: "ee1475a82264881531d6b3ecfe264670")!, name: "Maya Chen", hops: 2, heardSecondsAgo: 11 * 60 + 5),
+        Peer(destination: Data(hex: "78225647b68e2a04bca731ac7f2eb096")!, name: "Kai Brooks", hops: 2, heardSecondsAgo: 18 * 60 + 5),
+        Peer(destination: Data(hex: "2ea9c0a0112233445566778899004cc3")!, name: nil, hops: 3, heardSecondsAgo: 26 * 60 + 5),
     ]
 
     /// The scripted peers; the first one is the usual chat partner.

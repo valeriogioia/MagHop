@@ -29,8 +29,6 @@ struct DuoMeasurements: Equatable, Sendable {
     var fold: Fold?
     /// The areas covered by a camera.
     var cameras: [CGRect] = []
-    /// The keyboard; nil while it is hidden.
-    var keyboard: CGRect?
 }
 
 /// The two halves of the seated arrangement, above and below the fold.
@@ -59,6 +57,43 @@ struct DuoSeats: Equatable, Sendable {
     /// typing brings the composer above the fold; a hardware keyboard leaves it below.
     func composerSeat(height: CGFloat, keyboard: CGRect?) -> ComposerSeat {
         freeBelow(keyboard: keyboard).height >= height ? .belowFold : .aboveFold
+    }
+}
+
+/// The seated halves with the space that the system leaves free right now.
+///
+/// iOS takes the keyboard out of the safe area, and with the system keyboard of iPhone Duo ends
+/// it at the fold, so the free space alone says where the composer fits.
+struct DuoSeating: Equatable, Sendable {
+    /// The halves above and below the fold.
+    let seats: DuoSeats
+    /// The lower end of the space left by the keyboard and the home indicator.
+    let availableEnd: CGFloat
+
+    /// What the lower half shows while the composer stands in it.
+    struct LowerHalf: Equatable, Sendable {
+        /// The strip of the fold, which stays empty.
+        let fold: CGFloat
+        /// The height from the upper edge of the fold to the end of the free space.
+        let height: CGFloat
+        /// The most that the latest message takes above the composer; 0 keeps it in the thread.
+        let latestHeight: CGFloat
+    }
+
+    /// The lowest strip that still shows a message above the composer.
+    static let minimumLatestHeight: CGFloat = 120
+
+    /// The lower half with a composer of this height, or nil when the composer ends the thread
+    /// above the fold, as it does while the system keyboard is open.
+    func lowerHalf(composer: CGFloat) -> LowerHalf? {
+        let covered = CGRect(
+            x: seats.below.minX, y: availableEnd, width: seats.below.width, height: max(0, seats.below.maxY - availableEnd)
+        )
+        let free = seats.freeBelow(keyboard: covered).height
+        guard free > 0, seats.composerSeat(height: composer, keyboard: covered) == .belowFold else { return nil }
+        let fold = seats.below.minY - seats.above.maxY
+        let rest = free - composer
+        return LowerHalf(fold: fold, height: fold + free, latestHeight: rest >= Self.minimumLatestHeight ? rest : 0)
     }
 }
 
@@ -115,6 +150,12 @@ enum DuoArrangement: Equatable, Sendable {
         let list = fold.minX - area.minX
         guard list >= minimumListWidth, area.maxX - fold.maxX >= minimumListWidth else { return nil }
         return .columns(listWidth: list, gap: fold.width)
+    }
+
+    /// The seated halves with the space free in `measured`; nil in every other arrangement.
+    func seating(in measured: DuoMeasurements) -> DuoSeating? {
+        guard case .seated(let seats) = self else { return nil }
+        return DuoSeating(seats: seats, availableEnd: measured.available.maxY)
     }
 
     /// The window layout the shared screens follow: Chats beside the conversation, or a stack.

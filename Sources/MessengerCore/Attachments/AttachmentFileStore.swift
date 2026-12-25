@@ -40,6 +40,45 @@ public struct AttachmentFileStore: Sendable {
         try? Data(contentsOf: url(messageID: messageID, attachmentID: attachmentID))
     }
 
+    /// Copies a file in as an attachment without reading it into memory.
+    public func copy(_ source: URL, messageID: UUID, attachmentID: UUID) throws {
+        let file = url(messageID: messageID, attachmentID: attachmentID)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.copyItem(at: source, to: file)
+        #if os(iOS)
+        // The working copy may be locked with the device; the stored one resumes in the background.
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: file.path)
+        #endif
+    }
+
+    /// The local still picture of a video, a hidden file beside it that never leaves the device.
+    public func posterURL(messageID: UUID, attachmentID: UUID) -> URL {
+        url(messageID: messageID, attachmentID: attachmentID).deletingLastPathComponent()
+            .appendingPathComponent(".\(attachmentID.uuidString).poster.jpg", isDirectory: false)
+    }
+
+    /// Writes the still picture of a video, protected as the video is.
+    public func writePoster(_ data: Data, messageID: UUID, attachmentID: UUID) throws {
+        let file = posterURL(messageID: messageID, attachmentID: attachmentID)
+        #if os(iOS)
+        try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
+        try data.write(to: file, options: .atomic)
+        #endif
+    }
+
+    /// Removes one attachment and its still picture, and keeps the rest of the message. Returns
+    /// the number of attachment bytes freed.
+    @discardableResult
+    public func remove(messageID: UUID, attachmentID: UUID) -> Int {
+        let file = url(messageID: messageID, attachmentID: attachmentID)
+        let freed = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.removeItem(at: posterURL(messageID: messageID, attachmentID: attachmentID))
+        return freed
+    }
+
     /// Removes every file of a message. Returns the number of bytes freed.
     @discardableResult
     public func removeAll(messageID: UUID) -> Int {
@@ -65,7 +104,7 @@ public struct AttachmentFileStore: Sendable {
     }
 
     /// Stores the bytes of outgoing attachments and returns their records, in field order:
-    /// the photo, then the files, then the voice note.
+    /// the photo, then the video, then the files, then the voice note.
     public func store(_ attachments: OutgoingAttachments, messageID: UUID) throws -> [StoredAttachment] {
         var records: [StoredAttachment] = []
         let fields = attachments.fields
@@ -77,8 +116,21 @@ public struct AttachmentFileStore: Sendable {
             try write(image.data, messageID: messageID, attachmentID: record.id)
             records.append(record)
         }
-        for file in fields.files {
-            let record = StoredAttachment(kind: .file, name: file.name, size: file.data.count)
+        if let video = attachments.video {
+            let record = StoredAttachment(
+                kind: .file, name: video.name, size: video.facts.size, duration: video.facts.duration, quality: video.request.quality,
+                geometry: video.facts.geometry, video: .playable
+            )
+            try copy(video.url, messageID: messageID, attachmentID: record.id)
+            guard FileExport.isComplete(record, at: url(messageID: messageID, attachmentID: record.id)) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            records.append(record)
+        }
+        for (index, file) in fields.files.enumerated() {
+            let record = StoredAttachment(
+                kind: .file, name: file.name, size: file.data.count, isPicture: attachments.pictureFiles.contains(index) ? true : nil
+            )
             try write(file.data, messageID: messageID, attachmentID: record.id)
             records.append(record)
         }
@@ -101,7 +153,11 @@ public struct AttachmentFileStore: Sendable {
     public func fields(for records: [StoredAttachment], messageID: UUID) -> LXMFAttachmentFields? {
         var fields = LXMFAttachmentFields()
         for record in records {
-            guard !record.isRemoved, let data = read(messageID: messageID, attachmentID: record.id) else { return nil }
+            // Mapped, so that a video is read from disk as it is packed and not kept twice in memory.
+            guard !record.isRemoved,
+                  let data = try? Data(contentsOf: url(messageID: messageID, attachmentID: record.id), options: .mappedIfSafe) else {
+                return nil
+            }
             switch record.kind {
             case .image:
                 fields.image = .init(format: record.format ?? "jpg", data: data)

@@ -39,6 +39,41 @@ public enum MessageSizing {
         return (try? built.packedLength()) ?? Int.max
     }
 
+    /// A named file counted in a size without reading its bytes, for a file as large as a video.
+    public struct UnloadedFile: Equatable, Sendable {
+        /// The file name, as sent.
+        public var name: String
+        /// The size of the file in bytes.
+        public var size: Int
+
+        /// Creates a file to count.
+        public init(name: String, size: Int) {
+            self.name = name
+            self.size = size
+        }
+    }
+
+    /// The packed length of a message that also carries `unloadedFiles` among its files: the same
+    /// exact number as `packedLength(content:title:attachments:reply:carriesReceiptMarker:)` with
+    /// their bytes, without reading or copying them.
+    public static func packedLength(
+        content: String, title: String = "", attachments: LXMFAttachmentFields, unloadedFiles: [UnloadedFile], reply: OutgoingReply? = nil,
+        carriesReceiptMarker: Bool = false
+    ) -> Int {
+        var fields = attachments
+        fields.files += unloadedFiles.map { .init(name: $0.name, data: Data()) }
+        let base = packedLength(
+            content: content, title: title, attachments: fields, reply: reply, carriesReceiptMarker: carriesReceiptMarker
+        )
+        return unloadedFiles.reduce(base) { total, file in
+            guard total < Int.max - 5 else { return Int.max }
+            // An empty binary value is packed in 2 bytes; a longer one needs a longer header.
+            let header = file.size <= 0xFF ? 2 : file.size <= 0xFFFF ? 3 : 5
+            let (sum, overflow) = max(0, file.size).addingReportingOverflow(total + header - 2)
+            return overflow ? Int.max : sum
+        }
+    }
+
     /// The length of the stamped deposit a relay checks against its limits for a message of
     /// `packedLength` bytes (see `LXMFPropagatedMessage.stampedLength(packedLength:)`). A
     /// recipient that asks for a message stamp adds 34 bytes to the packed length.
@@ -114,6 +149,8 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
     /// The selected relay announced limits the message fits: it can wait there when the
     /// recipient is offline.
     public let fitsRelay: Bool
+    /// The quality of the video the message carries, which the texts name; nil without a video.
+    public let videoQuality: PhotoQuality?
 
     /// Decides for a message.
     ///
@@ -122,9 +159,14 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
     ///   - smallTotal: The packed length with the photo at Small, when there is a photo that is
     ///     not at Small now; nil otherwise.
     ///   - relay: The relay the engine selected, if any.
+    ///   - videoQuality: The quality of the message's video; nil without a video.
     ///   - sendLimit: The largest packed length the app sends.
-    public init(total: Int, smallTotal: Int?, relay: RelaySelection?, sendLimit: Int = AttachmentLimitDecision.maximumMessageSize) {
+    public init(
+        total: Int, smallTotal: Int?, relay: RelaySelection?, videoQuality: PhotoQuality? = nil,
+        sendLimit: Int = AttachmentLimitDecision.maximumMessageSize
+    ) {
         self.total = total
+        self.videoQuality = videoQuality
         exceedsTypicalDirectLimit = total > MessageSizing.typicalDirectLimit
         exceedsSendLimit = total > sendLimit
         if let relay, !relay.accepts(depositLength: MessageSizing.depositLength(packedLength: total)) {
@@ -150,21 +192,25 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
         !exceedsSendLimit && (exceedsRelayLimit || (exceedsTypicalDirectLimit && !fitsRelay))
     }
 
-    /// Whether the composer shows the amber notice.
+    /// Whether the composer shows the amber notice. A video over the typical direct limit alone
+    /// shows none when the relay takes the message: there is nothing left to say or to decide.
     public var showsNotice: Bool {
-        exceedsTypicalDirectLimit || exceedsRelayLimit || exceedsSendLimit
+        if videoQuality != nil { return needsDirectConfirmation || exceedsSendLimit }
+        return exceedsTypicalDirectLimit || exceedsRelayLimit || exceedsSendLimit
     }
 
-    /// The notice title: "Over the 256 KB relay limit", "Over 1 MB" or "Too large to send".
+    /// The notice title: "Over the 256 KB relay limit", "Over 1 MB" or "Too large to send"; with
+    /// a video "Large message" or "Message too large".
     public var noticeTitle: String {
-        if exceedsSendLimit { return "Too large to send" }
+        if exceedsSendLimit { return videoQuality == nil ? "Too large to send" : "Message too large" }
         if exceedsRelayLimit, let limit = relayLimitKilobytes { return "Over the \(AttachmentSizeText.limit(kilobytes: limit)) relay limit" }
         if exceedsRelayLimit { return "Over the relay limit" }
-        return "Over 1 MB"
+        return videoQuality == nil ? "Over 1 MB" : "Large message"
     }
 
     /// The notice text.
     public var noticeDetail: String {
+        if let videoQuality { return videoNoticeDetail(videoQuality) }
         if exceedsSendLimit {
             return "Messages can be up to \(AttachmentSizeText.amount(Self.maximumMessageSize)). Remove an item or send files in separate messages."
         }
@@ -178,8 +224,29 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
         return lines.joined(separator: " ")
     }
 
+    /// The notice text of a message with a video at `quality`.
+    private func videoNoticeDetail(_ quality: PhotoQuality) -> String {
+        if exceedsSendLimit {
+            return (quality == .small ? "Shorten" : "Choose Small, shorten")
+                + " the video or remove a file to stay within \(AttachmentSizeText.amount(Self.maximumMessageSize))."
+        }
+        return needsDirectConfirmation ? "Send directly when a link is available." : ""
+    }
+
+    /// The body of the Send directly? confirmation of a message with a video.
+    private var videoConfirmationText: String {
+        var text = AttachmentSizeText.amount(total)
+        if exceedsRelayLimit {
+            text += " is over the " + (relayLimitKilobytes.map { AttachmentSizeText.limit(kilobytes: $0) + " " } ?? "") + "relay limit."
+        } else {
+            text += " total."
+        }
+        return text + " This message will wait for a direct link."
+    }
+
     /// The body of the Send directly? confirmation.
     public func confirmationText(window hours: Int = 24) -> String {
+        if videoQuality != nil { return videoConfirmationText }
         var text = "\(AttachmentSizeText.amount(total)) total."
         if exceedsTypicalDirectLimit {
             text += " Messages over 1 MB may be refused with default settings."

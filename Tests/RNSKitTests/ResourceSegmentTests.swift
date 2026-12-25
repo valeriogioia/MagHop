@@ -24,8 +24,8 @@ struct SegmentFixture: Decodable, Sendable {
         let advertisementPlaintext: String
         let advertisement: String
         let partsSha256: String
-        let firstPart: String
-        let lastPart: String
+        let firstPart: String?
+        let lastPart: String?
         let parts: [String]?
         let proof: String
         let requestPlaintext: String?
@@ -33,6 +33,8 @@ struct SegmentFixture: Decodable, Sendable {
 
     struct Case: Decodable, Sendable {
         let name: String
+        let mtu: Int
+        let mdu: Int
         let dataKind: String
         let dataLabel: String
         let dataLength: Int
@@ -82,9 +84,9 @@ struct SegmentFixture: Decodable, Sendable {
     }
 
     /// The receiving end of the link, with a limit that admits the cases.
-    func transfers(maximumResourceSize: Int = 4_000_000) throws -> LinkTransfers {
+    func transfers(maximumResourceSize: Int = 4_000_000, mtu: Int? = nil) throws -> LinkTransfers {
         LinkTransfers(
-            cipher: try cipher(), mtu: mtu, rtt: 0.5,
+            cipher: try cipher(), mtu: mtu ?? self.mtu, rtt: 0.5,
             signingKey: Data(repeating: 1, count: 32), peerSigningKey: Data(repeating: 2, count: 32),
             configuration: LinkTransfers.Configuration(maximumResourceSize: maximumResourceSize)
         )
@@ -178,7 +180,7 @@ struct ResourceSegmentVectorTests {
         return try ResourceSender(
             segment: segment.index, of: segments,
             originalHash: segment.index == 1 ? nil : bytes(vector.segments[0].hash),
-            cipher: fixture.cipher(), mtu: fixture.mtu, linkRTT: 0.5,
+            cipher: fixture.cipher(), mtu: vector.mtu, linkRTT: 0.5,
             randomness: .init(prefix: bytes(segment.prefix), iv: bytes(segment.iv), randomHashes: [bytes(segment.randomHash)])
         )
     }
@@ -196,10 +198,10 @@ struct ResourceSegmentVectorTests {
         }
     }
 
-    @Test("Advertisements, hashes, parts, and proofs of every segment match the reference")
-    func senderSegments() throws {
+    @Test("Advertisements, hashes, parts, and proofs of every segment match the reference", arguments: ["random_metadata", "random_large_mtu"])
+    func senderSegments(name: String) throws {
         let fixture = try SegmentFixture.load()
-        let vector = try fixture.vector("random_metadata")
+        let vector = try fixture.vector(name)
         let cipher = try fixture.cipher()
         for segment in vector.segments {
             var sender = try sender(vector, segment: segment, fixture: fixture)
@@ -209,7 +211,7 @@ struct ResourceSegmentVectorTests {
             #expect(sender.partCount == segment.partCount)
             #expect(sender.advertisement.transferSize == segment.transferSize)
             #expect(Int(sender.advertisement.flags) == segment.flags)
-            #expect(sender.advertisement.pack(mdu: fixture.mdu).hex == segment.advertisementPlaintext)
+            #expect(sender.advertisement.pack(mdu: vector.mdu).hex == segment.advertisementPlaintext)
             let advertised = sender.advertise(at: start)
             #expect(cipher.decrypt(linkPayload(advertised[0]))?.hex == segment.advertisementPlaintext)
             let parsed = try ResourceAdvertisement(plaintext: bytes(segment.advertisementPlaintext))
@@ -219,11 +221,12 @@ struct ResourceSegmentVectorTests {
         }
     }
 
-    @Test("Our receiver joins the reference's segments, with the metadata of the first, and proves each segment")
-    func receiveRandom() throws {
+    @Test("Our receiver joins the reference's segments, with the metadata of the first, and proves each segment",
+          arguments: ["random_metadata", "random_large_mtu"])
+    func receiveRandom(name: String) throws {
         let fixture = try SegmentFixture.load()
-        let vector = try fixture.vector("random_metadata")
-        var transfers = try fixture.transfers()
+        let vector = try fixture.vector(name)
+        var transfers = try fixture.transfers(mtu: vector.mtu)
         var now = start
         var events: [LinkTransfers.Event] = []
         var proofs: [Data] = []
@@ -245,8 +248,10 @@ struct ResourceSegmentVectorTests {
                 return answer
             }
             events += result.events
-            #expect(parts.first?.hex == segment.firstPart)
-            #expect(parts.last?.hex == segment.lastPart)
+            if let first = segment.firstPart, let last = segment.lastPart {
+                #expect(parts.first?.hex == first)
+                #expect(parts.last?.hex == last)
+            }
             #expect(sha256Hex(parts.reduce(Data(), +)) == segment.partsSha256)
             let proof = try #require(result.unanswered.last)
             #expect(proof.hex == segment.proof)
@@ -264,7 +269,7 @@ struct ResourceSegmentVectorTests {
         #expect(resource.data == vector.data())
         #expect(resource.metadata == (try vector.metadataValue()))
         #expect(resource.transferSize == vector.segments.map(\.transferSize).reduce(0, +))
-        #expect(proofs.count == 3)
+        #expect(proofs.count == vector.segmentCount)
         // One offer event, for the first segment; progress under the original hash only.
         let offers = events.filter { if case .resourceOffered = $0 { true } else { false } }
         #expect(offers.count == 1)

@@ -64,11 +64,11 @@ final class ManualClock: Sendable {
         }
     }
 
-    /// Moves the clock by 1 s and waits until the engine read it again, so that the clock cannot
-    /// run ahead of an engine on a loaded machine.
-    private func step() async {
+    /// Moves the clock by `seconds` and waits until the engine read it again, so that the clock
+    /// cannot run ahead of an engine on a loaded machine. Steps under 5 s are no suspension.
+    func step(by seconds: TimeInterval = 1) async {
         let reads = current.withLock { state in
-            state.time = state.time.addingTimeInterval(1)
+            state.time = state.time.addingTimeInterval(seconds)
             return state.reads
         }
         _ = await eventually(timeout: 5) { current.withLock { $0.reads } >= reads + 2 }
@@ -129,6 +129,17 @@ enum TestKeys {
 enum PeerFactory {
     /// The peer's `lxmf.delivery` destination hash.
     static var destination: Data { TestKeys.peer.destinationHash(for: .lxmfDelivery) }
+
+    /// What a server answers to the engine's tunnel synthesis: its own, signed by its transport
+    /// identity. By default the one of a reference node.
+    static func serverPresentation(implementation: String = "RNS", version: String = "1.6.2") throws -> Data {
+        let ext = try TunnelSynthesis.extensionPayload(
+            implementation: implementation, version: version, transport: true, destinationCost: 23.5, pathRequestCost: 15.8
+        )
+        return try TunnelSynthesis(
+            identity: Identity(), interfaceHash: TunnelSynthesis.interfaceHash(host: "server", port: 4242), extensionPayload: ext
+        ).packet()
+    }
 
     /// A fresh announce of the peer as it leaves the peer: HEADER_1, zero hops.
     static func announce(name: String = "Peer", emitted: Date = Date(), stampCost: Double? = nil) throws -> Data {
@@ -211,9 +222,13 @@ final class FakeNode: @unchecked Sendable {
     private let closeDelay: OSAllocatedUnfairLock<TimeInterval?>
     private let queue = DispatchQueue(label: "MessengerCoreTests.FakeNode")
     private let recorded = OSAllocatedUnfairLock(initialState: Recorded())
+    /// Whether the node reads what its clients send.
+    private let reading = OSAllocatedUnfairLock(initialState: true)
 
     // Queue-confined state.
     private var connection: NWConnection?
+    /// What was sent before the first client was accepted.
+    private var waiting: [Data] = []
     private var deframer = HDLC.Deframer()
     private var startContinuation: CheckedContinuation<UInt16, any Error>?
 
@@ -235,9 +250,21 @@ final class FakeNode: @unchecked Sendable {
         recorded.withLock { $0.packets }
     }
 
+    /// Forgets the packets received so far.
+    func forgetPackets() {
+        recorded.withLock { $0.packets = [] }
+    }
+
     /// Number of client connections accepted so far.
     var connections: Int {
         recorded.withLock { $0.connections }
+    }
+
+    /// Whether the node reads what its clients send. A connection it stops reading stays open and
+    /// is never read again; a client accepted after it reads again is.
+    var isReading: Bool {
+        get { reading.withLock { $0 } }
+        set { reading.withLock { $0 = newValue } }
     }
 
     /// Seconds after which new clients are closed, or nil to keep them; applies to clients
@@ -318,9 +345,15 @@ final class FakeNode: @unchecked Sendable {
         write(HDLC.frame(Data()))
     }
 
-    /// Writes raw bytes to the current client.
+    /// Writes raw bytes to the current client. The system connects a client before the listener hands
+    /// it over, so on a busy Mac the engine can be connected while the node has no client yet: what is
+    /// sent before the first one goes to it once it is there.
     private func write(_ bytes: Data) {
         queue.async {
+            guard self.connections > 0 else {
+                self.waiting.append(bytes)
+                return
+            }
             self.connection?.send(content: bytes, completion: .contentProcessed { _ in })
         }
     }
@@ -359,6 +392,10 @@ final class FakeNode: @unchecked Sendable {
         }
         newConnection.start(queue: queue)
         receive(on: newConnection, number: number)
+        for bytes in waiting {
+            newConnection.send(content: bytes, completion: .contentProcessed { _ in })
+        }
+        waiting = []
         if let closeAfter = closeDelay.withLock({ $0 }) {
             queue.asyncAfter(deadline: .now() + closeAfter) {
                 newConnection.cancel()
@@ -385,6 +422,7 @@ final class FakeNode: @unchecked Sendable {
                 }
             }
             if isComplete || error != nil { return }
+            guard self.isReading else { return }
             self.receive(on: client, number: number)
         }
     }
@@ -440,10 +478,20 @@ final class EventLog: Sendable {
 func testConfiguration() -> EngineConfiguration {
     var configuration = EngineConfiguration()
     configuration.announceDelay = 0.1
+    // No extra copies on a route without an answer, as the tests that count the copies expect; they
+    // have their own tests (`RepeatedTextsTests`).
+    configuration.extraCopyTimes = []
     // Every connect announces at once, as the tests of single connections expect; the gap
     // after a recent announce has its own tests.
     configuration.reconnectAnnounceGap = 0
+    // The path response at each connect is an announce packet too: the tests that count the
+    // announces go without it, and it has its own tests (`LostRouteTests`).
+    configuration.presentsPathOnConnect = false
     configuration.proofTimeout = 0.6
+    // Every direct attempt comes before a relay, as the tests of the relay stage expect; the wait
+    // for the recipient has its own tests.
+    configuration.relayDelay = 3600
+    configuration.silentContactDuration = 0
     configuration.pathTimeout = 1.5
     configuration.pathRequestRetryTimes = [1.5, 3 * 1.5]
     configuration.pathRequestBackoff = 4 * 1.5

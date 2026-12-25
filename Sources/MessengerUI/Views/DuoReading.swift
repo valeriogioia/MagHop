@@ -41,6 +41,13 @@ enum DuoDevice {
         !model.isEmpty && defaults.string(forKey: storageKey) == model
     }
 
+    /// Whether this start may still find out that the iPhone is a Duo: the system can report a
+    /// fold, and none was found on this model before.
+    @MainActor static var mayBeFound: Bool {
+        guard #available(iOS 27.1, *), MagHopDevice.isPhone else { return false }
+        return !isKnown()
+    }
+
     /// Remembers that this model is an iPhone Duo.
     static func remember(model: String = modelIdentifier, in defaults: UserDefaults = .standard) {
         guard !model.isEmpty else { return }
@@ -104,11 +111,12 @@ struct DuoReader<Content: View>: View {
     /// The content, with the arrangement in its environment.
     var body: some View {
         GeometryReader { proxy in
-            let arrangement = DuoArrangement.resolve(
-                DuoMeasurements(proxy), isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
-            )
+            let measured = DuoMeasurements(proxy)
+            let arrangement = DuoArrangement.resolve(measured, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
             content(arrangement)
                 .environment(\.duoArrangement, arrangement)
+                .environment(\.duoSeating, arrangement.seating(in: measured))
+                .environment(\.isDuoCover, measured.fold == nil)
         }
     }
 }
@@ -123,7 +131,24 @@ private struct DuoArrangementKey: EnvironmentKey {
     static let defaultValue: DuoArrangement? = nil
 }
 
+/// The seated halves and their free space; nil in every other pose and on every other device.
+private struct DuoSeatingKey: EnvironmentKey {
+    static let defaultValue: DuoSeating? = nil
+}
+
+/// Whether the app is on the cover display of an iPhone Duo.
+private struct IsDuoCoverKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    /// Whether the app is on the cover display of an iPhone Duo, or in a window that does not
+    /// reach the fold, where Chats has no refresh button; false on every other device.
+    var isDuoCover: Bool {
+        get { self[IsDuoCoverKey.self] }
+        set { self[IsDuoCoverKey.self] = newValue }
+    }
+
     /// Whether the device is an iPhone Duo, in every pose; the arrangement is `duoArrangement`.
     var isDuo: Bool {
         get { self[IsDuoKey.self] }
@@ -134,5 +159,12 @@ extension EnvironmentValues {
     var duoArrangement: DuoArrangement? {
         get { self[DuoArrangementKey.self] }
         set { self[DuoArrangementKey.self] = newValue }
+    }
+
+    /// The seated halves of iPhone Duo and the space free in them, which changes with the
+    /// keyboard; nil in every other pose and on every other device.
+    var duoSeating: DuoSeating? {
+        get { self[DuoSeatingKey.self] }
+        set { self[DuoSeatingKey.self] = newValue }
     }
 }

@@ -97,6 +97,12 @@ struct MacHomeView: View {
             guard let request = state.messageRequest else { return }
             showMessage(request.messageID, in: request.destination, query: "")
         }
+        .onChange(of: state.contactRequest?.sequence) { _, _ in
+            // Contact details of an active peer, in Settings or the Connection sheet.
+            guard let request = state.contactRequest else { return }
+            select(request.destination)
+            inspecting.insert(request.destination)
+        }
         .onChange(of: appLock?.pendingDestination, initial: true) { _, destination in
             // Forgot your PIN? → unlock with Touch ID opens Settings → Identity → Back up
             // identity, once, after the unlock (audit 18).
@@ -197,6 +203,18 @@ struct MacHomeView: View {
                 sheet = .connection
             }
         }
+        // `--screen peers-*`: a server's details, or Connection, in Settings.
+        if options.useMockEngine, let screenshot = ActivePeerScreenshot(screen: options.screen) {
+            state.settingsPane = .connection
+            openSettings()
+            if screenshot.isServer {
+                let server = model.settings.servers.primary.id
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    state.settingsPathRequest = [.serverDetail(server)]
+                }
+            }
+        }
         // `--screen mac-review-contact`: Add contact with Review contact open on a heard peer.
         if options.useMockEngine, options.screen == "mac-review-contact" {
             sheet = .addContact
@@ -221,6 +239,12 @@ struct MacHomeView: View {
         }
         if options.useMockEngine, ReferenceScreenshot(screen: options.screen) != nil {
             return DemoReferences.maya
+        }
+        if options.useMockEngine, let files = FileScreenshot(screen: options.screen) {
+            return files.peer
+        }
+        if options.useMockEngine, VideoScreenshot(screen: options.screen) != nil {
+            return DemoVideos.maya
         }
         #endif
         if !options.resetData, let destination = Data(hex: savedConversation), destination.count == 16 {
@@ -262,16 +286,17 @@ struct MacHomeView: View {
                 },
                 openSettings: openSettings
             )
+            .toolbar(removing: .sidebarToggle)
+            // Last: a toolbar modifier around it hides the width from the split view, which then
+            // allows 140 pt.
             .navigationSplitViewColumnWidth(
                 min: MacLayout.sidebarMinimum, ideal: MacLayout.sidebarIdeal, max: MacLayout.sidebarMaximum
             )
-            .toolbar(removing: .sidebarToggle)
         } detail: {
             detail(overlaysInspector: overlaysInspector)
                 .frame(minWidth: narrow ? 0 : MacLayout.conversationMinimum)
         }
         .navigationSplitViewStyle(.balanced)
-        .background(MacInitialSidebarWidth())
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .environment(\.macLeadingInset, sidebarShown ? 0 : 84)

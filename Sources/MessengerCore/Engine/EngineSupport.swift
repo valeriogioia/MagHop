@@ -114,6 +114,9 @@ struct PeerEntry: Sendable {
     var randomHash: Data
     /// Emission time claimed by the latest announce.
     var emittedAt: Date?
+    /// When we got the latest announce, however old it was: a full table drops the peer whose
+    /// announce came longest ago, not one whose path was just asked for.
+    var learnedAt: Date
     /// Number of the connection on which a copy of the announce was last heard,
     /// or 0 for an announce persisted by the app. A node that restarted has
     /// forgotten the paths it learned before, so a route heard on an earlier
@@ -152,7 +155,7 @@ struct PeerTable: Sendable {
     /// Offers a new entry. A copy of the announce already kept (same random
     /// hash) only refreshes the route and the connection it was heard on; an
     /// announce emitted before the kept one only refreshes the connection.
-    /// Neither is reported. When the table is full, the peer heard longest ago makes room.
+    /// Neither is reported. When the table is full, the peer learned longest ago makes room.
     mutating func offer(_ entry: PeerEntry) -> Outcome {
         let destination = entry.announcement.destination
         if var current = entries[destination] {
@@ -168,7 +171,7 @@ struct PeerTable: Sendable {
                 return .unchanged
             }
         } else if entries.count >= capacity,
-                  let oldest = entries.values.min(by: { $0.announcement.heardAt < $1.announcement.heardAt }) {
+                  let oldest = entries.values.min(by: { $0.learnedAt < $1.learnedAt }) {
             entries[oldest.announcement.destination] = nil
         }
         entries[destination] = entry
@@ -176,11 +179,23 @@ struct PeerTable: Sendable {
     }
 }
 
+/// What a valid announce of a contact, heard on a live connection, says about its route.
+struct RouteNews: Sendable, Equatable {
+    /// The contact made it after the latest one known, by the emission time it signed: it is there
+    /// now. A repeated or replayed announce never is.
+    let isNewer: Bool
+    /// It was not known yet, or it changed the path.
+    let changesRoute: Bool
+    /// The contact was not heard on the present connections before.
+    let isFirstHere: Bool
+}
+
 /// One message the app asked the engine to send, and where it stands.
 ///
 /// A message first goes the direct way: one opportunistic packet when it fits and the
-/// recipient is known, otherwise over a link to the recipient (DIRECT). When the direct
-/// attempts are used up, it goes to the relay stage: it is deposited on a propagation node.
+/// recipient is known, otherwise over a link to the recipient (DIRECT). Without an answer in
+/// time, or when the direct attempts are used up, it goes to the relay stage: it is deposited on a
+/// propagation node, while the direct attempts left go on (`EngineCore+DirectAttempts`).
 struct OutboundMessage: Sendable {
     /// Where the message stands.
     enum Phase: Sendable, Equatable {
@@ -224,6 +239,8 @@ struct OutboundMessage: Sendable {
     /// transmission carries the same message hash. Without its content and fields once a
     /// node stored it (`dropPayload`).
     private(set) var message: LXMFMessage
+    /// Bytes of the packed message without a stamp, once asked for (`EngineCore.packedSize(of:)`).
+    var packedSize: Int?
     /// Where the message stands.
     var phase: Phase = .queued
     /// The way the message is trying to travel.
@@ -237,6 +254,11 @@ struct OutboundMessage: Sendable {
     var waitingReported = false
     /// Number of the connection the latest transmission went out on.
     var transmissionConnection: Int?
+    /// The number of the latest transmission, unique within the engine: a transmission taken back
+    /// with its connection leaves its place in `transmissions` to the next one.
+    var latestCopy: Int?
+    /// The connections in whose queues the latest transmission still waits to be written.
+    var copyWaitsOn: Set<Int> = []
     /// Whether the latest transmission used a route heard on that same
     /// connection. When it did not, a fresh announce of the recipient triggers
     /// an immediate retransmission.
@@ -244,22 +266,58 @@ struct OutboundMessage: Sendable {
     /// Whether the message already waited once for a fresh announce after its
     /// transmissions on an old route went unanswered.
     var waitedForFreshRoute = false
+    /// Whether a path request went out because a transmission got no proof: a new answer then
+    /// triggers an early retransmission, although the route looked fresh.
+    var awaitsNewRoute = false
+    /// Whether the end of the present wait for a proof comes from a new announce: the message then
+    /// goes out again although its transmissions are used up (`EngineCore.routeRefreshed`).
+    var retriesOnAnnounce = false
+    /// Whether the message was resumed and waits for its retry delay, which a known route to the
+    /// recipient ends (`EngineCore.lookForRouteToResume`).
+    var resumesOnRoute = false
+    /// When the first copy of the message left, or the first link request for it, or when it was sent
+    /// for a message handed back after a relaunch: its repeats end by this time (`EngineCore+Repeats`,
+    /// `EngineCore+LinkRepeats`). Nil before that.
+    var firstCopyAt: Date?
+    /// The repeated link requests while the message waited for a link (`EngineCore+LinkRepeats`).
+    var linkRequests = 0
     /// Whether `.sent` was reported.
     var sentReported = false
     /// The message stamp, once generated for `stampCost`.
     var stamp: Data?
     /// The stamp cost `stamp` was generated for.
     var stampCost: Double?
+    /// When the present direct attempts started: the first copy or link request that left. The
+    /// wait for a relay counts from it (`EngineCore.goToRelayIfDue`). Nil when none runs.
+    var directSince: Date?
+    /// When the latest copy was written.
+    var directSentAt: Date?
+    /// The relay a deposit is, or was, prepared for while the message still waits for its
+    /// recipient (`EngineCore.prepareDepositAhead`).
+    var preparingAhead: Data?
     /// Packet hashes of every transmission: a proof of any of them is a delivery.
     var packetHashes: [Data] = []
     /// Public key of the recipient the packets were encrypted for: it signs the proof.
     var recipientPublicKey: Data?
     /// Links opened to the recipient for this message that failed to deliver it.
     var directLinkAttempts = 0
+    /// How often an open link took the message back from the relay stage
+    /// (`EngineCore.continueOverLink`): bounded, so that a link that opens but does not deliver
+    /// cannot keep the message from a relay.
+    var linkTakeBacks = 0
     /// The delivery over a link in progress.
     var directTransfer: LXMFDirectTransfer?
-    /// Propagation nodes that could not be reached in the current relay attempt.
+    /// The route of the latest delivery over a link.
+    var transferRoute: LinkRoute?
+    /// The deliveries over a link that stopped after some of the message left, by route.
+    var failedTransfers: [FailedTransfers.Route: FailedTransfers] = [:]
+    /// Propagation nodes left out of the current relay attempt: they could not be reached, or did
+    /// not take the message (`refusedNodes`).
     var unreachableNodes: [Data] = []
+    /// Nodes for which no deposit could be prepared, because of the message's size or because the
+    /// node is disabled: nothing was sent to them. Only for the report (`relayFailure`), so an entry
+    /// may outlive the attempt; it goes when the node is tried and does not answer.
+    var refusedNodes: Set<Data> = []
     /// Deposits prepared for each node, so that a retry on the same node sends the same
     /// sealed message (same transient ID), which the node recognizes.
     var deposits: [Data: LXMFPropagationDeposit] = [:]
@@ -301,8 +359,17 @@ struct OutboundMessage: Sendable {
     /// The user confirmed that the message goes directly only: it is never deposited on a
     /// relay, and waits for a link to the recipient until its deadline.
     var directOnly = false
+    /// Whether a message that had to go to another relay is also left on the MagHop inbox
+    /// (`keepRelayCopy`): chat messages only, not receipts, reactions, profile or status messages.
+    var leavesRelayCopy = false
     /// The latest transfer progress reported for the resource in flight, if any.
     var reportedProgress: TransferProgress?
+
+    /// Why the current relay attempt failed when no node is left: `.unreachable` only when at least
+    /// one of the nodes left out was tried and did not answer.
+    var relayFailure: RelayFailure {
+        unreachableNodes.allSatisfy(refusedNodes.contains) ? .noRelay : .unreachable
+    }
 
     /// Whether the message keeps trying after a failure.
     var hasRetryWindow: Bool {
@@ -327,8 +394,13 @@ struct OutboundMessage: Sendable {
             phase = .queued
         }
         transmissions = 0
+        directSince = nil
+        directSentAt = nil
+        preparingAhead = nil
         directLinkAttempts = 0
         waitedForFreshRoute = false
+        awaitsNewRoute = false
+        retriesOnAnnounce = false
         directTransfer = nil
         unreachableNodes = []
         depositTransfer = nil
@@ -372,6 +444,8 @@ struct LinkRoute: Equatable, Sendable {
 /// A key stamp search and the route it will use.
 struct OpeningLink: Sendable {
     let route: LinkRoute
+    /// Whether the route was chosen for a file (`EngineCore+TransferRates`).
+    let isChosen: Bool
     let task: Task<Void, Never>
 }
 
@@ -389,6 +463,10 @@ struct OutboundLink: Sendable {
     var lastActivity: Date
     /// Whether we identified on the link (LINKIDENTIFY).
     var identified = false
+    /// Whether the device was suspended while the link was opening (`noteSuspension`).
+    var wasSuspended = false
+    /// Whether its route was chosen for a file, instead of the ordinary one (`EngineCore+TransferRates`).
+    var isChosen = false
 }
 
 /// The reason a new path can make an early retry useful.
@@ -397,6 +475,15 @@ enum RelayRouteFailure: Sendable {
     case missing
     /// The handshake on this route went unanswered.
     case unanswered(LinkRoute)
+}
+
+/// The second try of a relay after a handshake went unanswered (`relayLinkUnanswered`).
+enum RelayRouteRetry: Equatable, Sendable {
+    /// A path request left because of the failure; its answer allows one more link at once.
+    case asked
+    /// The answer came at `since`. When the next link fails too, the relay backs off again with
+    /// the same number of failures.
+    case granted(failures: Int, since: Date)
 }
 
 /// A propagation node as the engine keeps it.
@@ -412,6 +499,8 @@ struct RelayEntry: Sendable {
 
     /// Set only for path discovery and unanswered handshakes, never for a refused deposit.
     var routeFailure: RelayRouteFailure?
+    /// The second try after an unanswered handshake, while its path is asked for or it runs.
+    var routeRetry: RelayRouteRetry?
 
     /// The node as a candidate of the selector.
     var candidate: PropagationNodeSelector.Candidate {
@@ -466,6 +555,11 @@ struct InboxSyncRun: Sendable {
     var transferReportedAt: Date?
     /// The fraction of `transferResource` last reported.
     var transferReported = 0.0
+    /// When the list in flight was asked for.
+    var listRequestedAt: Date?
+    /// Whether the app was suspended while the list was on its way: a missing answer then says
+    /// nothing about the node.
+    var listWasSuspended = false
     /// Whether the user asked for this check.
     let userInitiated: Bool
     /// Whether this is a quiet check of the previous relay during its collection window
@@ -484,10 +578,13 @@ struct InboxSyncRun: Sendable {
 enum OutgoingPurpose: Sendable, Equatable {
     /// Our announce.
     case announce
+    /// Our announce marked as a path response, for the server it goes to only.
+    case pathResponse
     /// A path request for a destination.
     case pathRequest(Data)
-    /// A transmission of an outbound message.
-    case message(UUID, transmission: Int)
+    /// A copy of an outbound message, with its number (`OutboundMessage.latestCopy`); nil for a
+    /// repeat, which changes nothing about the message once it is written.
+    case message(UUID, copy: Int?)
     /// The proof of an opportunistic packet we received.
     case deliveryProof
     /// A packet of the link protocol (proofs, keepalive answers, closes, rejects).
@@ -502,4 +599,19 @@ struct OutgoingPacket: Sendable {
     let raw: Data
     /// What it is.
     let purpose: OutgoingPurpose
+    /// The link whose resource the packet is a part or a hashmap update of, or nil. Such
+    /// packets let the others pass (see `SendQueue`).
+    let bulkLink: Data?
+
+    /// Creates a packet and finds out whether it belongs to the parts of a resource.
+    init(raw: Data, purpose: OutgoingPurpose) {
+        self.raw = raw
+        self.purpose = purpose
+        if case .link = purpose, let packet = try? Packet(raw: raw), packet.packetType == .data, packet.destinationType == .link,
+           packet.context == LinkPacket.Context.resource || packet.context == LinkPacket.Context.resourceHashmapUpdate {
+            bulkLink = packet.destinationHash
+        } else {
+            bulkLink = nil
+        }
+    }
 }
