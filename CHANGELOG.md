@@ -25,6 +25,21 @@ minutes, with the field above **Active peers**.
 
 New chat and Find by name now also ignore extra spaces, and accept an address written with spaces.
 
+### Your saved contacts
+
+**Contacts**, beside **All** and **Unread** in Chats, opens everybody you have saved, in one tap. It is
+there before your first chat and works without a connection.
+
+- The list has every saved contact: also people you never wrote to, who were never heard, or whom you
+  blocked. It is in alphabetical order, following the language of your device.
+- Search by name or by any part of the address. The count shows how many match, for example
+  **2 of 12 contacts**. Two contacts with the same name always show their short address.
+- Choosing somebody opens the contact details. Only **Message** opens the chat. Going back brings you to
+  the same search and the same place in the list.
+- A blocked contact shows initials, the short address and **Blocked**, without photo, status or Message.
+- Looking through your contacts sends nothing and changes no chat, draft or unread count. MagHop does
+  not ask for the contacts of your device.
+
 ## 0.3.0 - 2026-12-24
 
 ### Videos in chats
