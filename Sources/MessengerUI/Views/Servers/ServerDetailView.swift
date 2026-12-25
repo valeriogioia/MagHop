@@ -82,10 +82,7 @@ struct ServerDetailView: View {
         .onChange(of: disconnectStandsLast) { _, isLast in
             if isLast { disconnectMoved = .now }
         }
-        .activePeerChoice(peers, focus: peerFocus, search: search) {
-            // A Mac pane without a connection has no list.
-            !settingsPane || servers.status(of: serverID).isConnected
-        }
+        .activePeerChoice(peers, focus: peerFocus, search: search)
     }
 
     /// The screen at a given time.
@@ -204,10 +201,6 @@ struct ServerDetailView: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Network")
                 RowGroup {
-                    if !status.isConnected {
-                        CardRow(systemImage: "person.2", title: "Active peers", value: "—")
-                        Divider().magHopGroupDividerInsets(leading: 56)
-                    }
                     CardRow(
                         systemImage: "clock",
                         title: "Last announce received",
@@ -219,9 +212,10 @@ struct ServerDetailView: View {
                         .magHopSettingsNote()
                 }
             }
-            if status.isConnected {
-                panePeers(now: now)
-            }
+            MacActivePeersSection(
+                search: search, results: search.results(now: now), now: now, peers: peers, focus: peerFocus,
+                rowsHeight: MacActivePeersSection.RowsHeight.server
+            )
             if let errorMessage {
                 SettingsPaneError(text: errorMessage)
             }
@@ -229,28 +223,6 @@ struct ServerDetailView: View {
         }
         .sheet(isPresented: $confirmsPaneRemoval) {
             MacRemoveServerSheet(name: server.label, remove: remove) { confirmsPaneRemoval = false }
-        }
-    }
-
-    /// "Active peers · N": the people heard through this server recently, each opening what can
-    /// be done with them.
-    private func panePeers(now: Date) -> some View {
-        let results = search.results(now: now)
-        let keys = ActivePeerSearchKeys(search: search, peers: peers, focus: peerFocus) { _ in }
-        return VStack(alignment: .leading, spacing: 8) {
-            ActivePeersHeading(results: results, focus: peerFocus)
-            if results.matches.isEmpty {
-                RowGroup {
-                    Text("Peers heard through this server appear here.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, MagHopStyle.settingsRowInset)
-                        .padding(.vertical, 13)
-                }
-            } else {
-                ActivePeersGroup(results: results, now: now, peers: peers, focus: peerFocus) { keys.press($0) }
-            }
         }
     }
 

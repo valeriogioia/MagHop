@@ -105,11 +105,17 @@ struct ActivePeersGroup: View {
         let radius = settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius
         Group {
             if let maxHeight {
-                ScrollView {
-                    rows.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                ScrollViewReader { reader in
+                    ScrollView {
+                        rows.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .keepsActivePeerInPlace(results)
+                    .onChange(of: focus.keyboard.wrappedValue) { _, current in
+                        // The arrows walk past the last row in view.
+                        if case .row(let destination) = current { reader.scrollTo(destination) }
+                    }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .keepsActivePeerInPlace(results)
                 .frame(height: min(contentHeight, maxHeight))
             } else {
                 rows

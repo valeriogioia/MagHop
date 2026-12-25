@@ -26,15 +26,16 @@ enum MacSheetHeight {
     ///   - content: The height that shows the whole content without scrolling.
     ///   - current: The height the sheet has now; nil for a height of its own.
     ///   - tallest: The most the display allows, from `tallest(display:roomBelowTop:)`.
-    ///   - isPushed: Whether the content is of a screen pushed on the sheet's first one, which
-    ///     never shrinks the sheet: stepping into a short form and back does not make it jump.
+    ///   - keepsHeight: Whether the content never shrinks the sheet: that of a screen pushed on
+    ///     the first one, so stepping into a short form and back does not make it jump, and that
+    ///     of a list while the user searches it.
     /// - Returns: `content` between `minimum` and `tallest`; a display shorter than the minimum
     ///   wins over it. A sheet that is only a little taller than its content keeps its height.
-    static func fitting(content: CGFloat, current: CGFloat?, tallest: CGFloat, isPushed: Bool = false) -> CGFloat {
+    static func fitting(content: CGFloat, current: CGFloat?, tallest: CGFloat, keepsHeight: Bool = false) -> CGFloat {
         let fitted = min(max(content.rounded(.up), minimum), tallest)
         guard let current else { return fitted }
         let kept = min(current, tallest)
-        return kept > fitted && (isPushed || kept - fitted < shrinkThreshold) ? kept : fitted
+        return kept > fitted && (keepsHeight || kept - fitted < shrinkThreshold) ? kept : fitted
     }
 
     /// The most a display allows for a sheet's content, above the bar with Done.
@@ -66,10 +67,20 @@ final class MacSheetWindow {
     fileprivate(set) weak var window: NSWindow?
 }
 
+/// What a screen tells the Mac sheet that shows it.
+struct MacSheetContent: Equatable {
+    /// The height that shows the whole screen without scrolling.
+    let height: CGFloat
+    /// Whether the screen is pushed on the sheet's first one.
+    let isPushed: Bool
+    /// Whether less content leaves the sheet as tall as it is (`MacSheetKeepsHeight`).
+    var keepsHeight = false
+}
+
 extension EnvironmentValues {
     /// In a sheet of the Mac's main window, tells the sheet the height that shows the current
-    /// screen without scrolling, and whether that screen is a pushed one; nil elsewhere.
-    @Entry var reportMacSheetContent: (@MainActor (_ height: CGFloat, _ isPushed: Bool) -> Void)?
+    /// screen without scrolling, and whether it may shrink the sheet; nil elsewhere.
+    @Entry var reportMacSheetContent: (@MainActor (MacSheetContent) -> Void)?
 }
 
 extension View {
@@ -129,6 +140,8 @@ private struct MacSheetContentReporter: ViewModifier {
     @ViewState private var measured: CGFloat?
     /// Whether the screen is the visible one of its stack.
     @ViewState private var isShown = false
+    /// Whether the screen asks to keep the sheet's height.
+    @ViewState private var keepsHeight = false
 
     /// The screen with its measurement.
     func body(content: Content) -> some View {
@@ -138,6 +151,13 @@ private struct MacSheetContentReporter: ViewModifier {
             } action: { _, height in
                 measured = height
                 if isShown { send(height) }
+            }
+            .onPreferenceChange(MacSheetKeepsHeight.self) { keeps in
+                keepsHeight = keeps
+            }
+            .onChange(of: keepsHeight) { _, keeps in
+                // The content of the end of a search was measured before.
+                if isShown, !keeps, let measured { send(measured) }
             }
             .onAppear {
                 isShown = true
@@ -151,7 +171,7 @@ private struct MacSheetContentReporter: ViewModifier {
     /// Reports a height, once there is one.
     private func send(_ height: CGFloat) {
         guard height > 0 else { return }
-        report?(height, isPushed)
+        report?(MacSheetContent(height: height, isPushed: isPushed, keepsHeight: keepsHeight))
     }
 }
 #endif

@@ -58,9 +58,16 @@ struct MagHopMacCommands: Commands {
         }
         CommandGroup(after: .textEditing) {
             Divider()
-            Button("Find in Chat") { send(.findInThread) }
-                .keyboardShortcut("f")
-                .disabled(!state.acceptsChatCommands || !state.hasSelection)
+            // One Find for the window in front: the active peers in Connection or in a server's
+            // details, else the conversation.
+            if let search = state.peerSearch {
+                Button("Search Active Peers", action: search.focus)
+                    .keyboardShortcut("f")
+            } else {
+                Button("Find in Chat") { send(.findInThread) }
+                    .keyboardShortcut("f")
+                    .disabled(!state.acceptsChatCommands || !state.hasSelection)
+            }
             Button("Search Chats") { send(.searchChats) }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(!state.acceptsChatCommands)
