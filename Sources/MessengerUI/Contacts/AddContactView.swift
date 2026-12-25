@@ -9,19 +9,12 @@ import SwiftUI
 /// "Add contact" (`mvp-add`, first screen): the three ways to identify a destination, which all
 /// lead to Review contact and then to the saved contact, and Show my code for the other way round.
 ///
-/// Push it on a `NavigationStack`; its steps push further screens on the same stack.
+/// Its steps are routes of the navigation stack that shows it.
 struct AddContactView: View {
-    /// The app model.
-    let model: MessengerModel
-    /// Opens the conversation with a destination (from the saved contact's Message button).
-    let onOpenConversation: (Data) -> Void
-
     private let contacts: ContactsModel
 
     /// Creates the screen.
-    init(model: MessengerModel, onOpenConversation: @escaping (Data) -> Void) {
-        self.model = model
-        self.onOpenConversation = onOpenConversation
+    init(model: MessengerModel) {
         contacts = ContactsModel.shared(for: model)
     }
 
@@ -29,23 +22,17 @@ struct AddContactView: View {
     var body: some View {
         ContactScreen(title: "Add contact", message: "Choose how to find their LXMF address.") {
             RowGroup {
-                NavigationLink {
-                    ScanQRCodeView(contacts: contacts, onOpenConversation: onOpenConversation)
-                } label: {
+                NavigationLink(value: MainRoute.scanContact) {
                     ContactRow(systemImage: QRText.symbol, title: QRText.entry, subtitle: QRText.entrySubtitle)
                 }
                 .buttonStyle(.plain)
                 ContactRowDivider()
-                NavigationLink {
-                    FindByNameView(contacts: contacts, onOpenConversation: onOpenConversation)
-                } label: {
+                NavigationLink(value: MainRoute.findByName) {
                     ContactRow(systemImage: "magnifyingglass", title: "Find by name", subtitle: "Search known peers")
                 }
                 .buttonStyle(.plain)
                 ContactRowDivider()
-                NavigationLink {
-                    EnterAddressView(contacts: contacts, purpose: .reviewContact, onOpenConversation: onOpenConversation)
-                } label: {
+                NavigationLink(value: MainRoute.enterAddress(.reviewContact)) {
                     ContactRow(systemImage: "at", title: "Enter LXMF address", subtitle: "Type or paste an address")
                 }
                 .buttonStyle(.plain)

@@ -5,6 +5,9 @@
 - A contact who has been away for hours no longer shows as active or heard recently only because you
   wrote to them. A server can answer with an old announce of the contact, and MagHop now shows when
   the contact was really heard. Messages leave as fast as before.
+- **Contact details** opened from an active peer, in **Connection** or in a server's details, now open
+  **Delivery path** and **Shared in chat**. Before, a tap on them did nothing. The same goes for a
+  contact you just saved or found with **Add contact**, and for a person you unblock from **New chat**.
 
 ### Search the active peers
 

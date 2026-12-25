@@ -126,6 +126,8 @@ struct MacInspector: View {
                 ContactDetailView(model: model, destination: destination, onMessage: nil, openHistory: openHistory)
                     .macRouteDestinations(model: model, path: $path, openConversation: openHistory)
             }
+            // Connection, from the delivery path: the details of its peers stay in the inspector.
+            .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: openHistory))
         }
         .background(MagHopSurface.background)
         // The inspector stands on the side surface, like the chats list (UI review, 17).

@@ -46,8 +46,6 @@ struct ServerListView: View {
                             status: servers.status(of: server.id),
                             activePeerCount: servers.activePeerCount(on: server.id, now: now)
                         )
-                    } destination: { id in
-                        ServerDetailView(servers: servers, serverID: id)
                     }
                 }
 
