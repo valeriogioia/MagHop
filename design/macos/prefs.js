@@ -33,7 +33,7 @@
   const p = {
     showPhoto:0,showStatus:0,preview:0,language:0,delay:0,auto:false,
     receipts:true,includeChats:false,skip:false,status:'Available',lock:false,touch:false,
-    blocked:['Robin Blake'],page:'',panel:'',unblock:0
+    blocked:[{name:'Robin Blake',address:'ec68a039e4944abc83681099a583d96f'}],page:'',panel:'',unblock:0
   };
   const button = (text,action,style='')=>`<button class="pref-btn ${style}" data-act="prefs:${action}">${text}</button>`;
   const note = text=>`<div class="pref-note">${text}</div>`;
@@ -126,7 +126,7 @@
   }
   function blocked(){
     return note('You won’t receive messages from blocked contacts. Unblocking won’t recover messages they sent while blocked.')+
-      (p.blocked.length?group(...p.blocked.map((name,i)=>row(`${M.avatar(name,30)} ${esc(name)}`,button('Unblock…','unblock:'+i)))):hero(glyph('shield',25),'No blocked contacts','Block someone from their contact details.'));
+      (p.blocked.length?group(...p.blocked.map(({name},i)=>row(`${M.avatar(name,30,false,'blocked')} ${esc(name)}`,button('Unblock…','unblock:'+i)))):hero(glyph('shield',25),'No blocked contacts','Block someone from their contact details.'));
   }
   function identity(){
     return hero(M.avatar(M.state.name,54),esc(M.state.name),address())+
@@ -179,7 +179,7 @@
         actions('Use Photo','usePhoto');
     case 'remove':return note('This only removes your MagHop profile photo. The original stays in your photo library.')+actions('Remove Photo','clearPhoto','pref-danger');
     case 'consent':return note('Transcription happens on this device. No audio or text is sent. Only new voice notes you receive will be transcribed automatically.')+actions('Turn On','allow');
-    case 'unblock':return note(`Allow new messages from ${esc(p.blocked[p.unblock])}?`)+actions('Unblock','allowContact');
+    case 'unblock':return note(`Allow new messages from ${esc(p.blocked[p.unblock].name)}?`)+actions('Unblock','allowContact');
     case 'share':
       return `<div class="pref-export"><b>${esc(M.state.name.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||'').join('').toUpperCase())}</b><strong>${esc(M.state.name)}</strong>${qr}<bdi dir="ltr">${selfAddress}</bdi></div>`+
         note('Share an image and text with your public name and address. Your photo and status are left out.')+
@@ -374,7 +374,9 @@
   },true);
   window.prefs={
     html, click, dismiss,
-    block(name){ if(!p.blocked.includes(name))p.blocked.push(name) },
-    isBlocked(name){ return p.blocked.includes(name) }
+    // A saved name may also belong to a different person.
+    block(name,address){ if(!this.isBlocked(address))p.blocked.push({name,address}) },
+    unblock(address){ p.blocked=p.blocked.filter(person=>person.address!==address) },
+    isBlocked(address){ return p.blocked.some(person=>person.address===address) }
   };
 })();

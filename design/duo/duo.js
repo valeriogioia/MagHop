@@ -104,7 +104,7 @@
     // Some file URL readers restrict history updates. The prototype still works there.
     try{history.replaceState(null,'',url.href)}catch{}
   }
-  function show(id,keepPeers=false){
+  function show(id,keepPeers=false,keepDirectory=false){
     if(!Object.hasOwn(screens,id))return;
     Duo.dismiss(false);
     Duo.video.leave();
@@ -113,11 +113,14 @@
     if(id==='seated-menu')state.contact='maya';
     if(view().video&&!Duo.video.isDraft())state.contact='maya';
     const {width,height,pose,title,note,list,split}=view();
-    const options=inPose(pose).filter(item=>!item.peer);
+    const options=inPose(pose).filter(item=>!item.peer&&!item.directory);
     $('#duo-views').innerHTML=options.length<2?'':options.map(item=>
       `<button data-view="${item.id}" aria-pressed="${item.id===id}">${item.title}</button>`).join('');
     if(inPose(pose).some(item=>item.peer))$('#duo-views').insertAdjacentHTML('beforeend',
       '<select aria-label="Active peer examples"><option value="">Peers</option>'+inPose(pose).filter(item=>item.peer).map(item=>
+      '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
+    if(inPose(pose).some(item=>item.directory))$('#duo-views').insertAdjacentHTML('beforeend',
+      '<select aria-label="Contacts examples"><option value="">Contacts</option>'+inPose(pose).filter(item=>item.directory).map(item=>
       '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
     screen.dataset.pose=pose;
     screen.dataset.content=split?'split':list?'list':'thread';
@@ -131,7 +134,8 @@
     rail();
     appearance();
     fit();
-    if(Duo.peers.enter(id,keepPeers))return;
+    const directory=Duo.directory.enter(id,keepDirectory);
+    if(Duo.peers.enter(id,keepPeers)||directory)return;
     Duo.updateList();
     Duo.updateThread();
     Duo.video.enter();
@@ -164,6 +168,7 @@
       const {pose,themeChoice,scheme}=button.dataset;
       if(pose){
         if(pose===view().pose)return;
+        if(Duo.directory.visible())return Duo.directory.fold(pose);
         if(Duo.peers.visible())return Duo.peers.fold(pose);
         const choices=inPose(pose);
         const video=view().video&&choices.find(item=>item.title==='Video');
@@ -177,7 +182,8 @@
     });
     $('#duo-rail').addEventListener('click',event=>{
       const key=event.target.closest('button')?.dataset.command;
-      if(key==='peer-back')Duo.peers.back();
+      if(key==='contacts-back')Duo.directory.back();
+      else if(key==='peer-back')Duo.peers.back();
       else if(key==='back')Duo.backToChats();
       else if(key==='search')Duo.searchThread();
       else if(key)Duo.action(key);

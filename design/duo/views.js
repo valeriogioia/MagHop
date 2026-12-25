@@ -24,6 +24,14 @@ const duoViews = [
   ['video-open', 'Open', 'Video', 'Keep Chats visible while you watch a sent video.', 'open'],
   ['video-seated', 'Seated', 'Video', 'Watch above the fold and use the controls below it.', 'seated-chat'],
   ['video-draft', 'Open', 'Draft', 'Change quality, shorten the video or remove a file before sending.', 'open'],
+  ['contacts-cover', 'Cover', 'Contacts', 'Browse all saved contacts, including people you have never messaged.', 'chats'],
+  ['contacts-cover-search', 'Cover', 'Search contacts', 'Compare both short addresses before choosing a person named Alex Park.', 'chats'],
+  ['contacts-cover-empty', 'Cover', 'No contacts yet', 'Add a contact even when Chats is empty. Nearby peers stay in New chat.', 'chats'],
+  ['contacts-cover-none', 'Cover', 'No matching contacts', 'Clear the search to return to the complete directory.', 'chats'],
+  ['contacts-open', 'Open', 'Contact details', 'The list stays on the left. Message opens the selected conversation only when you tap it.', 'open'],
+  ['contacts-open-blocked', 'Open', 'Blocked contact', 'Saved blocked contacts keep their names and addresses. Unblock requires confirmation.', 'open'],
+  ['contacts-seated', 'Seated', 'Contacts', 'Use the list below the fold. Review the saved person above it, even offline.', 'seated-chats'],
+  ['contacts-seated-search', 'Seated', 'Search contacts', 'Keep matches above the fold and the keyboard below it.', 'seated-chats'],
   ['peer-server', 'Cover', 'Active peers', 'Choose any peer on Prometheus One. Back leads to Connection, where the same rows have the same actions.', 'chats'],
   ['peer-pressed', 'Cover', 'Pressed row', 'Press highlights the whole row. Lift to see the person. A drag cancels the press.', 'chats'],
   ['peer-new', 'Cover', 'New peer', 'Check the address before sending a message or reviewing a new contact.', 'chats'],
@@ -43,7 +51,7 @@ const duoViews = [
 ].map(([id, pose, title, note, layout = id]) => {
   const split = pose === 'Open' || pose === 'Book';
   const [width, height] = split ? [951, 669] : pose === 'Cover' ? [466, 678] : [669, 951];
-  return {id, layout, peer:id.startsWith('peer-'), video:id.startsWith("video-"), pose, title, note, split, list: layout === 'chats' || title === 'Chats' || layout==='seated-chats', width, height};
+  return {id, layout, directory:id.startsWith('contacts-'), peer:id.startsWith('peer-'), video:id.startsWith("video-"), pose, title, note, split, list: layout === 'chats' || title === 'Chats' || layout==='seated-chats', width, height};
 });
 
 // A transfer fraction and a finished-message count are independent.

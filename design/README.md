@@ -1,5 +1,7 @@
 # MagHop design
 
+[Saved contacts](#saved-contacts) adds one-tap access from [Chats](MagHop-iOS.html?screen=mvp-chats#library). Browse everyone saved in MagHop, including people you have never messaged.
+
 [Search active peers · after 0.3.0](#search-active-peers) covers local search in Connection and server details, including [duplicate names](MagHop-iOS.html?screen=mvp-apSearchMatches#library), [New chat](MagHop-iOS.html?screen=mvp-apSearchNone#library) and [large text](MagHop-iOS.html?screen=mvp-apSearchLarge#library).
 
 [File details · 0.3.0](Transfers-and-files-0.3.0.md#file-details-review--23-december) covers the seven review decisions, [file state examples](Transfers-and-files-0.3.0.md#file-state-examples) and the [message menu at maximum text](Transfers-and-files-0.3.0.md#message-menu-at-maximum-text).
@@ -18,7 +20,7 @@
 
 [Mac UI review](macos/UI-review.html) · [Developer findings](macos/UI-review-2026-12-21.md) · [Mac components](macos/README.md#approved-mac-components) · [Attach files](macos/README.md#attaching-files-on-mac) · [Save attachments](macos/README.md#saving-attachments) · [Mac backups](macos/README.md#mac-backups) · [App icon](macos/README.md#mac-app-icon)
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 119 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 125 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -36,11 +38,11 @@ Use **this device** or **your device** in app-authored English UI and accessibil
 
 ## iPhone Duo
 
-Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 184 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
+Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 216 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 126 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 132 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -187,6 +189,8 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | New messages while reading | Jump, attachment tray, caught up and large text | [Light](mockups/mvp-unread-jump-light.png) | [Dark](mockups/mvp-unread-jump-dark.png) | [Light](mockups/glass/mvp-unread-jump-light.png) | [Dark](mockups/glass/mvp-unread-jump-dark.png) |
 | Search in Chats | Matching chats and messages, messages only, jump to match, no matches and large text | [Light](mockups/mvp-chat-search-light.png) | [Dark](mockups/mvp-chat-search-dark.png) | [Light](mockups/glass/mvp-chat-search-light.png) | [Dark](mockups/glass/mvp-chat-search-dark.png) |
 | Chats & discovery | Chats, plus menu, empty inbox, New chat, chat by address | [Light](mockups/mvp-inbox-light.png) | [Dark](mockups/mvp-inbox-dark.png) | [Light](mockups/glass/mvp-inbox-light.png) | [Dark](mockups/glass/mvp-inbox-dark.png) |
+| Saved contacts | Alphabetical list, namesakes, profile and blocked contact | [Light](mockups/mvp-contacts-light.png) | [Dark](mockups/mvp-contacts-dark.png) | [Light](mockups/glass/mvp-contacts-light.png) | [Dark](mockups/glass/mvp-contacts-dark.png) |
+| Contact list states | First contact, no matches and largest text | [Light](mockups/mvp-contacts-states-light.png) | [Dark](mockups/mvp-contacts-states-dark.png) | [Light](mockups/glass/mvp-contacts-states-light.png) | [Dark](mockups/glass/mvp-contacts-states-dark.png) |
 | New chat · Peer limits | Active and earlier group footnotes, search beyond the limit by name and address | [Light](mockups/mvp-peer-limits-light.png) | [Dark](mockups/mvp-peer-limits-dark.png) | [Light](mockups/glass/mvp-peer-limits-light.png) | [Dark](mockups/glass/mvp-peer-limits-dark.png) |
 | Active peers | New, saved, blocked and unnamed peers | [Light](mockups/mvp-active-peers-light.png) | [Dark](mockups/mvp-active-peers-dark.png) | [Light](mockups/glass/mvp-active-peers-light.png) | [Dark](mockups/glass/mvp-active-peers-dark.png) |
 | Active peer rows | Server, pressed, focused and Connection | [Light](mockups/mvp-peer-rows-light.png) | [Dark](mockups/mvp-peer-rows-dark.png) | [Light](mockups/glass/mvp-peer-rows-light.png) | [Dark](mockups/glass/mvp-peer-rows-dark.png) |
@@ -891,9 +895,30 @@ Start in [First unread message](MagHop-iOS.html?screen=mvp-urFirst#library) or [
 
 ### Chats header
 
-Place **Chats** on the leading edge and the Settings gear and **+** on the trailing edge. The plus uses dark ink on lime in Pop and white on blue in Glass. The status button sits directly below the title and reads **Connecting**, **Connected**, **Reconnecting** or **Disconnected**. While connected, use that same line for [inbox activity](#chats-sync-on-iphone-and-ipad). Tap for Connection, where the peer count and last received announce are available. Search and the **All** and **Unread** filters come next in a populated inbox. Chat rows show an avatar, name, safe preview, message time and any unread badge. [Interactive Chats](MagHop-iOS.html?screen=mvp-chats#library)
+Place **Chats** on the leading edge and the Settings gear and **+** on the trailing edge. The plus uses dark ink on lime in Pop and white on blue in Glass. The status button sits directly below the title and reads **Connecting**, **Connected**, **Reconnecting** or **Disconnected**. While connected, use that same line for [inbox activity](#chats-sync-on-iphone-and-ipad). Tap for Connection, where the peer count and last received announce are available. Search comes next in a populated inbox. Place [Contacts](#saved-contacts) on the trailing side of the **All** and **Unread** row. Chat rows show an avatar, name, safe preview, message time and any unread badge. [Interactive Chats](MagHop-iOS.html?screen=mvp-chats#library)
 
 The 48 pt **+** opens an anchored iOS menu with **New chat** first and **Add contact** second. The first opens the conversation picker. The second offers QR scan, name lookup or LXMF address entry. Keep the plus available when the inbox is empty, disconnected or filtered. Use a classic gear with a 44 pt target. Label the controls **Open Settings** and **New chat or add contact** for VoiceOver. Keep menu rows at least 44 pt tall and let them grow with Dynamic Type. Dismissal or a return from either picker restores focus to the plus. [Interactive plus menu](MagHop-iOS.html?screen=mvp-chatMenu#library) · [Light](mockups/mvp-inbox-light.png) · [Dark](mockups/mvp-inbox-dark.png)
+
+### Saved contacts
+
+From [Chats](MagHop-iOS.html?screen=mvp-chats#library), choose **Contacts** to browse the address book of the current MagHop identity in one tap. Its address book icon and label sit opposite the **All** and **Unread** filters. Leave the selected filter in place. Keep the existing **+** menu for **New chat** and **Add contact**. On [empty Chats](MagHop-iOS.html?screen=mvp-empty#library) keep **Contacts** available even before the first conversation.
+
+| Task | iPhone | iPad | Mac | iPhone Duo |
+| --- | --- | --- | --- | --- |
+| Browse the saved list | [Contacts](MagHop-iOS.html?screen=mvp-contacts#library) | [Contacts](MagHop-iPadOS.html?screen=contacts) | [Contacts](MagHop-macOS.html?screen=contacts) | [Cover](MagHop-iPhone-Duo.html?screen=contacts-cover) |
+| Compare namesakes | [Search contacts](MagHop-iOS.html?screen=mvp-contactsSearch#library) | [Search](MagHop-iPadOS.html?screen=contacts-search) | [Search](MagHop-macOS.html?screen=contacts-search) | [Seated keyboard](MagHop-iPhone-Duo.html?screen=contacts-seated-search) |
+| Review a contact | [Contact details](MagHop-iOS.html?screen=mvp-contactsDetail#library) | [Details](MagHop-iPadOS.html?screen=contacts-detail) | [Details](MagHop-macOS.html?screen=contacts-detail) | [Open](MagHop-iPhone-Duo.html?screen=contacts-open) · [Offline](MagHop-iPhone-Duo.html?screen=contacts-seated) |
+| Manage a block | [Blocked](MagHop-iOS.html?screen=mvp-contactsBlocked#library) | [Blocked](MagHop-iPadOS.html?screen=contacts-blocked) | [Blocked](MagHop-macOS.html?screen=contacts-blocked) | [Blocked](MagHop-iPhone-Duo.html?screen=contacts-open-blocked) |
+| Save the first contact | [Empty](MagHop-iOS.html?screen=mvp-contactsEmpty#library) | [Empty](MagHop-iPadOS.html?screen=contacts-empty) | [Empty](MagHop-macOS.html?screen=contacts-empty) | [Empty](MagHop-iPhone-Duo.html?screen=contacts-cover-empty) |
+| Recover from a search | [No matches](MagHop-iOS.html?screen=mvp-contactsNone#library) | [No matches](MagHop-iPadOS.html?screen=contacts-none) | [No matches](MagHop-macOS.html?screen=contacts-none) | [No matches](MagHop-iPhone-Duo.html?screen=contacts-cover-none) |
+
+**Who belongs here.** List every contact saved by this identity, once per full LXMF destination. Include people who have never announced, never exchanged a message, or are offline. Removing a conversation leaves the saved contact in place. Use local records without a network request or access to the device address book. Keep unsaved peers in [New chat](#new-chat-peer-limits) and [Connection](#search-active-peers). This directory has no recency or result cap.
+
+**Browse and search.** Group saved names alphabetically using the device locale. Show the total beside the title. **Name or address** matches saved names without regard to case or accents, and any part of the full address ignoring case and whitespace. For **Alex**, show **2 of 12 contacts**. Keep the short address on both Alex Park rows even if only one matches an address fragment. Use a permitted photo or initials. A personal status can appear when available. Keep reachability independent of membership in the address book.
+
+**Actions.** Open the selected profile by destination. Only **Message** opens the conversation. Browsing, copying an address or saving a contact keeps unread counts, drafts and chat history intact. Back restores the query, visible row and focus. In a populated directory **+** opens **Add contact**. With **No contacts yet**, offer **Add contact** directly. With **No matching contacts**, keep the query editable and offer **Clear search**. A saved blocked person remains findable by local name and address. Show initials, short address and **Blocked**. Omit their photo, status, activity and messaging actions. Require confirmation for **Unblock…**.
+
+**Access and sizing.** Label the entry **Contacts**, the field **Search contacts** and the plus **Add contact**. Keep a single button per person with saved name, relevant status, block state and spoken address ending. Announce the count politely after typing pauses for 400 ms. At [AX5](MagHop-iOS.html?screen=mvp-contactsLarge#library) wrap the name and put metadata on its own line. Preserve 44 pt touch targets. In a narrow sidebar hide the visible Contacts label before compressing controls and keep the accessible label. See [iPad](ipad/README.md#saved-contacts), [Mac](macos/README.md#saved-contacts) and [Duo](duo/README.md#saved-contacts) for platform behavior.
 
 ### Chats sync on iPhone and iPad
 

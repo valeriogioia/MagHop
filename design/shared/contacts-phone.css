@@ -1,0 +1,48 @@
+/* One navigation action on the filter row, separate from the pressed chips. */
+.inbox .mv-filter button.contacts-entry,.inbox .contacts-empty button.contacts-entry{
+ display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:44px;
+ margin-inline-start:auto;padding:0 3px;border:0;background:transparent;color:var(--link);
+ font-size:.94em;font-weight:600;white-space:nowrap;letter-spacing:-.02em;
+}
+.inbox .contacts-empty{display:flex;justify-content:center;margin-top:8px}
+.inbox .contacts-empty button.contacts-entry{margin:0;font-size:1em;font-weight:650}
+.inbox.ax .mv-filter{flex-wrap:wrap}
+.inbox.ax .mv-filter button.contacts-entry{font-size:.87em}
+.inbox .contacts-entry svg{flex:none}
+.directory .directory-head{padding:14px 24px 0}
+.directory .directory-label{display:flex;align-items:baseline;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.directory .directory-label .mv-title{margin:0}
+.directory [data-contacts-count]{font-size:.83em;color:var(--sub);font-variant-numeric:tabular-nums}
+.directory .inbox-search{position:relative;display:flex;align-items:center}
+.directory .inbox-search input{padding:10px 40px;min-height:46px}
+.directory .inbox-search input::-webkit-search-cancel-button{display:none}
+.directory .inbox-search [data-contacts=clear]{position:absolute;inset-inline-end:0;display:grid;place-items:center;width:44px;height:44px;background:transparent;border:0;color:var(--sub)}
+.directory .inbox-search [data-contacts=clear] .glyph{width:19px;height:19px;background:var(--sub);color:var(--panel);border-radius:50%;stroke-width:2.2}
+.directory.ax .inbox-search [data-contacts=clear] .glyph{width:24px;height:24px}
+.directory .inbox-search input:placeholder-shown+[data-contacts=clear]{display:none}
+.directory .mv-circle[data-contacts=add]{background:var(--out);border:none;color:white;width:48px;height:48px}
+.directory .mv-circle[data-contacts=add] .glyph{width:24px;height:24px;stroke-width:2.4}
+:root[data-design=pop] .directory .mv-circle[data-contacts=add]{color:#101114;background:var(--lime)}
+.directory [data-contacts-results] .mv-section{margin:0 0 11px}
+.directory [data-contacts-results] .mv-section>h3{font-size:.9em;font-weight:650}
+.directory [data-contacts-results] .mv-row{padding-block:8px}
+.directory [data-contacts-results] .mv-row:focus-visible{outline-offset:-3px;border-radius:16px}
+.directory [data-contacts-results] .mv-row:active{background:var(--tint)}
+.directory [data-contacts-results] small .glyph{width:1em;height:1em;vertical-align:-.15em;margin-right:4px}
+.directory [data-contacts-results] small .mv-code{font-size:1em;font-weight:450}
+.directory .directory-blocked{display:inline-flex;align-items:center;gap:6px;margin:.25em 0;color:var(--sub)}
+.directory [data-contacts=unblock]{display:block;margin:10px auto 0}
+.directory .mv-empty{padding-block:54px 27px}
+.directory .mv-empty .mv-hero{display:grid;place-items:center}
+.directory.ax{font-size:40px}
+.directory.ax .directory-label{gap:4px}
+.directory.ax .directory-label .mv-title{font-size:1.28em}
+.directory.ax [data-contacts-count]{font-size:.73em}
+.directory.ax .inbox-search input{padding-block:7px;line-height:1.2}
+.directory.ax [data-contacts-results] .mv-section>h3{font-size:.78em}
+.directory.ax [data-contacts-results] .mv-row{display:grid;grid-template-columns:52px 1fr 16px;gap:10px;padding-block:16px}
+.directory.ax [data-contacts=pick] .mv-txt{display:contents}
+.directory.ax [data-contacts=pick] .mv-ava{width:52px;height:52px;font-size:20px}
+.directory.ax [data-contacts=pick] .mv-txt strong{grid-column:2;line-height:1.08;overflow-wrap:anywhere}
+.directory.ax [data-contacts=pick] .mv-txt small{grid-column:1/-1;font-size:.81em}
+.directory.ax [data-contacts=pick] .mv-tail{grid-column:3;grid-row:1}
