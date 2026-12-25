@@ -432,6 +432,8 @@ struct ContactSearchField: View {
     let label: String
     let prompt: String
     @Binding var text: String
+    /// The focus of a list searched in place, whose field shows an outline; nil elsewhere.
+    var focus: FocusState<ActivePeerFocus?>.Binding?
 
     /// The field with its clear button.
     var body: some View {
@@ -439,9 +441,11 @@ struct ContactSearchField: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(label, text: $text, prompt: Text(prompt))
-                .autocorrectionDisabled()
-                .accessibilityLabel(label)
+            if let focus {
+                field.focused(focus, equals: .field)
+            } else {
+                field
+            }
             if !text.isEmpty {
                 Button {
                     text = ""
@@ -459,8 +463,19 @@ struct ContactSearchField: View {
         .frame(minHeight: MagHopStyle.fieldHeight)
         .background(MagHopSurface.field, in: Capsule())
         .overlay {
-            Capsule().strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
+            if focus?.wrappedValue == .field {
+                Capsule().strokeBorder(MagHopThemedStyle.accent, lineWidth: 2)
+            } else {
+                Capsule().strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
+            }
         }
+    }
+
+    /// The text itself.
+    private var field: some View {
+        TextField(label, text: $text, prompt: Text(prompt))
+            .autocorrectionDisabled()
+            .accessibilityLabel(label)
     }
 }
 

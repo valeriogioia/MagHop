@@ -21,8 +21,9 @@ struct NewChatView: View {
 
     @ViewState private var query = ""
 
-    /// Creates the screen.
-    init(model: MessengerModel, onOpenConversation: @escaping (Data) -> Void) {
+    /// Creates the screen, with the words carried from a search of the active peers, if any.
+    init(model: MessengerModel, search: NewChatSearch? = nil, onOpenConversation: @escaping (Data) -> Void) {
+        _query = ViewState(initialValue: search?.fieldText ?? "")
         self.model = model
         self.onOpenConversation = onOpenConversation
         contacts = ContactsModel.shared(for: model)
@@ -50,7 +51,9 @@ struct NewChatView: View {
                     .buttonStyle(.plain)
                 }
             }
-            if sections.isEmpty {
+            if let review = contacts.newChatAddressReview(for: query, in: sections) {
+                addressReview(review)
+            } else if sections.isEmpty {
                 noMatch
             } else {
                 group("Saved contacts", sections.saved, now: now)
@@ -144,6 +147,38 @@ struct NewChatView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the read-only chat history")
+        }
+    }
+
+    /// A complete address that belongs to nobody listed: all of it, to compare before a
+    /// conversation opens. Nothing is sent or saved.
+    private func addressReview(_ review: NewChatAddressReview) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            RowGroup {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(NewChatAddressReview.label)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(AddressCard.wrappable(review.fullAddress))
+                        .font(.system(.body, design: .monospaced))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .environment(\.layoutDirection, .leftToRight)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(NewChatAddressReview.label), \(ActivePeerText.spokenAddress(review.destination))")
+            }
+            Text(review.note)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+            if review.canMessage {
+                MagHopPrimaryButton(title: LocalizedStringKey(NewChatAddressReview.actionTitle)) {
+                    if let destination = contacts.openReviewedAddress(review) { onOpenConversation(destination) }
+                }
+            }
         }
     }
 

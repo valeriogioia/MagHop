@@ -20,8 +20,10 @@ struct ServerDetailView: View {
 
     /// What a row of the active peers opens.
     @ViewState private var peers: ActivePeerActionsModel
-    /// The active peer with the keyboard focus.
-    @FocusState private var focusedPeer: Data?
+    /// The search of the active peers of this server.
+    @ViewState private var search: ActivePeerSearchModel
+    /// The search field or the active peer with the keyboard focus.
+    @FocusState private var focusedPeer: ActivePeerFocus?
     /// Where VoiceOver returns to when the choice of a peer closes.
     @AccessibilityFocusState private var spokenPeer: ActivePeerFocus?
 
@@ -43,6 +45,7 @@ struct ServerDetailView: View {
         self.serverID = serverID
         self.parent = parent
         _peers = ViewState(initialValue: ActivePeerActionsModel(contacts: .shared(for: servers.model), server: serverID))
+        _search = ViewState(initialValue: ActivePeerSearchModel(contacts: .shared(for: servers.model), server: serverID))
     }
 
     /// The screen, refreshed every second for the announce times, or a note once the server
@@ -79,73 +82,62 @@ struct ServerDetailView: View {
         .onChange(of: disconnectStandsLast) { _, isLast in
             if isLast { disconnectMoved = .now }
         }
-        .activePeerChoice(peers, focus: peerFocus, rows: listedPeers)
+        .activePeerChoice(peers, focus: peerFocus, search: search) {
+            // A Mac pane without a connection has no list.
+            !settingsPane || servers.status(of: serverID).isConnected
+        }
     }
 
     /// The screen at a given time.
     private func content(server: ServerEntry, now: Date) -> some View {
         let status = servers.status(of: server.id)
-        return ScrollView {
-            // On iPhone the groups sit closer, so that four peers leave Remove server… in sight.
-            VStack(alignment: .leading, spacing: MagHopDevice.isPhone ? 14 : MagHopStyle.groupGap) {
-                if split?.isSeated != true {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(server.label)
-                            .font(.largeTitle.bold())
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityFocused($spokenPeer, equals: .screen)
-                        StatusLabel(tone: MagHopTone(status), text: status.label(now: now))
-                    }
-                }
-
-                notice(for: status)
-
-                // Below the fold of iPhone Duo the people come first (`peer-seated`).
-                if split?.isSeated == true {
-                    peersSection(server: server, status: status, now: now)
-                }
-
-                RowGroup {
-                    CardRow(systemImage: server.isLocalNetwork ? "wifi" : "globe", title: "Address", subtitle: server.address)
-                    Divider().padding(.leading, 56)
-                    CardRow(
-                        systemImage: "clock",
-                        title: "Last announce heard",
-                        subtitle: servers.lastAnnounce(on: server.id).map { Formatting.heardAgo($0, now: now) } ?? "None yet"
-                    )
-                }
-
-                if split?.isSeated != true {
-                    peersSection(server: server, status: status, now: now)
-                }
-
-                manageSection(server: server)
-
-                if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(MagHopTone.badText)
-                }
-
-                // The half below the fold is too low for actions that stay in place.
-                if split?.isSeated == true {
-                    connectionAction(status: status)
+        let isSeated = split?.isSeated == true
+        // On iPhone the groups sit closer, so that four peers leave Remove server… in sight.
+        return ActivePeerSearchScreen(
+            title: server.label, search: search, peers: peers, focus: peerFocus, now: now,
+            spacing: MagHopDevice.isPhone ? 14 : MagHopStyle.groupGap,
+            margins: (top: isSeated ? 0 : MagHopDevice.isPhone ? 4 : 12, bottom: 16)
+        ) {
+            if !isSeated {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(server.label)
+                        .font(.largeTitle.bold())
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($spokenPeer, equals: .screen)
+                    StatusLabel(tone: MagHopTone(status), text: status.label(now: now))
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, split?.isSeated == true ? 0 : MagHopDevice.isPhone ? 4 : 12)
-            .padding(.bottom, 16)
+            notice(for: status)
+            // Below the fold of iPhone Duo the people come first (`peer-seated`).
+            if !isSeated {
+                addressSection(server: server, now: now)
+            }
+        } below: {
+            if isSeated {
+                addressSection(server: server, now: now)
+            }
+            manageSection(server: server)
+            if let errorMessage {
+                Label(errorMessage, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(MagHopTone.badText)
+            }
+            // The half below the fold is too low for actions that stay in place.
+            if isSeated {
+                connectionAction(status: status)
+            }
         }
         #if DEBUG
         .defaultScrollAnchor(ActivePeerScreenshot.listAnchor)
         #endif
         .background(MagHopSurface.background.ignoresSafeArea())
-        .activePeerSeatedBar(split?.isSeated == true)
+        .activePeerSeatedBar(isSeated)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if split?.isSeated == true {
-                ActivePeerSeatedHeader(parent: parent, title: server.label, titleFocus: $spokenPeer) {
+            if isSeated {
+                ActivePeerSeatedHeader(
+                    parent: parent, title: server.label, titleFocus: $spokenPeer, isSearching: search.isPinned
+                ) {
                     StatusLabel(tone: MagHopTone(status), text: "\(status.label(now: now)) · \(server.address)")
                         .lineLimit(1)
                 }
@@ -153,7 +145,7 @@ struct ServerDetailView: View {
         }
         // The actions take their measured height, so the last row always scrolls clear of them.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if split?.isSeated != true {
+            if !isSeated, !search.isPinned {
                 VStack(spacing: 4) {
                     connectionAction(status: status)
                 }
@@ -174,6 +166,19 @@ struct ServerDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("MagHop stops using this server. Your chats and contacts stay on this device.")
+        }
+    }
+
+    /// The address and the last announce heard.
+    private func addressSection(server: ServerEntry, now: Date) -> some View {
+        RowGroup {
+            CardRow(systemImage: server.isLocalNetwork ? "wifi" : "globe", title: "Address", subtitle: server.address)
+            Divider().padding(.leading, 56)
+            CardRow(
+                systemImage: "clock",
+                title: "Last announce heard",
+                subtitle: servers.lastAnnounce(on: server.id).map { Formatting.heardAgo($0, now: now) } ?? "None yet"
+            )
         }
     }
 
@@ -215,7 +220,7 @@ struct ServerDetailView: View {
                 }
             }
             if status.isConnected {
-                peersSection(server: server, status: status, now: now)
+                panePeers(now: now)
             }
             if let errorMessage {
                 SettingsPaneError(text: errorMessage)
@@ -224,6 +229,28 @@ struct ServerDetailView: View {
         }
         .sheet(isPresented: $confirmsPaneRemoval) {
             MacRemoveServerSheet(name: server.label, remove: remove) { confirmsPaneRemoval = false }
+        }
+    }
+
+    /// "Active peers · N": the people heard through this server recently, each opening what can
+    /// be done with them.
+    private func panePeers(now: Date) -> some View {
+        let results = search.results(now: now)
+        let keys = ActivePeerSearchKeys(search: search, peers: peers, focus: peerFocus) { _ in }
+        return VStack(alignment: .leading, spacing: 8) {
+            ActivePeersHeading(results: results, focus: peerFocus)
+            if results.matches.isEmpty {
+                RowGroup {
+                    Text("Peers heard through this server appear here.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, MagHopStyle.settingsRowInset)
+                        .padding(.vertical, 13)
+                }
+            } else {
+                ActivePeersGroup(results: results, now: now, peers: peers, focus: peerFocus) { keys.press($0) }
+            }
         }
     }
 
@@ -281,46 +308,9 @@ struct ServerDetailView: View {
         }
     }
 
-    /// "Active peers · N": the people heard through this server recently, each opening what can
-    /// be done with them.
-    private func peersSection(server: ServerEntry, status: ServerStatus, now: Date) -> some View {
-        let rows = peerRows(now: now)
-        return VStack(alignment: .leading, spacing: settingsPane ? 8 : 7) {
-            ActivePeersHeading(count: rows.count, focus: peerFocus)
-            if rows.isEmpty {
-                RowGroup {
-                    Text(status.isActive ? "Peers heard through this server appear here." : "Connect to this server to hear peers.")
-                        .font(settingsPane ? .system(size: 12) : .subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 16)
-                        .padding(.vertical, settingsPane ? 13 : 18)
-                }
-            } else {
-                ActivePeersGroup(rows: rows, now: now, peers: peers, focus: peerFocus)
-                if split != nil {
-                    ActivePeersNote()
-                }
-            }
-        }
-    }
-
-    /// The people heard through this server, with the time they were heard on it.
-    private func peerRows(now: Date) -> [ActivePeerRow] {
-        peers.contacts.activePeerRows(servers.activePeers(on: serverID, now: now)) {
-            servers.model.lastHeard($0, onAnyOf: [serverID])
-        }
-    }
-
     /// The keyboard and VoiceOver focus of the people.
     private var peerFocus: ActivePeerListFocus {
         ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer)
-    }
-
-    /// The addresses listed now; nil in a Mac pane without a connection, which has no list.
-    private func listedPeers() -> [Data]? {
-        if settingsPane, !servers.status(of: serverID).isConnected { return nil }
-        return servers.activePeers(on: serverID, now: Date()).map(\.destination)
     }
 
     /// Edit and Remove; Remove is unavailable for the last server, with the reason.
