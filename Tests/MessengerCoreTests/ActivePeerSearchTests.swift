@@ -724,7 +724,7 @@ struct ActivePeerSearchTests {
 }
 
 /// A clock that moves only when a test moves it.
-private final class SteppedClock: Clock, @unchecked Sendable {
+final class SteppedClock: Clock, @unchecked Sendable {
     /// A time since the clock was made.
     struct Instant: InstantProtocol {
         var offset: Duration = .zero
