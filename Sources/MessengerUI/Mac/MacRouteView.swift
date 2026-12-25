@@ -42,6 +42,9 @@ struct MacRouteView: View {
             Color.clear.onAppear { openConversation(destination) }
         case .messageInfo(let destination, let id):
             MessageInfoView(model: model, destination: destination, messageID: id)
+        case .contacts:
+            // The Mac screen of Contacts replaces this.
+            EmptyView()
         case .addContact:
             AddContactView(model: model)
         case .newChat:
