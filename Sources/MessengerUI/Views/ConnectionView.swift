@@ -45,6 +45,7 @@ struct ConnectionOverviewView: View {
     @Environment(\.openURL) private var openURL
     /// How the list shares iPhone Duo with the choice of a peer; nil on every other device.
     @Environment(\.activePeerSplit) private var split
+    @Environment(\.pushRoute) private var pushRoute
 
     /// Creates the screen for the app model.
     ///
@@ -186,7 +187,10 @@ struct ConnectionOverviewView: View {
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Messaging")
             RowGroup {
-                NavigationLink(value: MainRoute.offlineDelivery) {
+                // Not a link: the path of the setup, which shows this screen too, has no routes.
+                Button {
+                    pushRoute?(.offlineDelivery)
+                } label: {
                     CardRow(
                         systemImage: "tray", title: "Offline delivery",
                         subtitle: model.offlineDeliverySummary(now: now), showsChevron: true
