@@ -139,6 +139,7 @@ struct ActivePeersEmptyCard: View {
             Button(words.actionTitle) { openNewChat(words) }
                 .buttonStyle(ActivePeerCommandStyle(isMain: false))
                 .fixedSize()
+                .overlay { offerRing }
                 .padding(.top, 8)
                 .focused(focus.keyboard, equals: .offer)
         } else {
@@ -146,7 +147,18 @@ struct ActivePeersEmptyCard: View {
                 QuietButtonLabel(title: words.actionTitle)
             }
             .buttonStyle(.plain)
+            .overlay { offerRing }
             .focused(focus.keyboard, equals: .offer)
+        }
+    }
+
+    /// The ring of the offer that the arrows reached from the field.
+    @ViewBuilder
+    private var offerRing: some View {
+        if focus.marked.wrappedValue == .offer, focus.current == .offer {
+            Capsule()
+                .strokeBorder(MagHopThemedStyle.accent, lineWidth: 2.5)
+                .padding(-4)
         }
     }
 }
