@@ -256,7 +256,8 @@ struct ContactDetailView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, isPane ? 72 : 8)
+            // The short page stands in the middle of the iPad's sheet.
+            .padding(.top, isPane && !dynamicTypeSize.isAccessibilitySize ? 140 : 8)
             .accessibilityElement(children: .combine)
             VStack(alignment: .leading, spacing: 10) {
                 ContactSection(title: "LXMF address") {
