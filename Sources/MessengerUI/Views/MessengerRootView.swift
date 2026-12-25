@@ -300,6 +300,8 @@ enum MainRoute: Hashable {
     case addContact
     /// New chat: saved contacts, active and earlier peers, or an address.
     case newChat
+    /// New chat with the words of a search of active peers, over the screen with that search.
+    case newChatSearch(NewChatSearch)
     /// The details of a contact. `offersMessage` adds Message, where they were not opened from
     /// the conversation: from an active peer or a contact just saved.
     case contact(Data, offersMessage: Bool = false)
@@ -1456,6 +1458,8 @@ struct HomeView: View {
             AddContactView(model: model)
         case .newChat:
             NewChatView(model: model, onOpenConversation: openConversation)
+        case .newChatSearch(let words):
+            NewChatView(model: model, search: words, onOpenConversation: openConversation)
         case .contact(let destination, let offersMessage):
             ContactDetailView(
                 model: model,

@@ -28,6 +28,9 @@ struct ContactsView: View {
 
     /// The search field, the row or the offer with the keyboard.
     @FocusState private var keyboard: ActivePeerFocus?
+    /// The row or the offer that the arrows reached on iPad and iPhone, where the field keeps the
+    /// keyboard.
+    @ViewState private var marked: ActivePeerFocus?
     /// The row or the title with the VoiceOver focus.
     @AccessibilityFocusState private var spoken: ActivePeerFocus?
     @Environment(\.magHopTheme) private var theme
@@ -42,6 +45,11 @@ struct ContactsView: View {
 
     /// The device, which decides where the parts of the screen stand.
     private var surface: ActivePeerSurface { ActivePeerSurface(isDuo: isDuo) }
+
+    /// The focus of the list, which on iPad and iPhone marks a row while the field has the keyboard.
+    private var focus: ActivePeerListFocus {
+        ActivePeerListFocus(keyboard: $keyboard, voiceOver: $spoken, marked: $marked)
+    }
 
     /// Whether the search has the keyboard.
     private var isTyping: Bool { keyboard == .field }
@@ -58,7 +66,7 @@ struct ContactsView: View {
             if let announcement { Self.speak(announcement.text) }
         }
         .onChange(of: place.nextFocus, initial: true) { _, target in
-            if let target { focus(target) }
+            if let target { returnFocus(to: target) }
         }
         .onDisappear { book.cancelAnnouncement() }
         #if DEBUG
@@ -121,9 +129,13 @@ struct ContactsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { findShortcut(results, proxy: proxy) }
-        .onChange(of: book.text) { proxy.scrollTo(Self.top, anchor: .top) }
-        .onChange(of: results.focus(keeping: keyboard)) { _, kept in
-            if keyboard != kept { keyboard = kept }
+        .onChange(of: book.text) {
+            // Typing goes back from the row to the field.
+            marked = nil
+            proxy.scrollTo(Self.top, anchor: .top)
+        }
+        .onChange(of: results.focus(keeping: focus.current)) { _, kept in
+            if focus.current != kept { focus.move(to: kept) }
         }
         .onChange(of: place.saved, initial: true) { _, saved in
             if let saved { show(saved, in: proxy) }
@@ -262,14 +274,17 @@ struct ContactsView: View {
     private func field(proxy: ScrollViewProxy) -> some View {
         HStack(spacing: 12) {
             ContactSearchField(
-                label: SavedContactText.fieldLabel, prompt: SavedContactText.prompt, text: $book.text, focus: $keyboard
+                label: SavedContactText.fieldLabel, prompt: SavedContactText.prompt, text: $book.text, focus: $keyboard,
+                showsOutline: focus.current == .field
             )
             #if os(iOS)
             .textInputAutocapitalization(.never)
             #endif
             .submitLabel(.done)
             .onSubmit { keyboard = nil }
-            .modifier(ActivePeerSearchFieldKeys(opensFirstMatch: !MagHopDevice.isPhone) { press($0, in: proxy) })
+            .modifier(ActivePeerSearchFieldKeys(
+                opensFirstMatch: !MagHopDevice.isPhone, isOnRow: focus.current != .field
+            ) { press($0, in: proxy) })
             if isDuo, isTyping {
                 Button(ActivePeerSearchText.done) { keyboard = nil }
                     .fontWeight(.semibold)
@@ -296,7 +311,7 @@ struct ContactsView: View {
                         row: row, isFirst: row.id == section.rows.first?.id, isLast: row.id == section.rows.last?.id,
                         model: book.contacts.messenger, surface: surface,
                         isChosen: split != nil && book.selection == row.id, keyboard: $keyboard,
-                        open: { choose(row.id) }, press: { press($0, in: proxy) }
+                        isMarked: focus.current == .row(row.id), open: { choose(row.id) }, press: { press($0, in: proxy) }
                     )
                     .accessibilityFocused($spoken, equals: .row(row.id))
                 }
@@ -308,7 +323,7 @@ struct ContactsView: View {
 
     /// No contacts yet or No matching contacts.
     private func empty(_ results: SavedContactResults) -> some View {
-        ContactsEmptyView(results: results, surface: surface, keyboard: $keyboard, add: addContact) {
+        ContactsEmptyView(results: results, surface: surface, keyboard: $keyboard, isMarked: focus.current == .offer, add: addContact) {
             book.clear()
             keyboard = .field
         }
@@ -317,7 +332,11 @@ struct ContactsView: View {
     // MARK: - Actions
 
     /// Opens the details of a person: pushed, or in the pane of iPhone Duo. The keyboard leaves.
-    private func choose(_ destination: Data) {
+    ///
+    /// - Parameter byKey: Whether a hardware key chose the person, who then has the focus again
+    ///   after the details.
+    private func choose(_ destination: Data, byKey: Bool = false) {
+        marked = byKey ? .row(destination) : nil
         keyboard = nil
         if split != nil {
             place.choose(destination)
@@ -336,7 +355,7 @@ struct ContactsView: View {
     ///
     /// - Returns: Whether the key was for the list; false leaves it to the system.
     private func press(_ key: ActivePeerKey, in proxy: ScrollViewProxy) -> Bool {
-        switch book.press(key, focus: keyboard, in: book.results(now: Date())) {
+        switch book.press(key, focus: focus.current, in: book.results(now: Date())) {
         case .ignored: return false
         case .handled, .cancelConfirmation: break
         case .focus(.row(let destination)):
@@ -344,13 +363,13 @@ struct ContactsView: View {
             proxy.scrollTo(destination)
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(30))
-                keyboard = .row(destination)
+                focus.move(to: .row(destination))
             }
         case .focus(.screen):
-            keyboard = nil
+            focus.move(to: nil)
             spoken = .screen
-        case .focus(let target): keyboard = target
-        case .open(let destination): choose(destination)
+        case .focus(let target): focus.move(to: target)
+        case .open(let destination): choose(destination, byKey: true)
         case .addContact: addContact()
         case .back: place.choose(nil)
         case .close: close()
@@ -369,14 +388,18 @@ struct ContactsView: View {
     }
 
     /// Moves the focus to the row whose details closed, once the list is in front again. The
-    /// software keyboard never opens by itself.
-    private func focus(_ target: ActivePeerFocus) {
+    /// software keyboard never opens by itself: only a hardware key had marked the row.
+    private func returnFocus(to target: ActivePeerFocus) {
         place.nextFocus = nil
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(500))
             guard book.selection == nil else { return }
             if case .row = target {
-                if !MagHopDevice.isPhone || split != nil { keyboard = target }
+                if marked != nil {
+                    focus.move(to: target)
+                } else if !MagHopDevice.isPhone || split != nil {
+                    keyboard = target
+                }
                 spoken = target
             } else {
                 spoken = .screen

@@ -22,17 +22,20 @@ struct ActivePeerSearchKeys {
     /// - Returns: Whether the key was for the list; false leaves it to the system.
     func press(_ key: ActivePeerKey) -> Bool {
         let result = search.press(
-            key, focus: focus.keyboard.wrappedValue, isChoiceOpen: peers.selection != nil, in: search.results(now: Date())
+            key, focus: focus.current, isChoiceOpen: peers.selection != nil, in: search.results(now: Date())
         )
         switch result {
         case .ignored: return false
         case .handled: break
         case .focus(.screen):
             // The title takes no keys, so the focus only leaves the list.
-            focus.keyboard.wrappedValue = nil
+            focus.move(to: nil)
             focus.voiceOver.wrappedValue = .screen
-        case .focus(let target): focus.keyboard.wrappedValue = target
-        case .open(let row): peers.open(row)
+        case .focus(let target): focus.move(to: target)
+        case .open(let row):
+            // The focus comes back to this person after the choice.
+            focus.marked.wrappedValue = .row(row.destination)
+            peers.open(row)
         case .newChat(let words): openNewChat(words)
         case .stepBack: peers.stepBack()
         }
@@ -310,14 +313,13 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
     @ViewState private var position = ScrollPosition()
     /// The place on the screen when the search began.
     @ViewState private var place = ActivePeerSearchPlace()
-    /// How far the screen scrolls to bring the field below the bar. The field keeps its place in
-    /// the content, so only the scrolling moves it.
+    /// How far the screen is scrolled while searching, to bring the field below the bar. The
+    /// field keeps its place in the content, so only the scrolling moves it.
     @ViewState private var lift: CGFloat = 0
     /// The height between the bars and the keyboard.
     @ViewState private var viewport: CGFloat = 0
-    /// What New chat opens with.
-    @ViewState private var newChat: NewChatSearch?
     @Environment(\.activePeerNavigation) private var navigation
+    @Environment(\.pushRoute) private var pushRoute
     @Environment(\.activePeerSplit) private var split
     @Environment(\.isDuo) private var isDuo
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -349,6 +351,8 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             .padding(.top, isPinned ? lift + Self.fieldGap : margins.top)
             .padding(.bottom, isPinned ? 0 : margins.bottom)
             .frame(height: isPinned ? lift + viewport : nil, alignment: .top)
+            // Fewer results must not pull the field down where it stays among the groups.
+            .frame(minHeight: search.isEditing && !isPinned ? lift + viewport : nil, alignment: .top)
             // Room for the keyboard to go away: a shorter content would pull the field down.
             .padding(.bottom, isPinned ? 600 : 0)
             .coordinateSpace(.named(ActivePeerSearchPlace.space))
@@ -366,7 +370,8 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             geometry.contentOffset.y + geometry.contentInsets.top
         } action: { _, offset in
             place.offset = offset
-            holdField()
+            // On iPad the screen scrolls while searching too.
+            if search.isPinned { holdField() }
         }
         .background { findShortcut(isOn: results.showsField) }
         .toolbar { searchBar(isPinned: isPinned) }
@@ -377,9 +382,11 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             // The keyboard goes away under the choice; the results stay as they are.
             if chosen != nil, focus.keyboard.wrappedValue == .field { focus.keyboard.wrappedValue = nil }
         }
-        .onChange(of: results.focus(keeping: focus.keyboard.wrappedValue)) { _, kept in
-            if peers.selection == nil, focus.keyboard.wrappedValue != kept { focus.keyboard.wrappedValue = kept }
+        .onChange(of: results.focus(keeping: focus.current)) { _, kept in
+            if peers.selection == nil, focus.current != kept { focus.move(to: kept) }
         }
+        // Typing goes back from the row to the field.
+        .onChange(of: search.text) { focus.marked.wrappedValue = nil }
         .onChange(of: isPinned) { _, isPinned in
             if !isPinned { returnToPlace() }
         }
@@ -387,9 +394,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             if let announcement { Self.speak(announcement.text) }
         }
         .onDisappear { search.cancelAnnouncement() }
-        .navigationDestination(item: $newChat) { words in
-            NewChatView(model: search.contacts.messenger, search: words) { navigation?.openChat($0) }
-        }
+        .onAppear { place.isUnderNewChat = false }
         #if DEBUG
         .task {
             if await PeerSearchBoard.play(search) { focus.keyboard.wrappedValue = .field }
@@ -419,6 +424,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
                         .activePeerRowSpace()
                 }
                 .scrollDismissesKeyboard(.never)
+                .scrollsToMarkedPeer(focus)
                 .keepsActivePeerInPlace(results)
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
                     // The list goes back to its top while it leaves the screen.
@@ -436,14 +442,16 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         HStack(spacing: 12) {
             ContactSearchField(
                 label: ActivePeerSearchText.fieldLabel, prompt: ActivePeerSearchText.prompt,
-                text: Bindable(search).text, focus: focus.keyboard
+                text: Bindable(search).text, focus: focus.keyboard, showsOutline: focus.current == .field
             )
             #if os(iOS)
             .textInputAutocapitalization(.never)
             #endif
             .submitLabel(.done)
             .onSubmit(finish)
-            .modifier(ActivePeerSearchFieldKeys(opensFirstMatch: !MagHopDevice.isPhone) { keys.press($0) })
+            .modifier(ActivePeerSearchFieldKeys(
+                opensFirstMatch: !MagHopDevice.isPhone, isOnRow: focus.current != .field
+            ) { keys.press($0) })
             if isPinned, isDuo {
                 doneButton
             }
@@ -499,12 +507,14 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         ActivePeerSearchKeys(search: search, peers: peers, focus: focus, openNewChat: openNewChat)
     }
 
-    /// Opens New chat with the words, on this stack unless the window has another place for it.
+    /// Opens New chat with the words, as a route of this stack unless the window has another
+    /// place for it.
     private func openNewChat(_ words: NewChatSearch) {
         if let open = navigation?.openNewChat {
             open(words)
         } else {
-            newChat = words
+            place.isUnderNewChat = true
+            pushRoute?(.newChatSearch(words))
         }
     }
 
@@ -513,7 +523,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
     private func follow(from previous: ActivePeerFocus?, to current: ActivePeerFocus?) {
         if current == .field {
             begin()
-        } else if current == nil, previous != nil, peers.selection == nil, newChat == nil {
+        } else if current == nil, previous != nil, peers.selection == nil, !place.isUnderNewChat {
             finish()
         }
     }
@@ -523,10 +533,13 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         guard !search.isEditing else { return }
         place.start = place.offset
         place.resultsOffset = 0
-        lift = max(0, place.fieldTop - Self.fieldGap)
+        let top = max(0, place.fieldTop - Self.fieldGap)
+        // On iPad the field stays where it is when some results show under it too.
+        let isInView = place.offset <= top && place.fieldTop + 260 <= place.offset + viewport
+        lift = MagHopDevice.isPhone || !isInView ? top : place.offset
         withAnimation(animation) {
             search.isEditing = true
-            if search.isPinned { position.scrollTo(y: lift) }
+            if abs(lift - place.offset) > 1 { position.scrollTo(y: lift) }
         }
         holdField()
     }
@@ -541,13 +554,13 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
     /// Brings the field back below the bar when the system scrolled it away, for example to make
     /// room for a keyboard while the screen comes back from New chat.
     private func holdField() {
-        guard search.isPinned, abs(place.offset - lift) > 1, !place.isHolding else { return }
+        guard search.isEditing, abs(place.offset - lift) > 1, !place.isHolding else { return }
         place.isHolding = true
         Task { @MainActor in
             // The scrolling that starts the search passes here too. A layout that is still
             // changing can lose the request, so it is repeated until the field is there.
             try? await Task.sleep(for: .milliseconds(300))
-            for _ in 0..<10 where search.isPinned && abs(place.offset - lift) > 1 {
+            for _ in 0..<10 where search.isEditing && abs(place.offset - lift) > 1 {
                 position.scrollTo(y: lift)
                 try? await Task.sleep(for: .milliseconds(100))
             }
@@ -616,6 +629,8 @@ final class ActivePeerSearchPlace {
     var fieldTop: CGFloat = 0
     /// How far the results were scrolled.
     var resultsOffset: CGFloat = 0
+    /// Whether New chat stands over this screen: the search goes on under it.
+    var isUnderNewChat = false
     /// Whether the field is about to be brought back below the bar.
     var isHolding = false
 
@@ -636,14 +651,18 @@ final class ActivePeerSearchPlace {
 struct ActivePeerSearchFieldKeys: ViewModifier {
     /// Whether Return opens the first match, as on iPad, instead of ending the search.
     let opensFirstMatch: Bool
+    /// Whether the arrows reached a row or the offer: Return and Space open it, ↑ goes back.
+    let isOnRow: Bool
     let press: (ActivePeerKey) -> Bool
 
     /// The field, answering ↓, Escape and Return.
     func body(content: Content) -> some View {
         content
             .onKeyPress(.downArrow) { answer(.down) }
+            .onKeyPress(.upArrow) { isOnRow ? answer(.up) : .ignored }
             .onKeyPress(.escape) { answer(.escape) }
-            .onKeyPress(.return) { opensFirstMatch ? answer(.confirm) : .ignored }
+            .onKeyPress(.return) { opensFirstMatch || isOnRow ? answer(.confirm) : .ignored }
+            .onKeyPress(.space) { isOnRow ? answer(.confirm) : .ignored }
     }
 
     /// Answers a key unless text is being composed.

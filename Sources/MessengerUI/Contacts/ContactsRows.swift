@@ -20,6 +20,8 @@ struct ContactsRow: View {
     /// Whether the details of this person stand beside the list.
     let isChosen: Bool
     let keyboard: FocusState<ActivePeerFocus?>.Binding
+    /// Whether the arrows of a hardware keyboard reached this row while the field keeps the focus.
+    var isMarked = false
     let open: () -> Void
     /// Answers a key; false leaves it to the system.
     let press: (ActivePeerKey) -> Bool
@@ -38,7 +40,7 @@ struct ContactsRow: View {
         }
         .buttonStyle(ContactsRowStyle(
             fill: fill, stroke: MagHopThemedStyle.groupStroke, shape: ContactsCardPart(isFirst: isFirst, isLast: isLast, radius: radius),
-            isFocused: keyboard.wrappedValue == .row(row.id)
+            isFocused: isMarked || keyboard.wrappedValue == .row(row.id)
         ))
         .overlay(alignment: .bottom) {
             if !isLast {
@@ -209,6 +211,8 @@ struct ContactsEmptyView: View {
     let results: SavedContactResults
     let surface: ActivePeerSurface
     let keyboard: FocusState<ActivePeerFocus?>.Binding
+    /// Whether the arrows of a hardware keyboard reached the button while the field keeps the focus.
+    var isMarked = false
     /// Opens Add contact.
     let add: () -> Void
     /// Shows everybody again.
@@ -281,6 +285,9 @@ struct ContactsEmptyView: View {
             Button(action: clear) { QuietButtonLabel(title: title) }
                 .buttonStyle(.plain)
                 .focused(keyboard, equals: .offer)
+                .overlay {
+                    if isMarked { Capsule().strokeBorder(MagHopThemedStyle.accent, lineWidth: 2.5) }
+                }
                 .padding(.top, 6)
         }
     }
