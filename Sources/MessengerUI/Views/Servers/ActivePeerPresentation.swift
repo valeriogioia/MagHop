@@ -13,6 +13,8 @@ struct ActivePeerNavigation {
     /// Opens the details beside the conversation (the iPad and Mac inspector); nil pushes them
     /// on the current stack, as a route.
     var openDetails: ((Data) -> Void)?
+    /// Opens New chat with the words of a search; nil pushes it on the current stack.
+    var openNewChat: ((NewChatSearch) -> Void)?
 }
 
 /// Opens what an action of an active peer returned, called like a function.
@@ -30,7 +32,7 @@ extension EnvironmentValues {
     /// Where the actions of the active peers lead; nil where no conversation can open.
     @Entry var activePeerNavigation: ActivePeerNavigation?
     /// Opens what an action returned, for the VoiceOver actions of the rows. Set by
-    /// `activePeerChoice(_:focus:rows:)`.
+    /// `activePeerChoice(_:focus:search:isSectionShown:)`.
     @Entry var followActivePeer: FollowActivePeer?
 }
 
@@ -42,19 +44,22 @@ extension View {
     /// - Parameters:
     ///   - peers: The choice of the screen's list.
     ///   - focus: The focus of the list, restored when the choice closes.
-    ///   - rows: The addresses in the list now; nil when the section is not on screen.
+    ///   - search: The search of the list.
+    ///   - isSectionShown: Whether the section of the list is on screen now.
     func activePeerChoice(
-        _ peers: ActivePeerActionsModel, focus: ActivePeerListFocus, rows: @escaping () -> [Data]?
+        _ peers: ActivePeerActionsModel, focus: ActivePeerListFocus, search: ActivePeerSearchModel,
+        isSectionShown: @escaping () -> Bool = { true }
     ) -> some View {
-        modifier(ActivePeerChoicePresentation(peers: peers, focus: focus, rows: rows))
+        modifier(ActivePeerChoicePresentation(peers: peers, focus: focus, search: search, isSectionShown: isSectionShown))
     }
 }
 
-/// See `activePeerChoice(_:focus:rows:)`.
+/// See `activePeerChoice(_:focus:search:isSectionShown:)`.
 private struct ActivePeerChoicePresentation: ViewModifier {
     let peers: ActivePeerActionsModel
     let focus: ActivePeerListFocus
-    let rows: () -> [Data]?
+    let search: ActivePeerSearchModel
+    let isSectionShown: () -> Bool
 
     @Environment(\.activePeerNavigation) private var navigation
     @Environment(\.pushRoute) private var pushRoute
@@ -92,15 +97,20 @@ private struct ActivePeerChoicePresentation: ViewModifier {
         Binding(get: { split == nil && peers.selection != nil }, set: { if !$0, split == nil { peers.close() } })
     }
 
+    /// Whether the search of the list has the keyboard.
+    private var isTyping: Bool { peers.selection == nil && focus.keyboard.wrappedValue == .field }
+
     /// The sheet on iPhone, the popover elsewhere. On iPhone Duo the choice has a pane beside
     /// the list or above the fold, and the sheet on one column.
     @ViewBuilder
     private func presentation(_ screen: some View) -> some View {
         if isDuo, offersPanes {
-            sheet(isSheetPresented, over: ActivePeerSplitLayout(split: split) {
+            sheet(isSheetPresented, over: ActivePeerSplitLayout(split: split, isTyping: isTyping) {
                 screen
                 if let split {
-                    ActivePeerPane(peers: peers, split: split, follow: follow)
+                    ActivePeerPane(peers: peers, split: split, search: search, follow: follow)
+                        .opacity(split.raisesList(whileTyping: isTyping) ? 0 : 1)
+                        .accessibilityHidden(split.raisesList(whileTyping: isTyping))
                 }
             })
         } else {
@@ -195,11 +205,14 @@ private struct ActivePeerChoicePresentation: ViewModifier {
         }
     }
 
-    /// Gives the focus back to the same address, or to the heading left when it is gone.
+    /// Gives the focus back to the same address, or to the field or the heading when it is gone.
     private func restoreFocus(to destination: Data) {
-        let target = ActivePeerFocus.restored(for: destination, rows: rows())
-        if !MagHopDevice.isPhone || split != nil, case .row(let address) = target {
-            focus.keyboard.wrappedValue = address
+        let target = search.results(now: Date()).focus(afterChoiceOf: destination, isSectionShown: isSectionShown())
+        switch target {
+        case .row where !MagHopDevice.isPhone || split != nil: focus.keyboard.wrappedValue = target
+        // Only a search that is going on brings its keyboard back.
+        case .field where search.isEditing: focus.keyboard.wrappedValue = target
+        default: break
         }
         Task { @MainActor in
             // After the panel's own dismissal, which moves the focus too.

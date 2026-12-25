@@ -215,6 +215,20 @@ struct MacHomeView: View {
                 }
             }
         }
+        // `--screen peer-search-*`: the search in the Connection sheet, or in a server's details.
+        if options.useMockEngine, let board = PeerSearchBoard(screen: options.screen) {
+            if board.isServer {
+                state.settingsPane = .connection
+                openSettings()
+                let server = model.settings.servers.primary.id
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    state.settingsPathRequest = [.serverDetail(server)]
+                }
+            } else {
+                sheet = .connection
+            }
+        }
         // `--screen mac-review-contact`: Add contact with Review contact open on a heard peer.
         if options.useMockEngine, options.screen == "mac-review-contact" {
             sheet = .addContact
