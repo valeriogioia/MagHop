@@ -32,7 +32,8 @@ public struct PeerSearchQuery: Equatable, Sendable {
     public init(_ text: String) {
         self.text = text
         isTooLong = text.utf8.count > Self.maximumLength
-        name = isTooLong ? [] : Self.key(text)
+        // Worked out here and not kept: the words change with every edit.
+        name = isTooLong ? [] : PeerNameKeys.Keys(text).search
         digits = isTooLong ? nil : Self.digits(text)
         completeAddress = digits.flatMap { digits in
             digits.count == ContactAddress.digitCount ? Data(hex: String(decoding: digits, as: UTF8.self)) : nil
@@ -46,7 +47,7 @@ public struct PeerSearchQuery: Equatable, Sendable {
     public func matches(name: String?) -> Bool {
         guard !isBlank else { return true }
         guard !isTooLong, let name else { return false }
-        return Self.contains(Self.key(name), self.name)
+        return Self.contains(PeerNameKeys.of(name).search, self.name)
     }
 
     /// Whether the full address contains the words as digits. Blank words match every address.
@@ -54,12 +55,6 @@ public struct PeerSearchQuery: Equatable, Sendable {
         guard !isBlank else { return true }
         guard let digits, digits.count <= address.count * 2 else { return false }
         return Self.contains(Array(address.hex.utf8), digits)
-    }
-
-    /// The comparable form of a name, in decomposed UTF-8, so the same letters written in two
-    /// ways are the same bytes.
-    private static func key(_ name: String) -> [UInt8] {
-        Array(ActivePeerText.nameKey(name).decomposedStringWithCanonicalMapping.utf8)
     }
 
     /// `text` without spaces, in lowercase, when only the digits 0–9 and a–f are left.

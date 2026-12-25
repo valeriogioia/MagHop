@@ -9,6 +9,25 @@
   **Delivery path** and **Shared in chat**. Before, a tap on them did nothing. The same goes for a
   contact you just saved or found with **Add contact**, and for a person you unblock from **New chat**.
 
+### Search the active peers
+
+In **Connection** and in the details of a server you can now search the people heard in the last 30
+minutes, with the field above **Active peers**.
+
+- Type part of a name or of an address. Capital letters, accents and extra spaces make no difference.
+  The heading shows how many people match, for example **Active peers · 2 of 34**.
+- Contacts are also found by the name they announce. **Announced as** then says why they are in the
+  list under the name you gave them. People with the same name still show their short address.
+- If nobody matches, **Search in New chat** looks for the same words among everyone MagHop has heard on
+  this device. For a complete address, **Review in New chat** shows it so that you can check it first.
+- Searching happens on your device. It sends nothing, saves nobody and unblocks nobody.
+- The list keeps following the network while you search. What you typed stays if the list becomes empty
+  or the connection drops.
+- On Mac and iPad, ⌘F goes to the field, the arrows move through the people, Return opens the actions
+  and Escape clears the search. VoiceOver says how many people match when you stop typing.
+
+New chat and Find by name now also ignore extra spaces, and accept an address written with spaces.
+
 ## 0.3.0 - 2026-12-24
 
 ### Videos in chats

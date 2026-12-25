@@ -67,9 +67,11 @@ extension MockMessengerEngine: PersonalStatusHandling {
 }
 
 extension DemoNetwork {
-    /// The public status a demo peer announces: Bob's Pi has one.
+    /// The public status a demo peer announces: Bob's Pi and three people of the Contacts
+    /// boards have one.
     static func publicStatus(of peer: Peer) -> PublicStatusExtension {
-        peer.destination == peers[1].destination ? .text("Solar node, back online") : .absent
+        if peer.destination == peers[1].destination { return .text("Solar node, back online") }
+        return savedPeople.first { $0.destination == peer.destination }?.status.map { .text($0) } ?? .absent
     }
 }
 #endif

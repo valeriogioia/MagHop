@@ -3,6 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
+import os
 import RNSKit
 
 /// How a person under "Active peers" relates to this device. A block wins over a saved contact.
@@ -172,6 +173,11 @@ public enum ActivePeerText {
     /// characters, and the kind and number of spaces. Two people whose names have the same key
     /// look alike. Look-alike letters of other scripts keep their own key.
     static func nameKey(_ name: String) -> String {
+        PeerNameKeys.of(name).look
+    }
+
+    /// Works out `nameKey(_:)`.
+    fileprivate static func makeNameKey(_ name: String) -> String {
         var visible = String.UnicodeScalarView()
         visible.append(contentsOf: name.unicodeScalars.filter { scalar in
             let category = scalar.properties.generalCategory
@@ -185,6 +191,55 @@ public enum ActivePeerText {
     /// Digits with a space between them, so each is read on its own.
     static func spelled(_ digits: some StringProtocol) -> String {
         digits.map(String.init).joined(separator: " ")
+    }
+}
+
+/// The comparable forms of names. Lists compare every name again at each redraw and each edit of a
+/// search, and folding one costs far more than looking it up, so they are kept.
+enum PeerNameKeys {
+    /// The forms of one name.
+    struct Keys: Sendable {
+        /// What the name looks like (`ActivePeerText.nameKey(_:)`).
+        let look: String
+        /// The name as a search compares it: `look` in decomposed UTF-8, so the same letters
+        /// written in two ways are the same bytes, and without the accents, vowel points and
+        /// letter marks that the folding of the system keeps in some scripts.
+        let search: [UInt8]
+
+        /// Works out the forms of `name`.
+        init(_ name: String) {
+            look = ActivePeerText.makeNameKey(name)
+            var letters = String.UnicodeScalarView()
+            letters.append(contentsOf: look.decomposedStringWithCanonicalMapping.unicodeScalars.filter { scalar in
+                // A virama joins letters in Indic scripts and is no accent.
+                let combining = scalar.properties.canonicalCombiningClass
+                return combining == .notReordered || combining == .virama
+            })
+            search = Array(String(letters).utf8)
+        }
+    }
+
+    /// Names kept before all are dropped, so that announced names cannot fill the memory.
+    static let capacity = 20_000
+    private static let kept = OSAllocatedUnfairLock<[String: Keys]>(initialState: [:])
+
+    /// How many names are kept now.
+    static var keptCount: Int { kept.withLock { $0.count } }
+
+    /// The forms of `name`.
+    static func of(_ name: String) -> Keys {
+        if let keys = kept.withLock({ $0[name] }) { return keys }
+        let keys = Keys(name)
+        kept.withLock { kept in
+            if kept.count >= capacity { kept.removeAll() }
+            kept[name] = keys
+        }
+        return keys
+    }
+
+    /// Forgets every name, with the identity that heard them.
+    static func forgetAll() {
+        kept.withLock { $0.removeAll() }
     }
 }
 

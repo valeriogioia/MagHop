@@ -74,6 +74,7 @@ public final class ContactsModel {
     /// Forgets the shared contacts model of an app model whose identity was deleted.
     static func discardShared(for messenger: MessengerModel) {
         ContactsModelRegistry.forget(messenger)
+        PeerNameKeys.forgetAll()
     }
 
     // MARK: - Contacts
