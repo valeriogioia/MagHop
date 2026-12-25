@@ -60,6 +60,26 @@ struct MacPeerSearchTests {
         #expect(state.newChatRequest?.sequence == 2)
     }
 
+    /// A window that opens with the search leaves the focus to itself instead of its text field.
+    /// A view that it chose on its own stays.
+    @Test func opensWithoutFocus() {
+        func window(chosen: ((NSView) -> NSView)? = nil) -> NSWindow {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: .titled, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            let content = NSView(frame: window.contentLayoutRect)
+            let field = NSTextField(frame: NSRect(x: 10, y: 10, width: 100, height: 22))
+            content.addSubview(field)
+            window.contentView = content
+            if let chosen { window.initialFirstResponder = chosen(field) }
+            content.addSubview(MacUnfocusedOpeningView())
+            return window
+        }
+        let plain = window()
+        #expect(plain.initialFirstResponder === plain.contentView)
+        let chosen = window { $0 }
+        #expect(chosen.initialFirstResponder is NSTextField)
+    }
+
     /// Results that become fewer never shrink the sheet while the search goes on.
     @Test func searchKeepsTheSheet() {
         #expect(MacSheetHeight.fitting(content: 520, current: 700, tallest: 1_000, keepsHeight: true) == 700)
