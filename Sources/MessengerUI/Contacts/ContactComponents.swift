@@ -343,6 +343,7 @@ struct AddressCopyCard: View {
     @ViewState private var copied = false
     /// Whether the card is in the iPad inspector or contact sheet.
     @Environment(\.isContactPane) private var isPane
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The digits in a pane, and in the Contacts panel of the Mac, where Footnote is 10 pt.
     #if os(macOS)
@@ -356,7 +357,9 @@ struct AddressCopyCard: View {
         Button(action: copy) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(ContactFormatting.wrappingAddress(address))
+                    // With the largest text half an address is wider than a line, where the system
+                    // adds a hyphen that is not part of it.
+                    Text(dynamicTypeSize.isAccessibilitySize ? AddressCard.wrappable(address.hex) : ContactFormatting.wrappingAddress(address))
                         .font(isPane ? Self.paneFont : .system(.callout, design: .monospaced).weight(.semibold))
                         .lineSpacing(isPane ? 3 : 0)
                         .foregroundStyle(.primary)
@@ -453,6 +456,8 @@ struct ContactSearchField: View {
     @Binding var text: String
     /// The focus of a list searched in place, whose field shows an outline; nil elsewhere.
     var focus: FocusState<ActivePeerFocus?>.Binding?
+    /// Whether the field shows its outline while it has the keyboard; not while a row has the ring.
+    var showsOutline = true
 
     /// The field with its clear button.
     var body: some View {
@@ -482,7 +487,7 @@ struct ContactSearchField: View {
         .frame(minHeight: MagHopStyle.fieldHeight)
         .background(MagHopSurface.field, in: Capsule())
         .overlay {
-            if focus?.wrappedValue == .field {
+            if focus?.wrappedValue == .field, showsOutline {
                 Capsule().strokeBorder(MagHopThemedStyle.accent, lineWidth: 2)
             } else {
                 Capsule().strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)

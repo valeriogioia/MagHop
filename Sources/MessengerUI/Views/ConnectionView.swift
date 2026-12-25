@@ -42,6 +42,8 @@ struct ConnectionOverviewView: View {
     @FocusState private var focusedPeer: ActivePeerFocus?
     /// Where VoiceOver returns to when the choice of a peer closes.
     @AccessibilityFocusState private var spokenPeer: ActivePeerFocus?
+    /// The active peer that the arrows reached from the search field.
+    @ViewState private var markedPeer: ActivePeerFocus?
     @Environment(\.openURL) private var openURL
     /// How the list shares iPhone Duo with the choice of a peer; nil on every other device.
     @Environment(\.activePeerSplit) private var split
@@ -89,7 +91,7 @@ struct ConnectionOverviewView: View {
 
     /// The keyboard and VoiceOver focus of the people.
     private var peerFocus: ActivePeerListFocus {
-        ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer)
+        ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer, marked: $markedPeer)
     }
 
     /// Whether the active peers are on screen; a failure takes their place.

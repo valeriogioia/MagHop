@@ -48,6 +48,8 @@ struct MacRouteView: View {
             AddContactView(model: model)
         case .newChat:
             NewChatView(model: model, onOpenConversation: openConversation)
+        case .newChatSearch(let words):
+            NewChatView(model: model, search: words, onOpenConversation: openConversation)
         case .contact(let destination, _):
             ContactDetailView(model: model, destination: destination, onMessage: openConversation, openHistory: openConversation)
         case .findByName:

@@ -26,6 +26,8 @@ struct ServerDetailView: View {
     @FocusState private var focusedPeer: ActivePeerFocus?
     /// Where VoiceOver returns to when the choice of a peer closes.
     @AccessibilityFocusState private var spokenPeer: ActivePeerFocus?
+    /// The active peer that the arrows reached from the search field.
+    @ViewState private var markedPeer: ActivePeerFocus?
 
     @ViewState private var confirmsRemoval = false
     /// Whether the Mac panel asks Remove server?.
@@ -285,7 +287,7 @@ struct ServerDetailView: View {
 
     /// The keyboard and VoiceOver focus of the people.
     private var peerFocus: ActivePeerListFocus {
-        ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer)
+        ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer, marked: $markedPeer)
     }
 
     /// Edit and Remove; Remove is unavailable for the last server, with the reason.
