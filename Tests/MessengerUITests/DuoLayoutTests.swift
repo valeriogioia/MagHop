@@ -292,6 +292,24 @@ struct DuoLayoutTests {
         #expect(frames.list.height == 0)
     }
 
+    /// While the search of the active peers is typed, the list has the half above the keyboard.
+    @Test func searchedPeersStandAboveTheKeyboard() throws {
+        let fold = DuoMeasurements.Fold(frame: CGRect(x: 0, y: 455.5, width: 669, height: 40), isActive: true)
+        var device = measured(669, 951, fold: fold)
+        let whole = DuoArrangement.resolve(device, isAccessibilitySize: false)
+        let hardware = try #require(ActivePeerSplit(arrangement: whole, seating: whole.seating(in: device)))
+        // With a hardware keyboard the lower half is free, so the list stays there.
+        #expect(!hardware.raisesList(whileTyping: true))
+        device.available.size.height = 455.5
+        let arrangement = DuoArrangement.resolve(device, isAccessibilitySize: false)
+        let split = try #require(ActivePeerSplit(arrangement: arrangement, seating: arrangement.seating(in: device)))
+        #expect(split.raisesList(whileTyping: true))
+        #expect(!split.raisesList(whileTyping: false))
+        let frames = split.frames(in: CGSize(width: 669, height: 455.5), isTyping: true)
+        #expect(frames.list == CGRect(x: 0, y: 0, width: 669, height: 455.5))
+        #expect(frames.pane.height == 0)
+    }
+
     /// One column, and every other device, keep the sheet.
     @Test func activePeersKeepTheSheetInOneColumn() {
         #expect(ActivePeerSplit(arrangement: .single, seating: nil) == nil)

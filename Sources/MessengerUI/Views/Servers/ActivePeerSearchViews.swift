@@ -310,7 +310,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
     @ViewState private var position = ScrollPosition()
     /// The place on the screen when the search began.
     @ViewState private var place = ActivePeerSearchPlace()
-    /// How far the screen scrolls to bring the field below the bar. The field keeps its place in
+    /// How far the screen is scrolled while searching, to bring the field below the bar. The field keeps its place in
     /// the content, so only the scrolling moves it.
     @ViewState private var lift: CGFloat = 0
     /// The height between the bars and the keyboard.
@@ -349,6 +349,8 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             .padding(.top, isPinned ? lift + Self.fieldGap : margins.top)
             .padding(.bottom, isPinned ? 0 : margins.bottom)
             .frame(height: isPinned ? lift + viewport : nil, alignment: .top)
+            // Fewer results must not pull the field down where it stays among the groups.
+            .frame(minHeight: search.isEditing && !isPinned ? lift + viewport : nil, alignment: .top)
             // Room for the keyboard to go away: a shorter content would pull the field down.
             .padding(.bottom, isPinned ? 600 : 0)
             .coordinateSpace(.named(ActivePeerSearchPlace.space))
@@ -366,7 +368,8 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             geometry.contentOffset.y + geometry.contentInsets.top
         } action: { _, offset in
             place.offset = offset
-            holdField()
+            // On iPad the screen scrolls while searching too.
+            if search.isPinned { holdField() }
         }
         .background { findShortcut(isOn: results.showsField) }
         .toolbar { searchBar(isPinned: isPinned) }
@@ -523,10 +526,13 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         guard !search.isEditing else { return }
         place.start = place.offset
         place.resultsOffset = 0
-        lift = max(0, place.fieldTop - Self.fieldGap)
+        let top = max(0, place.fieldTop - Self.fieldGap)
+        // On iPad the field stays where it is when some results show under it too.
+        let isInView = place.offset <= top && place.fieldTop + 260 <= place.offset + viewport
+        lift = MagHopDevice.isPhone || !isInView ? top : place.offset
         withAnimation(animation) {
             search.isEditing = true
-            if search.isPinned { position.scrollTo(y: lift) }
+            if abs(lift - place.offset) > 1 { position.scrollTo(y: lift) }
         }
         holdField()
     }
@@ -541,13 +547,13 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
     /// Brings the field back below the bar when the system scrolled it away, for example to make
     /// room for a keyboard while the screen comes back from New chat.
     private func holdField() {
-        guard search.isPinned, abs(place.offset - lift) > 1, !place.isHolding else { return }
+        guard search.isEditing, abs(place.offset - lift) > 1, !place.isHolding else { return }
         place.isHolding = true
         Task { @MainActor in
             // The scrolling that starts the search passes here too. A layout that is still
             // changing can lose the request, so it is repeated until the field is there.
             try? await Task.sleep(for: .milliseconds(300))
-            for _ in 0..<10 where search.isPinned && abs(place.offset - lift) > 1 {
+            for _ in 0..<10 where search.isEditing && abs(place.offset - lift) > 1 {
                 position.scrollTo(y: lift)
                 try? await Task.sleep(for: .milliseconds(100))
             }
