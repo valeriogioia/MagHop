@@ -5,6 +5,7 @@
 - **Contact details** opened from an active peer, in **Connection** or in a server's details, now open
   **Delivery path** and **Shared in chat**. Before, a tap on them did nothing. The same goes for a
   contact you just saved or found with **Add contact**, and for a person you unblock from **New chat**.
+- During the setup, **Offline delivery** in **Connection** now opens. Before, a tap on it did nothing.
 
 ## 0.3.0 - 2026-12-24
 
