@@ -14,8 +14,9 @@ import SwiftUI
 /// messages (Connected, Reconnecting or Disconnected; "Connected, checking for messages…",
 /// "Connected, receiving 8 of 12") right under them. The plus opens one native menu: New chat,
 /// then Add contact. Below the header: the Announce now receipt, the recovery of a failed check,
-/// then, when there are chats, the search field, the All / Unread filter, and one row per
-/// conversation. A truly empty inbox offers New chat and Show my code instead.
+/// then, when there are chats, the search field, the All / Unread filter with Contacts at its end,
+/// and one row per conversation. A truly empty inbox offers New chat, Contacts and Show my code
+/// instead.
 ///
 /// The header stays in place while the chats scroll, so the plus is always reachable; at
 /// accessibility text sizes it scrolls with the chats to leave them room. A check only changes the
@@ -63,6 +64,10 @@ struct ChatsView: View {
     @AccessibilityFocusState private var spokenChat: Data?
     /// VoiceOver focus on the Settings gear, after Settings closed beside the conversation.
     @AccessibilityFocusState private var isSettingsFocused: Bool
+    /// VoiceOver focus on Contacts, after Contacts closed.
+    @AccessibilityFocusState private var isContactsFocused: Bool
+    /// Whether VoiceOver focus goes back to Contacts when the chats reappear.
+    @ViewState private var restoresContactsFocus = false
     /// Where VoiceOver focus goes back after a sheet closed beside the conversation on iPad.
     @Environment(\.padFocusReturn) private var padFocusReturn
     /// Keyboard focus in Search chats, for Shift-Command-F on iPad.
@@ -106,7 +111,7 @@ struct ChatsView: View {
             await searchMessages(searchTerm)
         }
         .onAppear {
-            restorePlusFocusIfNeeded()
+            restoreOpenerFocusIfNeeded()
             restoreSpokenChat()
         }
         .onChange(of: spokenChat) { _, chat in
@@ -771,28 +776,41 @@ struct ChatsView: View {
         navigate(route)
     }
 
-    /// Moves VoiceOver focus back to the plus after a trip to New chat or Add contact, once the
-    /// push back has settled.
-    private func restorePlusFocusIfNeeded() {
-        guard restoresPlusFocus else { return }
+    /// Opens the saved contacts; VoiceOver focus returns to the button when the chats reappear.
+    private func openContacts() {
+        restoresContactsFocus = true
+        navigate(.contacts)
+    }
+
+    /// Moves VoiceOver focus back to the plus or Contacts after a trip to what they open, once
+    /// the push back has settled.
+    private func restoreOpenerFocusIfNeeded() {
+        let restoresContacts = restoresContactsFocus
+        guard restoresPlusFocus || restoresContacts else { return }
         restoresPlusFocus = false
+        restoresContactsFocus = false
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 500_000_000)
-            isPlusFocused = true
+            if restoresContacts {
+                isContactsFocused = true
+            } else {
+                isPlusFocused = true
+            }
         }
     }
 
-    /// Moves VoiceOver focus back to the plus or the gear once a sheet beside the conversation
+    /// Moves VoiceOver focus back to the plus, the gear or Contacts once a sheet over the chats
     /// has finished closing.
     private func returnFocus(_ target: PadFocusReturn.Target?) {
-        guard target == .plus || target == .settings else { return }
+        guard target == .plus || target == .settings || target == .contacts else { return }
         restoresPlusFocus = false
+        restoresContactsFocus = false
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 500_000_000)
-            if target == .plus {
-                isPlusFocused = true
-            } else {
-                isSettingsFocused = true
+            switch target {
+            case .plus: isPlusFocused = true
+            case .contacts: isContactsFocused = true
+            default: isSettingsFocused = true
             }
         }
     }
@@ -840,21 +858,50 @@ struct ChatsView: View {
         return color.map { prompt.foregroundStyle($0) } ?? prompt
     }
 
-    /// The All / Unread chips; Unread carries the number of unread chats.
+    /// The All / Unread chips, then Contacts and the refresh button at the trailing edge; at
+    /// accessibility text sizes those two have a row of their own.
     private var filters: some View {
-        HStack(spacing: 8) {
-            MagHopFilterChip(title: "All", count: nil, isSelected: !list.unreadOnly) {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
+            filterChips
+            if !isLarge { Spacer(minLength: 6) }
+            HStack(spacing: 0) {
+                contactsButton
+                if showsRefreshButton {
+                    if isLarge { Spacer(minLength: 8) }
+                    ChatsRefreshButton(model: model, refresh: refreshMessages)
+                }
+            }
+            .layoutPriority(1)
+        }
+    }
+
+    /// The All / Unread chips; Unread carries the number of unread chats.
+    private var filterChips: some View {
+        // The iPad's column has room for the word Contacts only beside tighter chips.
+        let isNarrow = windowLayout?.isSplit == true && !isDuo
+        return HStack(spacing: isNarrow ? 6 : 8) {
+            MagHopFilterChip(title: "All", count: nil, isSelected: !list.unreadOnly, isNarrow: isNarrow) {
                 list.unreadOnly = false
             }
-            MagHopFilterChip(title: "Unread", count: model.unreadChatCount, isSelected: list.unreadOnly) {
+            MagHopFilterChip(title: "Unread", count: model.unreadChatCount, isSelected: list.unreadOnly, isNarrow: isNarrow) {
                 list.unreadOnly = true
             }
             .accessibilityLabel("Unread chats, \(model.unreadChatCount)")
-            if showsRefreshButton {
-                Spacer(minLength: 8)
-                ChatsRefreshButton(model: model, refresh: refreshMessages)
-            }
         }
+        .layoutPriority(2)
+    }
+
+    /// Contacts, which opens the saved contacts and leaves the filters as they are. Only its
+    /// symbol shows where the word has no room, and beside the conversation on iPhone Duo.
+    private var contactsButton: some View {
+        Button(action: openContacts) {
+            ContactsEntryLabel(showsTitle: !(isDuo && windowLayout?.isSplit == true))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Contacts")
+        .accessibilityFocused($isContactsFocused)
     }
 
     /// A truly empty inbox: one obvious way to start the first conversation, and Show my code
@@ -869,6 +916,15 @@ struct ChatsView: View {
             MagHopPrimaryButton(title: "New chat") {
                 navigate(.newChat)
             }
+            // Also before the first conversation (`mvp-empty`).
+            Button(action: openContacts) {
+                ContactsEntryLabel(font: .headline)
+                    .frame(maxWidth: .infinity, minHeight: MagHopStyle.actionHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Contacts")
+            .accessibilityFocused($isContactsFocused)
             MagHopSecondaryButton(title: "Show my code") {
                 navigate(.myCard)
             }

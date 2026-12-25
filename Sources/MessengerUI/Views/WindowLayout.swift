@@ -95,8 +95,8 @@ enum ConversationLayout {
 ///
 /// - The conversation: the first route when it is a chat, with the screens pushed over it.
 /// - The contact details of that chat, when they come right after it: the inspector or a sheet.
-/// - A sheet: the first route opened from Chats that is not a chat (Settings, New chat, Add
-///   contact, Connection, Show my code, Profile), with the screens pushed inside it.
+/// - A sheet: the first route opened from Chats that is not a chat (Settings, New chat, Contacts,
+///   Add contact, Connection, Show my code, Profile), with the screens pushed inside it.
 ///
 /// Connection opened from another screen, such as Delivery path of a contact, is pushed there:
 /// a second sheet would open behind the first one.
@@ -116,10 +116,11 @@ struct SplitRoutes: Equatable {
         conversation == nil ? 0..<0 : 0..<detail.upperBound
     }
 
-    /// Whether the opened iPhone Duo shows Connection on the whole display instead of a sheet
-    /// (design/duo/README.md, Active peers): it has two panes of its own.
+    /// Whether the opened iPhone Duo shows Connection or Contacts on the whole display instead of
+    /// a sheet (design/duo/README.md, Active peers and Saved contacts): they have two panes of
+    /// their own.
     static func fillsDuo(_ path: [MainRoute]) -> Bool {
-        SplitRoutes(path: path).sheet.map { path[$0.lowerBound] == .connection } ?? false
+        SplitRoutes(path: path).sheet.map { path[$0.lowerBound] == .connection || path[$0.lowerBound] == .contacts } ?? false
     }
 
     /// Cuts `path` into the parts of a split window.
@@ -217,7 +218,7 @@ extension MainRoute {
     /// Whether the route opens from Chats as a sheet over a split window.
     var opensSheetBesideChats: Bool {
         switch self {
-        case .settings, .newChat, .addContact, .connection, .myCard, .myProfile: true
+        case .settings, .newChat, .addContact, .contacts, .connection, .myCard, .myProfile: true
         default: false
         }
     }
@@ -285,6 +286,8 @@ struct PadFocusReturn: Equatable {
         case plus
         /// The Settings gear in Chats.
         case settings
+        /// Contacts beside the filters of Chats.
+        case contacts
         /// The header of the conversation with this destination (contact details).
         case header(Data)
     }
@@ -297,6 +300,7 @@ struct PadFocusReturn: Equatable {
     static func opener(ofSheet root: MainRoute) -> Target? {
         switch root {
         case .settings: .settings
+        case .contacts: .contacts
         case .newChat, .addContact, .myCard: .plus
         default: nil
         }

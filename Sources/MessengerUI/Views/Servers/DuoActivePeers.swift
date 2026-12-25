@@ -183,8 +183,6 @@ struct ActivePeerCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var nameFocused: Bool
     @AccessibilityFocusState private var headingFocused: Bool
-    /// Whether the address was just copied.
-    @ViewState private var copied = false
 
     /// The card, refreshed every ten seconds for the last-heard time.
     var body: some View {
@@ -219,7 +217,6 @@ struct ActivePeerCard: View {
         .onAppear { focusHeading() }
         .onChange(of: peers.step) { focusHeading() }
         .onChange(of: peers.selection?.destination) {
-            copied = false
             focusHeading()
         }
         .accessibilityElement(children: .contain)
@@ -289,46 +286,12 @@ struct ActivePeerCard: View {
         }
     }
 
-    /// The full address in two lines of sixteen digits, with its own copy button. It always
-    /// reads left to right, and VoiceOver reads it in groups of four digits.
+    /// The full address with its own copy button.
     @ViewBuilder
     private var address: some View {
         if let destination = peers.selection?.destination {
-            let full = PeerPresentation.fullAddress(destination)
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("LXMF address")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Group {
-                        if dynamicTypeSize.isAccessibilitySize {
-                            Text(AddressCard.wrappable(full))
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            // Broken here, since the system breaks it with a hyphen. Pasting an
-                            // address drops the line break.
-                            Text(verbatim: "\(full.prefix(16))\n\(full.dropFirst(16))")
-                                .fixedSize()
-                                .textSelection(.enabled)
-                        }
-                    }
-                    .font(.system(.callout, design: .monospaced))
-                    .environment(\.layoutDirection, .leftToRight)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("LXMF address, \(ActivePeerText.spokenAddress(destination))")
-                if !isWide { Spacer(minLength: 0) }
-                Button { copy(full) } label: {
-                    Image(systemName: copied ? "checkmark" : "square.on.square")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(MagHopThemedStyle.accent)
-                        .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
-                        .background(MagHopThemedStyle.infoFill, in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(copied ? "Address copied" : "Copy LXMF address")
-            }
+            SplitAddressRow(destination: destination, isWide: isWide)
+                .id(destination)
         }
     }
 
@@ -441,6 +404,66 @@ struct ActivePeerCard: View {
         }
     }
 
+    /// Moves VoiceOver to the title of the step.
+    private func focusHeading() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            headingFocused = true
+        }
+    }
+}
+
+/// "LXMF address" with the full address in two lines of sixteen digits and a copy button, on the
+/// cards of iPhone Duo. The address always reads left to right, and VoiceOver reads it in groups
+/// of four digits.
+struct SplitAddressRow: View {
+    let destination: Data
+    /// Whether the row is as wide as its content, beside something else.
+    var isWide = false
+
+    /// Whether the address was just copied.
+    @ViewState private var copied = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// The address and the button.
+    var body: some View {
+        let full = PeerPresentation.fullAddress(destination)
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("LXMF address")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text(AddressCard.wrappable(full))
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        // Broken here, since the system breaks it with a hyphen. Pasting an
+                        // address drops the line break.
+                        Text(verbatim: "\(full.prefix(16))\n\(full.dropFirst(16))")
+                            .fixedSize()
+                            .textSelection(.enabled)
+                    }
+                }
+                .font(.system(.callout, design: .monospaced))
+                .environment(\.layoutDirection, .leftToRight)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("LXMF address, \(ActivePeerText.spokenAddress(destination))")
+            if !isWide { Spacer(minLength: 0) }
+            Button { copy(full) } label: {
+                Image(systemName: copied ? "checkmark" : "square.on.square")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(MagHopThemedStyle.accent)
+                    .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                    .background(MagHopThemedStyle.infoFill, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(copied ? "Address copied" : "Copy LXMF address")
+        }
+    }
+
     /// Copies the address and says so for a moment.
     private func copy(_ address: String) {
         guard Clipboard.copy(address) else { return }
@@ -449,14 +472,6 @@ struct ActivePeerCard: View {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             copied = false
-        }
-    }
-
-    /// Moves VoiceOver to the title of the step.
-    private func focusHeading() {
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            headingFocused = true
         }
     }
 }

@@ -15,6 +15,9 @@ struct ContactScreen<Content: View, Footer: View>: View {
     var hero: String?
     /// The name of the screen for navigation and VoiceOver; the title by default.
     var barTitle: String?
+    /// Whether the screen is in the iPad's sheet of Contacts: on the canvas, with the name of the
+    /// screen in the bar.
+    var isInContacts = false
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
     /// Whether the screen is in the iPad's 300 pt contact pane, with its 16 pt side margins.
@@ -60,7 +63,7 @@ struct ContactScreen<Content: View, Footer: View>: View {
         .scrollDismissesKeyboard(.interactively)
         // The iPad contact pane sits on the boards' raised surface (`.mh-inspect`, `--surface`),
         // under its muted groups; full screens keep the canvas.
-        .background((isPane ? MagHopSurface.group : MagHopSurface.background).ignoresSafeArea())
+        .background((isPane && !isInContacts ? MagHopSurface.group : MagHopSurface.background).ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             if Footer.self != EmptyView.self {
                 VStack(spacing: 4) {
@@ -70,7 +73,7 @@ struct ContactScreen<Content: View, Footer: View>: View {
                 .padding(.vertical, 8)
             }
         }
-        .contactNavigationTitle(barTitle ?? title ?? "")
+        .contactNavigationTitle(barTitle ?? title ?? "", isShown: isInContacts)
     }
 }
 
@@ -81,12 +84,14 @@ extension ContactScreen where Footer == EmptyView {
         message: String? = nil,
         hero: String? = nil,
         barTitle: String? = nil,
+        isInContacts: Bool = false,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
         self.message = message
         self.hero = hero
         self.barTitle = barTitle
+        self.isInContacts = isInContacts
         self.content = content
         self.footer = { EmptyView() }
     }
@@ -113,14 +118,14 @@ extension MagHopStyle {
 }
 
 /// The rounded tile with a symbol above the title of a step (`mvHero` in the HTML).
-struct ContactHero: View {
-    let systemImage: String
+struct ContactHero<Symbol: View>: View {
+    @ViewBuilder let symbol: Symbol
 
     @Environment(\.magHopTheme) private var theme
 
     /// The tinted tile.
     var body: some View {
-        Image(systemName: systemImage)
+        symbol
             .font(.system(size: 30, weight: .regular))
             .foregroundStyle(MagHopThemedStyle.accent)
             .frame(width: 72, height: 72)
@@ -130,6 +135,13 @@ struct ContactHero: View {
                 in: RoundedRectangle(cornerRadius: 20, style: .continuous)
             )
             .accessibilityHidden(true)
+    }
+}
+
+extension ContactHero where Symbol == Image {
+    /// Creates the tile with a system symbol.
+    init(systemImage: String) {
+        self.init { Image(systemName: systemImage) }
     }
 }
 
@@ -507,16 +519,20 @@ struct ContactEmptyState: View {
 extension View {
     /// Names the screen for navigation and VoiceOver while the large title in the content stands
     /// in for the bar title, as in the boards (only the back button shows in the bar).
-    func contactNavigationTitle(_ title: String) -> some View {
+    ///
+    /// - Parameter isShown: Whether the bar shows the title after all.
+    func contactNavigationTitle(_ title: String, isShown: Bool = false) -> some View {
         #if os(iOS)
         self
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Color.clear
-                        .frame(width: 1, height: 1)
-                        .accessibilityHidden(true)
+                if !isShown {
+                    ToolbarItem(placement: .principal) {
+                        Color.clear
+                            .frame(width: 1, height: 1)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
         #else
