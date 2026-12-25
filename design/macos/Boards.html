@@ -127,20 +127,20 @@ footer{padding-top:36px;font-size:12px;color:var(--muted)}
 <div class="sync-preview" inert aria-hidden="true">
 <div class="mac-current"><div>
 <h1>Chats<svg class="rays" viewBox="0 0 24 23" width="18" height="19"><path d="M3 13 6 3M9 15l8-10m-3 15 8-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></h1>
-<button class="byline"><i></i><span class="mac-status-text"><span data-sample="idle">Connected</span><span data-sample="checking">Connected, checking for messages...</span><span data-sample="receiving">Connected, receiving 4 of 7</span></span></button>
+<button class="byline"><i></i><span class="mac-status-text"><span data-sample="idle">Connected</span><span data-sample="checking">Connected, checking for messages...</span><span data-sample="receiving">Connected, receiving 0 of 1</span></span></button>
 </div><span class="mac-icon mac-plus"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></span></div>
 <div class="mac-filter"><button class="on">All</button><button>Unread</button><button class="sync">
 <svg class="refresh-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/></svg>
-<svg class="sync-ring" data-sample="receiving" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5" opacity=".18"/><circle cx="8" cy="8" r="6.5" pathLength="7" stroke-dasharray="4 3" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>
+<svg class="sync-ring" data-sample="receiving" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5" opacity=".18"/><circle cx="8" cy="8" r="6.5" pathLength="100" stroke-dasharray="42 58" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>
 </button></div>
 </div>
 <fieldset class="sync-states" aria-label="Preview Chats sync status">
 <label><input name="chats-status" type="radio" value="idle" aria-label="Idle, Connected">Idle</label>
 <label><input name="chats-status" type="radio" value="checking" aria-label="Connected, checking for messages..." checked>Checking</label>
-<label><input name="chats-status" type="radio" value="receiving" aria-label="Connected, receiving 4 of 7">Receiving</label>
+<label><input name="chats-status" type="radio" value="receiving" aria-label="Connected, receiving 0 of 1">Receiving</label>
 </fieldset>
 </div>
-<p class="sync-doc-links">Keep <a data-link="chat">Connected</a>, <a data-link="checking">checking</a> and <a data-link="offline">receiving</a> in the same 12 pt line. The status opens Connection. Show known progress in the refresh target. VoiceOver reads the full status on focus and announces the result once.</p>
+<p class="sync-doc-links">Keep <a data-link="chat">Connected</a>, <a data-link="checking">checking</a> and <a data-link="offline">receiving</a> in the same 12 pt line. The status opens Connection. Use the 16 pt refresh ring for this transfer’s byte progress, here 42%. VoiceOver reads the full status on focus and announces the result once.</p>
 </article>
 <article><h3><a data-link="unread">MacFilterChip</a></h3><div class="specimen" inert aria-hidden="true"><div class="mac-filter"><button class="on">All</button><button>Unread</button></div></div><p>Use a 24 pt capsule, 12 pt semibold text, 15 pt side insets and a 6 pt gap. Give the selected filter a solid fill and a white label. In Glass Dark, use #22559C for selection and #80AEFF for links.</p></article>
 <article><h3><a data-link="chat">MacChatRow</a></h3><div class="specimen" inert aria-hidden="true"><div><div class="mac-row active"><span class="av"><img alt="" src="portrait.jpg"><i class="live"></i></span><span class="item-copy"><span class="item-top"><strong>Maya Chen</strong><time>09:42</time></span><span class="snippet">Connected · Voice note</span></span></div></div></div><p>Allow at least 63 pt per row. Use a 40 pt avatar in Pop and 36 pt in Glass. Leave 11 pt before the name and preview. Use solid selection and a 12 pt corner radius.</p></article>
@@ -301,12 +301,32 @@ footer{padding-top:36px;font-size:12px;color:var(--muted)}
 </article>
 </div>
 <dialog id="lab-remove" aria-labelledby="lab-remove-title" aria-describedby="lab-remove-note"></dialog>
+<h2>File details</h2>
+<div class="rules">
+<div><h3><a href="../MagHop-macOS.html?screen=file-long">File header</a></h3><p>Wrap the full name and extension. Use GPX track or Audio file after checking the type. Show only the size for a <a href="../MagHop-macOS.html?screen=file-list-missing">missing copy</a> in details.</p></div>
+<div><h3><a href="../MagHop-macOS.html?screen=shared-warning">First open</a></h3><p>Present a sheet over the file. Space requests Quick Look. List <a href="../MagHop-macOS.html?screen=file-combined">all reasons</a> together and default to Cancel.</p></div>
+<div><h3><a href="../MagHop-macOS.html?screen=file-large">Large text</a></h3><p>Grow rows before scrolling. Keep the footer accessible. On <a href="../MagHop-macOS.html?screen=shared-failed">failure</a>, focus the Share button. An <a href="../MagHop-macOS.html?screen=shared-unverified">unverified file</a> offers only Show in chat.</p></div>
+</div>
+<h2>Active peers</h2>
+<div class="rules">
+<div><h3><a href="../MagHop-macOS.html?screen=peer-server">Peer row</a></h3><p>Use a full-row target with a chevron. Match <a href="../MagHop-macOS.html?screen=peer-pressed">press feedback</a> and <a href="../MagHop-macOS.html?screen=peer-focused">keyboard focus</a> on Connection and the server.</p></div>
+<div><h3><a href="../MagHop-macOS.html?screen=peer-new">Peer actions</a></h3><p>Show the full address before choosing Message or Add contact. A <a href="../MagHop-macOS.html?screen=peer-saved">saved address</a> offers Contact details. A <a href="../MagHop-macOS.html?screen=peer-blocked">blocked address</a> offers only “Unblock…”.</p></div>
+<div><h3><a href="../MagHop-macOS.html?screen=peer-review">Review contact</a></h3><p>Require a local name before saving. Keep the original selection by address if the list changes or the <a href="../MagHop-macOS.html?screen=peer-stale">server disconnects</a>.</p></div>
+</div>
+<h2>Search active peers</h2>
+<div class="rules">
+<div><h3><a href="../MagHop-macOS.html?screen=peer-search-empty">Name or address</a></h3><p>Reuse the New chat field above one or more active peers. ⌘F focuses the field. Search both names and the address on this device. <a href="../MagHop-macOS.html?screen=peer-search-one">Server details</a> limits matches to that server.</p></div>
+<div><h3><a href="../MagHop-macOS.html?screen=peer-search-matches">Active peers · 2 of 34</a></h3><p>Keep both short addresses visible. ↓ selects the first match and ↑ returns to search. Return opens actions. Escape dismisses actions, clears the query, then leaves search. Speak the count once after 400 ms of idle typing.</p></div>
+<div><h3><a href="../MagHop-macOS.html?screen=peer-search-none">No matching peers</a></h3><p>Carry the query to New chat only on request. Omit the field on first opening a <a href="../MagHop-macOS.html?screen=peer-search-zero">quiet</a> or <a href="../MagHop-macOS.html?screen=peer-search-offline">disconnected</a> list. Keep it mounted during edits.</p></div>
+</div>
 <h2>Connection</h2>
 <div class="rules">
 <div><h3><a href="../MagHop-macOS.html?screen=server-choice">First server</a></h3><p>Start with Prometheus One selected. Selecting Custom server changes Connect to Continue. Keep the whole row selectable.</p></div>
 <div><h3><a href="../MagHop-macOS.html?screen=server-order">Server order</a></h3><p>Count the one-time hint only after the lift finishes. Hold a row for 350 ms, drag and release to save. Move the other rows aside. With Reduce Motion, skip the hint and snap the outlined row and insertion line from slot to slot. Offer Move up and Move down to VoiceOver and keyboard users.</p></div>
 <div><h3><a href="../MagHop-macOS.html?screen=relay">Relay selection</a></h3><p>Group Off, Automatic and Manual. Only Automatic shows Prefer MagHop inboxes. Start with both Automatic and its switch on. When <a href="../MagHop-macOS.html?screen=relay-fallback">another relay is in use</a>, explain the switch back under the preference. In Details, show the selected relay’s full address, last successful check and last deposit.</p></div>
 </div>
+<h2>Outgoing receipt</h2>
+<p><a data-link="relay-sending">Sending to relay…</a> uses an outlined 12 pt paper plane in the receipt’s secondary color. Keep the time, icon and label together. Use Stored for delivery only after relay acceptance. The symbol has no separate action.</p>
 <h2>Conversation</h2><div class="parts"><div class="sample">Meet you at the boathouse?</div><div class="sample answer">See you there!</div><span class="byline"><i></i>Connected</span><a class="launch" data-link="new">New chat</a></div>
 <p>Keep the reading column within 820 pt. Bubble width stops at 540 pt. Align replies to the sender, keep the short corner on that side, and show one adjacent receipt. Show the complete photo. A path or announcement alone never earns a green dot.</p>
 <div class="rules">
@@ -322,6 +342,9 @@ footer{padding-top:36px;font-size:12px;color:var(--muted)}
 <footer></footer>
 </main>
 <script src="catalog.js"></script>
+<script src="../shared/video-wide.js"></script>
+<script src="../shared/files-wide.js"></script>
+<script src="../shared/peers-wide.js"></script>
 <script src="settings-samples.js"></script>
 <script>
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)];
@@ -345,7 +368,7 @@ function show(){
  const found=rows.filter(r=>(!filter||r.section===names[filter])&&[r.id,r.label,r.summary,r.section].join(' ').toLowerCase().includes(query));
  $('#cards').innerHTML=found.map(({id,label,summary,section})=>{
  const image='boards/'+theme+'-'+scheme+'/'+id+'.png';
- const dialog=['Network','Settings'].includes(section)&&id!=='locked'||['info','new','add','safety'].includes(id);
+ const dialog=['Network','Settings'].includes(section)&&id!=='locked'&&!id.startsWith('peer-')||['info','new','add','safety'].includes(id);
  return '<article><a href="'+href(id)+'"><figure><img loading="lazy" class="'+(dialog?'dialog':'')+'" alt="'+label+' · '+theme+' · '+scheme+'" src="'+image+'"></figure></a><figcaption><a href="'+href(id)+'">'+label+' ↗</a><a href="'+image+'">PNG ↓</a></figcaption><p>'+summary+'</p></article>';
  }).join('')||'<p>No matching screens. Try another word.</p>';
  $('footer').textContent=system?'MagHop for macOS 26 · Desktop design reference':found.length+' of '+rows.length+' screens · Select a board to open the interactive example.';

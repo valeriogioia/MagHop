@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A contact who has been away for hours no longer shows as active or heard recently only because you
+  wrote to them. A server can answer with an old announce of the contact, and MagHop now shows when
+  the contact was really heard. Messages leave as fast as before.
+
 ## 0.3.0 - 2026-12-24
 
 ### Videos in chats

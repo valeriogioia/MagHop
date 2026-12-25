@@ -14,6 +14,44 @@ This is the proposed desktop experience for macOS 26. Keep the product’s one-t
 4. Open [Appearance](../MagHop-macOS.html?screen=appearance) and switch themes and schemes independently. Try [the narrow window](../MagHop-macOS.html?screen=compact) and [Glass with details](../MagHop-macOS.html?screen=contact&theme=glass&scheme=dark).
 5. Choose [Connection](../MagHop-macOS.html?screen=connection), inspect a paused server and try a different relay. Filter [Activity log](../MagHop-macOS.html?screen=activity) by **Contacts only**, search for Maya and review a sample export.
 
+## Search active peers · after 0.3.0
+
+[Empty field](../MagHop-macOS.html?screen=peer-search-empty) · [Two matches](../MagHop-macOS.html?screen=peer-search-matches) · [One server](../MagHop-macOS.html?screen=peer-search-one) · [No match](../MagHop-macOS.html?screen=peer-search-none) · [Quiet network](../MagHop-macOS.html?screen=peer-search-zero) · [Disconnected](../MagHop-macOS.html?screen=peer-search-offline)
+
+Reuse the New chat field with **Name or address** above **Active peers** as soon as the list has one person. In Connection, combine the last 30 minutes from connected servers by full LXMF address. In Server details, use only that server. Keep each query separate. A quiet connection shows **No active peers**. Going offline shows **Disconnected** with the existing Connect button. Omit the field on initial empty and offline screens. If the last result expires while typing, keep the query, focus and keyboard.
+
+Filter on this device. Match the saved name, announced name or any part of the full address. Try **Juniper** to find Maya Chen. **Nina** returns two namesakes. Keep both short addresses even when an address fragment narrows the list to one person. Update **Active peers · 2 of 34** as observations change. Preserve the field, list anchor and selected address during live updates. Open the existing peer actions and return to the same result on dismissal.
+
+**Search in New chat** repeats the query across local history. Try **Robin** to find Robin Ellis outside the window. A complete address offers **Review in New chat**. Show the full address for review. Only **Message** opens the composer. Respect existing blocks and never send a message or save a contact from a search.
+
+| Hardware keyboard | Behavior |
+| --- | --- |
+| ⌘F or Tab | Focus **Search active peers** in this window. ⌘F selects the current text. |
+| ↓, ↑ | Move from the field to the first result and through matches. ↑ from the first returns to the field. Keep text editing shortcuts and input method composition intact. |
+| Return | Open actions for the focused result. With focus in the field, use the first match. |
+| Escape | Dismiss one popover step first. Then clear the query and keep focus. Escape in an empty field ends search and leaves the window open. The next Escape follows ordinary dismissal. |
+
+VoiceOver labels the field **Search active peers**. Speak **2 matches among 34 active peers.** once after 400 ms without editing. Avoid repeating the count on each live announcement. Preserve the full selection by address even if the row expires. Return to the heading if the selected address has gone.
+
+## Active peers · 0.3.0
+
+[Server](../MagHop-macOS.html?screen=peer-server) · [Connection](../MagHop-macOS.html?screen=connection) · [Pressed](../MagHop-macOS.html?screen=peer-pressed) · [Keyboard focus](../MagHop-macOS.html?screen=peer-focused)
+
+Click the row or use a secondary click to open a popover anchored to that person. Use the same actions and order from either list. Give the entire 44 pt row a single target with an avatar, name, last-heard time and trailing chevron. Show **In contacts** with a checked person for saved addresses and **Blocked** with a slash for blocked ones. Keep both meanings in the accessibility label when space is tight. Highlight the row during a press and while its popover is open. Use a separate accent outline for keyboard focus. Include the 30-minute boundary, then age the row out. Show a short address for unnamed and same-name rows. Blocked status takes priority over a saved badge. Keep the 30-minute threshold independent of direct-link status.
+
+| Peer | Actions |
+| --- | --- |
+| [New](../MagHop-macOS.html?screen=peer-new) | **Message** opens the conversation with **Add contact** available. **Add contact** goes to review. |
+| [Saved](../MagHop-macOS.html?screen=peer-saved) | **Message** or **Contact details** for this exact address. Reuse the contact inspector. |
+| [Blocked](../MagHop-macOS.html?screen=peer-blocked) | Only **Unblock…**. [Confirm](../MagHop-macOS.html?screen=peer-unblock) with **Unblock Kai Brooks?**, the full address, **You’ll be able to exchange messages and calls again.** and **Cancel** first. After **Unblock**, restore the person without starting a chat. |
+| [Unnamed](../MagHop-macOS.html?screen=peer-unnamed) | Show **Unnamed** and a short address in the row. **Message** or **Add contact** still work. Leave the local name blank in review. |
+
+Keep **Last heard 5 min ago**, the full selectable **LXMF address** and **Names and photos aren’t verified. Check the address.** visible before choosing. Use the address as the selection key. A live reorder, a duplicate name or an expired row must never retarget the popover. Detach it if the row disappears. [After disconnection](../MagHop-macOS.html?screen=peer-stale), retain the last observation, allow local edits and show **Messages will wait for a connection.** Keep a sent message queued if all routes are disconnected. If the window cannot fit the popover beside the row, keep all actions in the same window and allow the content to scroll.
+
+[Review contact](../MagHop-macOS.html?screen=peer-review) shows an editable **Contact name**. Prefill only a real name and disable **Save contact** while it is blank. Explain **Saved on this device. They won’t be notified.** Save locally and restore the originating list, reading position and focus. [Contact saved](../MagHop-macOS.html?screen=peer-added) offers **Message** without changing screens automatically.
+
+Use Tab and Shift-Tab for controls, ↑ and ↓ between rows, Return or Space to open, and Shift-F10 for the same actions. Escape cancels the top step. Restore focus by address, falling back to the section heading if that address has left. Use the screen heading if disconnection removes the section. VoiceOver groups each row, for example “Maya Chen, In contacts, Last heard 11 min ago, Address ending in 4 6 7 0, button.” Hint “Show actions.” Offer the same eligible actions directly. In the popover read the full address in groups, preserve the unbroken value for copying, then read the warning and actions. Speak **Contact saved** once. Leave live sorting silent.
+
 ## Personal status
 
 In the [inspector](../MagHop-macOS.html?screen=contact) or narrow overlay, center the full note directly below the name. Leave 6 pt before the secondary line. A lock with **Shared privately** or a globe with **Public** identifies the source. Keep the contact’s network activity separate. Let both labels wrap. VoiceOver reads the name, note, source and reachability in that order. Omit the receipt and announcement time from the note and speech.
@@ -28,13 +66,13 @@ In [Files](../MagHop-macOS.html?screen=shared-files), play supported audio direc
 
 See [incoming signatures](../README.md#incoming-signatures) for the [verification examples](../MagHop-macOS.html?screen=invalid). Use **Couldn’t verify message** when the verification data is gone. Keep the text readable. The clock applies only to a pending check.
 
-[Photos](../MagHop-macOS.html?screen=shared-photos) · [Files](../MagHop-macOS.html?screen=shared-files) · [Voice notes](../MagHop-macOS.html?screen=shared-voice) · [Links](../MagHop-macOS.html?screen=shared-links)
+[Media](../MagHop-macOS.html?screen=shared-photos) · [Videos](../MagHop-macOS.html?screen=video-media) · [Files](../MagHop-macOS.html?screen=shared-files) · [Voice notes](../MagHop-macOS.html?screen=shared-voice) · [Links](../MagHop-macOS.html?screen=shared-links)
 
 Open **Shared in chat** from the contact inspector. The sheet keeps the conversation selected. At 660 pt of available sheet width the four categories move to a sidebar. Narrower sheets use the top selector. Search with Command-F, move between photos with the arrow keys and press Escape to step back. Closing the collection restores focus to its entry. See the [common interaction and privacy rules](../README.md#shared-in-chat).
 
 ## Gallery
 
-The gallery has 57 named states and 228 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 119 named states and 476 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -81,7 +119,7 @@ Use one status button directly under **Chats** in Pop and Glass, Light and Dark.
 | --- | --- | --- |
 | [Idle](../MagHop-macOS.html?screen=chat) or finished | `Connected` | Refresh icon |
 | [Checking](../MagHop-macOS.html?screen=checking) or receiving without a known total | `Connected, checking for messages...` | Keep its place beside the filters |
-| [Receiving](../MagHop-macOS.html?screen=offline) with progress from the engine | `Connected, receiving 4 of 7` | Replace the icon with a 16 pt progress ring in the same target |
+| [Receiving](../MagHop-macOS.html?screen=offline) with progress from the engine | `Connected, receiving 0 of 1` | Replace the icon with a 16 pt progress ring in the same target |
 
 - **Placement.** In `MacChatsSidebar`, remove the inline `syncLine` below the filters. Derive the button label from transport and inbox state. Reserve one line in all phases, with a 7 pt status dot, 6 pt gap and 12 pt semibold text. Keep the plus on the title row at narrow widths. At 260, 310 and 400 pt, search, filters, the first visible chat and the selected thread keep their positions. Never insert a spinner, progress, result or error row between the filters and chats.
 - **Timing.** Show manual checks immediately. For automatic checks, keep `Connected` for the first 400 ms and skip the hint if already finished. Use three literal periods while the total is unknown. Use actual counts when available. On completion, remove the suffix and restore the refresh icon. On transport loss, immediately show the actual transport status. Suppress stale completions and keep the cached list usable. An empty automatic check ends silently.
@@ -164,15 +202,79 @@ Apply these decisions in all four appearances.
 
 ## Attaching files on Mac
 
-**Attach file** opens the standard file chooser immediately. Wire the paperclip, **File → Attach File…** and ⇧⌘A to one `NSOpenPanel` on the active chat window. Allow local files, including images and audio. Keep folders unselectable. The same panel can accept multiple files subject to the existing attachment limits. Skip source menus, Camera, Photo Library and permission prompts. Recording belongs only to the separate microphone. Existing audio files stay file attachments.
+**Attach file** opens the standard file chooser immediately. Wire the paperclip, **File → Attach File…** and ⇧⌘A to one `NSOpenPanel` on the active chat window. Allow local files, including images, videos and audio. Keep folders unselectable. The same panel can accept multiple files subject to the existing attachment limits. Skip source menus, Camera, Photo Library and permission prompts. Recording belongs only to the separate microphone. Existing audio files stay file attachments.
 
 - Use the hint **Choose a file to review before sending.** Preserve text, reply, selection and focus on Cancel or Esc.
 - After **Attach**, validate the files and show the [review tray](../MagHop-macOS.html?screen=attachment) for the originating conversation. Use the same tray for Finder drops and paste. Preserve the existing photo quality, per-item size, total, removal and relay checks. Wait for explicit Send.
 - The prototype invokes the browser file picker and shows samples based on file type. It never uploads the selected files or reads their contents. Native integration uses `chooseFiles(for:)` in [the Mac kit](MagHopMacKit.swift). iPhone and iPad retain their source menus.
 
+## Direct attempts and file actions · 0.3.0
+
+During a [direct attempt](../MagHop-macOS.html?screen=direct-attempt), use **Trying to reach Maya…** with the outline SF Symbol `antenna.radiowaves.left.and.right`. Use a reliable short name. Fall back to **Trying to reach the recipient…** when it is missing or would be misleading. Let the receipt wrap. Keep a clock with **Queued** while nothing is happening, for example when disconnected. Retain the existing retry window and **Stop sending**. A relay transfer keeps its paper plane.
+
+VoiceOver treats the receipt as one button. Read “09:42, Trying to reach Maya…, Message info” or “09:42, Queued, Message info” once. Hide the symbol from speech and skip repeated announcements during retries.
+
+The [receiving example](../MagHop-macOS.html?screen=offline) shows **Connected, receiving 0 of 1** at 42%. The refresh ring uses bytes received divided by the current transfer’s known size. Completed message count can stay at zero while the ring advances. Keep the existing target, refresh glyph position and silent ring. Include “Current transfer, 42 percent” in the status value on focus. Skip progress updates in live speech. Drop the determinate arc when the engine has no byte fraction.
+
+### File details
+
+Click a file in chat to open [File details](../MagHop-macOS.html?screen=file-details) first. Show its full name, file type, size and sender. Only TXT, PDF and supported audio have [inline previews](../MagHop-macOS.html?screen=file-preview). For other formats show **No inline preview.** Video keeps its separate player. Anchor **Save…**, **Share…** and primary **Open** to the footer. Wrap the actions at larger text sizes. Keep the original file and extension.
+
+**Open** uses the default app. Space in File details requests [Quick Look](../MagHop-macOS.html?screen=file-quicklook). Escape returns to the selected file. The interactive examples simulate system handoff. No external file is launched, saved or sent.
+
+- **First open.** [Ask for confirmation](../MagHop-macOS.html?screen=file-warning) before Open or Quick Look when the sender is outside Contacts or the content is an app, script, installer or configuration profile. Use the actual detected type. Display **Open this file?**, name, type, sender and reason. Say **This sender isn’t in your contacts.** and explain any applicable content risk, for example **Scripts can run commands on your device.** End with **Only open it if you trust the sender and expected this file.** Default to **Cancel**. Only an explicit **Open** acknowledges that immutable file copy. A second attachment or changed contents require a new confirmation. Keep system restrictions in force.
+- **[Opening…](../MagHop-macOS.html?screen=file-opening)** prevents duplicate handoffs. Allow Cancel and restore focus to the file. VoiceOver reads “Opening Route notes.docx.”
+- **[Couldn’t open this file](../MagHop-macOS.html?screen=file-failed)** shows **Share it to try another app.** Make **Share…** primary and retain **Save…**. [File no longer on this device](../MagHop-macOS.html?screen=file-missing) shows **Ask the sender to share it again.** Remove all file actions, including shortcuts. VoiceOver reads each outcome and its explanation once with the filename.
+- **[Multiple files](../MagHop-macOS.html?screen=file-actions)** use one **Files…** command in the message menu. Open the [file list](../MagHop-macOS.html?screen=file-multiple) in attachment order, then details for the chosen file. Keep direct **Save…** and **Share…** shortcuts for a single local file. Read each row as name, type, size and availability. Leave the chat’s selection and scroll position intact.
+
+#### Shared in chat and file access
+
+| Example | Behavior |
+| --- | --- |
+| [First open](../MagHop-macOS.html?screen=shared-warning) | Present the question as a sheet above the file. Space on the focused file requests Quick Look. Leave Space to any focused control. Keep the viewer closed until **Open**. **Cancel** or Escape leaves the copy unapproved. |
+| [Opening…](../MagHop-macOS.html?screen=shared-opening) | Keep **Show in chat** in the toolbar and **Cancel** in the footer. Announce progress once. |
+| [GPX track](../MagHop-macOS.html?screen=shared-details) → [Couldn’t open this file](../MagHop-macOS.html?screen=shared-failed) | Keep the sender and size in view. Move focus to **Share…** and preserve saving. |
+| [Missing copy](../MagHop-macOS.html?screen=shared-missing) | A deleted, incomplete or wrong-size copy has no verified type. Show only the original size beneath its name, the recovery note and **Show in chat**. |
+| [Unverified message](../MagHop-macOS.html?screen=shared-unverified) | Show **Not verified yet** and **Waiting for sender identity**. Only **Show in chat** remains in the footer. Suppress preview, Open, Save, Share and keyboard equivalents. |
+
+[Files with a missing copy](../MagHop-macOS.html?screen=file-list-missing) keeps attachment order. Replace that row’s metadata with **File no longer on this device**. Its details retain the original size. Use **Opens the file details** as the row hint, **Back** to return to the row and **Close** to dismiss the panel.
+
+Use **GPX track**, **Audio file** and **File** for an unknown format. Compare the [script warning](../MagHop-macOS.html?screen=file-script) and [combined warning](../MagHop-macOS.html?screen=file-combined). Present all applicable reasons together, with the sender first. Apply the same first-open rule from chat and Shared in chat. See [file handling](../Transfers-and-files-0.3.0.md#22--file-details) for the full copy.
+
+Keep the extension visible in [long filenames](../MagHop-macOS.html?screen=file-long). At [large text sizes](../MagHop-macOS.html?screen=file-large) allow the body to scroll between the header and footer. The enlarged Mac example tests text wrapping in a 440 pt panel. The native panel currently uses fixed text sizes. In the message menu, let rows grow with their labels and scroll the menu only when needed. Keep **Message info** and **Report message** separate.
+
+## Sending to relay
+
+Open the [pending transfer](../MagHop-macOS.html?screen=relay-sending) in either theme. The 16 MB file fits Lake relay’s advertised 20 MB limit. Keep the original time and show the outline SF Symbol `paperplane` at 12 pt next to **Sending to relay…**. Align with the receipt baseline and inherit the neutral secondary color. Scale with the text. Leave the existing Share action unchanged.
+
+Keep the whole receipt as the **Message info** target. VoiceOver reads “09:42, Sending to relay…, Message info” once. The icon is decorative. Keep **Stop sending** available while the transfer is pending. Switch to **Stored for delivery** on confirmation from the relay. Only the recipient can confirm delivery to the device.
+
+## Video attachments · 0.3.0
+
+**Attach File…**, ⇧⌘A, a Finder drop and an explicit paste use the same [video attachment tray](../MagHop-macOS.html?screen=video-draft). The [Open panel](../MagHop-macOS.html?screen=video-attach) accepts video files. Keep the system file picker as the only paperclip action.
+
+The existing attachment tray adds a poster, duration, final size, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Preserve date, location and other metadata through compression and [system trimming](../MagHop-macOS.html?screen=video-trim). Keep the original unchanged.
+
+| Existing component | Video behavior |
+| --- | --- |
+| Draft and Send | During [preparation](../MagHop-macOS.html?screen=video-preparing), show progress, keep the caption editable and disable Send. [Cancel](../MagHop-macOS.html?screen=video-cancelled) keeps the selection. [Try again](../MagHop-macOS.html?screen=video-failed) restarts preparation. Discard stale work if quality or source changes. |
+| Size checks | Enforce **25 MB** across the final message. If [Small is too large](../MagHop-macOS.html?screen=video-limit), shorten the clip or remove a file. Show [Send directly?](../MagHop-macOS.html?screen=video-direct) when the selected relay’s announced limit is lower. The examples use 256 KB. Warn that MagHop 0.1.0 accepts only 1 MB. |
+| Outgoing bubble | [Waiting for path](../MagHop-macOS.html?screen=video-waiting) → [sending](../MagHop-macOS.html?screen=video-send) → [delivered](../MagHop-macOS.html?screen=video-sent). Keep the sender’s poster visible. Follow the normal 24-hour retry and stop rules. |
+| Incoming bubble | Show only [size and progress](../MagHop-macOS.html?screen=video-receive), including after an [interruption](../MagHop-macOS.html?screen=video-interrupted). During [checking](../MagHop-macOS.html?screen=video-checking) withhold Play, dimensions, duration and the poster. Make the poster locally only after verification. |
+| Message and quote | Fit the whole checked frame in the [bubble](../MagHop-macOS.html?screen=video-chat). Keep the caption, reaction and receipt separate. Use the caption for text previews when available, otherwise **Video · 0:18** once duration is known. Notification privacy still applies. |
+| Playback | [Play](../MagHop-macOS.html?screen=video-inline) starts sound on demand and pauses a playing voice note. Keep one playback session across presentations. Pause on scroll out, app background or lock. Require Play to resume. Never autoplay. |
+| Local file | A checked [unsupported format](../MagHop-macOS.html?screen=video-unsupported) still offers saving and sharing. Confirm [Remove video](../MagHop-macOS.html?screen=video-delete) on this device. Keep the message and caption for a [missing file](../MagHop-macOS.html?screen=video-missing). |
+| Message info and Shared in chat | [Message info](../MagHop-macOS.html?screen=video-info) keeps per-item sizes, total and route together. Use [Media → Videos](../MagHop-macOS.html?screen=video-media) to search by caption or filename. Keep filenames out of automatic captions. |
+
+Open a resizable [player window](../MagHop-macOS.html?screen=video-player) at the inline position. With the player focused, Space toggles playback and ← or → seeks five seconds. Escape returns to the same conversation or filtered collection. **Save…** opens the [save panel](../MagHop-macOS.html?screen=video-save). Keep **Share…** separate.
+
+VoiceOver announces state changes and meaningful progress milestones. One example is “Downloading attachment, 1.6 MB of 3.8 MB.” After checking, offer “Play video with sound, 18 seconds.” Label the scrubber with elapsed time and duration. Expose captions only when present. Wrap actions and size text as type grows. Keep transport controls on dark material and skip animations with Reduce Motion.
+
+[Video fixtures](../shared/video-wide.js) and [styles](../shared/video-wide.css) extend the current thread and composer. The prototype simulates system panels, transfer states, playback controls and seeking with a still frame. It never requests camera access, reads real media, encodes, saves or transmits a video.
+
 ## Saving attachments
 
-Use **Save…** on the [photo viewer](../MagHop-macOS.html?screen=photo), [file menu](../MagHop-macOS.html?screen=file-menu), [voice note menu](../MagHop-macOS.html?screen=voice-menu) and corresponding Shared in chat items. Support secondary click and Shift-F10. Offer **Share…** separately in the menu.
+Use **Save…** on the [photo viewer](../MagHop-macOS.html?screen=photo), [video player](../MagHop-macOS.html?screen=video-player), [file menu](../MagHop-macOS.html?screen=file-menu), [voice note menu](../MagHop-macOS.html?screen=voice-menu) and corresponding Shared in chat items. Support secondary click and Shift-F10. Offer **Share…** separately in the menu.
 
 Open an `NSSavePanel` attached to the active window. Suggest a safe original name and extension, or a neutral name with the actual format for unnamed photos and recordings. Let the user choose the folder. Preserve the original bytes and omit transcripts. Write only after confirmation, let macOS handle replacement, and leave the attachment in the conversation. On failure, show **Couldn’t save the file.** and **Try again**. Cancel returns focus to the item. There is no Photos action or Photos permission request. The browser simulates this panel and writes no attachment.
 
@@ -200,7 +302,7 @@ Open **Settings → Privacy → Mac backups**. The [switch](../MagHop-macOS.html
 | MagHop → Settings… | ⌘, | Focus the Settings window. |
 | File → New Chat… | ⌘N | Search saved contacts and known peers. The plus menu also contains Add contact and Show my code. |
 | File → Attach File… | ⇧⌘A | Open the file picker directly. A drop or image paste uses the same tray. |
-| Edit → Find | ⌘F / Return | Search the current thread and move to the next match. |
+| Edit → Find | ⌘F / Return | Focus active peer search in Connection or Server details. In a conversation search the thread and move to the next match. |
 | Edit → Search Chats | ⇧⌘F | Search names, addresses and visible message text. Return opens a result. |
 | View → Show Sidebar | ⌃⌘S | Preserve the selected address across collapse. |
 | View → Contact Details | ⌘I | Toggle the inspector for this thread. |

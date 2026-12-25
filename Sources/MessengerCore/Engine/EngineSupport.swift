@@ -114,6 +114,9 @@ struct PeerEntry: Sendable {
     var randomHash: Data
     /// Emission time claimed by the latest announce.
     var emittedAt: Date?
+    /// When we got the latest announce, however old it was: a full table drops the peer whose
+    /// announce came longest ago, not one whose path was just asked for.
+    var learnedAt: Date
     /// Number of the connection on which a copy of the announce was last heard,
     /// or 0 for an announce persisted by the app. A node that restarted has
     /// forgotten the paths it learned before, so a route heard on an earlier
@@ -152,7 +155,7 @@ struct PeerTable: Sendable {
     /// Offers a new entry. A copy of the announce already kept (same random
     /// hash) only refreshes the route and the connection it was heard on; an
     /// announce emitted before the kept one only refreshes the connection.
-    /// Neither is reported. When the table is full, the peer heard longest ago makes room.
+    /// Neither is reported. When the table is full, the peer learned longest ago makes room.
     mutating func offer(_ entry: PeerEntry) -> Outcome {
         let destination = entry.announcement.destination
         if var current = entries[destination] {
@@ -168,7 +171,7 @@ struct PeerTable: Sendable {
                 return .unchanged
             }
         } else if entries.count >= capacity,
-                  let oldest = entries.values.min(by: { $0.announcement.heardAt < $1.announcement.heardAt }) {
+                  let oldest = entries.values.min(by: { $0.learnedAt < $1.learnedAt }) {
             entries[oldest.announcement.destination] = nil
         }
         entries[destination] = entry

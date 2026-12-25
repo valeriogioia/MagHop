@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="duo/duo.css">
 <link rel="stylesheet" href="duo/list.css">
 <link rel="stylesheet" href="duo/thread.css">
+<link rel="stylesheet" href="duo/video.css">
+<link rel="stylesheet" href="duo/peers.css">
 </head>
 <body>
 <header id="duo-reference">
@@ -35,6 +37,7 @@
     <div id="duo-screen" data-screen="open">
       <section id="duo-list" aria-label="Chats"></section>
       <section id="duo-thread" aria-label="Conversation"></section>
+      <section id="duo-peers" aria-label="Active peers" hidden></section>
       <div id="duo-system" aria-hidden="true">
         <i></i><time>9:42</time>
         <div>
@@ -42,9 +45,9 @@
           <svg width="27" height="14" viewBox="0 0 28 14" fill="currentColor"><rect x=".6" y=".6" width="24" height="12.8" rx="4" fill="none" stroke="currentColor" opacity=".65"/><rect x="2.2" y="2.2" width="19.8" height="9.6" rx="2.4"/><path opacity=".6" d="M26 5q3 2 0 4z"/></svg>
         </div>
       </div>
-      <nav id="duo-rail" aria-label="Quick actions"></nav>
+      <nav id="duo-rail" aria-label="System toolbar"></nav>
       <span class="duo-home" aria-hidden="true"></span>
-      <div id="duo-cover" hidden><div id="duo-sheet" role="dialog" aria-modal="true" aria-labelledby="duo-sheet-title"></div></div>
+      <div id="duo-cover" hidden><div id="duo-sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="duo-sheet-title"></div></div>
       <div id="duo-toast" role="status" aria-live="polite"></div>
     </div>
   </div>
@@ -57,7 +60,11 @@
 <script src="duo/views.js"></script>
 <script src="duo/duo.js"></script>
 <script src="duo/list.js"></script>
+<script src="shared/relay-receipt.js"></script>
 <script src="duo/thread.js"></script>
 <script src="duo/sheets.js"></script>
+<script src="duo/video.js"></script>
+<script src="shared/active-peers.js"></script>
+<script src="duo/peers.js"></script>
 <script>Duo.start()</script>
 </body></html>

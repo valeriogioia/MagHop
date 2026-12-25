@@ -16,23 +16,30 @@
   D.dismiss=(restore=true)=>{
     if(cover.hidden)return;
     cover.hidden=true;
+    sheet.onclick=null;
+    sheet.classList.remove('duo-context');
     sheet.replaceChildren();
     isolate(false);
     if(restore)previous?.focus({preventScroll:true});
   };
-  function present(title,contents){
+  function present(title,contents,source){
     if(cover.hidden){
-      previous=document.activeElement;
+      previous=source||document.activeElement;
       cover.dataset.side=previous?.closest('#duo-thread,#duo-rail')?'right':'left';
     }
+    sheet.onclick=null;
+    sheet.classList.toggle('duo-context',Boolean(source));
     sheet.classList.toggle('duo-overflow',title==='More');
-    sheet.innerHTML=`<header><h2 id="duo-sheet-title">${esc(title)}</h2>
+    sheet.innerHTML=source?'<span id="duo-sheet-title" class="dt-notice">'+esc(title)+'</span>'+contents:`<header><h2 id="duo-sheet-title">${esc(title)}</h2>
       <button aria-label="Close" data-option="close">${icon('close')}</button></header>${contents}`;
     cover.hidden=false;
     isolate(true);
+    // Keep the external appearance and position controls usable for a menu board.
+    if(source)for(const node of document.querySelectorAll('#duo-reference,#duo-caption'))node.inert=false;
     sheet.scrollTop=0;
-    sheet.querySelector('button').focus({preventScroll:true});
+    (source?sheet:sheet.querySelector('button')).focus({preventScroll:true});
   }
+  D.present=present;
   D.action=command=>{
     const person=D.people.find(p=>p.id===state.contact);
     switch(command){
@@ -45,9 +52,9 @@
         '<p>Theme</p>'+choice('theme:pop','Pop',null,state.theme==='pop')+choice('theme:glass','Glass',null,state.theme==='glass')+
         '<p>Appearance</p>'+choice('mode:light','Light',null,state.scheme==='light')+choice('mode:dark','Dark',null,state.scheme==='dark'));
       case 'qr':return present('My code',`<strong>Alex Morgan</strong>${qr}<button data-option="copy" aria-label="Copy LXMF address"><code>${selfAddress}</code></button><p>Anyone with this address can message you.</p>`);
-      case 'connection':return present('Connection','<p>Connected to Prometheus One</p><p>1.maghop.app · Port 4242</p><p>Offline delivery · Automatic</p>'+choice('sync','Check for messages','refresh'));
+      case 'connection':return D.peers.begin();
       case 'info':return present('Contact info',`<strong>${esc(person.name)}</strong><p style="text-align:center">${person.live?'Connected':'Last heard · '+esc(person.time)}</p>`+
-        choice('search','Search in chat','search')+(person.id==='maya'?choice('photo','View shared photo','photo'):''));
+        choice('search','Search in chat','search')+(D.video.readyClip()?choice('media','Shared in chat','grid'):'')+(person.id==='maya'?choice('photo','View shared photo','photo'):''));
       case 'more':return present('More',choice('mute',person.muted?'Unmute':'Mute')+
         '<a href="MagHop-iOS.html?screen=mvp-block-local#library">Block</a>'+
         '<a href="MagHop-iOS.html?screen=mvp-report-compose#library">Report</a>'+choice('delete','Delete chat'));
@@ -61,7 +68,10 @@
         D.backToChats();
         return D.toast('Chat deleted');
       case 'photo':return present(person.name,'<img class="duo-enlarge" src="shared/chat/cabin.jpg" alt="Wooden cabin by a mountain lake">');
-      case 'attach':return present('Attach',choice('sample','Photo library','photo')+choice('sample','Camera','camera')+choice('file','Files','file')+choice('record','Voice note','mic'));
+      case 'media':return D.video.media();
+      case 'attach':return D.video.isDraft()?D.video.attachFile():present('Attach',choice('library','Photo library','photo')+choice('camera','Camera','camera')+choice('file','Files','file')+choice('record','Voice note','mic'));
+      case 'library':case 'camera':return present(command==='library'?'Photo library':'Camera',choice('sample','Photo','photo')+choice('video','Video','play'));
+      case 'video':D.dismiss();return D.video.begin();
       case 'sample':return present('Photo','<img style="width:100%;border-radius:16px" src="shared/chat/cabin.jpg" alt="Wooden cabin by a mountain lake">'+
         '<p>'+esc(state.drafts[state.contact]||'Found the cabin. Worth the climb!')+'</p>'+choice('send:photo','Send sample photo','send'));
       case 'file':return present('Files','<p>Trail map.pdf</p>'+choice('send:file','Send sample file','send'));
@@ -101,13 +111,13 @@
       default:return D.action(key);
     }
   });
-  cover.addEventListener('click',e=>{if(e.target===cover)D.dismiss()});
+  cover.addEventListener('click',e=>{if(e.target===cover||e.target===sheet&&sheet.classList.contains('duo-context'))D.dismiss()});
   document.addEventListener('keydown',event=>{
     if(cover.hidden)return;
     if(event.key==='Escape'){event.preventDefault();D.dismiss();return}
     if(event.key!=='Tab')return;
-    const items=sheet.querySelectorAll('button,a');
-    if(event.shiftKey&&document.activeElement===items[0]){event.preventDefault();items[items.length-1].focus()}
+    const items=sheet.querySelectorAll('button:not([hidden]),a,input');
+    if(event.shiftKey&&(document.activeElement===sheet||document.activeElement===items[0])){event.preventDefault();items[items.length-1].focus()}
     else if(!event.shiftKey&&document.activeElement===items[items.length-1]){event.preventDefault();items[0].focus()}
   });
 })();

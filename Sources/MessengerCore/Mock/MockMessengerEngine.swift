@@ -14,7 +14,7 @@ import RNSKit
 /// `emit(_:)`. In the `.demo` behavior it also plays a small scripted network: it connects,
 /// reports a few peers and messages, moves sent messages through their states, and echoes them.
 public final class MockMessengerEngine: DisplayNameUpdating, ContactReachabilityReporting, DeliveryPathInspecting, RelayChoosing, ContactPathPreparing,
-    @unchecked Sendable {
+    LastHeardRestoring, @unchecked Sendable {
     /// How the mock reacts to calls.
     public enum Behavior: Sendable {
         /// Records calls; emits only what `emit(_:)` is given.
@@ -124,6 +124,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     private var pathLookups: [Data: PathLookupBehavior] = [:]
     /// The contacts of each `prepareContactPaths(recent:open:)`, in order.
     private var pathNeeds: [ContactPathNeeds] = []
+    /// The times given with the latest `restoreLastHeard(_:)`.
+    private var lastHeardTimes: [Data: Date] = [:]
     /// The path request gate the mock reports, in seconds.
     public var pathRequestGate: TimeInterval = 45
     private let stream: AsyncStream<MessengerEvent>
@@ -183,6 +185,17 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     /// Records the contacts whose paths the engine may ask for (see `ContactPathPreparing`).
     public func prepareContactPaths(recent: [Data], open: Data?) async {
         lock.withLock { pathNeeds.append(ContactPathNeeds(recent: recent, open: open)) }
+    }
+
+    /// The times given with the latest `restoreLastHeard(_:)`. Not in `calls`: it comes before every
+    /// `start`.
+    public var restoredLastHeard: [Data: Date] {
+        lock.withLock { lastHeardTimes }
+    }
+
+    /// Records when the persisted contacts were last heard (see `LastHeardRestoring`).
+    public func restoreLastHeard(_ times: [Data: Date]) async {
+        lock.withLock { lastHeardTimes = times }
     }
 
     /// The stream of events.

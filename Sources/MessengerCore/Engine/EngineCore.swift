@@ -229,6 +229,8 @@ actor EngineCore {
     var refusedSources = LXMFSourceFilter()
     var receiver: LinkLXMFReceiver
     var peers: PeerTable
+    /// When the contacts of the persisted announces were last heard, for the next `start`.
+    var restoredLastHeard: [Data: Date] = [:]
     var reportedMessages = BoundedRecentSet<Data>(capacity: 8192)
     var receivedPackets = BoundedRecentSet<Data>(capacity: 1024)
     var outbound: [UUID: OutboundMessage] = [:]
@@ -1924,6 +1926,7 @@ actor EngineCore {
     func seed(_ packets: [Data]) {
         var accepted = 0
         let time = now()
+        defer { restoredLastHeard = [:] }
         for raw in packets {
             guard let packet = try? Packet(raw: raw), packet.packetType == .announce else { continue }
             if learn(announce: packet, at: time, seeded: true) {
@@ -1958,13 +1961,14 @@ actor EngineCore {
             chosenRelayAnnouncedAsContact(announce.destinationHash)
         }
         var pathChanged = false
-        let answeredAt = seeded ? nil : interface.flatMap { contactPathAnswer(announce, packet: packet, from: $0, at: time) }
+        let storedAt = seeded ? nil : storedAnnounceTime(announce, packet: packet, at: time)
         if !seeded, let interface {
-            pathChanged = notePath(packet: packet, announce: announce, on: interface, at: time, heardAt: answeredAt)
+            pathChanged = notePath(packet: packet, announce: announce, on: interface, at: time, storedAt: storedAt)
         }
         let emittedAt = announce.emittedAt
-        // A persisted announce was heard when it was emitted, as far as we can tell.
-        let heardAt = seeded ? min(emittedAt ?? time, time) : answeredAt ?? time
+        // Without a time from the app, a persisted announce was heard when it was emitted, as far as
+        // we can tell.
+        let heardAt = seeded ? min(restoredLastHeard[announce.destinationHash] ?? emittedAt ?? time, time) : storedAt ?? time
         let entry = PeerEntry(
             announcement: PeerAnnouncement(
                 destination: announce.destinationHash,
@@ -1978,6 +1982,7 @@ actor EngineCore {
             recipient: recipient,
             randomHash: announce.randomHash,
             emittedAt: emittedAt,
+            learnedAt: seeded ? heardAt : time,
             heardOnConnection: seeded ? 0 : (interface.flatMap { connections[$0]?.number } ?? 0),
             linkCost: announce.destinationStamp?.linkCost
         )
@@ -2010,17 +2015,17 @@ actor EngineCore {
     /// Records the path of a valid announce heard on a server, reports where it was heard,
     /// and resumes links that waited for the path. Returns whether the path changed.
     ///
-    /// - Parameter heardAt: For the answer to a request the engine sent on its own, when the contact
-    ///   made the announce (`contactPathAnswer`).
+    /// - Parameter storedAt: For an announce of a contact that is no sign that it is there now, when
+    ///   the contact was heard (`storedAnnounceTime`).
     @discardableResult
-    func notePath(packet: Packet, announce: Announce, on interface: InterfaceID, at time: Date, heardAt: Date? = nil) -> Bool {
+    func notePath(packet: Packet, announce: Announce, on interface: InterfaceID, at time: Date, storedAt: Date? = nil) -> Bool {
         let update = router.learnPath(from: packet, announce: announce, on: interface, at: time)
         if update.changedPath, servers.count > 1 {
             log("PATH to \(announce.destinationHash.hex) through \(interface), \(packet.hops + 1) hops")
         }
         if let id = Self.serverID(interface) {
-            emit(.heard(destination: announce.destinationHash, server: id, at: heardAt ?? time))
-            if heardAt != nil {
+            emit(.heard(destination: announce.destinationHash, server: id, at: storedAt ?? time))
+            if storedAt != nil, update.changedPath || packet.context == AnnounceBuilder.pathResponseContext {
                 emit(.pathFound(destination: announce.destinationHash, at: time))
             }
         }

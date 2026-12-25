@@ -31,15 +31,15 @@
 #duo-device:before{content:'';position:absolute;inset:4px;border-radius:var(--bezel-radius);background:#070809;box-shadow:0 0 0 1px #202227,inset 0 0 1px 1px #424346,0 0 1px 1px white}
 #duo-screen{width:var(--w);height:var(--h);isolation:isolate;position:relative;display:grid;grid-template-rows:100%;overflow:hidden;border-radius:var(--radius);background:var(--bg);color:var(--ink);font-size:17px}
 #duo-device{--radius:59px;--rim-radius:71px;--bezel-radius:67px}
-#duo-device[data-screen^=chat]{--radius:11px 59px 59px 11px;--rim-radius:20px 71px 71px 20px;--bezel-radius:16px 67px 67px 16px}
-#duo-device:is([data-screen=open],[data-screen=book]):after{content:'';position:absolute;left:calc(50% - 17px);top:0;width:34px;height:4px;box-shadow:0 calc(var(--h) + 20px) #65656766;background:linear-gradient(90deg,#363638,#aaa 6%,#eee 50%,#aaa 94%,#363638)}
+#duo-device[data-layout^=chat]{--radius:11px 59px 59px 11px;--rim-radius:20px 71px 71px 20px;--bezel-radius:16px 67px 67px 16px}
+#duo-device:is([data-layout=open],[data-layout=book]):after{content:'';position:absolute;left:calc(50% - 17px);top:0;width:34px;height:4px;box-shadow:0 calc(var(--h) + 20px) #65656766;background:linear-gradient(90deg,#363638,#aaa 6%,#eee 50%,#aaa 94%,#363638)}
 /* Safe insets are measured in window points. Only an active fold reserves the middle band. */
 #duo-screen{--seam:475.5px;--fold-margin:20px;--safe-bottom:34px;--safe-top:82px;--safe-right:84px;grid-template-columns:100%}
 #duo-screen[data-pose=Cover]{grid-template-columns:382px var(--safe-right)}
-#duo-screen[data-screen=open]{grid-template-columns:381px 570px}
-#duo-screen[data-screen=book]{grid-template-columns:455.5px 40px 455.5px}
-#duo-screen[data-screen=book] #duo-thread{grid-column:3}
-#duo-screen[data-screen=book]:before{content:'';position:absolute;inset:0 auto 0 455.5px;width:40px;background:linear-gradient(90deg,transparent,#0001 44%,#fff1 60%,transparent);pointer-events:none}
+#duo-screen[data-layout=open]{grid-template-columns:381px 570px}
+#duo-screen[data-layout=book]{grid-template-columns:455.5px 40px 455.5px}
+#duo-screen[data-layout=book] #duo-thread{grid-column:3}
+#duo-screen[data-layout=book]:before{content:'';position:absolute;inset:0 auto 0 455.5px;width:40px;background:linear-gradient(90deg,transparent,#0001 44%,#fff1 60%,transparent);pointer-events:none}
 #duo-thread,#duo-list{min-width:0;min-height:0;position:relative}
 [data-content=list] #duo-thread,[data-content=thread] #duo-list,#duo-screen:is([data-pose=Upright],[data-pose=Seated]) #duo-rail{display:none}
 #duo-rail{position:absolute;right:0;width:var(--safe-right);top:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:11px;padding-top:174px;border-left:1px solid var(--divider)}
@@ -51,28 +51,28 @@
 #duo-system{position:absolute;pointer-events:none;top:29px;right:6px;width:84px;font-size:17px;font-weight:680;line-height:20px;letter-spacing:-.5px;display:flex;flex-direction:column;align-items:center;gap:10px;z-index:3}
 #duo-system i{width:37px;height:37px;border-radius:100%;background:radial-gradient(circle,#4270ad 0 4%,#14213b 7%,#080b18 13%,#1d2027 15%,#010205 25%,black 68%,#242528)}
 #duo-system div{display:flex;align-items:center;gap:6px}
-[data-screen^=chat] #duo-system{right:1px}
-[data-screen^=chat] #duo-system div{flex-direction:column;gap:12px}
-#duo-screen:not([data-screen^=chat]) #duo-system i{display:none}
+[data-layout^=chat] #duo-system{right:1px}
+[data-layout^=chat] #duo-system div{flex-direction:column;gap:12px}
+#duo-screen:not([data-layout^=chat]) #duo-system i{display:none}
 #duo-screen:is([data-pose=Seated],[data-pose=Upright]) #duo-system{top:0;height:var(--safe-top);flex-direction:row;right:0;width:100%;padding:0 46px;justify-content:space-between}
 .duo-home{position:absolute;pointer-events:none;bottom:6px;left:50%;transform:translateX(-50%);width:155px;height:5px;border-radius:9px;background:var(--ink);z-index:3}
 [data-content=split] .duo-home{width:192px}
-[data-screen^=chat] .duo-home{height:4px;bottom:4px;width:119px}
+[data-layout^=chat] .duo-home{height:4px;bottom:4px;width:119px}
 /* A shallow viewing angle in the study. Exported images retain the flat iOS grid. */
-:root:not([data-board]) #duo-device:is([data-screen=seated],[data-screen=seated-chat]){
+:root:not([data-board]) #duo-device:is([data-layout=seated],[data-layout=seated-chat]){
   box-shadow:none;background:none;transform:scale(var(--fit)) translateY(76px)
 }
-:root:not([data-board]) #duo-device:is([data-screen=seated],[data-screen=seated-chat]):before{display:none}
-:root:not([data-board]) :is([data-screen=seated],[data-screen=seated-chat])#duo-screen{overflow:visible;background:none}
-:root:not([data-board]) :is([data-screen=seated],[data-screen=seated-chat]) #duo-thread{overflow:visible;background:none}
-:root:not([data-board]) :is([data-screen=seated],[data-screen=seated-chat]) :is(.duo-upper,.duo-lower){
+:root:not([data-board]) #duo-device:is([data-layout=seated],[data-layout=seated-chat]):before{display:none}
+:root:not([data-board]) :is([data-layout=seated],[data-layout=seated-chat])#duo-screen{overflow:visible;background:none}
+:root:not([data-board]) :is([data-layout=seated],[data-layout=seated-chat]) #duo-thread{overflow:visible;background:none}
+:root:not([data-board]) :is([data-layout=seated],[data-layout=seated-chat]) :is(.duo-upper,.duo-lower){
   background:var(--bg);box-shadow:0 0 0 8px #0a0a0d,0 0 0 9px #929298,0 0 0 12px #ced0d5,0 0 0 13px #797a80;
   transform-origin:center bottom;transform:perspective(2200px) rotateX(-9deg);
   border-radius:59px 59px 0 0;overflow:hidden;position:relative;clip-path:inset(-50px -50px 0)}
-:root:not([data-board]) :is([data-screen=seated],[data-screen=seated-chat]) .duo-lower{transform-origin:center top;transform:perspective(2400px) rotateX(55deg);border-radius:0 0 59px 59px;clip-path:inset(0 -85px -110px);box-shadow:0 0 0 8px #0a0a0d,0 0 0 9px #929298,0 0 0 12px #ced0d5,0 12px 0 13px #999a9f,0 36px 36px #07102840}
-:root:not([data-board]) :is([data-screen=seated],[data-screen=seated-chat]) #duo-system{top:13px}
-:root:not([data-board]) :is([data-screen=seated],[data-screen=seated-chat]) .duo-home{bottom:155px}
-:root:not([data-board]) :is([data-screen=seated],[data-screen=seated-chat]) #duo-thread:after{content:'';pointer-events:none;position:absolute;left:-10px;right:-10px;top:calc(var(--seam) - 13px);height:24px;background:linear-gradient(transparent,#8881 31%,#0001 43%,#fff2 57%,transparent)}
+:root:not([data-board]) :is([data-layout=seated],[data-layout=seated-chat]) .duo-lower{transform-origin:center top;transform:perspective(2400px) rotateX(55deg);border-radius:0 0 59px 59px;clip-path:inset(0 -85px -110px);box-shadow:0 0 0 8px #0a0a0d,0 0 0 9px #929298,0 0 0 12px #ced0d5,0 12px 0 13px #999a9f,0 36px 36px #07102840}
+:root:not([data-board]) :is([data-layout=seated],[data-layout=seated-chat]) #duo-system{top:13px}
+:root:not([data-board]) :is([data-layout=seated],[data-layout=seated-chat]) .duo-home{bottom:155px}
+:root:not([data-board]) :is([data-layout=seated],[data-layout=seated-chat]) #duo-thread:after{content:'';pointer-events:none;position:absolute;left:-10px;right:-10px;top:calc(var(--seam) - 13px);height:24px;background:linear-gradient(transparent,#8881 31%,#0001 43%,#fff2 57%,transparent)}
 #duo-cover{position:absolute;inset:0;z-index:8;background:#080e2240;display:grid;place-items:center;padding:32px 16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:inherit}
 #duo-screen:is([data-pose=Cover],[data-pose=Open]) #duo-cover{padding-right:100px}
 #duo-screen[data-pose=Book] #duo-cover{right:auto;width:455.5px}
@@ -102,7 +102,7 @@
 #duo-toast{pointer-events:none;position:absolute;inset:auto 50% 77px auto;transform:translateX(50%);max-width:84%;width:max-content;background:var(--ink);color:var(--surface);padding:11px 17px;border-radius:20px;z-index:10;font-size:15px;font-weight:560}
 #duo-toast:empty{display:none}
 #duo-screen[data-pose=Seated] #duo-toast{bottom:510px}
-#duo-screen[data-screen=book] #duo-toast{right:76%;max-width:42%}
+#duo-screen[data-layout=book] #duo-toast{right:76%;max-width:42%}
 @media(max-width:1130px){
   #duo-reference{flex-wrap:wrap;justify-content:space-between;padding:10px 16px;gap:8px}
   #duo-reference nav{order:3;flex:0 0 100%;justify-content:center;background:none}

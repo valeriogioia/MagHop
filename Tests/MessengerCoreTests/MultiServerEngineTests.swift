@@ -154,6 +154,9 @@ struct MultiServerEngineTests {
         #expect(await eventually { Set(harness.heard(PeerFactory.destination)).count == 2 })
         try await Task.sleep(for: .milliseconds(200))
         #expect(harness.events.peers.count == 1)
+        // The copy says nothing new: the contact counts from the first one on both.
+        let times = harness.events.all.compactMap { if case .heard(PeerFactory.destination, _, let at) = $0 { at } else { nil } }
+        #expect(Set(times) == [try #require(harness.events.peers.first).heardAt])
         await harness.finish()
     }
 
