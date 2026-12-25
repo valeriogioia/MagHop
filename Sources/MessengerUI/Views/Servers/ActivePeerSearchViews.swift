@@ -137,7 +137,7 @@ struct ActivePeersEmptyCard: View {
                 .buttonStyle(ActivePeerCommandStyle(isMain: false))
                 .fixedSize()
                 #if os(macOS)
-                .modifier(MacPeerOfferKeyboard(focus: focus) { openNewChat(words) })
+                .modifier(MacPeerOfferKeyboard(keyboard: focus.keyboard) { openNewChat(words) })
                 #endif
                 .focused(focus.keyboard, equals: .offer)
                 .padding(.top, 8)

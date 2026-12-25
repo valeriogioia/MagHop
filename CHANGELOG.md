@@ -40,6 +40,10 @@ there before your first chat and works without a connection.
 - Choosing somebody opens the contact details. Only **Message** opens the chat. Going back brings you to
   the same search and the same place in the list.
 - A blocked contact shows initials, the short address and **Blocked**, without photo, status or Message.
+  **Unblock…** asks first.
+- **Add contact** in Contacts goes back to the list after **Save contact**, without starting a chat.
+- On the Mac you can do everything from the keyboard: ⌘F for the search, the arrow keys and Return for
+  the list, Escape for one step back.
 - Looking through your contacts sends nothing and changes no chat, draft or unread count. MagHop does
   not ask for the contacts of your device.
 

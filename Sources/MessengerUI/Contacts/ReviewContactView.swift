@@ -140,10 +140,10 @@ struct ReviewContactView: View {
                 .buttonStyle(.macPanel(.plain))
                 .keyboardShortcut(.cancelAction)
                 .help("Back to Add contact")
-            Button(saved == nil ? "Save" : "Open chat", action: macSave)
+            Button(saved == nil ? macSaveTitle : macOpenTitle, action: macSave)
                 .buttonStyle(.macPanel(.main))
                 .keyboardShortcut(.defaultAction)
-                .accessibilityLabel(saved == nil ? "Save contact" : "Open chat")
+                .accessibilityLabel(saved == nil ? "Save contact" : macOpenTitle)
         }
         // The panel's title is the only one; Cancel replaces the bar's back button.
         .navigationBarBackButtonHidden(true)
@@ -231,10 +231,22 @@ struct ReviewContactView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// Save, which says what it saves where it does not open the chat.
+    private var macSaveTitle: String { savedContactReturn == nil ? "Save" : "Save contact" }
+
+    /// What the main button does with an address saved before.
+    private var macOpenTitle: String { savedContactReturn == nil ? "Open chat" : "Show contact" }
+
     /// Saves the contact, or reuses the saved one, and opens the chat with it; a rejected
-    /// save stays here with the storage error.
+    /// save stays here with the storage error. Opened from Contacts it goes back there and
+    /// starts no chat.
     private func macSave() {
-        switch contacts.save(destination, alias: alias) {
+        let result = contacts.save(destination, alias: alias)
+        if let savedContactReturn {
+            if result != .rejected { savedContactReturn.show(destination) }
+            return
+        }
+        switch result {
         case .saved:
             AccessibilityNotification.Announcement("Contact saved.").post()
             onOpenConversation(contacts.startConversation(with: destination))

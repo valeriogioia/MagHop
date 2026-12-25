@@ -189,7 +189,7 @@ struct MacSharedCollectionSheet: View {
 
 /// A sheet of the main window.
 enum MacSheet: String, Identifiable {
-    case newChat, addContact, myCode, connection, activityLog, help, licenses, reportProblem
+    case newChat, addContact, contacts, myCode, connection, activityLog, help, licenses, reportProblem
 
     /// The sheet itself.
     var id: Self { self }
@@ -199,6 +199,7 @@ enum MacSheet: String, Identifiable {
         switch self {
         case .newChat: .newChat
         case .addContact: .addContact
+        case .contacts: .contacts
         case .myCode: .myCard
         case .connection: .connection
         case .activityLog: .activityLog
@@ -212,9 +213,10 @@ enum MacSheet: String, Identifiable {
     var usesSettingsGrid: Bool { self == .connection || self == .activityLog }
 
     /// Whether a click outside closes the sheet: not where it would lose what the user typed.
+    /// Contacts decides itself, since it also shows Add contact.
     var closesOnOutsideClick: Bool {
         switch self {
-        case .addContact, .reportProblem: false
+        case .addContact, .contacts, .reportProblem: false
         case .newChat, .myCode, .help, .licenses, .connection, .activityLog: true
         }
     }
@@ -223,7 +225,7 @@ enum MacSheet: String, Identifiable {
     /// (the boards, audit 03: 440, 594 and 812 pt where the screen allows).
     var width: CGFloat {
         switch self {
-        case .newChat, .addContact: 440
+        case .newChat, .addContact, .contacts: 440
         case .myCode, .help, .licenses, .reportProblem: 520
         case .connection: 594
         case .activityLog: 812
@@ -237,7 +239,7 @@ enum MacSheet: String, Identifiable {
         // New chat scrolls its results in a 440 × 560 panel (UI review, 08–09).
         case .newChat: 560
         case .activityLog: 760
-        case .addContact, .myCode, .connection, .help, .licenses, .reportProblem: nil
+        case .addContact, .contacts, .myCode, .connection, .help, .licenses, .reportProblem: nil
         }
     }
 }
@@ -301,6 +303,8 @@ struct MacSheetView: View {
             }
             .frame(width: sheet.width)
             .magHopAppearance()
+        case .contacts:
+            MacContactsSheet(model: model, openConversation: openConversation, close: close)
         default:
             stack
         }

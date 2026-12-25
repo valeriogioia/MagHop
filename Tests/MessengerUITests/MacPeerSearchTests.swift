@@ -39,6 +39,7 @@ struct MacPeerSearchTests {
         let state = MacAppState()
         var focused: [String] = []
         let connection = MacPeerSearchTarget(id: UUID()) { focused.append("connection") }
+        #expect(connection.title == "Search Active Peers")
         let server = MacPeerSearchTarget(id: UUID()) { focused.append("server") }
         #expect(state.peerSearch == nil)
         state.offerPeerSearch(connection)

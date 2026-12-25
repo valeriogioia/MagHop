@@ -21,17 +21,7 @@ struct MacPanel<Content: View, Footer: View>: View {
     /// The title row, the content and the footer.
     var body: some View {
         VStack(spacing: 0) {
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .accessibilityAddTraits(.isHeader)
-                .overlay(alignment: .leading) {
-                    if let close {
-                        MacHeaderButton(title: "Close", systemImage: "xmark", tint: .secondary, action: close)
-                            .padding(.leading, 9)
-                    }
-                }
+            MacPanelTitle(title: title, close: close) {} trailing: {}
             Divider()
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -43,6 +33,50 @@ struct MacPanel<Content: View, Footer: View>: View {
             .padding(.vertical, 13)
         }
         .background(MagHopSurface.background)
+    }
+}
+
+/// The title row of a Mac panel (`.panel-top`): the centered title, with a line under it where
+/// there is one, Close at the leading end, and the panel's own controls.
+struct MacPanelTitle<Leading: View, Trailing: View>: View {
+    let title: String
+    /// The line under the title, such as a count.
+    var detail: String?
+    var minHeight: CGFloat = 48
+    /// Closes the panel; nil hides the button.
+    var close: (() -> Void)?
+    /// The controls beside Close.
+    @ViewBuilder let leading: () -> Leading
+    /// The controls at the trailing end.
+    @ViewBuilder let trailing: () -> Trailing
+
+    /// The row.
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: minHeight)
+        .overlay(alignment: .leading) {
+            HStack(spacing: 4) {
+                if let close {
+                    MacHeaderButton(title: "Close", systemImage: "xmark", tint: .secondary, action: close)
+                }
+                leading()
+            }
+            .padding(.leading, 9)
+        }
+        .overlay(alignment: .trailing) {
+            trailing()
+                .padding(.trailing, 18)
+        }
     }
 }
 

@@ -141,7 +141,7 @@ struct MacActivePeersSection: View {
 /// The keyboard of Search in New chat: ↓ from the field reaches it as it reaches a row, also
 /// while the Mac moves the focus only between text fields; ↑ goes back to the field.
 struct MacPeerOfferKeyboard: ViewModifier {
-    let focus: ActivePeerListFocus
+    let keyboard: FocusState<ActivePeerFocus?>.Binding
     let open: () -> Void
 
     /// The button with the ring of the focused commands.
@@ -150,12 +150,12 @@ struct MacPeerOfferKeyboard: ViewModifier {
             .focusable()
             .focusEffectDisabled()
             .overlay {
-                if focus.keyboard.wrappedValue == .offer {
+                if keyboard.wrappedValue == .offer {
                     Capsule().stroke(MagHopThemedStyle.accent, lineWidth: 2).padding(-3)
                 }
             }
             .onKeyPress(.upArrow) {
-                focus.keyboard.wrappedValue = .field
+                keyboard.wrappedValue = .field
                 return .handled
             }
             .onKeyPress(keys: [.return, .space], phases: .down) { _ in

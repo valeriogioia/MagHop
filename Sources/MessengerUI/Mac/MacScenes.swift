@@ -59,9 +59,9 @@ struct MagHopMacCommands: Commands {
         CommandGroup(after: .textEditing) {
             Divider()
             // One Find for the window in front: the active peers in Connection or in a server's
-            // details, else the conversation.
+            // details, Contacts, else the conversation.
             if let search = state.peerSearch {
-                Button("Search Active Peers", action: search.focus)
+                Button(search.title, action: search.focus)
                     .keyboardShortcut("f")
             } else {
                 Button("Find in Chat") { send(.findInThread) }

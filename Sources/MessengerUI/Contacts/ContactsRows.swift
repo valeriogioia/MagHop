@@ -42,7 +42,7 @@ struct ContactsRow: View {
         ))
         .overlay(alignment: .bottom) {
             if !isLast {
-                Divider().padding(.leading, surface == .phone ? 0 : 65)
+                Divider().padding(.leading, surface == .phone ? 0 : ContactsRowMetrics.dividerInset)
             }
         }
         .modifier(ActivePeerRowKeyboard(isOn: !MagHopDevice.isPhone || split != nil, open: open, press: press))
@@ -82,18 +82,18 @@ struct ContactsRow: View {
             .padding(.vertical, 12)
             .duoTextColors(isSelected: isChosen)
         } else {
-            HStack(spacing: 12) {
-                avatar(size: surface == .wide ? 40 : 42)
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: ContactsRowMetrics.gap) {
+                avatar(size: surface == .wide ? ContactsRowMetrics.avatar : 42)
+                VStack(alignment: .leading, spacing: ContactsRowMetrics.lineGap) {
                     name.lineLimit(2)
                     details.lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 chevron
             }
-            .padding(.horizontal, 13)
+            .padding(.horizontal, ContactsRowMetrics.inset)
             .padding(.vertical, 8)
-            .frame(minHeight: 60)
+            .frame(minHeight: ContactsRowMetrics.minimumHeight)
             .duoTextColors(isSelected: isChosen)
         }
     }
@@ -112,7 +112,7 @@ struct ContactsRow: View {
     /// The saved name.
     private var name: some View {
         Text(verbatim: row.title)
-            .font(surface == .wide ? .callout.weight(.semibold) : .body.weight(.semibold))
+            .font(surface == .wide ? ContactsRowMetrics.name : .body.weight(.semibold))
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -122,15 +122,15 @@ struct ContactsRow: View {
     private var details: some View {
         if row.shortAddress != nil || row.status != nil {
             HStack(spacing: 5) {
-                if row.isBlocked, surface == .phone { Image(systemName: "nosign") }
+                if row.isBlocked, surface == .phone || ContactsRowMetrics.marksBlocked { Image(systemName: "nosign") }
                 if let address = row.shortAddress {
-                    let digits = Text(verbatim: address).font(surface == .phone ? .system(.subheadline, design: .monospaced) : .subheadline)
+                    let digits: Text = Text(verbatim: address).font(surface == .phone ? .system(.subheadline, design: .monospaced) : ContactsRowMetrics.details)
                     Text("\(Text(verbatim: row.isBlocked ? "Blocked · " : ""))\(digits)")
                 } else if let status = row.status {
                     Text(verbatim: FileNameText.isolated(status))
                 }
             }
-            .font(.subheadline)
+            .font(surface == .phone ? .subheadline : ContactsRowMetrics.details)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.leading)
         }
@@ -142,6 +142,34 @@ struct ContactsRow: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(isChosen ? AnyShapeStyle(.white) : AnyShapeStyle(.tertiary))
     }
+}
+
+/// The measures of a row beside the touch text styles: the denser list of the Mac panel
+/// (`.mac-panel .directory-row` in design/shared/contacts-wide.css), and iPad and iPhone Duo.
+private enum ContactsRowMetrics {
+    #if os(macOS)
+    static let avatar: CGFloat = 34
+    static let gap: CGFloat = 11
+    static let lineGap: CGFloat = 1
+    static let inset: CGFloat = 11
+    static let dividerInset: CGFloat = 56
+    static let minimumHeight: CGFloat = 50
+    static let name = Font.system(size: 14, weight: .semibold)
+    static let details = Font.system(size: 12)
+    /// Whether the symbol leads "Blocked" also away from iPhone.
+    static let marksBlocked = true
+    #else
+    static let avatar: CGFloat = 40
+    static let gap: CGFloat = 12
+    static let lineGap: CGFloat = 2
+    static let inset: CGFloat = 13
+    static let dividerInset: CGFloat = 65
+    static let minimumHeight: CGFloat = 60
+    static let name = Font.callout.weight(.semibold)
+    static let details = Font.subheadline
+    /// Whether the symbol leads "Blocked" also away from iPhone.
+    static let marksBlocked = false
+    #endif
 }
 
 /// The part of a section's card behind one row. The first and the last row have its corners.
@@ -219,10 +247,10 @@ struct ContactsEmptyView: View {
                 .padding(.bottom, surface == .phone ? 18 : 12)
             VStack(spacing: 6) {
                 Text(results.title ?? "")
-                    .font(.title3.weight(.bold))
+                    .font(Self.titleFont)
                     .accessibilityAddTraits(.isHeader)
                 Text(results.message(on: surface) ?? "")
-                    .font(surface == .wide ? .callout : .subheadline)
+                    .font(surface == .wide ? Self.wideMessageFont : .subheadline)
                     .foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -235,6 +263,18 @@ struct ContactsEmptyView: View {
         .padding(.vertical, 20)
         .duoTextColors()
     }
+
+    #if os(macOS)
+    private static let titleFont = Font.system(size: 20, weight: .bold)
+    private static let wideMessageFont = Font.system(size: 13)
+    private static let bookSize: CGFloat = 40
+    private static let searchSize: CGFloat = 33
+    #else
+    private static let titleFont = Font.title3.weight(.bold)
+    private static let wideMessageFont = Font.callout
+    private static let bookSize: CGFloat = 32
+    private static let searchSize: CGFloat = 26
+    #endif
 
     /// Whether nobody is saved at all.
     private var hasNobody: Bool { results.state == .noContacts }
@@ -251,9 +291,9 @@ struct ContactsEmptyView: View {
         } else {
             Group {
                 if hasNobody {
-                    ContactsSymbol(size: surface == .duo ? 44 : 32, relativeTo: .title)
+                    ContactsSymbol(size: surface == .duo ? 44 : Self.bookSize, relativeTo: .title)
                 } else {
-                    Image(systemName: "magnifyingglass").font(.system(size: 26, weight: .medium))
+                    Image(systemName: "magnifyingglass").font(.system(size: Self.searchSize, weight: .medium))
                 }
             }
             .foregroundStyle(MagHopThemedStyle.accent)
@@ -261,6 +301,19 @@ struct ContactsEmptyView: View {
         }
     }
 
+    #if os(macOS)
+    /// Add contact, or Clear search, which ↓ from the field reaches.
+    @ViewBuilder
+    private var action: some View {
+        let title = results.offerTitle ?? ""
+        let press = hasNobody ? add : clear
+        Button(title, action: press)
+            .buttonStyle(.macPanel(hasNobody ? .main : .link))
+            .modifier(MacPeerOfferKeyboard(keyboard: keyboard, open: press))
+            .focused(keyboard, equals: .offer)
+            .padding(.top, 15)
+    }
+    #else
     /// Add contact, or Clear search.
     @ViewBuilder
     private var action: some View {
@@ -280,4 +333,5 @@ struct ContactsEmptyView: View {
                 .padding(.top, 6)
         }
     }
+    #endif
 }

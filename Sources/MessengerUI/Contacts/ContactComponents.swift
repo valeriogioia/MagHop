@@ -344,13 +344,20 @@ struct AddressCopyCard: View {
     /// Whether the card is in the iPad inspector or contact sheet.
     @Environment(\.isContactPane) private var isPane
 
+    /// The digits in a pane, and in the Contacts panel of the Mac, where Footnote is 10 pt.
+    #if os(macOS)
+    private static let paneFont = Font.system(size: 12.5, design: .monospaced)
+    #else
+    private static let paneFont = Font.system(.footnote, design: .monospaced)
+    #endif
+
     /// The card.
     var body: some View {
         Button(action: copy) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ContactFormatting.wrappingAddress(address))
-                        .font(isPane ? .system(.footnote, design: .monospaced) : .system(.callout, design: .monospaced).weight(.semibold))
+                        .font(isPane ? Self.paneFont : .system(.callout, design: .monospaced).weight(.semibold))
                         .lineSpacing(isPane ? 3 : 0)
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)

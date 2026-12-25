@@ -38,8 +38,8 @@ public final class MacAppState {
     var isMainWindowKey = true
     /// Whether the chats list is shown, for the Hide Sidebar / Show Sidebar title.
     var isSidebarShown = true
-    /// The search of the active peers in the key window, which ⌘F focuses; nil while the key
-    /// window shows none.
+    /// The search of the active peers or of Contacts in the key window, which ⌘F focuses; nil
+    /// while the key window shows none.
     private(set) var peerSearch: MacPeerSearchTarget?
     /// The last Show in chat request for the main window, with a sequence number.
     private(set) var messageRequest: (destination: Data, messageID: UUID, sequence: Int)?
@@ -159,10 +159,12 @@ public final class MacAppState {
     }
 }
 
-/// The search of the active peers on one screen, for Edit → Search Active Peers (⌘F).
+/// The search of one screen, for Edit → Search Active Peers or Search Contacts (⌘F).
 struct MacPeerSearchTarget: Identifiable {
     /// The screen that offers it.
     let id: UUID
+    /// The title of the menu item.
+    var title = "Search Active Peers"
     /// Focuses the field and selects its text.
     let focus: () -> Void
 }
@@ -175,6 +177,8 @@ enum MacCommand: Equatable {
     case addContact
     /// Show my code, from the plus menu.
     case showMyCode
+    /// Contacts, beside All and Unread.
+    case contacts
     /// File → Attach… (⇧⌘A).
     case attach
     /// Edit → Find (⌘F): search the current thread.

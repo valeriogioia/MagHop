@@ -240,6 +240,10 @@ struct MacHomeView: View {
                 sheet = .connection
             }
         }
+        // `--screen contacts*`: Contacts, with its search or somebody's details.
+        if options.useMockEngine, SavedContactBoard(screen: options.screen) != nil {
+            sheet = .contacts
+        }
         // `--screen mac-review-contact`: Add contact with Review contact open on a heard peer.
         if options.useMockEngine, options.screen == "mac-review-contact" {
             sheet = .addContact
@@ -447,6 +451,7 @@ struct MacHomeView: View {
             sheet = .newChat
         case .addContact: sheet = .addContact
         case .showMyCode: sheet = .myCode
+        case .contacts: sheet = .contacts
         case .connection: sheet = .connection
         case .activityLog: sheet = .activityLog
         case .help: sheet = .help
