@@ -11,7 +11,7 @@ window.MacScenes={
  unread:['Unread messages','Open at the first unread. Insert later deliveries at the end. Sort only a single received batch by send time.'],
  new:['New chat','Search names or addresses. Under the personal status, show a short address and the time since the last announce or message, such as 45 min ago.'],
  add:['Add contact','Paste the complete LXMF destination, look up a known name or open a QR image. Review the destination before saving.'],
- empty:['First conversation','The first connected window offers a new chat or a personal code. No built-in directory or shared account.'],
+ empty:['First conversation','Open Contacts even before a first chat. Start a conversation or show your own code.'],
  menu:['Message actions','Secondary click or press Shift-F10 on a message. The available controls depend on direction and delivery.'],
  reply:['Reply and react','A quote points back to the original. Esc cancels the draft reference and keeps typed text.'],
  photo:['Photo viewer','Show the full image. Save… opens the Mac save panel. Esc returns to the same point in the thread.'],

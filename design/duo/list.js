@@ -118,6 +118,7 @@
     if(person){remember();Duo.select(person);return}
     if(filter||listAction==='all'){unread=filter==='unread';populate(true);return}
     if(listAction==='clear'){field.value='';populate(true);field.focus();return}
+    if(listAction==='contacts'){remember();Duo.directory.begin();return}
     if(listAction==='refresh'){Duo.sync();return}
     if(listAction)Duo.action(listAction);
   }
@@ -188,7 +189,8 @@
       '<div class="duo-list-heading"><h1>Chats'+rays+'</h1>'+action('plus','plus','New chat or add contact',30)+'</div>'+
       '<button class="duo-status" data-list-action="connection" aria-description="Opens Connection"><i aria-hidden="true"></i><span></span></button>'+
       '<div class="duo-list-search">'+icon('search',21)+'<input type="search" aria-label="Search chats" placeholder="Search chats" autocomplete="off" spellcheck="false">'+action('clear','close','Clear search',17)+'</div>'+
-      '<div class="duo-list-filters" role="group" aria-label="Filter chats"><button data-filter="all"><span>All</span></button><button data-filter="unread"><span>Unread</span></button>'+
+      '<div class="duo-list-filters" role="group" aria-label="Chat filters and actions"><button data-filter="all"><span>All</span></button><button data-filter="unread"><span>Unread</span></button>'+
+      '<button data-list-action="contacts" title="Contacts" aria-label="Contacts">'+SavedContacts.icon(21)+'<span>Contacts</span></button>'+
       '<button class="duo-sync" data-list-action="refresh" aria-label="Check for messages" title="Check for messages"></button></div></header>'+
       '<div class="duo-list-scroll"></div>'+
       '<footer>'+action('settings','gear','Settings',27)+action('qr','qr','Show my code',27)+'</footer></div>';

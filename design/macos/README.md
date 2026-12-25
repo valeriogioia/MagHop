@@ -14,6 +14,18 @@ This is the proposed desktop experience for macOS 26. Keep the product’s one-t
 4. Open [Appearance](../MagHop-macOS.html?screen=appearance) and switch themes and schemes independently. Try [the narrow window](../MagHop-macOS.html?screen=compact) and [Glass with details](../MagHop-macOS.html?screen=contact&theme=glass&scheme=dark).
 5. Choose [Connection](../MagHop-macOS.html?screen=connection), inspect a paused server and try a different relay. Filter [Activity log](../MagHop-macOS.html?screen=activity) by **Contacts only**, search for Maya and review a sample export.
 
+## Saved contacts
+
+[Contacts](../MagHop-macOS.html?screen=contacts) · [Namesakes](../MagHop-macOS.html?screen=contacts-search) · [Contact details](../MagHop-macOS.html?screen=contacts-detail) · [Blocked](../MagHop-macOS.html?screen=contacts-blocked) · [No results](../MagHop-macOS.html?screen=contacts-none) · [No contacts yet](../MagHop-macOS.html?screen=contacts-empty)
+
+From [Chats](../MagHop-macOS.html?screen=chat), open **Contacts** beside **All** and **Unread** without changing either filter. Place a 17 pt address book symbol and **Contacts** before refresh. At narrow sidebar widths keep the symbol and tooltip. Open a panel with native window controls. Keep the existing chat, draft and read position intact. Keep this action available in [empty Chats](../MagHop-macOS.html?screen=empty).
+
+- Include every saved LXMF destination for this identity, even with no conversation or connection. Group by saved name using the current locale. Use the full address as the key. Never add people from an announce or request access to the system address book.
+- **Name or address** matches local names and any part of the full address. Preserve short addresses for namesakes even when a query leaves only one visible. **Clear search** restores the whole list. When there are no contacts, offer **Add contact** directly.
+- A row opens **Contact details**. Tap the full address to copy. **Message** opens that exact chat. **Add contact** reuses the existing review and returns to Contacts after **Save contact**. No message goes out and no thread is created on save.
+- Keep saved blocked addresses visible with initials, the short address and **Blocked**. Omit their photo, status, connection and Message. **Unblock…** requires confirmation and leaves the user in details. Cancel keeps the restriction.
+- In the directory use ⌘F or Tab for **Search contacts**, ↓ to enter results and ↑ from the first row to return. Return opens a focused row. Escape dismisses the confirmation, goes back to the row at its original offset, clears a query, then closes the directory and restores focus. Announce the result count once after typing pauses. VoiceOver reads the name, block state or visible note and final address digits as a single button.
+
 ## Search active peers · after 0.3.0
 
 [Empty field](../MagHop-macOS.html?screen=peer-search-empty) · [Two matches](../MagHop-macOS.html?screen=peer-search-matches) · [One server](../MagHop-macOS.html?screen=peer-search-one) · [No match](../MagHop-macOS.html?screen=peer-search-none) · [Quiet network](../MagHop-macOS.html?screen=peer-search-zero) · [Disconnected](../MagHop-macOS.html?screen=peer-search-offline)
@@ -72,7 +84,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 119 named states and 476 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 125 named states and 500 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |

@@ -1,0 +1,62 @@
+/* A plain navigation action, separate from the selected chat filter. */
+#app :is(.mac-filter,.mh-filter) button.directory-open{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;margin-inline-start:auto;
+  padding:0 4px;min-width:28px;white-space:nowrap;background:none;color:var(--accent);border-radius:8px
+}
+#app :is(.mac-filter,.mh-filter) .directory-open+.sync{margin-inline-start:0}
+#app .mh-filter button.directory-open{min-width:44px}
+#app .mh-filter button.directory-open:before{display:none}
+#app .mh-side{container:directory-sidebar / inline-size}
+@container sidebar (max-width:279px){.directory-open span{display:none}}
+@container directory-sidebar (max-width:311px){.directory-open span{display:none}}
+@container directory-sidebar (max-width:255px){#app .mh-filter [data-act=all],#app .mh-filter [data-act=unread]{padding-inline:9px}}
+@media(hover:hover){#app .directory-open:hover,.directory .panel-top button[data-directory=back]:hover,.directory .panel-top button[data-directory=add]:hover{background:var(--soft)}}
+
+/* Match New chat's platform-specific window frame and row metrics. */
+#app .directory{height:min(592px,100%);--dir-pad:18px}
+#app .mh-panel.directory{height:min(656px,100%);--dir-pad:21px}
+#app .directory .panel-top{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;min-height:60px;padding:8px var(--dir-pad);text-align:center;flex-shrink:0}
+#app .mh-panel.directory .panel-top{min-height:68px;padding-inline:14px}
+.directory .panel-top:after{display:none}
+.directory .panel-top>div:first-child,.directory .panel-top>div:last-child{display:flex;align-items:center;gap:9px}
+.directory .panel-top>div:last-child{justify-content:flex-end}
+.directory .panel-top :is([data-directory=back],[data-directory=add]){display:grid;place-items:center;min-height:28px;min-width:28px;color:var(--accent);border-radius:50%}
+.directory .panel-top [data-directory=add]{background:var(--soft)}
+.directory .panel-top small{display:block;font-weight:450;line-height:1.35;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.mh-panel.directory .panel-top small{font-size:13px}
+#app .directory :is(.mac-scroll,.mh-scroll){padding:0;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.directory :is(.mac-field,.mh-field){flex:none;margin:14px var(--dir-pad) 6px}
+#app .mh-panel.directory .mh-field button{min-width:44px;min-height:44px;margin:-5px -12px -5px 0}
+#directory-list{overflow:auto;min-height:0;flex:1;scrollbar-width:thin;padding:0 var(--dir-pad) 18px;overscroll-behavior:contain}
+.directory-group h3{margin:11px 6px 5px;font-size:12px;color:var(--muted);font-weight:650}
+.mh-panel .directory-group h3{font-size:14px;margin:12px 9px 5px}
+.directory-group>div{background:var(--surface);border:1px solid var(--divider);border-radius:14px;overflow:hidden}
+[data-theme=glass] .directory-group>div{background:color-mix(in srgb,var(--surface) 80%,transparent)}
+#app .directory-row{padding:8px 11px;gap:11px;min-height:50px;border-radius:0;text-align:start}
+#app .directory-row:focus-visible{outline-offset:-3px;border-radius:10px}
+#app .directory-row+.directory-row:before{inset-inline:56px 0}
+#app .mh-panel .directory-row{min-height:60px;padding:9px 13px;gap:12px}
+#app .mh-panel .directory-row+.directory-row:before{inset-inline:65px 0}
+#app .directory-row .item-copy{min-width:0;display:grid;gap:1px;flex:1}
+#app .directory-row .item-copy strong{font-size:14px;font-weight:600;overflow-wrap:anywhere;line-height:1.35}
+#app .mh-panel .directory-row .item-copy strong{font-size:16px}
+#app .directory-row small{color:var(--muted);display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:12px}
+#app .mh-panel .directory-row small{font-size:14px}
+.directory-row small svg{margin-inline-end:4px;vertical-align:-2px}
+.directory-row>svg{color:var(--muted);flex:none}
+.directory-empty,.directory-detail{padding:22px var(--dir-pad);overflow:auto;text-align:center;margin:auto;width:100%}
+.directory-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%}
+#app .directory-empty>svg{color:var(--accent)}
+#app .directory-empty h2{font-size:20px;letter-spacing:-.4px;margin:14px 0 4px}
+#app .directory-empty p{margin:0 auto 15px;max-width:30ch;color:var(--muted)}
+.directory-detail .ins-top p{margin:4px auto;line-height:1.4;overflow-wrap:anywhere}
+#app .directory-detail .mini-heading{text-align:left}
+#app .directory-detail code{overflow-wrap:anywhere;text-align:start}
+.directory-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px}
+#app .directory-actions button{min-width:124px}
+@media (prefers-contrast:more){.directory-group>div{border-color:var(--line)}}
+#app .directory:focus{outline:none}
+.directory-detail .ins-data{margin-top:16px;text-align:start}
+#app .directory-detail .ins-top .contact-bio{margin-top:6px}
+#app[data-large] .directory-row .item-copy strong{font-size:23px}
+#app[data-large] .directory-row small{font-size:19px;white-space:normal;overflow-wrap:anywhere}

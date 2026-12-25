@@ -167,3 +167,7 @@ footer a:first-child {margin-right:auto}
 .example.peer-search[data-pose=peer-search-cover-matches] img{width:calc(100% * 466 / 382);left:0;top:-19%}
 .example.peer-search[data-pose=peer-search-open-one] img{width:calc(100% * 951 / 381);left:0;top:-18%}
 .example.peer-search-seated img{width:100%;left:0;top:-11%}
+
+.example.directory-link img{width:calc(100% * 466 / 382);left:0;top:-35%}
+.example.directory-match img{width:calc(100% * 466 / 382);left:0;top:-18%}
+.example.directory-detail img{width:100%;left:0;top:-10%}
