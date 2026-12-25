@@ -282,8 +282,9 @@ struct ContactsEmptyView: View {
             .focused(keyboard, equals: .offer)
             .padding(.top, surface == .phone ? 24 : 16)
         } else {
-            Button(action: clear) { QuietButtonLabel(title: title) }
+            Button(action: clear) { QuietButtonLabel(title: title).padding(.horizontal, 14) }
                 .buttonStyle(.plain)
+                .fixedSize(horizontal: surface != .phone && !dynamicTypeSize.isAccessibilitySize, vertical: false)
                 .focused(keyboard, equals: .offer)
                 .overlay {
                     if isMarked { Capsule().strokeBorder(MagHopThemedStyle.accent, lineWidth: 2.5) }
