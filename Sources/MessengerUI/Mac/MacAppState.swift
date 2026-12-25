@@ -38,10 +38,16 @@ public final class MacAppState {
     var isMainWindowKey = true
     /// Whether the chats list is shown, for the Hide Sidebar / Show Sidebar title.
     var isSidebarShown = true
+    /// The search of the active peers or of Contacts in the key window, which ⌘F focuses; nil
+    /// while the key window shows none.
+    private(set) var peerSearch: MacPeerSearchTarget?
     /// The last Show in chat request for the main window, with a sequence number.
     private(set) var messageRequest: (destination: Data, messageID: UUID, sequence: Int)?
     /// The last Contact details request for the main window, with a sequence number.
     private(set) var contactRequest: (destination: Data, sequence: Int)?
+
+    /// The last request for New chat with the words of a search, with a sequence number.
+    private(set) var newChatRequest: (search: NewChatSearch, sequence: Int)?
 
     /// The last command a menu sent to the main window, with a sequence number.
     private(set) var command: (kind: MacCommand, sequence: Int)?
@@ -118,6 +124,21 @@ public final class MacAppState {
         contactRequest = (destination, (contactRequest?.sequence ?? 0) + 1)
     }
 
+    /// Asks the main window to open New chat with the words of a search.
+    func showNewChat(_ search: NewChatSearch) {
+        newChatRequest = (search, (newChatRequest?.sequence ?? 0) + 1)
+    }
+
+    /// Notes that ⌘F belongs to `target`, whose window became the key one.
+    func offerPeerSearch(_ target: MacPeerSearchTarget) {
+        peerSearch = target
+    }
+
+    /// Takes the search `id` back. The one of another screen, offered meanwhile, stays.
+    func withdrawPeerSearch(_ id: UUID) {
+        if peerSearch?.id == id { peerSearch = nil }
+    }
+
     /// Sends `command` to the main window.
     func send(_ command: MacCommand) {
         self.command = (command, (self.command?.sequence ?? 0) + 1)
@@ -138,6 +159,16 @@ public final class MacAppState {
     }
 }
 
+/// The search of one screen, for Edit → Search Active Peers or Search Contacts (⌘F).
+struct MacPeerSearchTarget: Identifiable {
+    /// The screen that offers it.
+    let id: UUID
+    /// The title of the menu item.
+    var title = "Search Active Peers"
+    /// Focuses the field and selects its text.
+    let focus: () -> Void
+}
+
 /// A menu command for the main window (see the keyboard map in design/macos/README.md).
 enum MacCommand: Equatable {
     /// File → New Chat… (⌘N).
@@ -146,6 +177,8 @@ enum MacCommand: Equatable {
     case addContact
     /// Show my code, from the plus menu.
     case showMyCode
+    /// Contacts, beside All and Unread.
+    case contacts
     /// File → Attach… (⇧⌘A).
     case attach
     /// Edit → Find (⌘F): search the current thread.

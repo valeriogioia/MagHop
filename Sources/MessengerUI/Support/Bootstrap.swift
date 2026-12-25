@@ -154,6 +154,10 @@ enum MessengerBootstrap {
         ServerOrderScreenshot.isRequested = options.useMockEngine && options.screen?.hasPrefix("server-order") == true
         // The active peer boards (`--screen peers-…`), played by the list on screen.
         ActivePeerScreenshot.request(options.useMockEngine ? ActivePeerScreenshot(screen: options.screen) : nil)
+        // The boards of its search (`--screen peer-search-…`), played by the list on screen.
+        PeerSearchBoard.requested = options.useMockEngine ? PeerSearchBoard(screen: options.screen) : nil
+        // The boards of Contacts (`--screen contacts…`), played by its screen.
+        SavedContactBoard.requested = options.useMockEngine ? SavedContactBoard(screen: options.screen) : nil
         let safetyScreenshot = options.useMockEngine ? SafetyScreenshot(screen: options.screen) : nil
         if safetyScreenshot != nil {
             // Luca, the unsaved sender of the block and report boards.
@@ -194,7 +198,7 @@ enum MessengerBootstrap {
             // while a real run keeps the name and opens the setup at Choose a server.
             var base = store.settings
             #if DEBUG
-            if options.useMockEngine, [.servers, .activePeers].contains(options.mockScenario), let servers = DemoNetwork.boardServers {
+            if options.useMockEngine, options.mockScenario.hasBoardServers, let servers = DemoNetwork.boardServers {
                 base.servers = servers
             } else if options.useMockEngine, base.endpoint.host.isEmpty {
                 base.endpoint = DemoNetwork.serverEndpoint
@@ -300,6 +304,12 @@ enum LaunchActions {
     static func run(_ options: MessengerLaunchOptions, model: MessengerModel) async {
         if options.useMockEngine, ActivePeerScreenshot(screen: options.screen) != nil {
             await ActivePeerScreenshot.prepare(model)
+        }
+        if options.useMockEngine, [.peerSearch, .peerSearchQuiet].contains(options.mockScenario) {
+            await PeerSearchBoard.prepare(model)
+        }
+        if options.useMockEngine, let board = SavedContactBoard(screen: options.screen) {
+            await board.prepare(model)
         }
         if options.useMockEngine, let screenshot = SafetyScreenshot(screen: options.screen) {
             await screenshot.prepare(model)

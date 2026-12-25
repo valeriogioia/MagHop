@@ -36,13 +36,16 @@ struct ConnectionOverviewView: View {
     @ViewState private var servers: ServersModel
     /// What a row of the active peers opens.
     @ViewState private var peers: ActivePeerActionsModel
-    /// The active peer with the keyboard focus.
-    @FocusState private var focusedPeer: Data?
+    /// The search of the active peers.
+    @ViewState private var search: ActivePeerSearchModel
+    /// The search field or the active peer with the keyboard focus.
+    @FocusState private var focusedPeer: ActivePeerFocus?
     /// Where VoiceOver returns to when the choice of a peer closes.
     @AccessibilityFocusState private var spokenPeer: ActivePeerFocus?
     @Environment(\.openURL) private var openURL
     /// How the list shares iPhone Duo with the choice of a peer; nil on every other device.
     @Environment(\.activePeerSplit) private var split
+    @Environment(\.pushRoute) private var pushRoute
 
     /// Creates the screen for the app model.
     ///
@@ -63,6 +66,7 @@ struct ConnectionOverviewView: View {
         self.offersOpenChats = offersOpenChats
         _servers = ViewState(initialValue: ServersModel(model: model))
         _peers = ViewState(initialValue: ActivePeerActionsModel(contacts: .shared(for: model)))
+        _search = ViewState(initialValue: ActivePeerSearchModel(contacts: .shared(for: model)))
     }
 
     /// The screen, refreshed every second for the countdown and the announce times.
@@ -78,13 +82,9 @@ struct ConnectionOverviewView: View {
             content(now: context.date)
             #endif
         }
-        .activePeerChoice(peers, focus: peerFocus, rows: listedPeers)
-    }
-
-    /// The people heard through the connected servers, one row per address with its newest time.
-    private func peerRows(phase: ConnectionPhase, now: Date) -> [ActivePeerRow] {
-        guard phase == .connected else { return [] }
-        return peers.contacts.activePeerRows(servers.activePeers(now: now)) { servers.lastHeard($0) }
+        .activePeerChoice(peers, focus: peerFocus, search: search) {
+            showsPeers(model.connectionPhase) || search.isEditing || (settingsPane && !search.text.isEmpty)
+        }
     }
 
     /// The keyboard and VoiceOver focus of the people.
@@ -92,86 +92,81 @@ struct ConnectionOverviewView: View {
         ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer)
     }
 
-    /// The addresses listed now; nil while a failure takes the place of the section.
-    private func listedPeers() -> [Data]? {
-        switch model.connectionPhase {
-        case .unreachable, .localNetworkDenied: nil
-        case .connected: servers.activePeers(now: Date()).map(\.destination)
-        case .connecting, .delayed, .lost, .off: []
+    /// Whether the active peers are on screen; a failure takes their place.
+    private func showsPeers(_ phase: ConnectionPhase) -> Bool {
+        switch phase {
+        case .connected, .connecting, .delayed, .lost, .off: true
+        case .unreachable, .localNetworkDenied: false
         }
     }
 
     /// The screen at a given time.
     private func content(now: Date) -> some View {
         let phase = model.connectionPhase
-        return ScrollView {
-            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                VStack(alignment: .leading, spacing: 8) {
-                    if split?.isSeated != true {
-                        Text("Connection")
-                            .font(.largeTitle.bold())
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityFocused($spokenPeer, equals: .screen)
-                        StatusLabel(tone: MagHopTone(phase), text: phase.label(now: now))
-                    }
-                    if let summary = serversSummary(phase: phase, now: now) {
-                        Text(summary)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    AnnounceReceiptLine(model: model, now: now)
+        let isSeated = split?.isSeated == true
+        // Beside the choice on iPhone Duo the search has its title over the list, not in the bar,
+        // which spans both panes.
+        let hasOwnHeader = isSeated || (split != nil && search.isPinned)
+        return ActivePeerSearchScreen(
+            title: "Connection", search: search, peers: peers, focus: peerFocus, now: now,
+            showsSection: showsPeers(phase), margins: (top: isSeated ? 0 : 12, bottom: 24)
+        ) {
+            VStack(alignment: .leading, spacing: 8) {
+                if !isSeated {
+                    Text("Connection")
+                        .font(.largeTitle.bold())
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($spokenPeer, equals: .screen)
+                    StatusLabel(tone: MagHopTone(phase), text: phase.label(now: now))
                 }
-
-                serversSection(now: now)
-
-                // Beside the choice on iPhone Duo the people come first (`peer-open`).
-                if split == nil {
-                    relaySection(now: now)
+                if let summary = serversSummary(phase: phase, now: now) {
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-
-                notice(for: phase, now: now)
-
-                switch phase {
-                case .connected, .connecting, .delayed, .lost, .off:
-                    peersSection(phase: phase, now: now)
-                    if split != nil {
-                        relaySection(now: now)
-                    }
-                    lastAnnounceSection(now: now)
-                case .unreachable, .localNetworkDenied:
-                    if split != nil {
-                        relaySection(now: now)
-                    }
-                }
-
-                if let error = model.storageError {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(MagHopTone.badText)
-                }
+                AnnounceReceiptLine(model: model, now: now)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, split?.isSeated == true ? 0 : 12)
-            .padding(.bottom, 24)
+            serversSection(now: now)
+            // Beside the choice on iPhone Duo the people come first (`peer-open`).
+            if split == nil {
+                relaySection(now: now)
+            }
+            notice(for: phase, now: now)
+        } below: {
+            if split != nil {
+                relaySection(now: now)
+            }
+            if showsPeers(phase) {
+                lastAnnounceSection(now: now)
+            }
+            if let error = model.storageError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(MagHopTone.badText)
+            }
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                ConnectionActionsMenu(model: model)
+            // While searching on iPhone, Done stands here.
+            if !search.isPinned {
+                ToolbarItem(placement: .primaryAction) {
+                    ConnectionActionsMenu(model: model)
+                }
             }
         }
-        .activePeerSeatedBar(split?.isSeated == true)
+        .activePeerSeatedBar(hasOwnHeader)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if split?.isSeated == true {
-                ActivePeerSeatedHeader(parent: "Chats", title: "Connection", titleFocus: $spokenPeer) {
+            if hasOwnHeader {
+                ActivePeerSeatedHeader(
+                    parent: "Chats", title: "Connection", titleFocus: $spokenPeer, isSearching: search.isPinned
+                ) {
                     StatusLabel(tone: MagHopTone(phase), text: phase.label(now: now))
                     ConnectionActionsMenu(model: model)
                 }
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if split == nil || offersRecovery(phase) {
+            if !search.isPinned, split == nil || offersRecovery(phase) {
                 actions(for: phase)
                     .padding(.horizontal, MagHopStyle.screenInset)
                     .padding(.vertical, 8)
@@ -194,7 +189,10 @@ struct ConnectionOverviewView: View {
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Messaging")
             RowGroup {
-                NavigationLink(value: MainRoute.offlineDelivery) {
+                // Not a link: the path of the setup, which shows this screen too, has no routes.
+                Button {
+                    pushRoute?(.offlineDelivery)
+                } label: {
                     CardRow(
                         systemImage: "tray", title: "Offline delivery",
                         subtitle: model.offlineDeliverySummary(now: now), showsChevron: true
@@ -234,8 +232,6 @@ struct ConnectionOverviewView: View {
                         activePeerCount: servers.activePeerCount(on: server.id, now: now),
                         now: now
                     )
-                } destination: { id in
-                    ServerDetailView(servers: servers, serverID: id, parent: "Connection")
                 }
             }
             RowGroup {
@@ -296,44 +292,6 @@ struct ConnectionOverviewView: View {
         ConnectionPhase.retryText(reason: reason, retryAt: retryAt, now: now)
     }
 
-    /// "Active peers · N" with the peers heard in the last 30 minutes, each opening what can be
-    /// done with them, or an empty state.
-    private func peersSection(phase: ConnectionPhase, now: Date) -> some View {
-        let rows = peerRows(phase: phase, now: now)
-        return VStack(alignment: .leading, spacing: 7) {
-            ActivePeersHeading(count: rows.count, focus: peerFocus)
-            if !rows.isEmpty {
-                ActivePeersGroup(rows: rows, now: now, peers: peers, focus: peerFocus)
-                if split != nil {
-                    ActivePeersNote()
-                }
-            } else {
-                RowGroup {
-                    if phase == .connected {
-                        EmptyStateView(
-                            systemImage: "point.3.connected.trianglepath.dotted",
-                            title: "No active peers",
-                            message: "Listening for announces. You can still message a known address."
-                        )
-                    } else {
-                        VStack(spacing: 6) {
-                            Text("No recent peers")
-                                .font(.title3.bold())
-                            Text("Peers appear here after they announce.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 22)
-                        .padding(.horizontal, 16)
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
-        }
-    }
-
     /// "Last announce received" with the time of the latest announce of any peer.
     private func lastAnnounceSection(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -388,7 +346,7 @@ struct ConnectionOverviewView: View {
     // MARK: - Mac Settings pane
 
     /// The Mac pane at a given time: the state with Announce now, its notice with the recovery,
-    /// the servers, the offline delivery and the activity log, the active peers, and Disconnect
+    /// the servers, the active peers, the offline delivery and the activity log, and Disconnect
     /// with Open chats. The recovery stays with its notice, above lists of any length.
     private func paneContent(now: Date) -> some View {
         let phase = model.connectionPhase
@@ -407,6 +365,9 @@ struct ConnectionOverviewView: View {
                 }
             }
             paneServers(now: now)
+            if showsPeers(phase) || search.isEditing || !search.text.isEmpty {
+                panePeers(now: now)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Delivery and diagnostics")
                 RowGroup {
@@ -425,12 +386,6 @@ struct ConnectionOverviewView: View {
                     .buttonStyle(.plain)
                 }
             }
-            switch phase {
-            case .connected, .connecting, .delayed, .lost, .off:
-                panePeers(phase: phase, now: now)
-            case .unreachable, .localNetworkDenied:
-                EmptyView()
-            }
             if offersOpenChats {
                 paneEndActions(for: phase)
             }
@@ -440,7 +395,9 @@ struct ConnectionOverviewView: View {
             // board.
             if !offersOpenChats && phase != .off {
                 ToolbarItem(placement: .cancellationAction) {
+                    // The place brings Escape with it, which belongs to Done.
                     paneDisconnectButton
+                        .keyboardShortcut(nil)
                 }
             }
         }
@@ -544,9 +501,6 @@ struct ConnectionOverviewView: View {
                         activePeerCount: servers.activePeerCount(on: server.id, now: now),
                         now: now
                     )
-                } destination: { id in
-                    ServerDetailView(servers: servers, serverID: id)
-                        .macPushedPane()
                 }
                 Divider().magHopGroupDividerInsets(leading: 56)
                 NavigationLink {
@@ -560,26 +514,14 @@ struct ConnectionOverviewView: View {
         }
     }
 
-    /// "Active peers · N" with the peers heard in the last 30 minutes, each opening what can be
-    /// done with them (`connection` with `peer-*`), or why there are none, and when the last
-    /// announce arrived.
-    private func panePeers(phase: ConnectionPhase, now: Date) -> some View {
-        let rows = peerRows(phase: phase, now: now)
-        return VStack(alignment: .leading, spacing: 8) {
-            ActivePeersHeading(count: rows.count, focus: peerFocus)
-            if rows.isEmpty {
-                RowGroup {
-                    CardRow(
-                        systemImage: nil,
-                        title: phase == .connected ? "No active peers" : "No recent peers",
-                        subtitle: phase == .connected
-                            ? "Listening for announces. You can still message a known address."
-                            : "Peers appear here after they announce."
-                    )
-                }
-            } else {
-                ActivePeersGroup(rows: rows, now: now, peers: peers, focus: peerFocus)
-            }
+    /// The search with the people heard in the last 30 minutes, each opening what can be done with
+    /// them (`peer-search-*`), and when the last announce arrived.
+    private func panePeers(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MacActivePeersSection(
+                search: search, results: search.results(now: now), now: now, peers: peers, focus: peerFocus,
+                rowsHeight: MacActivePeersSection.RowsHeight.connection
+            )
             Text("Last announce received: \(model.lastAnnounceAt.map { Formatting.heardAgo($0, now: now) } ?? "None yet")")
                 .magHopSettingsNote()
         }

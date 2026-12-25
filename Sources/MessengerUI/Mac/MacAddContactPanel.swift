@@ -32,6 +32,8 @@ struct MacAddContactPanel: View {
     @ViewState private var reviewing: Data?
     @FocusState private var searchFocused: Bool
     @FocusState private var addressFocused: Bool
+    /// Set when Contacts opened the panel in its place.
+    @Environment(\.savedContactReturn) private var savedContactReturn
 
     /// Creates the panel.
     init(model: MessengerModel, openConversation: @escaping (Data) -> Void, close: @escaping () -> Void) {
@@ -68,6 +70,12 @@ struct MacAddContactPanel: View {
                 reviewing = Data(hex: "e3d185ed67fd403da17679540299474e")
             }
             #endif
+        }
+        .task {
+            // In the place of Contacts, the panel loses the focus to the window at first.
+            guard savedContactReturn != nil else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled, reviewing == nil, query.isEmpty, address.isEmpty { searchFocused = true }
         }
         .onChange(of: address) { _, _ in problem = nil }
         .frame(height: reviewing == nil ? Self.baseHeight + resultsHeight(matches) : Self.reviewHeight)

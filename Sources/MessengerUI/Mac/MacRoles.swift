@@ -35,6 +35,8 @@ enum MacLayout {
     static let sidebarMinimum: CGFloat = 260
     static let sidebarIdeal: CGFloat = 310
     static let sidebarMaximum: CGFloat = 400
+    /// From this sidebar width the word Contacts stands beside its symbol.
+    static let contactsTitleFrom: CGFloat = 280
     /// Below this sidebar width the plus menu sits on the row of the Chats title, so the status
     /// below has the full width.
     static let compactStatusBelow: CGFloat = 309.5

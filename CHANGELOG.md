@@ -5,6 +5,48 @@
 - A contact who has been away for hours no longer shows as active or heard recently only because you
   wrote to them. A server can answer with an old announce of the contact, and MagHop now shows when
   the contact was really heard. Messages leave as fast as before.
+- **Contact details** opened from an active peer, in **Connection** or in a server's details, now open
+  **Delivery path** and **Shared in chat**. Before, a tap on them did nothing. The same goes for a
+  contact you just saved or found with **Add contact**, and for a person you unblock from **New chat**.
+- During the setup, **Offline delivery** in **Connection** now opens. Before, a tap on it did nothing.
+
+### Search the active peers
+
+In **Connection** and in the details of a server you can now search the people heard in the last 30
+minutes, with the field above **Active peers**.
+
+- Type part of a name or of an address. Capital letters, accents and extra spaces make no difference.
+  The heading shows how many people match, for example **Active peers · 2 of 34**.
+- Contacts are also found by the name they announce. **Announced as** then says why they are in the
+  list under the name you gave them. People with the same name still show their short address.
+- If nobody matches, **Search in New chat** looks for the same words among everyone MagHop has heard on
+  this device. For a complete address, **Review in New chat** shows it so that you can check it first.
+- Searching happens on your device. It sends nothing, saves nobody and unblocks nobody.
+- The list keeps following the network while you search. What you typed stays if the list becomes empty
+  or the connection drops.
+- On Mac and iPad, ⌘F goes to the field, the arrows move through the people, Return opens the actions
+  and Escape clears the search. VoiceOver says how many people match when you stop typing.
+
+New chat and Find by name now also ignore extra spaces, and accept an address written with spaces.
+
+### Your saved contacts
+
+**Contacts**, beside **All** and **Unread** in Chats, opens everybody you have saved, in one tap. It is
+there before your first chat and works without a connection.
+
+- The list has every saved contact: also people you never wrote to, who were never heard, or whom you
+  blocked. It is in alphabetical order, following the language of your device.
+- Search by name or by any part of the address. The count shows how many match, for example
+  **2 of 12 contacts**. Two contacts with the same name always show their short address.
+- Choosing somebody opens the contact details. Only **Message** opens the chat. Going back brings you to
+  the same search and the same place in the list.
+- A blocked contact shows initials, the short address and **Blocked**, without photo, status or Message.
+  **Unblock…** asks first.
+- **Add contact** in Contacts goes back to the list after **Save contact**, without starting a chat.
+- On the Mac you can do everything from the keyboard: ⌘F for the search, the arrow keys and Return for
+  the list, Escape for one step back.
+- Looking through your contacts sends nothing and changes no chat, draft or unread count. MagHop does
+  not ask for the contacts of your device.
 
 ## 0.3.0 - 2026-12-24
 

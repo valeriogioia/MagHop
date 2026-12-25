@@ -8,67 +8,146 @@ import SwiftUI
 import UIKit
 #endif
 
-/// The focus of an active peer list: the keyboard's row, and where VoiceOver returns to when a
-/// choice closes. The screen owns both, so they outlive the rows.
+/// The focus of an active peer list: the search field or the row with the keyboard, and where
+/// VoiceOver returns to when a choice closes. The screen owns both, so they outlive the rows.
 struct ActivePeerListFocus {
-    /// The row with the keyboard focus, by address.
-    let keyboard: FocusState<Data?>.Binding
+    /// The search field, the row or the New chat offer with the keyboard focus.
+    let keyboard: FocusState<ActivePeerFocus?>.Binding
     /// The row, the section heading or the screen title with the VoiceOver focus.
     let voiceOver: AccessibilityFocusState<ActivePeerFocus?>.Binding
 }
 
-/// "Active peers · 4", with "Last 30 min" on the trailing edge where there is room.
+/// "Active peers · 34", or "Active peers · 2 of 34" while searching, with "Last 30 min" on the
+/// trailing edge. At the largest text sizes the count and the window stand below the name.
 struct ActivePeersHeading: View {
-    let count: Int
+    let results: ActivePeerResults
     let focus: ActivePeerListFocus
 
     @Environment(\.magHopSettingsPane) private var settingsPane
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isDuo) private var isDuo
 
     /// The heading, where VoiceOver returns when the person chosen left the list.
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            SectionTitle(text: "Active peers · \(count)")
-                .accessibilityFocused(focus.voiceOver, equals: .section)
-            if !MagHopDevice.isPhone, !dynamicTypeSize.isAccessibilitySize {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                SectionTitle(text: ActivePeerSearchText.section)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        count
+                        Spacer(minLength: 8)
+                        window
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        count
+                        window.padding(.leading, 4)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityFocused(focus.voiceOver, equals: .section)
+        } else {
+            HStack(alignment: .firstTextBaseline) {
+                SectionTitle(text: results.heading(on: ActivePeerSurface(isDuo: isDuo)))
+                    .monospacedDigit()
+                    .accessibilityFocused(focus.voiceOver, equals: .section)
                 Spacer(minLength: 8)
-                Text("Last 30 min")
-                    .font(settingsPane ? .system(size: 12) : .subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.trailing, 4)
+                window
             }
         }
+    }
+
+    /// "2 of 34", kept together on its own line.
+    private var count: some View {
+        SectionTitle(text: results.countText)
+            .fixedSize()
+    }
+
+    /// "Last 30 min".
+    private var window: some View {
+        Text(ActivePeerSearchText.window)
+            .font(settingsPane ? .system(size: 12) : .subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize()
+            .padding(.trailing, 4)
+    }
+}
+
+extension ActivePeerSurface {
+    /// The surface of this device.
+    @MainActor
+    init(isDuo: Bool) {
+        self = isDuo ? .duo : MagHopDevice.isPhone ? .phone : .wide
     }
 }
 
 /// The rows of "Active peers" in Connection and in a server's details (`mvp-peer-rows`,
-/// `peer-server`): the whole row opens the choice of what to do with the person.
+/// `peer-server`, `peer-search-*`): the whole row opens the choice of what to do with the person.
 struct ActivePeersGroup: View {
-    let rows: [ActivePeerRow]
+    let results: ActivePeerResults
     let now: Date
     let peers: ActivePeerActionsModel
     let focus: ActivePeerListFocus
+    /// The most the group grows to: taller lists scroll inside its border, so what stands around
+    /// the group never moves. Nil shows every row.
+    var maxHeight: CGFloat?
+    /// Answers a key on a row with the keyboard focus; false leaves it to the system.
+    let press: (ActivePeerKey) -> Bool
 
+    /// The height of the rows, for a group that scrolls.
+    @ViewState private var contentHeight = CGFloat.infinity
     @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The rows with their dividers, clipped so a pressed row keeps the group's corners.
     var body: some View {
-        let addresses = rows.map(\.destination)
-        RowGroup(isLazy: rows.count > 50) {
-            ForEach(rows) { row in
-                if row.destination != addresses.first {
-                    Divider().magHopGroupDividerInsets(leading: 62)
-                }
-                ActivePeerRowView(row: row, now: now, peers: peers, focus: focus) { offset in
-                    if let next = ActivePeerFocus.neighbor(of: row.destination, offset: offset, in: addresses) {
-                        focus.keyboard.wrappedValue = next
+        let radius = settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius
+        Group {
+            if let maxHeight {
+                ScrollViewReader { reader in
+                    ScrollView {
+                        rows
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                            .activePeerRowSpace()
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .keepsActivePeerInPlace(results)
+                    .onChange(of: focus.keyboard.wrappedValue) { _, current in
+                        // The arrows walk past the last row in view.
+                        if case .row(let destination) = current { reader.scrollTo(destination) }
                     }
                 }
+                .frame(height: min(contentHeight, maxHeight))
+            } else {
+                rows
             }
         }
-        .clipShape(RoundedRectangle(
-            cornerRadius: settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius, style: .continuous
-        ))
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .rowGroupBackground(.standard, cornerRadius: radius)
+    }
+
+    /// The rows, built as they scroll into view in a long list.
+    @ViewBuilder
+    private var rows: some View {
+        if results.matches.count > 50 {
+            LazyVStack(alignment: .leading, spacing: 0) { people }
+        } else {
+            VStack(alignment: .leading, spacing: 0) { people }
+        }
+    }
+
+    /// One row per person, each with the divider above it.
+    private var people: some View {
+        ForEach(results.matches) { match in
+            VStack(spacing: 0) {
+                if match.id != results.matches.first?.id {
+                    Divider().magHopGroupDividerInsets(leading: 62)
+                }
+                ActivePeerRowView(match: match, now: now, peers: peers, focus: focus, press: press)
+            }
+            .activePeerRowPlace(match.id)
+        }
     }
 }
 
@@ -76,17 +155,20 @@ struct ActivePeersGroup: View {
 /// a chevron. The name and the photo come from the network, so a row without a name or with a
 /// name used twice also shows its short address.
 private struct ActivePeerRowView: View {
-    let row: ActivePeerRow
+    let match: ActivePeerMatch
     let now: Date
     let peers: ActivePeerActionsModel
     let focus: ActivePeerListFocus
-    /// Moves the keyboard focus by this many rows.
-    let moveFocus: (Int) -> Void
+    /// Answers a key; false leaves it to the system.
+    let press: (ActivePeerKey) -> Bool
 
     @Environment(\.magHopSettingsPane) private var settingsPane
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.followActivePeer) private var follow
     @Environment(\.activePeerSplit) private var split
+
+    /// The person of the row.
+    private var row: ActivePeerRow { match.row }
 
     /// F10, which with Shift is the keyboard's secondary click.
     private static let functionTen = KeyEquivalent("\u{F70D}")
@@ -99,10 +181,10 @@ private struct ActivePeerRowView: View {
         }
         .buttonStyle(ActivePeerRowStyle(
             isOpen: peers.selection?.destination == row.destination,
-            isFocused: focus.keyboard.wrappedValue == row.destination
+            isFocused: focus.keyboard.wrappedValue == .row(row.destination)
         ))
-        .modifier(ActivePeerRowKeyboard(isOn: !MagHopDevice.isPhone || split != nil, open: open, moveFocus: moveFocus))
-        .focused(focus.keyboard, equals: row.destination)
+        .modifier(ActivePeerRowKeyboard(isOn: !MagHopDevice.isPhone || split != nil, open: open, press: press))
+        .focused(focus.keyboard, equals: .row(row.destination))
         .onKeyPress(keys: [Self.functionTen], phases: .down) { press in
             guard press.modifiers.contains(.shift) else { return .ignored }
             open()
@@ -111,7 +193,7 @@ private struct ActivePeerRowView: View {
         .activePeerSecondaryClick(open)
         .anchorPreference(key: ActivePeerAnchors.self, value: .bounds) { [row.destination: $0] }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.accessibilityLabel(now: now))
+        .accessibilityLabel(match.accessibilityLabel(now: now))
         .accessibilityHint("Show actions.")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }
@@ -156,25 +238,25 @@ private struct ActivePeerRowView: View {
         .frame(minHeight: 56)
     }
 
-    /// The largest text sizes: the avatar and the state above the text, which wraps freely.
+    /// The largest text sizes: the name beside the avatar, then every detail on its own line.
     private var stacked: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                avatar(size: 56)
-                Spacer(minLength: 8)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                avatar(size: 44)
+                name
+                Spacer(minLength: 0)
                 marker
             }
-            HStack(alignment: .center) {
+            HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
-                    name
-                    detail
+                    ForEach([match.announcedText].compactMap { $0 } + details, id: \.self) { line(verbatim: $0) }
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: 0)
                 chevron
             }
         }
         .padding(.horizontal, 15)
-        .padding(.vertical, 14)
+        .padding(.vertical, 11)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -184,6 +266,10 @@ private struct ActivePeerRowView: View {
             avatar(size: settingsPane ? 30 : 34)
             VStack(alignment: .leading, spacing: 2) {
                 name.lineLimit(1)
+                if let announced = match.announcedText {
+                    Text(verbatim: announced)
+                        .lineLimit(1)
+                }
                 if let address = row.shortAddress {
                     Text(verbatim: address)
                         .font(settingsPane ? .system(size: 12, design: .monospaced) : .system(.footnote, design: .monospaced))
@@ -226,9 +312,24 @@ private struct ActivePeerRowView: View {
         split != nil && peers.selection?.destination == row.destination
     }
 
-    /// "Blocked · 2ea9c0…4cc3 · 26 min ago", with only the parts that apply.
+    /// Why the person matches, then "Blocked · 2ea9c0…4cc3 · 26 min ago".
     private var detail: some View {
-        Text([row.state == .blocked ? row.state.label : nil, row.shortAddress, time].compactMap { $0 }.joined(separator: " · "))
+        VStack(alignment: .leading, spacing: 2) {
+            if let announced = match.announcedText {
+                line(verbatim: announced)
+            }
+            line(verbatim: details.joined(separator: " · "))
+        }
+    }
+
+    /// The state of a blocked person, the short address and the time, with only those that apply.
+    private var details: [String] {
+        [row.state == .blocked ? row.state.label : nil, row.shortAddress, time].compactMap { $0 }
+    }
+
+    /// A line under the name.
+    private func line(verbatim text: String) -> some View {
+        Text(verbatim: text)
             .font(.subheadline)
             .monospacedDigit()
             .foregroundStyle(.secondary)
@@ -298,12 +399,12 @@ private struct ActivePeerRowStyle: ButtonStyle {
     }
 }
 
-/// The keyboard of a row on iPad and Mac: ↑ and ↓ move between people, Return and Space open
-/// the choice.
-private struct ActivePeerRowKeyboard: ViewModifier {
+/// The keyboard of a row on iPad and Mac: ↑ and ↓ move between people and the search field,
+/// Return and Space open the choice, and Escape leaves the search step by step.
+struct ActivePeerRowKeyboard: ViewModifier {
     let isOn: Bool
     let open: () -> Void
-    let moveFocus: (Int) -> Void
+    let press: (ActivePeerKey) -> Bool
 
     /// The row, focusable where a keyboard is expected.
     @ViewBuilder
@@ -313,13 +414,13 @@ private struct ActivePeerRowKeyboard: ViewModifier {
                 .focusable()
                 .focusEffectDisabled()
                 .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
-                    moveFocus(press.key == .upArrow ? -1 : 1)
-                    return .handled
+                    self.press(press.key == .upArrow ? .up : .down) ? .handled : .ignored
                 }
                 .onKeyPress(keys: [.return, .space], phases: .down) { _ in
                     open()
                     return .handled
                 }
+                .onKeyPress(.escape) { press(.escape) ? .handled : .ignored }
         } else {
             content
         }

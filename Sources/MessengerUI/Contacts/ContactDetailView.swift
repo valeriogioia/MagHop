@@ -33,6 +33,9 @@ struct ContactDetailView: View {
     /// Manage blocked contacts, from a blocked contact's details in the iPad contact pane:
     /// opens the Blocked contacts list; nil hides the link.
     var openBlockedContacts: (() -> Void)?
+    /// Whether the details were opened from Contacts, where everybody is saved: no "Saved contact",
+    /// and a blocked contact offers only Unblock (`mvp-contacts*`, `contacts-*`).
+    var isFromContacts = false
 
     private let contacts: ContactsModel
     /// The Block or Unblock confirmation (RM-064).
@@ -48,6 +51,9 @@ struct ContactDetailView: View {
     @Environment(\.isMacInspector) private var isMacInspector
     /// Whether the details are in the iPad inspector or contact sheet, with compact rows.
     @Environment(\.isContactPane) private var isPane
+    /// How the details share the opened iPhone Duo with the list of Contacts.
+    @Environment(\.activePeerSplit) private var split
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Creates the details of a destination, known or not.
     init(
@@ -55,13 +61,15 @@ struct ContactDetailView: View {
         destination: Data,
         onMessage: ((Data) -> Void)? = nil,
         openHistory: ((Data) -> Void)? = nil,
-        openBlockedContacts: (() -> Void)? = nil
+        openBlockedContacts: (() -> Void)? = nil,
+        isFromContacts: Bool = false
     ) {
         self.model = model
         self.destination = destination
         self.onMessage = onMessage
         self.openHistory = openHistory
         self.openBlockedContacts = openBlockedContacts
+        self.isFromContacts = isFromContacts
         contacts = ContactsModel.shared(for: model)
     }
 
@@ -69,7 +77,11 @@ struct ContactDetailView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let detail = contacts.detail(for: destination)
-            if detail.isBlocked {
+            if isFromContacts, let split {
+                splitContent(detail: detail, now: context.date, split: split)
+            } else if detail.isBlocked, isFromContacts {
+                blockedContactContent(detail: detail)
+            } else if detail.isBlocked {
                 blockedContent(detail: detail)
             } else {
                 content(detail: detail, now: context.date)
@@ -103,26 +115,44 @@ struct ContactDetailView: View {
 
     /// The screen for a detail at a given time.
     private func content(detail: ContactDetail, now: Date) -> some View {
-        ContactScreen(title: nil, barTitle: detail.title) {
+        ContactScreen(title: nil, barTitle: isContactsSheet ? SavedContactText.details : detail.title, isInContacts: isContactsSheet) {
             // VoiceOver reads the name, the personal status, its source, then the reachability.
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                 // The status is resolved by the full destination, never by the name.
                 header(detail, status: model.personalStatus(for: destination, at: now))
                 // Photos, files, voice notes and links of this chat; omitted when blocked.
-                SharedInChatEntry(model: model, destination: destination)
+                if !isFromContacts {
+                    SharedInChatEntry(model: model, destination: destination)
+                }
             }
             .accessibilityElement(children: .contain)
             if let announced = detail.announcedNameIfDifferent {
-                ContactSection(title: "Announced name") {
-                    RowGroup(style: isPane ? .muted : .standard) {
-                        ContactRow(title: announced, showsChevron: false) {
-                            EmptyView()
+                if isContactsSheet {
+                    RowGroup(style: .muted) {
+                        paneRow(title: "Announced name", value: announced)
+                            .accessibilityValue(announced)
+                    }
+                } else {
+                    ContactSection(title: "Announced name") {
+                        RowGroup(style: isPane ? .muted : .standard) {
+                            ContactRow(title: announced, showsChevron: false) {
+                                EmptyView()
+                            }
                         }
                     }
                 }
             }
+            if isFromContacts, !isPane {
+                SharedInChatEntry(model: model, destination: destination)
+            }
             ContactSection(title: "LXMF address") {
                 AddressCopyCard(address: destination)
+            }
+            if isContactsSheet {
+                messageButton
+                    .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
+                    .frame(maxWidth: .infinity)
+                SharedInChatEntry(model: model, destination: destination)
             }
             if isMacInspector {
                 // The Mac inspector groups the network rows in one panel (UI review, 05).
@@ -171,12 +201,171 @@ struct ContactDetailView: View {
                 safetySection(isBlocked: false, name: detail.title)
             }
         } footer: {
-            if let onMessage {
+            if let onMessage, !isContactsSheet {
                 MagHopPrimaryButton(title: "Message") {
                     onMessage(contacts.startConversation(with: destination))
                 }
             }
         }
+    }
+
+    // MARK: - From Contacts
+
+    /// Whether the details are in the iPad's sheet of Contacts.
+    private var isContactsSheet: Bool { isFromContacts && isPane }
+
+    /// Message with its symbol, for iPad and the pane of iPhone Duo.
+    @ViewBuilder
+    private var messageButton: some View {
+        if let onMessage {
+            Button {
+                onMessage(contacts.startConversation(with: destination))
+            } label: {
+                Label("Message", systemImage: "text.bubble")
+            }
+            .buttonStyle(ActivePeerCommandStyle(isMain: true))
+        }
+    }
+
+    /// Unblock…, which asks first.
+    private func unblockButton(name: String) -> some View {
+        Button("Unblock…") { safetyRequest = .unblock(destination) }
+            .accessibilityLabel("Unblock \(name)")
+    }
+
+    /// A blocked contact from Contacts on iPhone and iPad (`mvp-contacts`, `contacts-blocked`):
+    /// initials, name, address and Unblock…, and nothing that person shares.
+    private func blockedContactContent(detail: ContactDetail) -> some View {
+        ContactScreen(title: nil, barTitle: isPane ? SavedContactText.details : detail.title, isInContacts: isPane) {
+            VStack(spacing: 10) {
+                PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: avatarSize, tones: .candidates)
+                Text(detail.title)
+                    .font(nameFont)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if isPane {
+                    Text("You’ve blocked this contact.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                } else {
+                    Label("Blocked", systemImage: "nosign")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, isPane ? 72 : 8)
+            .accessibilityElement(children: .combine)
+            VStack(alignment: .leading, spacing: 10) {
+                ContactSection(title: "LXMF address") {
+                    AddressCopyCard(address: destination)
+                }
+                if !isPane {
+                    Text("You won’t receive messages or calls from this address while it’s blocked.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if isPane {
+                unblockButton(name: detail.title)
+                    .buttonStyle(ActivePeerCommandStyle(isMain: false))
+                    .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
+                    .frame(maxWidth: .infinity)
+            } else {
+                Button { safetyRequest = .unblock(destination) } label: { QuietButtonLabel(title: "Unblock…") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Unblock \(detail.title)")
+            }
+        }
+    }
+
+    /// The details beside the list of Contacts on the opened iPhone Duo, or above the fold with
+    /// the person beside the address (`contacts-open`, `contacts-seated`). The network and safety
+    /// rows of the other screens follow below.
+    private func splitContent(detail: ContactDetail, now: Date, split: ActivePeerSplit) -> some View {
+        let isWide = split.isSeated && !dynamicTypeSize.isAccessibilitySize
+        let layout = isWide ? AnyLayout(HStackLayout(alignment: .center, spacing: 24)) : AnyLayout(VStackLayout(spacing: 22))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
+                layout {
+                    splitPerson(detail, now: now)
+                        .frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 16) {
+                        SplitAddressRow(destination: destination)
+                            .id(destination)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 16)
+                            .rowGroupBackground(.standard)
+                        if detail.isBlocked {
+                            unblockButton(name: detail.title)
+                                .buttonStyle(ActivePeerCommandStyle(isMain: false))
+                        } else {
+                            messageButton
+                            if model.connectionPhase != .connected {
+                                Label(ActivePeerText.waiting, systemImage: "clock")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: isWide ? .infinity : 348)
+                }
+                .padding(.vertical, split.isSeated ? 24 : 0)
+                .padding(.bottom, detail.isBlocked ? 0 : 14)
+                if !detail.isBlocked {
+                    if let announced = detail.announcedNameIfDifferent {
+                        ContactSection(title: "Announced name") {
+                            RowGroup { ContactRow(title: announced, showsChevron: false) { EmptyView() } }
+                        }
+                    }
+                    SharedInChatEntry(model: model, destination: destination)
+                    phoneNetwork(detail: detail)
+                    ContactSection(title: "Notifications") { RowGroup { muteToggle } }
+                    safetySection(isBlocked: false, name: detail.title)
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    /// The person in the pane of iPhone Duo: the photo, the name, the status and the
+    /// reachability, or the initials and "Blocked".
+    private func splitPerson(_ detail: ContactDetail, now: Date) -> some View {
+        let peer = StoredPeer(destination: destination, displayName: detail.name)
+        let status = detail.isBlocked ? nil : model.personalStatus(for: destination, at: now)
+        return VStack(spacing: 8) {
+            if detail.isBlocked {
+                PeerAvatar(peer: peer, size: 84, tones: .candidates)
+            } else {
+                LinkedPeerAvatar(peer: peer, size: 84, isLinkOpen: model.isDirectLinkOpen(destination), tones: .candidates)
+            }
+            Text(detail.title)
+                .font(.title.weight(theme.titleWeight))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 8)
+            if let status {
+                Text(verbatim: status.isolatedText)
+                    .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(Text(verbatim: status.noteAccessibilityLabel))
+            }
+            if detail.isBlocked {
+                Text("Blocked").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                ContactStatusText(model: model, destination: destination, font: .subheadline, source: status)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .contain)
     }
 
     /// Network activity, Delivery path, Latest received message and Offline delivery as
@@ -511,7 +700,7 @@ struct ContactDetailView: View {
                     .multilineTextAlignment(.center)
                     .accessibilitySortPriority(1)
             }
-            if detail.isSaved {
+            if detail.isSaved, !isFromContacts {
                 HStack(spacing: 6) {
                     Circle()
                         .fill(MagHopStyle.connected)

@@ -125,10 +125,13 @@ public struct MagHopSettingsWindow: View {
             root(of: pane, model: model, path: path)
                 .macRouteDestinations(model: model, path: path, identityStore: state.identityStore, openConversation: open)
         }
-        .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: open) { destination in
+        .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: open, openDetails: { destination in
             state.showContact(destination)
             showMainWindow()
-        })
+        }, openNewChat: { search in
+            showMainWindow()
+            state.showNewChat(search)
+        }))
     }
 
     /// The first screen of a pane.

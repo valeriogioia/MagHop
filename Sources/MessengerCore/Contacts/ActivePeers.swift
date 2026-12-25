@@ -3,6 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
+import os
 import RNSKit
 
 /// How a person under "Active peers" relates to this device. A block wins over a saved contact.
@@ -64,6 +65,8 @@ public struct ActivePeerRow: Equatable, Identifiable, Sendable {
     public let destination: Data
     /// The local name, else the announced one; nil without either.
     public let name: String?
+    /// The announced name, also when a local one is shown; nil without one that can be seen.
+    public let announcedName: String?
     /// Whether the person is new, saved, or blocked.
     public let state: ActivePeerState
     /// When the person was last heard on the servers of the list.
@@ -72,9 +75,13 @@ public struct ActivePeerRow: Equatable, Identifiable, Sendable {
     public let showsAddress: Bool
 
     /// Creates a row.
-    public init(destination: Data, name: String?, state: ActivePeerState, lastHeard: Date?, showsAddress: Bool) {
+    public init(
+        destination: Data, name: String?, announcedName: String? = nil, state: ActivePeerState, lastHeard: Date?,
+        showsAddress: Bool
+    ) {
         self.destination = destination
         self.name = name
+        self.announcedName = announcedName
         self.state = state
         self.lastHeard = lastHeard
         self.showsAddress = showsAddress
@@ -92,9 +99,13 @@ public struct ActivePeerRow: Equatable, Identifiable, Sendable {
     }
 
     /// What VoiceOver reads: name, state, last heard, and the last four address digits.
-    public func accessibilityLabel(now: Date) -> String {
+    ///
+    /// - Parameters:
+    ///   - now: The time the last heard time is measured from.
+    ///   - announcedText: Why the person matches a search, read after the name.
+    public func accessibilityLabel(now: Date, announcedText: String? = nil) -> String {
         [
-            title, state.label, ActivePeerText.lastHeard(lastHeard, now: now),
+            title, announcedText, state.label, ActivePeerText.lastHeard(lastHeard, now: now),
             "Address ending in \(ActivePeerText.spelled(destination.hex.suffix(4)))",
         ].compactMap { $0 }.joined(separator: ", ")
     }
@@ -162,6 +173,11 @@ public enum ActivePeerText {
     /// characters, and the kind and number of spaces. Two people whose names have the same key
     /// look alike. Look-alike letters of other scripts keep their own key.
     static func nameKey(_ name: String) -> String {
+        PeerNameKeys.of(name).look
+    }
+
+    /// Works out `nameKey(_:)`.
+    fileprivate static func makeNameKey(_ name: String) -> String {
         var visible = String.UnicodeScalarView()
         visible.append(contentsOf: name.unicodeScalars.filter { scalar in
             let category = scalar.properties.generalCategory
@@ -178,8 +194,61 @@ public enum ActivePeerText {
     }
 }
 
-/// Where the focus goes when the choice closes.
+/// The comparable forms of names. Lists compare every name again at each redraw and each edit of a
+/// search, and folding one costs far more than looking it up, so they are kept.
+enum PeerNameKeys {
+    /// The forms of one name.
+    struct Keys: Sendable {
+        /// What the name looks like (`ActivePeerText.nameKey(_:)`).
+        let look: String
+        /// The name as a search compares it: `look` in decomposed UTF-8, so the same letters
+        /// written in two ways are the same bytes, and without the accents, vowel points and
+        /// letter marks that the folding of the system keeps in some scripts.
+        let search: [UInt8]
+
+        /// Works out the forms of `name`.
+        init(_ name: String) {
+            look = ActivePeerText.makeNameKey(name)
+            var letters = String.UnicodeScalarView()
+            letters.append(contentsOf: look.decomposedStringWithCanonicalMapping.unicodeScalars.filter { scalar in
+                // A virama joins letters in Indic scripts and is no accent.
+                let combining = scalar.properties.canonicalCombiningClass
+                return combining == .notReordered || combining == .virama
+            })
+            search = Array(String(letters).utf8)
+        }
+    }
+
+    /// Names kept before all are dropped, so that announced names cannot fill the memory.
+    static let capacity = 20_000
+    private static let kept = OSAllocatedUnfairLock<[String: Keys]>(initialState: [:])
+
+    /// How many names are kept now.
+    static var keptCount: Int { kept.withLock { $0.count } }
+
+    /// The forms of `name`.
+    static func of(_ name: String) -> Keys {
+        if let keys = kept.withLock({ $0[name] }) { return keys }
+        let keys = Keys(name)
+        kept.withLock { kept in
+            if kept.count >= capacity { kept.removeAll() }
+            kept[name] = keys
+        }
+        return keys
+    }
+
+    /// Forgets every name, with the identity that heard them.
+    static func forgetAll() {
+        kept.withLock { $0.removeAll() }
+    }
+}
+
+/// Where the focus is in a list of active peers, and where it goes when the choice closes.
 public enum ActivePeerFocus: Hashable, Sendable {
+    /// The search field.
+    case field
+    /// Search in New chat or Review in New chat, when nobody matches.
+    case offer
     /// The row of this address.
     case row(Data)
     /// The "Active peers" heading, when the person left the list.
@@ -235,6 +304,7 @@ extension ContactsModel {
             ActivePeerRow(
                 destination: peer.destination,
                 name: name,
+                announcedName: ActivePeerText.visibleName(peer.trimmedName),
                 state: activePeerState(peer.destination),
                 lastHeard: lastHeard(peer.destination) ?? peer.lastHeard,
                 showsAddress: name.map { (owners[ActivePeerText.nameKey($0)]?.count ?? 0) > 1 } ?? true

@@ -36,6 +36,8 @@ struct MacHomeView: View {
     /// Whether the user asked for the list while the window is too narrow for it.
     @ViewState private var revealsNarrowSidebar = false
     @ViewState private var sheet: MacSheet?
+    /// What New chat starts with, when the search of the active peers opened it.
+    @ViewState private var newChatSearch: NewChatSearch?
     @ViewState private var chatsQuery = ""
     @ViewState private var announcedPhase: ConnectionPhase = .off
     @FocusState private var searchFocused: Bool
@@ -89,6 +91,12 @@ struct MacHomeView: View {
         .onChange(of: sheet != nil) { _, presented in
             state.isSheetPresented = presented
         }
+        .onChange(of: state.newChatRequest?.sequence) { _, _ in
+            // Search in New chat of the active peers, in Settings.
+            guard let request = state.newChatRequest else { return }
+            newChatSearch = request.search
+            sheet = .newChat
+        }
         .onChange(of: state.command?.sequence) { _, _ in
             if let command = state.command?.kind { handle(command) }
         }
@@ -131,11 +139,14 @@ struct MacHomeView: View {
             }
         }
         .sheet(item: $sheet) { sheet in
-            MacSheetView(sheet: sheet, model: model, identityStore: identityStore) { destination in
+            MacSheetView(sheet: sheet, model: model, identityStore: identityStore, newChatSearch: newChatSearch) { destination in
                 self.sheet = nil
                 select(destination)
             } replace: { next in
                 self.sheet = next
+            } searchNewChat: { search in
+                newChatSearch = search
+                self.sheet = .newChat
             } close: {
                 self.sheet = nil
             }
@@ -214,6 +225,24 @@ struct MacHomeView: View {
                     state.settingsPathRequest = [.serverDetail(server)]
                 }
             }
+        }
+        // `--screen peer-search-*`: the search in the Connection sheet, or in a server's details.
+        if options.useMockEngine, let board = PeerSearchBoard(screen: options.screen) {
+            if board.isServer {
+                state.settingsPane = .connection
+                openSettings()
+                let server = model.settings.servers.primary.id
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    state.settingsPathRequest = [.serverDetail(server)]
+                }
+            } else {
+                sheet = .connection
+            }
+        }
+        // `--screen contacts*`: Contacts, with its search or somebody's details.
+        if options.useMockEngine, SavedContactBoard(screen: options.screen) != nil {
+            sheet = .contacts
         }
         // `--screen mac-review-contact`: Add contact with Review contact open on a heard peer.
         if options.useMockEngine, options.screen == "mac-review-contact" {
@@ -417,9 +446,12 @@ struct MacHomeView: View {
     /// Runs a menu command or a control of the window.
     private func handle(_ command: MacCommand) {
         switch command {
-        case .newChat: sheet = .newChat
+        case .newChat:
+            newChatSearch = nil
+            sheet = .newChat
         case .addContact: sheet = .addContact
         case .showMyCode: sheet = .myCode
+        case .contacts: sheet = .contacts
         case .connection: sheet = .connection
         case .activityLog: sheet = .activityLog
         case .help: sheet = .help

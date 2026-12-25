@@ -10,7 +10,7 @@ import SwiftUI
 /// and peers heard earlier, searchable by name or address, plus "chat by address", which opens a
 /// thread with an address before its first announce. A destination with a conversation reuses it.
 ///
-/// Push it on a `NavigationStack`; Enter LXMF address and Scan QR code push on the same stack.
+/// Enter LXMF address and Scan QR code are routes of the navigation stack that shows it.
 struct NewChatView: View {
     /// The app model.
     let model: MessengerModel
@@ -21,8 +21,9 @@ struct NewChatView: View {
 
     @ViewState private var query = ""
 
-    /// Creates the screen.
-    init(model: MessengerModel, onOpenConversation: @escaping (Data) -> Void) {
+    /// Creates the screen, with the words carried from a search of the active peers, if any.
+    init(model: MessengerModel, search: NewChatSearch? = nil, onOpenConversation: @escaping (Data) -> Void) {
+        _query = ViewState(initialValue: search?.fieldText ?? "")
         self.model = model
         self.onOpenConversation = onOpenConversation
         contacts = ContactsModel.shared(for: model)
@@ -42,15 +43,15 @@ struct NewChatView: View {
             ContactSearchField(label: "Search peers", prompt: "Name or address", text: $query)
             ContactSection(title: "Start with an address") {
                 RowGroup {
-                    NavigationLink {
-                        EnterAddressView(contacts: contacts, purpose: .openChat, onOpenConversation: onOpenConversation)
-                    } label: {
+                    NavigationLink(value: MainRoute.enterAddress(.openChat)) {
                         ContactRow(systemImage: "at", title: "Enter LXMF address")
                     }
                     .buttonStyle(.plain)
                 }
             }
-            if sections.isEmpty {
+            if let review = contacts.newChatAddressReview(for: query, in: sections) {
+                addressReview(review)
+            } else if sections.isEmpty {
                 noMatch
             } else {
                 group("Saved contacts", sections.saved, now: now)
@@ -129,9 +130,7 @@ struct NewChatView: View {
     @ViewBuilder
     private func blockedRow(_ candidate: ContactCandidate, now: Date) -> some View {
         if model.messages(with: candidate.destination).isEmpty {
-            NavigationLink {
-                ContactDetailView(model: model, destination: candidate.destination)
-            } label: {
+            NavigationLink(value: MainRoute.contact(candidate.destination, offersMessage: true)) {
                 CandidateRow(candidate: candidate, now: now)
             }
             .buttonStyle(.plain)
@@ -144,6 +143,38 @@ struct NewChatView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the read-only chat history")
+        }
+    }
+
+    /// A complete address that belongs to nobody listed: all of it, to compare before a
+    /// conversation opens. Nothing is sent or saved.
+    private func addressReview(_ review: NewChatAddressReview) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            RowGroup {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(NewChatAddressReview.label)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(AddressCard.wrappable(review.fullAddress))
+                        .font(.system(.body, design: .monospaced))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .environment(\.layoutDirection, .leftToRight)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(NewChatAddressReview.label), \(ActivePeerText.spokenAddress(review.destination))")
+            }
+            Text(review.note)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+            if review.canMessage {
+                MagHopPrimaryButton(title: LocalizedStringKey(NewChatAddressReview.actionTitle)) {
+                    if let destination = contacts.openReviewedAddress(review) { onOpenConversation(destination) }
+                }
+            }
         }
     }
 
@@ -163,9 +194,7 @@ struct NewChatView: View {
                     message: "Try a different name, scan a code or enter an LXMF address."
                 )
             }
-            NavigationLink {
-                ScanQRCodeView(contacts: contacts, onOpenConversation: onOpenConversation)
-            } label: {
+            NavigationLink(value: MainRoute.scanContact) {
                 QuietButtonLabel(title: QRText.entry)
             }
             .buttonStyle(.plain)

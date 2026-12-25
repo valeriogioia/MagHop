@@ -8,8 +8,8 @@ import SwiftUI
 
 /// The Mac chats list (`chat`, `search`, `unread` and `empty` boards): the Chats heading with
 /// the transport status and the one plus menu (New chat, Add contact, Show my code), the
-/// search field, the All and Unread filters with Check for messages, the conversations, and
-/// the profile footer with Show my code and Settings.
+/// search field, the All and Unread filters with Contacts and Check for messages, the
+/// conversations, and the profile footer with Show my code and Settings.
 ///
 /// The status describes the whole transport: one healthy server keeps it Connected while
 /// another backs off. The avatar dot needs an established direct link. Rows are selected with
@@ -95,6 +95,8 @@ struct MacChatsSidebar: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
             if all.isEmpty {
+                filters
+                    .padding(.horizontal, 12)
                 emptyInbox
                 Spacer(minLength: 0)
             } else {
@@ -231,9 +233,33 @@ struct MacChatsSidebar: View {
             }
             .accessibilityLabel("Unread chats, \(model.unreadChatCount)")
             Spacer(minLength: 0)
+            contactsEntry
             MacCheckForMessagesButton(model: model) { perform(.checkForMessages) }
         }
         .frame(height: 30)
+    }
+
+    /// Contacts, which changes no filter: the address book and the word, or in a narrow sidebar
+    /// the symbol alone.
+    private var contactsEntry: some View {
+        Button {
+            perform(.contacts)
+        } label: {
+            HStack(spacing: 5) {
+                ContactsSymbol(size: 17)
+                if width >= MacLayout.contactsTitleFrom {
+                    Text(SavedContactText.title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .fixedSize()
+                }
+            }
+            .foregroundStyle(MagHopThemedStyle.accent)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 28, minHeight: 24)
+        }
+        .buttonStyle(MacSoftButtonStyle(radius: 8))
+        .help(SavedContactText.title)
+        .accessibilityLabel(SavedContactText.title)
     }
 
     // MARK: List

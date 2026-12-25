@@ -15,6 +15,9 @@ struct ContactScreen<Content: View, Footer: View>: View {
     var hero: String?
     /// The name of the screen for navigation and VoiceOver; the title by default.
     var barTitle: String?
+    /// Whether the screen is in the iPad's sheet of Contacts: on the canvas, with the name of the
+    /// screen in the bar.
+    var isInContacts = false
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
     /// Whether the screen is in the iPad's 300 pt contact pane, with its 16 pt side margins.
@@ -60,7 +63,7 @@ struct ContactScreen<Content: View, Footer: View>: View {
         .scrollDismissesKeyboard(.interactively)
         // The iPad contact pane sits on the boards' raised surface (`.mh-inspect`, `--surface`),
         // under its muted groups; full screens keep the canvas.
-        .background((isPane ? MagHopSurface.group : MagHopSurface.background).ignoresSafeArea())
+        .background((isPane && !isInContacts ? MagHopSurface.group : MagHopSurface.background).ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             if Footer.self != EmptyView.self {
                 VStack(spacing: 4) {
@@ -70,7 +73,7 @@ struct ContactScreen<Content: View, Footer: View>: View {
                 .padding(.vertical, 8)
             }
         }
-        .contactNavigationTitle(barTitle ?? title ?? "")
+        .contactNavigationTitle(barTitle ?? title ?? "", isShown: isInContacts)
     }
 }
 
@@ -81,12 +84,14 @@ extension ContactScreen where Footer == EmptyView {
         message: String? = nil,
         hero: String? = nil,
         barTitle: String? = nil,
+        isInContacts: Bool = false,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
         self.message = message
         self.hero = hero
         self.barTitle = barTitle
+        self.isInContacts = isInContacts
         self.content = content
         self.footer = { EmptyView() }
     }
@@ -113,14 +118,14 @@ extension MagHopStyle {
 }
 
 /// The rounded tile with a symbol above the title of a step (`mvHero` in the HTML).
-struct ContactHero: View {
-    let systemImage: String
+struct ContactHero<Symbol: View>: View {
+    @ViewBuilder let symbol: Symbol
 
     @Environment(\.magHopTheme) private var theme
 
     /// The tinted tile.
     var body: some View {
-        Image(systemName: systemImage)
+        symbol
             .font(.system(size: 30, weight: .regular))
             .foregroundStyle(MagHopThemedStyle.accent)
             .frame(width: 72, height: 72)
@@ -130,6 +135,13 @@ struct ContactHero: View {
                 in: RoundedRectangle(cornerRadius: 20, style: .continuous)
             )
             .accessibilityHidden(true)
+    }
+}
+
+extension ContactHero where Symbol == Image {
+    /// Creates the tile with a system symbol.
+    init(systemImage: String) {
+        self.init { Image(systemName: systemImage) }
     }
 }
 
@@ -332,13 +344,20 @@ struct AddressCopyCard: View {
     /// Whether the card is in the iPad inspector or contact sheet.
     @Environment(\.isContactPane) private var isPane
 
+    /// The digits in a pane, and in the Contacts panel of the Mac, where Footnote is 10 pt.
+    #if os(macOS)
+    private static let paneFont = Font.system(size: 12.5, design: .monospaced)
+    #else
+    private static let paneFont = Font.system(.footnote, design: .monospaced)
+    #endif
+
     /// The card.
     var body: some View {
         Button(action: copy) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ContactFormatting.wrappingAddress(address))
-                        .font(isPane ? .system(.footnote, design: .monospaced) : .system(.callout, design: .monospaced).weight(.semibold))
+                        .font(isPane ? Self.paneFont : .system(.callout, design: .monospaced).weight(.semibold))
                         .lineSpacing(isPane ? 3 : 0)
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
@@ -432,6 +451,8 @@ struct ContactSearchField: View {
     let label: String
     let prompt: String
     @Binding var text: String
+    /// The focus of a list searched in place, whose field shows an outline; nil elsewhere.
+    var focus: FocusState<ActivePeerFocus?>.Binding?
 
     /// The field with its clear button.
     var body: some View {
@@ -439,9 +460,11 @@ struct ContactSearchField: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(label, text: $text, prompt: Text(prompt))
-                .autocorrectionDisabled()
-                .accessibilityLabel(label)
+            if let focus {
+                field.focused(focus, equals: .field)
+            } else {
+                field
+            }
             if !text.isEmpty {
                 Button {
                     text = ""
@@ -459,8 +482,19 @@ struct ContactSearchField: View {
         .frame(minHeight: MagHopStyle.fieldHeight)
         .background(MagHopSurface.field, in: Capsule())
         .overlay {
-            Capsule().strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
+            if focus?.wrappedValue == .field {
+                Capsule().strokeBorder(MagHopThemedStyle.accent, lineWidth: 2)
+            } else {
+                Capsule().strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
+            }
         }
+    }
+
+    /// The text itself.
+    private var field: some View {
+        TextField(label, text: $text, prompt: Text(prompt))
+            .autocorrectionDisabled()
+            .accessibilityLabel(label)
     }
 }
 
@@ -492,16 +526,20 @@ struct ContactEmptyState: View {
 extension View {
     /// Names the screen for navigation and VoiceOver while the large title in the content stands
     /// in for the bar title, as in the boards (only the back button shows in the bar).
-    func contactNavigationTitle(_ title: String) -> some View {
+    ///
+    /// - Parameter isShown: Whether the bar shows the title after all.
+    func contactNavigationTitle(_ title: String, isShown: Bool = false) -> some View {
         #if os(iOS)
         self
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Color.clear
-                        .frame(width: 1, height: 1)
-                        .accessibilityHidden(true)
+                if !isShown {
+                    ToolbarItem(placement: .principal) {
+                        Color.clear
+                            .frame(width: 1, height: 1)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
         #else

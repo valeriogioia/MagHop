@@ -21,17 +21,7 @@ struct MacPanel<Content: View, Footer: View>: View {
     /// The title row, the content and the footer.
     var body: some View {
         VStack(spacing: 0) {
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .accessibilityAddTraits(.isHeader)
-                .overlay(alignment: .leading) {
-                    if let close {
-                        MacHeaderButton(title: "Close", systemImage: "xmark", tint: .secondary, action: close)
-                            .padding(.leading, 9)
-                    }
-                }
+            MacPanelTitle(title: title, close: close) {} trailing: {}
             Divider()
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -46,17 +36,71 @@ struct MacPanel<Content: View, Footer: View>: View {
     }
 }
 
+/// The title row of a Mac panel (`.panel-top`): the centered title, with a line under it where
+/// there is one, Close at the leading end, and the panel's own controls.
+struct MacPanelTitle<Leading: View, Trailing: View>: View {
+    let title: String
+    /// The line under the title, such as a count.
+    var detail: String?
+    var minHeight: CGFloat = 48
+    /// Closes the panel; nil hides the button.
+    var close: (() -> Void)?
+    /// The controls beside Close.
+    @ViewBuilder let leading: () -> Leading
+    /// The controls at the trailing end.
+    @ViewBuilder let trailing: () -> Trailing
+
+    /// The row.
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: minHeight)
+        .overlay(alignment: .leading) {
+            HStack(spacing: 4) {
+                if let close {
+                    MacHeaderButton(title: "Close", systemImage: "xmark", tint: .secondary, action: close)
+                }
+                leading()
+            }
+            .padding(.leading, 9)
+        }
+        .overlay(alignment: .trailing) {
+            trailing()
+                .padding(.trailing, 18)
+        }
+    }
+}
+
 /// A field of the Mac panels (`.mac-field` and `.mac-control`): 11 pt corners on the muted
 /// fill with a hairline, 13.5 pt text, at least 33 pt tall, and the accent ring while focused.
 /// With `systemImage` it leads with that symbol (the search fields).
-struct MacPanelField: View {
+///
+/// Its focus is a flag of its own, or one place of a focus that a screen shares between several
+/// controls (`focused` with `place`).
+struct MacPanelField<Focus: Hashable>: View {
     let label: String
     let prompt: String
     @Binding var text: String
     var systemImage: String?
     var monospaced = false
     var isError = false
-    var focused: FocusState<Bool>.Binding
+    /// The fill under the text; a Settings pane has the muted one of the boards.
+    var fill: MagHopThemedStyle = MagHopSurface.group
+    /// The label of the button that empties the field, which shows while there is text; nil for a
+    /// field without one.
+    var clearLabel: String?
+    var focused: FocusState<Focus>.Binding
+    /// The value of `focused` while this field has the focus.
+    let place: Focus
     var submit: () -> Void = {}
 
     /// The field.
@@ -72,25 +116,53 @@ struct MacPanelField: View {
                 .textFieldStyle(.plain)
                 .font(monospaced ? .system(size: 13.5, design: .monospaced) : .system(size: 13.5))
                 .autocorrectionDisabled()
-                .focused(focused)
+                .focused(focused, equals: place)
                 .onSubmit(submit)
                 .accessibilityLabel(label)
+            if let clearLabel, !text.isEmpty {
+                Button {
+                    text = ""
+                    focused.wrappedValue = place
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 21, height: 21)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, -6)
+                .accessibilityLabel(clearLabel)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(minHeight: 33)
-        .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .background(fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .strokeBorder(isError ? AnyShapeStyle(MagHopStyle.error) : AnyShapeStyle(ConversationStyle.hairline), lineWidth: 1)
         }
         .overlay {
-            if focused.wrappedValue {
+            if focused.wrappedValue == place {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .strokeBorder(MagHopThemedStyle.accent, lineWidth: 2)
                     .padding(-1)
             }
         }
+    }
+}
+
+extension MacPanelField where Focus == Bool {
+    /// A field with a focus of its own.
+    init(
+        label: String, prompt: String, text: Binding<String>, systemImage: String? = nil, monospaced: Bool = false,
+        isError: Bool = false, clearLabel: String? = nil, focused: FocusState<Bool>.Binding, submit: @escaping () -> Void = {}
+    ) {
+        self.init(
+            label: label, prompt: prompt, text: text, systemImage: systemImage, monospaced: monospaced, isError: isError,
+            clearLabel: clearLabel, focused: focused, place: true, submit: submit
+        )
     }
 }
 
@@ -113,8 +185,13 @@ struct MacPanelHeading: View {
 /// contacts, peers active now, then peers heard earlier), and the footer with **Show my code**
 /// and **Add contact**. A complete address that is not in the list opens its chat from a row at
 /// the top; Return opens the first result. Close, Escape and a click outside close the sheet.
+///
+/// Opened from the search of the active peers it starts with the same words. A complete address
+/// that is not in the list then shows in full, and only its **Message** opens the conversation.
 struct MacNewChatPanel: View {
     let model: MessengerModel
+    /// The search that opened the panel; nil from every other place.
+    let search: NewChatSearch?
     /// Opens the conversation with a destination and closes the sheet.
     let openConversation: (Data) -> Void
     /// Replaces this sheet with Show my code.
@@ -131,6 +208,7 @@ struct MacNewChatPanel: View {
     /// Creates the panel.
     init(
         model: MessengerModel,
+        search: NewChatSearch? = nil,
         openConversation: @escaping (Data) -> Void,
         showMyCode: @escaping () -> Void,
         addContact: @escaping () -> Void,
@@ -141,7 +219,9 @@ struct MacNewChatPanel: View {
         self.showMyCode = showMyCode
         self.addContact = addContact
         self.close = close
+        self.search = search
         contacts = ContactsModel.shared(for: model)
+        _query = ViewState(initialValue: search?.fieldText ?? "")
     }
 
     /// The panel, refreshed every 30 seconds for the network tiers.
@@ -159,6 +239,11 @@ struct MacNewChatPanel: View {
         }
         .onExitCommand(perform: close)
         .onAppear { searchFocused = true }
+        .task {
+            // Taking the place of another sheet, the panel loses the focus to the window at first.
+            try? await Task.sleep(for: .milliseconds(300))
+            if search != nil, !Task.isCancelled { searchFocused = true }
+        }
     }
 
     /// The search field above the list.
@@ -166,13 +251,14 @@ struct MacNewChatPanel: View {
         let sections = contacts.newChatSections(matching: query, now: now)
         let rows = sections.saved + sections.active + sections.earlier
         let hidden = sections.activeHiddenCount + sections.earlierHiddenCount
-        let typed = typedAddress(in: rows)
+        let review = search == nil ? nil : contacts.newChatAddressReview(for: query, in: sections)
+        let typed = search == nil ? typedAddress(in: rows) : nil
         return VStack(alignment: .leading, spacing: 0) {
             MacPanelField(
                 label: "Search by name or LXMF address", prompt: "Search by name or LXMF address", text: $query,
                 systemImage: "magnifyingglass", focused: $searchFocused
             ) {
-                submit(rows: rows, typed: typed)
+                if review == nil { submit(rows: rows, typed: typed) }
             }
             .padding(.horizontal, 17)
             .padding(.top, 15)
@@ -192,7 +278,9 @@ struct MacNewChatPanel: View {
                         }
                         row(candidate, now: now)
                     }
-                    if rows.isEmpty, typed == nil {
+                    if let review {
+                        addressReview(review)
+                    } else if rows.isEmpty, typed == nil {
                         noMatch
                     }
                     if hidden > 0 {
@@ -232,14 +320,53 @@ struct MacNewChatPanel: View {
         .accessibilityHint("Opens the conversation")
     }
 
+    /// A complete address from the search of the active peers, to check before Message, which
+    /// opens the conversation and sends nothing (`.ap-address` in design/shared/peers-wide.css).
+    private func addressReview(_ review: NewChatAddressReview) -> some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 4) {
+                Text(NewChatAddressReview.label)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                // Broken here, since the system breaks it with a hyphen. Pasting an address drops
+                // the line break.
+                Text(verbatim: "\(review.fullAddress.prefix(16))\n\(review.fullAddress.dropFirst(16))")
+                    .font(.system(size: 14, design: .monospaced))
+                    .multilineTextAlignment(.center)
+                    .fixedSize()
+                    .textSelection(.enabled)
+                    .environment(\.layoutDirection, .leftToRight)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .overlay(alignment: .top) { Divider() }
+            .overlay(alignment: .bottom) { Divider() }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(NewChatAddressReview.label), \(ActivePeerText.spokenAddress(review.destination))")
+            Text(review.note)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12)
+            if review.canMessage {
+                Button(NewChatAddressReview.actionTitle) {
+                    if let destination = contacts.openReviewedAddress(review) { openConversation(destination) }
+                }
+                .buttonStyle(ActivePeerCommandStyle(isMain: false))
+                .accessibilityHint("Opens the conversation")
+                .padding(.top, 16)
+            }
+        }
+        .padding(.top, 5)
+    }
+
     /// One candidate: a chat, or for a blocked match its read-only history or contact details.
     @ViewBuilder
     private func row(_ candidate: ContactCandidate, now: Date) -> some View {
         if candidate.isBlocked {
             if model.messages(with: candidate.destination).isEmpty {
-                NavigationLink {
-                    ContactDetailView(model: model, destination: candidate.destination)
-                } label: {
+                NavigationLink(value: MainRoute.contact(candidate.destination, offersMessage: true)) {
                     CandidateRow(candidate: candidate, now: now)
                 }
                 .buttonStyle(.plain)

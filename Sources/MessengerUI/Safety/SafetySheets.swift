@@ -252,6 +252,7 @@ struct SafetyConfirmationSheet: View {
             } actions: {
                 outlinedButton("Unblock", label: "Unblock \(name)") { await run() }
                 MagHopSecondaryButton(title: "Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
             }
         }
     }

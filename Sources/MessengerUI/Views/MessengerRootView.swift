@@ -276,7 +276,7 @@ enum MainRoute: Hashable {
     case settings
     /// The Identity pane of Settings on iPad: the iPhone settings' Identity section on its own.
     case identitySettings
-    /// The server list, as a pane of Settings on iPad (the iPhone settings push it directly).
+    /// The server list, from the settings and as a pane of Settings on iPad.
     case servers
     /// Settings → Appearance: the theme and the color scheme.
     case appearance
@@ -294,12 +294,15 @@ enum MainRoute: Hashable {
     case server
     /// The connection status and the active peers.
     case connection
+    /// Contacts: everybody saved by this identity, from Chats.
+    case contacts
     /// Add contact: scan, find by name, or enter an address.
     case addContact
     /// New chat: saved contacts, active and earlier peers, or an address.
     case newChat
-    /// The details of a contact, opened from the conversation header.
-    case contact(Data)
+    /// The details of a contact. `offersMessage` adds Message, where they were not opened from
+    /// the conversation: from an active peer or a contact just saved.
+    case contact(Data, offersMessage: Bool = false)
     /// Back up identity, from the settings or from Back up first in the deletion alert.
     case backup
     /// Import identity, from the settings: replaces the identity with a private key.
@@ -315,9 +318,14 @@ enum MainRoute: Hashable {
     case sharedInChat(Data, SharedCategory = .media)
     /// One item of Shared in chat: its message and index.
     case sharedItem(Data, SharedItemID)
-    /// A step of the contact flows opened directly by a `--screen` launch argument, for
-    /// screenshots: `find-name`, `enter-address`, or `review-contact`.
-    case contactStep(String, Data?)
+    /// Find by name, from Add contact.
+    case findByName
+    /// Enter LXMF address, from Add contact or New chat.
+    case enterAddress(EnterAddressView.Purpose)
+    /// Scan QR code, from Add contact or New chat.
+    case scanContact
+    /// Review contact, before an address is saved.
+    case reviewContact(Data)
     /// Settings → Connection → Activity log.
     case activityLog
     /// The details of an activity event, by its id; `expanded` opens Learn more.
@@ -410,6 +418,11 @@ struct HomeView: View {
     /// The search, the filter and the place in Chats, kept while it moves beside the conversation
     /// and back.
     @ViewState private var chats = ChatsListState()
+    /// The search and the chosen person of Contacts, kept while its screen moves between the
+    /// layouts of iPad and the poses of iPhone Duo.
+    @ViewState private var contacts = ContactsPlace()
+    /// Whether Contacts shows the details beside its list or above the fold, on iPhone Duo.
+    @ViewState private var hasContactPanes = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -466,9 +479,14 @@ struct HomeView: View {
             OnboardingFlow(model: model, screen: options.screen, start: onboardingStart) { peer in
                 isOnboarding = false
                 path = peer.map { [.chat($0)] } ?? []
+            } openRoute: { route in
+                isOnboarding = false
+                path = [.connection, route]
             }
         } else {
             mainScreens
+            .environment(\.pushRoute, PushRoute(push: push))
+            .environment(\.savedContactReturn, path.contains(.contacts) ? SavedContactReturn(show: showSavedContact) : nil)
             .onAppear {
                 guard path.isEmpty else { return }
                 path = initialPath()
@@ -485,7 +503,9 @@ struct HomeView: View {
                 appLock?.clearPendingDestination()
                 path = [.settings, .backup]
             }
-            .onChange(of: path) { _, newPath in
+            .onChange(of: contacts.book?.selection) { settleContacts(from: path) }
+            .onChange(of: path) { oldPath, newPath in
+                settleContacts(from: oldPath)
                 overlays.follow(newPath, isSplit: windowLayout?.isSplit == true)
                 if case .chat(let destination)? = newPath.last {
                     savedConversation = destination.hex
@@ -515,6 +535,13 @@ struct HomeView: View {
                 } else {
                     padScreens(width: proxy.size.width)
                 }
+            }
+            // Over every width of the window, so a resized window keeps the sheet as it is.
+            .sheet(isPresented: Binding(
+                get: { contactsSheet != nil },
+                set: { if !$0 { closeContacts() } }
+            )) {
+                contactsStack
             }
         } else if let poses = options.duoPoses, !poses.isEmpty {
             // Debug: the poses of iPhone Duo one after the other, on any iPhone.
@@ -550,6 +577,10 @@ struct HomeView: View {
         .background(MagHopSurface.background.ignoresSafeArea())
         .environment(\.windowLayout, layout)
         .environment(\.conversationAnchors, anchors)
+        .onChange(of: ActivePeerSplit(arrangement: arrangement, seating: nil) != nil, initial: true) { _, hasPanes in
+            hasContactPanes = hasPanes
+            settleContacts(from: path)
+        }
         .environment(\.activePeerNavigation, ActivePeerNavigation(
             openChat: openConversation,
             // Beside Chats the details open over the conversation, as from its header.
@@ -571,6 +602,7 @@ struct HomeView: View {
                 splitScreens(layout: layout, listWidth: WindowLayout.sidebarWidth(in: width))
             } else {
                 stackScreens
+                    .environment(\.padFocusReturn, focusReturn)
             }
         }
         .environment(\.windowLayout, layout)
@@ -601,14 +633,23 @@ struct HomeView: View {
 
     /// The iPhone navigation: Chats at the root, every screen pushed over it.
     private var stackScreens: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: stackRoutes) {
             ChatsView(model: model, searchFocusRequest: $searchesChats, keptList: chats) { route in
-                path.append(route)
+                openFromChats(route)
             }
             .navigationDestination(for: MainRoute.self) { route in
                 destination(route)
             }
         }
+    }
+
+    /// The path of the single stack; on iPad without Contacts, which is always in a sheet.
+    private var stackRoutes: Binding<[MainRoute]> {
+        guard let sheet = contactsSheet else { return $path }
+        return Binding(
+            get: { Array(path.prefix(sheet.lowerBound)) },
+            set: { path.replaceSubrange(0..<min(sheet.lowerBound, path.count), with: $0) }
+        )
     }
 
     /// The conversation on iPhone Duo, the same view in every arrangement: a stack that holds
@@ -734,8 +775,8 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { usesSheets && SplitRoutes(path: path).sheet != nil },
-            set: { if !$0, usesSheets { closeSheet() } }
+            get: { usesSheets && contactsSheet == nil && SplitRoutes(path: path).sheet != nil },
+            set: { if !$0, usesSheets, contactsSheet == nil { closeSheet() } }
         )) {
             sheetStack
         }
@@ -953,6 +994,9 @@ struct HomeView: View {
     /// Opens a screen from Chats beside the conversation: a chat replaces the selection, any
     /// other screen opens in a sheet over the selected chat. In the stack it is pushed.
     private func openFromChats(_ route: MainRoute) {
+        if route == .contacts {
+            contacts.start(contacts: .shared(for: model), isDuo: isOnDuo)
+        }
         guard windowLayout?.isSplit == true else {
             path.append(route)
             return
@@ -981,6 +1025,100 @@ struct HomeView: View {
         if let opener {
             focusReturn = PadFocusReturn(target: opener)
         }
+    }
+
+    // MARK: - Contacts
+
+    /// The routes of Contacts and of what it opened, on iPad, where they are in a sheet at every
+    /// width of the window; nil elsewhere and while Contacts is closed.
+    private var contactsSheet: Range<Int>? {
+        guard Self.isPad, let start = path.firstIndex(of: .contacts) else { return nil }
+        return start..<path.count
+    }
+
+    /// Contacts in its sheet, with the details and Add contact pushed inside it.
+    @ViewBuilder
+    private var contactsStack: some View {
+        if contactsSheet != nil {
+            NavigationStack(path: Binding(
+                get: { contactsSheet.map { Array(path[($0.lowerBound + 1)..<$0.upperBound]) } ?? [] },
+                set: { routes in
+                    guard let sheet = contactsSheet else { return }
+                    path.replaceSubrange((sheet.lowerBound + 1)..<sheet.upperBound, with: routes)
+                }
+            )) {
+                destination(.contacts)
+                    .navigationDestination(for: MainRoute.self) { route in
+                        destination(route)
+                    }
+            }
+            .environment(\.windowLayout, windowLayout)
+            .environment(\.isContactPane, true)
+            .background {
+                Button("Close", action: escapeContacts)
+                    .keyboardShortcut(.cancelAction)
+                    .frame(width: 0, height: 0)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
+            .frame(idealWidth: 506, idealHeight: 656)
+            .presentationSizing(.fitted)
+        }
+    }
+
+    /// Escape in the sheet: back from a pushed screen, then an empty search, then out.
+    private func escapeContacts() {
+        guard let sheet = contactsSheet else { return }
+        if sheet.count > 1 {
+            path.removeLast()
+        } else if let book = contacts.book, !book.text.isEmpty {
+            book.clear()
+        } else {
+            closeContacts()
+        }
+    }
+
+    /// Leaves Contacts for the chats; on iPad VoiceOver focus goes back to its button.
+    private func closeContacts() {
+        guard let start = path.firstIndex(of: .contacts) else { return }
+        path.removeSubrange(start...)
+        focusReturn = PadFocusReturn(target: .contacts)
+    }
+
+    /// Pushes a screen, once for a second tap during the push. The details of an address that
+    /// was already saved replace the steps of Add contact in Contacts.
+    private func push(_ route: MainRoute) {
+        guard path.last != route else { return }
+        if case .contact = route, let start = path.firstIndex(of: .contacts), path.dropFirst(start + 1).first == .addContact {
+            path = Array(path.prefix(through: start)) + [route]
+        } else {
+            path.append(route)
+        }
+    }
+
+    /// Goes back to Contacts after Save contact, where the new row shows. On iPhone the saved
+    /// contact opens over the list, and one Back leads to it.
+    private func showSavedContact(_ destination: Data) {
+        guard let start = path.firstIndex(of: .contacts) else { return }
+        let list = Array(path.prefix(through: start))
+        if Self.isPad || isOnDuo {
+            path = list
+            contacts.reveal(destination)
+        } else {
+            path = list + [.contact(destination, offersMessage: true)]
+        }
+    }
+
+    /// Keeps the chosen contact on screen when iPhone Duo opens, closes or folds: beside the list
+    /// it is a pane, in one column a pushed screen.
+    private func settleContacts(from previous: [MainRoute]) {
+        let settled = ContactsRoutes(path: path, selection: contacts.book?.selection)
+            .settled(hasPanes: hasContactPanes, previous: previous)
+        contacts.choose(settled.selection)
+        guard path != settled.path else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { path = settled.path }
     }
 
     /// Closes the contact details beside the conversation; VoiceOver focus goes back to the
@@ -1088,6 +1226,10 @@ struct HomeView: View {
         case let screen? where options.useMockEngine && ActivePeerScreenshot(screen: screen) != nil:
             guard ActivePeerScreenshot(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
+        case let screen? where options.useMockEngine && PeerSearchBoard(screen: screen) != nil:
+            guard PeerSearchBoard(screen: screen)?.isServer == true else { return [.connection] }
+            return [.connection, .serverDetail(model.settings.servers.primary.id)]
+        case let screen? where options.useMockEngine && SavedContactBoard(screen: screen) != nil: return [.contacts]
         #endif
         case "servers", "server-order": return [.settings, .servers]
         case "settings": return [.settings]
@@ -1128,9 +1270,10 @@ struct HomeView: View {
             return [.settings, .activityLog] + (event.map { [.activityEvent($0.id, expanded: false)] } ?? [])
         case "new-chat": return [.newChat]
         case "add-contact": return [.addContact]
-        case "find-name", "enter-address": return [.addContact, .contactStep(options.screen ?? "", nil)]
+        case "find-name": return [.addContact, .findByName]
+        case "enter-address": return [.addContact, .enterAddress(.reviewContact)]
         case "review-contact":
-            return [.addContact, .contactStep("review-contact", Data(hex: "e3d185ed67fd403da17679540299474e"))]
+            return [.addContact] + (Data(hex: "e3d185ed67fd403da17679540299474e").map { [.reviewContact($0)] } ?? [])
         default: break
         }
         // Fresh mock data has no conversation to come back to.
@@ -1151,22 +1294,6 @@ struct HomeView: View {
         announcedPhase = phase
         if let text = phase.announcement(from: previous) {
             AccessibilityNotification.Announcement(text).post()
-        }
-    }
-
-    /// A step of the contact flows, opened directly for screenshots.
-    @ViewBuilder
-    private func contactStep(_ step: String, destination: Data?) -> some View {
-        let contacts = ContactsModel.shared(for: model)
-        switch step {
-        case "find-name":
-            FindByNameView(contacts: contacts, onOpenConversation: openConversation)
-        case "review-contact":
-            if let destination {
-                ReviewContactView(contacts: contacts, destination: destination, onOpenConversation: openConversation)
-            }
-        default:
-            EnterAddressView(contacts: contacts, purpose: .reviewContact, onOpenConversation: openConversation)
         }
     }
 
@@ -1315,20 +1442,37 @@ struct HomeView: View {
             )
         case .messageInfo(let destination, let id):
             MessageInfoView(model: model, destination: destination, messageID: id)
+        case .contacts:
+            if let book = contacts.book {
+                ContactsView(
+                    book: book, place: contacts, isCovered: path.last != .contacts,
+                    open: { push($0) }, openChat: openConversation, close: closeContacts
+                )
+            } else {
+                // Contacts at launch, from the launch arguments.
+                Color.clear.onAppear { contacts.start(contacts: .shared(for: model), isDuo: isOnDuo) }
+            }
         case .addContact:
-            AddContactView(model: model, onOpenConversation: openConversation)
+            AddContactView(model: model)
         case .newChat:
             NewChatView(model: model, onOpenConversation: openConversation)
-        case .contact(let destination):
+        case .contact(let destination, let offersMessage):
             ContactDetailView(
                 model: model,
                 destination: destination,
-                onMessage: nil,
-                openHistory: { openHistory($0) },
-                openBlockedContacts: { openBlockedContacts() }
+                onMessage: offersMessage ? { openConversation($0) } : nil,
+                openHistory: { if offersMessage { openConversation($0) } else { openHistory($0) } },
+                openBlockedContacts: { openBlockedContacts() },
+                isFromContacts: offersMessage && path.contains(.contacts)
             )
-        case .contactStep(let step, let destination):
-            contactStep(step, destination: destination)
+        case .findByName:
+            FindByNameView(contacts: .shared(for: model))
+        case .enterAddress(let purpose):
+            EnterAddressView(contacts: .shared(for: model), purpose: purpose, onOpenConversation: openConversation)
+        case .scanContact:
+            ScanQRCodeView(contacts: .shared(for: model))
+        case .reviewContact(let destination):
+            ReviewContactView(contacts: .shared(for: model), destination: destination, onOpenConversation: openConversation)
         case .settings:
             SettingsView(model: model, screenshot: identityScreenshot, backUp: backUp)
         case .identitySettings:

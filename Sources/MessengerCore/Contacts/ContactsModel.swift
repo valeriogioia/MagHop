@@ -74,6 +74,7 @@ public final class ContactsModel {
     /// Forgets the shared contacts model of an app model whose identity was deleted.
     static func discardShared(for messenger: MessengerModel) {
         ContactsModelRegistry.forget(messenger)
+        PeerNameKeys.forgetAll()
     }
 
     // MARK: - Contacts
@@ -226,8 +227,9 @@ public final class ContactsModel {
     /// (ignoring case and diacritics; an empty query matches everything), most recently heard
     /// first, then by name. Used by Find by name.
     public func candidates(matching query: String) -> [ContactCandidate] {
-        allCandidates()
-            .filter { matches($0, query: query) }
+        let search = PeerSearchQuery(query)
+        return allCandidates()
+            .filter { Self.matches($0, search) }
             .sorted(by: Self.byRecency)
     }
 
@@ -243,8 +245,8 @@ public final class ContactsModel {
     /// Only the rows kept are ordered by name on ties, so the cost grows with the peer count,
     /// not with the number of name comparisons.
     public func newChatSections(matching query: String, now: Date) -> NewChatSections {
-        let matcher = CandidateMatcher(query)
-        let found = allCandidates().filter { matcher.matches($0) }
+        let search = PeerSearchQuery(query)
+        let found = allCandidates().filter { Self.matches($0, search) }
         var saved: [ContactCandidate] = []
         var active: [ContactCandidate] = []
         var earlier: [ContactCandidate] = []
@@ -360,8 +362,9 @@ public final class ContactsModel {
     }
 
     /// Whether a candidate's alias, announced name, or address contains the query.
-    private func matches(_ candidate: ContactCandidate, query: String) -> Bool {
-        CandidateMatcher(query).matches(candidate)
+    private static func matches(_ candidate: ContactCandidate, _ query: PeerSearchQuery) -> Bool {
+        query.isBlank || query.matches(name: candidate.alias) || query.matches(name: candidate.announcedName)
+            || query.matches(address: candidate.destination)
     }
 
     /// Most recently heard first, never heard last, then by name and address.
@@ -406,37 +409,6 @@ public final class ContactsModel {
         } catch {
             storageError = "Could not save contacts: \(error.localizedDescription)"
         }
-    }
-}
-
-/// The search of Find by name and New chat, prepared once per query: names match ignoring case
-/// and diacritics; the address matches as lowercase hexadecimal, and only when the query could
-/// be part of one, so most candidates never build their hex string.
-private struct CandidateMatcher {
-    /// The trimmed query; empty matches everything.
-    let term: String
-    /// The query in lowercase when it is made of hexadecimal digits only; nil otherwise.
-    let hexTerm: String?
-
-    /// Prepares the search for `query`.
-    init(_ query: String) {
-        term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = term.lowercased()
-        hexTerm = !lower.isEmpty && lower.allSatisfy(\.isHexDigit) ? lower : nil
-    }
-
-    /// Whether the candidate's alias, announced name, or address contains the query.
-    func matches(_ candidate: ContactCandidate) -> Bool {
-        guard !term.isEmpty else { return true }
-        for name in [candidate.alias, candidate.announcedName] {
-            if let name, name.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
-                return true
-            }
-        }
-        if let hexTerm {
-            return candidate.destination.hex.contains(hexTerm)
-        }
-        return false
     }
 }
 

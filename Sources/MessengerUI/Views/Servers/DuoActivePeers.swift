@@ -34,9 +34,21 @@ enum ActivePeerSplit: Equatable, Sendable {
         return false
     }
 
+    /// Whether the list leaves the lower half, which the system keyboard fills, for the upper
+    /// one while its search is typed. A hardware keyboard leaves it below the fold.
+    func raisesList(whileTyping isTyping: Bool) -> Bool {
+        guard case .seated(_, let lower) = self else { return false }
+        return isTyping && lower < DuoArrangement.minimumSeatHeight
+    }
+
     /// The places of the list and the choice in the space of the screen, which ends where the
     /// free space of the display ends.
-    func frames(in size: CGSize) -> (list: CGRect, pane: CGRect) {
+    ///
+    /// - Parameter isTyping: Whether the search of the list is being typed.
+    func frames(in size: CGSize, isTyping: Bool = false) -> (list: CGRect, pane: CGRect) {
+        if raisesList(whileTyping: isTyping) {
+            return (CGRect(origin: .zero, size: size), .zero)
+        }
         switch self {
         case .columns(let listWidth, let gap):
             let list = min(listWidth, size.width)
@@ -72,6 +84,8 @@ extension EnvironmentValues {
 /// same view in every pose, with its scroll position and focus.
 struct ActivePeerSplitLayout: Layout {
     let split: ActivePeerSplit?
+    /// Whether the search of the list is being typed.
+    var isTyping = false
 
     /// The whole space offered.
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -80,7 +94,7 @@ struct ActivePeerSplitLayout: Layout {
 
     /// Places the list first and then the choice.
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let frames = split?.frames(in: bounds.size)
+        let frames = split?.frames(in: bounds.size, isTyping: isTyping)
         let places = [frames?.list ?? CGRect(origin: .zero, size: bounds.size), frames?.pane ?? .zero]
         for (subview, place) in zip(subviews, places) {
             subview.place(
@@ -99,11 +113,12 @@ struct ColumnRule: View {
     }
 }
 
-/// The pane of the choice on iPhone Duo (`peer-open`, `peer-seated`): the person in a card, or
+/// The pane of the choice on iPhone Duo (`peer-open`, `peer-seated`, `peer-search-open-*`): the person in a card, or
 /// what to do while nobody is chosen.
 struct ActivePeerPane: View {
     let peers: ActivePeerActionsModel
     let split: ActivePeerSplit
+    let search: ActivePeerSearchModel
     /// Opens what Message or Contact details returned.
     let follow: (ActivePeerAction, Data) -> Void
 
@@ -142,10 +157,10 @@ struct ActivePeerPane: View {
                 .font(.system(size: 34))
                 .foregroundStyle(MagHopThemedStyle.accent)
                 .accessibilityHidden(true)
-            Text("Active peers")
+            Text("Peer details")
                 .font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text(split.isSeated ? "Choose someone below to see their address." : "Choose a person to see their address.")
+            Text(search.results(now: Date()).paneGuide)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
@@ -168,8 +183,6 @@ struct ActivePeerCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var nameFocused: Bool
     @AccessibilityFocusState private var headingFocused: Bool
-    /// Whether the address was just copied.
-    @ViewState private var copied = false
 
     /// The card, refreshed every ten seconds for the last-heard time.
     var body: some View {
@@ -204,7 +217,6 @@ struct ActivePeerCard: View {
         .onAppear { focusHeading() }
         .onChange(of: peers.step) { focusHeading() }
         .onChange(of: peers.selection?.destination) {
-            copied = false
             focusHeading()
         }
         .accessibilityElement(children: .contain)
@@ -274,46 +286,12 @@ struct ActivePeerCard: View {
         }
     }
 
-    /// The full address in two lines of sixteen digits, with its own copy button. It always
-    /// reads left to right, and VoiceOver reads it in groups of four digits.
+    /// The full address with its own copy button.
     @ViewBuilder
     private var address: some View {
         if let destination = peers.selection?.destination {
-            let full = PeerPresentation.fullAddress(destination)
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("LXMF address")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Group {
-                        if dynamicTypeSize.isAccessibilitySize {
-                            Text(AddressCard.wrappable(full))
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            // Broken here, since the system breaks it with a hyphen. Pasting an
-                            // address drops the line break.
-                            Text(verbatim: "\(full.prefix(16))\n\(full.dropFirst(16))")
-                                .fixedSize()
-                                .textSelection(.enabled)
-                        }
-                    }
-                    .font(.system(.callout, design: .monospaced))
-                    .environment(\.layoutDirection, .leftToRight)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("LXMF address, \(ActivePeerText.spokenAddress(destination))")
-                if !isWide { Spacer(minLength: 0) }
-                Button { copy(full) } label: {
-                    Image(systemName: copied ? "checkmark" : "square.on.square")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(MagHopThemedStyle.accent)
-                        .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
-                        .background(MagHopThemedStyle.infoFill, in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(copied ? "Address copied" : "Copy LXMF address")
-            }
+            SplitAddressRow(destination: destination, isWide: isWide)
+                .id(destination)
         }
     }
 
@@ -426,6 +404,66 @@ struct ActivePeerCard: View {
         }
     }
 
+    /// Moves VoiceOver to the title of the step.
+    private func focusHeading() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            headingFocused = true
+        }
+    }
+}
+
+/// "LXMF address" with the full address in two lines of sixteen digits and a copy button, on the
+/// cards of iPhone Duo. The address always reads left to right, and VoiceOver reads it in groups
+/// of four digits.
+struct SplitAddressRow: View {
+    let destination: Data
+    /// Whether the row is as wide as its content, beside something else.
+    var isWide = false
+
+    /// Whether the address was just copied.
+    @ViewState private var copied = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// The address and the button.
+    var body: some View {
+        let full = PeerPresentation.fullAddress(destination)
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("LXMF address")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text(AddressCard.wrappable(full))
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        // Broken here, since the system breaks it with a hyphen. Pasting an
+                        // address drops the line break.
+                        Text(verbatim: "\(full.prefix(16))\n\(full.dropFirst(16))")
+                            .fixedSize()
+                            .textSelection(.enabled)
+                    }
+                }
+                .font(.system(.callout, design: .monospaced))
+                .environment(\.layoutDirection, .leftToRight)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("LXMF address, \(ActivePeerText.spokenAddress(destination))")
+            if !isWide { Spacer(minLength: 0) }
+            Button { copy(full) } label: {
+                Image(systemName: copied ? "checkmark" : "square.on.square")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(MagHopThemedStyle.accent)
+                    .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget)
+                    .background(MagHopThemedStyle.infoFill, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(copied ? "Address copied" : "Copy LXMF address")
+        }
+    }
+
     /// Copies the address and says so for a moment.
     private func copy(_ address: String) {
         guard Clipboard.copy(address) else { return }
@@ -434,14 +472,6 @@ struct ActivePeerCard: View {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             copied = false
-        }
-    }
-
-    /// Moves VoiceOver to the title of the step.
-    private func focusHeading() {
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            headingFocused = true
         }
     }
 }
@@ -453,6 +483,8 @@ struct ActivePeerSeatedHeader<Trailing: View>: View {
     let parent: String
     let title: String
     let titleFocus: AccessibilityFocusState<ActivePeerFocus?>.Binding
+    /// Whether the list is searched: only Back and the title in the middle stay.
+    var isSearching = false
     @ViewBuilder let trailing: Trailing
 
     @Environment(\.dismiss) private var dismiss
@@ -462,6 +494,44 @@ struct ActivePeerSeatedHeader<Trailing: View>: View {
 
     /// The row, or several with the largest text.
     var body: some View {
+        Group {
+            if isSearching {
+                searchRow
+            } else {
+                fullRow
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, MagHopStyle.screenInset)
+        .background(MagHopSurface.background)
+    }
+
+    /// Back as a chevron and the title over the search field (`peer-search-seated-matches`).
+    private var searchRow: some View {
+        Text(verbatim: title)
+            .font(.headline)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityFocused(titleFocus, equals: .screen)
+            .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget)
+            .padding(.horizontal, MagHopStyle.minimumTarget)
+            .overlay(alignment: .leading) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(MagHopThemedStyle.accent)
+                        .frame(width: MagHopStyle.minimumTarget, height: MagHopStyle.minimumTarget, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("[", modifiers: .command)
+                .accessibilityLabel("Back to \(parent)")
+            }
+    }
+
+    /// Back with the parent, the title and the status.
+    @ViewBuilder
+    private var fullRow: some View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
@@ -486,9 +556,6 @@ struct ActivePeerSeatedHeader<Trailing: View>: View {
             if !isLarge { Spacer(minLength: 8) }
             trailing
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, MagHopStyle.screenInset)
-        .background(MagHopSurface.background)
     }
 }
 
@@ -496,7 +563,7 @@ struct ActivePeerSeatedHeader<Trailing: View>: View {
 struct ActivePeersNote: View {
     /// The note.
     var body: some View {
-        Text("Heard in the last 30 minutes. They may not be reachable now.")
+        Text("These people may not be reachable now.")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -506,7 +573,8 @@ struct ActivePeersNote: View {
 }
 
 extension View {
-    /// Hides the navigation bar where the list stands below the fold and has its own header.
+    /// Hides the navigation bar where the list has a header of its own: below the fold, and while
+    /// it is searched beside the choice.
     @ViewBuilder
     func activePeerSeatedBar(_ isSeated: Bool) -> some View {
         #if os(iOS)
