@@ -122,9 +122,9 @@ struct ContactsRow: View {
     private var details: some View {
         if row.shortAddress != nil || row.status != nil {
             HStack(spacing: 5) {
-                if row.isBlocked, surface == .phone { Image(systemName: "nosign") }
+                if row.isBlocked, surface != .duo { Image(systemName: "nosign") }
                 if let address = row.shortAddress {
-                    let digits = Text(verbatim: address).font(surface == .phone ? .system(.subheadline, design: .monospaced) : .subheadline)
+                    let digits: Text = Text(verbatim: address).font(surface == .phone ? .system(.subheadline, design: .monospaced) : .subheadline)
                     Text("\(Text(verbatim: row.isBlocked ? "Blocked · " : ""))\(digits)")
                 } else if let status = row.status {
                     Text(verbatim: FileNameText.isolated(status))
