@@ -24,8 +24,8 @@ struct EnterAddressView: View {
     let onOpenConversation: (Data) -> Void
 
     @ViewState private var text = ""
-    @ViewState private var reviewing: Data?
     @FocusState private var focused: Bool
+    @Environment(\.pushRoute) private var pushRoute
 
     /// The hero, the field with its feedback, and the primary action.
     var body: some View {
@@ -45,9 +45,6 @@ struct EnterAddressView: View {
         // The reason is spoken on its own, never as part of the address.
         .onChange(of: rejection(of: result)) { _, reason in
             if let reason { AccessibilityNotification.Announcement(reason).post() }
-        }
-        .navigationDestination(item: $reviewing) { destination in
-            ReviewContactView(contacts: contacts, destination: destination, onOpenConversation: onOpenConversation)
         }
     }
 
@@ -125,7 +122,7 @@ struct EnterAddressView: View {
         focused = false
         switch purpose {
         case .reviewContact:
-            reviewing = destination
+            pushRoute?(.reviewContact(destination))
         case .openChat:
             onOpenConversation(contacts.startConversation(with: destination))
         }

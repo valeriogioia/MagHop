@@ -115,9 +115,7 @@ struct SettingsView: View {
 
                 section("Connection") {
                     RowGroup {
-                        NavigationLink {
-                            ServerListView(model: model)
-                        } label: {
+                        NavigationLink(value: MainRoute.servers) {
                             CardRow(
                                 systemImage: "globe",
                                 title: "Servers",

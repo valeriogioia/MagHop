@@ -39,12 +39,17 @@ struct OnboardingFlow: View {
         case localNetwork
         #endif
         case connection
+        /// The details of a server, from the connection.
+        case serverDetail(UUID)
     }
 
     let model: MessengerModel
     /// Called when the user leaves the setup: with a peer to open its conversation, or nil for
     /// the chat list.
     let finish: (Data?) -> Void
+    /// Called when the user leaves the setup for a screen that Connection opens: its stack holds
+    /// only the setup's own steps. nil on the Mac, whose setup ends once connected.
+    let openRoute: ((MainRoute) -> Void)?
 
     @ViewState private var path: [Step] = []
     @ViewState private var setup: FirstServerSetup
@@ -73,9 +78,13 @@ struct OnboardingFlow: View {
     ///   `setup-connect` presses Connect on that documentation address.
     /// - Parameter start: Where the setup continues after the identity was chosen, with the name
     ///   typed then; nil starts at the name step.
-    init(model: MessengerModel, screen: String? = nil, start: OnboardingStart? = nil, finish: @escaping (Data?) -> Void) {
+    init(
+        model: MessengerModel, screen: String? = nil, start: OnboardingStart? = nil, finish: @escaping (Data?) -> Void,
+        openRoute: ((MainRoute) -> Void)? = nil
+    ) {
         self.model = model
         self.finish = finish
+        self.openRoute = openRoute
         self.screen = screen
         importedIdentity = start?.importedIdentity == true || screen == "setup-imported"
         restoredStatus = start?.restoredBlockedCount.map { count in
@@ -167,11 +176,14 @@ struct OnboardingFlow: View {
                             finish(nil)
                         }
                     }
+                case .serverDetail(let id):
+                    ServerDetailView(servers: ServersModel(model: model), serverID: id, parent: "Connection")
                 }
             }
         }
         .environment(\.setupPanel, showsPanel)
         .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: { finish($0) }))
+        .environment(\.pushRoute, PushRoute(push: open))
         .task {
             guard !hasStarted else { return }
             hasStarted = true
@@ -205,6 +217,16 @@ struct OnboardingFlow: View {
         #else
         true
         #endif
+    }
+
+    /// Opens a screen from Connection: a server's details as a step, any other one after the
+    /// setup, over Connection in the app's own stack.
+    private func open(_ route: MainRoute) {
+        if case .serverDetail(let id) = route {
+            if path.last != .serverDetail(id) { path.append(.serverDetail(id)) }
+        } else {
+            openRoute?(route)
+        }
     }
 
     /// Leaves the current step, keeping what was typed and selected.

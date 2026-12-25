@@ -15,11 +15,11 @@ struct ReviewContactView: View {
     let contacts: ContactsModel
     /// The address under review.
     let destination: Data
-    /// Opens the conversation with a destination.
+    /// Opens the conversation with a destination, after Save on the Mac.
     let onOpenConversation: (Data) -> Void
 
     @ViewState private var alias = ""
-    @ViewState private var showingContact: Data?
+    @Environment(\.pushRoute) private var pushRoute
     #if os(macOS)
     @ViewState private var copied = false
     @FocusState private var aliasFocused: Bool
@@ -85,9 +85,6 @@ struct ReviewContactView: View {
             MagHopPrimaryButton(title: saved == nil ? "Save contact" : "Open contact") {
                 save()
             }
-        }
-        .navigationDestination(item: $showingContact) { destination in
-            ContactDetailView(model: contacts.messenger, destination: destination, onMessage: onOpenConversation)
         }
     }
 
@@ -306,9 +303,9 @@ struct ReviewContactView: View {
         switch contacts.save(destination, alias: alias) {
         case .saved:
             AccessibilityNotification.Announcement("Contact saved.").post()
-            showingContact = destination
+            pushRoute?(.contact(destination, offersMessage: true))
         case .alreadySaved:
-            showingContact = destination
+            pushRoute?(.contact(destination, offersMessage: true))
         case .rejected:
             break
         }

@@ -276,7 +276,7 @@ enum MainRoute: Hashable {
     case settings
     /// The Identity pane of Settings on iPad: the iPhone settings' Identity section on its own.
     case identitySettings
-    /// The server list, as a pane of Settings on iPad (the iPhone settings push it directly).
+    /// The server list, from the settings and as a pane of Settings on iPad.
     case servers
     /// Settings → Appearance: the theme and the color scheme.
     case appearance
@@ -298,8 +298,9 @@ enum MainRoute: Hashable {
     case addContact
     /// New chat: saved contacts, active and earlier peers, or an address.
     case newChat
-    /// The details of a contact, opened from the conversation header.
-    case contact(Data)
+    /// The details of a contact. `offersMessage` adds Message, where they were not opened from
+    /// the conversation: from an active peer or a contact just saved.
+    case contact(Data, offersMessage: Bool = false)
     /// Back up identity, from the settings or from Back up first in the deletion alert.
     case backup
     /// Import identity, from the settings: replaces the identity with a private key.
@@ -315,9 +316,14 @@ enum MainRoute: Hashable {
     case sharedInChat(Data, SharedCategory = .media)
     /// One item of Shared in chat: its message and index.
     case sharedItem(Data, SharedItemID)
-    /// A step of the contact flows opened directly by a `--screen` launch argument, for
-    /// screenshots: `find-name`, `enter-address`, or `review-contact`.
-    case contactStep(String, Data?)
+    /// Find by name, from Add contact.
+    case findByName
+    /// Enter LXMF address, from Add contact or New chat.
+    case enterAddress(EnterAddressView.Purpose)
+    /// Scan QR code, from Add contact or New chat.
+    case scanContact
+    /// Review contact, before an address is saved.
+    case reviewContact(Data)
     /// Settings → Connection → Activity log.
     case activityLog
     /// The details of an activity event, by its id; `expanded` opens Learn more.
@@ -466,9 +472,13 @@ struct HomeView: View {
             OnboardingFlow(model: model, screen: options.screen, start: onboardingStart) { peer in
                 isOnboarding = false
                 path = peer.map { [.chat($0)] } ?? []
+            } openRoute: { route in
+                isOnboarding = false
+                path = [.connection, route]
             }
         } else {
             mainScreens
+            .pushesRoutes(on: $path)
             .onAppear {
                 guard path.isEmpty else { return }
                 path = initialPath()
@@ -1128,9 +1138,10 @@ struct HomeView: View {
             return [.settings, .activityLog] + (event.map { [.activityEvent($0.id, expanded: false)] } ?? [])
         case "new-chat": return [.newChat]
         case "add-contact": return [.addContact]
-        case "find-name", "enter-address": return [.addContact, .contactStep(options.screen ?? "", nil)]
+        case "find-name": return [.addContact, .findByName]
+        case "enter-address": return [.addContact, .enterAddress(.reviewContact)]
         case "review-contact":
-            return [.addContact, .contactStep("review-contact", Data(hex: "e3d185ed67fd403da17679540299474e"))]
+            return [.addContact] + (Data(hex: "e3d185ed67fd403da17679540299474e").map { [.reviewContact($0)] } ?? [])
         default: break
         }
         // Fresh mock data has no conversation to come back to.
@@ -1151,22 +1162,6 @@ struct HomeView: View {
         announcedPhase = phase
         if let text = phase.announcement(from: previous) {
             AccessibilityNotification.Announcement(text).post()
-        }
-    }
-
-    /// A step of the contact flows, opened directly for screenshots.
-    @ViewBuilder
-    private func contactStep(_ step: String, destination: Data?) -> some View {
-        let contacts = ContactsModel.shared(for: model)
-        switch step {
-        case "find-name":
-            FindByNameView(contacts: contacts, onOpenConversation: openConversation)
-        case "review-contact":
-            if let destination {
-                ReviewContactView(contacts: contacts, destination: destination, onOpenConversation: openConversation)
-            }
-        default:
-            EnterAddressView(contacts: contacts, purpose: .reviewContact, onOpenConversation: openConversation)
         }
     }
 
@@ -1316,19 +1311,25 @@ struct HomeView: View {
         case .messageInfo(let destination, let id):
             MessageInfoView(model: model, destination: destination, messageID: id)
         case .addContact:
-            AddContactView(model: model, onOpenConversation: openConversation)
+            AddContactView(model: model)
         case .newChat:
             NewChatView(model: model, onOpenConversation: openConversation)
-        case .contact(let destination):
+        case .contact(let destination, let offersMessage):
             ContactDetailView(
                 model: model,
                 destination: destination,
-                onMessage: nil,
-                openHistory: { openHistory($0) },
+                onMessage: offersMessage ? { openConversation($0) } : nil,
+                openHistory: { if offersMessage { openConversation($0) } else { openHistory($0) } },
                 openBlockedContacts: { openBlockedContacts() }
             )
-        case .contactStep(let step, let destination):
-            contactStep(step, destination: destination)
+        case .findByName:
+            FindByNameView(contacts: .shared(for: model))
+        case .enterAddress(let purpose):
+            EnterAddressView(contacts: .shared(for: model), purpose: purpose, onOpenConversation: openConversation)
+        case .scanContact:
+            ScanQRCodeView(contacts: .shared(for: model))
+        case .reviewContact(let destination):
+            ReviewContactView(contacts: .shared(for: model), destination: destination, onOpenConversation: openConversation)
         case .settings:
             SettingsView(model: model, screenshot: identityScreenshot, backUp: backUp)
         case .identitySettings:
