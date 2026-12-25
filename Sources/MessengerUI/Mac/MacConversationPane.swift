@@ -253,10 +253,14 @@ struct MacSheetView: View {
     let sheet: MacSheet
     @Bindable var model: MessengerModel
     let identityStore: IdentityStore?
+    /// What New chat starts with; nil for an empty search.
+    var newChatSearch: NewChatSearch?
     /// Opens a conversation and closes the sheet.
     let openConversation: (Data) -> Void
     /// Replaces this sheet with another one (New chat's Show my code and Add contact).
     var replace: (MacSheet) -> Void = { _ in }
+    /// Replaces Connection with New chat and the words of its search.
+    var searchNewChat: (NewChatSearch) -> Void = { _ in }
     let close: () -> Void
 
     @ViewState private var path: [MainRoute] = []
@@ -281,9 +285,11 @@ struct MacSheetView: View {
         case .newChat:
             NavigationStack(path: $path) {
                 MacNewChatPanel(
-                    model: model, openConversation: openConversation,
+                    model: model, search: newChatSearch, openConversation: openConversation,
                     showMyCode: { replace(.myCode) }, addContact: { replace(.addContact) }, close: close
                 )
+                // Another search asked for while New chat is open starts it afresh.
+                .id(newChatSearch)
                 .macRouteDestinations(model: model, path: $path, identityStore: identityStore, openConversation: openConversation)
             }
             .frame(width: sheet.width, height: sheet.listHeight)
@@ -319,14 +325,12 @@ struct MacSheetView: View {
                 }
         }
         .environment(\.magHopSettingsPane, sheet.usesSettingsGrid)
-        .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: openConversation) { destination in
+        .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: openConversation, openDetails: { destination in
             openConversation(destination)
             MacAppState.shared.showContact(destination)
-        })
+        }, openNewChat: searchNewChat))
         .modifier(MacSettingsSwitches(isOn: sheet.usesSettingsGrid))
-        .environment(\.reportMacSheetContent) { content, isPushed in
-            resize(toContent: content, isPushed: isPushed)
-        }
+        .environment(\.reportMacSheetContent) { resize(to: $0) }
         .frame(width: Self.fittingWidth(sheet.width), height: stackHeight)
         .readsMacSheetWindow(sheetWindow)
         .magHopAppearance()
@@ -340,11 +344,12 @@ struct MacSheetView: View {
 
     /// Follows the content of the current screen, up to what the display allows, and notes
     /// whether it is a pushed one.
-    private func resize(toContent content: CGFloat, isPushed: Bool) {
-        if isPushed != showsPushedScreen { showsPushedScreen = isPushed }
+    private func resize(to content: MacSheetContent) {
+        if content.isPushed != showsPushedScreen { showsPushedScreen = content.isPushed }
         guard sheet.listHeight == nil else { return }
         let height = MacSheetHeight.fitting(
-            content: content, current: contentHeight, tallest: MacSheetHeight.tallest(for: sheetWindow.window), isPushed: isPushed
+            content: content.height, current: contentHeight, tallest: MacSheetHeight.tallest(for: sheetWindow.window),
+            keepsHeight: content.isPushed || content.keepsHeight
         )
         if height != contentHeight { contentHeight = height }
     }

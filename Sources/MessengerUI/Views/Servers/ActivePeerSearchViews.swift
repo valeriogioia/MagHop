@@ -136,8 +136,11 @@ struct ActivePeersEmptyCard: View {
             Button(words.actionTitle) { openNewChat(words) }
                 .buttonStyle(ActivePeerCommandStyle(isMain: false))
                 .fixedSize()
-                .padding(.top, 8)
+                #if os(macOS)
+                .modifier(MacPeerOfferKeyboard(focus: focus) { openNewChat(words) })
+                #endif
                 .focused(focus.keyboard, equals: .offer)
+                .padding(.top, 8)
         } else {
             Button { openNewChat(words) } label: {
                 QuietButtonLabel(title: words.actionTitle)

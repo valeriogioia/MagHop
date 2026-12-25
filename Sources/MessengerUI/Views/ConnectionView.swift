@@ -81,7 +81,9 @@ struct ConnectionOverviewView: View {
             content(now: context.date)
             #endif
         }
-        .activePeerChoice(peers, focus: peerFocus, search: search) { showsPeers(model.connectionPhase) || search.isEditing }
+        .activePeerChoice(peers, focus: peerFocus, search: search) {
+            showsPeers(model.connectionPhase) || search.isEditing || (settingsPane && !search.text.isEmpty)
+        }
     }
 
     /// The keyboard and VoiceOver focus of the people.
@@ -337,7 +339,7 @@ struct ConnectionOverviewView: View {
     // MARK: - Mac Settings pane
 
     /// The Mac pane at a given time: the state with Announce now, its notice with the recovery,
-    /// the servers, the offline delivery and the activity log, the active peers, and Disconnect
+    /// the servers, the active peers, the offline delivery and the activity log, and Disconnect
     /// with Open chats. The recovery stays with its notice, above lists of any length.
     private func paneContent(now: Date) -> some View {
         let phase = model.connectionPhase
@@ -356,6 +358,9 @@ struct ConnectionOverviewView: View {
                 }
             }
             paneServers(now: now)
+            if showsPeers(phase) || search.isEditing || !search.text.isEmpty {
+                panePeers(now: now)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Delivery and diagnostics")
                 RowGroup {
@@ -374,12 +379,6 @@ struct ConnectionOverviewView: View {
                     .buttonStyle(.plain)
                 }
             }
-            switch phase {
-            case .connected, .connecting, .delayed, .lost, .off:
-                panePeers(phase: phase, now: now)
-            case .unreachable, .localNetworkDenied:
-                EmptyView()
-            }
             if offersOpenChats {
                 paneEndActions(for: phase)
             }
@@ -389,7 +388,9 @@ struct ConnectionOverviewView: View {
             // board.
             if !offersOpenChats && phase != .off {
                 ToolbarItem(placement: .cancellationAction) {
+                    // The place brings Escape with it, which belongs to Done.
                     paneDisconnectButton
+                        .keyboardShortcut(nil)
                 }
             }
         }
@@ -506,27 +507,14 @@ struct ConnectionOverviewView: View {
         }
     }
 
-    /// "Active peers · N" with the peers heard in the last 30 minutes, each opening what can be
-    /// done with them (`connection` with `peer-*`), or why there are none, and when the last
-    /// announce arrived.
-    private func panePeers(phase: ConnectionPhase, now: Date) -> some View {
-        let results = search.results(now: now)
-        let keys = ActivePeerSearchKeys(search: search, peers: peers, focus: peerFocus) { _ in }
-        return VStack(alignment: .leading, spacing: 8) {
-            ActivePeersHeading(results: results, focus: peerFocus)
-            if results.matches.isEmpty {
-                RowGroup {
-                    CardRow(
-                        systemImage: nil,
-                        title: phase == .connected ? "No active peers" : "No recent peers",
-                        subtitle: phase == .connected
-                            ? "Listening for announces. You can still message a known address."
-                            : "Peers appear here after they announce."
-                    )
-                }
-            } else {
-                ActivePeersGroup(results: results, now: now, peers: peers, focus: peerFocus) { keys.press($0) }
-            }
+    /// The search with the people heard in the last 30 minutes, each opening what can be done with
+    /// them (`peer-search-*`), and when the last announce arrived.
+    private func panePeers(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MacActivePeersSection(
+                search: search, results: search.results(now: now), now: now, peers: peers, focus: peerFocus,
+                rowsHeight: MacActivePeersSection.RowsHeight.connection
+            )
             Text("Last announce received: \(model.lastAnnounceAt.map { Formatting.heardAgo($0, now: now) } ?? "None yet")")
                 .magHopSettingsNote()
         }

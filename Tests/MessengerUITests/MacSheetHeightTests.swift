@@ -42,11 +42,11 @@ struct MacSheetHeightTests {
 
     /// A pushed screen makes the sheet taller but never shorter; the first screen does both.
     @Test func pushedScreensOnlyGrow() {
-        #expect(MacSheetHeight.fitting(content: 300, current: 743, tallest: 1_000, isPushed: true) == 743)
-        #expect(MacSheetHeight.fitting(content: 900, current: 743, tallest: 1_000, isPushed: true) == 900)
+        #expect(MacSheetHeight.fitting(content: 300, current: 743, tallest: 1_000, keepsHeight: true) == 743)
+        #expect(MacSheetHeight.fitting(content: 900, current: 743, tallest: 1_000, keepsHeight: true) == 900)
         #expect(MacSheetHeight.fitting(content: 743, current: 900, tallest: 1_000) == 743)
         // The display still wins, for example after moving to a smaller one.
-        #expect(MacSheetHeight.fitting(content: 300, current: 743, tallest: 520, isPushed: true) == 520)
+        #expect(MacSheetHeight.fitting(content: 300, current: 743, tallest: 520, keepsHeight: true) == 520)
     }
 
     /// Three active peers with a notice (743 pt of content) fit a 1080 pt display with a Dock.
