@@ -53,6 +53,7 @@
   };
 
   function header(person) {
+    if(D.peers.disconnected())person={...person,live:false};
     const headerBack = D.view().width===669;
     const size = D.view().layout==='open' ? 64 : D.view().layout==='chat' ? 44 : 52;
     const overflow = D.view().width===669 ? control('more','More','more') : '';

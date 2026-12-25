@@ -1,0 +1,75 @@
+/* Address book reuses the Chats field and person rows. A fold never bisects a control. */
+#duo-screen[data-directory] :is(#duo-list,#duo-thread){display:none}
+#duo-contacts{position:absolute;inset:0 var(--safe-right) 0 0;background:var(--bg);letter-spacing:-.28px;display:grid;grid-template-rows:minmax(0,1fr)}
+#duo-contacts[hidden],#duo-contacts .dt-keys,#duo-contacts:not(.dc-editing) .dp-done,#duo-contacts .dp-clear[hidden]{display:none}
+#duo-contacts :is(h1,h3):focus{outline:none}
+#duo-contacts button:not([data-key]){display:flex;align-items:center;min-height:44px}
+#duo-contacts p,#duo-contacts small{font-size:15px;line-height:1.35;color:var(--muted)}
+#duo-contacts h2{font-size:21px;line-height:1.16;font-weight:var(--weight);letter-spacing:-.6px}
+.dc-source,.dc-detail{min-height:0;min-width:0;padding:24px 18px var(--safe-bottom)}
+.dc-source{display:flex;flex-direction:column}
+.dc-source>header,.dc-search,.dc-detail header{display:flex;align-items:center;gap:12px}
+.dc-source h1{font-size:34px;font-weight:var(--heavy);line-height:1.1;letter-spacing:-1.35px;color:var(--title)}
+.dc-source .dc-add{color:var(--badgeInk);background:var(--badge);border-radius:50%;width:44px;justify-content:center;margin-left:auto}
+.dc-search{margin:16px 3px 4px;flex-shrink:0}
+#duo-contacts .duo-list-search{flex:1;min-width:0;margin:0}
+#duo-contacts .dp-clear{width:44px;justify-content:center}
+#duo-contacts #dc-count{font-variant-numeric:tabular-nums;font-size:14px;margin:6px 6px 0}
+#dc-results{flex:1;min-height:0;position:relative;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+#duo-contacts .dc-group h2{font-size:16px;letter-spacing:0;padding:12px 6px 6px;color:var(--accent)}
+#duo-contacts .dc-row{padding:9px 13px;gap:11px;--duo-avatar-rim:var(--surface)}
+#duo-contacts .dc-row small{font-size:14px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
+#duo-contacts .dc-row[aria-current]{background:var(--chosen);color:white;--duo-avatar-rim:var(--chosen)}
+#duo-contacts .dc-row[aria-current] :is(small,svg){color:inherit}
+#duo-contacts .dc-row[aria-current]:focus-visible{outline:2px solid white;outline-offset:-4px}
+#duo-contacts .dc-empty,.dc-guide{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:12px;min-height:95%;gap:8px}
+#duo-contacts .dc-empty>svg,.dc-guide>svg{color:var(--accent);margin-bottom:5px}
+#duo-contacts .dc-empty .dp-primary{gap:7px;padding:0 20px;font-weight:var(--weight);border-radius:24px;margin-top:12px}
+.dc-detail{padding-inline:26px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+.dc-detail header{position:relative;min-height:44px;justify-content:center}
+#duo-contacts .dc-detail header h2{font-size:18px}
+.dc-detail header .dp-back{position:absolute;left:0;font-size:0;width:44px}
+.dc-close{position:absolute;right:0;top:0;width:44px;border-radius:50%;background:var(--muted-fill);justify-content:center;color:var(--accent)}
+.dc-profile{text-align:center;margin:42px auto 24px}
+.dc-profile h3{margin:12px 0 5px;font-size:29px;font-weight:var(--heavy);letter-spacing:-.9px;overflow-wrap:anywhere}
+#duo-contacts .dc-profile p{color:var(--ink);font-size:17px;margin:0 0 6px;overflow-wrap:anywhere}
+.dc-meta{max-width:348px;width:100%;margin-inline:auto}
+.dc-meta .dp-address{padding:15px 20px;border:1px solid var(--divider);border-radius:21px;background:var(--surface)}
+#duo-contacts .dp-buttons button{min-height:49px}
+#duo-contacts.dc-editing .dc-source{padding-top:12px}
+.dc-editing .dc-source header{justify-content:center;min-height:44px;position:relative}
+.dc-editing .dc-source h1{font-size:19px;letter-spacing:-.6px;color:var(--ink);font-weight:var(--weight)}
+.dc-editing .dc-source .dp-back{position:absolute;left:0;padding:0;gap:0;min-width:44px;font-size:0}
+#duo-contacts.dc-editing .dc-source .dc-add{display:none}
+.dc-editing .dc-search{margin-top:5px}
+#duo-contacts.dc-typing .dt-keys{display:grid}
+#duo-contacts.dc-typing .dc-source{padding-bottom:0}
+#duo-contacts.dc-typing .dc-group h2{padding-top:7px}
+#duo-screen:is([data-pose=Cover],[data-pose=Upright]) #duo-contacts.dc-typing{grid-template-rows:1fr 310px}
+#duo-screen[data-pose=Cover] #duo-contacts.dc-typing .dt-keys{--key-gap:5px;gap:7px;padding:10px 5px var(--safe-bottom)}
+#duo-screen[data-pose=Cover] #duo-contacts .dt-keys button{font-size:20px}
+#duo-screen[data-pose=Cover] #duo-contacts .dt-keys button:is(.dt-control,.dt-space){font-size:16px}
+#duo-screen[data-pose=Cover] #duo-contacts .dt-keys button svg{max-width:23px}
+#duo-screen[data-pose=Upright] #duo-contacts{inset:var(--safe-top) 0 0}
+#duo-screen[data-content=split] #duo-contacts{grid-template-columns:381px 1fr}
+#duo-screen[data-content=split] .dc-source{padding-top:16px;border-right:1px solid var(--divider)}
+#duo-screen[data-content=split] .dc-source header{flex-wrap:wrap;column-gap:4px;row-gap:0}
+#duo-screen[data-content=split] .dc-source header .dp-back{width:100%}
+#duo-screen[data-content=split] .dc-editing .dc-source header .dp-back{width:44px}
+#duo-screen[data-layout=book] #duo-contacts{grid-template-columns:455.5px 1fr;gap:40px;background:transparent}
+#duo-screen[data-pose=Seated] #duo-contacts{right:0;grid-template-rows:var(--seam) 1fr}
+#duo-screen[data-pose=Seated] .dc-source{grid-row:2;padding:var(--fold-margin) 32px var(--safe-bottom)}
+#duo-screen:is([data-pose=Seated],[data-pose=Upright]) .dc-source header{position:relative;justify-content:center;min-height:44px}
+#duo-screen:is([data-pose=Seated],[data-pose=Upright]) .dc-source header .dp-back{position:absolute;left:0}
+#duo-screen:is([data-pose=Seated],[data-pose=Upright]) .dc-source header .dc-add{position:absolute;right:0}
+#duo-screen[data-pose=Seated] .dc-source h1{font-size:23px;letter-spacing:-.75px}
+#duo-screen[data-pose=Seated] .dc-detail{grid-row:1;padding:var(--safe-top) 32px var(--fold-margin)}
+#duo-screen[data-pose=Seated] .dc-detail:not(.dc-guide){display:grid;grid-template-columns:1fr 1.24fr;grid-template-rows:auto 1fr;column-gap:24px;align-items:center}
+#duo-screen[data-pose=Seated] .dc-detail header{grid-column:1/-1}
+#duo-screen[data-pose=Seated] .dc-profile{margin:0;min-width:0}
+#duo-screen[data-pose=Seated] .dc-meta .dp-address{margin-top:0}
+#duo-screen[data-pose=Seated] .dc-typing .dc-detail{display:none}
+#duo-screen[data-pose=Seated] #duo-contacts.dc-typing .dc-source{grid-row:1;padding:var(--safe-top) 32px var(--fold-margin)}
+#duo-screen[data-pose=Seated] #duo-contacts.dc-typing .dt-keys{margin-top:30.5px}
+#duo-sheet .dp-entry{margin:12px 8px}
+#duo-sheet :is([data-review],[data-save],[data-dc-confirm]){color:var(--accent);font-weight:650}

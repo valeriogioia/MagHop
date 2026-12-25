@@ -110,7 +110,7 @@ let syncTimer,summaryTimer,syncSnapshot=false,firstBatch=true;
 const isPrefs=()=>s.screen in catalog.Settings;
 const isNet=()=>s.screen in catalog.Network||s.screen in catalog['First run'];
 const showApp=()=>!(s.screen in catalog['First run'])&&s.screen!=='locked';
-const live=p=>p===maya&&s.connected&&!prefs.isBlocked(p.name);
+const live=p=>p===maya&&s.connected&&!prefs.isBlocked(p.address);
 const heard=p=>live(p)?'Connected':p.heard==='Connected'?'Active':p.heard;
 const sys=matchMedia('(prefers-color-scheme: dark)');
 function setTheme(){root.dataset.theme=s.theme;root.dataset.mode=s.scheme==='system'?(sys.matches?'dark':'light'):s.scheme}
@@ -140,13 +140,13 @@ function highlight(str){
 }
 const searchField=(key,hint,v='',label=hint)=>`<label class="mh-field">${icon('search',16)}<input type="search" id="${key}" placeholder="${hint}" aria-label="${label}" autocomplete="off" value="${esc(v)}"><button data-act="clear:${key}" aria-label="Clear search" ${v?'':'hidden'}>${icon('close',14)}</button></label>`;
 function row(p,hit){
- const m=hit||p.messages.at(-1),at=people.indexOf(p),status=prefs.isBlocked(p.name)?'Blocked':(live(p)?'Connected · ':'')+(m?.type==='photo'&&!m?.text?'Photo':m?.text||'Start a chat');
+ const m=hit||p.messages.at(-1),at=people.indexOf(p),status=prefs.isBlocked(p.address)?'Blocked':(live(p)?'Connected · ':'')+(m?.type==='photo'&&!m?.text?'Photo':m?.text||'Start a chat');
  return `<button class="mh-row ${p===current&&!hit&&!blank?'active':''}" data-act="pick:${at}:${hit?p.messages.indexOf(hit):-1}">${avatar(p.name,s.theme==='pop'?40:36,live(p),p.address)}
  <span class="item-copy"><span class="item-top"><strong class="clip">${highlight(p.name)}</strong><time>${esc(hit?hit.time:p.last)}</time></span>
  <span class="snippet">${!live(p)&&m?.type==='file'?icon('file',14):!live(p)&&m?.delivery?(m.delivery==='Trying'?WideFiles.waves:icon(m.delivery==='Delivered'?'done':'clock',13)):''}<span class="clip">${highlight(hit?hit.text:status)}</span>${!hit&&p.unread?'<b>'+p.unread+'</b>':''}</span></span></button>`;
 }
 function list(){
- const all=blank?[]:people.filter(p=>(!filter||p.unread)&&!(people.includes(filesChat)&&p!==filesChat&&p.address===filesChat.address)),matches=all.filter(p=>match(p.name+' '+p.address,find));
+ const all=blank?[]:people.filter(p=>!WideContacts.blocked(p.address)&&(!filter||p.unread)&&!(people.includes(filesChat)&&p!==filesChat&&p.address===filesChat.address)),matches=all.filter(p=>match(p.name+' '+p.address,find));
  const hits=find?all.flatMap(p=>p.messages.filter(m=>m.type==='text'&&(!m.early||$('#app').clientHeight>=1030)&&match(m.text,find)).reverse().map(m=>row(p,m))).join(''):'';
  return (matches.length&&find?'<div class="mini-heading">Chats</div>':'')+matches.map(p=>row(p)).join('')+(hits?'<div class="mini-heading">Messages</div>'+hits:'')||`<div class="no-items">${find?'No results':filter?'No unread chats':'No chats yet'}</div>`;
 }
@@ -183,7 +183,7 @@ function sidebar(){
  <div class="mh-current"><h1>Chats${mark}</h1>${ib('screen:profile','settings','Settings · ⌘,',23)}${ib('plus','plus','New chat or add contact',27,'mh-icon mh-plus')}
  <button data-act="screen:connection" class="byline ${s.connected||syncExample()?'':'off'}" title="${status}" aria-label="${status}" aria-description="${syncDescription()}"><i aria-hidden="true"></i><span class="pad-status-text">${status}</span></button></div>
  ${searchField('find','Search chats',find)}
- <div class="mh-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${network.relayEnabled()||syncExample()?`<button data-act="sync" class="sync" aria-label="Check for messages" title="Check for messages · ⌘R" ${canRefresh()?'':'disabled'}>${refreshIcon()}</button>`:''}</div>
+ <div class="mh-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${WideContacts.entry()}${network.relayEnabled()||syncExample()?`<button data-act="sync" class="sync" aria-label="Check for messages" title="Check for messages · ⌘R" ${canRefresh()?'':'disabled'}>${refreshIcon()}</button>`:''}</div>
  <div class="pad-list-area"><div class="mh-list">${list()}</div><div class="pad-sync-result" role="status" aria-atomic="true"></div></div>
  <div class="mh-person"><button class="person-tap" data-act="screen:profile">${avatar(s.name,32)}<span class="clip">${esc(s.name)}<small>My profile</small></span></button>${ib('screen:card','qr','Show my code',17)}</div>
  <div class="splitter" role="separator" aria-label="Resize chats" aria-orientation="vertical" aria-valuemin="260" aria-valuemax="400" aria-valuenow="310" tabindex="0"></div></aside>`;
@@ -252,7 +252,7 @@ function messageLog(){
  ${list.map((m,i)=>(i===cut?'<div class="unread-line">Unread messages</div>':'')+message(m,i)).join('')||'<div class="no-items">Start a conversation with '+esc(current.name)+'.</div>'}</div></div>`;
 }
 function composer(){
- if(prefs.isBlocked(current.name))return `<div class="mh-compose"><div class="blocked-text">This contact is blocked. ${btn('screen:blocked','Manage blocked contacts','link')}</div></div>`;
+ if(prefs.isBlocked(current.address))return `<div class="mh-compose"><div class="blocked-text">This contact is blocked. ${btn('screen:blocked','Manage blocked contacts','link')}</div></div>`;
  const has=current.files.length>0,ready=has||current.draft.trim();
  return `<div class="mh-compose">${current.reply?quoted(current.reply,false):''}
  ${has?fileTray():''}
@@ -268,7 +268,7 @@ function fileTray(){
  ${total>256?`<p>${total>1000?'The recipient may refuse this size. ':''}Over the 256 KB relay limit. ${photo?'Choose a smaller image or send directly.':'Send directly when connected.'}</p>`:''}</div>`;
 }
 function inspector(){
- const p=current,blocked=prefs.isBlocked(p.name);
+ const p=current,blocked=prefs.isBlocked(p.address);
  return `<aside class="mh-inspect" aria-label="${p.outsideFiles?'Conversation details':'Contact details'}"${p.outsideFiles?' data-outside-files':''}><div class="ins-title">${p.outsideFiles?'Conversation details':'Contact details'}${ib('inspector','close','Close contact details')}</div>
  <div class="ins-top">${avatar(p.name,82,live(p),p.address)}<h2>${esc(p.name)}</h2>${ContactStatus.header(p,heard(p),blocked)}</div>
  ${blocked?'':ChatLibrary.entry({name:p.name,hasItems:p===maya||!!p.outsideFiles})}
@@ -284,7 +284,7 @@ function thread(){
  const nav=`<div class="mh-top inline-tools">${traffic(true)}${ib('toggle','sidebar','Show sidebar · ⌃⌘S')}</div>`;
  if(blank)return `<section class="mh-thread">${nav}<div class="empty"><img src="mockups/mvp-app-icon.png" alt=""><h2>Start a conversation</h2><p>Choose someone you know or share your code.</p>${btn('screen:new','New chat','main')}${btn('screen:card','Show my code','link')}</div></section>`;
  return `<section class="mh-thread" aria-label="Chat with ${esc(p.name)}">
- <header class="chat-top">${nav}<button data-act="inspector" class="ident" aria-label="${esc(p.name)}, ${live(p)?'direct link open':heard(p)}. Open details">${avatar(p.name,38,live(p),p.address)}<span class="clip"><strong class="clip">${esc(p.name)}</strong><small>${prefs.isBlocked(p.name)?'Blocked':heard(p)}</small></span></button>
+ <header class="chat-top">${nav}<button data-act="inspector" class="ident" aria-label="${esc(p.name)}, ${live(p)?'direct link open':heard(p)}. Open details">${avatar(p.name,38,live(p),p.address)}<span class="clip"><strong class="clip">${esc(p.name)}</strong><small>${prefs.isBlocked(p.address)?'Blocked':heard(p)}</small></span></button>
  <div class="cover-tools">${ib('threadSearch','search','Find in conversation · ⌘F',19)}${ib('inspector','info','Contact details · ⌘I',20,'mh-icon'+(aside?' on':''))}${ib('tools','more','Conversation actions',19)}</div></header>
  ${panel==='threadFind'?'<div class="thread-search">'+searchField('local','Find in conversation')+'<span id="match-count"></span>'+ib('jumpNext','down','Next match')+ib('closeFind','close','Close search')+'</div>':''}
  ${WidePeers.banner(p.address)}${messageLog()}${composer()}</section>${aside?inspector():''}`;
@@ -292,7 +292,7 @@ function thread(){
 const selection=()=>people.concat(extraPeers.filter(p=>!people.includes(p)));
 function results(term=''){
  const matchPeople=selection().filter(p=>match(p.name+' '+p.address,term));
- const standard=matchPeople.map(p=>`<button class="mh-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36,false,p.address)}${ContactStatus.candidate(p,s.screen==='new'?p.elapsed:heard(p),prefs.isBlocked(p.name))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
+ const standard=matchPeople.map(p=>`<button class="mh-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36,false,p.address)}${ContactStatus.candidate(p,s.screen==='new'?p.elapsed:heard(p),prefs.isBlocked(p.address))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
  return s.screen==='new'?WidePeers.historyResults(term,selection(),standard):standard;
 }
 const frame=(title,body,foot='',cls='')=>`<section class="mh-panel ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="panel-top">${traffic()}<strong>${esc(title)}</strong></div><div class="mh-scroll">${body}</div>${foot?'<div class="panel-foot">'+foot+'</div>':''}</section>`;
@@ -327,20 +327,21 @@ function fileCommands(m,opt){
 }
 function modal(){
  const p=current,n=esc(p.name);
+ if(WideContacts.isDirectory(s.screen))return WideContacts.html();
  if(isPrefs())return prefs.html(s.screen);
  if(isNet())return network.html(s.screen);
  switch(overlay||s.screen){
  case 'scan':return frame('Scan QR code',presentation.scanner(),btn('screen:add','Back')+btn('sampleCode','Use sample code','main'));
  case 'new':return frame('New chat',searchField('who','Search by name or LXMF address')+'<div class="mini-heading">Contacts and known peers</div><div id="peers">'+results()+'</div>',btn('screen:card','Show my code','link')+btn('screen:add','Add contact','main'),'meeting');
  case 'add':return frame('Add contact',`<p>Choose someone you’ve heard on the network or enter their complete address.</p>${searchField('lookup','Find a peer by name')}<div id="found"></div><label class="stack-label">LXMF address<input spellcheck="false" class="mh-control" id="destination" placeholder="32 hexadecimal digits" autocomplete="off"></label>${btn('scan',icon('qr',16)+' Scan QR code','link')}<div id="invalid" role="alert"></div>`,cancel+btn('review','Review','main'));
- case 'verify':return frame('Review contact',`<p class="helper">Compare this address with your contact before sending a message.</p><code class="destination">${selected.address}</code><label class="stack-label">Saved name<input class="mh-control" id="alias" maxlength="48" value="${esc(selected.name)}"></label>`,btn('screen:add','Back')+btn('saveContact','Save and open chat','main'));
+ case 'verify':return frame('Review contact',`<p class="helper">Compare this address with your contact before sending a message.</p><code class="destination">${selected.address}</code><label class="stack-label">Saved name<input class="mh-control" id="alias" maxlength="48" value="${esc(selected.name)}"></label>`,btn('screen:add','Back')+btn('saveContact',WideContacts.adding()?'Save contact':'Save and open chat','main'));
  case 'info':return messageInfo(focusMsg);
  case 'block':return frame('Block '+p.name+'?',`<p>You won’t receive new messages from ${n}. Your chat will stay on this device.</p>`,cancel+btn('blockYes','Block contact','destructive'));
  case 'safety':return frame('Report '+p.name,`<p>MagHop moderators will see your address and can reply to you. You can block this contact separately.</p><label class="stack-label">Reason<select class="mh-control" id="reason"><option>Spam</option><option>Harassment</option><option>Illegal content</option><option>Other</option></select></label>
  <div class="ins-data">${tuple('Reported address','…'+p.address.slice(-8))}${tuple('Your address','…83ecabeb')}</div>
  <label class="stack-label">Additional details (optional)<textarea class="mh-control" id="reasonText" placeholder="Describe the issue"></textarea></label>
  <p class="helper">The report includes both public addresses and your reason. Only the messages you select below will be included.</p><div class="report-rows">${p.messages.filter(m=>!m.delivery).map(m=>'<label><input type="checkbox" name="reported" value="'+p.messages.indexOf(m)+'"> '+esc(m.text||'Photo')+'</label>').join('')}</div>`,cancel+btn('report','Review report','main'));
- case 'checkReport':return frame('Review report',`<p>${report}</p><div class="mini-heading">Reported address</div><code class="destination">${p.address}</code><div class="mini-heading">Your address</div><code class="destination">beee2e9c5c91c097b3d2a9e283ecabeb</code><p class="helper">Your public key and signature let MagHop verify the source of the report. Moderators can reply to your address. This preview won’t send any data.</p>${prefs.isBlocked(p.name)?'<b>Already blocked</b>':'<label><input id="alsoBlock" type="checkbox" checked> Also block</label>'}`,cancel+btn('submit','Submit report','main'));
+ case 'checkReport':return frame('Review report',`<p>${report}</p><div class="mini-heading">Reported address</div><code class="destination">${p.address}</code><div class="mini-heading">Your address</div><code class="destination">beee2e9c5c91c097b3d2a9e283ecabeb</code><p class="helper">Your public key and signature let MagHop verify the source of the report. Moderators can reply to your address. This preview won’t send any data.</p>${prefs.isBlocked(p.address)?'<b>Already blocked</b>':'<label><input id="alsoBlock" type="checkbox" checked> Also block</label>'}`,cancel+btn('submit','Submit report','main'));
  case 'photo':return `<section class="photo-view" role="dialog" aria-label="Photo viewer"><div>${ib('close','close','Close photo')}<strong>${n} · 09:38</strong><a href="ipad/shared/lake.jpg" download="Lake.jpg" title="Save sample photo">${icon('download',20)}</a></div><img src="ipad/shared/lake.jpg" alt="Cabin below the mountains reflected in an alpine lake"></section>`;
  case 'delete':return frame('Delete message?',`<p>This removes the message from this device only. It can’t be undone.</p>`,cancel+btn('deleteYes','Delete message','destructive'));
  case 'stop':return frame('Stop sending?',`<p>MagHop will stop trying to send this message. You can try again later.</p>`,cancel+btn('stopYes','Stop sending','destructive'));
@@ -438,8 +439,9 @@ function render(){
  const nextFocus=field?document.getElementById(field):action?$$('[data-act]').find(b=>b.dataset.act===action):null;
  if(nextFocus&&!nextFocus.closest('[inert]')){
  nextFocus.focus({preventScroll:true});if(caret!=null&&nextFocus.setSelectionRange)nextFocus.setSelectionRange(caret,caret);
- }else if(layer&&field!=='sceneQuery')$('.scrim input:not(#ap-search,[type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
+ }else if(layer&&field!=='sceneQuery')$('.scrim input:not(#ap-search,#directory-search,[type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
  WidePeers.mount();
+ WideContacts.mount();
  if(jump){const n=$('[data-index="'+current.messages.indexOf(jump)+'"]');n?.scrollIntoView({block:'center'});n?.classList.add('focus-msg');jump=null}
 }
 function selectChat(p,m=null){
@@ -474,6 +476,7 @@ function go(id,fixture=false){
  if(maya.preview){maya.files=[];maya.reply=null;maya.draft='';maya.preview=false}
  }
  const previousScreen=s.screen;
+ WideContacts.prepare(id,fixture,previousScreen);
  panel=overlay='';s.screen=id;
  presentation?.open(id,fixture,current);
  if(id==='chat'){aside=false;recording=0;peekSide=false}
@@ -518,6 +521,7 @@ function dismiss(){
  if(panel&&panel!=='threadFind'){showMenu(panel);if(s.screen==='menu'){s.screen='chat';reference()}return}
  if(overlay==='file'&&WideFiles.key('Escape'))return;
  if(overlay){overlay='';render();return}
+ if(WideContacts.dismiss())return;
  if($('.scrim')){
  if(s.screen==='server-order')return go('connection');
  if($('.scrim [data-act="net:relayBack"]'))return network.click('relayBack');
@@ -538,6 +542,7 @@ function small(){return ($('#app').clientWidth||innerWidth)<(presentation?.colla
 function full(){root.toggleAttribute('data-full');position()}
 /** Keep this demo contact local. Saving never opens or creates a conversation. */
 function savePeer(p){
+ if(p.saved)WideContacts.remember(p);
  const chosen=selection().find(item=>item.address===p.addr);
  const elapsed=p.heard==null?'Not heard yet':p.heard+' min ago';
  if(chosen){chosen.name=ActivePeers.label(p);return chosen}
@@ -561,7 +566,7 @@ window.M={copy,state,searchField,openKnown,icon,esc,traffic,frame,btn,avatar,go,
 
 function guide(mode){
  const d=$('#guide'),lib=mode==='library';
- const keys=[['⌘ N','New chat'],['⇧ ⌘ F','Search chats'],['⌘ F',document.getElementById('ap-search')?'Search active peers':'Find in conversation'],['⌘ I','Contact details'],['⌘ ,','Settings'],['⌃ ⌘ S','Toggle sidebar'],['⇧ ⌘ A','Add attachment'],['⌘ R','Check for messages'],['⌘ Return','Send message'],['Return','Insert line break'],['⇧ F10','Message menu'],['Esc','Dismiss the active layer']];
+ const keys=[['⌘ N','New chat'],['⇧ ⌘ F','Search chats'],['⌘ F',document.getElementById('directory-search')?'Search contacts':document.getElementById('ap-search')?'Search active peers':'Find in conversation'],['⌘ I','Contact details'],['⌘ ,','Settings'],['⌃ ⌘ S','Toggle sidebar'],['⇧ ⌘ A','Add attachment'],['⌘ R','Check for messages'],['⌘ Return','Send message'],['Return','Insert line break'],['⇧ F10','Message menu'],['Esc','Dismiss the active layer']];
  d.innerHTML=`<div class="guide-head"><h2 id="guideTitle">${lib?'Screen library':screens[s.screen][0]}</h2>${ib('exitGuide','close','Close')}</div>`+
  (lib?searchField('sceneQuery','Search screens')+`<div class="lib-scroll">${Object.entries(catalog).map(([group,items])=>`<div class="lib-section"><div class="mini-heading">${group}</div>${Object.entries(items).map(([id,[label]])=>`<button class="scene-link" data-act="scene:${id}">${label}${icon(s.screen===id?'check':'chevron',15)}</button>`).join('')}</div>`).join('')}<p class="no-items" hidden>No matching screens</p></div>`:
  `<div class="lib-scroll notes"><p>${screens[s.screen][1]}</p><h3>Keyboard shortcuts</h3>${keys.map(([key,label])=>`<div>${label}<kbd>${key}</kbd></div>`).join('')}<p class="helper">This is an offline prototype with sample data. Your browser may reserve some shortcuts. Native permissions, file checks, security and network activity are simulated.</p><div><a href="ipad/Boards.html#system">Design system</a><a href="ipad/boards/${s.theme}-${root.dataset.mode}/${s.screen}.png">Open PNG</a><a href="ipad/README.md">Handoff</a></div></div>`);
@@ -684,7 +689,9 @@ function handle(button){
  case 'sync':return announceSync();
  case 'all':case 'unread':filter=a==='unread';break;
  case 'pick':return selectChat(people[k],people[k].messages[i]);
- case 'meet':return s.screen==='add'?pickContact(selection()[k]):selectChat(selection()[k]);
+ case 'meet':
+ if(WideContacts.blocked(selection()[k].address))return toast('Unblock this contact first.');
+ return s.screen==='add'?pickContact(selection()[k]):selectChat(selection()[k]);
  case 'clear':{let field=document.getElementById(k);field.value='';field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();return}
  case 'threadSearch':panel='threadFind';render();$('#local').focus();return;
  case 'jumpNext':return localSearch(true);
@@ -723,17 +730,25 @@ function handle(button){
  case 'deleteYes':current.messages=current.messages.filter(m=>m!==focusMsg);overlay='';toast('Message deleted from this device.');break;
  case 'again':focusMsg.reason='';focusMsg.delivery=s.connected?'Trying':'Queued';focusMsg.time='09:43';overlay='';toast('Trying again for up to 24 hours.');break;
  case 'stopYes':focusMsg.delivery='Not delivered';focusMsg.reason='Sending stopped.';overlay='';break;
- case 'blockYes':ContactStatus.remove(current.address);prefs.block(current.name);audio.pause();overlay='';toast('Contact blocked.');break;
+ case 'blockYes':ContactStatus.remove(current.address);WideContacts.revoke(current.address);prefs.block(current.name,current.address);audio.pause();overlay='';toast('Contact blocked.');break;
  case 'reportMessage':go('safety');{const ch=$('input[name=reported][value="'+current.messages.indexOf(focusMsg)+'"]');if(ch)ch.checked=true}return;
  case 'report':report=esc($('#reason').value)+' · '+esc($('#reasonText').value.trim()||'No additional details');report+=$$('input[name=reported]:checked').map(i=>'<br>“'+esc(current.messages[+i.value].text)+'”').join('')||'<br>No messages selected.';overlay='checkReport';break;
- case 'submit':if($('#alsoBlock')?.checked){ContactStatus.remove(current.address);prefs.block(current.name)}go('chat');toast('Preview complete. No report was sent.');return;
+ case 'submit':if($('#alsoBlock')?.checked){ContactStatus.remove(current.address);WideContacts.revoke(current.address);prefs.block(current.name,current.address)}go('chat');toast('Preview complete. No report was sent.');return;
  case 'scan':return go('scan');
  case 'review':{
  const address=$('#destination').value.trim().toLowerCase().replace(/^lxm:\/\//,'');
  if(!/^[a-f0-9]{32}$/.test(address)){$('#invalid').textContent='Enter all 32 hexadecimal digits.';return}
  if(address==='beee2e9c5c91c097b3d2a9e283ecabeb'){$('#invalid').textContent='This is your own address.';return}
  return pickContact(selection().find(p=>p.address===address)||person('',address,'',0,'Not heard yet'))}
- case 'saveContact':selected.name=$('#alias').value.trim()||selected.address.slice(-6);return selectChat(selected);
+ case 'saveContact':{
+ if(WideContacts.blocked(selected.address))return toast('Unblock this contact first.');
+ selected.name=$('#alias').value.trim()||selected.address.slice(-6);
+ if(WideContacts.savedContact(selected)){
+   if(!selection().some(p=>p.address===selected.address))extraPeers.push(selected);
+   overlay='';return;
+ }
+ return selectChat(selected);
+ }
  case 'close':return dismiss();
  }
  render();

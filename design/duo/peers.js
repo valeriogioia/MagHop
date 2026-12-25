@@ -261,6 +261,7 @@
       case 'save':
         if(!draft.trim()||p.blocked)return;
         p.announcedName??=p.name;p.saved=true;p.name=draft.trim();
+        D.directory.record(p);
         panel='';result='Contact saved';
         for(const chat of D.people)if(chat.peer?.addr===address)chat.name=p.name;
         if(fromChat){D.select(D.state.contact);D.toast(result);return}
@@ -414,5 +415,5 @@
     }
     refresh();
   });
-  D.peers={enter,begin,visible,fold,back,fromBanner,disconnected:()=>offline};
+  D.peers={enter,begin,visible,fold,back,fromBanner,goOffline:()=>{offline=true},disconnected:()=>offline};
 })();
