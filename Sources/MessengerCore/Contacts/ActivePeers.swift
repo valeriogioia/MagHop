@@ -64,6 +64,8 @@ public struct ActivePeerRow: Equatable, Identifiable, Sendable {
     public let destination: Data
     /// The local name, else the announced one; nil without either.
     public let name: String?
+    /// The announced name, also when a local one is shown; nil without one that can be seen.
+    public let announcedName: String?
     /// Whether the person is new, saved, or blocked.
     public let state: ActivePeerState
     /// When the person was last heard on the servers of the list.
@@ -72,9 +74,13 @@ public struct ActivePeerRow: Equatable, Identifiable, Sendable {
     public let showsAddress: Bool
 
     /// Creates a row.
-    public init(destination: Data, name: String?, state: ActivePeerState, lastHeard: Date?, showsAddress: Bool) {
+    public init(
+        destination: Data, name: String?, announcedName: String? = nil, state: ActivePeerState, lastHeard: Date?,
+        showsAddress: Bool
+    ) {
         self.destination = destination
         self.name = name
+        self.announcedName = announcedName
         self.state = state
         self.lastHeard = lastHeard
         self.showsAddress = showsAddress
@@ -92,9 +98,13 @@ public struct ActivePeerRow: Equatable, Identifiable, Sendable {
     }
 
     /// What VoiceOver reads: name, state, last heard, and the last four address digits.
-    public func accessibilityLabel(now: Date) -> String {
+    ///
+    /// - Parameters:
+    ///   - now: The time the last heard time is measured from.
+    ///   - announcedText: Why the person matches a search, read after the name.
+    public func accessibilityLabel(now: Date, announcedText: String? = nil) -> String {
         [
-            title, state.label, ActivePeerText.lastHeard(lastHeard, now: now),
+            title, announcedText, state.label, ActivePeerText.lastHeard(lastHeard, now: now),
             "Address ending in \(ActivePeerText.spelled(destination.hex.suffix(4)))",
         ].compactMap { $0 }.joined(separator: ", ")
     }
@@ -178,8 +188,12 @@ public enum ActivePeerText {
     }
 }
 
-/// Where the focus goes when the choice closes.
+/// Where the focus is in a list of active peers, and where it goes when the choice closes.
 public enum ActivePeerFocus: Hashable, Sendable {
+    /// The search field.
+    case field
+    /// Search in New chat or Review in New chat, when nobody matches.
+    case offer
     /// The row of this address.
     case row(Data)
     /// The "Active peers" heading, when the person left the list.
@@ -235,6 +249,7 @@ extension ContactsModel {
             ActivePeerRow(
                 destination: peer.destination,
                 name: name,
+                announcedName: ActivePeerText.visibleName(peer.trimmedName),
                 state: activePeerState(peer.destination),
                 lastHeard: lastHeard(peer.destination) ?? peer.lastHeard,
                 showsAddress: name.map { (owners[ActivePeerText.nameKey($0)]?.count ?? 0) > 1 } ?? true
