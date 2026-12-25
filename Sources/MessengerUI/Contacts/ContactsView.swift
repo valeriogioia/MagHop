@@ -243,7 +243,8 @@ struct ContactsView: View {
                     if hasPlus { ContactsPlus(size: 44, action: addContact) }
                 }
             }
-            .padding(.top, split == nil ? 20 : 12)
+            // Closed, the empty navigation bar already leaves room above.
+            .padding(.top, split == nil ? 0 : 12)
         }
     }
 
