@@ -254,15 +254,12 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         .scrollPosition($position)
         .scrollDisabled(isPinned)
         .scrollDismissesKeyboard(.never)
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
-        } action: { _, height in
-            viewport = height
-        }
+        // The size of the scroll view leaves out what the bars and the keyboard cover.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top
         } action: { _, offset in
-            if !search.isPinned { place.offset = offset }
+            if !search.isPinned, !place.isReturning { place.offset = offset }
         }
         .background { findShortcut(isOn: results.showsField) }
         .toolbar { searchBar(isPinned: isPinned) }
@@ -277,7 +274,13 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             if peers.selection == nil, focus.keyboard.wrappedValue != kept { focus.keyboard.wrappedValue = kept }
         }
         .onChange(of: search.isPinned) { _, isPinned in
-            if !isPinned { returnToPlace() }
+            place.isReturning = !isPinned
+        }
+        // Only the whole content can scroll to the place, so it waits for its size.
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+            guard place.isReturning, !search.isPinned else { return }
+            place.isReturning = false
+            position.scrollTo(y: place.destination(viewport: viewport))
         }
         .onChange(of: search.announcement) { _, announcement in
             if let announcement { Self.speak(announcement.text) }
@@ -375,6 +378,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         }
         if isPinned, !isDuo {
             ToolbarItem(placement: .confirmationAction) { doneButton }
+                .sharedBackgroundVisibility(.hidden)
         }
     }
 
@@ -426,11 +430,6 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         withAnimation(animation) { search.endEditing() }
     }
 
-    /// Goes back to where the search began, or to the people being read, with the field in view.
-    private func returnToPlace() {
-        position.scrollTo(y: place.destination(viewport: viewport))
-    }
-
     /// How the field moves.
     private var animation: Animation? {
         reduceMotion ? nil : .easeInOut(duration: 0.25)
@@ -477,6 +476,8 @@ final class ActivePeerSearchPlace {
     var fieldTop: CGFloat = 0
     /// How far the results were scrolled.
     var resultsOffset: CGFloat = 0
+    /// Whether the search ended and the screen still has to go back.
+    var isReturning = false
 
     /// Where the screen goes when the search ends.
     ///
