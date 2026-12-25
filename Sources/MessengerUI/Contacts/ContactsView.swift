@@ -112,8 +112,11 @@ struct ContactsView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
-            .overlay {
-                if !scrollsHeader, results.state != .people { empty(results) }
+            // Under the title on iPhone, in the middle of the free space elsewhere.
+            .overlay(alignment: surface == .phone ? .top : .center) {
+                if !scrollsHeader, results.state != .people {
+                    empty(results).padding(.top, surface == .phone ? 36 : 0)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
