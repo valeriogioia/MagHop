@@ -120,11 +120,10 @@ public final class ActivePeerSearchModel {
     /// Every row of the list, without the search; none while disconnected.
     private func rows(now: Date) -> [ActivePeerRow] {
         guard connection == .connected else { return [] }
-        guard let server else {
-            return contacts.activePeerRows(servers.activePeers(now: now)) { servers.lastHeard($0) }
-        }
-        return contacts.activePeerRows(servers.activePeers(on: server, now: now)) {
-            contacts.messenger.lastHeard($0, onAnyOf: [server])
+        let messenger = contacts.messenger
+        let heardOn = server.map { [$0] } ?? servers.connectedServerIDs
+        return contacts.activePeerRows(messenger.activePeers(onAnyOf: heardOn, now: now)) {
+            messenger.lastHeard($0, onAnyOf: heardOn)
         }
     }
 
