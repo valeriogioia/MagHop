@@ -3,6 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 #if os(macOS)
+import AppKit
 import MessengerCore
 import SwiftUI
 
@@ -56,6 +57,7 @@ struct MacActivePeersSection: View {
             }
         }
         .macPeerSearchKeys(isEnabled: isShown, handle: answer)
+        .background(MacUnfocusedOpening())
         .preference(key: MacSheetKeepsHeight.self, value: search.isEditing || !search.text.isEmpty)
         .onAppear { isShown = true }
         .onDisappear {
@@ -135,6 +137,32 @@ struct MacActivePeersSection: View {
     /// Opens New chat with the words. Nothing is sent or saved.
     private func openNewChat(_ words: NewChatSearch) {
         navigation?.openNewChat?(words)
+    }
+}
+
+/// Opens the window of a search without the focus in its field (`peer-search-empty`), so that the
+/// first Escape closes the sheet: macOS would give the focus to the only text field there. Tab
+/// still reaches the field in its place.
+private struct MacUnfocusedOpening: NSViewRepresentable {
+    /// The invisible view in the window that opens.
+    func makeNSView(context: Context) -> MacUnfocusedOpeningView {
+        MacUnfocusedOpeningView()
+    }
+
+    /// Nothing changes while the window is open.
+    func updateNSView(_ view: MacUnfocusedOpeningView, context: Context) {}
+}
+
+/// Names the content of its window as the first responder before the window opens.
+final class MacUnfocusedOpeningView: NSView {
+    /// The content takes no keys itself, so the focus stays with the window. A window that is
+    /// already open, or that chose a view of its own, is left alone.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window, !window.isVisible, window.initialFirstResponder == nil else { return }
+        window.initialFirstResponder = window.contentView
+        // macOS builds the order of Tab only when it looks for that view itself.
+        DispatchQueue.main.async { [weak window] in window?.recalculateKeyViewLoop() }
     }
 }
 

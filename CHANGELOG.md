@@ -9,6 +9,8 @@
   **Delivery path** and **Shared in chat**. Before, a tap on them did nothing. The same goes for a
   contact you just saved or found with **Add contact**, and for a person you unblock from **New chat**.
 - During the setup, **Offline delivery** in **Connection** now opens. Before, a tap on it did nothing.
+- On the Mac, ⌘F goes back to the search field of a chat after a sheet was opened and closed over it.
+- On the Mac, Escape in the **Connection** sheet closes the sheet. It no longer disconnects.
 
 ### Search the active peers
 

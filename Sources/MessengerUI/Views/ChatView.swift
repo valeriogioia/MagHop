@@ -799,13 +799,7 @@ struct ChatView: View {
     /// Search in chat (RM-088), with Command-F on iPad, which focuses the field again when
     /// search is already open.
     private var searchButton: some View {
-        Button {
-            if isSearching {
-                searchFieldRequest += 1
-            } else {
-                isSearching = true
-            }
-        } label: {
+        Button(action: openSearch) {
             if isDuo {
                 Label("Search in chat", systemImage: "magnifyingglass")
             } else {
@@ -1570,6 +1564,16 @@ struct ChatView: View {
         isSearching = false
         showsSearchResult = true
         scrollRequest = ScrollRequest(id: match.messageID, highlights: true)
+    }
+
+    /// Opens Search in chat, or gives its field the keyboard again when it is already open: the
+    /// field loses it to a click elsewhere, and on the Mac to a sheet that was closed since.
+    private func openSearch() {
+        if isSearching {
+            searchFieldRequest += 1
+        } else {
+            isSearching = true
+        }
     }
 
     /// Ends Search in chat; a revealed note returns to its saved visibility.
@@ -3890,9 +3894,9 @@ extension ChatView {
                 accessibilityFocus: $accessibilityFocus
             )
         } actions: {
-            MacHeaderButton(title: "Search in chat (⌘F)", systemImage: "magnifyingglass", tint: macHeaderTint) {
-                isSearching = true
-            }
+            MacHeaderButton(
+                title: "Search in chat (⌘F)", systemImage: "magnifyingglass", tint: macHeaderTint, action: openSearch
+            )
             MacHeaderButton(title: "Contact details (⌘I)", systemImage: "info.circle", tint: macHeaderTint) {
                 openContact?()
             }
@@ -3973,7 +3977,7 @@ extension ChatView {
         case .findInThread:
             // Find owns the keyboard: the composer lets go first (audit 09).
             inputFocused = false
-            isSearching = true
+            openSearch()
         case .attach:
             guard !model.conversationSafety(with: destination).isReadOnly else { return }
             openAttach()
