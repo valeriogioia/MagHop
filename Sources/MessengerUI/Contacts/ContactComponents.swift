@@ -434,6 +434,8 @@ struct ContactSearchField: View {
     @Binding var text: String
     /// The focus of a list searched in place, whose field shows an outline; nil elsewhere.
     var focus: FocusState<ActivePeerFocus?>.Binding?
+    /// Whether the field shows its outline while it has the keyboard; not while a row has the ring.
+    var showsOutline = true
 
     /// The field with its clear button.
     var body: some View {
@@ -463,7 +465,7 @@ struct ContactSearchField: View {
         .frame(minHeight: MagHopStyle.fieldHeight)
         .background(MagHopSurface.field, in: Capsule())
         .overlay {
-            if focus?.wrappedValue == .field {
+            if focus?.wrappedValue == .field, showsOutline {
                 Capsule().strokeBorder(MagHopThemedStyle.accent, lineWidth: 2)
             } else {
                 Capsule().strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)

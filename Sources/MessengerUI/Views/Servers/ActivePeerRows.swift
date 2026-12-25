@@ -15,6 +15,44 @@ struct ActivePeerListFocus {
     let keyboard: FocusState<ActivePeerFocus?>.Binding
     /// The row, the section heading or the screen title with the VoiceOver focus.
     let voiceOver: AccessibilityFocusState<ActivePeerFocus?>.Binding
+    /// The row or the offer that the arrows reached from the search field on iPad and iPhone,
+    /// where only a text field can be given the keyboard. The field keeps it meanwhile.
+    var marked: Binding<ActivePeerFocus?> = .constant(nil)
+
+    /// What the keys act on, with the ring: the marked row, or else what has the keyboard.
+    var current: ActivePeerFocus? {
+        let keyboard = keyboard.wrappedValue
+        return keyboard == .field ? marked.wrappedValue ?? keyboard : keyboard
+    }
+
+    /// Moves the keys to a place in the list, or away from it with nil.
+    @MainActor
+    func move(to target: ActivePeerFocus?) {
+        #if os(iOS)
+        switch target {
+        case .row, .offer:
+            marked.wrappedValue = target
+            keyboard.wrappedValue = .field
+            if UIAccessibility.isVoiceOverRunning { voiceOver.wrappedValue = target }
+        case .field, .section, .screen, nil:
+            marked.wrappedValue = nil
+            keyboard.wrappedValue = target
+        }
+        #else
+        keyboard.wrappedValue = target
+        #endif
+    }
+}
+
+extension View {
+    /// Scrolls to the row that the arrows reach.
+    func scrollsToMarkedPeer(_ focus: ActivePeerListFocus) -> some View {
+        ScrollViewReader { proxy in
+            onChange(of: focus.marked.wrappedValue) { _, marked in
+                if case .row(let destination) = marked { proxy.scrollTo(destination) }
+            }
+        }
+    }
 }
 
 /// "Active peers · 34", or "Active peers · 2 of 34" while searching, with "Last 30 min" on the
@@ -111,6 +149,7 @@ struct ActivePeersGroup: View {
                         .activePeerRowSpace()
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .scrollsToMarkedPeer(focus)
                 .keepsActivePeerInPlace(results)
                 .frame(height: min(contentHeight, maxHeight))
             } else {
@@ -175,7 +214,7 @@ private struct ActivePeerRowView: View {
         }
         .buttonStyle(ActivePeerRowStyle(
             isOpen: peers.selection?.destination == row.destination,
-            isFocused: focus.keyboard.wrappedValue == .row(row.destination)
+            isFocused: focus.current == .row(row.destination)
         ))
         .modifier(ActivePeerRowKeyboard(isOn: !MagHopDevice.isPhone || split != nil, open: open, press: press))
         .focused(focus.keyboard, equals: .row(row.destination))
@@ -375,6 +414,15 @@ private struct ActivePeerRowStyle: ButtonStyle {
     let isOpen: Bool
     let isFocused: Bool
 
+    /// The corners of the ring, inside those of the group on each device.
+    private static var ringRadius: CGFloat {
+        #if os(macOS)
+        10
+        #else
+        17
+        #endif
+    }
+
     /// The row on its fill, inside its ring.
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -385,7 +433,7 @@ private struct ActivePeerRowStyle: ButtonStyle {
             }
             .overlay {
                 if isFocused {
-                    RoundedRectangle(cornerRadius: MagHopDevice.isPhone ? 17 : 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: Self.ringRadius, style: .continuous)
                         .strokeBorder(MagHopThemedStyle.accent, lineWidth: MagHopDevice.isPhone ? 3 : 2.5)
                         .padding(1)
                 }
@@ -408,7 +456,12 @@ private struct ActivePeerRowKeyboard: ViewModifier {
                 .focusable()
                 .focusEffectDisabled()
                 .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                    #if os(iOS)
+                    // The system moves the focus here; the app can only give it to a text field.
+                    .ignored
+                    #else
                     self.press(press.key == .upArrow ? .up : .down) ? .handled : .ignored
+                    #endif
                 }
                 .onKeyPress(keys: [.return, .space], phases: .down) { _ in
                     open()

@@ -22,17 +22,20 @@ struct ActivePeerSearchKeys {
     /// - Returns: Whether the key was for the list; false leaves it to the system.
     func press(_ key: ActivePeerKey) -> Bool {
         let result = search.press(
-            key, focus: focus.keyboard.wrappedValue, isChoiceOpen: peers.selection != nil, in: search.results(now: Date())
+            key, focus: focus.current, isChoiceOpen: peers.selection != nil, in: search.results(now: Date())
         )
         switch result {
         case .ignored: return false
         case .handled: break
         case .focus(.screen):
             // The title takes no keys, so the focus only leaves the list.
-            focus.keyboard.wrappedValue = nil
+            focus.move(to: nil)
             focus.voiceOver.wrappedValue = .screen
-        case .focus(let target): focus.keyboard.wrappedValue = target
-        case .open(let row): peers.open(row)
+        case .focus(let target): focus.move(to: target)
+        case .open(let row):
+            // The focus comes back to this person after the choice.
+            focus.marked.wrappedValue = .row(row.destination)
+            peers.open(row)
         case .newChat(let words): openNewChat(words)
         case .stepBack: peers.stepBack()
         }
@@ -379,9 +382,11 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             // The keyboard goes away under the choice; the results stay as they are.
             if chosen != nil, focus.keyboard.wrappedValue == .field { focus.keyboard.wrappedValue = nil }
         }
-        .onChange(of: results.focus(keeping: focus.keyboard.wrappedValue)) { _, kept in
-            if peers.selection == nil, focus.keyboard.wrappedValue != kept { focus.keyboard.wrappedValue = kept }
+        .onChange(of: results.focus(keeping: focus.current)) { _, kept in
+            if peers.selection == nil, focus.current != kept { focus.move(to: kept) }
         }
+        // Typing goes back from the row to the field.
+        .onChange(of: search.text) { focus.marked.wrappedValue = nil }
         .onChange(of: isPinned) { _, isPinned in
             if !isPinned { returnToPlace() }
         }
@@ -419,6 +424,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
                         .activePeerRowSpace()
                 }
                 .scrollDismissesKeyboard(.never)
+                .scrollsToMarkedPeer(focus)
                 .keepsActivePeerInPlace(results)
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
                     // The list goes back to its top while it leaves the screen.
@@ -436,14 +442,16 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         HStack(spacing: 12) {
             ContactSearchField(
                 label: ActivePeerSearchText.fieldLabel, prompt: ActivePeerSearchText.prompt,
-                text: Bindable(search).text, focus: focus.keyboard
+                text: Bindable(search).text, focus: focus.keyboard, showsOutline: focus.current == .field
             )
             #if os(iOS)
             .textInputAutocapitalization(.never)
             #endif
             .submitLabel(.done)
             .onSubmit(finish)
-            .modifier(ActivePeerSearchFieldKeys(opensFirstMatch: !MagHopDevice.isPhone) { keys.press($0) })
+            .modifier(ActivePeerSearchFieldKeys(
+                opensFirstMatch: !MagHopDevice.isPhone, isOnRow: focus.current != .field
+            ) { keys.press($0) })
             if isPinned, isDuo {
                 doneButton
             }
@@ -643,14 +651,18 @@ final class ActivePeerSearchPlace {
 private struct ActivePeerSearchFieldKeys: ViewModifier {
     /// Whether Return opens the first match, as on iPad, instead of ending the search.
     let opensFirstMatch: Bool
+    /// Whether the arrows reached a row or the offer: Return and Space open it, ↑ goes back.
+    let isOnRow: Bool
     let press: (ActivePeerKey) -> Bool
 
     /// The field, answering ↓, Escape and Return.
     func body(content: Content) -> some View {
         content
             .onKeyPress(.downArrow) { answer(.down) }
+            .onKeyPress(.upArrow) { isOnRow ? answer(.up) : .ignored }
             .onKeyPress(.escape) { answer(.escape) }
-            .onKeyPress(.return) { opensFirstMatch ? answer(.confirm) : .ignored }
+            .onKeyPress(.return) { opensFirstMatch || isOnRow ? answer(.confirm) : .ignored }
+            .onKeyPress(.space) { isOnRow ? answer(.confirm) : .ignored }
     }
 
     /// Answers a key unless text is being composed.

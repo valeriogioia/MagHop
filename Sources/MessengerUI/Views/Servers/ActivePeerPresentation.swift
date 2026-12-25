@@ -209,6 +209,7 @@ private struct ActivePeerChoicePresentation: ViewModifier {
     private func restoreFocus(to destination: Data) {
         let target = search.results(now: Date()).focus(afterChoiceOf: destination, isSectionShown: isSectionShown())
         switch target {
+        case .row where focus.marked.wrappedValue != nil: focus.move(to: target)
         case .row where !MagHopDevice.isPhone || split != nil: focus.keyboard.wrappedValue = target
         // Only a search that is going on brings its keyboard back.
         case .field where search.isEditing: focus.keyboard.wrappedValue = target
