@@ -558,7 +558,8 @@ struct ActivePeersNote: View {
 }
 
 extension View {
-    /// Hides the navigation bar where the list stands below the fold and has its own header.
+    /// Hides the navigation bar where the list has a header of its own: below the fold, and while
+    /// it is searched beside the choice.
     @ViewBuilder
     func activePeerSeatedBar(_ isSeated: Bool) -> some View {
         #if os(iOS)

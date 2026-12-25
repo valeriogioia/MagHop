@@ -349,12 +349,16 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             .padding(.top, isPinned ? lift + Self.fieldGap : margins.top)
             .padding(.bottom, isPinned ? 0 : margins.bottom)
             .frame(height: isPinned ? lift + viewport : nil, alignment: .top)
+            // Room for the keyboard to go away: a shorter content would pull the field down.
+            .padding(.bottom, isPinned ? 600 : 0)
             .coordinateSpace(.named(ActivePeerSearchPlace.space))
             .activePeerRowSpace()
         }
         .scrollPosition($position)
         .modifier(ActivePeerPlaceFollower(results: results, position: $position))
         .scrollDisabled(isPinned)
+        // Nothing passes under the bar while the field stands below it.
+        .scrollEdgeEffectHidden(isPinned, for: .top)
         .scrollDismissesKeyboard(.never)
         // The size of the scroll view leaves out what the bars and the keyboard cover.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
@@ -362,6 +366,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             geometry.contentOffset.y + geometry.contentInsets.top
         } action: { _, offset in
             place.offset = offset
+            holdField()
         }
         .background { findShortcut(isOn: results.showsField) }
         .toolbar { searchBar(isPinned: isPinned) }
@@ -504,11 +509,11 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
     }
 
     /// Follows the focus: the field starts the search; leaving the list ends it, unless a choice
-    /// opened over it.
+    /// or New chat opened over it.
     private func follow(from previous: ActivePeerFocus?, to current: ActivePeerFocus?) {
         if current == .field {
             begin()
-        } else if current == nil, previous != nil, peers.selection == nil {
+        } else if current == nil, previous != nil, peers.selection == nil, newChat == nil {
             finish()
         }
     }
@@ -523,6 +528,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             search.isEditing = true
             if search.isPinned { position.scrollTo(y: lift) }
         }
+        holdField()
     }
 
     /// Ends the search and keeps the words.
@@ -530,6 +536,23 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         if focus.keyboard.wrappedValue == .field { focus.keyboard.wrappedValue = nil }
         guard search.isEditing else { return }
         withAnimation(animation) { search.endEditing() }
+    }
+
+    /// Brings the field back below the bar when the system scrolled it away, for example to make
+    /// room for a keyboard while the screen comes back from New chat.
+    private func holdField() {
+        guard search.isPinned, abs(place.offset - lift) > 1, !place.isHolding else { return }
+        place.isHolding = true
+        Task { @MainActor in
+            // The scrolling that starts the search passes here too. A layout that is still
+            // changing can lose the request, so it is repeated until the field is there.
+            try? await Task.sleep(for: .milliseconds(300))
+            for _ in 0..<10 where search.isPinned && abs(place.offset - lift) > 1 {
+                position.scrollTo(y: lift)
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            place.isHolding = false
+        }
     }
 
     /// Goes from the field below the bar to the people being read, or to where the search began
@@ -593,6 +616,8 @@ final class ActivePeerSearchPlace {
     var fieldTop: CGFloat = 0
     /// How far the results were scrolled.
     var resultsOffset: CGFloat = 0
+    /// Whether the field is about to be brought back below the bar.
+    var isHolding = false
 
     /// Where the screen goes when the search ends.
     ///

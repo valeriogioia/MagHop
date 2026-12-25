@@ -101,6 +101,9 @@ struct ConnectionOverviewView: View {
     private func content(now: Date) -> some View {
         let phase = model.connectionPhase
         let isSeated = split?.isSeated == true
+        // Beside the choice on iPhone Duo the search has its title over the list, not in the bar,
+        // which spans both panes.
+        let hasOwnHeader = isSeated || (split != nil && search.isPinned)
         return ActivePeerSearchScreen(
             title: "Connection", search: search, peers: peers, focus: peerFocus, now: now,
             showsSection: showsPeers(phase), margins: (top: isSeated ? 0 : 12, bottom: 24)
@@ -148,9 +151,9 @@ struct ConnectionOverviewView: View {
                 }
             }
         }
-        .activePeerSeatedBar(isSeated)
+        .activePeerSeatedBar(hasOwnHeader)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if isSeated {
+            if hasOwnHeader {
                 ActivePeerSeatedHeader(
                     parent: "Chats", title: "Connection", titleFocus: $spokenPeer, isSearching: search.isPinned
                 ) {
