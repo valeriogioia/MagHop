@@ -18,13 +18,13 @@ import UIKit
 /// Find by name, and Enter LXMF address; without a camera (simulator, Mac) only the last two.
 struct ScanQRCodeView: View {
     let contacts: ContactsModel
-    /// Opens the conversation with a destination.
-    let onOpenConversation: (Data) -> Void
 
     @ViewState private var access = CameraAccess.current
     @ViewState private var notice: String?
     @ViewState private var lastPayload: String?
-    @ViewState private var reviewing: Data?
+    /// Whether a code is under review, over this screen.
+    @ViewState private var isReviewing = false
+    @Environment(\.pushRoute) private var pushRoute
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
@@ -49,9 +49,7 @@ struct ScanQRCodeView: View {
                 access = CameraAccess.current
             }
         }
-        .navigationDestination(item: $reviewing) { destination in
-            ReviewContactView(contacts: contacts, destination: destination, onOpenConversation: onOpenConversation)
-        }
+        .onAppear { isReviewing = false }
     }
 
     // MARK: - States
@@ -64,9 +62,7 @@ struct ScanQRCodeView: View {
                 ContactCallout(systemImage: "exclamationmark.triangle", text: notice)
             }
         } footer: {
-            NavigationLink {
-                EnterAddressView(contacts: contacts, purpose: .reviewContact, onOpenConversation: onOpenConversation)
-            } label: {
+            NavigationLink(value: MainRoute.enterAddress(.reviewContact)) {
                 QuietButtonLabel(title: "Enter address instead")
             }
             .buttonStyle(.plain)
@@ -138,16 +134,12 @@ struct ScanQRCodeView: View {
     /// Find by name and Enter LXMF address.
     private var alternatives: some View {
         RowGroup {
-            NavigationLink {
-                FindByNameView(contacts: contacts, onOpenConversation: onOpenConversation)
-            } label: {
+            NavigationLink(value: MainRoute.findByName) {
                 ContactRow(systemImage: "magnifyingglass", title: "Find by name")
             }
             .buttonStyle(.plain)
             ContactRowDivider()
-            NavigationLink {
-                EnterAddressView(contacts: contacts, purpose: .reviewContact, onOpenConversation: onOpenConversation)
-            } label: {
+            NavigationLink(value: MainRoute.enterAddress(.reviewContact)) {
                 ContactRow(systemImage: "at", title: "Enter LXMF address")
             }
             .buttonStyle(.plain)
@@ -185,20 +177,21 @@ struct ScanQRCodeView: View {
 
     /// Whether the camera runs: allowed, on screen, and no code under review.
     private var isScanning: Bool {
-        access == .granted && reviewing == nil && scenePhase == .active
+        access == .granted && !isReviewing && scenePhase == .active
     }
 
     // MARK: - Actions
 
     /// Reviews a valid address; explains, once per code, why another code was not used.
     private func handle(_ payload: String) {
-        guard reviewing == nil else { return }
+        guard !isReviewing else { return }
         switch contacts.scan(payload) {
         case .destination(let destination):
             notice = nil
             lastPayload = nil
             AccessibilityNotification.Announcement("LXMF address found.").post()
-            reviewing = destination
+            isReviewing = true
+            pushRoute?(.reviewContact(destination))
         case .ownAddress:
             show("This code contains your own address. Scan someone else’s code.", for: payload)
         case .unsupported:

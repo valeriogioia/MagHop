@@ -234,8 +234,6 @@ struct ConnectionOverviewView: View {
                         activePeerCount: servers.activePeerCount(on: server.id, now: now),
                         now: now
                     )
-                } destination: { id in
-                    ServerDetailView(servers: servers, serverID: id, parent: "Connection")
                 }
             }
             RowGroup {
@@ -544,9 +542,6 @@ struct ConnectionOverviewView: View {
                         activePeerCount: servers.activePeerCount(on: server.id, now: now),
                         now: now
                     )
-                } destination: { id in
-                    ServerDetailView(servers: servers, serverID: id)
-                        .macPushedPane()
                 }
                 Divider().magHopGroupDividerInsets(leading: 56)
                 NavigationLink {

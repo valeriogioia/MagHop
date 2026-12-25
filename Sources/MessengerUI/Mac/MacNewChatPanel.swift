@@ -237,9 +237,7 @@ struct MacNewChatPanel: View {
     private func row(_ candidate: ContactCandidate, now: Date) -> some View {
         if candidate.isBlocked {
             if model.messages(with: candidate.destination).isEmpty {
-                NavigationLink {
-                    ContactDetailView(model: model, destination: candidate.destination)
-                } label: {
+                NavigationLink(value: MainRoute.contact(candidate.destination, offersMessage: true)) {
                     CandidateRow(candidate: candidate, now: now)
                 }
                 .buttonStyle(.plain)
