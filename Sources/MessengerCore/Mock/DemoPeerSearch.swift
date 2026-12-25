@@ -21,7 +21,7 @@ public enum PeerSearchBoard: String, CaseIterable, Sendable {
     /// The same search in a server's details (`peer-search-one` of iPad and Mac).
     case oneOnServer = "peer-search-one-server"
     /// Nobody matches (`peer-search-none`).
-    case none = "peer-search-none"
+    case noMatch = "peer-search-none"
     /// A complete address nobody has (`mvp-apSearchAddress`).
     case address = "peer-search-address"
     /// Connected with nobody heard lately (`peer-search-zero`).
@@ -50,7 +50,7 @@ public enum PeerSearchBoard: String, CaseIterable, Sendable {
         case .empty, .zero, .offline: ""
         case .matches, .server: "Nina"
         case .one, .oneOnServer: "Juniper"
-        case .none: "Robin"
+        case .noMatch: "Robin"
         case .address: "ab9d3021f810ee5b69a1305a4322bcaf"
         }
     }
