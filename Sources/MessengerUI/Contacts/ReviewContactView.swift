@@ -20,6 +20,8 @@ struct ReviewContactView: View {
 
     @ViewState private var alias = ""
     @Environment(\.pushRoute) private var pushRoute
+    /// Goes back to Contacts, when Add contact was opened there.
+    @Environment(\.savedContactReturn) private var savedContactReturn
     #if os(macOS)
     @ViewState private var copied = false
     @FocusState private var aliasFocused: Bool
@@ -303,7 +305,11 @@ struct ReviewContactView: View {
         switch contacts.save(destination, alias: alias) {
         case .saved:
             AccessibilityNotification.Announcement("Contact saved.").post()
-            pushRoute?(.contact(destination, offersMessage: true))
+            if let savedContactReturn {
+                savedContactReturn.show(destination)
+            } else {
+                pushRoute?(.contact(destination, offersMessage: true))
+            }
         case .alreadySaved:
             pushRoute?(.contact(destination, offersMessage: true))
         case .rejected:

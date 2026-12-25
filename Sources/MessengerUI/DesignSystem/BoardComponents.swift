@@ -454,6 +454,8 @@ struct MagHopFilterChip: View {
     /// A count after the title; hidden when nil or zero.
     var count: Int?
     let isSelected: Bool
+    /// Whether the chip hugs its title, in the iPad's column beside the conversation.
+    var isNarrow = false
     let select: () -> Void
 
     @Environment(\.magHopTheme) private var theme
@@ -476,8 +478,10 @@ struct MagHopFilterChip: View {
                 }
             }
             .magHopSupportingText(otherwise: foreground(pop: pop, palette: palette, isFilled: fill != nil), isTinted: pop || isSelected)
-            .padding(.horizontal, pop ? 17 : 14)
-            .frame(minWidth: pop ? 74 : nil, minHeight: 36)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, isNarrow ? 12 : pop ? 17 : 14)
+            .frame(minWidth: pop && !isNarrow ? 74 : nil, minHeight: 36)
             .background(background(pop: pop, palette: palette, selectedFill: fill), in: Capsule())
             .overlay {
                 Capsule().strokeBorder(stroke(pop: pop, isFilled: fill != nil), lineWidth: 1)

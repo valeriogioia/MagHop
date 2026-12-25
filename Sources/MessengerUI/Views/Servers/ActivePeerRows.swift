@@ -400,7 +400,7 @@ private struct ActivePeerRowStyle: ButtonStyle {
 
 /// The keyboard of a row on iPad and Mac: ↑ and ↓ move between people and the search field,
 /// Return and Space open the choice, and Escape leaves the search step by step.
-private struct ActivePeerRowKeyboard: ViewModifier {
+struct ActivePeerRowKeyboard: ViewModifier {
     let isOn: Bool
     let open: () -> Void
     let press: (ActivePeerKey) -> Bool

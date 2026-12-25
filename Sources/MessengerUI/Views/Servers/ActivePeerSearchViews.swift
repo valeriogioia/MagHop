@@ -494,7 +494,7 @@ final class ActivePeerSearchPlace {
 }
 
 /// The hardware keys in the search field. An input method that is composing keeps them all.
-private struct ActivePeerSearchFieldKeys: ViewModifier {
+struct ActivePeerSearchFieldKeys: ViewModifier {
     /// Whether Return opens the first match, as on iPad, instead of ending the search.
     let opensFirstMatch: Bool
     let press: (ActivePeerKey) -> Bool
