@@ -12,19 +12,13 @@ import SwiftUI
 /// name alone cannot reach a peer that was never heard.
 struct FindByNameView: View {
     let contacts: ContactsModel
-    /// Opens the conversation with a destination.
-    let onOpenConversation: (Data) -> Void
 
     @ViewState private var query = ""
-    @ViewState private var reviewing: Data?
 
     /// The search field and the matches, refreshed every 30 seconds for the times.
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             content(now: context.date)
-        }
-        .navigationDestination(item: $reviewing) { destination in
-            ReviewContactView(contacts: contacts, destination: destination, onOpenConversation: onOpenConversation)
         }
     }
 
@@ -42,9 +36,7 @@ struct FindByNameView: View {
                             if index > 0 {
                                 ContactRowDivider()
                             }
-                            Button {
-                                reviewing = candidate.destination
-                            } label: {
+                            NavigationLink(value: MainRoute.reviewContact(candidate.destination)) {
                                 CandidateRow(candidate: candidate, now: now, status: contacts.messenger.personalStatus(for: candidate.destination, at: now))
                             }
                             .buttonStyle(.plain)
@@ -76,15 +68,11 @@ struct FindByNameView: View {
                     message: "Try a different name, scan a code or enter an LXMF address."
                 )
             }
-            NavigationLink {
-                EnterAddressView(contacts: contacts, purpose: .reviewContact, onOpenConversation: onOpenConversation)
-            } label: {
+            NavigationLink(value: MainRoute.enterAddress(.reviewContact)) {
                 QuietButtonLabel(title: "Enter LXMF address")
             }
             .buttonStyle(.plain)
-            NavigationLink {
-                ScanQRCodeView(contacts: contacts, onOpenConversation: onOpenConversation)
-            } label: {
+            NavigationLink(value: MainRoute.scanContact) {
                 QuietButtonLabel(title: QRText.entry)
             }
             .buttonStyle(.plain)

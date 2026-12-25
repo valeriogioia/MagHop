@@ -10,7 +10,7 @@ import SwiftUI
 /// and peers heard earlier, searchable by name or address, plus "chat by address", which opens a
 /// thread with an address before its first announce. A destination with a conversation reuses it.
 ///
-/// Push it on a `NavigationStack`; Enter LXMF address and Scan QR code push on the same stack.
+/// Enter LXMF address and Scan QR code are routes of the navigation stack that shows it.
 struct NewChatView: View {
     /// The app model.
     let model: MessengerModel
@@ -43,9 +43,7 @@ struct NewChatView: View {
             ContactSearchField(label: "Search peers", prompt: "Name or address", text: $query)
             ContactSection(title: "Start with an address") {
                 RowGroup {
-                    NavigationLink {
-                        EnterAddressView(contacts: contacts, purpose: .openChat, onOpenConversation: onOpenConversation)
-                    } label: {
+                    NavigationLink(value: MainRoute.enterAddress(.openChat)) {
                         ContactRow(systemImage: "at", title: "Enter LXMF address")
                     }
                     .buttonStyle(.plain)
@@ -132,9 +130,7 @@ struct NewChatView: View {
     @ViewBuilder
     private func blockedRow(_ candidate: ContactCandidate, now: Date) -> some View {
         if model.messages(with: candidate.destination).isEmpty {
-            NavigationLink {
-                ContactDetailView(model: model, destination: candidate.destination)
-            } label: {
+            NavigationLink(value: MainRoute.contact(candidate.destination, offersMessage: true)) {
                 CandidateRow(candidate: candidate, now: now)
             }
             .buttonStyle(.plain)
@@ -198,9 +194,7 @@ struct NewChatView: View {
                     message: "Try a different name, scan a code or enter an LXMF address."
                 )
             }
-            NavigationLink {
-                ScanQRCodeView(contacts: contacts, onOpenConversation: onOpenConversation)
-            } label: {
+            NavigationLink(value: MainRoute.scanContact) {
                 QuietButtonLabel(title: QRText.entry)
             }
             .buttonStyle(.plain)

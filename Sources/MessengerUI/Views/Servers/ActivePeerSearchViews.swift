@@ -310,14 +310,13 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
     @ViewState private var position = ScrollPosition()
     /// The place on the screen when the search began.
     @ViewState private var place = ActivePeerSearchPlace()
-    /// How far the screen is scrolled while searching, to bring the field below the bar. The field keeps its place in
-    /// the content, so only the scrolling moves it.
+    /// How far the screen is scrolled while searching, to bring the field below the bar. The
+    /// field keeps its place in the content, so only the scrolling moves it.
     @ViewState private var lift: CGFloat = 0
     /// The height between the bars and the keyboard.
     @ViewState private var viewport: CGFloat = 0
-    /// What New chat opens with.
-    @ViewState private var newChat: NewChatSearch?
     @Environment(\.activePeerNavigation) private var navigation
+    @Environment(\.pushRoute) private var pushRoute
     @Environment(\.activePeerSplit) private var split
     @Environment(\.isDuo) private var isDuo
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -390,9 +389,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
             if let announcement { Self.speak(announcement.text) }
         }
         .onDisappear { search.cancelAnnouncement() }
-        .navigationDestination(item: $newChat) { words in
-            NewChatView(model: search.contacts.messenger, search: words) { navigation?.openChat($0) }
-        }
+        .onAppear { place.isUnderNewChat = false }
         #if DEBUG
         .task {
             if await PeerSearchBoard.play(search) { focus.keyboard.wrappedValue = .field }
@@ -502,12 +499,14 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         ActivePeerSearchKeys(search: search, peers: peers, focus: focus, openNewChat: openNewChat)
     }
 
-    /// Opens New chat with the words, on this stack unless the window has another place for it.
+    /// Opens New chat with the words, as a route of this stack unless the window has another
+    /// place for it.
     private func openNewChat(_ words: NewChatSearch) {
         if let open = navigation?.openNewChat {
             open(words)
         } else {
-            newChat = words
+            place.isUnderNewChat = true
+            pushRoute?(.newChatSearch(words))
         }
     }
 
@@ -516,7 +515,7 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
     private func follow(from previous: ActivePeerFocus?, to current: ActivePeerFocus?) {
         if current == .field {
             begin()
-        } else if current == nil, previous != nil, peers.selection == nil, newChat == nil {
+        } else if current == nil, previous != nil, peers.selection == nil, !place.isUnderNewChat {
             finish()
         }
     }
@@ -622,6 +621,8 @@ final class ActivePeerSearchPlace {
     var fieldTop: CGFloat = 0
     /// How far the results were scrolled.
     var resultsOffset: CGFloat = 0
+    /// Whether New chat stands over this screen: the search goes on under it.
+    var isUnderNewChat = false
     /// Whether the field is about to be brought back below the bar.
     var isHolding = false
 

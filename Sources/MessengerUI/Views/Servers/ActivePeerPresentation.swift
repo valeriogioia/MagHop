@@ -11,7 +11,7 @@ struct ActivePeerNavigation {
     /// Opens the conversation with an address. Nothing is sent.
     let openChat: (Data) -> Void
     /// Opens the details beside the conversation (the iPad and Mac inspector); nil pushes them
-    /// on the current stack.
+    /// on the current stack, as a route.
     var openDetails: ((Data) -> Void)?
     /// Opens New chat with the words of a search; nil pushes it on the current stack.
     var openNewChat: ((NewChatSearch) -> Void)?
@@ -62,12 +62,11 @@ private struct ActivePeerChoicePresentation: ViewModifier {
     let isSectionShown: () -> Bool
 
     @Environment(\.activePeerNavigation) private var navigation
+    @Environment(\.pushRoute) private var pushRoute
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isDuo) private var isDuo
     @Environment(\.offersActivePeerPanes) private var offersPanes
     @Environment(\.activePeerSplit) private var split
-    /// The contact whose details are pushed on this stack.
-    @ViewState private var details: Data?
     /// The measured height of the choice.
     @ViewState private var contentHeight: CGFloat = 450
     /// Where the row was last seen, for a popover whose row left.
@@ -75,12 +74,9 @@ private struct ActivePeerChoicePresentation: ViewModifier {
     /// Whether the iPhone asks before unblocking.
     @ViewState private var asksUnblock = false
 
-    /// The screen with the choice, the details it opens, and "Contact saved".
+    /// The screen with the choice and "Contact saved".
     func body(content: Content) -> some View {
         presentation(content.environment(\.followActivePeer, FollowActivePeer(open: follow)))
-            .navigationDestination(item: $details) { destination in
-                ContactDetailView(model: peers.contacts.messenger, destination: destination, onMessage: navigation?.openChat)
-            }
             .modifier(ContactSavedNotice(peers: peers) { navigation?.openChat($0) })
             #if DEBUG
             .task { await ActivePeerScreenshot.requested?.play(peers, isServer: peers.server != nil) }
@@ -205,7 +201,7 @@ private struct ActivePeerChoicePresentation: ViewModifier {
         } else if let openDetails = navigation?.openDetails {
             openDetails(destination)
         } else {
-            details = destination
+            pushRoute?(.contact(destination, offersMessage: true))
         }
     }
 

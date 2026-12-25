@@ -43,13 +43,21 @@ struct MacRouteView: View {
         case .messageInfo(let destination, let id):
             MessageInfoView(model: model, destination: destination, messageID: id)
         case .addContact:
-            AddContactView(model: model, onOpenConversation: openConversation)
+            AddContactView(model: model)
         case .newChat:
             NewChatView(model: model, onOpenConversation: openConversation)
-        case .contact(let destination):
+        case .newChatSearch(let words):
+            NewChatView(model: model, search: words, onOpenConversation: openConversation)
+        case .contact(let destination, _):
             ContactDetailView(model: model, destination: destination, onMessage: openConversation, openHistory: openConversation)
-        case .contactStep(let step, let destination):
-            contactStep(step, destination: destination)
+        case .findByName:
+            FindByNameView(contacts: .shared(for: model))
+        case .enterAddress(let purpose):
+            EnterAddressView(contacts: .shared(for: model), purpose: purpose, onOpenConversation: openConversation)
+        case .scanContact:
+            ScanQRCodeView(contacts: .shared(for: model))
+        case .reviewContact(let destination):
+            ReviewContactView(contacts: .shared(for: model), destination: destination, onOpenConversation: openConversation)
         case .settings:
             SettingsView(model: model, screenshot: nil, backUp: backUp)
         case .identitySettings:
@@ -185,22 +193,6 @@ struct MacRouteView: View {
         }
     }
 
-    /// A step of the contact flows.
-    @ViewBuilder
-    private func contactStep(_ step: String, destination: Data?) -> some View {
-        let contacts = ContactsModel.shared(for: model)
-        switch step {
-        case "find-name":
-            FindByNameView(contacts: contacts, onOpenConversation: openConversation)
-        case "review-contact":
-            if let destination {
-                ReviewContactView(contacts: contacts, destination: destination, onOpenConversation: openConversation)
-            }
-        default:
-            EnterAddressView(contacts: contacts, purpose: .reviewContact, onOpenConversation: openConversation)
-        }
-    }
-
     /// Opens Back up identity, when the identity's key store is known.
     private var backUp: (() -> Void)? {
         guard identityStore != nil else { return nil }
@@ -268,7 +260,9 @@ extension View {
             )
             // In a Settings pane its title leads with the round Back button.
             .environment(\.magHopSettingsPushed, true)
+            .pushesRoutes(on: path)
         }
+        .pushesRoutes(on: path)
     }
 }
 #endif

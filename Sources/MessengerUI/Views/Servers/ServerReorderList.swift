@@ -9,12 +9,10 @@ import SwiftUI
 /// (`mvp-svOrder`, design/shared/server-order.js). A tap opens a server; with two or more,
 /// holding a row for 350 ms lifts it to drag it elsewhere. Moving rows changes only what the
 /// lists show, never the connections.
-struct ServerReorderList<Row: View, Destination: View>: View {
+struct ServerReorderList<Row: View>: View {
     let servers: ServersModel
     /// The content of a row.
     @ViewBuilder let row: (ServerEntry) -> Row
-    /// The details of a server.
-    @ViewBuilder let destination: (UUID) -> Destination
 
     @ViewState private var host = ServerListHost()
     @ViewState private var heights: [UUID: CGFloat] = [:]
@@ -30,14 +28,16 @@ struct ServerReorderList<Row: View, Destination: View>: View {
     @ViewState private var ignoresTaps = false
     /// Tells the latest drag's late clean-up from an earlier one's.
     @ViewState private var dragCount = 0
-    /// The server whose details are open.
-    @ViewState private var opened: UUID?
+    /// Whether a server's details or another screen covers the list, which then neither lifts a
+    /// row nor plays the hint.
+    @ViewState private var isCovered = false
     @FocusState private var focused: UUID?
     #if os(macOS)
     @GestureState private var isPressing = false
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.pushRoute) private var pushRoute
 
     /// How long a row is held before it lifts.
     static var holdDuration: TimeInterval { 0.35 }
@@ -66,12 +66,15 @@ struct ServerReorderList<Row: View, Destination: View>: View {
             }
         }
         .modifier(holdGesture)
-        .navigationDestination(item: $opened) { destination($0) }
         .onChange(of: entries.map(\.id)) { _, ids in
             // Another window changed the list: the positions of this drag no longer hold.
             if let drag, drag.ids != ids { endDrag(saves: false) }
         }
-        .onDisappear { endDrag(saves: false) }
+        .onAppear { isCovered = false }
+        .onDisappear {
+            isCovered = true
+            endDrag(saves: false)
+        }
         .task(id: hintCondition) { await playHint() }
         #if DEBUG
         .onChange(of: heights, initial: true) { holdForScreenshot() }
@@ -147,7 +150,7 @@ struct ServerReorderList<Row: View, Destination: View>: View {
     private func open(_ id: UUID) {
         interactions += 1
         guard drag == nil, !ignoresTaps else { return }
-        opened = id
+        pushRoute?(.serverDetail(id))
     }
 
     // MARK: - Dragging
@@ -222,7 +225,7 @@ struct ServerReorderList<Row: View, Destination: View>: View {
     /// Lifts the row at `y`, in the coordinates of the list.
     private func beginDrag(at y: CGFloat) {
         let ids = servers.displayedServers.map(\.id)
-        guard drag == nil, opened == nil, ids.count > 1,
+        guard drag == nil, !isCovered, ids.count > 1,
               let index = ServerDragLayout.row(at: y, heights: ids.map { heights[$0] ?? 0 }) else { return }
         interactions += 1
         ignoresTaps = true
@@ -329,14 +332,14 @@ struct ServerReorderList<Row: View, Destination: View>: View {
 
     /// What the hint depends on: a change starts its wait again.
     private var hintCondition: [Bool] {
-        [servers.canReorder, reduceMotion, scenePhase == .active, opened == nil]
+        [servers.canReorder, reduceMotion, scenePhase == .active, !isCovered]
     }
 
     /// Shows once per device that rows can be dragged: the first one lifts, reveals its grip,
     /// and settles. Anything the user does stops it, and then it can play another time.
     private func playHint() async {
         let state = ServerOrderHint()
-        guard scenePhase == .active, opened == nil, drag == nil,
+        guard scenePhase == .active, !isCovered, drag == nil,
               state.shouldPlay(serverCount: servers.servers.count, reduceMotion: reduceMotion) else { return }
         let start = interactions
         guard await waitUndisturbed(ServerOrderHint.delay, since: start) else { return }
