@@ -1088,6 +1088,9 @@ struct HomeView: View {
         case let screen? where options.useMockEngine && ActivePeerScreenshot(screen: screen) != nil:
             guard ActivePeerScreenshot(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
+        case let screen? where options.useMockEngine && PeerSearchBoard(screen: screen) != nil:
+            guard PeerSearchBoard(screen: screen)?.isServer == true else { return [.connection] }
+            return [.connection, .serverDetail(model.settings.servers.primary.id)]
         #endif
         case "servers", "server-order": return [.settings, .servers]
         case "settings": return [.settings]

@@ -363,7 +363,7 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         default:
             later(0.4) { engine in
                 engine.emit(.connection(.connected))
-                engine.playDemoNetwork(quiet: scenario == .quiet)
+                engine.playDemoNetwork(quiet: scenario == .quiet || scenario == .peerSearchQuiet)
             }
         }
     }
@@ -391,14 +391,14 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
                         retryAt: Date().addingTimeInterval(600), reason: failure ?? ""
                     )))
                 }
-            case 1 where scenario == .servers || scenario == .activePeers:
+            case 1 where scenario.hasBoardServers:
                 later(0.4) { engine in
                     engine.emit(.serverStatus(id: server.id, .connected))
                     engine.emit(.serverStatus(id: server.id, .waitingToReconnect(
                         retryAt: Date().addingTimeInterval(480), reason: ConnectionStatus.refusedReason
                     )))
                 }
-            case 2 where scenario == .servers || scenario == .activePeers:
+            case 2 where scenario.hasBoardServers:
                 later(1.4) { engine in engine.emit(.serverStatus(id: server.id, .connected)) }
             case 0:
                 later(0.4) { engine in engine.emit(.serverStatus(id: server.id, .connected)) }
@@ -829,7 +829,7 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     /// recent peers (the latest announce is 47 minutes old) and no messages.
     private func playDemoNetwork(quiet: Bool) {
         let now = Date()
-        for peer in scenario == .activePeers ? DemoNetwork.boardPeers : DemoNetwork.peers {
+        for peer in scenario.people {
             let age = quiet ? peer.heardSecondsAgo + 47 * 60 - 30 : peer.heardSecondsAgo
             emit(.peer(PeerAnnouncement(
                 destination: peer.destination,
@@ -1046,6 +1046,10 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case composer
     /// The three servers of the boards with the four people of the active peer boards.
     case activePeers = "active-peers"
+    /// Those servers with the 34 people of the search boards (`PeerSearchBoard`).
+    case peerSearch = "peer-search"
+    /// The same with nobody heard in the last 30 minutes.
+    case peerSearchQuiet = "peer-search-quiet"
     /// The usual demo network with a direct link open to Alice (`mvp-contact-links-*`).
     case contactLink = "contact-link"
     /// Alice's conversation of the attachment boards: received photo, file and Codec2 voice
@@ -1110,6 +1114,24 @@ public enum DemoScenario: String, Sendable, CaseIterable {
         }
     }
 
+    /// Whether the scenario runs on the three servers of the server boards
+    /// (`DemoNetwork.boardServers`).
+    public var hasBoardServers: Bool {
+        switch self {
+        case .servers, .activePeers, .peerSearch, .peerSearchQuiet: return true
+        default: return false
+        }
+    }
+
+    /// The people of the scenario's network.
+    var people: [DemoNetwork.Peer] {
+        switch self {
+        case .activePeers: return DemoNetwork.boardPeers
+        case .peerSearch, .peerSearchQuiet: return DemoNetwork.searchPeers
+        default: return DemoNetwork.peers
+        }
+    }
+
     /// Whether the scenario is shown in Alice's conversation.
     public var opensConversation: Bool {
         switch self {
@@ -1155,7 +1177,7 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// Whether the scenario is shown on the connection screen.
     public var opensConnection: Bool {
         switch self {
-        case .offRoute, .offAutoRoute, .offNoRoute, .servers: return true
+        case .offRoute, .offAutoRoute, .offNoRoute, .servers, .peerSearch, .peerSearchQuiet: return true
         default: return false
         }
     }
