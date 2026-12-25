@@ -5,6 +5,8 @@
 - A contact who has been away for hours no longer shows as active or heard recently only because you
   wrote to them. A server can answer with an old announce of the contact, and MagHop now shows when
   the contact was really heard. Messages leave as fast as before.
+- On the Mac, ⌘F goes back to the search field of a chat after a sheet was opened and closed over it.
+- On the Mac, Escape in the **Connection** sheet closes the sheet. It no longer disconnects.
 
 ### Search the active peers
 
