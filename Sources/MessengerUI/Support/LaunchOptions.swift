@@ -39,7 +39,8 @@ import RNSKit
 ///   `servers` (with `--display-name`, the usual network with the three servers of the server
 ///   boards, two connected and one waiting to retry; opens Connection); `active-peers` (those
 ///   servers with the four people of the active peer boards); `peer-search` and `peer-search-quiet`
-///   (those servers with the 34 people of the search boards, heard lately or longer ago); the
+///   (those servers with the 34 people of the search boards, heard lately or longer ago);
+///   `saved-contacts` (the usual network where the people of the Contacts boards were heard); the
 ///   relay choice boards `off-relays` (five heard relays, Automatic with the MagHop inbox),
 ///   `off-relays-any` (Prefer MagHop inboxes off), `off-relays-fallback` (the MagHop inbox not
 ///   heard), `off-relays-off` (Relay selection Off), `off-relays-none` (no relay heard), `off-relay-specific` (Home Relay chosen, North Ridge collected for 24 hours),
@@ -75,7 +76,8 @@ import RNSKit
 ///   and `peers-connection` (the lists), `peers-actions`, `peers-new`, `peers-saved`, `peers-blocked`,
 ///   `peers-unnamed`, `peers-review`, `peers-name`, `peers-added`, `peers-unblock` and
 ///   `peers-offline` (see `ActivePeerScreenshot`), the search boards `peer-search-…` (see
-///   `PeerSearchBoard`), `settings`, `licenses`, `license-gpl`,
+///   `PeerSearchBoard`), the Contacts boards `contacts` and `contacts-…` (see
+///   `SavedContactBoard`), `settings`, `licenses`, `license-gpl`,
 ///   `license-exception`, `license-notice`, `appearance`, the relay choice
 ///   `offline-delivery`, `choose-relay`, `relay-address`, `relay-detail` (a heard relay other than
 ///   the current one), `relay-confirm` (Use this relay? for it), `relay-automatic` (Use
@@ -233,6 +235,9 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
             }
             if let board = PeerSearchBoard(screen: screen) {
                 mockScenario = board.scenario
+            }
+            if SavedContactBoard(screen: screen) != nil {
+                mockScenario = .savedContacts
             }
         }
         #endif

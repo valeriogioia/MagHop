@@ -156,6 +156,8 @@ enum MessengerBootstrap {
         ActivePeerScreenshot.request(options.useMockEngine ? ActivePeerScreenshot(screen: options.screen) : nil)
         // The boards of its search (`--screen peer-search-…`), played by the list on screen.
         PeerSearchBoard.requested = options.useMockEngine ? PeerSearchBoard(screen: options.screen) : nil
+        // The boards of Contacts (`--screen contacts…`), played by its screen.
+        SavedContactBoard.requested = options.useMockEngine ? SavedContactBoard(screen: options.screen) : nil
         let safetyScreenshot = options.useMockEngine ? SafetyScreenshot(screen: options.screen) : nil
         if safetyScreenshot != nil {
             // Luca, the unsaved sender of the block and report boards.
@@ -305,6 +307,9 @@ enum LaunchActions {
         }
         if options.useMockEngine, [.peerSearch, .peerSearchQuiet].contains(options.mockScenario) {
             await PeerSearchBoard.prepare(model)
+        }
+        if options.useMockEngine, let board = SavedContactBoard(screen: options.screen) {
+            await board.prepare(model)
         }
         if options.useMockEngine, let screenshot = SafetyScreenshot(screen: options.screen) {
             await screenshot.prepare(model)

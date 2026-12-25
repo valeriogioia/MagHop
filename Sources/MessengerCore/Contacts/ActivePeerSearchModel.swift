@@ -44,17 +44,11 @@ public enum ActivePeerKeyResult: Equatable, Sendable {
 @MainActor
 @Observable
 public final class ActivePeerSearchModel {
-    /// A count for VoiceOver. Each has its own number, so the same words are spoken again after
-    /// another edit.
-    public struct Announcement: Equatable, Sendable {
-        /// Counts the announcements of this search.
-        public let number: Int
-        /// The words to speak, politely.
-        public let text: String
-    }
+    /// A count for VoiceOver.
+    public typealias Announcement = SearchAnnouncement
 
     /// How long after the last edit the count is spoken.
-    public static let announcementDelay = Duration.milliseconds(400)
+    public static let announcementDelay = SearchAnnouncer.delay
 
     /// The words in the field, exactly as typed. Changing them is an edit.
     public var text = "" {
@@ -68,19 +62,17 @@ public final class ActivePeerSearchModel {
     /// keeps the field on screen while the list is empty.
     public var isEditing = false
     /// The latest count to speak. Post it when it changes; live changes never set it.
-    public private(set) var announcement: Announcement?
+    public var announcement: Announcement? { announcer.latest }
 
     /// The words, prepared for comparing.
     private var query = PeerSearchQuery("")
-    /// The count waiting for the end of the edits.
-    @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private let announcer: SearchAnnouncer
 
     /// The contacts and, through them, the app model.
     @ObservationIgnored public let contacts: ContactsModel
     /// The server of the list; nil for Connection, which lists the people of every connected one.
     @ObservationIgnored public let server: UUID?
     @ObservationIgnored private let servers: ServersModel
-    @ObservationIgnored private let clock: any Clock<Duration>
     @ObservationIgnored private let now: () -> Date
 
     /// Creates the search of a list.
@@ -96,7 +88,7 @@ public final class ActivePeerSearchModel {
     ) {
         self.contacts = contacts
         self.server = server
-        self.clock = clock
+        announcer = SearchAnnouncer(clock: clock)
         self.now = now
         servers = ServersModel(model: contacts.messenger)
     }
@@ -141,20 +133,14 @@ public final class ActivePeerSearchModel {
 
     /// Drops a count that was not spoken yet, when the screen goes away.
     public func cancelAnnouncement() {
-        pending?.cancel()
-        pending = nil
+        announcer.cancel()
     }
 
     /// Speaks the count once, `announcementDelay` after the last edit.
     private func announceSoon() {
-        pending?.cancel()
-        pending = Task { [weak self, clock] in
-            try? await clock.sleep(for: Self.announcementDelay)
-            guard !Task.isCancelled, let self else { return }
-            pending = nil
-            announcement = Announcement(
-                number: (announcement?.number ?? 0) + 1, text: results(now: now()).spokenCount
-            )
+        announcer.schedule { [weak self] in
+            guard let self else { return nil }
+            return results(now: now()).spokenCount
         }
     }
 

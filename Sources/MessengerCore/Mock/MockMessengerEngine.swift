@@ -1063,6 +1063,9 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     case peerSearch = "peer-search"
     /// The same with nobody heard in the last 30 minutes.
     case peerSearchQuiet = "peer-search-quiet"
+    /// The usual demo network where the people of the Contacts boards were heard
+    /// (`SavedContactBoard`).
+    case savedContacts = "saved-contacts"
     /// The usual demo network with a direct link open to Alice (`mvp-contact-links-*`).
     case contactLink = "contact-link"
     /// Alice's conversation of the attachment boards: received photo, file and Codec2 voice
@@ -1141,6 +1144,7 @@ public enum DemoScenario: String, Sendable, CaseIterable {
         switch self {
         case .activePeers: return DemoNetwork.boardPeers
         case .peerSearch, .peerSearchQuiet: return DemoNetwork.searchPeers
+        case .savedContacts: return DemoNetwork.peers + DemoNetwork.savedPeers
         default: return DemoNetwork.peers
         }
     }
