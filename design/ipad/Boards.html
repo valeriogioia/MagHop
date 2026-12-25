@@ -196,12 +196,32 @@ dialog::backdrop{background:#050a1a91}
       <div><h3>Dynamic Type</h3><p>Start message text at 17 pt. Allow names, timestamps and action labels to wrap as text grows. Move details into a sheet if the reading column gets too narrow.</p></div>
       <div><h3>Selection and state</h3><p>Keep one draft per contact. Preserve its selection, the focused field, playback position and the visible message across rotation, window resizing and theme changes.</p></div>
     </div>
+<h2>File details</h2>
+<div class="rules">
+<div><h3><a href="../MagHop-iPadOS.html?screen=file-long">File header</a></h3><p>Wrap the full name and extension. Use GPX track or Audio file after checking the type. Show only the size for a <a href="../MagHop-iPadOS.html?screen=file-list-missing">missing copy</a> in details.</p></div>
+<div><h3><a href="../MagHop-iPadOS.html?screen=shared-warning">First open</a></h3><p>Keep the question inside the sheet in a card up to 506 pt wide. List <a href="../MagHop-iPadOS.html?screen=file-combined">all reasons</a> together and default to Cancel.</p></div>
+<div><h3><a href="../MagHop-iPadOS.html?screen=file-large">Large text</a></h3><p>Grow rows before scrolling. Keep the footer accessible. On <a href="../MagHop-iPadOS.html?screen=shared-failed">failure</a>, focus the Share button. An <a href="../MagHop-iPadOS.html?screen=shared-unverified">unverified file</a> offers only Show in chat.</p></div>
+</div>
+<h2>Active peers</h2>
+<div class="rules">
+<div><h3><a href="../MagHop-iPadOS.html?screen=peer-server">Peer row</a></h3><p>Use a full-row target with a chevron. Match <a href="../MagHop-iPadOS.html?screen=peer-pressed">press feedback</a> and <a href="../MagHop-iPadOS.html?screen=peer-focused">keyboard focus</a> on Connection and the server.</p></div>
+<div><h3><a href="../MagHop-iPadOS.html?screen=peer-new">Peer actions</a></h3><p>Show the full address before choosing Message or Add contact. A <a href="../MagHop-iPadOS.html?screen=peer-saved">saved address</a> offers Contact details. A <a href="../MagHop-iPadOS.html?screen=peer-blocked">blocked address</a> offers only “Unblock…”.</p></div>
+<div><h3><a href="../MagHop-iPadOS.html?screen=peer-review">Review contact</a></h3><p>Require a local name before saving. Keep the original selection by address if the list changes or the <a href="../MagHop-iPadOS.html?screen=peer-stale">server disconnects</a>.</p></div>
+</div>
+<h2>Search active peers</h2>
+<div class="rules">
+<div><h3><a href="../MagHop-iPadOS.html?screen=peer-search-empty">Name or address</a></h3><p>Reuse the New chat field above one or more active peers. ⌘F focuses the field. Search both names and the address on this device. <a href="../MagHop-iPadOS.html?screen=peer-search-one">Server details</a> limits matches to that server.</p></div>
+<div><h3><a href="../MagHop-iPadOS.html?screen=peer-search-matches">Active peers · 2 of 34</a></h3><p>Keep both short addresses visible. ↓ selects the first match and ↑ returns to search. Return opens actions. Escape dismisses actions, clears the query, then leaves search. Speak the count once after 400 ms of idle typing.</p></div>
+<div><h3><a href="../MagHop-iPadOS.html?screen=peer-search-none">No matching peers</a></h3><p>Carry the query to New chat only on request. Omit the field on first opening a <a href="../MagHop-iPadOS.html?screen=peer-search-zero">quiet</a> or <a href="../MagHop-iPadOS.html?screen=peer-search-offline">disconnected</a> list. Keep it mounted during edits.</p></div>
+</div>
 <h2>Connection</h2>
 <div class="rules">
 <div><h3><a href="../MagHop-iPadOS.html?screen=server-choice">First server</a></h3><p>Preselect Prometheus One. Selecting Custom server changes Connect to Continue. In the <a href="../MagHop-iPadOS.html?screen=setup">custom form</a>, show local network guidance inline. Connect starts the connection immediately.</p></div>
 <div><h3><a href="../MagHop-iPadOS.html?screen=server-order">Server order</a></h3><p>Count the one-time hint only after the lift finishes. Hold a row for 350 ms, drag and release to save. Move the other rows aside. With Reduce Motion, skip the hint and snap the outlined row and insertion line from slot to slot. Offer Move up and Move down to VoiceOver and keyboard users.</p></div>
 <div><h3><a href="../MagHop-iPadOS.html?screen=relay">Relay selection</a></h3><p>Group Off, Automatic and Manual. Only Automatic shows Prefer MagHop inboxes. Start with both Automatic and its switch on. When <a href="../MagHop-iPadOS.html?screen=relay-fallback">another relay is in use</a>, explain the switch back under the preference. Show the selected relay and show its address, last successful check and last deposit in Details.</p></div>
 </div>
+<h2>Outgoing receipt</h2>
+<p><a href="../MagHop-iPadOS.html?screen=relay-sending">Sending to relay…</a> uses an outlined 12 pt paper plane in the receipt’s secondary color. Keep the time, icon and label together. Use Stored for delivery only after relay acceptance. The symbol has no separate action.</p>
     <h2>Inbox activity</h2>
     <p>Keep one 44 pt connection button under Chats. Use the complete status when it fits. On narrower lines, keep the dot and show only the activity. VoiceOver always gets the full text.</p>
     <div class="rules">
@@ -217,8 +237,8 @@ dialog::backdrop{background:#050a1a91}
       </div>
       <div>
         <h3><a data-status-example="offline">Receiving</a></h3>
-        <span class="byline"><i aria-hidden="true"></i>Connected, receiving 4 of 7</span>
-        <p>Use “Receiving 4 of 7” if needed. Replace the refresh icon with a ring and restore it on completion. Keep failures separate.</p>
+        <span class="byline"><i aria-hidden="true"></i>Connected, receiving 0 of 1</span>
+        <p>Use “Receiving 0 of 1” if needed. The 19 pt refresh ring shows bytes received for this transfer, here 42%. Restore refresh on completion. Keep failures separate.</p>
       </div>
     </div>
     <div class="samples"><p>Which trail did you take?</p><p>The path by the lake.</p></div>
@@ -253,6 +273,9 @@ dialog::backdrop{background:#050a1a91}
 </dialog>
 <script src="shared/catalog.js"></script>
 <script src="catalog.js"></script>
+<script src="../shared/video-wide.js"></script>
+<script src="../shared/files-wide.js"></script>
+<script src="../shared/peers-wide.js"></script>
 <script>
 (() => {
   const $=q=>document.querySelector(q), all=q=>Array.from(document.querySelectorAll(q));

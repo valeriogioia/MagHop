@@ -140,7 +140,7 @@ public final class MessengerModel {
             if activeConversation != oldValue { shareContactPathNeeds() }
         }
     }
-    /// When the engine last found a path it had asked for on its own, by contact.
+    /// When a path last arrived with a stored announce, by contact.
     private var pathsFound: [Data: Date] = [:]
     /// Whether the contacts for `ContactPathPreparing` are about to be handed to the engine.
     @ObservationIgnored var isSharingContactPathNeeds = false
@@ -648,7 +648,7 @@ public final class MessengerModel {
     }
 
     /// The newest time the engine may have learned a path to `destination`: an announce heard
-    /// through any server while the app runs, a path the engine found on its own, or the contact's
+    /// through any server while the app runs, a path that came with a stored announce, or the contact's
     /// last-heard time. Screens that show the cached path read it again whenever this changes.
     public func lastPathEvidence(_ destination: Data) -> Date? {
         let heard = heardOn.values.compactMap { $0[destination] }.max()
@@ -1516,7 +1516,7 @@ public final class MessengerModel {
             }
         case .heard(let destination, let server, let at):
             var heard = heardOn[server] ?? [:]
-            // The answer to a path request can carry an older announce than the last one heard here.
+            // A stored announce can be older than the last one heard here.
             let isOlder = heard[destination].map { at < $0 && $0 <= now() } ?? false
             if !isOlder { heard[destination] = at }
             if heard.count > heardCapacityPerServer, let oldest = heard.min(by: { $0.value < $1.value })?.key {
@@ -1526,6 +1526,9 @@ public final class MessengerModel {
             scheduleHeardSave()
         case .pathFound(let destination, let at):
             pathsFound[destination] = at
+            if pathsFound.count > heardCapacityPerServer, let oldest = pathsFound.min(by: { $0.value < $1.value })?.key {
+                pathsFound[oldest] = nil
+            }
         case .peer(let announcement):
             if store.recordAnnouncement(announcement) != nil {
                 reloadPeers()
@@ -1831,6 +1834,7 @@ public final class MessengerModel {
         await prepareProfilesForStart()
         statusWork.isResumed = false
         await prepareStatusesForStart()
+        await (engine as? any LastHeardRestoring)?.restoreLastHeard(store.lastHeardTimes)
         await engine.start(
             servers: servers,
             displayName: settings.displayName,

@@ -5,7 +5,7 @@
   const conversations = new Map();
   const seated = () => D.view().pose === 'Seated';
   const typing = () => state.screen === 'seated';
-  const lowerReply = () => state.screen === 'seated-chat';
+  const lowerReply = () => D.view().layout === 'seated-chat' && !D.view().video;
   const sound = new Audio('shared/chat/directions.m4a');
   const duration = 18;
   let root, active, selectedVoice, stopTimer, speed = 1;
@@ -31,20 +31,35 @@
         {...message('cabin','Found the cabin. Worth the climb!','09:38',false,'photo'),heart:true},
         message('trail','Wow. Which trail did you take?','09:40',true),
         message('directions','Voice note','09:42',false,'voice')
-      ] : [message('latest',person.preview,person.time,false,person.id==='eli'?'file':'text')];
+      ] : person.peer?[]:[message('latest',person.preview,person.time,false,person.id==='eli'?'file':'text')];
       conversations.set(person.id,{person,history,messages,extra:[],anchor:null,lowerOffset:0});
     }
     return conversations.get(person.id);
   }
 
+  // Keep the original message in the same conversation as the device changes shape.
+  D.hasRelayExample=()=>state.contact==='luca'&&conversations.get('luca')?.messages.some(m=>m.sendingToRelay);
+  D.openRelayExample=()=>{
+    const person=D.people.find(p=>p.id==='luca');
+    state.contact=person.id;
+    const chat=conversation(person);
+    if(!D.hasRelayExample()){
+      const file={...message('relay-file','Lake trail.mp4','09:41',true,'file'),size:'16 MB',sendingToRelay:true};
+      chat.messages.push(file);
+      if(!chat.extra.length)Object.assign(person,{preview:'You: '+file.text,time:file.time});
+    }
+    person.unread=0;
+    chat.anchor=null;
+  };
+
   function header(person) {
-    const isOpen = D.view().split;
-    const size = state.screen==='open' ? 64 : state.screen==='chat' ? 44 : 52;
+    const headerBack = D.view().width===669;
+    const size = D.view().layout==='open' ? 64 : D.view().layout==='chat' ? 44 : 52;
     const overflow = D.view().width===669 ? control('more','More','more') : '';
-    const last = active.messages.at(-1).time;
-    const sub = person.live ? 'Connected' : last.includes(':') ? 'Active' : last==='Yesterday'?'Last heard yesterday':'Last heard on '+last;
+    const last = active.messages.at(-1)?.time||'';
+    const sub = person.live ? 'Connected' : person.peer?(Number.isFinite(person.peer.heard)?ActivePeers.last(person.peer):'Not heard yet'):last.includes(':') ? 'Active' : last==='Yesterday'?'Last heard yesterday':'Last heard on '+last;
     return '<header class="dt-head"><div class="dt-contact">'+
-      (isOpen?'':control('back','Back to Chats','back',29))+
+      (headerBack?control('back','Back to Chats','back',29):'')+
       '<button class="dt-who" data-dt="info" aria-label="'+esc(person.name+', '+sub+'. Contact details')+'">'+
       D.avatar(person,size)+'<span><strong>'+esc(person.name)+'</strong><small>'+sub+'</small></span></button>'+overflow+'</div>'+
       '<div class="dt-find" role="search" hidden><input type="search" aria-label="Search this chat" placeholder="Search this chat" autocomplete="off">'+
@@ -59,16 +74,25 @@
   }
 
   function bubble(m) {
+    if(m.kind==='video')return D.video.bubble(m);
+    if(m.sendingToRelay){
+      return '<article class="dt-msg dt-file dt-out dt-relay" data-msg="'+m.id+'" aria-label="You">'+
+        '<div class="dt-bubble"><span class="dt-file">'+icon('file',24)+
+        '<span>'+esc(m.text)+'<small>'+esc(m.size)+'</small></span></span></div>'+
+        '<div class="dt-time">'+window.relaySendingReceipt(m.time)+'</div></article>';
+    }
     const sender=m.mine?'You':active.person.name;
     const heart = m.heart===undefined?'':'<button type="button" data-dt="reaction" aria-label="Heart reaction" aria-pressed="'+m.heart+'"><span>'+icon('heart',18)+'</span></button>';
-    const stamp = m.mine ? icon(m.pending?'check':'doubleCheck',18) : '';
+    const stamp = m.queued?icon('clock',15)+'Queued':m.mine ? icon(m.pending?'check':'doubleCheck',18) : '';
     const caption = m.kind==='voice'?'':esc(m.text);
     const contents = m.kind==='photo' ?
       '<button type="button" class="dt-photo" data-dt="photo" aria-label="Open photo, '+photoAlt+'"><img src="'+photo+'" alt="'+photoAlt+'"></button>'+
       (caption?'<p>'+caption+'</p>':'')+heart :
       m.kind==='voice'?voice():m.kind==='file'?'<span class="dt-file">'+icon('file',22)+caption+'</span>':caption;
-    return '<article class="dt-msg dt-'+m.kind+(m.mine?' dt-out':'')+'" data-msg="'+m.id+'" aria-label="'+esc(sender+', '+m.time+(m.mine?(m.pending?', Sent':', Delivered'):''))+'">'+
-      '<div class="dt-bubble">'+contents+'</div><div class="dt-time">'+esc(m.time)+stamp+'</div></article>';
+    return '<article class="dt-msg dt-'+m.kind+(m.mine?' dt-out':'')+'" data-msg="'+m.id+'" aria-label="'+esc(sender+', '+m.time+(m.queued?', Queued':m.mine?(m.pending?', Sent':', Delivered'):''))+'">'+
+      (m.reply?'<div class="dt-quote">'+esc(m.reply.who)+' · '+esc(m.reply.name)+'</div>':'')+
+      (m.mark?'<span class="dt-mark">'+m.mark+'</span>':'')+
+      '<div class="dt-bubble">'+contents+'</div><div class="dt-time'+(m.queued?' dp-queued':'')+'">'+esc(m.time)+stamp+'</div></article>';
   }
 
   // Partition one timeline. Only the newest item moves below the fold,
@@ -76,14 +100,21 @@
   function timeline() {
     const {history,messages,extra,person}=active;
     const maya=person.id==='maya';
-    const recent=[...messages,...extra];
+    const recent=D.view().video?[...D.video.messages(),...extra]:[...messages,...extra];
     const latest=lowerReply()?recent.pop():null;
-    const day = !maya&&!messages[0].time.includes(':') ? messages[0].time : 'Today';
+    const day = !maya&&messages[0]&&!messages[0].time.includes(':') ? messages[0].time : 'Today';
+    const intro=person.peer&&!person.peer.saved?'<div class="dp-banner"><span>'+esc(ActivePeers.short(person.peer))+'</span><button data-dt="add-peer">Add contact</button></div>':'';
+    const dayLabel=recent.length||latest?'<div class="dt-day"><span>'+esc(day)+'</span></div>':'';
     const log=el('#duo-log'),tail=el('.dt-tail');
     log.innerHTML=(history.length?'<div class="dt-history">'+history.map(bubble).join('')+'</div>':'')+
       '<div class="dt-stage'+(maya?' dt-feature':'')+'">'+
-      '<div class="dt-day"><span>'+esc(day)+'</span></div>'+recent.map(bubble).join('')+'</div>';
-    if(tail)tail.innerHTML=bubble(latest);
+      intro+dayLabel+recent.map(bubble).join('')+'</div>';
+    if(tail)tail.innerHTML=latest?bubble(latest):'';
+    if(seated()&&!D.view().video)for(const row of root.querySelectorAll('[data-msg]')){
+      row.tabIndex=0;
+      row.setAttribute('aria-haspopup','dialog');
+      row.setAttribute('aria-keyshortcuts','Shift+F10');
+    }
     restorePosition();
     playback();
   }
@@ -108,14 +139,16 @@
   }
 
   function composer() {
-    const value=state.drafts[active.person.id]||'';
-    return '<div class="dt-compose">'+control('attach','Add attachment','clip',28)+
+    const value=D.video.isDraft()?D.video.caption():state.drafts[active.person.id]||'';
+    const quote=active.reply?'<div class="dt-reply"><span>'+esc(active.reply.who)+' · '+esc(active.reply.name)+'</span>'+control('cancel-reply','Cancel reply','close')+'</div>':'';
+    return quote+'<div class="dt-compose">'+control('attach','Add attachment','clip',28)+
       '<textarea id="duo-draft" rows="1" autocomplete="off" placeholder="Message" aria-label="Message '+esc(active.person.name)+'"'+
       (seated()?' inputmode="none"':'')+'>'+esc(value)+'</textarea>'+control('record','Record voice note','mic',25)+'</div>';
   }
   function updateDraft() {
-    const input=el('#duo-draft'),ready=Boolean(input.value.trim());
-    state.drafts[active.person.id]=input.value;
+    const input=el('#duo-draft'),ready=D.video.isDraft()||Boolean(input.value.trim());
+    if(D.video.isDraft())D.video.setCaption(input.value);
+    else state.drafts[active.person.id]=input.value;
     const button=el('.dt-compose button:last-child');
     button.dataset.dt=ready?'send':'record';
     const label=ready?'Send message':'Record voice note';
@@ -128,11 +161,14 @@
 
   D.sendMessage=(text,kind='text')=>{
     if(!active)return;
+    if(kind==='text'&&D.video.isDraft())return D.video.confirm();
     const body=String(text||'').trim();
     if(kind==='text'&&!body)return;
-    const label=body||({photo:'Photo',voice:'Voice note',file:'Attachment'})[kind]||'';
+    const label=body||({photo:'Photo',voice:'Voice note',file:'Attachment',video:'Video · 0:18'})[kind]||'';
     const item=message('sent'+active.extra.length,kind==='photo'?body:label,'09:42',true,kind);
-    item.pending=true;
+    item.pending=true;item.queued=D.peers.disconnected();
+    if(active.reply){item.reply=active.reply;active.reply=null;el('.dt-reply')?.remove()}
+    if(kind==='video')item.clip=D.video.snapshot();
     active.extra.push(item);
     Object.assign(active.person,{preview:label,time:item.time,unread:0});
     active.anchor=null;active.lowerOffset=0;
@@ -141,7 +177,7 @@
     stopSearch();
     timeline();
     D.updateList();
-    el('.dt-notice').textContent='Message sent.';
+    el('.dt-notice').textContent=item.queued?'Message queued.':'Message sent.';
   };
 
   function voiceFor(button) {
@@ -191,14 +227,14 @@
   sound.addEventListener('waiting',()=>clearTimeout(stopTimer));
 
   // The simulated keys edit the same native field as hardware typing, including selected text.
-  function drawKeys() {
+  function drawKeys(host=el('.dt-keys')) {
     const rows = keyboard==='letters'?['QWERTYUIOP','ASDFGHJKL','ZXCVBNM']:
       keyboard==='numbers'?['1234567890','-/:;()$&@“','.,?!’#+']:
       ['😀😊😌😅😂🥹😍😎😴🤓','🙌👍👏👋👌💪🤝🙏🤞','❤️💙✨🎉🔥🌲🏔'];
     const key=(value,label=value,face=esc(label),role='')=>'<button type="button" data-key="'+esc(value)+'" class="'+role+'" aria-label="'+esc(label)+'">'+face+'</button>';
     const glyphs=new Intl.Segmenter('en',{granularity:'grapheme'});
     const letters=row=>[...glyphs.segment(row)].map(({segment})=>key(segment)).join('');
-    el('.dt-keys').innerHTML=rows.map((row,i)=>'<div>'+
+    host.innerHTML=rows.map((row,i)=>'<div>'+
       (i===2?key('shift',shifted?'Shift on':'Shift',icon('shift',26),'dt-control'+(shifted?' dt-shifted':'')):'')+
       letters(row)+(i===2?key('delete','Delete',icon('delete',27),'dt-control'):'')+'</div>').join('')+
       '<div>'+key(keyboard==='numbers'?'ABC':'123',keyboard==='numbers'?'ABC':'123',keyboard==='numbers'?'ABC':'123','dt-control')+
@@ -210,9 +246,10 @@
     el('#duo-draft').blur();
     D.show('seated-chat');
   }
-  function typeKey(key) {
+  function typeKey(key,field,host,done) {
+    if(field&&(key==='hide'||key==='return'))return done();
     if(key==='hide')return hideKeyboard();
-    const search=el('.dt-find'),input=search.hidden?el('#duo-draft'):search.querySelector('input');
+    const search=field?null:el('.dt-find'),input=field||(search.hidden?el('#duo-draft'):search.querySelector('input'));
     const start=input.selectionStart,end=input.selectionEnd;
     input.focus({preventScroll:true});
     if(['shift','123','ABC','emoji'].includes(key)){
@@ -220,7 +257,7 @@
         if(keyboard!=='letters')keyboard='letters';
         else shifted=!shifted;
       }else keyboard=key==='123'?'numbers':key==='emoji'&&keyboard!=='emoji'?'emoji':'letters';
-      drawKeys();return;
+      drawKeys(host);return;
     }
     if(key==='return'&&!search.hidden)return moveResult();
     if(key==='delete'){
@@ -230,11 +267,13 @@
     }else{
       const text=key==='space'?' ':key==='return'?'\n':shifted?key:key.toLowerCase();
       input.setRangeText(text,start,end,'end');
-      if(shifted){shifted=false;drawKeys()}
+      if(shifted){shifted=false;drawKeys(host)}
     }
     input.dispatchEvent(new Event('input',{bubbles:true}));
   }
 
+  // The peer filter and conversation use the same keyboard and text editing behavior.
+  D.keyboard={draw:drawKeys,press:typeKey};
   function moveResult() {
     const field=el('.dt-find');
     root.querySelectorAll('.dt-hit').forEach(n=>n.classList.remove('dt-hit'));
@@ -277,6 +316,8 @@
     if(!b)return;
     if(b.dataset.key)return typeKey(b.dataset.key);
     switch(b.dataset.dt) {
+      case 'cancel-reply':active.reply=null;el('.dt-reply').remove();el('#duo-draft').focus();return;
+      case 'add-peer':return D.peers.fromBanner(active.person.peer);
       case 'back':return D.backToChats();
       case 'more':return D.action('more');
       case 'info':case 'photo':case 'attach':case 'record':return D.action(b.dataset.dt);
@@ -290,6 +331,7 @@
       }
       case 'play':
         voiceFor(b);
+        D.video.pause();
         if(!sound.paused)sound.pause();
         else {
           if(sound.currentTime>=duration)sound.currentTime=0;
@@ -303,7 +345,83 @@
       case 'close-search':stopSearch();el('.dt-who').focus({preventScroll:true});break;
     }
   }
+  // Lift a paused, read-only preview into the upper pane. The original
+  // stays anchored in the timeline, even when it lives below the hinge.
+  const reactions=['❤️','👍','😂','😮','😢','🙏'];
+  const action=(id,label,symbol)=>'<button data-message-action="'+id+'">'+label+icon(symbol,20)+'</button>';
+  function reactionButtons(set) {
+    return set.map(mark=>'<button data-mark="'+mark+'" aria-label="React with '+mark+'">'+mark+'</button>').join('');
+  }
+  D.messageMenu=row=>{
+    if(!row||!row.isConnected||!seated())return;
+    const m=[...active.history,...active.messages,...active.extra].find(item=>item.id===row.dataset.msg);
+    if(!m)return;
+    const audio=m.kind==='voice', asset=audio||m.kind==='file'||m.kind==='photo';
+    const name=audio?'Voice note · 0:18':m.text||'Photo';
+    const preview=audio?icon('play',22)+'<span class="dt-sound-preview">'+wave.map(h=>'<i style="height:'+h+'px"></i>').join('')+'</span>0:18':
+      (m.kind==='photo'?'<img src="'+photo+'" alt="">':'')+'<span>'+esc(name)+'</span>';
+    const actions=action('reply','Reply','reply')+
+      (m.kind==='text'?action('copy','Copy','copy'):'')+
+      (asset?action('save','Save to Files','folder')+action('share','Share…','share'):'')+
+      action('info','Message info','info');
+    const who=m.mine?'You':active.person.name;
+    const contents='<div class="dt-reactions" role="group" aria-label="Reactions">'+reactionButtons(reactions)+
+      '<button data-message-action="more" aria-label="More reactions">'+icon('plus',22)+'</button></div>'+
+      '<div aria-hidden="true" class="dt-preview'+(m.mine?' mine':'')+'">'+preview+'</div>'+
+      '<div class="dt-actions">'+actions+'</div>';
+    D.present(who+', '+m.time+', '+name,contents,row);
+    const sheet=document.getElementById('duo-sheet');
+    sheet.onclick=async event=>{
+      const button=event.target.closest('button');
+      if(!button)return;
+      if(button.dataset.mark){
+        m.mark=m.mark===button.dataset.mark?'':button.dataset.mark;
+        row.querySelector('.dt-mark')?.remove();
+        if(m.mark)row.insertAdjacentHTML('beforeend','<span class="dt-mark">'+m.mark+'</span>');
+        D.dismiss();return;
+      }
+      switch(button.dataset.messageAction){
+        case 'more':
+          button.parentElement.innerHTML=reactionButtons(['👏','🎉','🔥','😘','💯','😁','💙']);
+          sheet.querySelector('button').focus();break;
+        case 'copy':
+          D.dismiss();
+          try{await navigator.clipboard.writeText(m.text);D.toast('Copied')}
+          catch{D.toast('Couldn’t copy the message.')}
+          break;
+        case 'reply':
+          active.reply={who,name};
+          D.dismiss(false);D.show('seated');break;
+        case 'info':D.present('Message info','<p>'+esc(who)+' · '+esc(m.time)+'</p><p>'+esc(name)+'</p>');break;
+        case 'save':case 'share':
+          D.present(button.dataset.messageAction==='save'?'Save to Files':'Share…','<p>'+esc(name)+'</p><p>The system picker opens here.</p>');break;
+      }
+    };
+  };
+  function bindMessageMenus() {
+    let press;
+    const cancel=()=>{clearTimeout(press?.timer);press=null};
+    const target=e=>seated()&&!D.view().video&&e.target.closest('[data-msg]');
+    root.addEventListener('pointerdown',e=>{
+      cancel();
+      const row=target(e);
+      if(!row||e.button!==0||e.target.matches('input'))return;
+      press={x:e.clientX,y:e.clientY,timer:setTimeout(()=>{cancel();D.messageMenu(row)},480)};
+    });
+    root.addEventListener('pointermove',e=>{
+      if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)cancel();
+    });
+    for(const type of ['pointerup','pointercancel','pointerleave'])root.addEventListener(type,cancel);
+    function open(e){
+      const row=target(e);
+      if(row){e.preventDefault();cancel();D.messageMenu(row)}
+    }
+    root.addEventListener('contextmenu',open);
+    root.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))open(e)});
+  }
+
   function bind() {
+    bindMessageMenus();
     root.addEventListener('click',activate);
     root.addEventListener('focusin',event=>{
       if(event.target.id==='duo-draft'&&lowerReply())D.show('seated');
@@ -313,7 +431,7 @@
       const t=e.target;
       if(t.id==='duo-draft'){updateDraft();restorePosition()}
       if(t.type==='search')findMatches(t);
-      if(t.type==='range'){voiceFor(t);sound.currentTime=Number(t.value);playback()}
+      if(t.type==='range'&&t.closest('.dt-wave')){voiceFor(t);sound.currentTime=Number(t.value);playback()}
     });
     root.addEventListener('keydown',e=>{
       if(e.isComposing)return;
@@ -326,6 +444,7 @@
       else if(e.target.id==='duo-draft'){e.preventDefault();D.sendMessage(e.target.value)}
     });
   }
+  D.pauseVoice=()=>sound.pause();
   D.updateThread=()=>{
     const person=D.people.find(p=>p.id===state.contact)||D.people[0];
     const frame=document.getElementById('duo-thread');
@@ -345,6 +464,7 @@
     root.innerHTML='<div class="duo-upper">'+header(person)+log+(typing()?composer():'')+'</div>'+
       '<div class="duo-lower">'+(typing()?keys:tail+composer())+'</div>'+
       '<span class="dt-notice" role="status"></span>';
+    D.video.draft();
     updateDraft();
     if(typing())drawKeys();
     timeline();

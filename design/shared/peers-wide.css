@@ -1,0 +1,109 @@
+/* Native-sized peer targets and anchored action popovers for the two wide references. */
+.ap-title,.ap-tag,.ap-banner,.ap-toast,.ap-command,.ap-close{display:flex;align-items:center}
+.ap-title{justify-content:space-between}
+.ap-title span{font-weight:450}
+.ap-tag{font-size:12px;line-height:1.35;color:var(--muted);gap:5px}
+.ap-tag svg{color:inherit}
+.ap-short{font-family:ui-monospace,Menlo,monospace;letter-spacing:0}
+#app .net-window .ap-row{min-height:44px;padding-block:7px;position:relative;-webkit-touch-callout:none;touch-action:pan-y}
+#app .net-window .ap-row .net-aside{font-variant-numeric:tabular-nums;min-width:80px;text-align:right}
+#app .net-window .ap-row:is(:active,.ap-pressed,[aria-expanded=true]){background:var(--soft);filter:none}
+#app .net-window .ap-row:is(:active,.ap-pressed,[aria-expanded=true]) .net-tip{color:var(--accent)}
+#app .net-window .ap-row:is(.ap-focused,:focus-visible){outline:2.5px solid var(--accent);outline-offset:-3px;border-radius:10px}
+[data-device=pad] #app .net-window .ap-row{min-height:52px;padding-block:8px}
+[data-device=pad] #app .net-window .ap-row .net-aside{min-width:90px}
+[data-device=pad] .ap-tag{font-size:14px}
+#app .net-window:has(.ap-rows,.ap-notice) .net-body{scroll-padding-bottom:16px}
+#app .net-body:has(.ap-region):has([data-act="net:announce"]) .net-label{margin-top:11px}
+#app .net-body:has(.ap-region):has([data-act="net:announce"]) .net-face{margin-bottom:4px}
+#app .net-body:has(.ap-region):not(:has(#ap-search)):has([data-act="net:announce"]) .net-footer{margin-top:13px}
+[data-device=pad] #app .net-body:has(.ap-region):has([data-act="net:announce"]) .net-row:not(.ap-row){min-height:44px;padding-block:7px}
+.ap-layer{position:absolute;inset:0;z-index:12;--ap-tint:var(--surface);--ap-border:color-mix(in srgb,var(--ink) 16%,transparent)}
+.ap-pop{position:absolute;isolation:isolate;color:var(--ink);background:var(--ap-tint);border-radius:20px;box-shadow:0 0 0 1px var(--ap-border),0 12px 40px #07152f30,0 3px 7px #07172a18;text-align:center}
+.ap-side:before{content:"";position:absolute;z-index:-1;top:var(--pin);left:-9px;transform:translateY(-50%) rotate(45deg);width:18px;height:18px;border:solid var(--ap-border);border-width:0 0 1px 1px;border-radius:0 0 0 5px;background:var(--ap-tint)}
+.ap-detached{background:#12192c36}
+.ap-inner{max-height:calc(var(--ap-height,100vh) - 62px);overflow:auto;overscroll-behavior:contain;border-radius:inherit;padding:20px 17px 17px;line-height:1.38}
+[data-theme=glass] .ap-pop{--ap-tint:color-mix(in srgb,var(--surface) 96%,var(--accent));border-radius:24px;box-shadow:0 0 0 1px var(--ap-border),0 15px 38px #09193230,inset 0 1px 0 #ffffff35}
+.ap-close{position:absolute;top:10px;right:10px;justify-content:center;color:var(--muted);border-radius:50%;width:29px;height:29px;background:var(--muted-fill)}
+.ap-close:hover{color:var(--accent)}
+.ap-hero{display:flex;flex-direction:column;align-items:center;gap:3px}
+.ap-hero h2{font-size:19px;line-height:1.2;font-weight:730;letter-spacing:-.03em;overflow-wrap:anywhere;max-width:100%;margin-top:6px}
+.ap-inner p,.ap-address span{font-size:13px;color:var(--muted)}
+.ap-hero .ap-tag{margin-top:7px;font-weight:600;color:var(--ink)}
+.ap-address{border-block:1px solid var(--line);margin:14px 0 12px;padding:10px 0}
+.ap-address span{font-weight:550;font-size:12px}
+.ap-address code{display:block;color:var(--ink);margin:4px auto 0;font:14px/1.36 ui-monospace,Menlo,monospace;max-width:16ch;overflow-wrap:anywhere;user-select:all;letter-spacing:0}
+.ap-inner label{display:block;font-size:13px;text-align:left;font-weight:600}
+.ap-inner input{display:block;width:100%;margin:5px 0 10px;padding:8px 11px;background:var(--bg);color:var(--ink);border:1px solid var(--ap-border);border-radius:10px;font-weight:400}
+.ap-inner .ap-offline{font-weight:600;margin-bottom:8px;color:var(--ink)}
+.ap-actions{display:grid;gap:8px;margin-top:16px}
+.ap-command{justify-content:center;border-radius:24px;min-height:35px;font-size:14px;font-weight:630;line-height:1.3;padding:6px 12px;background:var(--soft);color:var(--accent)}
+.ap-command.primary{color:var(--on-primary);background:var(--primary)}
+.ap-command:hover:not(:disabled){filter:brightness(.95)}
+.ap-command:focus-visible,.ap-close:focus-visible,.ap-inner input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ap-notice{display:flex;justify-content:center;position:absolute;inset:0;align-items:center;pointer-events:none}
+.net-header:has(.ap-notice) h2{opacity:0}
+#app .net-window .ap-toast .ap-command{background:var(--primary);color:var(--on-primary);font-weight:620}
+.ap-toast{pointer-events:auto;background:var(--ink);color:var(--bg);box-shadow:0 4px 16px #01112438;border-radius:26px;padding:5px 5px 5px 16px;gap:15px;font-size:14px;font-weight:580}
+.ap-banner{justify-content:center;gap:14px;min-height:50px;background:var(--surface);border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);padding:4px 12px;flex-wrap:wrap}
+[data-device=pad] .ap-inner{padding:21px 16px 16px}
+[data-device=pad] .ap-hero h2{font-size:21px}
+[data-device=pad] .ap-inner p,[data-device=pad] .ap-inner label,[data-device=pad] .ap-banner{font-size:15px}
+[data-device=pad] .ap-address span{font-size:14px}
+[data-device=pad] .ap-address code{font-size:16px}
+[data-device=pad] .ap-close{top:5px;right:5px;width:44px;height:44px}
+[data-device=pad] .ap-command,[data-device=pad] .ap-inner input{min-height:44px;font-size:16px}
+@container(max-width:500px){
+ #app .net-window .net-header:has(.ap-notice){grid-template-rows:auto auto}
+ .net-header:has(.ap-notice) h2{opacity:1}
+ .net-header .ap-notice{position:static;grid-column:1/-1}
+
+ #app .net-window .ap-row{flex-wrap:wrap;gap:5px 8px}
+ .ap-row .ap-tag{font-size:0;gap:0}
+ #app .net-window .ap-row .net-aside{min-width:0}
+ .ap-title span{display:none}
+}
+@media (forced-colors:active){.ap-pop,.ap-command{border:1px solid ButtonText}}
+
+/* Reuse the New chat field in each network surface. The results are the only
+   scrolling part of a long peer list, leaving the keyboard target in place. */
+#app .ap-region{margin-top:15px;--ap-limit:188px}
+#app .net-window:has(#ap-search) .net-body{display:flex;flex-direction:column;flex:1}
+#app .net-body:has(#ap-search)>*{flex:none}
+#app .net-body:has(#ap-search)>.net-footer{margin-top:auto;padding-top:12px}
+#app .net-window:has(#ap-search):has([data-act="net:announce"]) .net-body{padding-bottom:12px}
+#app .net-window:has(#ap-search):has([data-act="net:announce"]) .net-body .net-label{margin-top:8px}
+#app .net-body:has(#ap-search):has([data-act="net:announce"]) .net-row:not(.ap-row){min-height:36px;padding-block:5px}
+#app .net-body:has(#ap-search):has([data-act="net:announce"]) .ap-region{margin-top:11px}
+#app .net-body:has([data-act="net:announce"]) .ap-rows:has(>:nth-child(5)){max-height:180px}
+#app .ap-region .ap-title{margin:10px 3px 6px}
+#app .ap-region .ap-rows{position:relative;max-height:var(--ap-limit);overflow-y:auto;scrollbar-width:thin}
+#app .net-window:has(#ap-search){height:min(100%,543px)}
+#app .net-window:has(#ap-search):has([data-act="net:announce"]){height:min(100%,760px)}
+#app .net-window .ap-region :is(.mh-field,.mac-field){padding-block:0;gap:8px}
+#app .net-window .ap-region #ap-search{min-width:0;padding:0;outline:0;background:transparent;border:0}
+#app .ap-region button[data-act="clear:ap-search"]{align-items:center;justify-content:center;border-radius:50%;margin-right:-6px}
+#app .ap-region button[data-act="clear:ap-search"]:not([hidden]){display:flex}
+#app .ap-region button[data-act="clear:ap-search"][hidden]{display:none}
+#ap-count{position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#app .ap-region .ap-empty{display:flex;flex-direction:column;align-items:center;gap:4px;padding:17px 16px;text-align:center;font-size:14px}
+#app .ap-region .ap-empty>*{border:0}
+#app .ap-region .ap-empty p{color:var(--muted);font-size:13px;text-wrap:pretty}
+#app .ap-region .ap-empty .ap-command{margin-top:8px;color:var(--accent);font-weight:600}
+#app #peers .ap-command{width:100%;margin-top:16px}
+#app #peers .ap-known{display:grid;min-width:0;flex:1}
+#app #peers .ap-known small{font-size:.92em;color:var(--muted);margin-top:3px}
+#app #peers .ap-address{text-align:center}
+[data-device=pad] #app .ap-region{--ap-limit:220px}
+[data-device=pad] #app .net-window:has(#ap-search){height:min(100%,624px)}
+[data-device=pad] #app .net-window:has(#ap-search):has([data-act="net:announce"]){height:min(100%,840px)}
+[data-device=pad] #app .net-window:has(#ap-search):has([data-act="net:announce"]) .net-header{min-height:60px;padding-block:8px}
+[data-device=pad] #app .net-body:has(#ap-search):has([data-act="net:announce"]) .net-row{min-height:44px;padding-block:4px}
+[data-device=pad] #app .net-body:has(#ap-search):has([data-act="net:announce"]) .ap-rows{--ap-limit:186px}
+[data-device=pad] #app .net-body:has(#ap-search):has([data-act="net:announce"]) .ap-rows:has(>:nth-child(5)){max-height:176px}
+[data-device=pad] #app .ap-region .ap-empty{font-size:16px}
+[data-device=pad] #app .ap-region .ap-empty p{font-size:15px}
+@container(max-width:500px){
+ #app .ap-region .ap-title{flex-wrap:wrap;gap:4px 12px}
+ #app .ap-region .ap-title span{display:inline}
+}

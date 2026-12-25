@@ -1,0 +1,53 @@
+/* Video reuses the attachment bubble, composer, and per-pose safe areas. */
+#duo-thread [data-video]{min-width:44px;min-height:44px;display:grid;place-items:center;border-radius:22px;font-weight:600}
+#duo-thread .dt-video{width:var(--dt-picture);max-width:96%}
+#duo-thread .dt-video .dt-bubble{padding:7px;white-space:normal}
+.dv-poster,.dv-frame{position:relative;overflow:hidden;background:#101114;color:white}
+.dv-poster{border-radius:16px;aspect-ratio:16/9}
+.dv-poster img,.dv-frame img{display:block;width:100%;height:100%;object-fit:cover}
+.dv-poster button,.dv-frame button,.dv-poster .dv-clock{position:absolute;background:#060911cb;color:white}
+.dv-poster [data-video=play]{inset:50% auto auto 50%;transform:translate(-50%,-50%);width:56px;height:56px;border-radius:50%!important}
+.dv-poster [data-video=expand]{bottom:6px;right:6px}
+.dv-clock{font:600 14px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.dv-poster .dv-clock{bottom:12px;left:12px;padding:4px 9px;border-radius:12px}
+.dv-caption,.dv-transfer,.dv-item,.dv-quality,.dv-total,.dv-controls>div{display:flex;align-items:center;gap:10px}
+.dv-caption{justify-content:space-between;padding-left:9px}
+.dt-video .dt-file{padding:9px}
+.dv-transfer{padding:8px 8px 8px 3px;flex-wrap:wrap}
+.dv-transfer div,.dv-item div,.dv-draft progress{min-width:0;flex:1}
+.dv-transfer span,.dv-item span{display:block;color:var(--muted);font-size:15px;margin-top:3px}
+.dv-transfer progress,.dv-total progress{width:100%;height:10px;display:block;margin-top:7px;accent-color:var(--accent)}
+.dv-draft{margin:0 var(--dt-pad);padding:10px 12px;border-radius:18px;border:1px solid var(--line);background:var(--surface);font-size:15px}
+.dv-item img{width:74px;height:56px;border-radius:10px;object-fit:cover}
+.dv-item button,.dv-total button,.dv-transfer button{color:var(--accent)}
+.dv-quality{gap:4px;padding:3px;border-radius:15px;background:var(--muted-fill)}
+.dv-quality button{flex:1}
+#duo-thread .dv-quality [aria-pressed=true]{color:white;background:var(--chosen);border-radius:12px}
+.dv-total{justify-content:space-between;min-height:42px}
+.dv-draft p,#duo-sheet .dv-search{font-size:14px;color:var(--muted)}
+.dv-draft p+p{margin-top:5px}
+#duo-screen [data-player-hidden]{display:none}
+#duo-screen.dv-viewing #duo-rail{visibility:hidden}
+#duo-screen.dv-viewing[data-pose=Open] #duo-thread{grid-column:1/-1}
+#duo-screen.dv-viewing[data-pose=Book] #duo-list{display:block;visibility:hidden}
+#duo-screen.dv-viewing{background:#101114}
+.dv-viewing #duo-thread .duo-upper,.dv-viewing #duo-thread .duo-lower{background:#101114;color:white}
+.dv-viewing #duo-thread{background:#101114}
+.dv-viewing #duo-system,.dv-viewing .duo-home{color:white;--ink:white}
+.dv-frame{flex:1;min-height:0}
+.dv-frame img{object-fit:contain}
+.dv-frame [data-video=close]{top:12px;left:12px}
+.dv-subtitles{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:5px 10px;background:#000d;font-size:17px}
+.dv-controls{color:var(--ink);background:var(--bg);padding:16px 24px var(--safe-bottom);border-radius:22px 22px 0 0}
+[data-pose=Seated] .dv-controls{flex:1;padding:30px 44px 0;display:grid;grid-template-rows:auto 60px 1fr 100px;border-radius:0}
+[data-pose=Seated].dv-viewing #duo-thread .duo-lower{background:var(--bg)}
+[data-pose=Seated].dv-viewing .duo-home{--ink:currentColor;color:var(--muted)}
+.dv-controls>div{justify-content:space-between}
+.dv-controls>div:nth-child(3){padding:4px 12%;justify-content:space-around}
+.dv-controls>div:last-child{border-top:1px solid var(--divider);margin-top:10px;padding-top:8px;font-size:16px;color:var(--accent)}
+.dv-controls input,#duo-sheet input{width:100%;margin:0;min-height:44px;accent-color:var(--accent)}
+#duo-sheet .dv-search{border-radius:12px;padding-inline:12px;background:var(--muted-fill);border:0;color:var(--ink)}
+.dv-controls button{border-radius:50%}
+.dv-controls [data-video=play],.dv-controls [aria-pressed=true]{background:var(--primary);color:var(--on-primary);width:56px;height:56px;border-radius:50%!important}
+[data-pose=Seated] .dv-controls [data-video=play]{width:78px;height:78px}
+[data-pose=Seated] .dv-controls [data-video=play] svg{width:36px;height:36px}

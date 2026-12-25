@@ -61,6 +61,10 @@
 [data-dt=reaction][aria-pressed=false] svg{fill:none}
 .dt-bubble .dt-file{gap:8px}
 .dt-file svg{flex:none}
+.dt-relay .dt-bubble{width:fit-content;margin-left:auto}
+.dt-relay .dt-file small{display:block;font-size:.81em;margin-top:2px}
+#duo-thread .dt-relay .dt-time{display:flex;height:auto;min-height:23px;margin-top:3px;font-size:12px}
+.dt-relay .dt-time svg{color:inherit}
 .dt-hit .dt-bubble{box-shadow:0 0 0 3px var(--accent);outline:2px solid var(--surface);outline-offset:0}
 
 /* Single-row voice controls. The duration is the only visible caption. */
@@ -88,7 +92,7 @@
 }
 #duo-draft::placeholder{color:var(--muted);opacity:1}
 #duo-draft:focus{outline:none;border-color:var(--accent)}
-[data-theme=glass] #duo-thread{--dt-border:1px;background:radial-gradient(ellipse at 82% 0%,var(--soft),transparent 58%),var(--bg)}
+[data-theme=glass] #duo-thread{--dt-border:1px;background:var(--bg)}
 [data-theme=glass] #duo-thread :is(.dt-bubble,.dt-find,[data-dt=reaction] span,#duo-draft){box-shadow:0 2px 6px #13285612}
 [data-theme=glass] .dt-head{background:color-mix(in srgb,var(--surface) 44%,transparent)}
 [data-theme=glass] .dt-compose [data-dt=attach]{color:var(--accent)}
@@ -96,25 +100,25 @@
 [data-theme=glass] .dt-who strong{font-weight:680}
 
 /* Outer display. The camera and navigation rail have their own column. */
-[data-screen=chat] #duo-thread{--dt-pad:16px;--dt-size:17px;--dt-picture:309px;--dt-photo-height:197px;--dt-player:313px}
-[data-screen=chat] .dt-head{height:83px;padding:14px var(--dt-pad)}
-[data-screen=chat] .dt-who{gap:11px}
-[data-screen=chat] .dt-who strong{font-size:20px}
-[data-screen=chat] .dt-who small{font-size:14px;margin-top:1px}
-[data-screen=chat] .dt-msg.dt-photo{max-width:93%}
-[data-screen=chat] .dt-photo p{padding-right:20px}
-[data-screen=chat] .dt-day{height:24px}
-[data-screen=chat] .dt-day span{font-size:14px}
-[data-screen=chat] .dt-time{font-size:13px}
-[data-screen=chat] .dt-audio{gap:8px;font-size:16px}
-[data-screen=chat] .dt-compose{padding-top:10px}
-[data-screen=chat] #duo-draft{font-size:17px}
+[data-layout=chat] #duo-thread{--dt-pad:16px;--dt-size:17px;--dt-picture:309px;--dt-photo-height:197px;--dt-player:313px}
+[data-layout=chat] .dt-head{height:83px;padding:14px var(--dt-pad)}
+[data-layout=chat] .dt-who{gap:11px}
+[data-layout=chat] .dt-who strong{font-size:20px}
+[data-layout=chat] .dt-who small{font-size:14px;margin-top:1px}
+[data-layout=chat] .dt-msg.dt-photo{max-width:93%}
+[data-layout=chat] .dt-photo p{padding-right:20px}
+[data-layout=chat] .dt-day{height:24px}
+[data-layout=chat] .dt-day span{font-size:14px}
+[data-layout=chat] .dt-time{font-size:13px}
+[data-layout=chat] .dt-audio{gap:8px;font-size:16px}
+[data-layout=chat] .dt-compose{padding-top:10px}
+[data-layout=chat] #duo-draft{font-size:17px}
 
 /* Reserve the full vertical system rail in both landscape views. */
 [data-content=split] #duo-thread{padding-right:var(--safe-right)}
-[data-screen=book] #duo-thread{--dt-pad:16px;--dt-size:17px;--dt-picture:315px;--dt-photo-height:174px;--dt-player:313px}
-[data-screen=book] .dt-msg.dt-photo{max-width:96%}
-[data-screen=book] .dt-audio{gap:8px;font-size:16px}
+[data-layout=book] #duo-thread{--dt-pad:16px;--dt-size:17px;--dt-picture:315px;--dt-photo-height:174px;--dt-player:313px}
+[data-layout=book] .dt-msg.dt-photo{max-width:96%}
+[data-layout=book] .dt-audio{gap:8px;font-size:16px}
 [data-pose=Upright] #duo-thread{--dt-picture:451px;--dt-photo-height:230px}
 [data-pose=Upright] #duo-thread .duo-upper{padding-top:var(--safe-top)}
 [data-pose=Upright] .dt-feature{min-height:calc(100% - 174px)}
@@ -131,18 +135,18 @@
 [data-pose=Seated] .dt-feature{padding:3px 0 7px;gap:12px;justify-content:safe flex-end}
 [data-pose=Seated] .dt-msg.dt-photo{margin-bottom:11px}
 [data-pose=Seated] .dt-photo p{padding:6px 21px 2px 7px}
-[data-screen=seated-chat] .dt-tail{display:flex;flex-direction:column;align-items:flex-start;padding-block:14px 8px;flex:0 1 auto}
-[data-screen=seated-chat] .dt-compose{padding-top:8px}
-[data-screen=seated-chat] .dt-tail .dt-photo{max-width:100%}
-[data-screen=seated-chat] .duo-lower{padding-bottom:var(--safe-bottom)}
-[data-screen=seated] .dt-feature{gap:10px}
-[data-screen=seated] .dt-photo .dt-bubble{display:flex;align-items:center;gap:6px}
-[data-screen=seated] .dt-msg.dt-photo{width:auto}
-[data-screen=seated] button.dt-photo{flex:0 0 84px}
-[data-screen=seated] .dt-photo img{height:58px}
-[data-screen=seated] .dt-photo p{padding:0 16px 0 6px}
-[data-screen=seated] .dt-compose{min-height:65px;padding-block:8px 12px}
-[data-screen=seated] #duo-thread .duo-lower{padding-top:30.5px}
+[data-layout=seated-chat] .dt-tail{display:flex;flex-direction:column;align-items:flex-start;padding-block:14px 8px;flex:0 1 auto}
+[data-layout=seated-chat] .dt-compose{padding-top:8px}
+[data-layout=seated-chat] .dt-tail .dt-photo{max-width:100%}
+[data-layout=seated-chat] .duo-lower{padding-bottom:var(--safe-bottom)}
+[data-layout=seated] .dt-feature{gap:10px}
+[data-layout=seated] .dt-photo .dt-bubble{display:flex;align-items:center;gap:6px}
+[data-layout=seated] .dt-msg.dt-photo{width:auto}
+[data-layout=seated] button.dt-photo{flex:0 0 84px}
+[data-layout=seated] .dt-photo img{height:58px}
+[data-layout=seated] .dt-photo p{padding:0 16px 0 6px}
+[data-layout=seated] .dt-compose{min-height:65px;padding-block:8px 12px}
+[data-layout=seated] #duo-thread .duo-lower{padding-top:30.5px}
 .dt-keys{
   --key-gap:8px;--dt-key-bg:color-mix(in srgb,var(--group) 81%,var(--muted) 19%);
   padding:17px 10px var(--safe-bottom);display:grid;flex:1;grid-template-rows:repeat(4,1fr) 48px;
@@ -170,4 +174,49 @@
 @media(prefers-reduced-motion:no-preference){
   [data-dt=reaction] span,.dt-keys button{transition:background .12s,transform .12s}
   [data-dt=reaction]:active span,.dt-keys button:active{transform:scale(.94)}
+}
+
+/* The menu belongs to the upper safe viewport, regardless of the source.
+   Keep the preview still. The stack scrolls internally when text grows. */
+[data-pose=Seated] [data-msg]{-webkit-touch-callout:none;user-select:none;border-radius:20px}
+#duo-screen[data-pose=Seated] #duo-cover:has(.duo-context){
+  grid-template-rows:minmax(0,1fr);height:calc(var(--seam) - var(--fold-margin));
+  padding:var(--safe-top) 16px 0;border-radius:inherit; border-bottom-left-radius:0;border-bottom-right-radius:0;
+}
+#duo-sheet.duo-context{
+  width:min(440px,100%);background:transparent;box-shadow:none;border:0;border-radius:0;
+  padding:10px 24px 16px;display:flex;flex-direction:column;align-items:center;gap:11px;
+  outline:none;scrollbar-width:none;overscroll-behavior:contain;
+}
+.duo-context>div{flex:none}
+.duo-context :is(.dt-actions,.dt-reactions,.dt-preview){
+  background:var(--surface);box-shadow:0 6px 18px #10142b21,inset 0 0 0 1px var(--divider);
+}
+.duo-context .dt-reactions{display:flex;padding:5px 8px;gap:3px;border-radius:29px}
+#duo-sheet.duo-context .dt-reactions button{width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;font-size:25px}
+#duo-sheet.duo-context .dt-reactions [data-message-action=more]{background:var(--muted-fill)}
+.dt-preview{
+  display:flex;align-items:center;gap:15px;max-width:100%;padding:14px 19px;
+  border:1.5px solid var(--edge);background:var(--received);border-radius:23px 23px 23px 5px;
+  font-size:18px;font-weight:510;line-height:1.3;letter-spacing:-.3px;
+}
+.dt-preview img{width:54px;height:46px;object-fit:cover;border-radius:10px}
+.dt-preview span:not(.dt-sound-preview){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.duo-context .dt-preview.mine{color:var(--sent-ink);background:var(--sent);border-color:transparent;border-radius:23px}
+.dt-sound-preview{display:flex;align-items:center;justify-content:space-between;width:204px;height:28px;color:var(--accent)}
+.dt-sound-preview i{width:4px;background:currentColor;border-radius:2px}
+#duo-sheet .mine :is(.dt-sound-preview,svg){color:inherit}
+.duo-context .dt-actions{width:280px;max-width:100%;border-radius:22px;padding:3px 0}
+#duo-sheet.duo-context .dt-actions button{padding:7px 18px;justify-content:space-between;font-size:17px;font-weight:510;border-radius:0}
+#duo-sheet.duo-context .dt-actions button+button{border-top:1px solid var(--divider)}
+#duo-sheet.duo-context .dt-actions button:focus-visible{outline-offset:-3px}
+#duo-sheet.duo-context .dt-actions svg{color:inherit}
+#duo-screen:has(.duo-context) .duo-lower{filter:brightness(.85)}
+.dt-reply,.dt-quote{display:flex;gap:8px;align-items:center;background:var(--soft);border-inline-start:3px solid var(--accent);padding-left:12px;border-radius:6px;color:var(--ink);font-size:15px}
+.dt-reply{flex:none;justify-content:space-between;margin-inline:var(--dt-pad)}
+.dt-reply span,.dt-quote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dt-quote{display:block;margin-bottom:3px;padding-block:6px}
+.dt-mark{position:absolute;bottom:-6px;left:-9px;border-radius:22px;background:var(--surface);padding:3px;box-shadow:0 1px 5px #0002;z-index:1}
+@media(prefers-reduced-transparency:reduce){
+  #duo-cover:has(.duo-context){backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}
 }

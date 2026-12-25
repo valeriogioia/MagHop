@@ -49,15 +49,16 @@ window.ChatLibrarySheet = (() => {
     host.inert = true;
     sheet = { layer, host, surface, inspector: entry.closest('aside'), origin:['sheet','contact-public'].includes(M.state.screen)?M.state.screen:'contact' };
     const onCategory = category => {
-      if (hasItems && ['photos','files','voice','links'].includes(category)) {
-        M.state.screen = 'shared-' + category;
+      if (hasItems && ['photos','videos','files','voice','links'].includes(category)) {
+        M.state.screen = category==='videos'?'video-media':'shared-' + category;
         M.render();
         setCategory(null);
       } else setCategory(hasItems ? category : 'empty');
     };
     onCategory(initial);
     sheet.cleanUp = ChatLibrary.mount(surface, {
-      platform, name, hasItems, initial, onCategory, onBack: () => close(true)
+      platform, name, hasItems, initial, onCategory, onBack: () => close(true),
+      onVideo: () => { close(); M.go('video-player'); }
     });
     if (!surface.contains(document.activeElement)) surface.focus({ preventScroll: true });
   }

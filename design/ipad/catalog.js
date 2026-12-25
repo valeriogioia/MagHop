@@ -9,7 +9,7 @@
   list:['Compact list','In a narrow window the list and selected conversation share a single navigation stack.'],
   contact:['Contact details','Read the full personal status under the name. The lock identifies a private note. The green dot requires a live link.'],
   'contact-public':['Public status','The globe identifies a public note. Show network activity independently and keep the announcement time out of the bio.'],
-  'shared-photos':['Shared photos','Open Shared in chat from contact details. See photos by month, view the full frame and return to the original message.'],
+  'shared-photos':['Shared media','Open Shared in chat from contact details. Filter photos and videos by month, view the full frame and return to the original message.'],
   'shared-files':['Shared files','Play supported audio beneath its file row. Select a filename for details, TXT or PDF preview, and Show in chat.'],
   'shared-voice':['Shared voice notes','Listen inline, seek or change speed. Open the timestamp for details and the source message.'],
   'shared-links':['Shared links','Inspect the full address before choosing Copy link or Open link. No remote previews load.'],
@@ -24,7 +24,7 @@
  Object.assign(messages,{
   menu:['Message actions','Hold a bubble, secondary-click it or use Shift-F10. Offer reactions and message-specific actions.'],
   add:['Add contact','Scan a code, paste an LXMF address or search known peers by name. Review the destination before saving.'],
-  audio:['Audio and files','Keep original names and sizes. Play only verified audio. The file menu offers Save to Files and Share… with no transcription.']
+  audio:['Audio and files','Select a filename for File details. Keep Play separate. The file menu offers Save to Files and Share… with no transcription.']
  });
  source.Settings.appLock[1]='Set the local PIN before offering Face ID or Touch ID on eligible hardware. Only sample actions are available.';
  source.Settings.profile[1]='Open Settings from the gear or press ⌘,. Review the public name and photo before sharing.';

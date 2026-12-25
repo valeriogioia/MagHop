@@ -52,19 +52,21 @@ struct MagHopMacWindow: View {
     /// The host suppresses short automatic checks for 400 ms and announces the result once.
     enum InboxSync: Equatable {
         case off, idle, checking
-        case receiving(Int, of: Int)
+        // Count saved messages separately from the active file’s byte fraction.
+        case receiving(Int, of: Int, byteFraction: Double? = nil)
 
         var progress: Double? {
-            guard case let .receiving(count, of: total) = self,
-                  total > 0, (0...total).contains(count) else { return nil }
-            return Double(count) / Double(total)
+            guard case let .receiving(count, of: total, byteFraction: fraction) = self,
+                  total > 0, (0..<total).contains(count),
+                  let fraction, (0.0...1.0).contains(fraction) else { return nil }
+            return fraction
         }
 
         func status(for transport: Transport) -> String {
             guard transport == .connected else { return transport.rawValue }
             switch self {
             case .idle, .off: return transport.rawValue
-            case let .receiving(count, of: total) where progress != nil:
+            case let .receiving(count, of: total, byteFraction: _) where total > 0 && (0...total).contains(count):
                 return "Connected, receiving \(count) of \(total)"
             case .checking, .receiving:
                 return "Connected, checking for messages..."
@@ -167,6 +169,7 @@ struct MagHopMacWindow: View {
             MacChatsStatus(label: inbox.status(for: transport), dot: transportColor,
                            openConnection: openConnection, announceNow: announceNow,
                            connected: transport == .connected)
+                .accessibilityValue(Text(transport == .connected ? inbox.progress.map { "Current transfer, \($0.formatted(.percent.precision(.fractionLength(0))))" } ?? "" : ""))
                 .padding(.horizontal)
             HStack(spacing: 6) {
                 ForEach([false, true], id: \.self) { unread in

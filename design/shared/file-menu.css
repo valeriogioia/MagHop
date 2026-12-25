@@ -1,0 +1,26 @@
+/* Let the stack reserve the bar and preview before it assigns space to the action list. */
+.ma-phone .fm-menu .ctx-stack{gap:8px;max-height:calc(100% - 84px)}
+.ma-phone .fm-menu .ctx-popup{min-height:0;overscroll-behavior:contain;scroll-padding-block:6px;max-width:100%}
+.fm-menu .fm-document{display:flex;align-items:center;gap:12px;font-weight:600;line-height:1.16;overflow-wrap:anywhere}
+.fm-menu .fm-document bdi{min-width:0}
+.fm-menu .fm-document .ma-file{width:42px;height:44px}
+.fm-menu .ctx-preview .ctx-meta{justify-content:flex-end}
+.ma-phone .fm-menu .ctx-popup .ma-choice{
+ display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:12px;
+ text-align:start;white-space:normal;overflow-wrap:anywhere;line-height:1.15;
+ width:100%;height:auto;min-height:46px;padding:8px 16px;
+ font-weight:400;border-radius:0;color:inherit
+}
+.ma-phone .fm-menu .ma-choice+.ma-choice{border-top:1px solid var(--line)}
+.ma-phone .fm-menu .ma-choice:is([data-ma=info],[data-ma=saveFile],[data-ma=fdList]){border-top:5px solid var(--ma-wash)}
+.ma-phone .fm-menu .ma-choice .glyph{color:inherit;flex:none;width:20px;height:20px}
+.ma-phone .fm-menu .ma-choice:is(:active,:focus-visible){background:var(--tint);outline-offset:-4px}
+.ma-phone.ax .fm-menu .ctx-popup{width:100%}
+.ma-phone.ax .fm-maximum .ctx-popup{font-size:53px}
+.ma-phone.ax .fm-maximum .ma-choice .glyph{width:34px;height:34px}
+.ma-phone.ax .fm-maximum .fm-document{font-size:39px}
+.ma-phone.ax .fm-maximum .ctx-meta{font-size:29px}
+.ma-phone.ax .fm-maximum .rx-option{font-size:38px;min-height:56px}
+.ma-phone.ax .fm-maximum .ctx-popup .ma-choice{padding-inline:19px}
+.fm-menu .fm-document bdi{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.ma-phone.ax .fm-menu .fm-document bdi{-webkit-line-clamp:2}

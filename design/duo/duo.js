@@ -2,6 +2,13 @@
 (() => {
   'use strict';
   const paths = {
+    reply:'M10 5 2 12l8 7v-4c5 0 9 1 12 5-1-8-4-11-12-11z',
+    copy:'M8 8h13v13H8zM15 5V3H3v12h2',
+    folder:'M2 5h8l2 2h10v13H2zM2 10h20',
+    expand:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
+    share:'M12 15V2m-5 5 5-5 5 5M7 10H4v12h16V10h-3',
+    volume:'M3 9h4l5-4v14l-5-4H3zM15 8q4 4 0 8m3-11q7 7 0 14',
+    silent:'M3 9h4l5-4v14l-5-4H3zM16 9l6 6M16 15l6-6',
     close:'M6 6l12 12M6 18L18 6',
     back:'m15 5-7 7 7 7',
     plus:'M12 4v16M4 12h16',
@@ -57,7 +64,7 @@
     scheme:get('scheme')==='dark'?'dark':'light',
     contact:'maya',drafts:{}
   };
-  if(view().pose==='Seated'&&!view().list)state.drafts.maya='I’ll bring the map';
+  if(view().pose==='Seated'&&!view().list&&!view().video&&!view().peer)state.drafts.maya='I’ll bring the map';
   if(url.searchParams.has('board'))root.dataset.board='';
 
   let timer;
@@ -74,9 +81,10 @@
     device.style.setProperty('--fit',Math.max(.15,scale));
   }
   function rail(){
-    const items=state.screen==='chats'
+    const items=view().list
       ?[['plus','plus','New chat or add contact'],['settings','gear','Settings']]
       :[['search','search','Search in chat'],['info','info','Contact info'],['more','more','More']];
+    if(view().pose==='Cover'&&!view().list)items.unshift(['back','back','Back to Chats']);
     $('#duo-rail').innerHTML=items.map(([action,symbol,name])=>
       `<button data-command="${action}" title="${name}" aria-label="${name}">${icon(symbol,28)}</button>`).join('');
   }
@@ -96,17 +104,25 @@
     // Some file URL readers restrict history updates. The prototype still works there.
     try{history.replaceState(null,'',url.href)}catch{}
   }
-  function show(id){
+  function show(id,keepPeers=false){
     if(!Object.hasOwn(screens,id))return;
     Duo.dismiss(false);
+    Duo.video.leave();
     state.screen=id;
+    if(id==='relay-sending')Duo.openRelayExample();
+    if(id==='seated-menu')state.contact='maya';
+    if(view().video&&!Duo.video.isDraft())state.contact='maya';
     const {width,height,pose,title,note,list,split}=view();
-    const options=inPose(pose);
-    $('#duo-views').innerHTML=split?'':options.map(item=>
+    const options=inPose(pose).filter(item=>!item.peer);
+    $('#duo-views').innerHTML=options.length<2?'':options.map(item=>
       `<button data-view="${item.id}" aria-pressed="${item.id===id}">${item.title}</button>`).join('');
+    if(inPose(pose).some(item=>item.peer))$('#duo-views').insertAdjacentHTML('beforeend',
+      '<select aria-label="Active peer examples"><option value="">Peers</option>'+inPose(pose).filter(item=>item.peer).map(item=>
+      '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
     screen.dataset.pose=pose;
     screen.dataset.content=split?'split':list?'list':'thread';
     device.dataset.screen=screen.dataset.screen=id;
+    device.dataset.layout=screen.dataset.layout=view().layout;
     device.style.setProperty('--w',width+'px');
     device.style.setProperty('--h',height+'px');
     $('#duo-pose').textContent=pose+' · '+title;
@@ -115,8 +131,11 @@
     rail();
     appearance();
     fit();
+    if(Duo.peers.enter(id,keepPeers))return;
     Duo.updateList();
     Duo.updateThread();
+    Duo.video.enter();
+    if(id==='seated-menu')Duo.messageMenu($('#duo-thread [data-msg=directions]'));
   }
   function select(id){
     const person=Duo.people.find(p=>p.id===id);
@@ -127,11 +146,13 @@
   }
   function start(){
     $('#duo-boards').insertAdjacentHTML('afterbegin',icon('grid',17));
+    $('#duo-views').onchange=event=>{if(event.target.value)show(event.target.value)};
     $('#duo-views').onclick=event=>{
       const id=event.target.closest('button')?.dataset.view;
       if(id){
+        if(id==='chat'&&state.screen==='relay-sending')state.contact='maya';
         show(id);
-        $('#duo-views [aria-pressed=true]').focus({preventScroll:true});
+        if($('#duo-cover').hidden)$('#duo-views [aria-pressed=true]')?.focus({preventScroll:true});
       }
     };
     for(const button of document.querySelectorAll('[data-pose]')){
@@ -143,7 +164,11 @@
       const {pose,themeChoice,scheme}=button.dataset;
       if(pose){
         if(pose===view().pose)return;
+        if(Duo.peers.visible())return Duo.peers.fold(pose);
         const choices=inPose(pose);
+        const video=view().video&&choices.find(item=>item.title==='Video');
+        if(video)return show(video.id);
+        if(pose==='Cover'&&!view().list&&Duo.hasRelayExample())return show('relay-sending');
         return show((choices.find(item=>item.list===view().list)||choices[0]).id);
       }
       if(themeChoice)state.theme=themeChoice;
@@ -152,7 +177,9 @@
     });
     $('#duo-rail').addEventListener('click',event=>{
       const key=event.target.closest('button')?.dataset.command;
-      if(key==='search')Duo.searchThread();
+      if(key==='peer-back')Duo.peers.back();
+      else if(key==='back')Duo.backToChats();
+      else if(key==='search')Duo.searchThread();
       else if(key)Duo.action(key);
     });
     $('#duo-reset').onclick=()=>location.reload();

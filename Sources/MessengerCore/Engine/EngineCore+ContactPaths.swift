@@ -292,23 +292,6 @@ extension EngineCore {
         return since < 0 ? 0 : max(0, configuration.pathRequestSpacing - since)
     }
 
-    /// The time an announce says its sender was there, when it answers a request of ours; nil for any
-    /// other announce.
-    ///
-    /// A server answers with the last announce it kept, maybe hours old. That shows a route, not that
-    /// the contact is there now, so it counts from when the contact made it. The contact's clock may
-    /// be wrong: the time is never before we last heard the contact, or a new name would count as
-    /// older than the one we know, and an announce from the future says nothing new about it.
-    func contactPathAnswer(_ announce: Announce, packet: Packet, from interface: InterfaceID, at time: Date) -> Date? {
-        guard packet.context == AnnounceBuilder.pathResponseContext, let asked = contactPaths.asked[interface],
-              asked.connection == connections[interface]?.number, asked.latest > .distantPast,
-              asked.contacts.contains(announce.destinationHash) else { return nil }
-        guard let known = peers.entry(for: announce.destinationHash) else { return min(announce.emittedAt ?? time, time) }
-        let heardAt = known.announcement.heardAt
-        guard known.randomHash != announce.randomHash, let emittedAt = announce.emittedAt, emittedAt <= time else { return heardAt }
-        return max(heardAt, emittedAt)
-    }
-
     // MARK: The route
 
     /// Keeps the round trip of a link that just opened, to a relay or a contact: it measures the

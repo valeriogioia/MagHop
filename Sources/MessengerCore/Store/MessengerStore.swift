@@ -236,6 +236,11 @@ public final class MessengerStore {
         sortedPeers.compactMap(\.announcePacket) + relays.map(\.announcePacket)
     }
 
+    /// When the peers of `knownAnnouncePackets` were last heard (`LastHeardRestoring`).
+    public var lastHeardTimes: [Data: Date] {
+        peersByDestination.compactMapValues { $0.announcePacket == nil ? nil : $0.lastHeard }
+    }
+
     // MARK: - Relays and inbox checks
 
     /// The propagation nodes heard, most recently heard first.

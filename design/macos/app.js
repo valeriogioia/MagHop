@@ -54,10 +54,12 @@ const btn=(a,t,c='')=>`<button class="mac-btn ${c}" data-act="${a}">${t}</button
 const opt=(a,k,t,detail='',cls='')=>`<button class="mac-choice ${cls}" data-act="${a}">${icon(k,17)}<span>${t}</span>${detail?'<small>'+detail+'</small>':''}</button>`;
 const mark=`<svg class="rays" aria-hidden="true" viewBox="0 0 24 23" width="18" height="19"><path d="M3 13 6 3M9 15l8-10m-3 15 8-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>`;
 const avatarColors=[['#dce4ff','#203785'],['#e6dcfc','#433360'],['#bde6fe','#094084'],['#ffe1cd','#963f16'],['#ddff29','#101114'],['#ffe1ef','#7a2c54'],['#d4f1de','#226445']];
-function avatar(name,size=38,live=false){
+function avatar(name,size=38,live=false,address){
  const text=String(name||'?'),initials=text.split(/\s+/).slice(0,2).map(p=>Array.from(p)[0]||'').join('').toUpperCase();
  const [bg,ink]=avatarColors[text===state.name?4:Math.abs([...text].reduce((n,c)=>n+c.charCodeAt(0),0))%7];
- const left=text==='Maya Chen',right=text===state.name&&state.photo||text==='Luca Rossi'&&!state.photo;
+ // Never give an unrelated peer a portrait because of a matching name.
+ const left=address?address===maya.address:text==='Maya Chen';
+ const right=address?address===luca.address&&!state.photo:text===state.name&&state.photo||text==='Luca Rossi'&&!state.photo;
  return `<span class="av" aria-hidden="true" style="--av:${size}px;--avbg:${bg};--avink:${ink}">${left||right?'<img alt="" src="macos/portrait.jpg" style="object-position:'+(left?'left':'right')+' center;clip-path:circle(50%);scale:'+(text===s.name?s.photoScale||1:1)+'">':esc(initials)}${live?'<i class="live"></i>':''}</span>`;
 }
 
@@ -72,8 +74,8 @@ const maya=person('Maya Chen','ee1475a82264881531d6b3ecfe264670','09:42',0,'Conn
  msg('Found the cabin. Worth the climb!','09:38','','photo',{emoji:'❤️'}),
  msg('Wow. Which trail did you take?','09:40','Delivered'),
  msg('Voice note','09:42','','voice'));
-const people=[maya,
- person('Luca Rossi','755fdabc7a4c21defceecdf3acbb63a8','09:31',2,'Active','11 min ago',msg('Did you get the map?','08:41','Delivered'),msg('Got it, thanks!','09:30'),msg('See you by the lake.','09:31')),
+const luca=person('Luca Rossi','755fdabc7a4c21defceecdf3acbb63a8','09:31',2,'Active','11 min ago',msg('Did you get the map?','08:41','Delivered'),msg('Got it, thanks!','09:30'),msg('See you by the lake.','09:31'));
+const people=[maya,luca,
  person('Noor Ali','95e368c2b85653cf7eb787bf8cddf00e','09:17',0,'Active','25 min ago',msg('The blue trail is open.','09:11'),msg('I’ll take that one.','09:17','Stored for delivery')),
  person('Eli Brooks','21c45d3883d3cc96d2102278c1ffa8dc','08:54',1,'Active','45 min ago',msg('Can you send a copy?','08:05','Delivered'),msg('Trail map.pdf','08:54','','file')),
  person('Sofia García','b8d5c660c870a602d49651f68540c62b','Yesterday',0,'Heard recently','15 hr ago',msg('Have a good trip!','18:41')),
@@ -82,6 +84,8 @@ const people=[maya,
  person('North Ridge','7045e12ee765282b1e3ccdc0b0c0001e','Sunday',0,'Last heard 4 days ago','4 days ago',msg('Cedar trail is clear.','08:42'))];
 const pending=person('Sam Rivera','dc51b65b3933622bed4062907a6ef1af','09:42',0,'Last heard 1 day ago','1 day ago',
  msg('Change of plans.','08:52','Delivered'),msg('Is the cabin still open?','09:01','Not delivered','text',{reason:'Sending stopped.'}),msg('I’ll leave a map at the gate.','09:30','Stored for delivery'),msg('Let me know when you get there.','09:42','Waiting for path'));
+const sendingToRelay='Sending to relay…';
+let relayChat;
 const filesChat=person('Eli Brooks','21c45d3883d3cc96d2102278c1ffa8dc','09:42',0,'Active','Just now',
  msg('Here’s the updated trail map.','09:32'),msg('Trail map.pdf','09:33','','file'),msg('Any changes to the route?','09:39','Delivered'),msg('Directions.m4a','09:42','','music'));
 const warningChat=person('West Ridge','888f31143ea4494ea61b332ddd325917','09:42',0,'Not heard yet','Not heard yet',
@@ -124,12 +128,12 @@ function highlight(str){
  const i=str.toLowerCase().indexOf(find.toLowerCase());
  return !find||i<0?esc(str):esc(str.slice(0,i))+'<mark>'+esc(str.slice(i,i+find.length))+'</mark>'+esc(str.slice(i+find.length));
 }
-const searchField=(key,hint,v='')=>`<label class="mac-field">${icon('search',16)}<input type="search" id="${key}" placeholder="${hint}" aria-label="${hint}" autocomplete="off" value="${esc(v)}"><button data-act="clear:${key}" aria-label="Clear search" ${v?'':'hidden'}>${icon('close',14)}</button></label>`;
+const searchField=(key,hint,v='',label=hint)=>`<label class="mac-field">${icon('search',16)}<input type="search" id="${key}" placeholder="${hint}" aria-label="${label}" autocomplete="off" value="${esc(v)}"><button data-act="clear:${key}" aria-label="Clear search" ${v?'':'hidden'}>${icon('close',14)}</button></label>`;
 function row(p,hit){
  const m=hit||p.messages.at(-1),at=people.indexOf(p),status=prefs.isBlocked(p.name)?'Blocked':(live(p)?'Connected · ':'')+(m?.type==='photo'&&!m?.text?'Photo':m?.text||'Start a chat');
- return `<button class="mac-row ${p===current&&!hit&&!blank?'active':''}" data-act="pick:${at}:${hit?p.messages.indexOf(hit):-1}">${avatar(p.name,s.theme==='pop'?40:36,live(p))}
+ return `<button class="mac-row ${p===current&&!hit&&!blank?'active':''}" data-act="pick:${at}:${hit?p.messages.indexOf(hit):-1}">${avatar(p.name,s.theme==='pop'?40:36,live(p),p.address)}
  <span class="item-copy"><span class="item-top"><strong class="clip">${highlight(p.name)}</strong><time>${esc(hit?hit.time:p.last)}</time></span>
- <span class="snippet">${!live(p)&&m?.type==='file'?icon('file',14):!live(p)&&m?.delivery?icon(m.delivery==='Delivered'?'done':'clock',13):''}<span class="clip">${highlight(hit?hit.text:status)}</span>${!hit&&p.unread?'<b>'+p.unread+'</b>':''}</span></span></button>`;
+ <span class="snippet">${!live(p)&&m?.type==='file'?icon('file',14):!live(p)&&m?.delivery?(m.delivery==='Trying'?WideFiles.waves:icon(m.delivery==='Delivered'?'done':'clock',13)):''}<span class="clip">${highlight(hit?hit.text:status)}</span>${!hit&&p.unread?'<b>'+p.unread+'</b>':''}</span></span></button>`;
 }
 function list(){
  const all=blank?[]:people.filter(p=>(!filter||p.unread)&&!(people.includes(filesChat)&&p!==filesChat&&p.address===filesChat.address)),matches=all.filter(p=>match(p.name+' '+p.address,find));
@@ -142,16 +146,17 @@ const canRefresh=()=>syncExample()||(s.connected&&network.relayEnabled());
 function connectionText(){
  if(!s.connected&&!syncExample())return 'Disconnected';
  if(sync===1)return 'Connected, checking for messages...';
- if(sync===2)return 'Connected, receiving 4 of 7';
+ if(sync===2)return syncTimer?'Connected, receiving 4 of 7':'Connected, receiving 0 of 1';
  return 'Connected';
 }
+const syncDescription=()=>sync===2?'Current transfer, 42 percent. Opens Connection':'Opens Connection';
 function refreshIcon(){
  if(sync!==2)return icon('refresh',15);
- return '<svg class="sync-ring" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5" opacity=".18"/><circle cx="8" cy="8" r="6.5" pathLength="7" stroke-dasharray="4 3" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>';
+ return '<svg class="sync-ring" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6.5" opacity=".18"/><circle cx="8" cy="8" r="6.5" pathLength="100" stroke-dasharray="42 58" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>';
 }
 function sidebar(){
  return `<aside class="mac-side" aria-label="Chats"><div class="mac-top">${traffic(true)}${ib('toggle','sidebar','Hide sidebar · ⌃⌘S',17)}</div>
- <div class="mac-current"><div><h1>Chats${mark}</h1><button data-act="screen:connection" title="${connectionText()}" aria-description="Opens Connection" class="byline ${s.connected||syncExample()?'':'off'}"><i aria-hidden="true"></i><span class="mac-status-text">${connectionText()}</span></button></div>${ib('plus','plus','New chat or add contact',23,'mac-icon mac-plus')}</div>
+ <div class="mac-current"><div><h1>Chats${mark}</h1><button data-act="screen:connection" title="${connectionText()}" aria-description="${syncDescription()}" class="byline ${s.connected||syncExample()?'':'off'}"><i aria-hidden="true"></i><span class="mac-status-text">${connectionText()}</span></button></div>${ib('plus','plus','New chat or add contact',23,'mac-icon mac-plus')}</div>
  ${searchField('find','Search chats',find)}
  <div class="mac-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${network.relayEnabled()||syncExample()?`<button data-act="sync" class="sync" aria-label="Check for messages" title="Check for messages · ⌘R" ${canRefresh()?'':'disabled'}>${refreshIcon()}</button>`:''}</div>
  <div class="mac-list">${list()}</div>
@@ -183,10 +188,19 @@ function audioRow(m){
  <div class="wave-wrap"><div class="wave-hit"><div class="wave" style="--progress:${time/23*100}%"></div><input aria-label="Playback position" type="range" min="0" max="23" step=".1" value="${time}"></div>
  <div class="sound-time"><span class="playhead">${clock(time)} / 0:23</span>${voice?'<span>41 KB</span>':''}</div></div>
  <button class="rate ${speed>1?'on':''}" data-act="rate" title="Playback speed">${speed}×</button></div>
- ${voice?voiceFooter(m):`<div class="voice-foot"><span>${esc(m.text)}</span>87 KB</div>`}`;
+ ${voice?voiceFooter(m):`<button class="voice-foot wf-audio-file" data-act="file" aria-description="Opens the file details" aria-label="File details, ${esc(m.text)}, 87 KB"><span>${esc(m.text)}</span>87 KB</button>`}`;
 }
 const statusIcon=d=>({'Delivered':'done','Sent':'check','Stored for delivery':'server','Not delivered':'alert'}[d]||'clock');
-function stamp(m){return `<button data-act="info" class="stamp ${m.reason?'error':''}" title="Message info"${MessageSignatures[m.type]?' aria-label="Message info, '+m.time+', '+MessageSignatures[m.type].value+'"':''}>${m.time}${MessageSignatures[m.type]?icon('info',13):''}${m.delivery?' · '+icon(statusIcon(m.delivery),13)+esc(m.delivery):''}${m.reason?': '+esc(m.reason):''}</button>`}
+function deliveryText(m){return m.delivery==='Trying'?WideFiles.trying(current.name):m.delivery}
+function stamp(m){
+ if(m.delivery==='Trying'){
+  const label=esc(deliveryText(m));
+  return `<button data-act="info" class="stamp" title="Message info" aria-label="${esc(m.time)}, ${label}, Message info">${m.time} · ${WideFiles.waves}${label}</button>`;
+ }
+ if(m.delivery===sendingToRelay){
+  return `<button data-act="info" class="stamp relay-sending" title="Message info" aria-label="${esc(m.time)}, Sending to relay…, Message info">${window.relaySendingReceipt(m.time)}</button>`;
+ }
+ return `<button data-act="info" class="stamp ${m.reason?'error':''}" title="Message info"${MessageSignatures[m.type]?' aria-label="Message info, '+m.time+', '+MessageSignatures[m.type].value+'"':''}>${m.time}${MessageSignatures[m.type]?icon('info',13):''}${m.delivery?' · '+icon(statusIcon(m.delivery),13)+esc(m.delivery):''}${m.reason?': '+esc(m.reason):''}</button>`}
 function quoted(m,enabled=true){
  const content=`<span class="clip"><b>${m.delivery?'You':esc(current.name)}</b>${esc(m.text)}</span>`;
  return enabled?`<button class="quoted" data-act="quote:${current.messages.indexOf(m)}">${content}</button>`:`<div class="quoted">${content}${ib('cancelReply','close','Cancel reply',16)}</div>`;
@@ -205,16 +219,16 @@ function invalidMessage(m){
 function bundle(m){
  return m.parts.map((f,i)=>{
  const b=f.type==='photo'?'<button data-act="screen:photo" class="mac-image"><img src="macos/lake.jpg" alt="A wooden cabin by an alpine lake"></button>':
- f.type==='file'?'<button class="doc" data-act="file">'+icon('file',24)+'<span>'+esc(f.title)+'<small>'+f.kb+' KB</small></span></button>':audioRow(f);
+ f.type==='file'?'<button class="doc" data-act="file" aria-description="Opens the file details">'+icon('file',24)+'<span>'+esc(f.title)+'<small>'+f.kb+' KB</small></span></button>':audioRow(f);
  return '<div class="part" data-part="'+i+'">'+b+'</div>';
  }).join('')+(m.caption?'<p>'+esc(m.caption)+'</p>':'');
 }
 function message(m,index){
  const voice=m.type==='voice',music=m.type==='music',photo=m.type==='photo',file=m.type==='file';
- const doc=`<button class="doc" data-act="file">${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
+ const doc=`<button class="doc" data-act="${m.relayLimit?'info':'file'}"${m.relayLimit?'':' aria-description="Opens the file details"'}>${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
  const notice=MessageSignatures[m.type];
  const contents=m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mac-image"><img src="macos/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
- return `<article class="msg${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+m.delivery:''))}" aria-haspopup="menu">
+ return `<article class="msg${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+deliveryText(m):''))}" aria-haspopup="menu">
  <div class="bubble-anchor"><div class="bubble${m.parts?' bundle':photo?' picture':voice||music?' audio':''}">${m.quote?quoted(m.quote):''}${contents}${m.caption&&!m.parts&&!voice?'<p class="caption">'+esc(m.caption)+'</p>':''}${m.emoji?`<button class="react-badge" data-act="react:${m.emoji}" title="Remove reaction">${m.emoji}</button>`:''}</div>
   <div class="context-btns">${notice||m.type==='invalid'?'':ib('reply','reply','Reply',15)}${ib('actions','more','Message actions',16)}</div></div>
  ${voice?'':stamp(m)}${m.reason?`<div class="ref-buttons">${btn('again','Try again','link')}${btn('delete','Delete','link red')}</div>`:''}</article>`;
@@ -242,9 +256,9 @@ function fileTray(){
 }
 function inspector(){
  const p=current,blocked=prefs.isBlocked(p.name);
- return `<aside class="mac-inspect" aria-label="Contact details"><div class="ins-title">Contact details${ib('inspector','close','Close contact details')}</div>
- <div class="ins-top">${avatar(p.name,82,live(p))}<h2>${esc(p.name)}</h2>${ContactStatus.header(p,heard(p),blocked)}</div>
- ${blocked?'':ChatLibrary.entry({name:p.name,hasItems:p===maya})}
+ return `<aside class="mac-inspect" aria-label="${p.outsideFiles?'Conversation details':'Contact details'}"${p.outsideFiles?' data-outside-files':''}><div class="ins-title">${p.outsideFiles?'Conversation details':'Contact details'}${ib('inspector','close','Close contact details')}</div>
+ <div class="ins-top">${avatar(p.name,82,live(p),p.address)}<h2>${esc(p.name)}</h2>${ContactStatus.header(p,heard(p),blocked)}</div>
+ ${blocked?'':ChatLibrary.entry({name:p.name,hasItems:p===maya||!!p.outsideFiles})}
  <div class="mini-heading">LXMF address</div><button data-act="address" class="mac-address"><code>${p.address.slice(0,16)}<br>${p.address.slice(16)}</code>${icon('copy',17)}</button>
  ${blocked?btn('screen:blocked','Manage blocked contacts','link'):`<div class="mini-heading">Network</div><div class="ins-data">
  <div>Last announce <strong>${p===maya?'09:33':esc(p.heard==='Not heard yet'?'Never':heard(p))}</strong></div><button data-act="path">Delivery path <strong>${live(p)?'2 hops':'Details'} ${icon('chevron',12)}</strong></button>
@@ -257,28 +271,37 @@ function thread(){
  const nav=`<div class="mac-top inline-tools">${traffic(true)}${ib('toggle','sidebar','Show sidebar · ⌃⌘S')}</div>`;
  if(blank)return `<section class="mac-thread">${nav}<div class="empty"><img src="macos/AppIcon.appiconset/icon_128x128@2x.png" alt=""><h2>Start a conversation</h2><p>Choose someone you know or share your code.</p>${btn('screen:new','New chat','main')}${btn('screen:card','Show my code','link')}</div></section>`;
  return `<section class="mac-thread" aria-label="Chat with ${esc(p.name)}">
- <header class="chat-top">${nav}<button data-act="inspector" class="ident" aria-label="${esc(p.name)}, ${live(p)?'direct link open':heard(p)}. Open details">${avatar(p.name,38,live(p))}<span class="clip"><strong class="clip">${esc(p.name)}</strong><small>${prefs.isBlocked(p.name)?'Blocked':heard(p)}</small></span></button>
+ <header class="chat-top">${nav}<button data-act="inspector" class="ident" aria-label="${esc(p.name)}, ${live(p)?'direct link open':heard(p)}. Open details">${avatar(p.name,38,live(p),p.address)}<span class="clip"><strong class="clip">${esc(p.name)}</strong><small>${prefs.isBlocked(p.name)?'Blocked':heard(p)}</small></span></button>
  <div class="cover-tools">${ib('threadSearch','search','Find in conversation · ⌘F',19)}${ib('inspector','info','Contact details · ⌘I',20,'mac-icon'+(aside?' on':''))}${ib('tools','more','Conversation actions',19)}</div></header>
  ${panel==='threadFind'?'<div class="thread-search">'+searchField('local','Find in conversation')+'<span id="match-count"></span>'+ib('jumpNext','down','Next match')+ib('closeFind','close','Close search')+'</div>':''}
- ${messageLog()}${composer()}</section>${aside?inspector():''}`;
+ ${WidePeers.banner(p.address)}${messageLog()}${composer()}</section>${aside?inspector():''}`;
 }
 const selection=()=>people.concat(extraPeers.filter(p=>!people.includes(p)));
 function results(term=''){
  const matchPeople=selection().filter(p=>match(p.name+' '+p.address,term));
- return matchPeople.map(p=>`<button class="mac-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36)}${ContactStatus.candidate(p,s.screen==='new'?p.elapsed:heard(p),prefs.isBlocked(p.name))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
+ const standard=matchPeople.map(p=>`<button class="mac-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36,false,p.address)}${ContactStatus.candidate(p,s.screen==='new'?p.elapsed:heard(p),prefs.isBlocked(p.name))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
+ return s.screen==='new'?WidePeers.historyResults(term,selection(),standard):standard;
 }
 const frame=(title,body,foot='',cls='')=>`<section class="mac-panel ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="panel-top">${traffic()}<strong>${esc(title)}</strong></div><div class="mac-scroll">${body}</div>${foot?'<div class="panel-foot">'+foot+'</div>':''}</section>`;
 const cancel=btn('close','Cancel');
 const tuple=(k,t)=>`<div><span>${k}</span><b>${t}</b></div>`;
 function messageInfo(m){
  const side=m.delivery?'You':current.name;
+ if(m.delivery===sendingToRelay){
+  const details=tuple('Sent',esc(m.time))+tuple('Status',sendingToRelay)+tuple('Route','Offline delivery')+
+   tuple('Relay',esc(m.relay))+tuple('Relay limit',esc(m.relayLimit))+tuple('Attachment',esc(m.size))+
+   tuple('Trying until','Tomorrow at '+esc(m.time));
+  return frame('Message info',`<p class="mini-heading">You</p><p class="sample-text">${esc(m.text)}</p>
+   <div class="ins-data">${details}</div><p class="helper">Waiting for the relay to confirm storage.</p>`,
+   btn('stop','Stop sending','red')+btn('close','Done','main'));
+ }
  const notice=MessageSignatures[m.type];
  if(notice)return frame('Message info','<p class="mini-heading">'+esc(side)+'</p>'+signatureNotice(m)+'<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature',notice.value)+'</div><p class="helper">'+notice.help+'</p>',btn('close','Done','main'));
  if(m.type==='invalid')return frame('Message info','<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature','Invalid')+'</div><p class="helper">The sender could not be verified. Treat this content with caution.</p>',btn('close','Done','main'));
  return frame('Message info',`<p class="mini-heading">${esc(side)}</p><p class="sample-text">${esc(m.text)}</p>
- <div class="ins-data">${tuple(m.delivery?'Sent':'Received',m.time)}${tuple('Status',m.delivery||'Received')+(m.parts?m.parts.map(f=>tuple(esc(f.title),f.kb+' KB')).join(''):'')+(m.type==='music'||m.type==='file'?tuple('Attachment',m.type==='music'?'87 KB':'124 KB'):'')}
- ${m.delivery==='Stored for delivery'?tuple('Relay',esc(m.relay||'North relay'))+tuple('Stored',m.time):['Sent','Queued'].includes(m.delivery)?tuple('Confirmation','Pending'):m.delivery==='Waiting for path'?tuple('Last attempt','09:43')+tuple('Attempts','3')+tuple('Trying until','Tomorrow at '+m.time):m.delivery==='Not delivered'?tuple('Reason',m.reason):tuple('Route','Direct link')+tuple(m.delivery?'Delivery confirmed':'Signature',m.delivery?m.time:'Verified')}
- </div><p class="helper">${m.delivery==='Stored for delivery'?'The relay has a copy. The recipient’s device has not confirmed delivery.':m.delivery==='Waiting for path'?'MagHop will try again while the app is running. Closing the window keeps the app running.':m.delivery==='Delivered'?'This time shows when delivery was confirmed. It does not indicate that the message was read.':m.reason?'Try again starts a new 24-hour window.':'The route describes this message only.'}</p>`,(m.delivery==='Waiting for path'?btn('stop','Stop sending','red'):m.reason?btn('again','Try again'):'')+btn('close','Done','main'));
+ <div class="ins-data">${tuple(m.delivery?'Sent':'Received',m.time)}${tuple('Status',esc(deliveryText(m)||'Received'))+(m.parts?m.parts.map(f=>tuple(esc(f.title),f.kb+' KB')).join(''):'')+(m.type==='music'||m.type==='file'?tuple('Attachment',m.type==='music'?'87 KB':esc(m.size||'124 KB')):'')}
+ ${m.delivery==='Stored for delivery'?tuple('Relay',esc(m.relay||'North relay'))+tuple('Stored',m.time):['Sent','Queued'].includes(m.delivery)?tuple('Confirmation','Pending'):['Waiting for path','Trying'].includes(m.delivery)?tuple('Last attempt','09:43')+tuple('Attempts','3')+tuple('Trying until','Tomorrow at '+m.time):m.delivery==='Not delivered'?tuple('Reason',m.reason):tuple('Route','Direct link')+tuple(m.delivery?'Delivery confirmed':'Signature',m.delivery?m.time:'Verified')}
+ </div><p class="helper">${m.delivery==='Stored for delivery'?'The relay has a copy. The recipient’s device has not confirmed delivery.':['Waiting for path','Trying'].includes(m.delivery)?'MagHop will try again while the app is running. Closing the window keeps the app running.':m.delivery==='Delivered'?'This time shows when delivery was confirmed. It does not indicate that the message was read.':m.reason?'Try again starts a new 24-hour window.':'The route describes this message only.'}</p>`,(['Waiting for path','Trying'].includes(m.delivery)?btn('stop','Stop sending','red'):m.reason?btn('again','Try again'):'')+btn('close','Done','main'));
 }
 
 
@@ -314,6 +337,12 @@ window.MacSavePanel=function(filename){
  input.setSelectionRange(0,dot>0?dot:filename.length);
 };
 let report='',activeChat=null;
+function fileCommands(m,opt){
+ const parts=m.parts?.filter(f=>f.type==='file')||[];
+ if(parts.length>1)return opt('files','file','Files…');
+ if(m.missing||parts[0]?.missing||m.type==='text'||(m.type==='bundle'&&!parts.length))return '';
+ return opt(parts.length?'sampleSave:file':'sampleSave','download','Save…')+opt('share','share','Share…');
+}
 function modal(){
  const p=current,n=esc(p.name);
  if(isPrefs())return prefs.html(s.screen);
@@ -333,7 +362,7 @@ function modal(){
  case 'delete':return frame('Delete message?',`<p>This removes the message from this device only. It can’t be undone.</p>`,cancel+btn('deleteYes','Delete message','destructive'));
  case 'stop':return frame('Stop sending?',`<p>MagHop will stop trying to send this message. You can try again later.</p>`,cancel+btn('stopYes','Stop sending','destructive'));
  case 'path':return frame('Delivery path',`<div class="ins-data">${tuple('Destination',n)}${tuple('Path',live(p)?'2 hops':'No current path')}${tuple('Direct link',live(p)?'Open':'Closed')}</div><p class="helper">A path tells MagHop how to route a message. It doesn’t tell you if ${n} is reading the chat.</p>`,btn('close','Done','main'));
- case 'file':return frame('Trail map.pdf',`<div class="map-preview">${icon('file',38)}<h2>North shore trail</h2><p>Cross the wooden bridge, then follow the path to the boathouse.</p></div>`,btn('sampleSave:file','Save…')+btn('close','Done','main'));
+ case 'file':return WideFiles.panel(frame,btn);
  }
  return '';
 }
@@ -351,9 +380,9 @@ function popup(){
  const hasText=m.type==='text'||m.type==='bundle'||(m.type==='voice'&&m.caption);
  body+='<hr>'+opt('reply','reply','Reply')+(hasText?opt('copy','copy','Copy'):'');
  if(shownVoice(m))body+=opt('copyText','copy','Copy transcript')+opt('hideTranscript','eye','Hide transcript');
- if(m.type!=='text'&&m.type!=='bundle')body+=opt('sampleSave','download','Save…')+opt('share','share','Share…');
+ body+=fileCommands(m,opt);
  body+=opt('info','info','Message info');
- if(['Waiting for path','Queued','Preparing'].includes(d))body+='<hr>'+opt('stop','ban','Stop sending','','red');
+ if(['Trying','Waiting for path','Queued','Preparing',sendingToRelay].includes(d))body+='<hr>'+opt('stop','ban','Stop sending','','red');
  if(!d)body+=opt('reportMessage','shield','Report message…');
  if(m.reason)body+=opt('again','refresh','Try again')+'<hr>'+opt('delete','trash','Delete message…','','red');
  }
@@ -388,6 +417,7 @@ function fields(){
  if(go.dataset.ready!==String(!!send)){
  go.dataset.ready=String(!!send);go.innerHTML=icon(send?'arrow':'mic',19);}
  go.title=send?'Send message':'Record a voice note';go.setAttribute('aria-label',go.title);
+ WideVideo.updateSend(go,over);
  const limit=$('#limit'),pct=Math.floor(frac*100);
  limit.innerHTML=frac<.8?'':`<span class="limit-ring ${over?'over':frac>=.95?'warn':''}" role="img" aria-label="Message length, ${over?'over 100':pct}% of the limit" style="--v:${Math.min(pct,100)}%;display:block">${over?'×':frac>=.95?'!':''}</span>`;
  let warn='';
@@ -418,6 +448,7 @@ function render(){
  setTheme();reference();$('#app').classList.toggle('compact',narrow);
  $('#app').innerHTML=(showApp()?`<div class="mac-window ${hideSide?'no-side':''} ${peekSide?'peek':''} ${aside?'detail':''}" ${layer?'inert':''}>${sidebar()}${thread()}</div>`:'')+
  (layer?`<div class="scrim ${showApp()?'dim':''} ${s.screen==='locked'?'opaque':''}">${layer}</div>`:'')+popup();
+ WideVideo.mount();
  activeChat=current;fields();position();updatePlayback();
  if(isNet())ServerOrder.hint($('#app'));
  if(aside&&!existingInspector&&old) $('.mac-inspect')?.classList.add('opening');
@@ -426,7 +457,8 @@ function render(){
  const nextFocus=field?document.getElementById(field):action?$$('[data-act]').find(b=>b.dataset.act===action):null;
  if(nextFocus&&!nextFocus.closest('[inert]')){
  nextFocus.focus({preventScroll:true});if(caret!=null&&nextFocus.setSelectionRange)nextFocus.setSelectionRange(caret,caret);
- }else if(layer&&field!=='sceneQuery')$('.scrim input:not([type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
+ }else if(layer&&field!=='sceneQuery')$('.scrim input:not(#ap-search,[type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
+ WidePeers.mount();
  if(jump){const n=$('[data-index="'+current.messages.indexOf(jump)+'"]');n?.scrollIntoView({block:'center'});n?.classList.add('focus-msg');jump=null}
 }
 function selectChat(p,m=null){
@@ -449,14 +481,18 @@ function go(id,fixture=false){
  if(isNet()&&!(id in catalog.Network)&&!(id in catalog['First run']))network.discard?.();
  if(id==='locked'||fixture||id==='photo')audio.pause();
  if(fixture){
+ WidePeers.prepare(id);
  network.previewRelay(id);
+ WideFiles.clear(people);
  if(people.includes(filesChat))people.splice(people.indexOf(filesChat),1);
  if(people.includes(warningChat))people.splice(people.indexOf(warningChat),1);
+ if(people.includes(relayChat))people.splice(people.indexOf(relayChat),1);
  if(people.includes(pending))people.splice(people.indexOf(pending),1);
  filter=false;find='';current=maya;aside=false;reading=null;blank=false;hideSide=false;peekSide=false;narrow=false;focusMsg=maya.messages[1];recording=0;
  maya.messages.filter(m=>m.type==='voice').forEach(m=>m.show=id==='transcript');
  if(maya.preview){maya.files=[];maya.reply=null;maya.draft='';maya.preview=false}
  }
+ const previousScreen=s.screen;
  panel=overlay='';s.screen=id;
  if(id==='chat'){aside=false;recording=0;peekSide=false}
  if(id==='compact'){narrow=true}
@@ -464,6 +500,13 @@ function go(id,fixture=false){
  if(id==='contact'||id==='contact-public'){aside=true;peekSide=false}
  if(id==='empty'){blank=true;hideSide=false;peekSide=small()}
  if(id==='unread'){current=people.find(p=>p.name==='Luca Rossi')||people[1];reading={person:current,index:1};current.unread=0}
+ if(id==='relay-sending'){
+  // Keep the example in flight so Message info and Stop sending can be inspected.
+  relayChat=person('Ari Parker','601ca192355e487aaf27317ea42bc71b','09:42',0,'Heard recently','3 hr ago',
+   msg('Can you send me the clip from the lake?','06:42'),
+   msg('Lake trail.mp4','09:42',sendingToRelay,'file',{size:'16 MB',relay:'Lake relay',relayLimit:'20 MB'}));
+  current=relayChat;people.unshift(current);focusMsg=current.messages.at(-1);
+ }
  if(id==='delivery'||(id==='info'&&fixture)){current=pending;if(!people.includes(pending))people.unshift(pending);focusMsg=pending.messages.find(m=>m.delivery==='Stored for delivery')||pending.messages.at(-1)}
  if(id==='checking')sync=1;
  if(id==='offline')sync=2;
@@ -475,9 +518,14 @@ function go(id,fixture=false){
  if(id==='reply'){current.reply=focusMsg;current.draft='Saving this view for later.';current.preview=true}
  if(id==='record'){recording=1;startClock()}
  if(id==='attachment'){current.files=[sampleFile('photo'),sampleFile('file')];current.draft='The map and a photo from the north shore.';current.preview=true}
- if(id.startsWith('shared-')){aside=true;peekSide=false}
+ if(id.startsWith('video-')){audio.pause();recording=0;aside=false;peekSide=false;blank=false}
+ const fileExample=WideFiles.fixture(id,people,person,msg,maya);
+ if(fileExample)({current,focusMsg,panel,overlay}=fileExample);
+ WideVideo.enter(id,fixture,current,sampleFile,previousScreen);
+ if(id.startsWith('shared-')||id==='video-media'){aside=true;peekSide=false}
  render();
- if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya,id.slice(7));
+ if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,'videos');
+ if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,id.slice(7));
  if(id==='search')$('#find')?.focus();
  if(id==='new')$('#who')?.focus();
 }
@@ -487,6 +535,7 @@ function dismiss(){
  if(isPrefs()&&prefs.dismiss?.())return;
  if(s.screen==='locked'){if(root.hasAttribute('data-full'))full();return}
  if(panel&&panel!=='threadFind'){showMenu(panel);if(['menu','file-menu','voice-menu'].includes(s.screen)){s.screen='chat';reference()}return}
+ if(overlay==='file'&&WideFiles.key('Escape'))return;
  if(overlay){overlay='';render();return}
  if($('.scrim')){
  if(s.screen==='server-order')return go('connection');
@@ -506,12 +555,32 @@ function dismiss(){
 }
 function small(){return ($('#app').clientWidth||innerWidth)<745}
 function full(){root.toggleAttribute('data-full');position()}
-window.M={copy,state,icon,esc,traffic,avatar,go,render,toast,appearance};
+/** Keep this demo contact local. Saving never opens or creates a conversation. */
+function savePeer(p){
+ const chosen=selection().find(item=>item.address===p.addr);
+ const elapsed=p.heard==null?'Not heard yet':p.heard+' min ago';
+ if(chosen){chosen.name=ActivePeers.label(p);return chosen}
+ const item=person(ActivePeers.label(p),p.addr,'',0,p.heard==null?'Not heard yet':'Active',elapsed);
+ extraPeers.push(item);
+ return item;
+}
+/** Reuse the same destination when the local name changes. */
+function openPeer(p,details){
+ network.discard();
+ const target=savePeer(p);
+ selectChat(target);
+ if(details){aside=true;render()}
+}
+function openKnown(address){
+ const person=selection().find(p=>p.address===address);
+ if(person)selectChat(person);
+}
+window.M={copy,state,searchField,openKnown,icon,esc,traffic,frame,btn,avatar,go,render,toast,appearance,savePeer,openPeer};
 
 
 function guide(mode){
  const d=$('#guide'),lib=mode==='library';
- const keys=[['⌘ N','New chat'],['⇧ ⌘ F','Search chats'],['⌘ F','Find in conversation'],['⌘ I','Contact details'],['⌘ ,','Settings'],['⌃ ⌘ S','Toggle sidebar'],['⇧ ⌘ A','Attach File…'],['⌘ R','Check for messages'],['Return','Send message'],['⇧ Return','Insert line break'],['⇧ F10','Message menu'],['Esc','Dismiss the active layer']];
+ const keys=[['⌘ N','New chat'],['⇧ ⌘ F','Search chats'],['⌘ F',document.getElementById('ap-search')?'Search active peers':'Find in conversation'],['⌘ I','Contact details'],['⌘ ,','Settings'],['⌃ ⌘ S','Toggle sidebar'],['⇧ ⌘ A','Attach File…'],['⌘ R','Check for messages'],['Return','Send message'],['⇧ Return','Insert line break'],['⇧ F10','Message menu'],['Esc','Dismiss the active layer']];
  d.innerHTML=`<div class="guide-head"><h2 id="guideTitle">${lib?'Screen library':screens[s.screen][0]}</h2>${ib('exitGuide','close','Close')}</div>`+
  (lib?searchField('sceneQuery','Search screens')+`<div class="lib-scroll">${Object.entries(catalog).map(([group,items])=>`<div class="lib-section"><div class="mini-heading">${group}</div>${Object.entries(items).map(([id,[label]])=>`<button class="scene-link" data-act="scene:${id}">${label}${icon(s.screen===id?'check':'chevron',15)}</button>`).join('')}</div>`).join('')}<p class="no-items" hidden>No matching screens</p></div>`:
  `<div class="lib-scroll notes"><p>${screens[s.screen][1]}</p><h3>Keyboard shortcuts</h3>${keys.map(([key,label])=>`<div>${label}<kbd>${key}</kbd></div>`).join('')}<p class="helper">This is an offline prototype with sample data. Your browser may reserve some shortcuts. Native permissions, file checks, security and network activity are simulated.</p><div><a href="macos/Boards.html#system">Design system</a><a href="macos/boards/${s.theme}-${root.dataset.mode}/${s.screen}.png">Open PNG</a><a href="macos/README.md">Handoff</a></div></div>`);
@@ -526,8 +595,9 @@ function stageFile(type){
 }
 function startClock(){let t=4;clearInterval(timer);timer=setInterval(()=>{if(recording!==1||!$('#elapsed')){clearInterval(timer);return}$('#elapsed').innerText=clock(++t);if(t===23){recording=2;render()}},1000)}
 function send(){
+ if(WideVideo.trySend())return;
  if(!$('#draft')||$('.go').disabled||!current.files.length&&!current.draft.trim())return;
- const items=current.files.length?current.files:[{type:'text'}],body=current.draft.trim(),d=s.connected?'Sent':'Queued';
+ const items=current.files.length?current.files:[{type:'text'}],body=current.draft.trim(),d=s.connected?(live(current)?'Sent':'Trying'):'Queued';
  const p=current,when=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
  const added=items.length>1?[msg(body||'Attachments',when,d,'bundle',{parts:items.map(f=>({...f,part:true,text:f.title})),quote:p.reply,caption:body})]:items.map((f,i)=>{
  const text=f.type==='text'?body:f.type==='photo'?body:f.title;
@@ -537,7 +607,7 @@ function send(){
  if(people.includes(p)){people.splice(people.indexOf(p),1);people.unshift(p)}
  s.screen='chat';render();$('.mac-log').scrollTop=$('.mac-log').scrollHeight;$('#draft')?.focus();
  $('.msg:last-child')?.classList.add('just-sent');
- if(s.connected)setTimeout(()=>{added.forEach(m=>{if(m.delivery!=='Sent')return;
+ if(s.connected)setTimeout(()=>{added.forEach(m=>{if(!['Trying','Sent'].includes(m.delivery))return;
    if(live(p)){m.delivery='Delivered';return}
    const relay=network.currentRelay();
    if(relay){m.relay=relay.name;m.delivery='Stored for delivery'}
@@ -576,6 +646,7 @@ function showSync(step){
    label.textContent=connectionText();
    label.closest('button').title=label.textContent;
  }
+ label?.closest('button')?.setAttribute('aria-description',syncDescription());
  if(refresh)refresh.innerHTML=refreshIcon();
 }
 function announceSync(){
@@ -636,7 +707,7 @@ function handle(button){
  case 'attach':return chooseLocalFiles();
  case 'sampleSave':{
  const type=k||focusMsg.type;
- const name=type==='photo'?'Lake.jpg':type==='voice'?'Voice note.m4a':type==='file'?'Trail map.pdf':focusMsg.text;
+ const name=type==='photo'?'Lake.jpg':type==='voice'?'Voice note.m4a':type==='file'?(focusMsg.parts?.find(f=>f.type==='file')?.title||focusMsg.text):focusMsg.text;
  return window.MacSavePanel(name);
  }
  case 'remove':current.files.splice(+k,1);if(!current.files.length)s.screen='chat';break;
@@ -655,9 +726,16 @@ function handle(button){
  case 'cancelRecord':recording=0;return go('chat');
  case 'stopRecord':recording=2;break;
  case 'addVoice':return stageFile('voice');
- case 'info':case 'file':case 'delete':case 'block':case 'path':case 'stop':overlay=a;break;
+ case 'file':case 'files':{
+ const part=button.closest('.part')?.dataset.part;
+ audio.pause();
+ WideFiles.select(focusMsg,current.name,focusMsg.parts?.[part],a==='files'?'multiple':'details');
+ overlay='file';break;
+ }
+ case 'wf':return WideFiles.act(k,i);
+ case 'info':case 'delete':case 'block':case 'path':case 'stop':overlay=a;break;
  case 'deleteYes':current.messages=current.messages.filter(m=>m!==focusMsg);overlay='';toast('Message deleted from this device.');break;
- case 'again':focusMsg.reason='';focusMsg.delivery='Waiting for path';focusMsg.time='09:43';overlay='';toast('Trying again for up to 24 hours.');break;
+ case 'again':focusMsg.reason='';focusMsg.delivery=s.connected?'Trying':'Queued';focusMsg.time='09:43';overlay='';toast('Trying again for up to 24 hours.');break;
  case 'stopYes':focusMsg.delivery='Not delivered';focusMsg.reason='Sending stopped.';overlay='';break;
  case 'blockYes':ContactStatus.remove(current.address);prefs.block(current.name);audio.pause();overlay='';toast('Contact blocked.');break;
  case 'reportMessage':go('safety');{const ch=$('input[name=reported][value="'+current.messages.indexOf(focusMsg)+'"]');if(ch)ch.checked=true}return;
@@ -677,7 +755,7 @@ function handle(button){
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-shared-open]')){
    audio.pause();
-   audio.pause();ChatLibrarySheet.open(current.name,current===maya);
+   audio.pause();ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles);
    return;
  }
  if(e.target.closest('.shared-surface'))return;
@@ -732,6 +810,7 @@ document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.isComposing)return;
  const t=e.target,k=e.key,cmd=e.metaKey||e.ctrlKey;
  if($('#guide').open){if(k==='Enter'&&t.id==='sceneQuery')$('.scene-link:not([hidden])')?.click();return}
+ if(WideFiles.key(k)){e.preventDefault();return}
  if(k==='Escape'){e.preventDefault();dismiss();return}
  if($('.scrim')){
  if(k==='Tab'){
@@ -776,6 +855,7 @@ function chooseLocalFiles(){
 }
 function fileDemo(files){
  if(!files?.length||!$('#draft')||$('.scrim'))return;
+ if(WideVideo.pick(files))return;
  for(const f of files)stageFile(f.type.startsWith('image')?'photo':f.type.startsWith('audio')?'music':'file');
  toast('Preview only · Using sample attachments');
 }
@@ -790,6 +870,6 @@ setTheme();go(start,true);
 const shared=query.get('shared');
 if(aside&&shared&&!ChatLibrarySheet.active){
  if(shared==='empty'){current=people[2];render()}
- ChatLibrarySheet.open(current.name,current===maya,shared);
+ ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,shared);
 }
 })();

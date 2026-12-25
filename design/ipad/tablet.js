@@ -87,6 +87,7 @@
        keyboard=id==='keyboard';
        if(keyboard){current.draft='Meet you at the lake';current.preview=true}
      }
+     if(id.startsWith('video-')){showList=false;keyboard=id==='video-keyboard'}
      if(id==='list')showList=true;
      if(['contact','contact-public','sheet'].includes(id))showList=false;
    },
