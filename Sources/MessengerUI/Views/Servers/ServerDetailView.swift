@@ -89,6 +89,9 @@ struct ServerDetailView: View {
     private func content(server: ServerEntry, now: Date) -> some View {
         let status = servers.status(of: server.id)
         let isSeated = split?.isSeated == true
+        // Beside the choice on iPhone Duo the search has its title over the list, not in the bar,
+        // which spans both panes.
+        let hasOwnHeader = isSeated || (split != nil && search.isPinned)
         // On iPhone the groups sit closer, so that four peers leave Remove server… in sight.
         return ActivePeerSearchScreen(
             title: server.label, search: search, peers: peers, focus: peerFocus, now: now,
@@ -129,9 +132,9 @@ struct ServerDetailView: View {
         .defaultScrollAnchor(ActivePeerScreenshot.listAnchor)
         #endif
         .background(MagHopSurface.background.ignoresSafeArea())
-        .activePeerSeatedBar(isSeated)
+        .activePeerSeatedBar(hasOwnHeader)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if isSeated {
+            if hasOwnHeader {
                 ActivePeerSeatedHeader(
                     parent: parent, title: server.label, titleFocus: $spokenPeer, isSearching: search.isPinned
                 ) {

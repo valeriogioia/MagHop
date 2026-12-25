@@ -45,6 +45,7 @@ struct ConnectionOverviewView: View {
     @Environment(\.openURL) private var openURL
     /// How the list shares iPhone Duo with the choice of a peer; nil on every other device.
     @Environment(\.activePeerSplit) private var split
+    @Environment(\.pushRoute) private var pushRoute
 
     /// Creates the screen for the app model.
     ///
@@ -103,6 +104,9 @@ struct ConnectionOverviewView: View {
     private func content(now: Date) -> some View {
         let phase = model.connectionPhase
         let isSeated = split?.isSeated == true
+        // Beside the choice on iPhone Duo the search has its title over the list, not in the bar,
+        // which spans both panes.
+        let hasOwnHeader = isSeated || (split != nil && search.isPinned)
         return ActivePeerSearchScreen(
             title: "Connection", search: search, peers: peers, focus: peerFocus, now: now,
             showsSection: showsPeers(phase), margins: (top: isSeated ? 0 : 12, bottom: 24)
@@ -150,9 +154,9 @@ struct ConnectionOverviewView: View {
                 }
             }
         }
-        .activePeerSeatedBar(isSeated)
+        .activePeerSeatedBar(hasOwnHeader)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if isSeated {
+            if hasOwnHeader {
                 ActivePeerSeatedHeader(
                     parent: "Chats", title: "Connection", titleFocus: $spokenPeer, isSearching: search.isPinned
                 ) {
@@ -185,7 +189,10 @@ struct ConnectionOverviewView: View {
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Messaging")
             RowGroup {
-                NavigationLink(value: MainRoute.offlineDelivery) {
+                // Not a link: the path of the setup, which shows this screen too, has no routes.
+                Button {
+                    pushRoute?(.offlineDelivery)
+                } label: {
                     CardRow(
                         systemImage: "tray", title: "Offline delivery",
                         subtitle: model.offlineDeliverySummary(now: now), showsChevron: true

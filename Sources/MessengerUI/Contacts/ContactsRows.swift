@@ -183,13 +183,22 @@ private struct ContactsCardPart: Shape {
         ).path(in: rect)
     }
 
-    /// The outline of the card in this row: without the edges toward the rows around it.
-    func outline(in rect: CGRect) -> Path {
-        let rect = CGRect(
-            x: rect.minX + 0.5, y: rect.minY + (isFirst ? 0.5 : -radius * 2),
-            width: rect.width - 1, height: rect.height - (isFirst ? 0.5 : -radius * 2) - (isLast ? 0.5 : -radius * 2)
-        )
-        return Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+}
+
+/// The outline of a section's card in one row, without the edges toward the rows around it. It ends
+/// at the row, so the frame VoiceOver draws does too.
+private struct ContactsCardOutline: Shape {
+    let part: ContactsCardPart
+
+    /// The line, one point wide, as a filled shape.
+    func path(in rect: CGRect) -> Path {
+        let radius = part.radius
+        let top = part.isFirst ? 0.5 : -radius * 2
+        let bottom = part.isLast ? 0.5 : -radius * 2
+        let card = CGRect(x: rect.minX + 0.5, y: rect.minY + top, width: rect.width - 1, height: rect.height - top - bottom)
+        return Path(roundedRect: card, cornerRadius: radius, style: .continuous)
+            .strokedPath(StrokeStyle(lineWidth: 1))
+            .intersection(Path(rect))
     }
 }
 
@@ -207,12 +216,7 @@ private struct ContactsRowStyle<Stroke: ShapeStyle>: ButtonStyle {
                 shape.fill(fill)
                 if configuration.isPressed { shape.fill(MagHopThemedStyle.infoFill) }
             }
-            .overlay {
-                GeometryReader { proxy in
-                    shape.outline(in: CGRect(origin: .zero, size: proxy.size)).stroke(stroke, lineWidth: 1)
-                }
-                .clipped()
-            }
+            .overlay { ContactsCardOutline(part: shape).fill(stroke) }
             .overlay {
                 if isFocused {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
