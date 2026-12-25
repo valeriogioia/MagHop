@@ -343,13 +343,16 @@ struct AddressCopyCard: View {
     @ViewState private var copied = false
     /// Whether the card is in the iPad inspector or contact sheet.
     @Environment(\.isContactPane) private var isPane
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The card.
     var body: some View {
         Button(action: copy) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(ContactFormatting.wrappingAddress(address))
+                    // With the largest text half an address is wider than a line, where the system
+                    // adds a hyphen that is not part of it.
+                    Text(dynamicTypeSize.isAccessibilitySize ? AddressCard.wrappable(address.hex) : ContactFormatting.wrappingAddress(address))
                         .font(isPane ? .system(.footnote, design: .monospaced) : .system(.callout, design: .monospaced).weight(.semibold))
                         .lineSpacing(isPane ? 3 : 0)
                         .foregroundStyle(.primary)
