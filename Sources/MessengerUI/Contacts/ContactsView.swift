@@ -140,10 +140,10 @@ struct ContactsView: View {
         .onChange(of: place.saved, initial: true) { _, saved in
             if let saved { show(saved, in: proxy) }
         }
-        // Unfolded with the details open: their row is chosen, so it has to be in view.
-        .onChange(of: split?.isSeated, initial: true) { _, isSeated in
-            if isSeated != nil, let chosen = book.selection { keepInView(chosen, in: proxy) }
-        }
+        // The row of the details beside the list is chosen, so it has to be in view, also after
+        // unfolding. A tapped row already is.
+        .onChange(of: split?.isSeated, initial: true) { keepChosenInView(in: proxy) }
+        .onChange(of: book.selection) { keepChosenInView(in: proxy) }
         .accessibilityElement(children: .contain)
     }
 
@@ -243,7 +243,8 @@ struct ContactsView: View {
                     if hasPlus { ContactsPlus(size: 44, action: addContact) }
                 }
             }
-            .padding(.top, split == nil ? 20 : 12)
+            // Closed, the empty navigation bar already leaves room above.
+            .padding(.top, split == nil ? 0 : 12)
         }
     }
 
@@ -420,11 +421,13 @@ struct ContactsView: View {
         }
     }
 
-    /// Scrolls as little as needed to show a row, once the list has the size of the new pose.
-    private func keepInView(_ destination: Data, in proxy: ScrollViewProxy) {
+    /// On iPhone Duo, scrolls as little as needed to show the chosen row, once the list has the size
+    /// of the new pose.
+    private func keepChosenInView(in proxy: ScrollViewProxy) {
+        guard split != nil, let chosen = book.selection else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(100))
-            proxy.scrollTo(destination)
+            proxy.scrollTo(chosen)
         }
     }
 
