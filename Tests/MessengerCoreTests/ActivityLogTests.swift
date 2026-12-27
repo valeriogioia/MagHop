@@ -358,30 +358,6 @@ struct ActivityLogFilterTests {
         #expect(ActivityPresentation.summary(of: matching[0], context: context) == "Path to Maya Chen found")
     }
 
-    @Test("Results are newest first, equal times by capture sequence, and pages are bounded")
-    func resultsAndPages() {
-        let log = ActivityLog(file: nil, now: { ActivityFixture.now })
-        log.insert(contentsOf: events)
-        log.record(line: "Connecting to hub.example:4242", at: ActivityFixture.now)
-        let results = ActivityLogResults(events: log.events, filter: ActivityLogFilter(), context: context)
-        #expect(results.matching.map(\.id) == [7, 6, 5, 4, 3, 2, 1])
-
-        let page = results.page(shownThrough: 5, limit: 3)
-        #expect(page.events.map(\.id) == [5, 4, 3])
-        #expect(page.pending == 2)
-        #expect(page.hasEarlier)
-
-        let all = results.page(shownThrough: log.latestID, limit: 300)
-        #expect(all.events.count == 7)
-        #expect(all.pending == 0)
-        #expect(!all.hasEarlier)
-
-        let problems = ActivityLogResults(events: log.events, filter: ActivityLogFilter(problemsOnly: true), context: context)
-        #expect(problems.matching.map(\.id) == [6, 4, 2])
-        #expect(problems.page(shownThrough: 4, limit: 300).pending == 1)
-        #expect(ActivityLogResults.empty.isEmpty)
-    }
-
     @Test("The revision and the latest id follow every change of the events")
     func revisionAndLatestID() {
         let log = ActivityLog(file: nil, retention: ActivityRetention(maximumCount: 2, maximumAge: 3600), now: { ActivityFixture.now })

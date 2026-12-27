@@ -11,13 +11,13 @@ import SwiftUI
 /// one category, Contacts only and Problems only, and More actions (Share log…, Copy all,
 /// Clear log…).
 ///
-/// New matching events join at the top while the top is visible and no row has VoiceOver focus.
-/// While reading older events or with a row focused they wait behind **New events · N**, so the
-/// rows on screen do not move. An empty log shows **No events yet** without search, filters or
+/// The list stays still while it is read, at the top too: new matching events wait behind
+/// **New events · N**, which shows them and goes to the top. Only when nothing is shown do new
+/// events appear by themselves. An empty log shows **No events yet** without search, filters or
 /// More actions (`alEmpty`).
 ///
-/// Filtering runs in `ActivityLogResultsCache` when the events, filters or contacts change, and
-/// the list draws at most the newest `rowStep` shown events, with Show earlier for the rest.
+/// `ActivityLogFeed` decides what is shown and what waits, so events that arrive redraw only the
+/// button. The list draws at most its newest `rowStep` events, with Show earlier for the rest.
 ///
 /// In a Mac Settings pane, and in the Activity log sheet of the Mac, More actions become the
 /// buttons at the end of the pane (`activity` in design/macos/network.js).
@@ -29,26 +29,14 @@ struct ActivityLogView: View {
     @Bindable private var log: ActivityLog
     private let contacts: ContactsModel
 
-    /// Matching events up to this id are shown; newer ones wait behind New events.
-    @ViewState private var shownThrough: UInt64 = 0
-    /// Whether the screen appeared once, so returning from details keeps the position.
-    @ViewState private var didAppear = false
-    /// Whether the top of the list is visible.
-    @ViewState private var isAtTop = true
-    /// Whether the screen is on screen, for announcements.
-    @ViewState private var isVisible = false
-    /// The newest event checked for an error announcement.
-    @ViewState private var checkedThrough: UInt64 = 0
+    /// The events shown, and the count of the waiting ones.
+    @ViewState private var feed = ActivityLogFeed()
     /// The review of Share log… or Copy all.
     @ViewState private var review: ActivityReviewRequest?
     /// Whether Clear log… asks for confirmation.
     @ViewState private var confirmsClear = false
-    /// The most matching events drawn; Show earlier raises it by `rowStep`.
-    @ViewState private var rowLimit = ActivityLogView.rowStep
-    /// The filtered events, kept until an input changes.
-    @ViewState private var cache = ActivityLogResultsCache()
-    /// The row with VoiceOver focus, which holds the reading position.
-    @AccessibilityFocusState private var focusedEvent: UInt64?
+    /// The free space below the list, so its end scrolls clear of the New events button.
+    @ScaledMetric(relativeTo: .subheadline) private var endSpace: CGFloat = 80
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.magHopSettingsPane) private var settingsPane
@@ -57,8 +45,6 @@ struct ActivityLogView: View {
     private static let topID = "activity-top"
     /// The gap between the parts of the list, also below the empty mark at its top.
     private static let rowSpacing: CGFloat = 14
-    /// How many more events Show earlier draws.
-    private static let rowStep = 300
 
     /// Creates the screen for the app model.
     init(model: MessengerModel, open: @escaping (MainRoute) -> Void) {
@@ -70,10 +56,7 @@ struct ActivityLogView: View {
 
     /// The list with its filters, the New events button and More actions.
     var body: some View {
-        let context = log.context(contacts: contacts)
-        let isEmpty = log.events.isEmpty
-        let page = cache.results(log: log, model: model, contacts: contacts, context: context)
-            .page(shownThrough: shownThrough, limit: rowLimit)
+        let isEmpty = feed.isLogEmpty
 
         return ScrollViewReader { proxy in
             ScrollView {
@@ -81,14 +64,6 @@ struct ActivityLogView: View {
                     Color.clear
                         .frame(height: 0)
                         .id(Self.topID)
-                        .background {
-                            GeometryReader { geometry in
-                                Color.clear.preference(
-                                    key: ActivityTopOffsetKey.self,
-                                    value: geometry.frame(in: .named(Self.topID)).minY
-                                )
-                            }
-                        }
                     if settingsPane {
                         Text("Activity log")
                             .magHopLargeTitle()
@@ -98,36 +73,33 @@ struct ActivityLogView: View {
                         searchField
                         filters
                     }
-                    results(page, context: context)
+                    results
                     #if os(macOS)
                     if settingsPane && !isEmpty {
-                        paneActions(context: context)
+                        paneActions
                     }
                     #endif
                 }
                 .padding(.leading, settingsPane ? MagHopStyle.settingsLeadingInset : 16)
                 .padding(.trailing, settingsPane ? MagHopStyle.settingsTrailingInset : 16)
                 .padding(.top, settingsPane ? MagHopStyle.settingsPaneTop - Self.rowSpacing : 4)
-                .padding(.bottom, settingsPane ? 24 : 80)
+                .padding(.bottom, max(80, endSpace))
             }
-            .coordinateSpace(.named(Self.topID))
-            .onPreferenceChange(ActivityTopOffsetKey.self) { offset in
-                MainActor.assumeIsolated {
-                    let atTop = offset > -24
-                    if atTop != isAtTop {
-                        isAtTop = atTop
-                    }
-                }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                // Within a screen of the end of a list that is scrolled down.
+                geometry.contentOffset.y + geometry.contentInsets.top > 0
+                    && geometry.contentSize.height - geometry.visibleRect.maxY < geometry.containerSize.height
+            } action: { _, isAtEnd in
+                feed.isAtEnd = isAtEnd
             }
             .overlay(alignment: .bottom) {
-                if page.pending > 0 {
-                    newEventsButton(count: page.pending) {
-                        reveal()
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
-                            proxy.scrollTo(Self.topID, anchor: .top)
-                        }
+                ActivityNewEventsButton(feed: feed) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                        feed.showNewest()
                     }
-                    .transition(reduceMotion ? .identity : .opacity)
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                        proxy.scrollTo(Self.topID, anchor: .top)
+                    }
                 }
             }
         }
@@ -136,40 +108,27 @@ struct ActivityLogView: View {
         .toolbar {
             if !isEmpty && !settingsPane {
                 ToolbarItem(placement: .primaryAction) {
-                    moreActions(context: context)
+                    moreActions
                 }
             }
         }
         .onAppear {
-            isVisible = true
             log.applyRetention()
-            guard !didAppear else { return }
-            didAppear = true
-            shownThrough = log.latestID
-            checkedThrough = log.latestID
+            feed.open(log) { [log, contacts] in log.context(contacts: contacts) }
+            // Set last: errors from before, or from while the screen was covered, are not news.
+            feed.announce = { [log, contacts] in Self.announce($0, context: log.context(contacts: contacts)) }
         }
         .onDisappear {
-            isVisible = false
+            feed.announce = nil
         }
-        .onChange(of: log.latestID) { _, latest in
-            announceNewErrors(context: context)
-            if (isAtTop && focusedEvent == nil) || latest < shownThrough {
-                reveal()
-            }
+        .onChange(of: log.filter) {
+            feed.filterChanged()
         }
-        .onChange(of: isAtTop) { _, atTop in
-            if atTop && focusedEvent == nil {
-                reveal()
-            }
+        .onChange(of: contacts.contacts) {
+            feed.contactsChanged()
         }
-        .onChange(of: focusedEvent) { _, focused in
-            if focused == nil && isAtTop {
-                reveal()
-            }
-        }
-        .onChange(of: log.filter) { _, _ in
-            shownThrough = log.latestID
-            rowLimit = Self.rowStep
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            feed.catchUp()
         }
         .sheet(item: $review) { request in
             ActivityExportReview(request: request)
@@ -178,9 +137,7 @@ struct ActivityLogView: View {
             Button("Cancel", role: .cancel) {}
             Button("Clear log", role: .destructive) {
                 log.clear()
-                shownThrough = 0
-                checkedThrough = 0
-                rowLimit = Self.rowStep
+                feed.filterChanged()
                 AccessibilityNotification.Announcement("Activity log cleared").post()
             }
         } message: {
@@ -280,13 +237,13 @@ struct ActivityLogView: View {
     }
 
     /// More actions: Share log…, Copy all, Clear log….
-    private func moreActions(context: ActivityContext) -> some View {
+    private var moreActions: some View {
         Menu {
             Button("Share log…", systemImage: "square.and.arrow.up") {
-                startReview(.share, context: context)
+                startReview(.share)
             }
             Button("Copy all", systemImage: "doc.on.doc") {
-                startReview(.copy, context: context)
+                startReview(.copy)
             }
             Button("Clear log…", systemImage: "trash", role: .destructive) {
                 confirmsClear = true
@@ -298,51 +255,33 @@ struct ActivityLogView: View {
 
     #if os(macOS)
     /// Clear log… on the leading edge, Copy all and Share log… on the trailing one.
-    private func paneActions(context: ActivityContext) -> some View {
+    private var paneActions: some View {
         HStack(spacing: 8) {
             Button("Clear log…", role: .destructive) { confirmsClear = true }
                 .buttonStyle(.macPanel(.dangerLink))
             Spacer(minLength: 0)
             ScreenActions(
-                primary: ScreenAction(title: "Share log…") { startReview(.share, context: context) },
-                secondary: ScreenAction(title: "Copy all") { startReview(.copy, context: context) }
+                primary: ScreenAction(title: "Share log…") { startReview(.share) },
+                secondary: ScreenAction(title: "Copy all") { startReview(.copy) }
             )
         }
         .padding(.top, 8)
     }
     #endif
 
-    /// The New events button over the list.
-    private func newEventsButton(count: Int, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label("New events · \(count)", systemImage: "arrow.up")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MagHopThemedStyle.actionText)
-                .padding(.horizontal, 18)
-                .frame(minHeight: MagHopStyle.minimumTarget)
-                .background(MagHopThemedStyle.action, in: Capsule())
-                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-        }
-        .buttonStyle(.plain)
-        .padding(.bottom, 12)
-        .accessibilityLabel(count == 1 ? "1 new event" : "\(count) new events")
-        .accessibilityHint("Shows the newest events")
-    }
-
     // MARK: - Results
 
     /// The days of events, or the empty states, then the retention note.
     @ViewBuilder
-    private func results(_ page: ActivityLogResults.Page, context: ActivityContext) -> some View {
-        let shown = page.events
-        if log.events.isEmpty {
+    private var results: some View {
+        if feed.isLogEmpty {
             EmptyStateView(
                 systemImage: "waveform.path.ecg",
                 title: "No events yet",
                 message: "Network activity will appear here as it happens."
             )
             .padding(.top, 40)
-        } else if shown.isEmpty {
+        } else if feed.rows.isEmpty {
             VStack(spacing: 4) {
                 EmptyStateView(
                     systemImage: "magnifyingglass",
@@ -355,10 +294,10 @@ struct ActivityLogView: View {
             }
             .padding(.top, 24)
         } else {
-            let now = Date()
-            ForEach(ActivityPresentation.days(of: shown), id: \.day) { day in
+            let context = rowContext
+            ForEach(ActivityPresentation.days(of: feed.rows), id: \.day) { day in
                 VStack(alignment: .leading, spacing: 7) {
-                    SectionTitle(text: ActivityPresentation.dayTitle(of: day.day, now: now))
+                    SectionTitle(text: ActivityPresentation.dayTitle(of: day.day, now: feed.today))
                     RowGroup {
                         ForEach(Array(day.events.enumerated()), id: \.element.id) { index, event in
                             if index > 0 {
@@ -370,9 +309,9 @@ struct ActivityLogView: View {
                     }
                 }
             }
-            if page.hasEarlier {
+            if feed.hasEarlier {
                 ScreenActions(secondary: ScreenAction(title: "Show earlier") {
-                    rowLimit += Self.rowStep
+                    feed.showEarlier()
                 })
             }
         }
@@ -384,39 +323,31 @@ struct ActivityLogView: View {
             .padding(.top, 4)
     }
 
+    /// How the rows resolve ids to names: with the peer names of the feed, since reading the
+    /// peers here would redraw every row on each announce.
+    private var rowContext: ActivityContext {
+        var context = log.context(contacts: contacts)
+        context.peerName = { [names = feed.names] in names[$0] }
+        return context
+    }
+
     /// One row with its actions.
     private func row(_ event: ActivityEvent, context: ActivityContext) -> some View {
-        let related = ActivityRelatedItem.items(for: event, model: model, contacts: contacts, context: context)
+        let related = ActivityRelatedItem.route(for: event, model: model, contacts: contacts, context: context)
         return ActivityEventRow(
             event: event,
             context: context,
             open: { open(.activityEvent(event.id, expanded: false)) },
             learnMore: { open(.activityEvent(event.id, expanded: true)) },
             copy: { copy(event) },
-            openRelated: related.first.map { item in { open(item.route) } },
-            focus: $focusedEvent
+            openRelated: related.map { route in { open(route) } }
         )
     }
 
     // MARK: - Actions
 
-    /// Shows the matching events that arrived since the list was last updated.
-    private func reveal() {
-        let latest = log.latestID
-        guard latest != shownThrough else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-            shownThrough = latest
-        }
-    }
-
-    /// Announces each newly captured matching error once, politely, while the log is visible.
-    private func announceNewErrors(context: ActivityContext) {
-        let latest = log.latestID
-        defer { checkedThrough = latest }
-        guard isVisible, latest > checkedThrough else { return }
-        let errors = log.events.filter {
-            $0.id > checkedThrough && $0.severity == .error && log.filter.matches($0, context: context)
-        }
+    /// Announces newly captured matching errors, politely.
+    private static func announce(_ errors: [ActivityEvent], context: ActivityContext) {
         for event in errors {
             var text = AttributedString("New error: \(ActivityPresentation.spokenSummary(of: event, context: context))")
             text.accessibilitySpeechAnnouncementPriority = .low
@@ -431,8 +362,9 @@ struct ActivityLogView: View {
     }
 
     /// Freezes the whole retained log for Share log… or Copy all, independent of filters.
-    private func startReview(_ mode: ActivityReviewRequest.Mode, context: ActivityContext) {
+    private func startReview(_ mode: ActivityReviewRequest.Mode) {
         let snapshot = log.events
+        let context = log.context(contacts: contacts)
         let hidden = snapshot.contains { !log.filter.matches($0, context: context) }
         review = ActivityReviewRequest(mode: mode, events: snapshot, includesHiddenEvents: hidden)
     }
@@ -455,13 +387,38 @@ struct ActivityScreenTitle: ViewModifier {
     }
 }
 
-/// The offset of the top of the activity list, to tell whether the top is visible.
-private struct ActivityTopOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
+/// **New events · N** over the list: a view of its own, so a new count redraws nothing else. It
+/// lies over the list, which keeps its place when the button comes and goes.
+private struct ActivityNewEventsButton: View {
+    let feed: ActivityLogFeed
+    /// Shows the waiting events and goes to the top.
+    let action: () -> Void
 
-    /// Keeps the latest offset.
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The button while events wait.
+    var body: some View {
+        let count = feed.waitingCount
+        ZStack {
+            if count > 0 {
+                Button(action: action) {
+                    Label("New events · \(count)", systemImage: "arrow.up")
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(MagHopThemedStyle.actionText)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: MagHopStyle.minimumTarget)
+                        .background(MagHopThemedStyle.action, in: Capsule())
+                        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 12)
+                .accessibilityLabel(count == 1 ? "1 new event" : "\(count) new events")
+                .accessibilityHint("Shows the newest events")
+                .transition(reduceMotion ? .identity : .opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: count > 0)
     }
 }
 
@@ -483,6 +440,23 @@ struct ActivityRelatedItem: Identifiable {
     /// A stable id per kind.
     var id: String {
         "\(kind)"
+    }
+
+    /// The screen of the first item of an event, for Open related item in the list. It reads the
+    /// peers without observing them, so an announce does not redraw every row.
+    @MainActor
+    static func route(for event: ActivityEvent, model: MessengerModel, contacts: ContactsModel, context: ActivityContext) -> MainRoute? {
+        if let destination = event.destination, destination.count == 16,
+           contacts.isSaved(destination) || model.peerWithoutObserving(destination) != nil {
+            return .contact(destination)
+        }
+        if let id = event.serverID, context.server(event) != nil {
+            return .serverDetail(id)
+        }
+        if let relay = event.relay, relay == model.currentRelayDestination {
+            return .offlineDelivery
+        }
+        return nil
     }
 
     /// The items of an event: server, contact, relay, resolved by stable ids and full
