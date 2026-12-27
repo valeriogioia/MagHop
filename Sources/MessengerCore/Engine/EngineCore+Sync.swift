@@ -643,7 +643,10 @@ extension EngineCore {
             case .success(let received):
                 transientID = received.transientID
                 lastInboundReport = nil
-                if deliver(received.deliveryData, linkID: Self.opportunisticLinkID, linkIdentity: nil, route: .propagated, at: time) {
+                if deliver(
+                    received.deliveryData, linkID: Self.opportunisticLinkID, linkIdentity: nil,
+                    route: .propagated, relay: run.node, at: time
+                ) {
                     run.delivered += 1
                 }
                 if inboxWaitsForStorage, let report = lastInboundReport,

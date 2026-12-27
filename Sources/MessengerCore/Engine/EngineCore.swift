@@ -2224,14 +2224,23 @@ actor EngineCore {
     }
 
     /// Unpacks, checks, and reports one LXMF message. Returns true when it was new and reported.
+    /// `relay` is the propagation node it was downloaded from, if any.
     @discardableResult
-    func deliver(_ data: Data, linkID: Data, linkIdentity: Data?, route: DeliveryRoute, at time: Date) -> Bool {
-        report(receiver.receive(plaintext: data, linkID: linkID, linkIdentityPublicKey: linkIdentity, at: time), route: route, at: time)
+    func deliver(
+        _ data: Data, linkID: Data, linkIdentity: Data?, route: DeliveryRoute, relay: Data? = nil, at time: Date
+    ) -> Bool {
+        report(
+            receiver.receive(plaintext: data, linkID: linkID, linkIdentityPublicKey: linkIdentity, at: time),
+            route: route, relay: relay, at: time
+        )
     }
 
     /// Reports one unpacked and checked LXMF message. Returns true when it was new and reported.
+    /// `relay` is the propagation node it was downloaded from, if any.
     @discardableResult
-    func report(_ result: Result<LinkLXMFDelivery, LXMFMessage.UnpackError>, route: DeliveryRoute, at time: Date) -> Bool {
+    func report(
+        _ result: Result<LinkLXMFDelivery, LXMFMessage.UnpackError>, route: DeliveryRoute, relay: Data? = nil, at time: Date
+    ) -> Bool {
         let method = route.rawValue
         switch result {
         case .failure(let error):
@@ -2287,7 +2296,8 @@ actor EngineCore {
             let sentAt = message.timestamp.isFinite && abs(message.timestamp) < 1e11
                 ? Date(timeIntervalSince1970: message.timestamp) : time
             let signature = Self.signature(delivery.signature)
-            log("MESSAGE <  \(method) from \(message.sourceHash.hex), \(content.utf8.count) B, signature \(signature),"
+            let via = relay.map { " via \($0.hex)" } ?? ""
+            log("MESSAGE <  \(method)\(via) from \(message.sourceHash.hex), \(content.utf8.count) B, signature \(signature),"
                 + " hash \(message.hash.hex)" + Self.attachmentSummary(attachments))
             emit(.received(InboundMessage(
                 messageHash: message.hash,

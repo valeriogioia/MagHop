@@ -71,6 +71,28 @@ struct InboxProgressEngineTests {
         return (engine, EventLog(engine.events()), clock)
     }
 
+    @Test("The log line of a downloaded message names the relay, then the sender")
+    func downloadedMessageNamesRelay() async throws {
+        let lines = OSAllocatedUnfairLock(initialState: [String]())
+        let engine = LXMFMessengerEngine(
+            identity: TestKeys.engine, configuration: testConfiguration(),
+            logHandler: { line in lines.withLock { $0.append(line) } }
+        )
+        let destination = TestKeys.engine.destinationHash(for: .lxmfDelivery)
+        let packed = try LXMFMessage(
+            destinationHash: destination, sourceHash: PeerFactory.destination, timestamp: 1_796_900_000, content: "Hello"
+        ).pack(signer: TestKeys.peer)
+        let item = destination + (try IdentityEncryption.encrypt(
+            Data(packed.bytes.dropFirst(destination.count)), recipientPublicKey: TestKeys.engine.publicKey
+        ))
+        await engine.core.startInboxDownloadForTest(
+            node: node, requestID: requestID, listed: [id(1)], wants: [id(1)], total: 1, completed: 0
+        )
+        await engine.core.receiveDownloaded([item])
+        let expected = "MESSAGE <  propagated via \(node.hex) from \(PeerFactory.destination.hex), 5 B,"
+        #expect(await eventually { lines.withLock { $0.contains { $0.contains(expected) } } })
+    }
+
     /// The `transferring` reports so far.
     private func transfers(_ events: EventLog) -> [(completed: Int, total: Int, batch: Int, fraction: Double)] {
         events.inboxSync.compactMap { state in

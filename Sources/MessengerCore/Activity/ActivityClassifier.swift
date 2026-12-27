@@ -413,6 +413,7 @@ public enum ActivityClassifier {
             if line.contains(" from ") {
                 var result = ActivityClassification(.messages, .info, "Message from {peer}")
                 result.destination = destination(after: " from ", in: line)
+                result.relay = destination(after: " via ", in: line)
                 return result
             }
             if line.contains("not an LXMF message") {

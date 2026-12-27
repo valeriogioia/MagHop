@@ -17,6 +17,9 @@
 - The **Activity log** stays still while you read it, at the top too. New events only raise the number
   on **New events**; a tap shows them. With a full log and 10 new events a second, the open log used
   97% of a processor core before and 6% after (iPhone 17 simulator on a remote Mac, 30 seconds).
+- In the activity log, a message downloaded from a relay now names that relay before the sender:
+  `propagated via <relay> from <sender>`. Before, the line named only the sender, which could be taken
+  for the relay. Searching the log for a relay also finds the messages it delivered.
 
 ### Search the active peers
 

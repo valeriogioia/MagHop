@@ -129,6 +129,20 @@ struct ActivityClassifierTests {
         #expect(failed.severity == .error)
         #expect(failed.messageID == id)
 
+        // A downloaded message names the relay, then the sender; other routes name no relay.
+        let hash = String(repeating: "ab", count: 32)
+        let downloaded = try #require(ActivityClassifier.classify(
+            "MESSAGE <  propagated via \(ActivityFixture.relay) from \(ActivityFixture.maya), 20 B, signature valid, hash \(hash)"
+        ))
+        #expect(downloaded.summary == "Message from {peer}")
+        #expect(downloaded.destination == Data(hex: ActivityFixture.maya))
+        #expect(downloaded.relay == Data(hex: ActivityFixture.relay))
+        let direct = try #require(ActivityClassifier.classify(
+            "MESSAGE <  direct from \(ActivityFixture.maya), 20 B, signature valid, hash \(hash)"
+        ))
+        #expect(direct.destination == Data(hex: ActivityFixture.maya))
+        #expect(direct.relay == nil)
+
         let announce = try #require(ActivityClassifier.classify("ANNOUNCE <  name=\"Maya Chen\"  dest=\(ActivityFixture.maya)  hops=1"))
         #expect(announce.sensitive.contains(ActivitySensitiveValue(kind: .contactName, value: "Maya Chen")))
         #expect(announce.sensitive.contains(ActivitySensitiveValue(kind: .address, value: ActivityFixture.maya)))
