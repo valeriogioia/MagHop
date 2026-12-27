@@ -15,13 +15,17 @@ struct MacPanel<Content: View, Footer: View>: View {
     /// Closes the panel from the board's button at the leading end of the title row; nil for a
     /// panel whose footer already has Cancel.
     var close: (() -> Void)?
+    /// Goes back to the screen under the panel, in the place of Close.
+    var back: MacNewChatBack?
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
 
     /// The title row, the content and the footer.
     var body: some View {
         VStack(spacing: 0) {
-            MacPanelTitle(title: title, close: close) {} trailing: {}
+            MacPanelTitle(title: title, close: back == nil ? close : nil) {
+                if let back { backButton(back) }
+            } trailing: {}
             Divider()
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -33,6 +37,21 @@ struct MacPanel<Content: View, Footer: View>: View {
             .padding(.vertical, 13)
         }
         .background(MagHopSurface.background)
+    }
+
+    /// "Back" after its chevron, in the accent (`.peer-back`).
+    private func backButton(_ back: MacNewChatBack) -> some View {
+        Button(action: back.action) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                Text("Back")
+            }
+        }
+        .buttonStyle(.macPanel(.link))
+        .keyboardShortcut("[", modifiers: .command)
+        .help(back.title)
+        .accessibilityLabel(back.title)
+        .padding(.leading, 8)
     }
 }
 
@@ -186,7 +205,8 @@ struct MacPanelHeading: View {
 /// and **Add contact**. A complete address that is not in the list opens its chat from a row at
 /// the top; Return opens the first result. Close, Escape and a click outside close the sheet.
 ///
-/// Opened from the search of the active peers it starts with the same words. A complete address
+/// Opened over the search of the active peers it starts with the same words, and Back and Escape
+/// return to that search, which keeps its own words. A complete address
 /// that is not in the list then shows in full, and only its **Message** opens the conversation.
 struct MacNewChatPanel: View {
     let model: MessengerModel
@@ -198,12 +218,16 @@ struct MacNewChatPanel: View {
     let showMyCode: () -> Void
     /// Replaces this sheet with Add contact.
     let addContact: () -> Void
+    /// Goes back to the search that opened the panel; nil from every other place.
+    let back: MacNewChatBack?
     let close: () -> Void
 
     private let contacts: ContactsModel
 
     @ViewState private var query = ""
     @FocusState private var searchFocused: Bool
+    /// Whether the panel is the screen in front, and not one under a contact's details.
+    @ViewState private var isShown = false
 
     /// Creates the panel.
     init(
@@ -212,12 +236,14 @@ struct MacNewChatPanel: View {
         openConversation: @escaping (Data) -> Void,
         showMyCode: @escaping () -> Void,
         addContact: @escaping () -> Void,
+        back: MacNewChatBack? = nil,
         close: @escaping () -> Void
     ) {
         self.model = model
         self.openConversation = openConversation
         self.showMyCode = showMyCode
         self.addContact = addContact
+        self.back = back
         self.close = close
         self.search = search
         contacts = ContactsModel.shared(for: model)
@@ -226,7 +252,7 @@ struct MacNewChatPanel: View {
 
     /// The panel, refreshed every 30 seconds for the network tiers.
     var body: some View {
-        MacPanel(title: "New chat", close: close) {
+        MacPanel(title: "New chat", close: close, back: back) {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 content(now: context.date)
             }
@@ -238,9 +264,19 @@ struct MacNewChatPanel: View {
                 .buttonStyle(.macPanel(.main))
         }
         .onExitCommand(perform: close)
-        .onAppear { searchFocused = true }
+        // Over a search Escape is read before the window, whose Done has the same key.
+        .macPeerSearchKeys(isEnabled: isShown && back != nil) { key in
+            guard key == .escape, let back else { return false }
+            back.action()
+            return true
+        }
+        .onAppear {
+            isShown = true
+            searchFocused = true
+        }
+        .onDisappear { isShown = false }
         .task {
-            // Taking the place of another sheet, the panel loses the focus to the window at first.
+            // Coming in over another screen, the panel loses the focus to the window at first.
             try? await Task.sleep(for: .milliseconds(300))
             if search != nil, !Task.isCancelled { searchFocused = true }
         }
@@ -256,7 +292,7 @@ struct MacNewChatPanel: View {
         return VStack(alignment: .leading, spacing: 0) {
             MacPanelField(
                 label: "Search by name or LXMF address", prompt: "Search by name or LXMF address", text: $query,
-                systemImage: "magnifyingglass", focused: $searchFocused
+                systemImage: "magnifyingglass", clearLabel: ActivePeerSearchText.clearLabel, focused: $searchFocused
             ) {
                 if review == nil { submit(rows: rows, typed: typed) }
             }

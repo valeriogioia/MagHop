@@ -333,7 +333,6 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
     @ViewState private var lift: CGFloat = 0
     /// The height between the bars and the keyboard.
     @ViewState private var viewport: CGFloat = 0
-    @Environment(\.activePeerNavigation) private var navigation
     @Environment(\.pushRoute) private var pushRoute
     @Environment(\.activePeerSplit) private var split
     @Environment(\.isDuo) private var isDuo
@@ -522,15 +521,10 @@ struct ActivePeerSearchScreen<Above: View, Below: View>: View {
         ActivePeerSearchKeys(search: search, peers: peers, focus: focus, openNewChat: openNewChat)
     }
 
-    /// Opens New chat with the words, as a route of this stack unless the window has another
-    /// place for it.
+    /// Opens New chat with the words, as a route of this stack.
     private func openNewChat(_ words: NewChatSearch) {
-        if let open = navigation?.openNewChat {
-            open(words)
-        } else {
-            place.isUnderNewChat = true
-            pushRoute?(.newChatSearch(words))
-        }
+        place.isUnderNewChat = true
+        pushRoute?(.newChatSearch(words))
     }
 
     /// Follows the focus: the field starts the search; leaving the list ends it, unless a choice

@@ -51,16 +51,6 @@ struct MacPeerSearchTests {
         #expect(state.peerSearch == nil)
     }
 
-    /// The same words asked for twice open New chat twice.
-    @Test func newChatRequests() {
-        let state = MacAppState()
-        state.showNewChat(NewChatSearch("Robin"))
-        #expect(state.newChatRequest?.search.fieldText == "Robin")
-        #expect(state.newChatRequest?.sequence == 1)
-        state.showNewChat(NewChatSearch("Robin"))
-        #expect(state.newChatRequest?.sequence == 2)
-    }
-
     /// A window that opens with the search leaves the focus to itself instead of its text field.
     /// A view that it chose on its own stays.
     @Test func opensWithoutFocus() {

@@ -13,8 +13,6 @@ struct ActivePeerNavigation {
     /// Opens the details beside the conversation (the iPad and Mac inspector); nil pushes them
     /// on the current stack, as a route.
     var openDetails: ((Data) -> Void)?
-    /// Opens New chat with the words of a search; nil pushes it on the current stack.
-    var openNewChat: ((NewChatSearch) -> Void)?
 }
 
 /// Opens what an action of an active peer returned, called like a function.

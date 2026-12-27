@@ -14,6 +14,13 @@
   that is done, or when nothing moves for two minutes, it locks as usual.
 - On the Mac, ⌘F goes back to the search field of a chat after a sheet was opened and closed over it.
 - On the Mac, Escape in the **Connection** sheet closes the sheet. It no longer disconnects.
+- On the Mac, the search field in **Connection** no longer moves when the connection changes. One line
+  under the status always has the number of connected servers, **Connect**, or **Retry now** with the
+  time of the next attempt. A server that waits to retry while another one is connected says so in its
+  own row. **Done** stays at the bottom.
+- On the Mac, **Search in New chat** and **Review in New chat** open in the same window. **Back** or
+  Escape returns to your search with the same words, the same text selected and the list where you left
+  it, whatever you typed in New chat.
 - The **Activity log** stays still while you read it, at the top too. New events only raise the number
   on **New events**; a tap shows them. With a full log and 10 new events a second, the open log used
   97% of a processor core before and 6% after (iPhone 17 simulator on a remote Mac, 30 seconds).

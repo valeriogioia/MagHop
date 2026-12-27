@@ -28,6 +28,10 @@ public enum PeerSearchBoard: String, CaseIterable, Sendable {
     case zero = "peer-search-zero"
     /// Disconnected (`peer-search-offline`).
     case offline = "peer-search-offline"
+    /// Every server waits to retry during a search (`connection-retry` of the Mac).
+    case retry = "connection-retry"
+    /// New chat over the search that found nobody (`new-from-peers` of the Mac).
+    case newFromPeers = "new-from-peers"
 
     /// The board asked at launch, until a list plays it.
     @MainActor public static var requested: PeerSearchBoard?
@@ -48,9 +52,9 @@ public enum PeerSearchBoard: String, CaseIterable, Sendable {
     public var text: String {
         switch self {
         case .empty, .zero, .offline: ""
-        case .matches, .server: "Nina"
+        case .matches, .server, .retry: "Nina"
         case .one, .oneOnServer: "Juniper"
-        case .noMatch: "Robin"
+        case .noMatch, .newFromPeers: "Robin"
         case .address: "ab9d3021f810ee5b69a1305a4322bcaf"
         }
     }
@@ -63,6 +67,16 @@ public enum PeerSearchBoard: String, CaseIterable, Sendable {
             contacts.save(destination, alias: name)
         }
         await model.block(DemoNetwork.blockedSearchPeer)
+    }
+
+    /// Every server closes the connection and waits eight minutes before the next attempt.
+    @MainActor
+    public static func pauseServers(of model: MessengerModel) {
+        let retry = ConnectionStatus.waitingToReconnect(
+            retryAt: Date().addingTimeInterval(480), reason: ConnectionStatus.refusedReason
+        )
+        for server in model.engineServers { model.handle(.serverStatus(id: server.id, retry)) }
+        model.handle(.connection(retry))
     }
 
     /// Types the words of the requested board in the list that shows it, once the people were
@@ -80,6 +94,11 @@ public enum PeerSearchBoard: String, CaseIterable, Sendable {
         }
         if board == .offline { await search.contacts.messenger.disconnect() }
         search.text = board.text
+        if board == .retry {
+            // The last server of the demo network connects 1.4 seconds after the launch.
+            try? await Task.sleep(for: .seconds(2))
+            pauseServers(of: search.contacts.messenger)
+        }
         return !board.text.isEmpty
     }
 }

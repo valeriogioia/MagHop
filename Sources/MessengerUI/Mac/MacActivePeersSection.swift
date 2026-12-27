@@ -27,13 +27,20 @@ struct MacActivePeersSection: View {
     let focus: ActivePeerListFocus
     let rowsHeight: CGFloat
 
-    @Environment(\.activePeerNavigation) private var navigation
+    @Environment(\.pushRoute) private var pushRoute
+    @Environment(\.macNewChatReturn) private var newChatReturn
     @Environment(\.controlActiveState) private var windowState
     /// Tells this screen's search from another one for ⌘F.
     @ViewState private var id = UUID()
     /// Whether the screen is the visible one of its stack: the first screen of a stack stays
     /// alive below a pushed one.
     @ViewState private var isShown = false
+    /// Whether New chat opened over this screen, where the search waits.
+    @ViewState private var isUnderNewChat = false
+    /// What is selected in the field.
+    @ViewState private var selection = MacSearchSelection()
+    /// The window of the screen.
+    @ViewState private var window = MacSheetWindow()
 
     /// The field, the heading and the list.
     var body: some View {
@@ -56,14 +63,23 @@ struct MacActivePeersSection: View {
                 ActivePeersEmptyCard(results: results, focus: focus, openNewChat: openNewChat)
             }
         }
-        .macPeerSearchKeys(isEnabled: isShown, handle: answer)
+        .macPeerSearchKeys(isEnabled: isShown && !isUnderNewChat, handle: answer)
         .background(MacUnfocusedOpening())
+        .readsMacSheetWindow(window)
         .preference(key: MacSheetKeepsHeight.self, value: search.isEditing || !search.text.isEmpty)
         .onAppear { isShown = true }
+        .onChange(of: newChatReturn?.isOpen) { _, isOpen in
+            if isOpen == false { returnFromNewChat() }
+        }
         .onDisappear {
             isShown = false
             search.cancelAnnouncement()
             MacAppState.shared.withdrawPeerSearch(id)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)) { change in
+            if isShown, !isUnderNewChat, focus.keyboard.wrappedValue == .field {
+                selection.note(change.object as? NSTextView, in: window.window)
+            }
         }
         .onChange(of: focus.keyboard.wrappedValue) { previous, current in
             follow(from: previous, to: current)
@@ -77,7 +93,12 @@ struct MacActivePeersSection: View {
         }
         #if DEBUG
         .task {
-            if await PeerSearchBoard.play(search) { focus.keyboard.wrappedValue = .field }
+            let opensNewChat = PeerSearchBoard.requested == .newFromPeers
+            guard await PeerSearchBoard.play(search) else { return }
+            focus.keyboard.wrappedValue = .field
+            guard opensNewChat else { return }
+            try? await Task.sleep(for: .seconds(1))
+            openNewChat(NewChatSearch(search.text))
         }
         #endif
         .onChange(of: offersFind, initial: true) { _, offers in
@@ -90,11 +111,11 @@ struct MacActivePeersSection: View {
     }
 
     /// Follows the focus: the field starts the search; leaving the list ends it, unless a choice
-    /// opened over it.
+    /// or New chat opened over it.
     private func follow(from previous: ActivePeerFocus?, to current: ActivePeerFocus?) {
         if current == .field {
             search.isEditing = true
-        } else if current == nil, previous != nil, peers.selection == nil {
+        } else if current == nil, previous != nil, peers.selection == nil, !isUnderNewChat {
             search.endEditing()
         }
     }
@@ -122,7 +143,7 @@ struct MacActivePeersSection: View {
     /// Whether ⌘F belongs to this field now: it is on the visible screen of the key window, and
     /// no choice is open.
     private var offersFind: Bool {
-        isShown && windowState == .key && results.showsField && peers.selection == nil
+        isShown && !isUnderNewChat && windowState == .key && results.showsField && peers.selection == nil
     }
 
     /// Focuses the field with its text selected, also when it had the focus already.
@@ -134,9 +155,35 @@ struct MacActivePeersSection: View {
         }
     }
 
-    /// Opens New chat with the words. Nothing is sent or saved.
+    /// Opens New chat with the words as the next step of this stack, over the search, which waits
+    /// as it is. Nothing is sent or saved.
     private func openNewChat(_ words: NewChatSearch) {
-        navigation?.openNewChat?(words)
+        guard let pushRoute else { return }
+        isUnderNewChat = true
+        pushRoute(.newChatSearch(words))
+    }
+
+    /// Goes on with the search after Back from New chat: the keyboard is in the field again, with
+    /// the same text selected. A conversation opened there has ended the search.
+    private func returnFromNewChat() {
+        guard isUnderNewChat else { return }
+        if newChatReturn?.takeOpenedConversation() == true {
+            isUnderNewChat = false
+            search.clear()
+            search.endEditing()
+            focus.keyboard.wrappedValue = nil
+            return
+        }
+        Task { @MainActor in
+            // The window gives the focus away while New chat leaves, so it is asked for until the
+            // field has it.
+            for _ in 0..<20 where isShown {
+                focus.keyboard.wrappedValue = .field
+                try? await Task.sleep(for: .milliseconds(50))
+                if focus.keyboard.wrappedValue == .field, selection.restore(in: window.window) { break }
+            }
+            isUnderNewChat = false
+        }
     }
 }
 

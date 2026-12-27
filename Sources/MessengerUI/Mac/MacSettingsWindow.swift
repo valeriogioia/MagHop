@@ -13,6 +13,8 @@ import SwiftUI
 /// opaque cover, never a setting.
 public struct MagHopSettingsWindow: View {
     @ViewState private var paths: [MacSettingsPane: [MainRoute]] = [:]
+    /// New chat over a search of the active peers in the Connection pane.
+    @ViewState private var newChatReturn = MacNewChatReturn()
     private let state = MacAppState.shared
     @Environment(\.openWindow) private var openWindow
 
@@ -116,6 +118,10 @@ public struct MagHopSettingsWindow: View {
             state.settingsPathRequest = nil
             paths[state.settingsPane] = request
         }
+        .onChange(of: state.settingsPane) { previous, _ in
+            // Another pane ends the search of the active peers, and New chat over it.
+            paths[previous]?.removeNewChatSearch()
+        }
     }
 
     /// One pane in its navigation stack.
@@ -128,10 +134,9 @@ public struct MagHopSettingsWindow: View {
         .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: open, openDetails: { destination in
             state.showContact(destination)
             showMainWindow()
-        }, openNewChat: { search in
-            showMainWindow()
-            state.showNewChat(search)
         }))
+        .environment(\.macNewChatReturn, newChatReturn)
+        .onChange(of: path.wrappedValue, initial: true) { _, path in newChatReturn.follow(path) }
     }
 
     /// The first screen of a pane.
