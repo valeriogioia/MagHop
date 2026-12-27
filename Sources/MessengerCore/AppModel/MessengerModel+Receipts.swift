@@ -187,6 +187,7 @@ extension MessengerModel {
             // A confirmed message with attachments has no transfer left to show.
             outboundTransfers[message.id] = nil
             outboundAttempts[message.id] = nil
+            backgroundActivity?.sendingStopped(message.id)
         }
         saveNow()
         reloadConversation(receipt.source)

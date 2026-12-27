@@ -24,6 +24,8 @@ import UserNotifications
 /// - **Notifications**: messages received while the app is in the background are notified
 ///   (see `MessageNotification`), never while it is in the foreground. Tapping one opens the
 ///   chat. Permission is asked once, right after the user sends a message, not at launch.
+/// - **Screen**: while a message, a file or waiting messages are on their way, the screen does
+///   not lock by itself (`BackgroundActivityPolicy` decides, `ScreenAwakeHolder` holds).
 @MainActor
 public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     /// Identifier of the Background App Refresh task (also listed in the app's Info.plist under
@@ -44,6 +46,14 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
     private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     /// The work of send on close.
     private var sendOnCloseWork: Task<Void, Never>?
+    /// Keeps the screen on for `screenPolicy` while a window of the app is active.
+    private let screenHolder = ScreenAwakeHolder { staysOn in
+        UIApplication.shared.isIdleTimerDisabled = staysOn
+        MessengerAppDelegate.logger.debug("Idle timer disabled: \(UIApplication.shared.isIdleTimerDisabled, privacy: .public)")
+    }
+    /// Follows the work of the current model; kept here so that a model that goes away never
+    /// leaves the screen on.
+    private var screenPolicy: BackgroundActivityPolicy?
 
     /// Creates the delegate.
     public override init() {
@@ -69,6 +79,10 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
         center.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(appDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(appWillTerminate), name: UIApplication.willTerminateNotification, object: nil)
+        center.addObserver(self, selector: #selector(sceneDidActivate), name: UIScene.didActivateNotification, object: nil)
+        for name in [UIScene.willDeactivateNotification, UIScene.didEnterBackgroundNotification, UIScene.didDisconnectNotification] {
+            center.addObserver(self, selector: #selector(sceneDidLeave), name: name, object: nil)
+        }
         return true
     }
 
@@ -77,6 +91,7 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
     /// Hands the model the notifier and tells it whether the app is in the foreground.
     private func attach(_ model: MessengerModel) {
         model.isInForeground = UIApplication.shared.applicationState != .background
+        keepScreenOn(for: model)
         model.enableNotifications(
             notifier,
             senderName: { [weak model] destination in
@@ -94,6 +109,34 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
 
     /// The app moved to the background: notifications start, the next refresh is scheduled,
     /// and unfinished work gets extra time.
+    /// Gives the model the policy that keeps the screen on while a lock would cut its work off,
+    /// in place of the one of an earlier model.
+    private func keepScreenOn(for model: MessengerModel) {
+        screenPolicy?.endAll()
+        let policy = BackgroundActivityPolicy(
+            holder: screenHolder, scope: .cutOffByLock,
+            log: { line in Self.logger.debug("Screen: \(line, privacy: .public)") },
+            counts: { [weak model] event in model?.mayKeepScreenOn(event) ?? false }
+        )
+        policy.observe(.connection(model.connection))
+        screenPolicy = policy
+        model.backgroundActivity = policy
+    }
+
+    /// A window became active. Work whose time ran out while the app was suspended is ended
+    /// first, so that it does not hold the screen again.
+    @objc private func sceneDidActivate(_ notification: Notification) {
+        guard let scene = notification.object as? UIScene else { return }
+        screenPolicy?.expireDue()
+        screenHolder.windowDidActivate(ObjectIdentifier(scene))
+    }
+
+    /// A window is about to become inactive, moved to the background, or was closed.
+    @objc private func sceneDidLeave(_ notification: Notification) {
+        guard let scene = notification.object as? UIScene else { return }
+        screenHolder.windowDidLeave(ObjectIdentifier(scene))
+    }
+
     @objc private func appDidEnterBackground() {
         guard let model = session.model else { return }
         model.appDidEnterBackground()

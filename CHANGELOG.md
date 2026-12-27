@@ -9,6 +9,9 @@
   **Delivery path** and **Shared in chat**. Before, a tap on them did nothing. The same goes for a
   contact you just saved or found with **Add contact**, and for a person you unblock from **New chat**.
 - During the setup, **Offline delivery** in **Connection** now opens. Before, a tap on it did nothing.
+- On iPhone and iPad the screen no longer locks by itself while MagHop sends a message, sends or receives
+  a file, a photo, a video or a voice note, or downloads the messages that waited for you. As soon as
+  that is done, or when nothing moves for two minutes, it locks as usual.
 - On the Mac, ⌘F goes back to the search field of a chat after a sheet was opened and closed over it.
 - On the Mac, Escape in the **Connection** sheet closes the sheet. It no longer disconnects.
 

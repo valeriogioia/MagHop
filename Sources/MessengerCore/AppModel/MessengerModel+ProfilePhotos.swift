@@ -419,7 +419,7 @@ extension MessengerModel {
         // Saved before the engine has them, so a relaunch hands back the same messages.
         saveNow()
         for id in toStop {
-            await engine.stopSending(id: id)
+            await stopEngineSending(id: id)
         }
         for pending in toSend {
             // The grant is checked once more right before the engine gets a photo.

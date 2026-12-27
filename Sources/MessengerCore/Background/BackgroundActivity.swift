@@ -4,8 +4,8 @@
 
 import Foundation
 
-/// Something that keeps the process out of the system's power saving (App Nap on macOS) while
-/// short, important network work runs.
+/// Something that keeps the system's power saving away while short, important network work runs:
+/// App Nap on macOS (`ProcessActivityHolder`), the automatic screen lock on iPhone and iPad.
 ///
 /// `BackgroundActivityPolicy` calls `begin` when the first piece of work starts and `end` when
 /// the last one ends, so an implementation holds at most one activity at a time.
@@ -29,8 +29,21 @@ public protocol BackgroundActivityHolding: AnyObject {
 /// progress), so a missed end event never keeps the activity for good. Work whose deadline
 /// passed is ignored until it ends, so a long reconnect sequence holds the activity only for its
 /// first `safetyTimeout` seconds.
+///
+/// That is `Scope.networkWork`, for the Mac. `Scope.cutOffByLock`, for the screen of an iPhone or
+/// iPad, counts less: see `observeForLock(_:)`.
 @MainActor
 public final class BackgroundActivityPolicy {
+    /// Which work holds the activity.
+    public enum Scope: Sendable {
+        /// Every short piece of network work, connecting and checking included.
+        case networkWork
+        /// Only work that the screen lock would cut off: a message being sent, a transfer in
+        /// either direction, and the download of waiting messages. Nothing counts without a
+        /// connection, nor while a message only waits.
+        case cutOffByLock
+    }
+
     /// One piece of work that holds the activity.
     public enum Work: Hashable, Sendable, CustomStringConvertible {
         /// An outgoing message on its way: queued while connected, waiting for a path, waiting
@@ -59,15 +72,29 @@ public final class BackgroundActivityPolicy {
 
     /// How long one piece of work may hold the activity without ending or making progress.
     public static let defaultSafetyTimeout: TimeInterval = 120
+    /// With `Scope.cutOffByLock`, how long a message that left may hold the activity while its
+    /// delivery proof is awaited: the time the engine gives one transmission
+    /// (`EngineConfiguration.proofTimeout`), in which it also hands the message to a relay.
+    public static let proofGrace: TimeInterval = 30
 
     private let holder: any BackgroundActivityHolding
     private let clock: any BackgroundClock
     private let safetyTimeout: TimeInterval
+    /// Which work holds the activity.
+    public let scope: Scope
+    /// With `Scope.cutOffByLock`, whether the work an event reports may hold the activity.
+    private let counts: (@MainActor (MessengerEvent) -> Bool)?
     private let log: (@MainActor (String) -> Void)?
     /// The work in progress and the deadline of each piece.
     private var deadlines: [Work: Date] = [:]
     /// Work whose deadline passed and that has not ended yet.
     private var expired: Set<Work> = []
+    /// With `Scope.cutOffByLock`, the messages whose attempt failed and that the engine tries
+    /// again by itself: only a transfer of theirs holds the activity.
+    private var retried: Set<UUID> = []
+    /// With `Scope.cutOffByLock`, the messages the app told the engine to stop sending: reports
+    /// still on their way change nothing.
+    private var stopped: Set<UUID> = []
     /// Whether the connection is up, so that a queued message counts as being sent.
     private var isConnected = false
     /// Whether the holder holds the activity.
@@ -84,16 +111,23 @@ public final class BackgroundActivityPolicy {
     ///   - clock: The time source of the deadlines and the wait until the next one.
     ///   - safetyTimeout: How long one piece of work may hold the activity without ending or
     ///     making progress.
+    ///   - scope: Which work holds the activity.
     ///   - log: Receives one line when the activity starts and when it ends.
+    ///   - counts: With `Scope.cutOffByLock`, whether the work an `.outbound` or
+    ///     `.inboundTransfer` event reports may hold the activity; nil counts all of it.
     public init(
         holder: any BackgroundActivityHolding,
         clock: any BackgroundClock = SystemBackgroundClock(),
         safetyTimeout: TimeInterval = BackgroundActivityPolicy.defaultSafetyTimeout,
-        log: (@MainActor (String) -> Void)? = nil
+        scope: Scope = .networkWork,
+        log: (@MainActor (String) -> Void)? = nil,
+        counts: (@MainActor (MessengerEvent) -> Bool)? = nil
     ) {
         self.holder = holder
         self.clock = clock
         self.safetyTimeout = safetyTimeout.isFinite ? max(1, safetyTimeout) : Self.defaultSafetyTimeout
+        self.scope = scope
+        self.counts = counts
         self.log = log
     }
 
@@ -104,6 +138,14 @@ public final class BackgroundActivityPolicy {
 
     /// Applies one engine event: starts, renews or ends work.
     public func observe(_ event: MessengerEvent) {
+        switch scope {
+        case .networkWork: observeForNetworkWork(event)
+        case .cutOffByLock: observeForLock(event)
+        }
+    }
+
+    /// `observe(_:)` for `Scope.networkWork`.
+    private func observeForNetworkWork(_ event: MessengerEvent) {
         switch event {
         case .connection(let status):
             switch status {
@@ -157,6 +199,100 @@ public final class BackgroundActivityPolicy {
         }
     }
 
+    /// `observe(_:)` for `Scope.cutOffByLock`.
+    ///
+    /// - A message counts from the moment it is accepted while connected until it is delivered,
+    ///   stored on a relay, or only waits: for a path, a free link, a connection or its next
+    ///   attempt. Once it left, it counts for at most `proofGrace`, however often the engine
+    ///   repeats it: a contact who is away never answers. After a failed attempt the engine goes
+    ///   on by itself for up to a day, so later attempts count only while their bytes move.
+    /// - A transfer counts while it makes progress, and the inbox only while messages download.
+    /// - Without a connection nothing moves, so nothing counts.
+    private func observeForLock(_ event: MessengerEvent) {
+        switch event {
+        case .connection(let status):
+            isConnected = status == .connected
+            if !isConnected {
+                endAll()
+            }
+        case .outbound(let id, let status):
+            observeForLock(id, status: status, counts: isConnected && counts?(event) ?? true)
+        case .outboundSchedule(let id, let state):
+            switch state {
+            case .waitingForLink, .scheduled, .waitingForConnection, nil:
+                finish(.send(id))
+            case .reachingRecipient, .trying:
+                break
+            }
+        case .outboundTransfer(let id, .progress) where isConnected && !stopped.contains(id):
+            start(.outboundTransfer(id), renew: true)
+        case .outboundTransfer(let id, _):
+            finish(.outboundTransfer(id))
+        case .inboundTransfer(let transfer):
+            if case .receiving = transfer.state, isConnected, counts?(event) ?? true {
+                start(.inboundTransfer(transfer.id), renew: true)
+            } else {
+                finish(.inboundTransfer(transfer.id))
+            }
+        case .inboxSync(.downloading) where isConnected, .inboxSync(.transferring) where isConnected:
+            start(.inboxSync, renew: true)
+        case .inboxSync:
+            finish(.inboxSync)
+        default:
+            break
+        }
+    }
+
+    /// Applies the status of a message for `Scope.cutOffByLock`; `counts` is whether it may start
+    /// to hold the activity now.
+    private func observeForLock(_ id: UUID, status: OutboundStatus, counts: Bool) {
+        switch status {
+        case .queued:
+            guard counts else { return }
+            // The user sent it, or sent it again.
+            retried.remove(id)
+            stopped.remove(id)
+            start(.send(id))
+        case .preparing, .sendingToRelay:
+            guard counts, !retried.contains(id), !stopped.contains(id) else { return }
+            start(.send(id), renew: true)
+        case .sent:
+            // Every part of it left; what is still due is the proof. The transfer ends second, so
+            // that the activity goes on without a gap.
+            if counts, !retried.contains(id), !stopped.contains(id) {
+                start(.send(id), renew: true, for: min(Self.proofGrace, safetyTimeout))
+            }
+            finish(.outboundTransfer(id))
+        case .waitingForPath:
+            finish(.send(id))
+            finish(.outboundTransfer(id))
+        case .retrying, .storageUnconfirmed:
+            retried.insert(id)
+            finish(.send(id))
+            finish(.outboundTransfer(id))
+        case .delivered, .failed, .storedForDelivery, .relayFailed:
+            retried.remove(id)
+            finish(.send(id))
+            finish(.outboundTransfer(id))
+        }
+    }
+
+    /// Ends the work of a message the app told the engine to stop sending: the engine reports
+    /// nothing more about it. Only for `Scope.cutOffByLock`.
+    public func sendingStopped(_ id: UUID) {
+        guard scope == .cutOffByLock else { return }
+        stopped.insert(id)
+        finish(.send(id))
+        finish(.outboundTransfer(id))
+    }
+
+    /// Ends all work at once, for an engine that stops or is replaced and reports nothing more.
+    public func endAll() {
+        deadlines = [:]
+        expired = []
+        update()
+    }
+
     /// Starts `work` for the app's own reasons, outside the engine's events.
     public func begin(_ work: Work) {
         start(work)
@@ -173,20 +309,24 @@ public final class BackgroundActivityPolicy {
         for (work, deadline) in deadlines where deadline <= time {
             deadlines[work] = nil
             expired.insert(work)
-            log?("activity safety timeout: \(work) took more than \(Int(safetyTimeout)) s")
+            switch scope {
+            case .networkWork: log?("activity safety timeout: \(work) took more than \(Int(safetyTimeout)) s")
+            case .cutOffByLock: log?("activity released: \(work) makes no progress")
+            }
         }
         update()
     }
 
     /// Starts `work`, or renews its deadline when `renew` is set and it runs already. Expired
-    /// work stays expired, unless `renew` shows that it is still making progress.
-    private func start(_ work: Work, renew: Bool = false) {
+    /// work stays expired, unless `renew` shows that it is still making progress. The deadline is
+    /// `duration` from now, `safetyTimeout` when nil.
+    private func start(_ work: Work, renew: Bool = false, for duration: TimeInterval? = nil) {
         if expired.contains(work) {
             guard renew else { return }
             expired.remove(work)
         }
         if deadlines[work] == nil || renew {
-            deadlines[work] = clock.now().addingTimeInterval(safetyTimeout)
+            deadlines[work] = clock.now().addingTimeInterval(duration ?? safetyTimeout)
         }
         update()
     }

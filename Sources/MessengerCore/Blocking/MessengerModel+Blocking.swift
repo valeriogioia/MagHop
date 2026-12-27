@@ -196,7 +196,7 @@ extension MessengerModel {
         reloadPeers()
         reloadConversation(destination)
         for id in stopped {
-            await engine.stopSending(id: id)
+            await stopEngineSending(id: id)
         }
         // Profile photos and statuses on their way stop, without an invalidation or a removal.
         profileWork.dirtyPeers.insert(destination)
@@ -260,15 +260,15 @@ extension MessengerModel {
             let delivery = message.delivery ?? .queued
             if case .storedForDelivery = delivery {
                 // A relay holds it, but the engine may still send copies straight to the contact.
-                await engine.stopSending(id: message.id)
+                await stopEngineSending(id: message.id)
             }
             guard delivery.isInProgress else { continue }
             outboundTransfers[message.id] = nil
             outboundAttempts[message.id] = nil
-            await engine.stopSending(id: message.id)
+            await stopEngineSending(id: message.id)
         }
         for message in removed where copies.contains(message.id) {
-            await engine.stopSending(id: message.id)
+            await stopEngineSending(id: message.id)
         }
         // Reaction changes on their way stop with the chat (the store discarded them).
         for change in reactionChanges {

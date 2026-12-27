@@ -321,8 +321,9 @@ public final class MessengerModel {
     /// Receives the lines the model writes to the activity log itself (BLOCK, UNBLOCK, DROP);
     /// set by `ActivityLog.attach(_:)`.
     @ObservationIgnored public var activityLineHandler: (@MainActor (String) -> Void)?
-    /// Holds a background activity while short network work runs (the Mac app sets it, so App
-    /// Nap never delays a send, a transfer, an inbox check or a reconnect); nil does nothing.
+    /// Holds a background activity while short network work runs; nil does nothing. The Mac app
+    /// sets it, so App Nap never delays a send, a transfer, an inbox check or a reconnect. The iOS
+    /// app sets one that keeps the screen on while a lock would cut the work off.
     @ObservationIgnored public var backgroundActivity: BackgroundActivityPolicy?
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var flushTask: Task<Void, Never>?
@@ -1241,7 +1242,7 @@ public final class MessengerModel {
         outboundAttempts[messageID] = nil
         saveNow()
         reloadConversation(message.peer)
-        await engine.stopSending(id: messageID)
+        await stopEngineSending(id: messageID)
         return true
     }
 
@@ -1284,7 +1285,7 @@ public final class MessengerModel {
         deletionCount += 1
         lastDeletion = MessageDeletion(sequence: deletionCount, messageID: removed.id, peer: removed.peer, focusMessageID: focus)
         announce(LocalMessageDeletion.announcement)
-        await engine.stopSending(id: messageID)
+        await stopEngineSending(id: messageID)
         return .deleted
     }
 
@@ -1398,6 +1399,10 @@ public final class MessengerModel {
         heardSaveTask?.cancel()
         heardSaveTask = nil
         isEngineRunning = false
+        if let backgroundActivity, backgroundActivity.scope == .cutOffByLock {
+            // The events of the stop are ignored from here on, so no end would arrive.
+            backgroundActivity.endAll()
+        }
         await engine.stop()
         connection = .disconnected
 
@@ -1464,6 +1469,23 @@ public final class MessengerModel {
     }
 
     // MARK: - Events
+
+    /// Whether the work an engine event reports may keep the screen of an iPhone or iPad on: the
+    /// sending of a chat message, but not of what the app sends by itself (receipts, statuses,
+    /// profile photos), and a transfer to us unless its sender is blocked.
+    public func mayKeepScreenOn(_ event: MessengerEvent) -> Bool {
+        switch event {
+        case .outbound(let id, _): store.outboundMessage(id: id) != nil
+        case .inboundTransfer(let transfer): !(transfer.sender.map { isBlocked($0) } ?? false)
+        default: true
+        }
+    }
+
+    /// Tells the engine to stop sending a message; its work no longer keeps the screen on.
+    func stopEngineSending(id: UUID) async {
+        backgroundActivity?.sendingStopped(id)
+        await engine.stopSending(id: id)
+    }
 
     /// Applies one engine event to the store and the exposed state. Events that arrive while
     /// the identity is being deleted, or after, are ignored.
