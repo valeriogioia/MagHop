@@ -44,7 +44,7 @@
     `<div class="pref-row"><span>${label}</span>${value}</div>`;
   const picker = (id,label)=>`<select data-pref="${id}" aria-label="${label}">${options[id].map((s,i)=>`<option value="${i}" ${i===p[id]?'selected':''}>${s}</option>`).join('')}</select>`;
   const select = (label,id)=>row(label,picker(id,label));
-  const toggle = (label,id)=>row(label,`<button class="pref-switch" role="switch" aria-label="${label}" aria-checked="${p[id]}" data-act="prefs:toggle:${id}"></button>`);
+  const toggle = (label,id,checked=p[id],hint='')=>row(label,`<button class="pref-switch" role="switch" aria-label="${label}" aria-checked="${checked}"${hint?' aria-describedby="'+hint+'"':''} data-act="prefs:toggle:${id}"></button>`);
   const glyph = (id,n=19)=>`<span class="pref-glyph">${icon(id,n)}</span>`;
   const address = ()=>`<button data-act="prefs:copy" class="pref-address" aria-label="Copy address ${selfAddress.match(/.{4}/g).join(' ')}"><bdi dir="ltr">${selfAddress.match(/.{8}/g).join('<wbr>')}</bdi>${icon('copy',14)}</button>`;
   const mark = '<img src="macos/AppIcon.appiconset/icon_128x128@2x.png" alt="" class="pref-mark">';
@@ -100,6 +100,8 @@
       row('Notification previews',options.preview[p.preview],'screen:notifications'),
       row('Mac backups',p.includeChats?'Chats included':'Chats excluded','screen:chat-backups'))+
       title('Profile')+group(select('Profile photo','showPhoto'))+note(photoPolicy())+
+      title(MediaPrivacy.section)+group(toggle(MediaPrivacy.label,'metadata',MediaPrivacy.enabled,'media-privacy-note'))+
+      `<div class="pref-note" id="media-privacy-note">${MediaPrivacy.note(false)}</div>`+
       title('Offline delivery')+group(toggle('Send delivery receipts','receipts'))+
       note(p.receipts?'Let senders know when you collect their messages from a relay.':'Neither side will get receipts for new messages stored on a relay.')+
       note('Direct messages always send a delivery proof.');
@@ -272,7 +274,7 @@
     if(next==='disableTouch'){p.touch=false;return show()}
     show(next);
   }
-  function click(action){
+  function click(action,button){
     const [id,key]=action.split(':');
     switch(id){
     case 'theme':return M.appearance(key,M.state.scheme);
@@ -280,6 +282,11 @@
     case 'cancel':return dismiss();
     case 'exclude':p.includeChats=false;return dismiss();
     case 'toggle':
+      if(key==='metadata'){
+        MediaPrivacy.enabled=!MediaPrivacy.enabled;
+        button.setAttribute('aria-checked',String(MediaPrivacy.enabled));
+        return;
+      }
       if(key==='includeChats'&&p.includeChats)return show('excludeChats');
       if(key==='touch')return requestPIN(p.touch?'disableTouch':'enroll');
       if(key==='auto'&&!p.auto)return show('consent');

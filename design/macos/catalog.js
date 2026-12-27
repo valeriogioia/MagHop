@@ -54,7 +54,7 @@ window.MacScenes={
  appearance:['Appearance','Pop is the default. Glass uses the alternative material treatment. Appearance is independent of the color scheme.'],
  voice:['Voice notes','Playback preferences and local transcription are separate from regular audio files.'],
  notifications:['Notifications','Choose name and message, name only, or a generic notification.'],
- privacy:['Privacy','Manage Mac backups, delivery receipts, profile photo access and blocked contacts.'],
+ privacy:['Privacy','Manage Mac backups, photo and video metadata, delivery receipts, profile photo access and blocked contacts.'],
  'chat-backups':['Mac backups','Privacy → Mac backups. Keep chats excluded by default. Allow backups to include chats independently of identity export.'],
  'chat-backup-confirm':['Exclude chats','Confirm before excluding chats from future backups. Earlier copies and local data stay in place.'],
  appLock:['App Lock','Set a local PIN before offering Touch ID on eligible hardware. Only sample actions are available here.'],

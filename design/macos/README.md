@@ -84,7 +84,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 125 named states and 500 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 128 named states and 512 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -265,7 +265,17 @@ Keep the whole receipt as the **Message info** target. VoiceOver reads “09:42,
 
 **Attach File…**, ⇧⌘A, a Finder drop and an explicit paste use the same [video attachment tray](../MagHop-macOS.html?screen=video-draft). The [Open panel](../MagHop-macOS.html?screen=video-attach) accepts video files. Keep the system file picker as the only paperclip action.
 
-The existing attachment tray adds a poster, duration, final size, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Preserve date, location and other metadata through compression and [system trimming](../MagHop-macOS.html?screen=video-trim). Keep the original unchanged.
+The existing attachment tray adds a poster, duration, final size, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Keep the original unchanged.
+
+### Photo and video privacy
+
+[Settings → Privacy](../MagHop-macOS.html?screen=privacy) groups **Remove metadata** under **Photos and videos**. Default to off and preserve the previous photo preference on upgrade. Apply it to every supported photo or video selected through **Attach File…**, dropped from Finder or pasted into the composer. The Mac file picker has no exemption.
+
+With the switch off, the [draft](../MagHop-macOS.html?screen=video-draft) and [Shorten](../MagHop-macOS.html?screen=video-trim) explain that the copy keeps its metadata. When it’s on, remove date, location and camera details from the [outgoing copy](../MagHop-macOS.html?screen=video-draft-private), including at **Original** quality and after [trimming](../MagHop-macOS.html?screen=video-trim-private). Recheck the preference before sending and discard any prepared copy that no longer matches.
+
+If [removal fails](../MagHop-macOS.html?screen=video-metadata-error), disable Send and identify the affected file. Announce the error once. **Remove video** keeps the caption and other files. The user can then choose a replacement. Never offer **Use Original** as a way around this error.
+
+### Video states
 
 | Existing component | Video behavior |
 | --- | --- |

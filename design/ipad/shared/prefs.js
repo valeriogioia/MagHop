@@ -43,7 +43,7 @@
     `<div class="pref-row"><span>${label}</span>${value}</div>`;
   const picker = (id,label)=>`<select data-pref="${id}" aria-label="${label}">${options[id].map((s,i)=>`<option value="${i}" ${i===p[id]?'selected':''}>${s}</option>`).join('')}</select>`;
   const select = (label,id)=>row(label,picker(id,label));
-  const toggle = (label,id)=>row(label,`<button class="pref-switch" role="switch" aria-label="${label}" aria-checked="${p[id]}" data-act="prefs:toggle:${id}"></button>`);
+  const toggle = (label,id,checked=p[id],hint='')=>row(label,`<button class="pref-switch" role="switch" aria-label="${label}" aria-checked="${checked}"${hint?' aria-describedby="'+hint+'"':''} data-act="prefs:toggle:${id}"></button>`);
   const glyph = (id,n=19)=>`<span class="pref-glyph">${icon(id,n)}</span>`;
   const address = ()=>`<button data-act="prefs:copy" class="pref-address" aria-label="Copy address ${selfAddress.match(/.{4}/g).join(' ')}"><bdi dir="ltr">${selfAddress.match(/.{8}/g).join('<wbr>')}</bdi>${icon('copy',14)}</button>`;
   const mark = '<img src="mockups/mvp-app-icon.png" alt="" class="pref-mark">';
@@ -98,6 +98,8 @@
       row('Blocked contacts',n?`${n} ${n===1?'address':'addresses'}`:'None','screen:blocked'),
       row('Notification previews',options.preview[p.preview],'screen:notifications'))+
       title('Profile')+group(select('Profile photo','showPhoto'))+note(photoPolicy())+
+      title(MediaPrivacy.section)+group(toggle(MediaPrivacy.label,'metadata',MediaPrivacy.enabled,'media-privacy-note'))+
+      `<div class="pref-note" id="media-privacy-note">${MediaPrivacy.note(true)}</div>`+
       title('Offline delivery')+group(toggle('Send delivery receipts','receipts'))+
       note(p.receipts?'Let senders know when you collect their messages from a relay.':'Neither side will get receipts for new messages stored on a relay.')+
       note('Direct messages always send a delivery proof.');
@@ -255,13 +257,18 @@
     if(next==='disableTouch'){p.touch=false;return show()}
     show(next);
   }
-  function click(action){
+  function click(action,button){
     const [id,key]=action.split(':');
     switch(id){
     case 'theme':return M.appearance(key,M.state.scheme);
     case 'scheme':return M.appearance(M.state.theme,key);
     case 'cancel':return dismiss();
     case 'toggle':
+      if(key==='metadata'){
+        MediaPrivacy.enabled=!MediaPrivacy.enabled;
+        button.setAttribute('aria-checked',String(MediaPrivacy.enabled));
+        return;
+      }
       if(key==='touch')return requestPIN(p.touch?'disableTouch':'enroll');
       if(key==='auto'&&!p.auto)return show('consent');
       p[key]=!p[key];return M.render();

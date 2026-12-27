@@ -15,7 +15,26 @@ Use the existing attachment menu, preview tray, photo frame, transfer row, recei
 | [Preparing video](MagHop-iOS.html?screen=mvp-viPreparing#library) | Start preparation after selection or an edit. Show progress when known and keep the caption editable. Disable Send until the result is ready. Cancel or supersede stale work. Apply a completion only to its own draft and revision. |
 | [Recovery](MagHop-iOS.html?screen=mvp-viFailed#library) | **Preparation cancelled.** → **Prepare video**. **Couldn’t prepare video. Your draft is safe.** → **Try again**. Keep the selected range and quality. Shortening, changing quality or removing the video stays available. |
 
-**Metadata stays with the video.** Preserve all source metadata, including the original date and location when present, through compression and trimming. Keep captions and their timing for the selected interval. Never invent missing fields, stamp the export time as the capture time or silently discard data. When the selected transformation cannot preserve the metadata, show the preparation failure and offer **Original** when it fits. Explain before Send and export that the original metadata travels with the file.
+## Photos and videos
+
+[Settings → Privacy](MagHop-iOS.html?screen=mvp-viPrivacyOff#library) has one **Remove metadata** switch under **Photos and videos**. Default to off for a new install. Keep the existing photo preference on upgrade. The same choice now applies to both media types. VoiceOver reads the label, value and platform-specific note together.
+
+| Surface | English copy |
+| --- | --- |
+| Setting, all platforms | Removes the date, location and camera details from photos and videos you send. When off, recipients can see these details. |
+| Append on iPhone, Duo and iPad | Photos and videos added from Files keep their original details. |
+| [Draft, off](MagHop-iOS.html?screen=mvp-viDraft#library) | This video keeps its metadata, including date and location. |
+| [Draft, on](MagHop-iOS.html?screen=mvp-viPrivateDraft#library) | Date, location and camera details will be removed. |
+| [Shorten, off](MagHop-iOS.html?screen=mvp-viTrim#library) | The trimmed copy keeps its metadata. Your original stays unchanged. |
+| [Shorten, on](MagHop-iOS.html?screen=mvp-viPrivateTrim#library) | The trimmed copy won’t include the date, location or camera details. Your original stays unchanged. |
+| [Files, either setting](MagHop-iOS.html?screen=mvp-viFileDraft#library) | Added from Files. This video keeps its original metadata. |
+| [Removal failed](MagHop-iOS.html?screen=mvp-viMetadataFailed#library) | The details could not be removed from “Lake.mp4”. Remove it or choose another video. |
+
+**Which items change.** On iPhone, Duo and iPad apply the switch to Photo library and Camera. Files sends the selected bytes unchanged, including photos and videos. Show the Files note instead of the usual draft note. Omit quality and Shorten controls for those items. If the file is too large, offer removal or another selection. On Mac apply the switch to every supported photo and video from Attach File…, drop or paste.
+
+**Before Send.** Work on the outgoing copy. [When enabled](MagHop-iOS.html?screen=mvp-viPrivacyOn#library), strip date, location and camera details at every quality, including **Original**, and after trimming. When off, preserve existing metadata through edits. Never invent missing fields or replace capture dates with export dates. Keep captions and their timing for the selected interval. Leave the source, received files and already exported copies untouched. If the setting changes, invalidate prepared media and update the draft note. Check the choice again before sending and recalculate the final size after preparation.
+
+**Failure.** Insert the selected filename in the error. Keep the existing photo variant ending in “choose another photo.” Announce the error once, disable Send, keep the caption and other items and offer **Remove video** or replacement. Never silently send the unprocessed copy. **Use Original** cannot bypass removal.
 
 ## One size decision per message
 

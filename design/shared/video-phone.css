@@ -10,7 +10,13 @@
 .vi-phone .ma-quality .seg button{min-height:44px}
 .vi-phone .vi-tools,.vi-phone .vi-status,.vi-pick-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px}
 .vi-phone .vi-tools{margin:-4px 0 3px}
-.vi-phone .vi-tools button{font-size:.91em}
+.vi-phone .vi-tools button{font-size:.91em;flex:none}
+.vi-phone .vi-tools span{line-height:1.32;padding:6px 0}
+.vi-phone .vi-tools span:only-child{text-align:start}
+.vi-phone .vi-details-error{border-top:1px solid var(--line);padding:10px 12px 0}
+.vi-phone .vi-details-error p{margin:0;line-height:1.35;font-size:.92em;color:var(--danger);overflow-wrap:anywhere}
+.vi-phone .vi-details-error button{padding-inline:0;min-height:44px}
+.vi-editor .vi-details-note{color:#e6e6ea;font-size:.89em;line-height:1.38;text-align:center;margin:0 24px 12px}
 .vi-tools span{font-size:.78em;color:var(--sub);text-align:end}
 .vi-phone .vi-tools+.ma-item{border-top:1px solid var(--line)}
 .vi-phone .vi-status{font-size:.93em;padding:3px 4px;line-height:1.28}

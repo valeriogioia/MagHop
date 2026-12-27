@@ -48,7 +48,16 @@
         `<button data-option="select:${p.id}">${D.avatar(p,36)}${esc(p.name)}</button>`).join(''));
       case 'add':return present('Add contact',choice('new','Find by name','search')+choice('qr','Show my code','qr')+
         '<a href="MagHop-iOS.html?screen=mvp-add#library" target="_blank" rel="noopener">View QR and address entry in iOS ↗</a>');
-      case 'settings':return present('Settings',choice('qr','Show my code','qr')+choice('connection','Connection','network')+
+      case 'mediaDetails':
+        MediaPrivacy.enabled=!MediaPrivacy.enabled;
+        D.video?.draft();
+        D.action('privacy');
+        sheet.querySelector('[role=switch]').focus();
+        return;
+      case 'privacy':return present('Privacy','<p>'+MediaPrivacy.section+'</p>'+
+        '<button role="switch" aria-checked="'+MediaPrivacy.enabled+'" aria-describedby="d-media-note" data-option="mediaDetails">'+MediaPrivacy.label+
+        '<span class="duo-picked">'+(MediaPrivacy.enabled?'On':'Off')+'</span></button><p id="d-media-note">'+MediaPrivacy.note(true)+'</p>');
+      case 'settings':return present('Settings',choice('privacy','Privacy','lock')+choice('qr','Show my code','qr')+choice('connection','Connection','network')+
         '<p>Theme</p>'+choice('theme:pop','Pop',null,state.theme==='pop')+choice('theme:glass','Glass',null,state.theme==='glass')+
         '<p>Appearance</p>'+choice('mode:light','Light',null,state.scheme==='light')+choice('mode:dark','Dark',null,state.scheme==='dark'));
       case 'qr':return present('My code',`<strong>Alex Morgan</strong>${qr}<button data-option="copy" aria-label="Copy LXMF address"><code>${selfAddress}</code></button><p>Anyone with this address can message you.</p>`);

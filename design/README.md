@@ -20,7 +20,7 @@
 
 [Mac UI review](macos/UI-review.html) · [Developer findings](macos/UI-review-2026-12-21.md) · [Mac components](macos/README.md#approved-mac-components) · [Attach files](macos/README.md#attaching-files-on-mac) · [Save attachments](macos/README.md#saving-attachments) · [Mac backups](macos/README.md#mac-backups) · [App icon](macos/README.md#mac-app-icon)
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 125 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 128 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -42,7 +42,7 @@ Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=po
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 132 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 136 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -529,11 +529,12 @@ VoiceOver reads one message element, for example “You. Let’s meet by the nor
 
 ### Chat videos · 0.3.0
 
-See the [component changes, English copy and VoiceOver handoff](Video-0.3.0.md). These eight iPhone boards cover the shared flow. The [iPad](ipad/Boards.html), [Mac](macos/Boards.html) and [Duo](duo/Boards.html) galleries demonstrate platform-specific controls. The prototypes use local sample images, a simulated playback clock and simulated transfers. They never access a real camera, start a live transfer or write an exported movie.
+See the [component changes, English copy and VoiceOver handoff](Video-0.3.0.md). These nine iPhone boards cover the shared flow. The [iPad](ipad/Boards.html), [Mac](macos/Boards.html) and [Duo](duo/Boards.html) galleries demonstrate platform-specific controls. The prototypes use local sample images, a simulated playback clock and simulated transfers. They never access a real camera, start a live transfer or write an exported movie.
 
 | Interactive iPhone screen | Related states | Pop Light | Pop Dark | Glass Light | Glass Dark |
 | --- | --- | --- | --- | --- | --- |
 | [Attach](MagHop-iOS.html?screen=mvp-viAttach#library) | Library, camera, preview and mixed draft | [Light](mockups/mvp-video-compose-light.png) | [Dark](mockups/mvp-video-compose-dark.png) | [Light](mockups/glass/mvp-video-compose-light.png) | [Dark](mockups/glass/mvp-video-compose-dark.png) |
+| [Remove metadata](MagHop-iOS.html?screen=mvp-viPrivacyOff#library) | [Photos and videos](Video-0.3.0.md#photos-and-videos), both switch values, Original, Shorten, removal failure and Files | [Light](mockups/mvp-video-privacy-light.png) | [Dark](mockups/mvp-video-privacy-dark.png) | [Light](mockups/glass/mvp-video-privacy-light.png) | [Dark](mockups/glass/mvp-video-privacy-dark.png) |
 | [Prepare](MagHop-iOS.html?screen=mvp-viTrim#library) | Shorten, progress, cancellation, failure and replacement | [Light](mockups/mvp-video-prepare-light.png) | [Dark](mockups/mvp-video-prepare-dark.png) | [Light](mockups/glass/mvp-video-prepare-light.png) | [Dark](mockups/glass/mvp-video-prepare-dark.png) |
 | [Limits](MagHop-iOS.html?screen=mvp-viLimit#library) | Over 25 MB, direct delivery and large text | [Light](mockups/mvp-video-limits-light.png) | [Dark](mockups/mvp-video-limits-dark.png) | [Light](mockups/glass/mvp-video-limits-light.png) | [Dark](mockups/glass/mvp-video-limits-dark.png) |
 | [Send](MagHop-iOS.html?screen=mvp-viSend#library) | Waiting, sending, interrupted, stopped and stored | [Light](mockups/mvp-video-send-light.png) | [Dark](mockups/mvp-video-send-dark.png) | [Light](mockups/glass/mvp-video-send-light.png) | [Dark](mockups/glass/mvp-video-send-dark.png) |

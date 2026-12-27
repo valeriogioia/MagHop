@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 132 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 136 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -113,7 +113,19 @@ Keep the whole receipt as the **Message info** target. VoiceOver reads “09:42,
 
 In the [attachment menu](../MagHop-iPadOS.html?screen=video-attach), **Photo library** and **Camera** each accept photos and videos. **Files** also accepts a movie. Keep **Voice note** separate. In a split layout keep Chats visible beside the [video draft](../MagHop-iPadOS.html?screen=video-draft). With the [onscreen keyboard](../MagHop-iPadOS.html?screen=video-keyboard), keep the caption and Send in view. Return inserts a line break and ⌘ Return sends.
 
-The existing attachment tray adds a poster, duration, final size, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Preserve date, location and other metadata through compression and [system trimming](../MagHop-iPadOS.html?screen=video-trim). Keep the original unchanged.
+The existing attachment tray adds a poster, duration, final size, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Keep the original unchanged.
+
+### Photo and video privacy
+
+[Settings → Privacy](../MagHop-iPadOS.html?screen=privacy) groups **Remove metadata** under **Photos and videos**. Default to off and preserve the previous photo preference on upgrade. Apply it to Photo library and Camera selections.
+
+With the switch off, the [draft](../MagHop-iPadOS.html?screen=video-draft) and [Shorten](../MagHop-iPadOS.html?screen=video-trim) explain that the copy keeps its metadata. When it’s on, remove date, location and camera details from the [outgoing copy](../MagHop-iPadOS.html?screen=video-draft-private), including at **Original** quality and after [trimming](../MagHop-iPadOS.html?screen=video-trim-private). Recheck the preference before sending and discard any prepared copy that no longer matches.
+
+If [removal fails](../MagHop-iPadOS.html?screen=video-metadata-error), disable Send and identify the affected file. Announce the error once. **Remove video** keeps the caption and other files. The user can then choose a replacement. Never offer **Use Original** as a way around this error.
+
+[Photos and videos added from Files](../MagHop-iPadOS.html?screen=video-files) keep their original bytes even when removal is on. Tell the sender before sending. Omit quality and **Shorten** controls. Keep the usual size checks and suggest choosing the clip from Photo library to edit it or remove its details.
+
+### Video states
 
 | Existing component | Video behavior |
 | --- | --- |
@@ -250,6 +262,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 132 screens and 528 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 136 screens and 544 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

@@ -46,7 +46,7 @@ window.PadScenes={
  appearance:['Appearance','Pop is the default. Glass uses the alternative material treatment. Appearance is independent of the color scheme.'],
  voice:['Voice notes','Playback preferences and local transcription are separate from regular audio files.'],
  notifications:['Notifications','Choose name and message, name only, or a generic notification.'],
- privacy:['Privacy','Manage local privacy preferences, delivery receipts, profile photo access and blocked contacts.'],
+ privacy:['Privacy','Manage local privacy preferences, photo and video metadata, delivery receipts, profile photo access and blocked contacts.'],
  appLock:['App Lock','Set a local PIN before offering Touch ID on eligible hardware. Only sample actions are available here.'],
  locked:['Locked window','Conceal all chat content. Try the sample PIN. Locking this demo is illustrative only.'],
  blocked:['Blocked contacts','Review the blocked list. Unblocking requires confirmation.'],

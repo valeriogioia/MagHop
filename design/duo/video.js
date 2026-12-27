@@ -58,7 +58,7 @@
       ${busy?'Preparing video'+progress('Preparing video',46)+text('cancel','Cancel'):
       failed?(stage==='cancelled'?'Preparation canceled':'Couldn’t prepare video')+text('retry','Try again'):large?'Message too large':'Direct delivery only'}</div>
       ${large?'<p>Shorten the video or remove a file to stay within 25 MB.</p>':''}
-      <p>Videos keep their original date and location, if available.</p>`;
+      <p>${MediaPrivacy.draft(MediaPrivacy.enabled)}</p>`;
     bar.lastElementChild.disabled=busy||failed||large;
   }
   function prepare(){
@@ -170,7 +170,7 @@
           (bubble.querySelector('.dt-file')?'<p>Trail map.pdf · 200 KB</p>':'')+'<p>Direct delivery</p>'+
           text('save','Save to Photos')+text('files','Save to Files')+text('share','Share video'));
       }
-      case 'trim':return D.present('Shorten video',`<p>Use the system trim handles to keep part of the clip.</p><img src="${poster}" alt="Video preview" style="width:100%;border-radius:12px">
+      case 'trim':return D.present('Shorten video',`<p>${MediaPrivacy.trim(MediaPrivacy.enabled)}</p><img src="${poster}" alt="Video preview" style="width:100%;border-radius:12px">
         <label>End time <output>${duration(seconds)}</output><input type="range" min="1" max="18" value="${seconds}" aria-label="End time"></label>${text('done','Done')}${text('dismiss','Cancel')}`);
       case 'done':seconds=Number($('#duo-sheet input').value);D.dismiss();return prepare();
       case 'remove':D.show('open');$('#duo-draft').value=caption;$('#duo-draft').dispatchEvent(new Event('input',{bubbles:true}));return;

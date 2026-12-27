@@ -4,9 +4,13 @@
   const pad=Boolean(window.PadScenes), catalog=window.PadScenes||window.MacScenes;
   const scenes={
     attach:['Attach a video',pad?'Photo library and Camera both support photos and videos. Files accepts a movie too.':'Attach File… opens the system picker. Dropping or pasting a video uses the same composer.'],
-    draft:['Video draft','One video, text and optional files share the 25 MB limit. Check the prepared size and duration. Small is the default.'],
+    draft:['Video draft','One video, text and optional files share the 25 MB limit. Small is the default. Remove metadata is off.'],
+    'draft-private':['Video draft · Remove metadata on','Remove date, location and camera details from the outgoing copy at every quality, including Original. Keep the source unchanged.'],
+    ...(pad?{files:['Video from Files','Files sends the original bytes with metadata intact, even with Remove metadata on. Keep quality and trim controls out of this tray.']} : {}),
     ...(pad?{keyboard:['Video and keyboard','Keep Chats and the conversation side by side. Keep the draft and Send above the keyboard. Press ⌘ Return to send.']} : {}),
-    trim:['Shorten video','Use the system trim controls. Adjust the endpoints, then prepare a copy. Cancel leaves the original selection intact.'],
+    trim:['Shorten video','Remove metadata is off. Keep the details when preparing the trimmed copy. Cancel leaves the previous selection intact.'],
+    'trim-private':['Shorten video · Remove metadata on','Remove metadata from the trimmed copy, even with Original quality. Cancel leaves the previous selection intact.'],
+    'metadata-error':['Video metadata removal failed','Block Send. Offer Remove video and preserve the caption and other files. Never send an unprocessed copy as a fallback.'],
     preparing:['Preparing video','Keep the text editable. Cancel stops preparation and retains the draft. The received size is unknown until preparation finishes.'],
     cancelled:['Video preparation cancelled','Keep the original video and caption. Offer Prepare again and Remove.'],
     failed:['Video preparation failed','Keep the draft. Try again, shorten the original or remove the video.'],
@@ -37,11 +41,16 @@
   const caption='The bridge is open again.', filename='Lake trail.mov';
   const picture='<img src="shared/chat/cabin.jpg" alt="">';
   const qualities=['Small','Medium','Original'];
-  const compose=['draft','keyboard','trim','preparing','cancelled','failed','limit','direct'];
+  const compose=['draft','files','keyboard','trim','preparing','cancelled','failed','metadata-error','limit','direct'];
   const incoming=['receive','interrupted','checking'];
   const outgoing=['waiting','send','sent'];
-  const screen=()=>M.state.screen.startsWith('video-')?M.state.screen.slice(6):'';
-  const go=page=>M.go('video-'+page);
+  const screen=()=>M.state.screen.startsWith('video-')?M.state.screen.slice(6).replace(/-private$/,''):'';
+  /** Keep the reference links in sync with the current source and privacy setting. */
+  function go(page){
+    if(page==='draft'&&v.fromFiles)page='files';
+    else if(MediaPrivacy.enabled&&['draft','trim'].includes(page))page+='-private';
+    M.go('video-'+page);
+  }
   const time=seconds=>'0:'+String(Math.floor(seconds)).padStart(2,'0');
   const label=seconds=>seconds+' second'+(seconds===1?'':'s');
   const control=(action,title,cls='',attrs='')=>`<button type="button" class="${cls}" data-video="${action}" ${attrs}>${title}</button>`;
@@ -54,8 +63,11 @@
     pause();
     const page=screen();
     if(!page){v={};return}
+    if(fixture&&compose.includes(page)){
+      MediaPrivacy.enabled=id.endsWith('-private')||['metadata-error','files'].includes(page);
+    }
     if(fixture||!v.owner||v.owner!==owner){
-      v={owner,sampleFile,quality:0,seconds:18,file:compose.includes(page)||page==='info'||page==='sent',
+      v={owner,sampleFile,quality:0,seconds:18,fromFiles:page==='files',file:page!=='files'&&(compose.includes(page)||page==='info'||page==='sent'),
         largeFile:page==='limit',elapsed:['inline','player','save'].includes(page)?6:0,
         returnTo:'chat',muted:false,subtitles:false,reacted:true,stopped:false};
       if(fixture&&compose.includes(page)){owner.draft=caption;owner.preview=true}
@@ -69,7 +81,7 @@
 
   /** Sizes are deterministic fixtures. Production uses the final encoded LXMF message size. */
   function sizes(){
-    const video=Math.round([3.8,9.6,28.4][v.quality]*v.seconds/18*10)/10;
+    const video=v.fromFiles?16:Math.round([3.8,9.6,28.4][v.quality]*v.seconds/18*10)/10;
     const total=video+(v.file?(v.largeFile?22.1:.124):0);
     return {video:video.toFixed(1)+' MB',total:total.toFixed(1)+' MB',over:total>25};
   }
@@ -82,7 +94,7 @@
     button.setAttribute('aria-label','Send message');
     button.title='Send message';
     button.innerHTML=icon('arrow',19);
-    button.disabled=overText||sizes().over||!['draft','keyboard','limit'].includes(screen());
+    button.disabled=overText||sizes().over||!['draft','files','keyboard','limit'].includes(screen());
   }
 
   function trySend(){
@@ -126,20 +138,22 @@
   /** Extend the attachment tray with a poster, quality and a separate total. */
   function tray(page){
     const {video,total,over}=sizes(),busy=page==='preparing';
-    const problem=['failed','cancelled'].includes(page);
+    const problem=['failed','cancelled'].includes(page),blocked=page==='metadata-error';
+    const name=blocked||v.fromFiles?'Lake.mp4':filename;
     const status=busy?`<strong>Preparing video… 42%</strong>${meter(42,'Preparing video')}`:
       problem?`<strong>${page==='failed'?'Couldn’t prepare video':'Preparation cancelled'}</strong>${control('prepare',page==='failed'?'Try again':'Prepare again','vw-link')}`:
-      `<strong>${filename}</strong><span>${time(v.seconds)} · ${video}</span>`;
-    const controls=busy?control('cancel-prepare','Cancel','vw-link'):
+      `<strong>${name}</strong><span>${time(v.seconds)} · ${video}</span>`;
+    const controls=blocked||v.fromFiles?'':busy?control('cancel-prepare','Cancel','vw-link'):
       `<label class="vw-quality"><span>Quality</span><select data-quality aria-label="Video quality">${qualities.map((q,i)=>`<option ${v.quality===i?'selected':''}>${q}</option>`).join('')}</select></label>${control('trim','Shorten','vw-link')}`;
     const warn=over?`<strong>Message too large</strong> ${v.quality===0?'Shorten the video or remove a file to stay within 25 MB.':'Choose Small, shorten the video or remove a file to stay within 25 MB.'}`:
       'Over the 256 KB relay limit. Send directly when connected.';
     return `<section class="vw-tray" aria-label="Video draft">
-      <div class="vw-file"><div class="vw-thumb">${picture}</div>
-        <div class="vw-name" role="status">${status}</div>${controls}${glyph('remove','close','Remove video')}</div>
+      <div class="vw-file">${v.fromFiles?icon('file',26):'<div class="vw-thumb">'+picture+'</div>'}
+        <div class="vw-name" role="status">${status}</div>${controls}${blocked?control('remove','Remove video','vw-link'):glyph('remove','close','Remove video')}</div>
       ${v.file?`<div class="vw-file vw-extra">${icon('file',20)}<strong>${v.largeFile?'Trail archive.zip':'Trail map.pdf'}</strong><span>${v.largeFile?'22.1 MB':'124 KB'}</span>${glyph('remove-file','close','Remove file')}</div>`:''}
-      ${busy||problem?'':`<div class="vw-charge ${over?'vw-alert':''}"><strong>${total} total</strong><span>${warn}</span></div>`}
-      <div class="vw-meta">Videos keep their original metadata, including date and location.</div>
+      ${busy||problem||blocked?'':`<div class="vw-charge ${over?'vw-alert':''}"><strong>${total} total</strong><span>${warn}</span></div>`}
+      ${blocked?`<div class="vw-charge vw-alert" role="alert">${icon('alert',18)}<span>${MediaPrivacy.error(name)}</span></div>`:
+        `<div class="vw-meta">${MediaPrivacy.draft(MediaPrivacy.enabled,v.fromFiles)}</div>`}
     </section>`;
   }
 
@@ -231,7 +245,7 @@
       <div class="vw-film" style="--end:${v.end/v.seconds*100}%">${timeline}</div>
       <div class="vw-trimline"><output>${time(v.end-v.start)} selected</output><span>Original · ${time(v.seconds)}</span></div>
       <div class="vw-handles">${['start','end'].map(k=>`<label>${k==='start'?'Start':'End'}<input type="range" data-edge="${k}" min="0" max="${v.seconds}" value="${v[k]}"><span>${time(v[k])}</span></label>`).join('')}</div>
-      <p>Trimming keeps the original file and its metadata.</p>`,cancel()+action('trim-done','Done'),'vw-trim');
+      <p>${MediaPrivacy.trim(MediaPrivacy.enabled)}</p>`,cancel()+action('trim-done','Done'),'vw-trim');
   }
 
   function picker(save){
@@ -268,10 +282,10 @@
   function dialog(page){
     switch(page){
       case 'attach':return pad?'':picker(false);
-      case 'files':return sheet('Files','<div class="vw-share">'+
+      case 'pick-files':return sheet('Files','<div class="vw-share">'+
         '<button data-act="sample:file">'+icon('file')+'Trail map.pdf</button>'+
         '<button data-act="sample:music">'+icon('sound')+'Directions.m4a</button>'+
-        control('start-draft',icon('play')+filename)+'</div>',cancel());
+        control('start-file',icon('file')+'Lake.mp4')+'</div>',cancel());
       case 'library':case 'camera':return sheet(page==='library'?'Photo library':'Camera',
         '<p>Choose an example for this preview.</p><div class="vw-share">'+
         '<button data-act="sample:photo">'+icon('photo')+'Photo</button>'+control('start-draft',icon('play')+'Video')+'</div>',cancel());
@@ -293,7 +307,7 @@
     const page=screen(),flow=$('.'+scope+'-flow');
     if(!page||page==='media'||!flow)return;
     const snippet=$('.'+scope+'-row.active .snippet .clip');
-    if(snippet)snippet.textContent=incoming.includes(page)?'Receiving attachment…':compose.includes(page)?'Draft: Video':page==='chat'?'You: Let’s take that route.':caption;
+    if(snippet)snippet.textContent=incoming.includes(page)?'Receiving attachment…':compose.includes(page)?'The one by the lake. Is the bridge open?':page==='chat'?'You: Let’s take that route.':caption;
     flow.classList.add('vw-flow');
     flow.innerHTML=conversation(page);
     if(compose.includes(page))$('.'+scope+'-send')?.insertAdjacentHTML('beforebegin',tray(page));
@@ -316,7 +330,7 @@
     if(compose.includes(screen())){M.toast('Remove the video before adding another photo or video.');return}
     if(kind!=='files'&&$('.tray img')){M.toast('Remove the photo before adding a video.');return}
     go('attach');
-    v.overlay=kind;
+    v.overlay=kind==='files'?'pick-files':kind;
     $('#pop')?.remove();
     M.render();
     $('#pop')?.remove();
@@ -375,11 +389,15 @@
     event.preventDefault();
     const act=button.dataset.video;
     switch(act){
-      case 'start-draft':v.file=false;return prepare();
+      case 'start-file':v.file=false;v.fromFiles=true;return go('files');
+      case 'start-draft':v.file=false;v.fromFiles=false;return prepare();
       case 'remove':
         if(v.file&&!v.owner.files.length)v.owner.files=[v.largeFile?{title:'Trail archive.zip',type:'file',kb:22100}:v.sampleFile('file')];
         return M.go('chat');
-      case 'remove-file':v.file=false;return go(sizes().over?'limit':'draft');
+      case 'remove-file':
+        v.file=false;
+        if(screen()!=='limit')return M.render();
+        return go(sizes().over?'limit':'draft');
       case 'cancel-prepare':return go('cancelled');
       case 'prepare':return prepare();
       case 'trim-done':v.seconds=v.end-v.start;return prepare();

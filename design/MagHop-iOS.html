@@ -2798,6 +2798,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 <script src="shared/server-order.js"></script>
 <script src="shared/chat/library.js"></script>
 <script src="shared/chat/signatures.js"></script>
+<script src="shared/media-privacy.js"></script>
 <script src="shared/video-phone.js"></script>
 <link rel="stylesheet" href="shared/peers-phone.css">
 <script src="shared/active-peers.js"></script>
@@ -4015,8 +4016,8 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-person')+1,0,
 const maBoards=[
  ['mvp-attachments','Attach and compose',[
   ['maStart','Composer','Tap the paperclip next to Message. A caption is optional.','Picking|Use the system photo picker, camera, file picker or voice recorder. The browser supplies local samples.','maPick,maPhoto,maRecord'],
-  ['maPick','Attach menu','Photo library, Camera, Files and Voice note share one menu. Preserve the draft when the picker closes.','Selection|Photo library and Camera offer photos and videos. Ask before replacing a photo with a video. A video can travel with text and files.','viLibrary,viCamera,maPhoto,maCamera,maFiles,maMic'],
-  ['maPhoto','Photo preview','A single image starts at Small. Show the compressed size before sending. Tap the thumbnail for a larger preview.','Quality|Recalculate the entire encoded message when quality, text or attachments change. Removing a photo keeps the caption.','maMedium,maOriginal,maMixed'],
+  ['maPick','Attach menu','Photo library, Camera, Files and Voice note share one menu. Preserve the draft when the picker closes.','Selection|Photo library and Camera offer photos and videos. Ask before replacing a photo with a video. A video can travel with text and files. Files preserves the original bytes.','viLibrary,viCamera,maPhoto,maCamera,maFiles,maMic'],
+  ['maPhoto','Photo preview','A single image starts at Small. Show the compressed size before sending. Tap the thumbnail for a larger preview.','Quality|Recalculate the entire encoded message when quality, text or attachments change. Removing a photo keeps the caption. Apply Remove metadata even at Original quality, except for photos added from Files.','maMedium,maOriginal,maMixed,viPrivacyOff'],
   ['maFiles','Multiple files','Show the original name and size on each row. Remove one file without disturbing the rest of the draft.','Files|Preserve file bytes and names. The compact tray scrolls when necessary.','maMixed,maFileView'],
   ['maMixed','Text and attachments','Send text, one image and several files as a single LXMF message. Show the total above the editor.','Budget|The total includes the encoded fields, text and envelope. Retain the separate UTF-8 ring for message text.','maSending,maMixedBubble,maInfo']]],
  ['mvp-attachment-limits','Quality & delivery limits',[
@@ -5872,6 +5873,7 @@ function cbSheet(){
 /** Show the same settings hierarchy scrolled to the requested group. */
 function cbPosition(root){
  for(const el of root.querySelectorAll('.cb-focus')){
+  if(el.classList.contains('vi-privacy-focus')){el.scrollTop=el.scrollHeight;continue}
   const group=el.querySelector('.cb-group');
   const first=el.querySelector('.mv-section');
   const anchor=el.closest('.ax')?group:first;
@@ -5916,6 +5918,11 @@ function cbDismiss(exclude){
 }
 
 /** Share the standard Settings switch and keep disclosure text immediately below it. */
+function mediaPrivacySection(enabled,suffix){
+ const hint='vi-details'+suffix;
+ return mvSection(MediaPrivacy.section,mvCard('<button type="button" class="mv-row" role="switch" aria-checked="'+enabled+'" data-mv="viMetadata" aria-describedby="'+hint+'">'+mvText(MediaPrivacy.label)+'<span aria-hidden="true" class="review-switch"></span></button>')+
+  '<p class="mv-hint" id="'+hint+'">'+h(MediaPrivacy.note(true))+'</p>');
+}
 function drPrivacy(on,snapshot,example=''){
  const suffix=snapshot?example?'-'+example:on?'-on':'-off':'';
  const included=example==='cbOn'||example==='cbConfirm'||(!snapshot&&example!=='cbOff'&&cbIncluded);
@@ -5928,7 +5935,7 @@ function drPrivacy(on,snapshot,example=''){
   mvSection('Offline delivery',mvCard('<button type="button" class="mv-row" role="switch" aria-checked="'+on+'" data-mv="drToggle" aria-describedby="dr-sharing'+suffix+' dr-effect'+suffix+'">'+mvText('Send delivery receipts')+'<span aria-hidden="true" class="review-switch"></span></button>')+
    '<p class="mv-hint" id="dr-sharing'+suffix+'">'+h(note)+'</p><p class="mv-hint" id="dr-effect'+suffix+'">'+h(effect)+'</p>')+
   mvSection('Direct delivery',mvHint('Accepted direct messages always send a delivery proof.'))+
-  cbSection(included,suffix)+'</div>';
+  cbSection(included,suffix)+mediaPrivacySection(snapshot?example==='viPrivacyOn':MediaPrivacy.enabled,suffix)+'</div>';
 }
 /** The capability comes from an observed request, independently of any reply. */
 function drContact(p){
@@ -9316,6 +9323,7 @@ function maOverlay(v){
  case 'pick':return maSheet('Attach',maAction('library','Photo library','maPhoto')+maAction('camera','Camera','maCam')+maAction('files','Files','bkFolder')+maAction('voice','Voice note','maMic'));
  case 'library':case 'camera':return viPhone.picker(v.modal==='camera',true);
  case 'files':return maSheet('Files',[...maFiles,'song'].map(k=>'<button class="ma-flat ma-choice" data-ma="file" data-item="'+k+'" aria-pressed="'+v.selection.includes(k)+'">'+icon(maItems[k].glyph)+mvText(maItems[k].name,maSize(maItems[k].bytes))+(v.selection.includes(k)?icon('tick'):'')+'</button>').join('')+
+  '<button class="ma-flat ma-choice" data-ma="file" data-item="video" aria-pressed="'+v.selection.includes('video')+'">'+icon('alPage')+mvText(viPhone.fileName,maSize(viPhone.fileBytes))+(v.selection.includes('video')?icon('tick'):'')+'</button>'+
   mvButton('Add files','data-ma="addFiles"',false,!v.selection.length));
  case 'replace':return maDialog(v.replace==='photo'?'Replace photo?':'Replace voice note?','A message can contain one '+(v.replace==='photo'?'photo.':'voice note.'),[cancel,['replaceItem','Replace']]);
  case 'permission':{
@@ -9761,7 +9769,10 @@ document.addEventListener('click',e=>{
  case 'files':v.selection=[];v.modal='files';break;
  case 'file':
   v.selection=v.selection.includes(key)?v.selection.filter(k=>k!==key):[...v.selection,key];break;
- case 'addFiles':for(const item of v.selection)maPick(v,item);break;
+ case 'addFiles':
+  for(const item of v.selection)if(item!=='video')maPick(v,item);
+  if(v.selection.includes('video')){viPhone.addFile();return}
+  break;
  case 'addPhoto':
   if(v.items.includes('photo')){v.replace='photo';v.modal='replace'}
   else{v.quality='Small';maPick(v,'photo')}break;
@@ -12264,7 +12275,7 @@ function bcAfter(f,demo){
 function mvScreen(id,snapshot=false,missed=null,safety=''){
  if(phoneContacts.frames.has(id.slice(4)))return phoneContacts.screen(id.slice(4),snapshot);
  if(Object.hasOwn(shViews,id.slice(4)))return shScreen(id.slice(4),snapshot);
- if(viPhone.has(id.slice(4)))return viPhone.render(id.slice(4),snapshot);
+ if(viPhone.has(id.slice(4))&&!viPhone.privacy.has(id.slice(4)))return viPhone.render(id.slice(4),snapshot);
  if(id==='mvp-launch')return launchScreen(launchSymbolOnly);
  if(dpFrames.has(id.slice(4)))return dpScreen(id.slice(4),snapshot);
  if(['rxFull','rxName','rxHidden'].includes(id.slice(4)))return rxAlertScreen(id.slice(4),snapshot);
@@ -12339,8 +12350,9 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   const p=idProfile(screen,snapshot);body=idCardBody(p,screen==='idCopied',snapshot?null:ppLocal.photo);kind='id-body';
   foot='<button type="button" class="mv-main id-share-button" data-mv="idShare">'+icon('cardShare')+'Share</button>';break;
  }
+ case 'viPrivacyOff':case 'viPrivacyOn':
  case 'cbOff':case 'cbOn':case 'cbConfirm':case 'largeCb':
-  kind='cb-focus';nav='<strong class="bk-navtitle">Privacy</strong>';
+  kind=viPhone.privacy.has(screen)?'cb-focus vi-privacy-focus':'cb-focus';nav='<strong class="bk-navtitle">Privacy</strong>';
   body=drPrivacy(snapshot||drEnabled,snapshot,screen);break;
  case 'cbDetails':kind='cb-detail';body=cbDetails();break;
  case 'drOn':case 'drOff':case 'largeDrPrivacy':
@@ -12660,6 +12672,7 @@ function mvAfterDraw(){
   });
  }
  if(Object.hasOwn(shViews,stage))return shMount(stage);
+ if(viPhone.privacy.has(stage))return cbPosition($('#mock'));
  if(viPhone.has(stage))return viPhone.after(stage,demo);
  csAfter(stage);
  if(cbExamples.has(stage)){cbPosition($('#mock'));cbFocusSheet()}
@@ -12921,6 +12934,13 @@ document.addEventListener('click',async e=>{
   }
   break;
  }
+ case 'viMetadata':
+  MediaPrivacy.enabled=b.getAttribute('aria-checked')!=='true';
+  if(viPhone.privacy.has(screen)){
+   visit(mid(MediaPrivacy.enabled?'viPrivacyOn':'viPrivacyOff'),false);
+   $('#mock [data-mv=viMetadata]')?.focus({preventScroll:true});
+  }else b.setAttribute('aria-checked',String(MediaPrivacy.enabled));
+  break;
  case 'cbToggle':
   if(b.getAttribute('aria-checked')==='true'){
    b.closest('.phone').insertAdjacentHTML('beforeend',cbSheet());cbFocusSheet();
@@ -12934,7 +12954,7 @@ document.addEventListener('click',async e=>{
  case 'drOpen':visit(mid(drEnabled?'drOn':'drOff'));break;
  case 'drToggle':{
   drEnabled=!drEnabled;
-  if(cbExamples.has(screen)||screen==='largeDrPrivacy'||screen==='ppPrivacy'||screen==='acPrivacy'||screen==='lkPrivacy'||screen==='brPrivacy')draw();
+  if(viPhone.privacy.has(screen)||cbExamples.has(screen)||screen==='largeDrPrivacy'||screen==='ppPrivacy'||screen==='acPrivacy'||screen==='lkPrivacy'||screen==='brPrivacy')draw();
   else visit(mid(drEnabled?'drOn':'drOff'),false);
   $('#mock [data-mv=drToggle]').focus({preventScroll:true});break;
  }
@@ -12974,7 +12994,7 @@ document.addEventListener('click',async e=>{
    if(list&&cbReturn?.id===prior)list.scrollTop=cbReturn.scroll;
    more?.focus();cbReturn=null;break;
   }
-  if(cbExamples.has(screen)){visit(historyIds.pop()||mid('settings'),false);break}
+  if(viPhone.privacy.has(screen)||cbExamples.has(screen)){visit(historyIds.pop()||mid('settings'),false);break}
   if(screen==='vpLanguage'){vpReturnFromLanguage();break}
   if(vpPages.has(screen)){
    while(vpPages.has(historyIds.at(-1)?.slice(4)))historyIds.pop();
@@ -13287,6 +13307,7 @@ const libraryBoardTags={
  'peer-search':'peers active connection server search filter name address keyboard local',
  'peer-search-states':'peers active connection server search filter no matches offline address new chat',
  'peer-search-access':'peers active search voiceover keyboard accessibility largest text dynamic-type',
+ 'video-privacy':'privacy settings metadata video photo attachments location exif camera date',
  'shared-opening':'shared chat contacts attachments files opening signature warning failure',
  'shared-chat':'shared chat contacts attachments','shared-files':'shared chat contacts attachments files preview txt pdf audio gpx','shared-actions':'shared chat contacts attachments preview',
  'block-entry':'block report safety contacts messages chat stranger','block-inbox':'block safety chats delete','block-local':'block unblock safety privacy history',
@@ -13361,7 +13382,7 @@ const libraryEarlierTags={
 };
 // Tags shared by individual states on different boards.
 const libraryTagGroups={
- video:viPhone.ids.join(' '),trim:'viTrim viLimit',compression:'viDraft viPreparing viCancelled viFailed',captions:'viSubtitles viPlayer',
+ video:viPhone.ids.join(' '),trim:'viTrim viLimit viPrivateTrim',compression:'viDraft viPrivateDraft viPreparing viCancelled viFailed',captions:'viSubtitles viPlayer',
  shared:'contact rhDetail dpContact ppDetail',links:'shLinks shLink',gallery:'shPhotos shPhoto',missing:'shMissing maFileMissing maFileListMissing maFileListGone',
  animation:'launch',status:'ppProfile ppPhoto',settings:'psProfile psEdit psAudience settings apSettings ppSettings bkSettings ikSettings drSettings idManage lkPrivacy acPrivacy ppPrivacy',attachments:'urTray viAttach viMixed viDraft viInfo',accessibility:'urLarge psLarge npLarge viLarge viSubtitles',
  privacy:'lkPrivacy lkCover lkNotice npFull npName npHidden npLarge alOriginal alShare alCopy',
@@ -13398,6 +13419,9 @@ const libraryNames={
  apConnection:'Connection Active peers',apLarge:'Largest text AX5 peer sheet',apAway:'Offline disconnected expired peer',
  offDirect:'Trying to reach Maya recipient direct attempt',offDownload:'Connected receiving 0 of 1 current transfer ring progress',
  maFileListMissing:'Files list with one missing file',maFileListGone:'Missing file details',maFileListReady:'Available file in Files',
+ viPrivacyOff:'Remove metadata off Photos and videos',viPrivacyOn:'Remove metadata on Photos and videos',
+ viPrivateDraft:'Original quality Remove metadata enabled',viPrivateTrim:'Trim video Remove metadata enabled',
+ viMetadataFailed:'Metadata removal failed Remove video',viFileDraft:'Video added from Files unchanged original metadata',
  maFileText:'Plain text TXT file details',maFilePDF:'PDF file details',maFileAudio:'Audio file details',
  shWarning:'Open this file from Shared in chat',shOpening:'Opening shared PDF',shFailed:'Couldn’t open shared file',shUnverified:'Unverified file signature',
  maFileSender:'Open this file sender outside Contacts',maFileRisk:'Open this file script installer',maFileBoth:'Open this file configuration profile',

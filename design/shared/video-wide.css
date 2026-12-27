@@ -34,7 +34,7 @@
   min-height:var(--vw-target);border:1px solid var(--line);border-radius:10px;
   background:var(--bg);color:var(--ink);padding:4px 8px;font-size:var(--vw-ui)
 }
-#app .vw-file>[data-video^=remove]{color:var(--muted)}
+#app .vw-file>[data-video^=remove]:not(.vw-link){color:var(--muted)}
 #app .vw-charge{
   border-top:1px solid var(--line);padding-block:8px 3px;align-items:baseline;
   font-size:var(--vw-small);gap:4px 10px;flex-wrap:wrap
