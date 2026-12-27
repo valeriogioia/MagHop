@@ -17,7 +17,9 @@ import Foundation
 /// - Notes that a camera or an encoder put into the picture data itself (SEI messages with user
 ///   data) are left out of the samples.
 ///
-/// The source is untrusted: every length is checked, and what is not understood throws.
+/// The source is untrusted: every length is checked, and what is not understood throws. What a
+/// track names as its samples must be media: inside a media box, and not also a part of another
+/// track. Otherwise a wrong table could make the metadata of the source pass for picture or sound.
 struct MovieCleaner {
     /// Why a movie cannot be copied this way. It may still be possible to compress it again.
     struct NeedsEncoding: Error {}
@@ -211,6 +213,7 @@ struct MovieCleaner {
         // Only the picture that is played: another one may be a preview.
         guard let picture = candidates.first(where: { $0.handler == "vide" && isOn($0) }) else { throw NeedsEncoding() }
         let kept = candidates.filter { $0.id == picture.id || $0.handler == "soun" || Self.captionHandlers.contains($0.handler) }
+        guard try Self.haveOwnMedia(kept.map(\.id), in: movie) else { throw NeedsEncoding() }
 
         var plans: [TrackPlan] = [], chunks: [Chunk] = [], length = 0
         for track in kept {
@@ -229,23 +232,64 @@ struct MovieCleaner {
         mediaLength = length
     }
 
-    /// What to copy of a track, with the source offset and the number of samples of each chunk.
-    private static func plan(_ track: MovieFile.Track, in movie: MovieFile) throws -> (TrackPlan, offsets: [Int], counts: [Int]) {
+    /// Whether every sample of the tracks `ids` is media of that track alone: it lies in one media
+    /// box, and no other sample of the movie, of any track, has a byte of it.
+    ///
+    /// Bytes in a media box that no track names cannot be told from samples when a table points
+    /// there.
+    ///
+    /// - Throws: `NeedsEncoding` when the tables of a track cannot be read.
+    static func haveOwnMedia(_ ids: [Int32], in movie: MovieFile) throws -> Bool {
+        let media = movie.topLevel.filter { $0.type == "mdat" }.map(\.payload)
+        var runs: [(range: Range<Int>, isKept: Bool)] = []
+        for track in movie.tracks where !track.isEmpty {
+            let isKept = ids.contains(track.id), places = try places(of: track, in: movie)
+            var first = 0
+            for (offset, count) in zip(places.offsets, places.counts) {
+                let length = places.sizes[first ..< first + count].reduce(0, +)
+                first += count
+                guard length > 0 else { continue }
+                guard offset <= movie.size, length <= movie.size else { throw NeedsEncoding() }
+                let range = offset ..< offset + length
+                if isKept, !media.contains(where: { $0.lowerBound <= range.lowerBound && range.upperBound <= $0.upperBound }) { return false }
+                runs.append((range, isKept))
+            }
+        }
+        runs.sort { $0.range.lowerBound < $1.range.lowerBound }
+        // How far the runs before reach: of any track, and of the kept ones.
+        var end = 0, keptEnd = 0
+        for run in runs {
+            if run.range.lowerBound < (run.isKept ? end : keptEnd) { return false }
+            end = max(end, run.range.upperBound)
+            if run.isKept { keptEnd = max(keptEnd, run.range.upperBound) }
+        }
+        return true
+    }
+
+    /// Where the samples of a track are.
+    private struct Places {
+        /// The size of each sample.
+        var sizes: [Int]
+        /// Where each chunk starts in the file.
+        var offsets: [Int]
+        /// How many samples each chunk has.
+        var counts: [Int]
+        /// The sample description of each chunk.
+        var descriptions: [Int]
+    }
+
+    /// Reads where the samples of a track are from its tables.
+    private static func places(of track: MovieFile.Track, in movie: MovieFile) throws -> Places {
         let bytes = movie.movie
         let table = try child("stbl", of: child("minf", of: child("mdia", of: track.box, in: bytes), in: bytes), in: bytes)
         let parts = try MovieFile.boxes(in: bytes, table.payload)
         /// The part of a type.
         func part(_ type: String) -> MovieFile.Box? { parts.first { $0.type == type } }
-        guard let formats = part("stsd"), let sizeBox = part("stsz"), let layoutBox = part("stsc"),
-              let offsetBox = part("stco") ?? part("co64") else { throw NeedsEncoding() }
-
-        let descriptions = try MovieFile.boxes(in: bytes, formats.payload.dropping(8)).map {
-            try description($0, in: bytes, handler: track.handler, isQuickTime: movie.container == .quickTime)
-        }
+        guard let sizeBox = part("stsz"), let layoutBox = part("stsc"), let offsetBox = part("stco") ?? part("co64") else { throw NeedsEncoding() }
         // The lengths were checked against the box when the file was read.
-        guard !descriptions.isEmpty, let common = MovieFile.uint32(bytes, sizeBox.payload.lowerBound + 4),
+        guard let common = MovieFile.uint32(bytes, sizeBox.payload.lowerBound + 4),
               let samples = MovieFile.uint32(bytes, sizeBox.payload.lowerBound + 8), Int(samples) <= movie.size,
-              common == 0 || Int(samples) * Int(common) <= movie.size else { throw NeedsEncoding() }
+              common == 0 || Int(samples) <= movie.size / Int(common) else { throw NeedsEncoding() }
         let sizes = (0 ..< Int(samples)).map { index in
             common != 0 ? Int(common) : Int(MovieFile.uint32(bytes, sizeBox.payload.lowerBound + 12 + index * 4) ?? 0)
         }
@@ -263,7 +307,7 @@ struct MovieCleaner {
         }
         for (index, run) in runs.enumerated() {
             let end = index + 1 < runs.count ? runs[index + 1][0] : offsets.count + 1
-            guard run[0] == counts.count + 1, end > run[0], end <= offsets.count + 1, descriptions.indices.contains(run[2] - 1) else {
+            guard run[0] == counts.count + 1, end > run[0], end <= offsets.count + 1, track.formats.indices.contains(run[2] - 1) else {
                 throw NeedsEncoding()
             }
             for _ in run[0] ..< end {
@@ -274,18 +318,34 @@ struct MovieCleaner {
             }
         }
         guard remaining == 0, counts.count == offsets.count else { throw NeedsEncoding() }
+        return Places(sizes: sizes, offsets: offsets, counts: counts, descriptions: used)
+    }
 
+    /// What to copy of a track, with the source offset and the number of samples of each chunk.
+    private static func plan(_ track: MovieFile.Track, in movie: MovieFile) throws -> (TrackPlan, offsets: [Int], counts: [Int]) {
+        let bytes = movie.movie
+        let table = try child("stbl", of: child("minf", of: child("mdia", of: track.box, in: bytes), in: bytes), in: bytes)
+        let parts = try MovieFile.boxes(in: bytes, table.payload)
+        /// The part of a type.
+        func part(_ type: String) -> MovieFile.Box? { parts.first { $0.type == type } }
+        guard let formats = part("stsd"), let layoutBox = part("stsc") else { throw NeedsEncoding() }
+
+        let descriptions = try MovieFile.boxes(in: bytes, formats.payload.dropping(8)).map {
+            try description($0, in: bytes, handler: track.handler, isQuickTime: movie.container == .quickTime)
+        }
+        guard !descriptions.isEmpty else { throw NeedsEncoding() }
+        let places = try places(of: track, in: movie)
         var timing: [UInt8] = []
         for type in ["stts", "ctts", "cslg", "stss", "stps", "sdtp"] {
             guard let box = part(type) else { continue }
-            timing += try timingBox(box, in: bytes, samples: sizes.count)
+            timing += try timingBox(box, in: bytes, samples: places.sizes.count)
         }
         timing += preRoll(parts, in: bytes)
         let layout = boxed("stsc", listed(layoutBox, in: bytes, entry: 12))
         let plan = TrackPlan(
-            track: track, descriptions: descriptions, sizes: sizes, chunkDescriptions: used, timing: timing, layout: layout
+            track: track, descriptions: descriptions, sizes: places.sizes, chunkDescriptions: places.descriptions, timing: timing, layout: layout
         )
-        return (plan, offsets, counts)
+        return (plan, places.offsets, places.counts)
     }
 
     /// The first box of a type inside another one.

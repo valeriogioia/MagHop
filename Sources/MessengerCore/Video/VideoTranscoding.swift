@@ -292,6 +292,10 @@ struct VideoTranscoding: Sendable {
         if let missing = requiredTracks(of: movie).first(where: { track in !carried.contains { $0.trackID == track.id } }) {
             throw VideoCheckFailure(check: .trackNotSeen, track: missing.name)
         }
+        // The captions are copied byte for byte: they must not be metadata by another name.
+        if removesMetadata, !carried.isEmpty, (try? MovieCleaner.haveOwnMedia(carried.map(\.trackID), in: movie)) != true {
+            throw VideoCheckFailure(check: .mediaPlaces, error: .metadataNotRemoved)
+        }
         guard let video = try await VideoInspector.mainTrack(.video, in: tracks) else { throw VideoCheckFailure(check: .noPicture, error: .unsupported) }
         try await checkEmbeddedCaptions(of: asset, tracks: tracks)
         let settings = try await pictureSettings(for: video)

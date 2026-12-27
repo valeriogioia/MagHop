@@ -12,6 +12,9 @@ import Testing
 enum MarkedMovie {
     /// The mark.
     static let mark = Array("SECRET+46.6000+012.2000/".utf8)
+    /// The mark of bytes in a media box that no track names. A damaged table can point there, and
+    /// nothing tells them from samples then.
+    static let strayMark = Array("STRAYS+46.6000+012.2000/".utf8)
     /// A date in the headers: seconds since 1904.
     static let date: UInt32 = 3_800_000_000
 
@@ -55,7 +58,7 @@ enum MarkedMovie {
         }
         bytes = try markPicture(bytes)
         // Outside the movie box, and media that no track names.
-        bytes += box("uuid", [UInt8](repeating: 9, count: 16) + mark) + box("free", mark) + box("mdat", mark) + box("GPS ", mark)
+        bytes += box("uuid", [UInt8](repeating: 9, count: 16) + mark) + box("free", mark) + box("mdat", strayMark) + box("GPS ", mark)
         try Data(bytes).write(to: url)
     }
 
@@ -71,18 +74,19 @@ enum MarkedMovie {
         note += [UInt8](repeating: 0xAB, count: 16) + mark + [0x80]
         note = number(UInt32(note.count)) + note
 
-        var result = bytes, index = -1, chunk: [UInt8] = []
-        // The chunk ends where the next box or chunk begins at the latest: more bytes do no harm.
+        var result = bytes, index = -1, chunk: [UInt8] = [], samples = 0, length = 0
         result = try edit(result, ["moov", "trak"]) { trak in
             index += 1
             guard index == track else { return trak }
+            _ = try? edit(trak, ["mdia", "minf", "stbl", "stsc"]) { samples = Int(MovieFile.uint32($0, 12) ?? 0); return $0 }
             let changed = try? edit(trak, ["mdia", "minf", "stbl", "stsz"]) { payload in
                 guard MovieFile.uint32(payload, 4) == 0, let first = MovieFile.uint32(payload, 12) else { return payload }
+                length = (0 ..< samples).reduce(0) { $0 + Int(MovieFile.uint32(payload, 12 + $1 * 4) ?? 0) }
                 return Array(payload[..<12]) + number(first + UInt32(note.count)) + payload[16...]
             }
             return (try? edit(changed ?? trak, ["mdia", "minf", "stbl", "stco"]) { payload in
                 guard let offset = MovieFile.uint32(payload, 8) else { return payload }
-                chunk = Array(bytes[Int(offset) ..< min(bytes.count, Int(offset) + 4_000_000)])
+                chunk = Array(bytes[Int(offset) ..< Int(offset) + length])
                 return Array(payload[..<8]) + number(UInt32(bytes.count + 8)) + payload[12...]
             }) ?? trak
         }
@@ -90,9 +94,10 @@ enum MarkedMovie {
         return result + box("mdat", note + chunk)
     }
 
-    /// Whether the mark is somewhere in the file.
+    /// Whether one of the marks is somewhere in the file.
     static func isMarked(_ url: URL) throws -> Bool {
-        try Data(contentsOf: url).range(of: Data(mark[..<6])) != nil
+        let bytes = try Data(contentsOf: url)
+        return [mark, strayMark].contains { bytes.range(of: Data($0[..<6])) != nil }
     }
 }
 
@@ -270,6 +275,38 @@ struct MovieCleanerTests {
         }
     }
 
+    /// Random numbers that are the same for the same seed (SplitMix64).
+    private struct SeededNumbers: RandomNumberGenerator {
+        /// The state.
+        var state: UInt64
+
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var value = state
+            value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+            return value ^ (value >> 31)
+        }
+    }
+
+    /// The boxes around a byte of the source, from the outside in: where a mark came from, or what
+    /// was damaged.
+    private func path(to offset: Int, in bytes: [UInt8]) -> String {
+        var names: [String] = [], range = 0 ..< bytes.count
+        while let box = try? MovieFile.boxes(in: bytes, range).first(where: { $0.range.contains(offset) }) {
+            names.append(box.type)
+            guard ["moov", "trak", "mdia", "minf", "stbl", "udta"].contains(box.type) else { break }
+            range = box.payload
+        }
+        return names.joined(separator: "/")
+    }
+
+    /// The rounds of the damage test. `MAGHOP_ROUNDS` ("0-50000") chooses others.
+    static let rounds: Range<Int> = {
+        let limits = (ProcessInfo.processInfo.environment["MAGHOP_ROUNDS"] ?? "").split(separator: "-").compactMap { Int($0) }
+        return limits.count == 2 && limits[0] < limits[1] ? limits[0] ..< limits[1] : 0 ..< 400
+    }()
+
     @Test("A damaged movie throws and never crashes")
     func damaged() async throws {
         let folder = try VideoTestFolder()
@@ -278,18 +315,75 @@ struct MovieCleanerTests {
         try MarkedMovie.add(to: file)
         let bytes = [UInt8](try Data(contentsOf: file))
         let movie = try MovieFile(contentsOf: file)
-        var random = SystemRandomNumberGenerator()
-        for round in 0 ..< 400 {
-            var changed = bytes
-            for _ in 0 ... round % 4 {
-                changed[Int.random(in: movie.movieOffset ..< movie.movieOffset + movie.movie.count, using: &random)] = .random(in: 0 ... 255, using: &random)
+        let workers = ProcessInfo.processInfo.activeProcessorCount
+        let copied = try await withThrowingTaskGroup(of: Int.self) { group in
+            for worker in 0 ..< workers {
+                group.addTask {
+                    let damaged = folder.url.appendingPathComponent("damaged\(worker).mov"), copy = folder.url.appendingPathComponent("copy\(worker).mov")
+                    var copied = 0
+                    // The number of the round is its seed.
+                    for round in Self.rounds where round % workers == worker {
+                        var random = SeededNumbers(state: UInt64(round))
+                        var changed = bytes, places: [Int] = []
+                        for _ in 0 ... round % 4 {
+                            let place = Int.random(in: movie.movieOffset ..< movie.movieOffset + movie.movie.count, using: &random)
+                            changed[place] = .random(in: 0 ... 255, using: &random)
+                            places.append(place)
+                        }
+                        try Data(changed).write(to: damaged)
+                        try? FileManager.default.removeItem(at: copy)
+                        guard (try? MovieCleaner.clean(damaged, to: copy)) != nil, (try? MovieCleaner.isClean(copy)) == true else { continue }
+                        copied += 1
+                        let result = try Data(contentsOf: copy)
+                        // The mark of bytes no track names is not looked for: a damaged table may point there.
+                        guard let mark = result.range(of: Data(MarkedMovie.mark[..<6])) else { continue }
+                        let around = result[max(0, mark.lowerBound - 12) ..< mark.upperBound]
+                        let origin = Data(changed).range(of: around).map { path(to: $0.upperBound - 1, in: bytes) + " @\($0.upperBound)" } ?? "?"
+                        let damage = places.map { "\(path(to: $0, in: bytes)) @\($0): \(bytes[$0])->\(changed[$0])" }.joined(separator: ", ")
+                        Issue.record("round \(round): the mark of \(origin) is in \(path(to: mark.lowerBound, in: [UInt8](result))); damaged: \(damage)")
+                    }
+                    return copied
+                }
             }
-            let damaged = folder.url.appendingPathComponent("damaged.mov"), copy = folder.url.appendingPathComponent("copy.mov")
-            try Data(changed).write(to: damaged)
-            try? FileManager.default.removeItem(at: copy)
-            // What could be copied has no marks: they are in places that are never copied.
-            if (try? MovieCleaner.clean(damaged, to: copy)) != nil, (try? MovieCleaner.isClean(copy)) == true {
-                #expect(try !MarkedMovie.isMarked(copy))
+            return try await group.reduce(0, +)
+        }
+        print("DAMAGED: \(copied) of \(Self.rounds.count) could be copied")
+        #expect(copied > 0)
+    }
+
+    /// Points the first chunk of the first track of a kind to `offset`.
+    private func moved(_ bytes: [UInt8], _ kind: String, to offset: Int) throws -> [UInt8] {
+        try CameraVideo.editTracks(bytes) { handler, index, trak in
+            guard handler == kind, index == 0 else { return trak }
+            return try MarkedMovie.edit(trak, ["mdia", "minf", "stbl", "stco"]) { Array($0[..<8]) + MarkedMovie.number(UInt32(offset)) + $0[12...] }
+        }
+    }
+
+    @Test("Metadata that a table passes off as media is not copied, by any way", arguments: ["vide", "soun", "sbtl"], Way.allCases)
+    func disguised(kind: String, way: Way) async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        var options = VideoPreparerTests.large
+        options.captions = [.init(String(repeating: "Hello ", count: 60), start: 0, end: 3)]
+        let file = try await folder.sample("clip.mov", options)
+        try MarkedMovie.add(to: file)
+        let bytes = [UInt8](try Data(contentsOf: file)), mark = Data(MarkedMovie.mark)
+        let movie = try MovieFile(contentsOf: file)
+        // Into the movie box, and into the notes of a picture, which are media of another track.
+        let boxed = movie.movieOffset + (try #require(Data(movie.movie).range(of: mark))).lowerBound
+        let note = try #require(Data(bytes).range(of: mark, in: (movie.topLevel.last { $0.type == "moov" }!.range.upperBound) ..< bytes.count)).lowerBound
+        for place in kind == "vide" ? [boxed] : [boxed, note] {
+            let changed = folder.url.appendingPathComponent("changed.mov"), copy = folder.url.appendingPathComponent("copy.mov")
+            try Data(try moved(bytes, kind, to: place)).write(to: changed)
+            #expect(throws: MovieCleaner.NeedsEncoding.self) { try MovieCleaner.clean(changed, to: copy) }
+            // It may be refused, or prepared without the mark.
+            let preparer = VideoPreparer(directory: folder.url.appendingPathComponent("work"))
+            guard let source = try? await preparer.importVideo(from: changed, name: "clip.mov") else { continue }
+            let request = VideoPreparationRequest(source: source, range: way.range, quality: way.quality, removesMetadata: true)
+            if kind == "sbtl" {
+                await #expect(throws: VideoPreparationError.metadataNotRemoved) { _ = try await preparer.prepare(request) { _ in } }
+            } else if let result = try? await preparer.prepare(request, progress: { _ in }) {
+                #expect(try !MarkedMovie.isMarked(result.url))
             }
         }
     }

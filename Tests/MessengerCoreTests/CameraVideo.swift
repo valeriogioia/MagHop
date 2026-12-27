@@ -5,6 +5,7 @@
 import AVFoundation
 import Foundation
 import Testing
+import VideoToolbox
 import os
 @testable import MessengerCore
 
@@ -113,6 +114,8 @@ enum CameraVideo {
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: 20_000_000, AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String,
                 AVVideoExpectedSourceFrameRateKey: options.rate,
+                // Not needed here, and VideoToolbox crashed in it with thirty encoders at once.
+                kVTCompressionPropertyKey_HDRMetadataInsertionMode as String: kVTHDRMetadataInsertionMode_None as String,
             ] as [String: Any],
         ])
         picture.transform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: CGFloat(options.height), ty: 0)
@@ -412,7 +415,7 @@ enum CameraVideo {
     }
 }
 
-@Suite("Videos of a phone")
+@Suite("Videos of a phone", .serialized)
 struct CameraVideoTests {
     /// The names of the shapes.
     static let names = CameraVideo.shapes().keys.sorted()

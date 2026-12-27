@@ -151,6 +151,8 @@ struct VideoCheckFailure: Error, Equatable {
         case outerMetadata = "outer-metadata"
         /// The captions or timed values are not the source's.
         case timedValues = "timed-values"
+        /// A track names bytes as its samples that are not media, or belong to another track.
+        case mediaPlaces = "media-places"
         /// Something is left in a copy that must have no metadata.
         case notClean = "not-clean"
     }
