@@ -73,11 +73,16 @@ private func pausedWith(_ events: EventLog, _ prefix: String) -> Bool {
 /// minimum session and flap threshold of 1 s, and a restored count of 2 on 127.0.0.1 (paused).
 /// With a `clock`, the engine reads its time from it, and the count is restored at its time.
 private func pausedEngine(
-    lines: LogLines, delay: TimeInterval = 0, signatureWindow: TimeInterval = 1, clock: ManualClock? = nil
+    lines: LogLines, delay: TimeInterval = 0, signatureWindow: TimeInterval = 1, pause: TimeInterval? = nil,
+    clock: ManualClock? = nil
 ) async -> LXMFMessengerEngine {
     var configuration = guardConfiguration(minimum: 1, policy: .allPublic, delay: delay)
     configuration.backboneFlapThreshold = 1
     configuration.hubBlockSignatureWindow = signatureWindow
+    if let pause {
+        configuration.shortSessionPauseInitial = pause
+        configuration.shortSessionPauseMaximum = max(pause, configuration.shortSessionPauseMaximum)
+    }
     let engine = LXMFMessengerEngine(
         identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration,
         now: { clock?.now() ?? Date() }, logHandler: lines.handler
@@ -834,7 +839,8 @@ struct HubGuardTests {
         let second = try FakeNode()
         let secondPort = try await second.start()
         let lines = LogLines()
-        let engine = await pausedEngine(lines: lines)
+        // Longer than an overloaded Mac needs to get here, or both servers would connect again.
+        let engine = await pausedEngine(lines: lines, pause: 1800)
         await engine.restorePacing(EnginePacing(
             identity: TestKeys.engine.destinationHash(for: .lxmfDelivery),
             shortSessions: ["localhost": .init(count: 2, last: Date())]
