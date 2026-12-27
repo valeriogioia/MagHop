@@ -145,6 +145,8 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
     public var draft: String?
     /// Seconds after which Try again is pressed once, for screenshots of the recovery boards.
     public var autoRetryAfter: TimeInterval?
+    /// Events a second the mock records in a full activity log (`--activity-rate`).
+    public var activityRate: Double?
     /// The attachment draft sample to put in the composer (`--attach-sample`).
     public var attachSample: String?
     /// The window size the iPad layout is measured at, scaled to fit the screen
@@ -209,6 +211,9 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
         }
         if useMockEngine, let seconds = Self.value(after: "--auto-retry", in: arguments).flatMap(Double.init), seconds >= 0 {
             autoRetryAfter = seconds
+        }
+        if useMockEngine, let rate = Self.value(after: "--activity-rate", in: arguments).flatMap(Double.init), (0.01...1000).contains(rate) {
+            activityRate = rate
         }
         let alice = DemoNetwork.peers[0].destination
         if demoConversation {

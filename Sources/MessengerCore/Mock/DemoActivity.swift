@@ -67,5 +67,27 @@ public enum DemoActivity {
             log.record(capture)
         }
     }
+
+    /// A busy server (`--activity-rate`): fills the log to its limit with sample events of the
+    /// last two days, then records `rate` more a second for as long as the log exists.
+    @MainActor
+    public static func flood(_ log: ActivityLog, server: ServerEntry, rate: Double) {
+        let sample = lines(server: server.address, serverID: server.id, now: Date()).map(\.line)
+        let limit = log.retention.maximumCount
+        let step: TimeInterval = 2 * 24 * 3600 / Double(limit)
+        let start = Date()
+        for index in 0..<limit {
+            let age = Double(limit - index) * step
+            log.record(line: sample[index % sample.count], at: start.addingTimeInterval(-age))
+        }
+        Task { @MainActor [weak log] in
+            var index = 0
+            while let log {
+                log.record(line: sample[index % sample.count])
+                index += 1
+                try? await Task.sleep(for: .seconds(1 / rate))
+            }
+        }
+    }
 }
 #endif
