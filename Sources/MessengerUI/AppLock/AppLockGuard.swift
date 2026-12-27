@@ -302,6 +302,7 @@ struct AppLockShieldView: View {
                     promptsAtOnce: AppLockEnvironment.screenshot(options: options) == nil
                 )
                 .appLockPadColumn()
+                .measuresDuoFold()
             } else {
                 AppLockCover()
             }

@@ -75,6 +75,7 @@ struct LicensesView: View {
                 ContactRowDivider()
                 link(.notice, systemImage: "books.vertical", subtitle: "Protocols and the bzip2 license")
             }
+            .startsBelowFold()
             ReportHint("MagHop © 2026 Valerio Gioia")
             ReportHint("You can share and modify MagHop under this license. It comes without warranty.")
         }

@@ -53,6 +53,7 @@ struct ServerListView: View {
                     RowGroup {
                         NavigationLink {
                             ServerFormView(servers: servers, mode: .add)
+                                .clearOfDuoFold(.above)
                         } label: {
                             CardRow(systemImage: "plus.circle", title: "Add server", showsChevron: true)
                         }

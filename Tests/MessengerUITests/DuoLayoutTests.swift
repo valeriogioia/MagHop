@@ -361,4 +361,57 @@ struct DuoLayoutTests {
         let covered = try #require(arrangement.seating(in: device)).playerPanel
         #expect(covered.height == 40)
     }
+
+    // MARK: - Full pages
+
+    /// The seated page of the boards: 82 pt of bars above, a 40 pt strip and 34 pt below.
+    private func seatedPage(availableEnd: CGFloat = 917) -> DuoFoldedPage? {
+        let fold = DuoMeasurements.Fold(frame: CGRect(x: 0, y: 455.5, width: 669, height: 40), isActive: true)
+        var device = measured(669, 951, fold: fold)
+        device.available = CGRect(x: 0, y: 82, width: 669, height: availableEnd - 82)
+        return DuoFoldedPage(device)
+    }
+
+    /// A page splits at the fold between its sections, and nothing stands in the strip.
+    @Test func pagesSplitAtTheFold() throws {
+        let page = try #require(seatedPage())
+        #expect(page.reserved == 461.5)
+        #expect(page.fold == 40)
+        #expect(page.lower == 421.5)
+        #expect(page.holdsSections)
+        #expect(page.split(count: 5, mark: 4) == 4)
+        // A short task, or a page with nothing above the mark, stays in one pane.
+        #expect(page.split(count: 3, mark: nil) == nil)
+        #expect(page.split(count: 3, mark: 0) == nil)
+        #expect(page.split(count: 3, mark: 3) == nil)
+    }
+
+    /// The keyboard takes the lower half: the whole page stands above it, and keeps nothing free
+    /// below that the keyboard has already taken.
+    @Test func pagesStandAboveTheKeyboard() throws {
+        let page = try #require(seatedPage(availableEnd: 455.5))
+        #expect(page.reserved == 0)
+        #expect(page.lower == 0)
+        #expect(page.split(count: 5, mark: 4) == nil)
+    }
+
+    /// Closed, open and folded like a book, a page is one scroll view as before.
+    @Test func pagesStayWholeInTheOtherPoses() {
+        #expect(DuoFoldedPage(measured(466, 678)) == nil)
+        let flat = DuoMeasurements.Fold(frame: CGRect(x: 475.5, y: 0, width: 0, height: 669), isActive: false)
+        #expect(DuoFoldedPage(measured(951, 669, fold: flat)) == nil)
+        let book = DuoMeasurements.Fold(frame: CGRect(x: 455, y: 0, width: 41, height: 669), isActive: true)
+        #expect(DuoFoldedPage(measured(951, 669, fold: book)) == nil)
+        #expect(DuoFoldedPage(nil as DuoSeating?) == nil)
+    }
+
+    /// The screens with sections for both halves split; forms and single lists stand above; the
+    /// chats and the active peers keep their own arrangement.
+    @Test func everyScreenHasAPlaceAtTheFold() {
+        #expect(MainRoute.settings.duoPagePlace == .split)
+        #expect(MainRoute.enterAddress(.openChat).duoPagePlace == .above)
+        #expect(MainRoute.reviewContact(Data()).duoPagePlace == .above)
+        #expect(MainRoute.connection.duoPagePlace == .own)
+        #expect(MainRoute.chat(Data()).duoPagePlace == .own)
+    }
 }

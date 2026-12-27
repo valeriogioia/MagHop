@@ -844,19 +844,19 @@ struct AttachFlowModifier: ViewModifier {
 
     /// Puts dropped items in the draft for review, like a paste: the first video or image becomes
     /// the video or the photo (asking before it replaces one), the rest become files. Nothing is
-    /// sent.
+    /// sent. Photos and a video dropped together change nothing: the draft stays as it was.
     private func drop(_ items: [DroppedAttachment]) -> Bool {
         guard !isReadOnly, !items.isEmpty else { return false }
         let videos = items.compactMap(\.video)
+        guard !DroppedAttachment.mixesPhotosAndVideo(items) else {
+            for video in videos { video.discard() }
+            flow.problem = Self.photosApart
+            return true
+        }
         for extra in videos.dropFirst() { extra.discard() }
         var others = items.filter { $0.video == nil }
         let pictures = others.filter { $0.isImage && !PastedImage.isDrawing($0.data) }
         if videos.count > 1 { flow.problem = Self.oneVideo }
-        if !videos.isEmpty, !pictures.isEmpty {
-            // The photos beside a video are left out.
-            if videos.count == 1 { flow.problem = Self.photosApart }
-            others.removeAll { item in item.isImage && !PastedImage.isDrawing(item.data) }
-        }
         // Pictures that would replace a video wait for the answer together: Cancel keeps the draft.
         let waits = video != nil && videos.isEmpty && !pictures.isEmpty
         if waits { others.removeAll { item in item.isImage && !PastedImage.isDrawing(item.data) } }
@@ -1355,6 +1355,13 @@ struct DroppedAttachment: Transferable {
                 isImage: false
             )
         }
+    }
+
+    /// Whether photos and a video came together, which one message cannot carry. A drawing is a
+    /// file, not a photo.
+    static func mixesPhotosAndVideo(_ items: [DroppedAttachment]) -> Bool {
+        items.contains { $0.video != nil }
+            && items.contains { $0.video == nil && $0.isImage && !PastedImage.isDrawing($0.data) }
     }
 
     /// Adds dropped items to `draft` in order: every image after the first as a picture that

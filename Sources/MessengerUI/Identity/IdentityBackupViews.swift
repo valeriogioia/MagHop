@@ -135,6 +135,7 @@ struct IdentityBackupFlow: View {
         .magHopNavigationTitle()
         .navigationDestination(isPresented: $showsPassword) {
             BackupPasswordStage(export: export, close: close, selectNewKey: selectNewKey)
+                .clearOfDuoFold(.above)
         }
         .onChange(of: showsPassword) { _, shown in
             // Going back from the password form leaves the export: its secrets go.

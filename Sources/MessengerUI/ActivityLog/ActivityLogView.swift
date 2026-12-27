@@ -41,6 +41,9 @@ struct ActivityLogView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.magHopSettingsPane) private var settingsPane
 
+    /// The event with the VoiceOver focus: the newest one after New events, whose button is gone.
+    @AccessibilityFocusState private var spokenEvent: UInt64?
+
     /// The scroll position of the top of the list.
     private static let topID = "activity-top"
     /// The gap between the parts of the list, also below the empty mark at its top.
@@ -100,6 +103,7 @@ struct ActivityLogView: View {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
                         proxy.scrollTo(Self.topID, anchor: .top)
                     }
+                    focusNewest()
                 }
             }
         }
@@ -331,6 +335,14 @@ struct ActivityLogView: View {
         return context
     }
 
+    /// Moves the VoiceOver focus to the newest event, once it is drawn.
+    private func focusNewest() {
+        Task { @MainActor in
+            await Task.yield()
+            spokenEvent = feed.rows.first?.id
+        }
+    }
+
     /// One row with its actions.
     private func row(_ event: ActivityEvent, context: ActivityContext) -> some View {
         let related = ActivityRelatedItem.route(for: event, model: model, contacts: contacts, context: context)
@@ -340,7 +352,8 @@ struct ActivityLogView: View {
             open: { open(.activityEvent(event.id, expanded: false)) },
             learnMore: { open(.activityEvent(event.id, expanded: true)) },
             copy: { copy(event) },
-            openRelated: related.map { route in { open(route) } }
+            openRelated: related.map { route in { open(route) } },
+            spoken: $spokenEvent
         )
     }
 

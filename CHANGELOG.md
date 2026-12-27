@@ -27,6 +27,17 @@
 - In the activity log, a message downloaded from a relay now names that relay before the sender:
   `propagated via <relay> from <sender>`. Before, the line named only the sender, which could be taken
   for the relay. Searching the log for a relay also finds the messages it delivered.
+- With VoiceOver, a tap on **New events** in the **Activity log** moves to the newest event. Before, the
+  button disappeared and VoiceOver lost its place.
+- When you drop photos and a video together on a chat, MagHop asks you to send them separately and leaves
+  what you were writing as it was. Before, it took the video and left the photos out.
+- On a half-open iPhone Duo no screen runs across the fold any more. **Settings** shows your profile and
+  the rows above it and the appearance controls below; contact details, **My profile**, **Help**,
+  **Licenses**, **Offline delivery**, **Delivery path** and the PIN keypad use both halves too. Forms and
+  short screens, such as **Enter LXMF address** and **Review contact**, stay above the fold with their
+  button. Closed and fully open, nothing changes.
+- On iPhone Duo the title over the **Active peers** below the fold has the color of the other titles. Blue
+  is only for what you can tap.
 
 ### Search the active peers
 

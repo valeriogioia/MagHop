@@ -441,6 +441,7 @@ struct HelpView: View {
                 }
                 ReportHint(HelpText.reportHint)
             }
+            .startsBelowFold()
             ContactSection(title: "On the web") {
                 RowGroup {
                     linkRow(.supportPage, systemImage: "globe")

@@ -71,35 +71,31 @@ struct OfflineDeliveryView: View {
         let notice = model.relayNotice(now: now)
         let previous = previousRelay(now: now)
         let mode = model.relaySelectionMode
-        return ScrollView {
-            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Offline delivery")
-                        .font(.largeTitle.bold())
-                        .accessibilityAddTraits(.isHeader)
-                    if notice == nil, previous == nil, mode != .off, !isPadPane {
-                        Text(RelayPresentation.lede)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                if isPadPane {
-                    paneSections(mode: mode, notice: notice, previous: previous, now: now)
-                } else {
-                    phoneSections(mode: mode, notice: notice, previous: previous, now: now)
+        return DuoFoldingPage(
+            spacing: MagHopStyle.groupGap,
+            insets: EdgeInsets(top: 12, leading: MagHopStyle.screenInset, bottom: 24, trailing: MagHopStyle.screenInset)
+        ) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Offline delivery")
+                    .font(.largeTitle.bold())
+                    .accessibilityAddTraits(.isHeader)
+                if notice == nil, previous == nil, mode != .off, !isPadPane {
+                    Text(RelayPresentation.lede)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
-            .padding(.bottom, 24)
+            if isPadPane {
+                paneSections(mode: mode, notice: notice, previous: previous, now: now)
+            } else {
+                phoneSections(mode: mode, notice: notice, previous: previous, now: now)
+            }
+        } footer: {
+            footer(notice: notice)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .contactNavigationTitle("Offline delivery")
-        .safeAreaInset(edge: .bottom) {
-            footer(notice: notice)
-        }
     }
 
     /// The iPhone screen under its title: the relay with a problem first, else the choice first.
@@ -109,14 +105,19 @@ struct OfflineDeliveryView: View {
         if let notice {
             currentRelaySection(notice: notice, now: now)
             RelayNoticeCallout(notice: notice, now: now)
+            selectionSection(notice: notice)
+                .startsBelowFold()
+        } else {
+            selectionSection(notice: nil)
         }
-        selectionSection(notice: notice)
         if mode == .automatic {
             preferenceSection
+                .startsBelowFold()
         }
         if mode != .off {
             if notice == nil {
                 currentRelaySection(notice: nil, now: now)
+                    .startsBelowFold()
             }
             if let previous {
                 previousSection(previous, now: now)

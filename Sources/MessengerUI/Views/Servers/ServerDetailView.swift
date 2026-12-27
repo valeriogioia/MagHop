@@ -297,6 +297,7 @@ struct ServerDetailView: View {
             RowGroup {
                 NavigationLink {
                     ServerFormView(servers: servers, mode: .edit(server.id))
+                        .clearOfDuoFold(.above)
                 } label: {
                     CardRow(systemImage: "pencil", title: "Edit server", showsChevron: true)
                 }

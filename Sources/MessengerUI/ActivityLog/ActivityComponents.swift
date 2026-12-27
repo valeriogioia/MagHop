@@ -155,6 +155,8 @@ struct ActivityEventRow: View {
     let copy: () -> Void
     /// Opens the related server, contact or relay; nil when none resolves.
     let openRelated: (() -> Void)?
+    /// The event with the VoiceOver focus.
+    let spoken: AccessibilityFocusState<UInt64?>.Binding
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.magHopSettingsPane) private var settingsPane
@@ -187,6 +189,7 @@ struct ActivityEventRow: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(ActivityPresentation.accessibilityLabel(of: event, context: context))
             .accessibilityAddTraits(.isButton)
+            .accessibilityFocused(spoken, equals: event.id)
             .accessibilityAction(named: "Copy", copy)
             .accessibilityActions {
                 if let openRelated {

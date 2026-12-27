@@ -15,6 +15,8 @@ import SwiftUI
 /// sample thread is omitted. Targets stay at least 44 pt. Nothing animates, so Reduce Motion
 /// needs no special case.
 struct MagHopAppearancePicker: View {
+    /// Whether the sample thread follows the controls.
+    var showsSample = true
     @MagHopAppearanceStorage private var preferences
     @Environment(\.magHopTheme) private var activeTheme
     @Environment(\.colorScheme) private var scheme
@@ -46,7 +48,7 @@ struct MagHopAppearancePicker: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if !large {
+            if !large, showsSample {
                 Divider()
                     .padding(.vertical, 8)
                 sample(MagHopTheme(preferences.theme), compact: false)

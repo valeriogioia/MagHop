@@ -68,59 +68,65 @@ struct MyProfileView: View {
         let crop: ProfilePhotoCrop
     }
 
+    /// The space around the screen: the grid of the Mac Settings pane, or the screen's own.
+    private var insets: EdgeInsets {
+        guard settingsPane else { return EdgeInsets(top: 8, leading: 20, bottom: 24, trailing: 20) }
+        return EdgeInsets(
+            top: MagHopStyle.settingsPaneTop, leading: MagHopStyle.settingsLeadingInset, bottom: 24,
+            trailing: MagHopStyle.settingsTrailingInset
+        )
+    }
+
     /// The avatar, its action, and the two sections.
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                Text(settingsPane ? "Profile" : "My profile")
-                    .magHopLargeTitle()
-                    .accessibilityAddTraits(.isHeader)
-                if settingsPane {
-                    // The Mac pane's horizontal identity row and the board's groups (review 11).
-                    identityRow
-                    paneSections
-                } else {
-                    photoHeader
-                        .frame(maxWidth: .infinity)
-                    section("Profile") {
-                        RowGroup {
-                            Button {
-                                open(.displayName)
-                            } label: {
-                                CardRow(
-                                    systemImage: "person.text.rectangle", title: "Display name",
-                                    subtitle: model.settings.displayName.isEmpty ? "Not set" : model.settings.displayName,
-                                    showsChevron: true
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            Divider().magHopGroupDividerInsets(leading: 56)
-                            PersonalStatusOwnerRow(model: model) {
-                                editsStatus = true
-                            }
-                            Divider().magHopGroupDividerInsets(leading: 56)
-                            Button {
-                                open(.myCard)
-                            } label: {
-                                CardRow(systemImage: "qrcode.viewfinder", title: "My contact card", showsChevron: true)
-                            }
-                            .buttonStyle(.plain)
+        DuoFoldingPage(spacing: 22, insets: insets) {
+            Text(settingsPane ? "Profile" : "My profile")
+                .magHopLargeTitle()
+                .accessibilityAddTraits(.isHeader)
+            if settingsPane {
+                // The Mac pane's horizontal identity row and the board's groups (review 11).
+                identityRow
+                paneSections
+            } else {
+                photoHeader
+                    .frame(maxWidth: .infinity)
+                section("Profile") {
+                    RowGroup {
+                        Button {
+                            open(.displayName)
+                        } label: {
+                            CardRow(
+                                systemImage: "person.text.rectangle", title: "Display name",
+                                subtitle: model.settings.displayName.isEmpty ? "Not set" : model.settings.displayName,
+                                showsChevron: true
+                            )
                         }
-                    }
-                    section("Privacy") {
-                        RowGroup {
-                            ProfilePhotoAudienceRow(model: model)
+                        .buttonStyle(.plain)
+                        Divider().magHopGroupDividerInsets(leading: 56)
+                        PersonalStatusOwnerRow(model: model) {
+                            editsStatus = true
                         }
-                        Text(model.profilePhotoAudience == .nobody
-                            ? "Only you can see your photo on this device. Your public name is still shared."
-                            : "Your display name is public. Your photo is shared privately and stays out of public announcements.")
-                            .magHopSettingsNote()
-                            .padding(.top, 4)
+                        Divider().magHopGroupDividerInsets(leading: 56)
+                        Button {
+                            open(.myCard)
+                        } label: {
+                            CardRow(systemImage: "qrcode.viewfinder", title: "My contact card", showsChevron: true)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
+                .startsBelowFold()
+                section("Privacy") {
+                    RowGroup {
+                        ProfilePhotoAudienceRow(model: model)
+                    }
+                    Text(model.profilePhotoAudience == .nobody
+                        ? "Only you can see your photo on this device. Your public name is still shared."
+                        : "Your display name is public. Your photo is shared privately and stays out of public announcements.")
+                        .magHopSettingsNote()
+                        .padding(.top, 4)
+                }
             }
-            .magHopScreenInsets(20, top: 8)
-            .padding(.bottom, 24)
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .magHopNavigationTitle()
@@ -157,9 +163,11 @@ struct MyProfileView: View {
         #if os(iOS)
         .fullScreenCover(item: $cropping) { session in
             cropView(session)
+                .standsAboveMeasuredFold()
         }
         .fullScreenCover(isPresented: $editsStatus) {
             statusEditor
+                .standsAboveMeasuredFold()
         }
         #else
         .sheet(item: $cropping) { session in

@@ -32,40 +32,47 @@ struct ContactScreen<Content: View, Footer: View>: View {
         isMacInspector ? MagHopStyle.inspectorInset : MagHopStyle.screenInset
     }
 
+    /// Whether the screen stands above the fold of iPhone Duo, without room for the symbol.
+    @Environment(\.isAboveDuoFold) private var isAboveFold
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Whether the actions end the content instead of staying in place: above the fold a large
+    /// button in place would cover the field.
+    private var scrollsFooter: Bool { isAboveFold && typeSize.isAccessibilitySize }
+
     /// The scrolling content with the footer below.
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                if let hero {
-                    ContactHero(systemImage: hero)
-                }
-                if let title {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(title)
-                            .magHopLargeTitle()
+        DuoFoldingPage(
+            spacing: MagHopStyle.groupGap,
+            insets: EdgeInsets(
+                top: isMacInspector ? 0 : 12, leading: isPane ? 16 : sideInset, bottom: 24, trailing: isPane ? 16 : sideInset
+            )
+        ) {
+            if let hero, !isAboveFold {
+                ContactHero(systemImage: hero)
+            }
+            if let title {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title)
+                        .magHopLargeTitle()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    if let message {
+                        Text(message)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                        if let message {
-                            Text(message)
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
                     }
                 }
-                content()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, isPane ? 16 : sideInset)
-            .padding(.top, isMacInspector ? 0 : 12)
-            .padding(.bottom, 24)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        // The iPad contact pane sits on the boards' raised surface (`.mh-inspect`, `--surface`),
-        // under its muted groups; full screens keep the canvas.
-        .background((isPane && !isInContacts ? MagHopSurface.group : MagHopSurface.background).ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) {
-            if Footer.self != EmptyView.self {
+            content()
+            if scrollsFooter, Footer.self != EmptyView.self {
+                VStack(spacing: 4) {
+                    footer()
+                }
+            }
+        } footer: {
+            if !scrollsFooter, Footer.self != EmptyView.self {
                 VStack(spacing: 4) {
                     footer()
                 }
@@ -73,6 +80,10 @@ struct ContactScreen<Content: View, Footer: View>: View {
                 .padding(.vertical, 8)
             }
         }
+        .scrollDismissesKeyboard(.interactively)
+        // The iPad contact pane sits on the boards' raised surface (`.mh-inspect`, `--surface`),
+        // under its muted groups; full screens keep the canvas.
+        .background((isPane && !isInContacts ? MagHopSurface.group : MagHopSurface.background).ignoresSafeArea())
         .contactNavigationTitle(barTitle ?? title ?? "", isShown: isInContacts)
     }
 }

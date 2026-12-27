@@ -27,6 +27,8 @@ struct SettingsView: View {
     @MagHopAppearanceStorage private var appearance
     /// The active theme: Pop draws the heavy title in the content.
     @Environment(\.magHopTheme) private var theme
+    /// The space on a half-open iPhone Duo, where the appearance controls stand below the fold.
+    @Environment(\.duoFoldedPage) private var foldedPage
     /// The notification permission, summarized in the Notifications row.
     @ViewState private var authorization = NotificationAuthorization()
     @Environment(\.scenePhase) private var scenePhase
@@ -53,104 +55,108 @@ struct SettingsView: View {
     /// The scroll position of the Identity section.
     private static let identitySectionID = "identity"
 
-    /// The scrolling sections.
+    /// The scrolling sections. On a half-open iPhone Duo they stay above the fold, with the
+    /// appearance controls below it (`seated-settings` board).
     private var sections: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 10) {
-                    if theme == .pop {
-                        // Pop's heavy title (`mvp-settings`); Glass keeps the system large title.
-                        Text("Settings")
-                            .magHopLargeTitle()
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    section("Profile") {
-                        RowGroup {
-                            NavigationLink(value: MainRoute.myProfile) {
-                                ProfileSettingsRow(model: model)
-                            }
-                            .buttonStyle(.plain)
+        let showsAppearance = foldedPage?.holdsSections == true
+        return DuoFoldingPage(spacing: 22, insets: EdgeInsets(top: 8, leading: 20, bottom: 24, trailing: 20)) {
+            VStack(alignment: .leading, spacing: 10) {
+                if theme == .pop {
+                    // Pop's heavy title (`mvp-settings`); Glass keeps the system large title.
+                    Text("Settings")
+                        .magHopLargeTitle()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                section("Profile") {
+                    RowGroup {
+                        NavigationLink(value: MainRoute.myProfile) {
+                            ProfileSettingsRow(model: model)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
+            }
 
-                section("Preferences") {
-                    RowGroup {
+            section("Preferences") {
+                RowGroup {
+                    if !showsAppearance {
                         appearanceRow
                         Divider().padding(.leading, 56)
-                        VoiceNoteSettingsRow()
-                        Divider().padding(.leading, 56)
-                        NavigationLink(value: MainRoute.notifications) {
-                            CardRow(
-                                systemImage: "bell",
-                                title: "Notifications",
-                                subtitle: authorization.status == .unknown ? nil : authorization.status.label,
-                                showsChevron: true
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 56)
-                        NavigationLink(value: MainRoute.privacy) {
-                            CardRow(
-                                systemImage: "lock",
-                                title: "Privacy",
-                                subtitle: model.sendsDeliveryReceipts ? "Delivery receipts on" : "Delivery receipts off",
-                                showsChevron: true
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 56)
-                        NavigationLink(value: MainRoute.help) {
-                            CardRow(systemImage: "questionmark.circle", title: "Help", showsChevron: true)
-                        }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 56)
-                        NavigationLink(value: MainRoute.licenses) {
-                            CardRow(systemImage: "doc.text", title: "Licenses", showsChevron: true)
-                        }
-                        .buttonStyle(.plain)
                     }
-                }
-
-                section("Connection") {
-                    RowGroup {
-                        NavigationLink(value: MainRoute.servers) {
-                            CardRow(
-                                systemImage: "globe",
-                                title: "Servers",
-                                subtitle: model.settings.servers.summary,
-                                showsChevron: true
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 56)
-                        NavigationLink(value: MainRoute.connection) {
-                            CardRow(
-                                systemImage: "wifi",
-                                title: model.connectionPhase.label,
-                                showsChevron: true
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Connection status, \(model.connectionPhase.label)")
-                        Divider().padding(.leading, 56)
-                        offlineDeliveryRow
-                        Divider().padding(.leading, 56)
-                        activityLogRow
-                        Divider().padding(.leading, 16)
-                        connectionButton
+                    VoiceNoteSettingsRow()
+                    Divider().padding(.leading, 56)
+                    NavigationLink(value: MainRoute.notifications) {
+                        CardRow(
+                            systemImage: "bell",
+                            title: "Notifications",
+                            subtitle: authorization.status == .unknown ? nil : authorization.status.label,
+                            showsChevron: true
+                        )
                     }
+                    .buttonStyle(.plain)
+                    Divider().padding(.leading, 56)
+                    NavigationLink(value: MainRoute.privacy) {
+                        CardRow(
+                            systemImage: "lock",
+                            title: "Privacy",
+                            subtitle: model.sendsDeliveryReceipts ? "Delivery receipts on" : "Delivery receipts off",
+                            showsChevron: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    Divider().padding(.leading, 56)
+                    NavigationLink(value: MainRoute.help) {
+                        CardRow(systemImage: "questionmark.circle", title: "Help", showsChevron: true)
+                    }
+                    .buttonStyle(.plain)
+                    Divider().padding(.leading, 56)
+                    NavigationLink(value: MainRoute.licenses) {
+                        CardRow(systemImage: "doc.text", title: "Licenses", showsChevron: true)
+                    }
+                    .buttonStyle(.plain)
                 }
-
-                section("Identity") {
-                    IdentitySettingsSection(model: model, backUp: backUp, screenshot: screenshot)
-                }
-                .id(Self.identitySectionID)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+
+            section("Connection") {
+                RowGroup {
+                    NavigationLink(value: MainRoute.servers) {
+                        CardRow(
+                            systemImage: "globe",
+                            title: "Servers",
+                            subtitle: model.settings.servers.summary,
+                            showsChevron: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    Divider().padding(.leading, 56)
+                    NavigationLink(value: MainRoute.connection) {
+                        CardRow(
+                            systemImage: "wifi",
+                            title: model.connectionPhase.label,
+                            showsChevron: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Connection status, \(model.connectionPhase.label)")
+                    Divider().padding(.leading, 56)
+                    offlineDeliveryRow
+                    Divider().padding(.leading, 56)
+                    activityLogRow
+                    Divider().padding(.leading, 16)
+                    connectionButton
+                }
+            }
+
+            section("Identity") {
+                IdentitySettingsSection(model: model, backUp: backUp, screenshot: screenshot)
+            }
+            .id(Self.identitySectionID)
+
+            if showsAppearance {
+                MagHopAppearancePicker(showsSample: false)
+                    .startsBelowFold()
+            }
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .magHopSettingsTitle("Settings")

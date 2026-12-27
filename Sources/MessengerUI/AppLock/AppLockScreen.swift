@@ -64,10 +64,12 @@ struct AppLockScreen: View {
         Group {
             if lock.hasErasedLocalData {
                 erasedStep
+                    .standsAboveFold()
             } else {
                 switch mode {
                 case .biometric:
                     biometricStep
+                        .standsAboveFold()
                 case .pin(let unavailable):
                     AppLockPINChallenge(
                         lock: lock,
@@ -94,8 +96,10 @@ struct AppLockScreen: View {
                             }
                         }
                     )
+                        .standsAboveFold()
                 case .erased:
                     erasedStep
+                        .standsAboveFold()
                 }
             }
         }
@@ -418,6 +422,8 @@ struct AppLockPINScreen: View {
     let onComplete: (String) -> Void
     /// Whether the lock screen sits in its iPad column, where the group stays centered.
     @Environment(\.isAppLockPadColumn) private var isPadColumn
+    /// The space on a half-open iPhone Duo.
+    @Environment(\.duoFoldedPage) private var foldedPage
 
     #if os(macOS)
     /// Whether the slots take the typed digits.
@@ -534,8 +540,65 @@ struct AppLockPINScreen: View {
     }
     #endif
 
-    /// The touch layout: the header, the links and the numeric keypad.
+    /// The touch layout: on one page, or on a half-open iPhone Duo with the PIN above the fold and
+    /// the keypad below it.
+    @ViewBuilder
     private var touchBody: some View {
+        if let foldedPage, foldedPage.holdsSections {
+            VStack(spacing: 0) {
+                foldedPart { header }
+                Color.clear
+                    .frame(height: foldedPage.fold)
+                    .accessibilityHidden(true)
+                foldedPart {
+                    VStack(spacing: 0) {
+                        linkRow
+                        keypad
+                    }
+                }
+                .frame(height: foldedPage.lower)
+            }
+            .background(MagHopSurface.background.ignoresSafeArea())
+        } else {
+            onePage
+        }
+    }
+
+    /// A part of the screen centered in its half of the display, scrolling when it is taller.
+    private func foldedPart<Part: View>(@ViewBuilder _ part: @escaping () -> Part) -> some View {
+        GeometryReader { geometry in
+            ScrollView {
+                part()
+                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The links over the keypad.
+    private var linkRow: some View {
+        HStack(spacing: 28) {
+            ForEach(links) { link in
+                Button(link.title, action: link.action)
+                    .font(.headline)
+                    .foregroundStyle(MagHopThemedStyle.accent)
+                    .frame(minHeight: MagHopStyle.minimumTarget)
+                    .buttonStyle(.plain)
+            }
+        }
+        .padding(.bottom, 12)
+    }
+
+    /// The numeric keypad.
+    private var keypad: some View {
+        AppLockKeypad(isDisabled: isDisabled, press: press)
+            .padding(.bottom, 12)
+    }
+
+    /// The header, the links and the keypad on one page.
+    private var onePage: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {
@@ -547,18 +610,8 @@ struct AppLockPINScreen: View {
                     } else {
                         Spacer(minLength: 24)
                     }
-                    HStack(spacing: 28) {
-                        ForEach(links) { link in
-                            Button(link.title, action: link.action)
-                                .font(.headline)
-                                .foregroundStyle(MagHopThemedStyle.accent)
-                                .frame(minHeight: MagHopStyle.minimumTarget)
-                                .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.bottom, 12)
-                    AppLockKeypad(isDisabled: isDisabled, press: press)
-                        .padding(.bottom, 12)
+                    linkRow
+                    keypad
                 }
                 .padding(.horizontal, MagHopStyle.screenInset)
                 .frame(minHeight: geometry.size.height)

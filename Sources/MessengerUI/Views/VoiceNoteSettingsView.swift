@@ -117,6 +117,7 @@ struct VoiceNoteSettingsView: View {
                 } else {
                     NavigationLink {
                         TranscriptionLanguageSettingsView(transcription: transcription)
+                            .clearOfDuoFold(.above)
                     } label: {
                         CardRow(systemImage: nil, title: "Transcription language", subtitle: transcription.language.title, showsChevron: true)
                     }
