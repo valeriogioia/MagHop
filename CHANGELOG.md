@@ -11,6 +11,9 @@
 - During the setup, **Offline delivery** in **Connection** now opens. Before, a tap on it did nothing.
 - On the Mac, ⌘F goes back to the search field of a chat after a sheet was opened and closed over it.
 - On the Mac, Escape in the **Connection** sheet closes the sheet. It no longer disconnects.
+- The **Activity log** stays still while you read it, at the top too. New events only raise the number
+  on **New events**; a tap shows them. With a full log and 10 new events a second, the open log used
+  97% of a processor core before and 6% after (iPhone 17 simulator on a remote Mac, 30 seconds).
 
 ### Search the active peers
 
