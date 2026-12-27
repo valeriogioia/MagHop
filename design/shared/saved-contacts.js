@@ -16,10 +16,20 @@ window.SavedContacts = (() => {
     ['yui','佐藤 結衣','c01a562e707fd7a84c9d6813a8215442',null]
   ];
 
-  const collator = new Intl.Collator('en',{sensitivity:'base',numeric:true});
+  const collator = new Intl.Collator(undefined,{sensitivity:'base',numeric:true});
+  const locale = collator.resolvedOptions().locale;
   const fold = value => String(value || '').trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ');
   const hex = value => value.replace(/\s+/g,'').toLowerCase();
   const short = p => p.addr.slice(0,6)+'…'+p.addr.slice(-4);
+
+  /** Every script can supply a letter. Keep numeric, symbolic and unnamed entries together. */
+  function section(name) {
+    const first = String(name || '').replace(/^[\s\p{Default_Ignorable_Code_Point}]+/u,'').normalize('NFC').match(/^\p{L}/u)?.[0];
+    if (!first) return '#';
+    const base = fold(first);
+    const letter = collator.compare(first,base) === 0 ? base : first;
+    return Array.from(letter.toLocaleUpperCase(locale))[0];
+  }
 
   /** Sort and deduplicate only the saved records provided by the current identity. */
   function filter(rows,query='') {
@@ -29,9 +39,10 @@ window.SavedContacts = (() => {
       byAddress.set(hex(p.addr),p);
     }
     const name=fold(query), address=hex(query);
-    return [...byAddress.values()]
+    const sorted = [...byAddress.values()]
       .filter(p=>!name || fold(p.name).includes(name) || hex(p.addr).includes(address))
-      .sort((a,b)=>collator.compare(a.name,b.name) || a.addr.localeCompare(b.addr));
+      .sort((a,b)=>collator.compare(a.name || '',b.name || '') || a.addr.localeCompare(b.addr));
+    return groups(sorted).flatMap(([,people])=>people);
   }
 
   /** Represent a blocked saved destination without a photo, status or live link. */
@@ -41,15 +52,16 @@ window.SavedContacts = (() => {
     })));
   }
 
-  /** The reference is English. Use the user's locale for native collation. */
+  /** Preserve the first appearance of each letter and append # only when needed. */
   function groups(rows) {
-    const sections=new Map();
+    const sections=new Map(), other=[];
     for (const p of rows) {
-      const first=Array.from(fold(p.name))[0] || '';
-      const key=/\p{L}/u.test(first) ? first.toUpperCase() : '#';
+      const key=section(p.name);
+      if (key==='#') { other.push(p); continue; }
       if (!sections.has(key)) sections.set(key,[]);
       sections.get(key).push(p);
     }
+    if (other.length) sections.set('#',other);
     return [...sections];
   }
 

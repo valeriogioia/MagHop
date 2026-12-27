@@ -10,6 +10,7 @@ window.MacScenes={
  search:['Search messages','Search names, LXMF addresses and safe message text. Choose an excerpt to jump. Drafts and transcripts stay out of search.'],
  unread:['Unread messages','Open at the first unread. Insert later deliveries at the end. Sort only a single received batch by send time.'],
  new:['New chat','Search names or addresses. Under the personal status, show a short address and the time since the last announce or message, such as 45 min ago.'],
+ 'new-from-peers':['New chat from active peers','Broaden the search to local history. Back or Escape restores the original query, reading position and focus in Connection or Server details.'],
  add:['Add contact','Paste the complete LXMF destination, look up a known name or open a QR image. Review the destination before saving.'],
  empty:['First conversation','Open Contacts even before a first chat. Start a conversation or show your own code.'],
  menu:['Message actions','Secondary click or press Shift-F10 on a message. The available controls depend on direction and delivery.'],
@@ -39,14 +40,15 @@ window.MacScenes={
  import:['Import identity','Review the raw key warning and resulting address. Never accept real keys in this prototype.']
  },
  'Network':{
- connection:['Connection','Open from the transport status under Chats. Inspect servers, announce manually and check offline delivery.'],
+ connection:['Connection','Open from Chats. Keep one line under the status for the connected server count, Connect or the retry time and action. Keep search in place.'],
+ 'connection-retry':['Connection · Waiting to retry','Keep the query visible when the last connection drops. Retry now and the next attempt share the line under the status. Select a server for the reason.'],
  'server-order':['Reorder servers','Press and hold a server for 350 ms, drag, then release to save. A quick click opens details. Option + ↑ or ↓ and Move up or Move down provide alternatives. Enabled servers still connect in parallel.'],
  retry:['Server backoff','Show a server refusing repeated connections without marking the whole app offline while another server is working.'],
  relay:['Offline delivery','Automatic starts with Prefer MagHop inboxes on. Open Details for the full MagHop inbox address. If unavailable, use another compatible relay. Turning off the preference keeps Automatic active.'],
  'relay-fallback':['Using another relay','Automatic keeps Prefer MagHop inboxes on. Show the active relay and explain that MagHop will switch back when it can.'],
  'relay-off':['Offline delivery off','Off stops relay checks, including checks on a previous relay. Stored messages remain on their relay. Direct delivery still works.'],
  'relay-manual':['Choose a relay','Manual uses a single relay. Choose a known relay or enter a propagation address, then review and confirm. Back keeps the current mode.'],
- activity:['Activity log','Filter local events and inspect details. Contacts only hides unrelated peers.'],
+ activity:['Activity log','Press New events to reveal matching arrivals and return to the top. Scrolling up keeps the list still. Empty results show the first match immediately.'],
  diagnostics:['Share log','Review privacy first. Export a local example using sample identifiers.']
  },
  'Settings':{

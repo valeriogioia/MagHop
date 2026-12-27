@@ -98,6 +98,7 @@ const state={theme:query.get('theme')==='glass'?'glass':'pop',scheme:['dark','li
 const s=state;
 let current=maya,focusMsg=maya.messages[1],panel='',filter=false,find='',aside=false,hideSide=false,blank=false,narrow=false,peekSide=false,reading=null,selected=null,recording=0,sync=0,overlay='',jump=null;
 let audio=new Audio('macos/directions.m4a'),speed=1,hot=null,timer,toastTimer,priorFocus,syncTimer,syncSnapshot=false;
+let peerSearchOrigin=null;
 const isPrefs=()=>s.screen in catalog.Settings;
 const isNet=()=>s.screen in catalog.Network||s.screen in catalog['First run'];
 const showApp=()=>!(s.screen in catalog['First run'])&&s.screen!=='locked';
@@ -279,10 +280,10 @@ function thread(){
 const selection=()=>people.concat(extraPeers.filter(p=>!people.includes(p)));
 function results(term=''){
  const matchPeople=selection().filter(p=>match(p.name+' '+p.address,term));
- const standard=matchPeople.map(p=>`<button class="mac-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36,false,p.address)}${ContactStatus.candidate(p,s.screen==='new'?p.elapsed:heard(p),prefs.isBlocked(p.address))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
- return s.screen==='new'?WidePeers.historyResults(term,selection(),standard):standard;
+ const standard=matchPeople.map(p=>`<button class="mac-row" data-act="meet:${selection().indexOf(p)}">${avatar(p.name,36,false,p.address)}${ContactStatus.candidate(p,['new','new-from-peers'].includes(s.screen)?p.elapsed:heard(p),prefs.isBlocked(p.address))}${icon('chevron',15)}</button>`).join('')||'<p class="no-items">No matching contacts or peers.</p>';
+ return s.screen==='new-from-peers'?WidePeers.historyResults(term,selection(),standard):standard;
 }
-const frame=(title,body,foot='',cls='')=>`<section class="mac-panel ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="panel-top">${traffic()}<strong>${esc(title)}</strong></div><div class="mac-scroll">${body}</div>${foot?'<div class="panel-foot">'+foot+'</div>':''}</section>`;
+const frame=(title,body,foot='',cls='',back='')=>`<section class="mac-panel ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="panel-top">${traffic()}${back}<strong>${esc(title)}</strong></div><div class="mac-scroll">${body}</div>${foot?'<div class="panel-foot">'+foot+'</div>':''}</section>`;
 const cancel=btn('close','Cancel');
 const tuple=(k,t)=>`<div><span>${k}</span><b>${t}</b></div>`;
 function messageInfo(m){
@@ -349,7 +350,11 @@ function modal(){
  if(isPrefs())return prefs.html(s.screen);
  if(isNet())return network.html(s.screen);
  switch(overlay||s.screen){
- case 'new':return frame('New chat',searchField('who','Search by name or LXMF address')+'<div class="mini-heading">Contacts and known peers</div><div id="peers">'+results()+'</div>',btn('screen:card','Show my code','link')+btn('screen:add','Add contact','main'),'meeting');
+ case 'new':case 'new-from-peers':{
+  const term=peerSearchOrigin?.historyTerm||'';
+  const back=peerSearchOrigin?'<button class="mac-btn link peer-back" data-act="peerBack" title="Back to '+peerSearchOrigin.title+'" aria-label="Back to '+peerSearchOrigin.title+'">'+icon('back',15)+'Back</button>':'';
+  return frame('New chat',searchField('who','Search by name or LXMF address',term)+'<div class="mini-heading">Contacts and known peers</div><div id="peers">'+results(term)+'</div>',btn('screen:card','Show my code','link')+btn('screen:add','Add contact','main'),'meeting',back);
+ }
  case 'add':return frame('Add contact',`<p>Choose someone you’ve heard on the network or enter their complete address.</p>${searchField('lookup','Find a peer by name')}<div id="found"></div><label class="stack-label">LXMF address<input spellcheck="false" class="mac-control" id="destination" placeholder="32 hexadecimal digits" autocomplete="off"></label>${btn('scan',icon('qr',16)+' Open QR image…','link')}<div id="invalid" role="alert"></div>`,cancel+btn('review','Review','main'));
  case 'verify':return frame('Review contact',`<p class="helper">Compare this address with your contact before sending a message.</p><code class="destination">${selected.address}</code><label class="stack-label">Saved name<input class="mac-control" id="alias" maxlength="48" value="${esc(selected.name)}"></label>`,btn('screen:add','Back')+btn('saveContact',WideContacts.adding()?'Save contact':'Save and open chat','main'));
  case 'info':return messageInfo(focusMsg);
@@ -464,6 +469,7 @@ function render(){
  if(jump){const n=$('[data-index="'+current.messages.indexOf(jump)+'"]');n?.scrollIntoView({block:'center'});n?.classList.add('focus-msg');jump=null}
 }
 function selectChat(p,m=null){
+ if(peerSearchOrigin){peerSearchOrigin=null;network.discard()}
  if(!people.includes(p))people.unshift(p);
  if(p!==current)audio.pause();
  current=p;blank=false;aside=false;recording=0;hideSide=false;peekSide=false;overlay=panel='';
@@ -472,18 +478,46 @@ function selectChat(p,m=null){
  if(reading&&!m)$('.unread-line')?.scrollIntoView({block:'start'});
  if(!m)$('#draft')?.focus({preventScroll:true});
 }
+/** Hand the query to a local history search without discarding the network sheet. */
+function rememberPeerSearch(){
+ const field=$('#ap-search');
+ peerSearchOrigin={id:s.screen,title:$('.net-header h2').textContent,offset:$('.net-body').scrollTop,
+  historyTerm:field.value,start:field.selectionStart,end:field.selectionEnd};
+}
+/** The original field belongs to its server or to Connection. New chat edits stay separate. */
+function returnToPeerSearch(){
+ const origin=peerSearchOrigin;
+ peerSearchOrigin=null;
+ go(origin.id);
+ const field=$('#ap-search');
+ $('.net-body').scrollTop=origin.offset;
+ if(!field){$('#ap-title')?.focus({preventScroll:true});return}
+ field.focus({preventScroll:true});
+ field.setSelectionRange(origin.start,origin.end);
+}
 function go(id,fixture=false){
  ChatLibrarySheet.close();
  if(!ids.includes(id))id='chat';
+ if(fixture&&id==='new-from-peers'){
+  // Follow the same path as Search in New chat, including local history outside 30 minutes.
+  network.discard();
+  go('peer-search-none',true);
+  $('[data-ap="broaden"]')?.click();
+  return;
+ }
+ if(!fixture&&id==='new'&&isNet()&&$('#ap-search')){
+  rememberPeerSearch();
+  id='new-from-peers';
+ }else if(peerSearchOrigin){peerSearchOrigin=null;network.discard()}
  if(fixture||id==='checking'||id==='offline')resetSync();
  syncSnapshot=fixture&&['checking','offline'].includes(id)&&(!s.connected||!network.relayEnabled());
  if(id!=='record'&&id!=='appearance'&&!isPrefs())recording=0;
  if(id==='contact'&&isNet())current=maya;
  if(s.screen==='import'&&id!=='import')s.replaceIdentity=false;
- if(isNet()&&!(id in catalog.Network)&&!(id in catalog['First run']))network.discard?.();
+ if(isNet()&&!peerSearchOrigin&&!(id in catalog.Network)&&!(id in catalog['First run']))network.discard?.();
  if(id==='locked'||fixture||id==='photo')audio.pause();
  if(fixture){
- WidePeers.prepare(id);
+ network.previewConnection(id);
  network.previewRelay(id);
  WideFiles.clear(people);
  if(people.includes(filesChat))people.splice(people.indexOf(filesChat),1);
@@ -530,7 +564,7 @@ function go(id,fixture=false){
  if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,'videos');
  if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,id.slice(7));
  if(id==='search')$('#find')?.focus();
- if(id==='new')$('#who')?.focus();
+ if(id==='new'||id==='new-from-peers')$('#who')?.focus();
 }
 function dismiss(){
  if($('#guide').open){$('#guide').close();return}
@@ -541,6 +575,7 @@ function dismiss(){
  if(overlay==='file'&&WideFiles.key('Escape'))return;
  if(overlay){overlay='';render();return}
  if(WideContacts.dismiss())return;
+ if(peerSearchOrigin)return returnToPeerSearch();
  if($('.scrim')){
  if(s.screen==='server-order')return go('connection');
  if($('.scrim [data-act="net:relayBack"]'))return network.click('relayBack');
@@ -678,6 +713,7 @@ function handle(button){
  if(['plus','emoji','actions','tools'].includes(a))return showMenu(a);
  if(panel&&panel!=='threadFind'){panel='';$('#pop')?.remove()}
  switch(a){
+ case 'peerBack':return returnToPeerSearch();
  case 'next':case 'prev':return go(ids[(ids.indexOf(s.screen)+(a==='next'?1:-1)+ids.length)%ids.length],true);
  case 'theme':return appearance(k,s.scheme);
  case 'scheme':return appearance(s.theme,k);
@@ -806,7 +842,10 @@ document.addEventListener('input',e=>{
  if(t.type==='search'&&t.closest('.mac-field'))t.nextElementSibling.hidden=!v;
  if(t.id==='find'){find=v;$('.mac-list').innerHTML=list()}
  if(t.id==='draft'){current.draft=v;fields()}
- if(t.id==='who')$('#peers').innerHTML=results(v);
+ if(t.id==='who'){
+  if(peerSearchOrigin)peerSearchOrigin.historyTerm=v;
+  $('#peers').innerHTML=results(v);
+ }
  if(t.id==='lookup')$('#found').innerHTML=v?results(v):'';
  if(t.id==='sceneQuery'){
  $$('.scene-link').forEach(b=>b.hidden=!match(b.textContent+' '+b.dataset.act+' '+screens[b.dataset.act.slice(6)][1],v));

@@ -20,7 +20,7 @@ This is the proposed desktop experience for macOS 26. Keep the product’s one-t
 
 From [Chats](../MagHop-macOS.html?screen=chat), open **Contacts** beside **All** and **Unread** without changing either filter. Place a 17 pt address book symbol and **Contacts** before refresh. At narrow sidebar widths keep the symbol and tooltip. Open a panel with native window controls. Keep the existing chat, draft and read position intact. Keep this action available in [empty Chats](../MagHop-macOS.html?screen=empty).
 
-- Include every saved LXMF destination for this identity, even with no conversation or connection. Group by saved name using the current locale. Use the full address as the key. Never add people from an announce or request access to the system address book.
+- Include every saved LXMF destination for this identity, even with no conversation or connection. Group by saved name using the current locale. Put names without a leading letter and unnamed contacts under **#** at the end, including in search results. Use the full address as the key. Never add people from an announce or request access to the system address book.
 - **Name or address** matches local names and any part of the full address. Preserve short addresses for namesakes even when a query leaves only one visible. **Clear search** restores the whole list. When there are no contacts, offer **Add contact** directly.
 - A row opens **Contact details**. Tap the full address to copy. **Message** opens that exact chat. **Add contact** reuses the existing review and returns to Contacts after **Save contact**. No message goes out and no thread is created on save.
 - Keep saved blocked addresses visible with initials, the short address and **Blocked**. Omit their photo, status, connection and Message. **Unblock…** requires confirmation and leaves the user in details. Cancel keeps the restriction.
@@ -30,11 +30,17 @@ From [Chats](../MagHop-macOS.html?screen=chat), open **Contacts** beside **All**
 
 [Empty field](../MagHop-macOS.html?screen=peer-search-empty) · [Two matches](../MagHop-macOS.html?screen=peer-search-matches) · [One server](../MagHop-macOS.html?screen=peer-search-one) · [No match](../MagHop-macOS.html?screen=peer-search-none) · [Quiet network](../MagHop-macOS.html?screen=peer-search-zero) · [Disconnected](../MagHop-macOS.html?screen=peer-search-offline)
 
-Reuse the New chat field with **Name or address** above **Active peers** as soon as the list has one person. In Connection, combine the last 30 minutes from connected servers by full LXMF address. In Server details, use only that server. Keep each query separate. A quiet connection shows **No active peers**. Going offline shows **Disconnected** with the existing Connect button. Omit the field on initial empty and offline screens. If the last result expires while typing, keep the query, focus and keyboard.
+Reuse the New chat field with **Name or address** above **Active peers** as soon as the list has one person. In Connection, combine the last 30 minutes from connected servers by full LXMF address. In Server details, use only that server. Keep each query separate. A quiet connection shows **No active peers**. Going offline shows **Disconnected** with **Connect** immediately below it. Omit the field on initial empty and offline screens. If the last result expires while typing, keep the query, focus and keyboard.
 
 Filter on this device. Match the saved name, announced name or any part of the full address. Try **Juniper** to find Maya Chen. **Nina** returns two namesakes. Keep both short addresses even when an address fragment narrows the list to one person. Update **Active peers · 2 of 34** as observations change. Preserve the field, list anchor and selected address during live updates. Open the existing peer actions and return to the same result on dismissal.
 
-**Search in New chat** repeats the query across local history. Try **Robin** to find Robin Ellis outside the window. A complete address offers **Review in New chat**. Show the full address for review. Only **Message** opens the composer. Respect existing blocks and never send a message or save a contact from a search.
+Reserve a 32 pt line directly under the status in [Connection](../MagHop-macOS.html?screen=connection). This line shows the server count when connected, [**Connect** when disconnected](../MagHop-macOS.html?screen=peer-search-offline), or [**Retry now** and the next attempt time](../MagHop-macOS.html?screen=connection-retry) during a protective pause. Leave **Done** in the footer. While connected, keep **Disconnect all** there too. If only one of several servers is paused, leave the aggregate status connected and explain the pause in [that server’s details](../MagHop-macOS.html?screen=retry).
+
+Do not insert a notice above the search field when the state changes. Keep the field, its caret, keyboard focus and the first visible result anchored. At larger sizes, reserve the height of the tallest wrapped version of the status line for the current width and type size. Keep the full explanation in Server details.
+
+[**Search in New chat**](../MagHop-macOS.html?screen=new-from-peers) repeats the query across local history. Try **Robin** to find Robin Ellis outside the window. A complete address offers **Review in New chat**. Show the full address for review. Only **Message** opens the composer. Respect existing blocks and never send a message or save a contact from a search.
+
+Open New chat as the next step in the same window. Offer **Back** beside the window controls with the accessible label **Back to Connection** or **Back to Server details**. Back, Escape or closing New chat restores the source, original query, scroll offset, keyboard focus and text selection. Editing the broader search leaves the previous query intact. Opening a conversation ends the search. A standalone New chat has no Back control.
 
 | Hardware keyboard | Behavior |
 | --- | --- |
@@ -84,7 +90,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 128 named states and 512 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 130 named states and 520 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |

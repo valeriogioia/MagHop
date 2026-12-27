@@ -10,7 +10,7 @@
 #duo-peers{position:absolute;inset:0 var(--safe-right) 0 0;background:var(--bg);letter-spacing:-.3px}
 #duo-peers[hidden]{display:none}
 #duo-peers p{font-size:15px;line-height:1.35;color:var(--muted)}
-#duo-peers h1{font-size:33px;line-height:1.09;letter-spacing:-1.3px;font-weight:var(--heavy);color:var(--title)}
+#duo-peers h1{font-size:33px;line-height:1.09;letter-spacing:-1.3px;font-weight:var(--heavy);color:var(--ink)}
 #duo-peers h2{font-size:21px;line-height:1.15;letter-spacing:-.6px;font-weight:var(--weight)}
 .dp-source{height:100%;overflow:auto;padding:30px 19px var(--safe-bottom);scrollbar-width:none;overscroll-behavior:contain}
 .dp-status,.dp-wait,.dp-back,.dp-source button,.dp-buttons button,.dp-choice .dp-close,.dp-copy,.dp-result,.dp-identity,.dp-address{display:flex;align-items:center}

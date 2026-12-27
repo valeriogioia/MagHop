@@ -1,0 +1,10 @@
+/* Overlay the control without changing the table height or obscuring its end. */
+.net-window .net-feed{position:relative}
+.net-window .net-events{overflow-anchor:none;scroll-padding-bottom:80px}
+.net-window .net-events:has(.net-logline)::after{content:"";display:block;height:88px}
+.net-window .net-jump-slot{position:absolute;inset:auto 0 12px;display:grid;justify-items:center;pointer-events:none}
+.net-window .net-jump-slot .net-btn{pointer-events:auto;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px #0003;padding-inline:18px;border-radius:32px}
+@media (prefers-reduced-motion:no-preference){
+ .net-window .net-jump-slot .net-btn{animation:log-jump-in .16s ease-out}
+ @keyframes log-jump-in{from{opacity:0}}
+}

@@ -107,6 +107,11 @@ html[data-theme=pop] .net-server-options{--n-selection:var(--primary);--n-tick:v
 .net-window .net-badge{display:grid;place-items:center;width:47px;height:47px;background:var(--n-tone);border-radius:15px;color:var(--accent)}
 .net-window .net-face .net-meta strong{font-size:20px;font-weight:var(--n-weight);letter-spacing:-.035em;line-height:1.15}
 .net-window .net-face .net-meta small{font-size:13px;margin-top:4px}
+/* Keep the same space below every connection status, including while searching. */
+.net-window.net-connection .net-face{margin-bottom:6px}
+.net-window.net-connection .net-face .net-meta small{
+  min-height:32px;display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap
+}
 .net-window .net-current-relay{margin:0 0 14px}
 .net-current-relay .net-face{margin-bottom:0;list-style:none;cursor:pointer;border-radius:10px}
 .net-current-relay summary::-webkit-details-marker{display:none}

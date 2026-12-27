@@ -1380,8 +1380,9 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .al-results .mv-empty{margin:80px auto 0;padding-bottom:14px}
 .al-results>.mv-quiet{display:block;margin:0 auto 65px}
 .al-results>.mv-empty+.al-retention{margin-top:105px}
-.al-jump-slot:not(:empty){display:grid;justify-items:center;padding:10px 0 17px;flex:none;border-top:1px solid var(--line);background:var(--rt-surface)}
-.al-phone .al-jump{display:flex;align-items:center;gap:8px;border-radius:28px;min-height:46px;padding:10px 17px;border:1px solid #ffffff69;background:var(--out);color:white;box-shadow:0 4px 18px #02193b33;pointer-events:auto;font-size:.92em;font-weight:600}
+.al-results:has(.al-item){padding-bottom:max(80px,5em);scroll-padding-bottom:max(80px,5em)}
+.al-jump-slot{position:absolute;inset:auto 0 12px;display:grid;justify-items:center;pointer-events:none}
+.al-phone .al-jump{display:flex;align-items:center;gap:8px;border-radius:28px;min-height:46px;padding:10px 17px;border:1px solid #ffffff69;background:var(--rt-primary);color:var(--rt-primary-ink);box-shadow:0 4px 18px #02193b33;pointer-events:auto;font-variant-numeric:tabular-nums;font-size:.92em;font-weight:600}
 .al-jump .glyph{width:17px;height:17px;stroke-width:2.2}
 .al-phone .al-detail{padding:26px 21px}
 .al-kind,.al-file,.al-sheet-title{display:flex;align-items:center;gap:11px}
@@ -2794,6 +2795,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 <link rel="stylesheet" href="shared/chat/library.css">
 <link rel="stylesheet" href="shared/video-phone.css">
 <link rel="stylesheet" href="shared/server-order.css">
+<script src="shared/activity-reader.js"></script>
 <script src="shared/relay-receipt.js"></script>
 <script src="shared/server-order.js"></script>
 <script src="shared/chat/library.js"></script>
@@ -3987,15 +3989,15 @@ mvpBoards.push(...dpBoards);
 // Activity log. Each example also works as a standalone link in the screen library.
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-person')+1,0,
  ['mvp-activity-log','Activity log',[
-  ['alLatest','Latest events','Open Activity log from Settings → Connection. Newest first puts the cause of a recent failure within reach. The Settings row counts warnings in the past hour and hides the count at zero.','Live updates|While at the top, insert matching events in place. With a row focused or the list scrolled, hold the reading position. The preview adds sample events locally.','settings,alContacts,alReading,alMenu,alRelay'],
-  ['alReading','Reading history','Preserve the visible event and its offset while reading. Group by local day. The button counts only new events matching the current filters.','New events|Tap to reveal the latest matches, or scroll back to the top. Keep VoiceOver focus stable. Reduce Motion makes insertion and button changes instant.','alLatest,alProblems,alSearch'],
+  ['alLatest','Latest events','Open Activity log from Settings → Connection. Newest first puts the cause of a recent failure within reach. The Settings row counts warnings in the past hour and hides the count at zero.','Live updates|Hold the rows still, even at the top. Add sample event updates the count. If the log or the search results are empty, show the first match immediately.','settings,alContacts,alReading,alMenu,alRelay'],
+  ['alReading','Reading history','Keep each row and its displayed name still while reading. Count only new matches. Scrolling to the top leaves them waiting.','New events|Tap to show the latest events, resolve names again and return to the top. Keep expired rows while reading the end. Allow at least 80 pt below the list so the button can clear the final row.','alLatest,alProblems,alSearch'],
   ['alProblems','Problems only','Warnings use an amber triangle. Errors use a muted red octagon. Both include a severity label and keep the summary in the normal text color.','Scope|Combine the switch with Contacts only, a category and the search text. The Errors category is an engine tag. Problems only includes warnings and errors in every selected category.','alPause,alRelay,alCategories'],
   ['alLarge','Large text','At accessibility sizes, stack the filters and wrap the complete summary, time, category, severity and hint. Keep text in the system font except for hashes and raw lines.','VoiceOver|Read time, category, severity and summary together. Offer Copy and Open related item when available. Announce each new error once, politely, only while the log is visible.','alLatest,alContact']]],
  ['mvp-activity-filters','Log filters',[
   ['alCategories','Categories','Choose a single category or All categories. A checkmark shows the current selection. Keep the query and both switches when choosing.','Control|Use an anchored menu with a 44 pt minimum target. Dismiss without changes by tapping outside or pressing Escape.','alContacts,alSearch,alProblems'],
   ['alContacts','Contacts only','Show only events tied to the full LXMF delivery address of a saved contact. In this example Maya Chen and Luca are saved. Alice is a discovered peer.','Scope|Combine Contacts only with category, search and Problems only. Exclude general network activity. New events counts matching arrivals. Sharing and Copy all still review the full log.','alProblems,alSearch,alNoResults,alContact'],
   ['alSearch','Search','Search the full event record, including server hosts, contact and relay names, and complete or shortened hashes. Results update as you type.','Combined filters|Use case-insensitive local matching. Tap a result for the full value. Back restores the query and scroll position.','alTimeout,alNoResults,alContact'],
-  ['alNoResults','No matches','Keep the query and active filters visible so the user can see what excluded the events.','Clear filters|Reset the category, search, Contacts only and Problems only together. Preserve every stored event.','alLatest,alEmpty'],
+  ['alNoResults','No matches','Keep the query and filters visible. Try Simulate error to see the first matching event appear immediately.','Clear filters|Reset the category, search, Contacts only and Problems only together. Preserve every stored event.','alLatest,alEmpty'],
   ['alEmpty','No events','Use this state on a new install or after a confirmed clear. The next local event repopulates the list.','Storage|Keep up to seven days or 5,000 events on this device, whichever comes first. Remove oldest events first. Hide the warning count at zero.','settings,alLatest']]],
  ['mvp-activity-detail','Event details',[
   ['alRelay','No relay answered','Explain the impact on offline messages in one line. Direct chats can still work. Show the next check only when the engine supplies it.','Learn more|Expand the explanation in place. Copy takes the precise timestamp and the original event, including full addresses.','alExplain,alTimeout,alPause'],
@@ -4133,7 +4135,7 @@ const maBoards=[
  ['mvp-attachment-send','Sending attachments',[
   ['maWaiting','Waiting','Use Waiting for path or Waiting for link between attempts. During a live direct attempt show Trying to reach Maya… with the antenna symbol.','Attempts|Start the 24-hour window at Send. Resume pending attempts while the app is open. Keep the original deadline across restarts.','maSending,maInterrupted,maExpired'],
   ['maSending','Sending','Show total confirmed progress across all resource parts and segments. The example is a direct-only 1.2 MB photo.','Accuracy|Do not infer a rate or ETA. Use part counts if byte counts are unknown. Completion waits for the actual receipt.','maInterrupted,maDelivered,maInfo'],
-  ['maInterrupted','Interrupted','Show the interruption reason and the server wait until an attempt can run. Keep Try again and Stop sending beside the pending transfer.','Attempts|An immediate retry uses the current window. Stop ends the attempt. A later manual retry starts a new 24 hours.','maWaiting,maExpired'],
+  ['maInterrupted','Interrupted','Show the interruption reason and the server wait until an attempt can run. Keep Stop sending available while the engine retries.','Attempts|Automatic attempts use the current window. Stop ends the attempt. Offer Try again after a stop or expiry.','maWaiting,maExpired'],
   ['maRelaySending','Sending to relay','Keep the file and original time visible while the relay receives the message. This 16 MB file fits the example relay’s announced 20 MB limit.','Receipt|Use the neutral outline paperplane with Sending to relay…. VoiceOver reads the time and status once. Tap the receipt for Message info. Simulate relay acceptance to see the tray replace the plane.','maStored,offStore,maInfo'],
   ['maStored','Stored','Use Stored for delivery only after a relay accepts the complete eligible message.','Receipt|Show the recorded offline route in Message info. A matching delivery receipt separately confirms arrival on the recipient’s device.','maInfo,maDelivered'],
   ['maDelivered','Delivered','Show Delivered when recipient delivery is confirmed. Keep the caption and attachments together.','Details|Preserve the recorded route and attachment sizes independently of current connectivity.','maInfo,maPhotos'],
@@ -7722,12 +7724,15 @@ const alButton=(action,label,content,extra='')=>'<button type="button" data-log=
 function alExample(frame,records=alExamples){
  const filter=frame==='alNoResults',reading=frame==='alReading';
  const events=frame==='alEmpty'?[]:records;
- return {events,frame,category:filter?'Links':'All categories',problems:frame==='alProblems'||filter,
-  contacts:frame==='alContacts'||filter,snapshot:records===alExamples,
+ const v={events,frame,category:filter?'Links':'All categories',problems:frame==='alProblems'||filter,
+  contacts:frame==='alContacts'||filter||(frame==='alLatest'&&records!==alExamples&&alContactsOnly),snapshot:records===alExamples,
   query:filter?'Maya':frame==='alSearch'?'4b1f':'',large:frame==='alLarge',
   selected:alByKey(alDetails[frame]),expanded:frame==='alExplain',overlay:alFrames[frame]||'',
   anonymous:frame!=='alOriginal',copy:frame==='alCopy',batch:events.slice(),scroll:0,
-  pending:reading?events.slice(0,3):[],reading};
+  reading};
+ v.reader=new ActivityReader(events,e=>alMatches(e,v),reading?3:0);
+ alResolveNames(v);
+ return v;
 }
 function alSettings(snapshot){
  const total=(snapshot?alExamples:alEvents).filter(e=>e.severity==='Warning'&&e.at>(snapshot?alStart:alNow)-3600000).length;
@@ -7787,8 +7792,17 @@ function alRow(e){
  return '<div class="al-item" data-event="'+e.key+'">'+alButton('event',label,line,'class="al-row" aria-keyshortcuts="'+shortcuts+'"')+
   (e.help?alButton('learn','Learn more about '+e.summary,'<span>'+h(alHelp[e.help][0])+' <strong>Learn more</strong></span>','class="al-learn"'):'')+'</div>';
 }
+/** Resolve names once per reading. Keep the original line intact for detail and export. */
+function alResolveNames(v){
+ v.names=new Map();
+ if(v.snapshot)return;
+ for(const event of v.reader.rows){
+  const peer=event.related;
+  if(peer.addr&&!v.names.has(peer.addr))v.names.set(peer.addr,mvState.contacts.get(peer.addr)?.name||peer.name);
+ }
+}
 function alResults(v){
- const matches=v.events.filter(e=>alMatches(e,v)&&!v.pending.includes(e));
+ const matches=v.reader.rows;
  let body='';
  if(!v.events.length){
   body=mvEmpty('activity','No events yet','Network activity will appear here as it happens.');
@@ -7799,7 +7813,8 @@ function alResults(v){
   for(const event of matches){
    const date=alDate(event.at);
    if(!days.has(date))days.set(date,[]);
-   days.get(date).push(event);
+   const name=v.names.get(event.related.addr);
+   days.get(date).push(name&&event.related.name?{...event,summary:event.summary.replace(event.related.name,()=>name)}:event);
   }
   for(const [date,events] of days){
    const title=date===alDate(alStart)?'Today':date===alDate(alStart-rhDay)?'Yesterday':date;
@@ -7809,8 +7824,8 @@ function alResults(v){
  return body+'<footer class="al-retention">'+h(alRetention)+'</footer>';
 }
 function alJump(v){
- const count=v.pending.length;
- return count?alButton('jump',count+(count===1?' new event':' new events')+', show latest',icon('arrowUp')+'<span>New events · '+count+'</span>','class="al-jump"'):'';
+ const count=v.reader.pending.length;
+ return count?alButton('jump',v.reader.label,icon('arrowUp')+'<span>New events · '+count+'</span>','class="al-jump"'):'';
 }
 function alRelated(e,snapshot){
  if(e.related.addr){
@@ -7881,7 +7896,7 @@ function alOverlay(v){
 }
 function alScreen(frame,snapshot){
  const v=snapshot?alExample(frame):alView||alExample(frame);
- if(snapshot&&v.reading)v.events=v.events.slice(8);
+ if(snapshot&&v.reading)v.reader.rows=v.reader.rows.slice(5);
  const title=v.selected?'Event details':'Activity log';
  const back=mvNavButton('back',v.selected?'Back to activity log':'Back to Settings','data-log="back"');
  const more=v.selected||!v.events.length?'':mvNavButton('anMore','Activity log actions','data-log="menu" aria-haspopup="dialog"');
@@ -7903,13 +7918,12 @@ function alPrepare(id,remember){
  const frame=id.slice(4);
  const records=frame==='alLatest'||alEvents.length?alEvents:[...alExamples];
  alView=alExample(frame,records);
- if(frame==='alLatest')alView.contacts=alContactsOnly;
 }
 function alRefresh(reset=false){
  const v=alView,results=$('#mock .al-results');
  if(!results)return;
  if(reset){
-  v.pending=[];v.reading=false;v.scroll=0;
+  v.reader.refresh();v.reading=false;v.scroll=0;alResolveNames(v);
   $('#mock .al-filters').innerHTML=alFilters(v);
  }
  results.innerHTML=alResults(v);
@@ -7925,33 +7939,26 @@ function alLive(error=false){
  if(!results||v.overlay||document.hidden||$('#boardDialog').open)return;
  alNow+=15000;
  const event=error?{...alByKey('oldError')}:{...alByKey(['announce','check','path','contact'][Math.floor((alNow-alStart)/15000)%4])};
- if(event.key==='check'){
-  if(!rlLive.current)return;
+ if(error&&v.frame==='alNoResults'){
+  Object.assign(event,{category:'Links',summary:'Link to Maya Chen failed',line:'LINK to '+rhMaya.addr+' failed',related:rhMaya});
+ }
+ if(event.key==='check'&&rlLive.current){
   event.destination={...rlLive.current};event.summary='Checking '+rlName(rlLive.current);event.line='INBOX checking '+event.destination.addr;
  }
  event.at=alNow;event.key='live'+alNow;
- v.events.unshift(event);
- if(v.frame==='alEmpty'&&!alEvents.length)alEvents=v.events;
- while(v.events.length>5000||v.events.at(-1).at<alNow-7*rhDay)v.events.pop();
- const first=!$('#mock .al-tools');
+ const first=!v.events.length;
+ const changed=v.reader.receive(event,results,e=>e.at<alNow-7*rhDay);
+ if(first&&!alEvents.length)alEvents=v.events;
+ if(changed&&v.reader.rows[0]===event)alResolveNames(v);
  if(first)draw();
  const clock=$('#mock .al-phone .mv-status span');
  clock.textContent=alClock(event.at).slice(0,5).replace(/^0/,'');
- if(!alMatches(event,v))return;
- if(error)mvSay(alClock(event.at)+', '+event.category+', Error, '+event.summary);
+ if(error&&alMatches(event,v))mvSay(alClock(event.at)+', '+event.category+', Error, '+event.summary);
  if(first)return;
- if(results.scrollTop>1||results.contains(document.activeElement)||v.pending.length){
-  v.pending.push(event);
-  const slot=$('#mock .al-jump-slot');
-  if(slot.firstElementChild){
-   slot.querySelector('span').textContent='New events · '+v.pending.length;
-   slot.firstElementChild.setAttribute('aria-label',v.pending.length+' new events, show latest');
-  }
-  else slot.innerHTML=alJump(v);
- }else{
+ if(changed){
   alRefresh();
-  results.querySelector('.al-item')?.classList.add('al-new');
- }
+  if(v.reader.rows[0]===event)results.querySelector('.al-item')?.classList.add('al-new');
+ }else v.reader.updateButton($('#mock .al-jump-slot'),()=>alJump(v));
 }
 function alAfterDraw(){
  const v=alView,results=$('#mock .al-results');
@@ -7965,7 +7972,7 @@ function alAfterDraw(){
   results.scrollTop=v.scroll;
   results.onscroll=()=>{
    v.scroll=results.scrollTop;
-   if(v.scroll<=1&&v.pending.length&&!v.overlay)alRefresh(true);
+   if(v.reader.release(results))alRefresh();
   };
   $('#details .routes').insertAdjacentHTML('beforebegin','<div class="routes">'+
    alButton('sample','Add sample event','Add sample event')+alButton('simulateError','Simulate error','Simulate error')+
@@ -8057,7 +8064,7 @@ function alBack(){
 document.addEventListener('keydown',e=>{
  const row=e.target.closest('#mock .al-row');
  if(!row||e.repeat)return;
- const event=alView.events.find(item=>item.key===row.closest('[data-event]').dataset.event);
+ const event=alView.reader.rows.find(item=>item.key===row.closest('[data-event]').dataset.event);
  if(!event)return;
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='c'){
   e.preventDefault();alCopy(alLine(event),row);
@@ -8077,7 +8084,7 @@ document.addEventListener('click',e=>{
  case 'back':alBack();break;
  case 'event':case 'learn':
   v.returnKey=button.closest('[data-event]').dataset.event;
-  v.selected=v.events.find(item=>item.key===v.returnKey);
+  v.selected=v.reader.rows.find(item=>item.key===v.returnKey);
   v.expanded=action==='learn';v.scroll=$('#mock .al-results').scrollTop;draw();break;
  case 'explain':
   v.expanded=!v.expanded;
@@ -9210,8 +9217,7 @@ function maBubble(v,m,index,snapshot){
  if(m.state==='retry')note='Transfer interrupted. '+(m.waitingForServer?'Waiting for a connection to the server.':'Retrying while the app is open.');
  if(m.state==='refused')note='Lower the quality or send fewer files.';
  if(maPending(m.state)){
-  if(m.state==='retry')actions=maCtrl('resume','Try again','Try again');
-  actions+=maCtrl('stop','Stop sending','Stop sending');
+  actions=maCtrl('stop','Stop sending','Stop sending');
  }else if(maTerminal(m.state)){
   actions=maCtrl(m.state==='refused'?'edit':'retry',m.state==='refused'?'Edit message':'Try again',m.state==='refused'?'Edit message':'Try again')+
    maCtrl('delete','Delete message',icon('idTrash'));
@@ -9880,8 +9886,8 @@ document.addEventListener('click',e=>{
  case 'interrupt':v.linkOpen=false;m.state=m.state==='download'?'lost':'retry';break;
  case 'expire':m.state='expired';break;
  case 'stop':m.state='stopped';v.modal='';v.page='chat';break;
- case 'resume':case 'retry':
-  if(action==='retry')Object.assign(m,{deadline:'09:41',longWait:false,lastAttempt:''});
+ case 'retry':
+  Object.assign(m,{deadline:'09:41',longWait:false,lastAttempt:''});
   m.state='waiting';m.route='Pending';m.progress=0;v.modal='';break;
  case 'edit':
   Object.assign(v,{items:[...m.items],duration:m.duration,quality:m.quality,text:m.text,leading:m.leading||0,cut:m.cut||0,freshVoice:false});v.modal='';break;
@@ -9889,7 +9895,7 @@ document.addEventListener('click',e=>{
  case 'confirmDelete':clearTimeout(m.txTimer);v.rows.splice(v.focus,1);v.focus=0;v.modal='';break;
  case 'relayLimit':v.relayLimit=v.relayLimit===256000?64000:256000;break;
  }
- const transfer=['step','relaySend','store','proof','interrupt','expire','stop','resume','retry'].includes(action);
+ const transfer=['step','relaySend','store','proof','interrupt','expire','stop','retry'].includes(action);
  const announcement=action==='step'&&m.progress&&['sending','download'].includes(m.state)
   ?Math.floor(m.progress/maTotal(m)*100)+' percent transferred.'
   :transfer?maStates[m.state]:action==='confirmRemove'?'Attachments removed.':'';

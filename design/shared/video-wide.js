@@ -20,7 +20,7 @@
     send:['Sending video','Use confirmed transfer progress. The local poster stays visible. Stop sending keeps the unsent message.'],
     sent:['Sent video','A sent video keeps its full frame, caption, files and one receipt. Open the receipt for details.'],
     receive:['Receiving video','Keep an incoming transfer neutral. Only its size and progress are known.'],
-    interrupted:['Video transfer interrupted','Offer Try again. Resume if the transport can continue the same resource. Otherwise show progress from the start.'],
+    interrupted:['Video transfer interrupted','Keep the confirmed size. Wait for a new transfer or automatic recovery. Omit a manual retry.'],
     checking:['Checking video','Complete the integrity and format checks locally before creating a poster or enabling playback.'],
     chat:['Video in chat','Tap Play for sound. Quote the video with a short label. Keep the reaction separate from its receipt.'],
     inline:['Inline video','Playback pauses when the bubble leaves view or the app loses the foreground. This still-frame demo simulates timing and controls.'],
@@ -163,8 +163,7 @@
     const title=checking?'Checking attachment…':interrupted?'Transfer interrupted':'Downloading attachment…';
     const progress=checking?'3.8 MB':'1.6 MB of 3.8 MB';
     return `<div class="vw-transfer" role="status">${icon(checking?'clock':interrupted?'alert':'download',23)}
-      <div class="vw-name"><strong>${title}</strong><span>${progress}</span>${checking?'':meter(42,'Downloading attachment')}</div>
-      ${interrupted?control('resume','Try again','vw-link'):''}</div>`;
+      <div class="vw-name"><strong>${title}</strong><span>${progress}</span>${checking?'':meter(42,'Downloading attachment')}</div></div>`;
   }
 
   /** Keep original proportions and a single accessible play target. */
@@ -403,12 +402,6 @@
       case 'trim-done':v.seconds=v.end-v.start;return prepare();
       case 'stop':case 'share':pause();v.overlay=act;return M.render();
       case 'confirm-stop':v.stopped=true;v.overlay='';return M.render();
-      case 'resume':go('receive');
-        job=setTimeout(()=>{
-          if(screen()!=='receive')return;
-          go('checking');job=setTimeout(()=>{if(screen()==='checking')go('chat')},1100);
-        },2000);
-        return;
       case 'send':
         if(screen()==='direct'){v.sentCaption=v.owner.draft;v.owner.draft=''}
         go('send');

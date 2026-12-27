@@ -23,11 +23,10 @@
     ...(draftMode()||current()==='video-seated'?[]:[{id:'video',kind:'video',text:sample,time:'09:42',mine:current()==='video-open'}])
   ];
   function transfer(){
-    const failed=stage==='interrupted';
+    const failed=new URL(location.href).searchParams.get('stage')==='interrupted';
     return `<div class="dv-transfer" role="group" aria-label="Incoming attachment">${icon('file',28)}
       <div><strong>${failed?'Transfer interrupted':'Downloading attachment'}</strong>
-      <span>1.4 MB of 3.8 MB</span>${progress('Downloading attachment',38)}</div>
-      ${failed?text('resume','Try again'):button('interrupt','Pause download','pause')}</div>`;
+      <span>1.4 MB of 3.8 MB</span>${progress(failed?'Transfer interrupted':'Downloading attachment',38)}</div></div>`;
   }
   function bubble(m){
     const receiving=current()==='video-download'&&m.id==='video';
@@ -120,7 +119,7 @@
     thread.querySelector('.duo-lower').insertAdjacentHTML('beforeend',`<div class="dv-full dv-controls" data-length="${length}">
       <div><strong>Lake trail.mov</strong><span class="dv-clock"></span></div>
       <input type="range" min="0" max="${length}" value="0" aria-label="Video position">
-      <div>${button('sound',muted?'Unmute':'Mute',muted?'silent':'volume')}${button('play','Play video with sound','play')}${text('cc','CC','aria-label="Captions" aria-pressed="false"')}</div>
+      <div>${button('sound',muted?'Unmute':'Mute',muted?'silent':'volume')}${button('play','Play video with sound','play')}<button type="button" data-video="cc" aria-label="Captions" aria-pressed="false" title="Captions">${icon('captions',24)}</button></div>
       <div>${text('save','Save to Photos')}${text('files','Save to Files')}${button('share','Share video','share')}</div></div>`);
     player=$('.dv-controls');elapsed=node?offset:savedTime;subtitles=false;
     paint();if(resume)play(player);
@@ -179,8 +178,6 @@
       case 'retry':return prepare();
       case 'send':D.dismiss();D.show('open');D.sendMessage(caption,'video');return;
       case 'dismiss':return D.dismiss();
-      case 'interrupt':stage='interrupted';return D.updateThread();
-      case 'resume':return D.show('video-cover');
       case 'photo':return D.action('photo');
       case 'videos':case 'watch':D.dismiss();return full();
     }

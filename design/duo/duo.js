@@ -7,6 +7,7 @@
     folder:'M2 5h8l2 2h10v13H2zM2 10h20',
     expand:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
     share:'M12 15V2m-5 5 5-5 5 5M7 10H4v12h16V10h-3',
+    captions:'M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3ZM6 12h4m3 0h5M6 16h7m3 0h2',
     volume:'M3 9h4l5-4v14l-5-4H3zM15 8q4 4 0 8m3-11q7 7 0 14',
     silent:'M3 9h4l5-4v14l-5-4H3zM16 9l6 6M16 15l6-6',
     close:'M6 6l12 12M6 18L18 6',
@@ -92,6 +93,7 @@
   function appearance(){
     root.dataset.theme=state.theme;
     root.dataset.mode=state.scheme;
+    Duo.settings.refresh();
     for(const button of document.querySelectorAll('#duo-reference button')){
       const {pose,themeChoice,scheme}=button.dataset;
       button.setAttribute('aria-pressed',String(pose===view().pose||themeChoice===state.theme||scheme===state.scheme));
@@ -136,7 +138,8 @@
     appearance();
     fit();
     const directory=Duo.directory.enter(id,keepDirectory);
-    if(Duo.peers.enter(id,keepPeers)||directory)return;
+    const settings=Duo.settings.enter(id);
+    if(Duo.peers.enter(id,keepPeers)||directory||settings)return;
     Duo.updateList();
     Duo.updateThread();
     Duo.video.enter();
@@ -178,7 +181,7 @@
         return show((choices.find(item=>item.list===view().list)||choices[0]).id);
       }
       if(themeChoice)state.theme=themeChoice;
-      if(scheme)state.scheme=scheme;
+      if(scheme){state.scheme=scheme;state.followSystem=false}
       appearance();
     });
     $('#duo-rail').addEventListener('click',event=>{

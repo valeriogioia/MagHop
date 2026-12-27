@@ -2,7 +2,7 @@
 (() => {
   const pad=!!window.PadScenes;
   const scenes={
-    contacts:['Contacts','Open the address book beside Unread. Browse saved names for this identity even without a connection or a chat.'],
+    contacts:['Contacts','Open the address book beside Unread. Browse saved names for this identity even without a connection or a chat. Names without a leading letter appear under # at the end.'],
     'contacts-search':['Search contacts','Search the entire saved list by name or address. Compare the short addresses of people with the same name.'],
     'contacts-detail':['Saved contact','Check the full address before choosing Message. Go back to the same contact, search and scroll position.'],
     'contacts-blocked':['Blocked contact','Keep the saved name and address. Suppress the photo, personal status and Message. Unblocking requires confirmation.'],

@@ -38,7 +38,7 @@ window.PadScenes={
  'relay-fallback':['Using another relay','Automatic keeps Prefer MagHop inboxes on. Show the active relay and explain that MagHop will switch back when it can.'],
  'relay-off':['Offline delivery off','Off stops relay checks, including checks on a previous relay. Stored messages remain on their relay. Direct delivery still works.'],
  'relay-manual':['Choose a relay','Manual uses a single relay. Choose a known relay or enter a propagation address, then review and confirm. Back keeps the current mode.'],
- activity:['Activity log','Filter local events and inspect details. Contacts only hides unrelated peers.'],
+ activity:['Activity log','Press New events to reveal matching arrivals and return to the top. Scrolling up keeps the list still. Empty results show the first match immediately.'],
  diagnostics:['Share log','Review privacy first. Export a local example using sample identifiers.']
  },
  'Settings':{

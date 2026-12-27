@@ -99,12 +99,20 @@
     if(restore)return intro('download','Restore from backup','Open an encrypted MagHop identity backup. You’ll need the password you set when you saved it.',stack(row('pass','folder','Choose file…','MagHop identity · .reticulumbackup'))+hint('This preview uses a sample backup.')+foot(back(cancel)));
     return intro('key','Import identity','Use an existing identity from another app on the Reticulum network.',stack(row('review','folder','Choose key file','Another Reticulum app or Python RNS')+row('review','copy','Paste private key'))+note('This key isn’t encrypted. Anyone with a copy can use your identity. Only import a key you control.',true)+hint('This preview uses a sample key and never reads your clipboard.')+foot(back(cancel)));
   }
+  /** Model an existing search as the last server pauses. Keep ordinary gallery fixtures independent. */
+  function previewConnection(id){
+    if(N.pauseExample)M.state.connected=true;
+    N.pauseExample=id==='connection-retry';
+    WidePeers.prepare(N.pauseExample?'peer-search-matches':id);
+    if(N.pauseExample)M.state.connected=false;
+  }
+  const paused=()=>N.pauseExample&&!ready();
   function status(s){
-    const val=ready()?s.status:'Disconnected';
+    const val=ready()?s.status:paused()?'Waiting to retry':'Disconnected';
     return '<span class="'+(val==='Connected'?'net-success':val==='Waiting to retry'?'net-warn':'net-muted')+'"><span class="net-dot"></span>'+val+'</span>';
   }
   function serverDetail(){
-    const s=current(),retry=ready()&&s.status==='Waiting to retry',on=ready()&&s.status==='Connected';
+    const s=current(),retry=paused()||ready()&&s.status==='Waiting to retry',on=ready()&&s.status==='Connected';
     return win('Server details',face('server',e(s.label),endpoint(s),status(s))+
       (retry?note('<b>The server keeps closing the connection.</b><br>Next attempt at 09:49.',true):'')+
       head('Network')+stack((retry?row('','contacts','Active peers','','—'):'')+row('','clock','Last announce received','',on&&WidePeers.size(s.peers)?'09:41':'None yet'))+
@@ -132,12 +140,14 @@
     if(['edit','add'].includes(N.sub))return win(N.sub==='edit'?'Edit server':'Add server',hostFields()+foot(b(N.sub==='edit'?'detail':'overview','Cancel','quiet')+action('saveHost',N.sub==='edit'?'Save':'Add server')));
     if(N.sub==='detail'||(N.page==='retry'&&!N.sub))return serverDetail();
     const online=ready(), servers=N.servers.filter(s=>online&&s.status==='Connected');
-    const info=servers.length?(N.servers.length===1?'1 server connected':servers.length+' of '+N.servers.length+' servers connected'):'Connect to announce.';
-    return win('Connection',face('network',online?'Connected':'Disconnected',info,b('announce',N.announcing?'Announce requested.':'Announce now','quiet',!online||N.announcing?'disabled':''))+
+    const title=online?'Connected':paused()?'Waiting to retry':'Disconnected';
+    const count=N.servers.length===1?'1 server connected':servers.length+' of '+N.servers.length+' servers connected';
+    const support=online?count:paused()?b('all','Retry now','btn')+'Next attempt at 09:49.':b('all','Connect','btn');
+    return win('Connection',face('network',title,support,b('announce',N.announcing?'Announce requested.':'Announce now','quiet',!online||N.announcing?'disabled':''))+
       head('Servers')+serverList(online)+
       WidePeers.rows('connection',online,servers.some(s=>s.peers))+
       head('Delivery and diagnostics')+stack(row('screen:'+relayPage(),'message','Offline delivery','',relayMode())+row('screen:activity','log','Activity log',N.log.length?'2 warnings in the last hour':''))+
-      foot(b('all',online?(N.servers.length>1?'Disconnect all':'Disconnect'):'Connect','quiet')+b('close','Done','btn')));
+      foot((online?b('all',N.servers.length>1?'Disconnect all':'Disconnect','quiet'):'')+b('close','Done','btn')),'','net-connection');
   }
   const relayMode=()=>N.relayOff?'Off':N.relay?'Manual':'Automatic';
   const relayPage=()=>N.relayOff?'relay-off':'relay';
@@ -205,24 +215,24 @@
       note(r?'The operator can see when you check and the timing and size of stored messages. Your choice applies to this device.':'Messages already stored on relays stay there. This setting applies to this device.',false,'net-relay-info')+
       foot(b('screen:connection','Back to Connection','quiet')+b('close','Done','btn')));
   }
-  function matches(){
+  /** Apply the same filters to arriving events and the retained log. */
+  function matches(row){
     const term=N.query.trim().toLowerCase();
-    return N.log.filter(row=>{
-      const category=N.category==='All categories'||row[1]===N.category||(N.category==='Errors'&&row[2]==='Error');
-      const text=[...row.slice(0,5),...row[4].matchAll(/[0-9a-f]{32}/g)].map(String);
-      return category&&(!N.problems||row[2]!=='Info')&&(!N.contacts||row[7])&&text.some(v=>v.toLowerCase().includes(term)||(v.length===32&&short(v).includes(term)));
-    });
+    const category=N.category==='All categories'||row[1]===N.category||(N.category==='Errors'&&row[2]==='Error');
+    const text=[...row.slice(0,5),...row[4].matchAll(/[0-9a-f]{32}/g)].map(String);
+    return category&&(!N.problems||row[2]!=='Info')&&(!N.contacts||row[7])&&text.some(v=>v.toLowerCase().includes(term)||(v.length===32&&short(v).includes(term)));
   }
+  const reader=new WideActivityReader(N.log,matches,events);
   function logTable(){
-    const rows=matches();
+    const rows=reader.rows;
     if(!rows.length)return '<div class="net-none">'+i('log',26)+(N.log.length?'No matching events'+b('reset','Clear filters'):'No events yet')+'</div>';
     let day='';
-    return rows.map(ev=>{
+    return rows.map((ev,index)=>{
       const [time,category,level,summary,,,,,label='Today']=ev;
       const title=day===label?'':'<h3>'+label+'</h3>';
       day=label;
       const severity=level==='Info'?'net-muted':level==='Error'?'net-danger':'net-warn';
-      return title+b('event-'+N.log.indexOf(ev),'<time>'+time+'</time><span>'+category+'</span><span class="'+severity+'">'+level+'</span><span>'+summary+(ev[6]?'<small>'+ev[6]+'</small>':'')+'</span>'+i('chevron',13),'logline','aria-label="'+[time,category,level,summary].join(', ')+'"');
+      return title+b('event-'+index,'<time>'+time+'</time><span>'+category+'</span><span class="'+severity+'">'+level+'</span><span>'+summary+(ev[6]?'<small>'+ev[6]+'</small>':'')+'</span>'+i('chevron',13),'logline','aria-label="'+[time,category,level,summary].join(', ')+'"');
     }).join('');
   }
   const dated=ev=>(ev[8]?'2026-12-17':'2026-12-18')+' '+ev[0];
@@ -237,7 +247,7 @@
     const review=N.log.find(ev=>ev[7])||N.log[0];
     return win(N.copy?'Copy all':'Share log',face(N.copy?'copy':'share',N.copy?'Copy all events':'MagHop-activity.txt',N.log.length+' events · '+date)+
       '<p class="net-paragraph">The log can include server addresses, contact and relay names, and network addresses. It never includes message text or keys.</p>'+
-      (matches().length<N.log.length?note('Includes events hidden by your filters.',true):'')+
+      (!N.log.every(matches)?note('Includes events hidden by your filters.',true):'')+
       head('Privacy')+stack(row('anon','shield','Anonymize','Replace names and network addresses. Server hosts, ports and times stay visible.',N.anon?'On '+i('check',13):'Off'))+
       head('Preview')+'<div class="net-raw">'+e((N.anon?safe:raw)(review))+'</div>'+hint('This preview exports a local sample. No data leaves this window automatically.')+
       foot(b('cancelShare','Cancel','quiet')+action('export',N.copy?'Copy all':'Save sample…')));
@@ -245,7 +255,7 @@
   function activity(){
     if(N.page==='diagnostics'||N.sub==='share')return share();
     if(N.sub==='event'){
-      const ev=N.log[N.event];
+      const ev=reader.rows[N.event];
       const extra=ev[1]==='Connection'?'MagHop waits before retrying to avoid another quick disconnect. Next attempt at 09:49.':'MagHop couldn’t check for stored messages. Next check at 09:44.';
       const related={connection:'Connection',retry:'Server details',relay:'Offline delivery',contact:'Contact details'};
       return win('Event details',face('log',ev[3],dated(ev)+' · UTC+01:00')+
@@ -261,12 +271,13 @@
     return win('Activity log',
       '<div class="net-filters"><label class="net-find">'+i('search',15)+'<input type="search" aria-label="Search activity" data-net="query" placeholder="Search events" value="'+e(N.query)+'"></label>'+
       '<select aria-label="Category" data-net="category">'+opts+'</select>'+check('problems','Problems only',N.problems)+check('contacts','Contacts only',N.contacts)+'</div>'+
-      '<div class="net-events" role="group" aria-label="Activity, newest first">'+logTable()+'</div>'+
+      reader.table(logTable)+
       hint('Only on this device. Keeps up to 5,000 events from the last 7 days. Older events are removed first.')+
       foot(b('clear','Clear log…','link net-danger',disabled)+b('copy','Copy all','quiet',disabled)+b('share',i('share',15)+'Share log…','btn',disabled)),b('screen:connection','Connection'),'net-wide');
   }
   function reset(){
-    Object.assign(N,{query:'',category:'All categories',problems:false,contacts:false,offset:0});
+    Object.assign(N,{query:'',category:'All categories',problems:false,contacts:false,offset:0,event:-1});
+    reader.refresh();
   }
   function html(page){
     if(N.page!==page){
@@ -290,7 +301,7 @@
     }
     if(WidePeers.isSample(page))return connection();
     switch(page){
-      case 'server-order':
+      case 'server-order':case 'connection-retry':
       case 'connection':case 'retry':return connection();
       case 'activity':case 'diagnostics':return activity();
       case 'relay':case 'relay-fallback':case 'relay-off':case 'relay-manual':return relay();
@@ -323,10 +334,16 @@
     }
     const table=document.querySelector('.net-events');
     if(table){
-      N.offset=0;
-      table.innerHTML=logTable();
-      table.scrollTop=0;
+      refreshLog(table);
     }
+  }
+  /** A search or a deliberate jump starts from the newest retained match. */
+  function refreshLog(table){
+    N.offset=0;N.event=-1;
+    reader.refresh();
+    table.innerHTML=logTable();
+    table.nextElementSibling.replaceChildren();
+    table.scrollTop=0;
   }
   function discard(){
     M.state.replaceIdentity=false;
@@ -425,6 +442,7 @@
         setTimeout(()=>{N.announcing=false;if(document.querySelector('[data-act="net:announce"]'))M.render()},1750);
         return;
       case 'all':
+        N.pauseExample=false;
         M.state.connected=!ready();
         N.servers.forEach(s=>s.status=ready()?'Connected':'Disconnected');
         M.render();return;
@@ -495,9 +513,15 @@
         M.go('relay');M.toast('Offline delivery updated.');return;
       }
       case 'stopPrevious':N.previous=null;M.render();return;
+      case 'latest':{
+        const table=document.querySelector('.net-events');
+        refreshLog(table);
+        table.querySelector('.net-logline')?.focus({preventScroll:true});
+        return;
+      }
       case 'reset':reset();show('');return;
-      case 'copyOne':copy(raw(N.log[N.event]));return;
-      case 'wipe':N.log=[];reset();show('');M.toast('Activity log cleared.');return;
+      case 'copyOne':copy(raw(reader.rows[N.event]));return;
+      case 'wipe':N.log.length=0;reset();show('');M.toast('Activity log cleared.');return;
       case 'copy':case 'share':N.anon=true;N.copy=a==='copy';show('share');return;
       case 'anon':N.anon=!N.anon;M.render();return;
       case 'cancelShare':if(N.page==='diagnostics')M.go('activity');else show('');return;
@@ -510,5 +534,5 @@
     const button=document.querySelector('.net-window [data-net-default]');
     if(button){event.preventDefault();button.click()}
   });
-  window.network={html,click,input:read,discard,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
+  window.network={html,click,input:read,discard,previewConnection,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
 })();

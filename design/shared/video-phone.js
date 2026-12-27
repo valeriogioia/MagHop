@@ -28,14 +28,14 @@ const viPhone=(()=>{
  ['mvp-video-send','Video · Send',[
   ['viWaiting','Waiting for link','Keep the outgoing poster and original time while waiting for a link. If no path exists, use Waiting for path. Stop sending remains available.','VoiceOver|“Video, 18 seconds. Waiting for link. Stop sending.” Use the original 24-hour retry deadline. Never send an over-limit message through a relay.','viSend,viStopped'],
   ['viSend','Sending','Show confirmed unique bytes across segments. Make no time estimate and never count retransmitted parts twice.','VoiceOver|“Sending video, 1.4 of 3.8 MB.” Announce coarse milestones and changes in state once. Keep the same bubble, time and caption.','viPaused,viStored,viChat'],
-  ['viPaused','Interrupted','Keep recoverable parts and continue within the current window when possible. A manual retry resumes the same message. Stop sending ends retries.','VoiceOver|“Transfer interrupted. Waiting for link. Try again. Stop sending.” Pause the transfer without reporting a terminal failure.','viSend,viStopped'],
+  ['viPaused','Interrupted','Keep recoverable parts and continue within the current window when possible. Retry automatically while the app is open. Stop sending ends retries.','VoiceOver|“Transfer interrupted. Waiting for link. Stop sending.” Pause the transfer without reporting a terminal failure.','viSend,viStopped'],
   ['viStopped','Stopped','Show the usual neutral stopped receipt. Try again starts a fresh 24-hour window. At expiry use the actual terminal reason.','VoiceOver|“Not delivered. Sending stopped. Try again. Delete message.” Confirm any local deletion and explain what is removed.','viSend,retryExpired,failedConfirm'],
   ['viStored','Stored on relay','This relay advertises a 5 MB limit. Store only after checking the whole encoded size and receiving acceptance. Files remain ordinary video attachments for other clients.','VoiceOver|“Video, 18 seconds. Stored for delivery.” Do not say Delivered until a delivery proof or matching receipt arrives.','viInfo,viChat,offStored']]],
  ['mvp-video-receive','Video · Receive',[
-  ['viReceive','Downloading','The incoming resource reveals only its size. Use the generic attachment row. No preview, name, duration, caption, aspect ratio or Play until the complete message passes its checks.','VoiceOver|“Downloading attachment, 1.4 of 3.8 MB.” Speak milestones, pauses and completion once. A download never starts playback.','viInterrupted,viChecking'],
-  ['viInterrupted','Download interrupted','Keep the same size-only row. Resume from verified parts when possible. Otherwise retry the transfer.','VoiceOver|“Download interrupted, 1.4 of 3.8 MB. Try again.” No poster or player.','viReceive,viChecking'],
+  ['viReceive','Downloading','Notify with Attachment when previews allow. Keep text hidden through the first check. Use the generic attachment row. No preview, name, duration, caption, aspect ratio or Play until the complete message passes its checks.','VoiceOver|“Downloading attachment, 1.4 of 3.8 MB.” Speak milestones, pauses and completion once. A download never starts playback.','viInterrupted,viChecking'],
+  ['viInterrupted','Download interrupted','Keep the same size-only row. Resume from verified parts when possible. Otherwise wait for a fresh transfer. No inline Try again.','VoiceOver|“Download interrupted, 1.4 of 3.8 MB.” No poster or player.','viReceive,viChecking'],
   ['viChecking','Checking attachment','All bytes have arrived. Keep the same neutral row until checks finish. Decode and generate a local poster only afterwards.','VoiceOver|“Checking attachment, 3.8 MB.” Do not publish a video preview in Chats, notifications or Shared in chat yet.','viChat,viUnsupported,viInvalid'],
-  ['viInvalid','Check failed','Discard the unsafe copy. Never preview, play, export or index unchecked bytes. Keep a safe explanation and a retry if the source remains available.','VoiceOver|“Couldn’t verify attachment. Try again.” A failed integrity check is different from a verified file with an unsupported codec.','viReceive,viUnsupported'],
+  ['viInvalid','Check failed · proposed','Reserved for a future failed integrity check. Discard the unsafe copy. Never preview, play, export or index unchecked bytes. Keep a safe explanation and a retry if the source remains available.','VoiceOver|“Couldn’t verify attachment. Try again.” A failed integrity check is different from a verified file with an unsupported codec.','viReceive,viUnsupported'],
   ['viUnsupported','Unsupported video','For a complete verified file that this device cannot play, keep its original name and bytes. Offer Save to Files and Share.','VoiceOver|“Lake trail.mov, 3.8 MB. Can’t play this format. Save to Files. Share.” Omit unavailable playback actions.','viFiles,viShare,viInfo'],
   ['viMissing','Missing copy','Keep the message and caption. Explain that the local copy is missing. Remove stale playback and export actions. Never fetch the file automatically.','VoiceOver|“Video no longer on this device.” Only offer actions that can still succeed.','viRemoved,viInfo']]],
  ['mvp-video-chat','Video · Watch',[
@@ -243,7 +243,7 @@ const viPhone=(()=>{
   const bytes=v.sentBytes||3800000;
   const details=frame==='viSend'?progress('Sending '+maSize(Math.round(bytes*.37/100000)*100000)+' of '+maSize(bytes),37):
    frame==='viPaused'?'<div class="ma-progress">Transfer interrupted.</div>':'';
-  const actions=(terminal||frame==='viPaused'?btn('retry','Try again'):'')+
+  const actions=(terminal?btn('retry','Try again'):'')+
    (terminal?btn('deleteMessage','Delete message',ico('idTrash'),'ma-flat ma-red'):stored?'':btn('stop','Stop sending'));
   return '<article class="ma-message ma-has-photo out" aria-label="You"><div class="ma-bubble">'+poster(v,v.shape)+
    v.files.map(k=>fileItem(k)).join('')+(v.sentText?'<div class="ma-caption">'+h(v.sentText)+'</div>':'')+'</div>'+
@@ -261,7 +261,7 @@ const viPhone=(()=>{
    viRemoved:['Video removed from this device','']
   };
   const [label,sub]=details[frame],pending=hidden.includes(frame),partial=['viReceive','viInterrupted'].includes(frame);
-  const help=frame==='viUnsupported'?btn('files','Save to Files')+btn('share','Share'):['viInterrupted','viInvalid'].includes(frame)?btn('retryDownload','Try again'):'';
+  const help=frame==='viUnsupported'?btn('files','Save to Files')+btn('share','Share'):frame==='viInvalid'?btn('retryDownload','Try again'):'';
   return '<article class="ma-message in vi-file"><div class="ma-bubble"><div class="ma-item"><span class="ma-file">'+
    ico(pending?'maClip':frame==='viUnsupported'?'video':'alPage')+'</span>'+mvText(label,partial?'':sub)+'</div>'+
    (partial?progress(sub,37):'')+(!pending?'<div class="ma-caption">'+h(v.sentText)+'</div>':'')+'</div>'+
@@ -396,7 +396,7 @@ const viPhone=(()=>{
    playerObserver=new IntersectionObserver(entries=>{if(live?.playing&&!entries[0].isIntersecting)play(false)},{root:thread});
    playerObserver.observe(player);
   }
-  const opts={viPreparing:[['finish','Finish preparing'],['fail','Simulate failure']],viWaiting:[['linked','Open link']],viSend:[['pauseTransfer','Interrupt transfer'],['deliver','Confirm delivery']],
+  const opts={viPreparing:[['finish','Finish preparing'],['fail','Simulate failure']],viWaiting:[['linked','Open link']],viPaused:[['linked','Resume automatically']],viSend:[['pauseTransfer','Interrupt transfer'],['deliver','Confirm delivery']],
    viReceive:[['interrupt','Interrupt download'],['check','Finish download']],viChecking:[['pass','Pass checks'],['failCheck','Fail checks'],['unsupported','Unsupported format']]};
   if(live.removeMetadata)opts.viPreparing.push(['metadataFail','Simulate metadata error']);
   if(demo&&opts[frame])demo.insertAdjacentHTML('beforebegin','<div class="routes">'+opts[frame].map(([a,label])=>btn(a,label,'','utility')).join('')+'</div>');

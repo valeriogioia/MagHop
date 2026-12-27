@@ -40,6 +40,72 @@
     (source?sheet:sheet.querySelector('button')).focus({preventScroll:true});
   }
   D.present=present;
+
+  // Full pages on a horizontal fold have two independently scrollable regions.
+  const settings=document.querySelector('#duo-settings');
+  const dark=matchMedia('(prefers-color-scheme: dark)');
+  const systemScheme=()=>dark.matches?'dark':'light';
+  dark.addEventListener('change',()=>{
+    if(state.followSystem){state.scheme=systemScheme();D.appearance()}
+  });
+  const preview=(key,label)=>`<button data-theme-pick="${key}" aria-label="${label}">
+    <span class="ds-example" aria-hidden="true"><span>By the lake?</span><span>On my way!</span></span>
+    <span class="ds-name">${label}<span>${icon('check',16)}</span></span></button>`;
+  function refresh(){
+    if(settings.hidden)return;
+    for(const button of settings.querySelectorAll('[data-theme-pick],[data-mode-pick]')){
+      const {themePick,modePick}=button.dataset;
+      const selected=themePick?themePick===state.theme:modePick===(state.followSystem?'system':state.scheme);
+      button.setAttribute('aria-pressed',String(selected));
+    }
+  }
+  function enter(id){
+    settings.hidden=id!=='seated-settings';
+    if(settings.hidden)return false;
+    const person=D.avatar({name:'Alex Morgan',tone:'sky'},58);
+    const status=D.peers.disconnected()?'Disconnected':'Connected';
+    settings.innerHTML=`
+      <div class="ds-top"><div class="ds-scroll">
+        <header><h1 tabindex="-1">Settings</h1><button data-option="done">Done</button></header>
+        <button data-option="qr" class="ds-account">${person}<span><b>Alex Morgan</b><small>Show my code</small></span>${icon('qr',28)}</button>
+        <div class="ds-group">
+          <button data-option="privacy">${icon('lock')}Privacy${icon('right',17)}</button>
+          <button data-option="connection">${icon('network')}Connection<small>${status}</small>${icon('right',17)}</button>
+        </div>
+      </div></div>
+      <div class="ds-bottom"><div class="ds-scroll">
+        <h2 id="ds-theme">Theme</h2>
+        <div class="ds-themes" role="group" aria-labelledby="ds-theme">${preview('pop','Pop')}${preview('glass','Glass')}</div>
+        <h2 id="ds-mode">Appearance</h2>
+        <div class="ds-modes" role="group" aria-labelledby="ds-mode">
+          <button data-mode-pick="system">System</button><button data-mode-pick="light">Light</button><button data-mode-pick="dark">Dark</button>
+        </div>
+      </div></div>`;
+    refresh();
+    settings.querySelector('h1').focus({preventScroll:true});
+    return true;
+  }
+  function done(){
+    D.backToChats();
+    document.querySelector('#duo-list [data-list-action=settings]')?.focus({preventScroll:true});
+  }
+  settings.addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if(!button)return;
+    const {option,themePick,modePick}=button.dataset;
+    if(option==='done')return done();
+    if(option)return D.action(option);
+    if(themePick)state.theme=themePick;
+    if(modePick){
+      state.followSystem=modePick==='system';
+      state.scheme=state.followSystem?systemScheme():modePick;
+    }
+    D.appearance();
+  });
+  settings.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();done()}
+  });
+  D.settings={enter,refresh};
   D.action=command=>{
     const person=D.people.find(p=>p.id===state.contact);
     switch(command){
@@ -57,7 +123,9 @@
       case 'privacy':return present('Privacy','<p>'+MediaPrivacy.section+'</p>'+
         '<button role="switch" aria-checked="'+MediaPrivacy.enabled+'" aria-describedby="d-media-note" data-option="mediaDetails">'+MediaPrivacy.label+
         '<span class="duo-picked">'+(MediaPrivacy.enabled?'On':'Off')+'</span></button><p id="d-media-note">'+MediaPrivacy.note(true)+'</p>');
-      case 'settings':return present('Settings',choice('privacy','Privacy','lock')+choice('qr','Show my code','qr')+choice('connection','Connection','network')+
+      case 'settings':
+        if(D.view().pose==='Seated')return D.show('seated-settings');
+        return present('Settings',choice('privacy','Privacy','lock')+choice('qr','Show my code','qr')+choice('connection','Connection','network')+
         '<p>Theme</p>'+choice('theme:pop','Pop',null,state.theme==='pop')+choice('theme:glass','Glass',null,state.theme==='glass')+
         '<p>Appearance</p>'+choice('mode:light','Light',null,state.scheme==='light')+choice('mode:dark','Dark',null,state.scheme==='dark'));
       case 'qr':return present('My code',`<strong>Alex Morgan</strong>${qr}<button data-option="copy" aria-label="Copy LXMF address"><code>${selfAddress}</code></button><p>Anyone with this address can message you.</p>`);
@@ -97,6 +165,7 @@
         catch{D.toast('Select the address to copy it.')}
         return;
       case 'theme':case 'mode':
+        if(key==='mode')state.followSystem=false;
         state[key==='mode'?'scheme':'theme']=value;
         D.appearance();
         D.action('settings');

@@ -19,6 +19,8 @@ Use the same short display name as the conversation. Preserve emoji, writing dir
 
 Group sender, content, time and status on the message. An independently actionable receipt reads “09:42, Trying to reach Maya, Message info.” Hide the glyph from speech. Avoid repeating the attempt on each retry. Compare [iPad](MagHop-iPadOS.html?screen=direct-attempt) and [Mac](MagHop-macOS.html?screen=direct-attempt).
 
+A pending interruption keeps its deadline. Keep **Stop sending** available and wait for the next automatic attempt. Reserve **Try again** for a stopped or expired send.
+
 ## 21 · Receiving a large message
 
 **Connected, receiving 0 of 1** tells the user how many messages have been saved. The ring answers a different question. At 6,720,000 unique bytes received out of 16,000,000 it shows **42%** of this transfer while the saved count is still zero.
