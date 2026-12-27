@@ -106,6 +106,15 @@ struct MacConnectionTests {
             }
         }
 
+        /// Waits until `condition` holds, for up to 30 seconds on a busy Mac.
+        func settle(until condition: () -> Bool) async throws {
+            let start = ContinuousClock.now
+            while !condition(), ContinuousClock.now - start < .seconds(30) {
+                window.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
+
         /// The search field; nil while there is none.
         var field: NSTextField? { Self.views(NSTextField.self, in: window.contentView).first { $0.isEditable } }
 
@@ -150,26 +159,29 @@ struct MacConnectionTests {
         defer { pane.close() }
         PeerSearchBoard.requested = .newFromPeers
         defer { PeerSearchBoard.requested = nil }
-        try await pane.settle()
+        try await pane.settle(until: { pane.field != nil && pane.scrollToEnd() > 60 })
         #expect(pane.scrollToEnd() > 60)
         var top: CGFloat?
-        for _ in 0..<60 where pane.stack.path.isEmpty {
-            top = pane.fieldTop
-            try await Task.sleep(for: .milliseconds(100))
-        }
+        try await pane.settle(until: {
+            if pane.stack.path.isEmpty { top = pane.fieldTop }
+            return pane.stack.newChat.isOpen
+        })
         #expect(pane.stack.path == [.newChatSearch(NewChatSearch("Robin"))])
-        #expect(pane.stack.newChat.isOpen)
         #expect(pane.stack.path.newChatBackTitle == "Back to Connection")
-        try await pane.settle()
-        #expect(pane.field?.stringValue == "Robin")
+        // New chat starts with the same words in a field of its own.
+        try await pane.settle(until: { pane.field?.stringValue == "Robin" && pane.fieldTop != top })
+        #expect(pane.fieldTop != top)
         try pane.type("X")
         try await pane.settle()
         if opensConversation { pane.stack.newChat.openedConversation() }
         pane.stack.path.removeNewChatSearch()
-        try await Task.sleep(for: .milliseconds(1_200))
-        try await pane.settle()
+        let words = opensConversation ? "" : "Robin"
+        try await pane.settle(until: {
+            pane.fieldTop == top && pane.field?.stringValue == words
+                && (opensConversation || pane.field?.currentEditor() != nil)
+        })
         #expect(!pane.stack.newChat.isOpen)
-        #expect(pane.field?.stringValue == (opensConversation ? "" : "Robin"))
+        #expect(pane.field?.stringValue == words)
         #expect(pane.fieldTop == top)
         if !opensConversation { #expect(pane.field?.currentEditor() != nil) }
     }
@@ -221,7 +233,7 @@ struct MacConnectionTests {
     @Test func fieldStaysWhileTheConnectionChanges() async throws {
         let pane = try Pane(size: CGSize(width: 594, height: 760))
         defer { pane.close() }
-        try await pane.settle()
+        try await pane.settle(until: { pane.field != nil })
         let top = try #require(pane.fieldTop)
         try pane.type("0101")
         try await pane.settle()
@@ -242,9 +254,9 @@ struct MacConnectionTests {
     @Test func fieldStaysInAScrolledWindow() async throws {
         let pane = try Pane(size: CGSize(width: 594, height: 420))
         defer { pane.close() }
-        try await pane.settle()
+        try await pane.settle(until: { pane.field != nil })
         try pane.type("0")
-        try await pane.settle()
+        try await pane.settle(until: { pane.scrollToEnd() > 0 })
         #expect(pane.scrollToEnd() > 0)
         try await pane.settle()
         let top = try #require(pane.fieldTop)

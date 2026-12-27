@@ -94,7 +94,11 @@ public enum PeerSearchBoard: String, CaseIterable, Sendable {
         }
         if board == .offline { await search.contacts.messenger.disconnect() }
         search.text = board.text
-        if board == .retry { pauseServers(of: search.contacts.messenger) }
+        if board == .retry {
+            // The last server of the demo network connects 1.4 seconds after the launch.
+            try? await Task.sleep(for: .seconds(2))
+            pauseServers(of: search.contacts.messenger)
+        }
         return !board.text.isEmpty
     }
 }
