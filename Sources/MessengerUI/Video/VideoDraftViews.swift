@@ -78,13 +78,15 @@ struct QualityChoice: View {
 }
 
 /// The video in the tray: its still picture, name, length and final size, the quality, and
-/// Shorten. On iPad and Mac all of it is one row. A video from Files on iPhone or iPad has neither
+/// Shorten. On iPad and Mac all of it is one row; on iPhone Duo the tray shows the quality below the
+/// files (`VideoDraftRow.isEditable`). A video from Files on iPhone or iPad has neither
 /// of the two, as it is sent as it is; nor has one whose details could not be removed.
 struct VideoDraftRow: View {
     let draft: VideoDraft
     let actions: VideoDraftActions
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.windowLayout) private var windowLayout
+    @Environment(\.isDuo) private var isDuo
 
     var body: some View {
         if VideoNoticeRow.isWide(windowLayout), !dynamicTypeSize.isAccessibilitySize {
@@ -96,6 +98,11 @@ struct VideoDraftRow: View {
 
     /// Whether the quality and the length can be changed.
     private var isEditable: Bool {
+        Self.isEditable(draft)
+    }
+
+    /// Whether the quality and the length of a video can be changed.
+    static func isEditable(_ draft: VideoDraft) -> Bool {
         !draft.isFromFiles && !draft.cannotRemoveMetadata
     }
 
@@ -117,15 +124,17 @@ struct VideoDraftRow: View {
     /// The quality menu and Shorten.
     @ViewBuilder
     private var wideControls: some View {
-        Picker("Quality", selection: Binding(get: { draft.quality }, set: { actions.setQuality($0) })) {
-            ForEach(PhotoQuality.allCases, id: \.self) { quality in
-                Text(quality.title).tag(quality)
+        if !isDuo {
+            Picker("Quality", selection: Binding(get: { draft.quality }, set: { actions.setQuality($0) })) {
+                ForEach(PhotoQuality.allCases, id: \.self) { quality in
+                    Text(quality.title).tag(quality)
+                }
             }
+            .pickerStyle(.menu)
+            .fixedSize()
+            .frame(minHeight: MagHopStyle.minimumTarget)
+            .accessibilityLabel("Video quality")
         }
-        .pickerStyle(.menu)
-        .fixedSize()
-        .frame(minHeight: MagHopStyle.minimumTarget)
-        .accessibilityLabel("Video quality")
         shortenButton(showsSymbol: false)
     }
 

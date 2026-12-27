@@ -187,6 +187,7 @@ struct AttachmentTray: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.windowLayout) private var windowLayout
+    @Environment(\.isDuo) private var isDuo
 
     var body: some View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
@@ -232,6 +233,13 @@ struct AttachmentTray: View {
                         ) {
                             draft.removeVoice()
                         }
+                    }
+                    if let video, isDuo, isWide, VideoDraftRow.isEditable(video.draft) {
+                        QualityChoice(
+                            label: "Video quality", selected: video.draft.quality, stackedTitle: \.title, select: video.actions.setQuality
+                        )
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 10)
                     }
                     if let video, video.draft.cannotRemoveMetadata, isWide {
                         VideoMetadataError(draft: video.draft, remove: nil)
