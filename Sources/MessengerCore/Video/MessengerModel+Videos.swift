@@ -93,18 +93,23 @@ extension MessengerModel {
     /// - Parameters:
     ///   - name: The name to show until the file is there.
     ///   - quality: The quality to start with.
+    ///   - isFromFiles: Whether it was chosen in Files on iPhone or iPad, and is sent byte for byte.
     ///   - destination: The conversation.
     ///   - load: Hands over the file, for example from Photos, which may have to download it.
     @discardableResult
     public func addVideo(
-        name: String, quality: PhotoQuality = .small, to destination: Data, load: @Sendable () async throws -> PickedVideo
+        name: String, quality: PhotoQuality = .small, isFromFiles: Bool = false, to destination: Data,
+        load: @Sendable () async throws -> PickedVideo
     ) async -> VideoAddResult {
-        await loadVideo(beginChoice(name: name, quality: quality, for: destination), for: destination, load: load)
+        let choice = beginChoice(name: name, quality: quality, isFromFiles: isFromFiles, for: destination)
+        return await loadVideo(choice, for: destination, load: load)
     }
 
     /// Shows a new video in the tray before its file is there, and keeps an earlier one aside.
-    func beginChoice(name: String, quality: PhotoQuality, for destination: Data) -> VideoDraft {
-        let draft = VideoDraft(name: name, quality: quality)
+    func beginChoice(name: String, quality: PhotoQuality, isFromFiles: Bool = false, for destination: Data) -> VideoDraft {
+        let draft = VideoDraft(
+            name: name, quality: quality, removesMetadata: settings.removesMediaMetadata, isFromFiles: isFromFiles
+        )
         endPreparation(for: destination)
         // One that was still being loaded itself never replaced anything.
         if let earlier = videoDrafts[destination], earlier.source != nil { videoWork.replaced[destination] = earlier }
@@ -160,7 +165,8 @@ extension MessengerModel {
         guard videoWork.choices[destination] == id else { return false }
         videoWork.choices[destination] = nil
         videoDrafts[destination] = videoWork.replaced.removeValue(forKey: destination)
-        prepareVideo(for: destination)
+        // Remove metadata may have changed while it was aside.
+        if !followMetadataSetting(ofVideoFor: destination) { prepareVideo(for: destination) }
         return true
     }
 
@@ -182,15 +188,30 @@ extension MessengerModel {
         prepareVideo(for: destination)
     }
 
+    /// Prepares the draft's video again when it does not follow Remove metadata as it is now, and
+    /// deletes what was prepared before. `send` checks it again. Returns whether it did.
+    @discardableResult
+    func followMetadataSetting(ofVideoFor destination: Data) -> Bool {
+        guard let before = videoDrafts[destination],
+              videoDrafts[destination]?.setRemovesMetadata(settings.removesMediaMetadata) == true else { return false }
+        discardResults(of: before)
+        prepareVideo(for: destination)
+        return true
+    }
+
+    /// Deletes the files prepared for choices that no longer hold.
+    private func discardResults(of draft: VideoDraft) {
+        guard let tools = videoTools, !draft.results.isEmpty else { return }
+        Task { for result in draft.results.values { await tools.preparer.discard(result) } }
+    }
+
     /// Keeps only a part of the draft's video, or all of it for nil, and prepares it.
     public func setVideoRange(_ range: VideoRange?, for destination: Data) {
         guard let before = videoDrafts[destination] else { return }
         videoDrafts[destination]?.setRange(range)
         guard videoDrafts[destination]?.range != before.range else { return }
-        if let tools = videoTools {
-            // The results of the earlier range fit no more.
-            Task { for result in before.results.values { await tools.preparer.discard(result) } }
-        }
+        // The results of the earlier range fit no more.
+        discardResults(of: before)
         drawDraftPoster(for: destination)
         prepareVideo(for: destination)
     }
@@ -199,7 +220,7 @@ extension MessengerModel {
     public func cancelVideoPreparation(for destination: Data) {
         guard videoDrafts[destination]?.phase == .preparing else { return }
         endPreparation(for: destination)
-        videoDrafts[destination]?.stop(failed: false)
+        videoDrafts[destination]?.stop()
         announce("Preparation cancelled. Draft kept.")
     }
 
@@ -287,8 +308,9 @@ extension MessengerModel {
                 videoWork.interrupted.insert(destination)
                 return
             }
-            videoDrafts[destination]?.stop(failed: true, isFinal: (error as? VideoPreparationError)?.isFinal == true)
-            announce(VideoText.failed)
+            videoDrafts[destination]?.stop(error as? VideoPreparationError ?? .failed)
+            let name = videoDrafts[destination]?.name ?? ""
+            announce(error as? VideoPreparationError == .metadataNotRemoved ? VideoText.metadataNotRemoved(name) : VideoText.failed)
         }
     }
 

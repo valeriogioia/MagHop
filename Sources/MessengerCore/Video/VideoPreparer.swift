@@ -13,6 +13,7 @@ import Foundation
 ///
 ///     <directory>/<source id>/source.mov
 ///     <directory>/<source id>/<uuid>.mov
+///     <directory>/<source id>/<uuid>-work.mov    while metadata is removed
 public struct VideoPreparer: VideoPreparing {
     /// The working directory.
     private let directory: URL
@@ -84,6 +85,7 @@ public struct VideoPreparer: VideoPreparing {
         try Task.checkCancellation()
         let source = request.source
         let range = Self.selection(request.range, of: source.facts.duration)
+        if request.removesMetadata { return try await prepareClean(request, range: range, progress: progress) }
         let unchanged = PreparedVideo(request: request, url: source.url, name: source.name, facts: source.facts)
         if request.quality == .original, range == nil {
             return unchanged
@@ -114,6 +116,112 @@ public struct VideoPreparer: VideoPreparing {
             throw Self.failure(error)
         }
     }
+
+    // MARK: - Without metadata
+
+    /// Prepares a video whose metadata is removed. The source itself is never a result.
+    private func prepareClean(
+        _ request: VideoPreparationRequest, range: VideoRange?, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> PreparedVideo {
+        let source = request.source
+        let stem = UUID().uuidString, folder = folder(of: source.id)
+        let target = folder.appendingPathComponent(stem + "." + source.url.pathExtension)
+        let work = folder.appendingPathComponent(stem + "-work." + source.url.pathExtension)
+        let reporter = VideoProgress(progress)
+        defer {
+            reporter.close()
+            try? FileManager.default.removeItem(at: work)
+        }
+        do {
+            var transcoding = VideoTranscoding(
+                source: source.url, range: range, quality: request.quality, target: work, stallLimit: stallLimit, willRead: willRead
+            )
+            transcoding.removesMetadata = true
+            let sourceFits = try await transcoding.fitsUnchanged()
+            var copiesSource = request.quality == .original && range == nil
+            if !copiesSource, sourceFits { copiesSource = try await transcoding.isSmallEnough(source.facts) }
+            if copiesSource, let facts = try await cleanCopy(of: source.url, facts: source.facts, at: target, name: source.name, reporter) {
+                return PreparedVideo(request: request, url: target, name: source.name, facts: facts)
+            }
+            let job = transcoding
+            do {
+                try await Self.turns.run { try await job.run(reporter) }
+            } catch VideoPreparationError.metadataNotKept where copiesSource {
+                // The whole video, which cannot be copied either: no other choice would help.
+                throw VideoPreparationError.metadataNotRemoved
+            }
+            try Task.checkCancellation()
+            let written = await inspector.inspect(work, name: source.name)
+            try Task.checkCancellation()
+            guard let made = written.facts else { throw written == .undecided ? VideoPreparationError.interrupted : .failed }
+            guard let facts = try await cleanCopy(of: work, facts: made, at: target, name: source.name, nil) else {
+                throw VideoPreparationError.metadataNotRemoved
+            }
+            if sourceFits, facts.size >= source.facts.size {
+                // Compressing it again did not help.
+                let smaller = folder.appendingPathComponent(UUID().uuidString + "." + source.url.pathExtension)
+                if let copied = try await cleanCopy(of: source.url, facts: source.facts, at: smaller, name: source.name, nil) {
+                    try? FileManager.default.removeItem(at: target)
+                    return PreparedVideo(request: request, url: smaller, name: source.name, facts: copied)
+                }
+            }
+            return PreparedVideo(request: request, url: target, name: source.name, facts: facts)
+        } catch {
+            try? FileManager.default.removeItem(at: target)
+            throw Self.failure(error)
+        }
+    }
+
+    /// Writes a copy of a movie without metadata, reads it back and checks it.
+    ///
+    /// - Parameter facts: What the movie holds, which the copy must hold too.
+    /// - Returns: What the copy holds; nil, without a file, when the movie cannot be copied without
+    ///   compressing it again, or when something is left in the copy or missing from it.
+    private func cleanCopy(
+        of movie: URL, facts: VideoFacts, at target: URL, name: String, _ reporter: VideoProgress?
+    ) async throws -> VideoFacts? {
+        do {
+            // Reading and writing a file keeps the thread busy.
+            let isClean = try await withTaskExecutorPreference(MediaThread()) {
+                try await writeCleanCopy(of: movie, to: target, reporter)
+            }
+            if isClean {
+                try protect(target)
+                let verdict = await inspector.inspect(target, name: name)
+                try Task.checkCancellation()
+                if verdict == .undecided { throw VideoPreparationError.interrupted }
+                if let copied = verdict.facts, copied.geometry == facts.geometry, copied.hasAudio == facts.hasAudio,
+                   copied.hasCaptions == facts.hasCaptions {
+                    reporter?.update(1)
+                    return copied
+                }
+            }
+        } catch is MovieCleaner.NeedsEncoding {
+            // Left to the caller.
+        } catch {
+            try? FileManager.default.removeItem(at: target)
+            throw error
+        }
+        try? FileManager.default.removeItem(at: target)
+        return nil
+    }
+
+    /// Writes the copy on the thread of the caller, and returns whether nothing is left in it: by
+    /// our own reading of the file, and by the system's.
+    private func writeCleanCopy(of movie: URL, to target: URL, _ reporter: VideoProgress?) async throws -> Bool {
+        try MovieCleaner.clean(movie, to: target) { reporter?.update($0 * 0.98) }
+        guard try MovieCleaner.isClean(target) else { return false }
+        let asset = VideoInspector.asset(for: target)
+        let (metadata, formats, date, tracks) = try await asset.load(.metadata, .availableMetadataFormats, .creationDate, .tracks)
+        guard metadata.isEmpty, formats.isEmpty, date == nil else { return false }
+        let known: Set<AVMediaType> = [.video, .audio, .subtitle, .closedCaption, .text]
+        for track in tracks {
+            guard known.contains(track.mediaType), try await track.load(.metadata).isEmpty else { return false }
+        }
+        return true
+    }
+
+    // MARK: - Removing files
 
     public func discard(_ source: VideoSource) async {
         try? FileManager.default.removeItem(at: folder(of: source.id))

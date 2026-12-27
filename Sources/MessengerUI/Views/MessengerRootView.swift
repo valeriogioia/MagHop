@@ -1248,7 +1248,7 @@ struct HomeView: View {
         case let screen? where BackupScreenshot(screen: screen) != nil: return [.settings, .backup]
         case let screen? where ImportScreenshot(screen: screen) != nil: return [.settings, .importIdentity(pinVerified: false)]
         case "edit-name": return [.settings, .displayName]
-        case "privacy": return [.settings, .privacy]
+        case "privacy", "privacy-media", "privacy-media-on": return [.settings, .privacy]
         case "device-backups": return [.settings, .privacy, .deviceBackups]
         case "profile", "profile-crop", "profile-edit", "profile-remove", "status-edit", "status-over": return [.settings, .myProfile]
         case "profile-privacy": return [.settings, .privacy, .profilePhotoPrivacy]

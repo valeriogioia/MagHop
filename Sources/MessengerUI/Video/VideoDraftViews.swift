@@ -78,12 +78,15 @@ struct QualityChoice: View {
 }
 
 /// The video in the tray: its still picture, name, length and final size, the quality, and
-/// Shorten. On iPad and Mac all of it is one row.
+/// Shorten. On iPad and Mac all of it is one row; on iPhone Duo the tray shows the quality below the
+/// files (`VideoDraftRow.isEditable`). A video from Files on iPhone or iPad has neither
+/// of the two, as it is sent as it is; nor has one whose details could not be removed.
 struct VideoDraftRow: View {
     let draft: VideoDraft
     let actions: VideoDraftActions
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.windowLayout) private var windowLayout
+    @Environment(\.isDuo) private var isDuo
 
     var body: some View {
         if VideoNoticeRow.isWide(windowLayout), !dynamicTypeSize.isAccessibilitySize {
@@ -93,10 +96,35 @@ struct VideoDraftRow: View {
         }
     }
 
+    /// Whether the quality and the length can be changed.
+    private var isEditable: Bool {
+        Self.isEditable(draft)
+    }
+
+    /// Whether the quality and the length of a video can be changed.
+    static func isEditable(_ draft: VideoDraft) -> Bool {
+        !draft.isFromFiles && !draft.cannotRemoveMetadata
+    }
+
     /// The preview button, the quality menu, Shorten and Remove side by side.
     private var wideRow: some View {
         HStack(spacing: 12) {
             previewButton
+            if isEditable { wideControls }
+            if draft.cannotRemoveMetadata {
+                RemoveVideoButton(action: actions.remove).padding(.trailing, 14)
+            } else {
+                TrayRemoveButton(label: "Remove video", action: actions.remove)
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.vertical, 10)
+    }
+
+    /// The quality menu and Shorten.
+    @ViewBuilder
+    private var wideControls: some View {
+        if !isDuo {
             Picker("Quality", selection: Binding(get: { draft.quality }, set: { actions.setQuality($0) })) {
                 ForEach(PhotoQuality.allCases, id: \.self) { quality in
                     Text(quality.title).tag(quality)
@@ -106,18 +134,19 @@ struct VideoDraftRow: View {
             .fixedSize()
             .frame(minHeight: MagHopStyle.minimumTarget)
             .accessibilityLabel("Video quality")
-            shortenButton(showsSymbol: false)
-            TrayRemoveButton(label: "Remove video", action: actions.remove)
         }
-        .padding(.leading, 12)
-        .padding(.vertical, 10)
+        shortenButton(showsSymbol: false)
     }
 
     /// The still picture with the name, the length and the size; opens the preview.
     private var previewButton: some View {
         Button(action: actions.preview) {
             HStack(spacing: 12) {
-                VideoTile(poster: draft.poster.flatMap(AttachmentTray.thumbnail))
+                if draft.isFromFiles {
+                    TrayFileTile(symbol: "doc.text")
+                } else {
+                    VideoTile(poster: draft.poster.flatMap(AttachmentTray.thumbnail))
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(FileNameText.isolated(draft.name))
                         .font(.body.weight(.semibold))
@@ -158,10 +187,32 @@ struct VideoDraftRow: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 previewButton
-                TrayRemoveButton(label: "Remove video", action: actions.remove)
+                // The error below has a button of its own.
+                if !draft.cannotRemoveMetadata { TrayRemoveButton(label: "Remove video", action: actions.remove) }
             }
             .padding(.leading, 12)
             .padding(.vertical, 10)
+            if isEditable {
+                stackedControls
+            } else if draft.isFromFiles {
+                note.frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 12)
+            }
+        }
+    }
+
+    /// What the video keeps or loses.
+    private var note: some View {
+        Text(VideoText.metadataNote(draft))
+            .font(.caption)
+            .magHopSupportingText()
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The quality, then Shorten with the note about the metadata.
+    private var stackedControls: some View {
+        VStack(spacing: 0) {
             QualityChoice(label: "Video quality", selected: draft.quality, stackedTitle: stackedTitle, select: actions.setQuality)
                 .padding(.horizontal, 8)
             let layout = dynamicTypeSize.isAccessibilitySize
@@ -171,10 +222,7 @@ struct VideoDraftRow: View {
                 if !dynamicTypeSize.isAccessibilitySize {
                     Spacer(minLength: 0)
                 }
-                Text(VideoText.keepsMetadata)
-                    .font(.caption)
-                    .magHopSupportingText()
-                    .fixedSize(horizontal: false, vertical: true)
+                note.multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
@@ -200,6 +248,67 @@ struct VideoDraftRow: View {
     private func stackedTitle(_ quality: PhotoQuality) -> String {
         guard let size = draft.results[quality]?.facts.size else { return quality.title }
         return "\(quality.title), \(AttachmentSizeText.item(size))"
+    }
+}
+
+/// Why the video cannot be sent when its details could not be removed. The way on is beside it:
+/// there is no quality that would get around it.
+struct VideoMetadataError: View {
+    let draft: VideoDraft
+    /// Removes the video; nil where the row above has the button.
+    let remove: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Divider()
+            Group {
+                if remove == nil {
+                    Label(VideoText.metadataNotRemoved(draft.name), systemImage: "exclamationmark.triangle")
+                } else {
+                    Text(VideoText.metadataNotRemoved(draft.name))
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(MagHopTone.badText)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 10)
+            .padding(.bottom, remove == nil ? 12 : 0)
+            .padding(.horizontal, 12)
+            if let remove { RemoveVideoButton(action: remove).padding(.horizontal, 12) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Remove video, in words.
+struct RemoveVideoButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("Remove video")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(minHeight: MagHopStyle.minimumTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+}
+
+/// The symbol of a file in the tray.
+struct TrayFileTile: View {
+    /// The system symbol.
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 18))
+            .foregroundStyle(MagHopThemedStyle.accent)
+            .frame(width: 50, height: 50)
+            .background(MagHopThemedStyle.infoFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 

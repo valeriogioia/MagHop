@@ -8,7 +8,7 @@ import SwiftUI
 /// Settings → Privacy (`mvp-receipt-privacy-*` board): one reciprocal Send delivery receipts
 /// switch for every contact, without a dialog, with its implications beside it; above it, the
 /// Profile Photo audience (`mvp-profile-privacy-*`), which is independent of receipts, and the
-/// Remove photo metadata switch, which has no mockup and reuses the same rows. The first
+/// Remove metadata switch for photos and videos (`mvp-video-privacy-*`). The first
 /// group holds App Lock, Blocked contacts and Notification previews, the device's preview
 /// choice, which App Lock never changes (`mvp-notification-previews-*`). Backups, after the
 /// delivery sections, holds Include chats in device backups (`mvp-chat-backups-*`). In the Mac
@@ -24,6 +24,14 @@ struct PrivacySettingsView: View {
     /// Whether chats are included in Mac backups, for the Mac backups row's value; it follows
     /// the switch on the Mac backups screen, which saves the choice under this key.
     @AppStorage(DeviceBackupSettings.defaultsKey) private var backupsIncludeChats = false
+
+    /// The layout of the window: on iPhone the media switch comes last, as on its board.
+    @Environment(\.windowLayout) private var windowLayout
+
+    #if DEBUG
+    /// Whether it opens scrolled to its end (`--screen privacy-media`).
+    static var opensAtEnd = false
+    #endif
 
     /// Opens Privacy for `model`.
     init(model: MessengerModel) {
@@ -48,6 +56,9 @@ struct PrivacySettingsView: View {
             .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
         }
+        #if DEBUG
+        .defaultScrollAnchor(Self.opensAtEnd ? .bottom : nil)
+        #endif
         .background(MagHopSurface.background.ignoresSafeArea())
         .magHopNavigationTitle()
     }
@@ -87,7 +98,7 @@ struct PrivacySettingsView: View {
                 ProfilePhotoAudienceRow(model: model)
             }
         }
-        photosSection
+        if windowLayout?.isSplit == true { mediaSection }
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Offline delivery")
             receiptsGroup(explanation: Self.explanation(enabled: model.sendsDeliveryReceipts))
@@ -106,6 +117,7 @@ struct PrivacySettingsView: View {
                 .magHopSettingsNote()
         }
         DeviceBackupSection(settings: backups)
+        if windowLayout?.isSplit != true { mediaSection }
     }
 
     /// The Mac Settings pane's sections (`privacy` board, review 14): App Lock, Blocked
@@ -166,7 +178,7 @@ struct PrivacySettingsView: View {
                 .magHopSettingsNote()
                 .padding(.top, 4)
         }
-        photosSection
+        mediaSection
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Offline delivery")
             receiptsGroup(explanation: Self.paneExplanation(enabled: model.sendsDeliveryReceipts))
@@ -181,34 +193,34 @@ struct PrivacySettingsView: View {
         }
     }
 
-    /// The Remove photo metadata switch with what it does.
-    private var photosSection: some View {
+    /// Photos and videos: the Remove metadata switch with what it does.
+    private var mediaSection: some View {
         VStack(alignment: .leading, spacing: 7) {
-            SectionTitle(text: "Photos")
+            SectionTitle(text: "Photos and videos")
             RowGroup {
-                Toggle(isOn: Binding(get: { model.removesPhotoMetadata }, set: { model.setRemovesPhotoMetadata($0) })) {
-                    Text("Remove photo metadata")
+                Toggle(isOn: Binding(get: { model.removesMediaMetadata }, set: { model.setRemovesMediaMetadata($0) })) {
+                    Text("Remove metadata")
                         .font(.body.weight(.semibold))
                 }
                 .magHopSwitch()
                 .magHopGroupRowInsets(minHeight: 58)
-                .accessibilityHint(Self.photoMetadataNote)
+                .accessibilityHint(Self.mediaMetadataNote)
             }
-            Text(Self.photoMetadataNote)
+            Text(Self.mediaMetadataNote)
                 .magHopSettingsNote()
                 .padding(.top, 4)
                 .accessibilityHidden(true)
         }
     }
 
-    /// The note under Remove photo metadata. Files on iPhone and iPad sends a photo as the file
-    /// it is; the Mac has one button for photos and files, whose pictures follow the switch.
-    static var photoMetadataNote: String {
-        let note = "Removes the date, place and camera details from photos you send. When off, recipients can see them. Videos keep their details."
+    /// The note under Remove metadata. Files on iPhone and iPad sends a photo or a video as the file
+    /// it is; the Mac has one button for all files, whose photos and videos follow the switch.
+    static var mediaMetadataNote: String {
+        let note = "Removes the date, location and camera details from photos and videos you send. When off, recipients can see these details."
         #if os(macOS)
         return note
         #else
-        return note + " Photos added from Files are never changed."
+        return note + " Photos and videos added from Files keep their original details."
         #endif
     }
 

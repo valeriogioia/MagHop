@@ -117,10 +117,11 @@ public struct AttachmentFileStore: Sendable {
             records.append(record)
         }
         if let video = attachments.video {
-            let record = StoredAttachment(
+            var record = StoredAttachment(
                 kind: .file, name: video.name, size: video.facts.size, duration: video.facts.duration, quality: video.request.quality,
                 geometry: video.facts.geometry, video: .playable
             )
+            record.isFromFiles = attachments.isVideoFromFiles ? true : nil
             try copy(video.url, messageID: messageID, attachmentID: record.id)
             guard FileExport.isComplete(record, at: url(messageID: messageID, attachmentID: record.id)) else {
                 throw CocoaError(.fileWriteUnknown)

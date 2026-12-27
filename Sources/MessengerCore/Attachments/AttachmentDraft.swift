@@ -23,7 +23,7 @@ public struct AttachmentDraft: Equatable, Sendable {
         public var quality: PhotoQuality
         /// The encoding at each quality computed so far.
         public var encodings: [PhotoQuality: EncodedPhoto]
-        /// Whether the encodings leave out the metadata of the source (Remove photo metadata).
+        /// Whether the encodings leave out the metadata of the source (Remove metadata).
         public var removesMetadata = false
 
         /// The encoding sent at the selected quality.
@@ -42,7 +42,7 @@ public struct AttachmentDraft: Equatable, Sendable {
 
     /// One file of the draft: a file the user chose, never changed, or a picture that was added
     /// as a photo beside the message's one photo and travels as a file. Such a picture follows
-    /// Remove photo metadata like the photo does.
+    /// Remove metadata like the photo does.
     public struct File: Equatable, Identifiable, Sendable {
         /// Stable id, for removal.
         public var id: UUID
@@ -53,7 +53,7 @@ public struct AttachmentDraft: Equatable, Sendable {
         /// The name and bytes of a picture as it was added, for `followingPhotoMetadata`; nil
         /// for a file, which stays as it is.
         private var added: Added?
-        /// Whether `data` leaves out the metadata of the picture (Remove photo metadata).
+        /// Whether `data` leaves out the metadata of the picture (Remove metadata).
         private var removesMetadata = false
 
         /// A picture as it was added.
@@ -75,7 +75,7 @@ public struct AttachmentDraft: Equatable, Sendable {
             added = isPicture ? Added(name: self.name, data: data) : nil
         }
 
-        /// Whether the bytes follow Remove photo metadata when it is `removed`.
+        /// Whether the bytes follow Remove metadata when it is `removed`.
         func followsPhotoMetadata(removed: Bool) -> Bool {
             added == nil || removesMetadata == removed
         }
@@ -194,7 +194,7 @@ public struct AttachmentDraft: Equatable, Sendable {
         self.photo = photo
     }
 
-    /// Whether the photo and every picture beside it follow Remove photo metadata when it is
+    /// Whether the photo and every picture beside it follow Remove metadata when it is
     /// `removed`, so that what the draft holds is what may be sent.
     public func followsPhotoMetadata(removed: Bool) -> Bool {
         (photo?.removesMetadata ?? removed) == removed && files.allSatisfy { $0.followsPhotoMetadata(removed: removed) }
@@ -205,11 +205,8 @@ public struct AttachmentDraft: Equatable, Sendable {
     /// The name of a dropped or pasted file that came without one.
     public static let unnamedFile = "Dropped file"
 
-    /// Why the pictures of a draft cannot follow Remove photo metadata.
+    /// Why the pictures of a draft cannot follow Remove metadata.
     public struct PhotoMetadataError: Error, Equatable, Sendable {
-        /// Longest file name shown in `text`, in characters.
-        static let maximumNameLength = 40
-
         /// The file name of the picture whose metadata cannot be removed; nil when it came
         /// without one, or when the picture failed for another reason.
         public let name: String?
@@ -222,14 +219,12 @@ public struct AttachmentDraft: Equatable, Sendable {
         /// The sentence for the user, with a long name shortened in the middle.
         public var text: String {
             guard let name else { return "Could not prepare the photo. Choose another quality or photo." }
-            let limit = Self.maximumNameLength
-            let shown = name.count > limit ? "\(name.prefix(limit - limit / 2))…\(name.suffix(limit / 2 - 1))" : name
-            return "The details could not be removed from “\(shown)”. Remove it or choose another photo."
+            return "The details could not be removed from “\(FileNameText.shortened(name))”. Remove it or choose another photo."
         }
     }
 
     /// The draft with its photo and the pictures beside it encoded again, off the main thread,
-    /// to follow Remove photo metadata as it is now; throws for the first picture that cannot
+    /// to follow Remove metadata as it is now; throws for the first picture that cannot
     /// be encoded that way.
     @concurrent
     public func settingPhotoMetadata(removed: Bool) async throws(PhotoMetadataError) -> AttachmentDraft {
@@ -301,7 +296,7 @@ public struct AttachmentDraft: Equatable, Sendable {
     }
 
     /// Adds a picture that the user added as a photo while the message's one photo is another.
-    /// It travels as a file and follows Remove photo metadata, which the app model applies to
+    /// It travels as a file and follows Remove metadata, which the app model applies to
     /// the draft. A drawing (`PastedImage.isDrawing`) is a document and never changes. Returns
     /// false when the draft already holds `maximumFiles`.
     @discardableResult
@@ -375,11 +370,13 @@ public struct AttachmentDraft: Equatable, Sendable {
 
     /// The attachments to hand to the app model.
     public var outgoing: OutgoingAttachments {
-        OutgoingAttachments(
+        var attachments = OutgoingAttachments(
             fields: fields(), photoQuality: photo?.quality, photoName: photo?.displayName, voiceDuration: voice?.duration,
             voiceTrimmedLead: voice?.trimmedLead, video: video?.prepared,
             pictureFiles: Set(files.indices.filter { files[$0].isPicture })
         )
+        attachments.isVideoFromFiles = video?.isFromFiles == true
+        return attachments
     }
 
     /// The exact packed length of the message with `caption`, with the photo at `quality`, and
@@ -408,13 +405,13 @@ public struct AttachmentDraft: Equatable, Sendable {
         }
         return AttachmentLimitDecision(
             total: total(caption: caption, carriesReceiptMarker: carriesReceiptMarker), smallTotal: smallTotal, relay: relay,
-            videoQuality: video?.quality
+            videoQuality: video?.quality, isVideoFromFiles: video?.isFromFiles == true
         )
     }
 
     /// Rebuilds a draft from a stored message's attachments (Edit message): the photo comes
     /// back as its sent bytes at Original, the files and the voice note unchanged. Pictures
-    /// beside the photo are recognized again, so that they keep following Remove photo metadata.
+    /// beside the photo are recognized again, so that they keep following Remove metadata.
     public static func restoring(_ records: [StoredAttachment], fields: LXMFAttachmentFields) -> AttachmentDraft {
         var draft = AttachmentDraft()
         if let image = fields.image {

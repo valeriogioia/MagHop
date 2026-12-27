@@ -256,6 +256,11 @@ public enum FileNameText {
         return "\u{2068}\(name[..<dot])\u{200B}\(name[dot...])\u{2069}"
     }
 
+    /// A name for the middle of a sentence: a long one is cut in the middle, to 40 characters.
+    static func shortened(_ name: String) -> String {
+        name.count > 40 ? "\(name.prefix(20))…\(name.suffix(19))" : name
+    }
+
     /// Letters that look like a space.
     private static let blanks: Set<Unicode.Scalar> = ["\u{115F}", "\u{1160}", "\u{2800}", "\u{3164}", "\u{FFA0}"]
 }

@@ -171,6 +171,11 @@ struct MacHomeView: View {
             state.settingsPane = MacSettingsPane(rawValue: String(screen.dropFirst("mac-settings-".count))) ?? .profile
             openSettings()
         }
+        // `--screen privacy-media` and `privacy-media-on` open Settings → Privacy.
+        if options.useMockEngine, options.screen?.hasPrefix("privacy-media") == true {
+            state.settingsPane = .privacy
+            openSettings()
+        }
         // `--screen offline-delivery`, `choose-relay` and `relay-automatic` open Settings →
         // Connection at that relay screen.
         if options.useMockEngine, let path = Self.relayPath(screen: options.screen) {

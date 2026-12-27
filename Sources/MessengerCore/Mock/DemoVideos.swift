@@ -24,6 +24,8 @@ public enum DemoVideos {
         case hold
         /// It fails, or says that the clip does not play here.
         case fail
+        /// It cannot remove the details of the clip (Remove metadata).
+        case keepDetails
     }
 
     /// Adds Maya's conversation with two texts, once.
@@ -70,10 +72,11 @@ public enum DemoVideos {
         )))
     }
 
-    /// Puts the clip into Maya's draft; `isHeld` gives it the name whose sending never ends.
-    public static func attach(_ url: URL, isHeld: Bool = false, in model: MessengerModel) async {
+    /// Puts the clip into Maya's draft; `isHeld` gives it the name whose sending never ends, and
+    /// `isFromFiles` puts it there as one chosen in Files.
+    public static func attach(_ url: URL, isHeld: Bool = false, isFromFiles: Bool = false, in model: MessengerModel) async {
         let name = isHeld ? MockMessengerEngine.heldFileName : Self.name
-        await model.addVideo(name: name, to: maya) { try PickedVideo(copying: url, name: name) }
+        await model.addVideo(name: name, isFromFiles: isFromFiles, to: maya) { try PickedVideo(copying: url, name: name) }
     }
 }
 
@@ -92,7 +95,7 @@ private struct DemoInspector: VideoInspecting {
 
     func inspect(_ url: URL, name: String) async -> VideoVerdict {
         switch behavior {
-        case .real: return await real.inspect(url, name: name)
+        case .real, .keepDetails: return await real.inspect(url, name: name)
         case .fail: return .unsupported
         case .hold:
             try? await Task.sleep(for: .seconds(3600))
@@ -122,6 +125,7 @@ private struct DemoPreparer: VideoPreparing {
         switch behavior {
         case .real: return try await real.prepare(request, progress: progress)
         case .fail: throw VideoPreparationError.failed
+        case .keepDetails: throw VideoPreparationError.metadataNotRemoved
         case .hold:
             progress(0.42)
             try await Task.sleep(for: .seconds(3600))

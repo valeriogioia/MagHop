@@ -151,6 +151,8 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
     public let fitsRelay: Bool
     /// The quality of the video the message carries, which the texts name; nil without a video.
     public let videoQuality: PhotoQuality?
+    /// Whether that video is sent as it is in Files, so that no quality and no cut can help.
+    public let isVideoFromFiles: Bool
 
     /// Decides for a message.
     ///
@@ -160,13 +162,15 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
     ///     not at Small now; nil otherwise.
     ///   - relay: The relay the engine selected, if any.
     ///   - videoQuality: The quality of the message's video; nil without a video.
+    ///   - isVideoFromFiles: Whether that video was added from Files on iPhone or iPad.
     ///   - sendLimit: The largest packed length the app sends.
     public init(
         total: Int, smallTotal: Int?, relay: RelaySelection?, videoQuality: PhotoQuality? = nil,
-        sendLimit: Int = AttachmentLimitDecision.maximumMessageSize
+        isVideoFromFiles: Bool = false, sendLimit: Int = AttachmentLimitDecision.maximumMessageSize
     ) {
         self.total = total
         self.videoQuality = videoQuality
+        self.isVideoFromFiles = isVideoFromFiles
         exceedsTypicalDirectLimit = total > MessageSizing.typicalDirectLimit
         exceedsSendLimit = total > sendLimit
         if let relay, !relay.accepts(depositLength: MessageSizing.depositLength(packedLength: total)) {
@@ -227,6 +231,9 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
     /// The notice text of a message with a video at `quality`.
     private func videoNoticeDetail(_ quality: PhotoQuality) -> String {
         if exceedsSendLimit {
+            if isVideoFromFiles {
+                return "Choose a smaller file or remove an attachment to stay within \(AttachmentSizeText.amount(Self.maximumMessageSize))."
+            }
             return (quality == .small ? "Shorten" : "Choose Small, shorten")
                 + " the video or remove a file to stay within \(AttachmentSizeText.amount(Self.maximumMessageSize))."
         }

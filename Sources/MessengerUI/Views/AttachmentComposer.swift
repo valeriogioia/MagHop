@@ -187,9 +187,11 @@ struct AttachmentTray: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.windowLayout) private var windowLayout
+    @Environment(\.isDuo) private var isDuo
 
     var body: some View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
+        let isWide = VideoNoticeRow.isWide(windowLayout) && !isLarge
         let whole = draft.with(video: video?.draft)
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
@@ -205,6 +207,9 @@ struct AttachmentTray: View {
                     }
                     if let video {
                         VideoDraftRow(draft: video.draft, actions: video.actions)
+                        if video.draft.cannotRemoveMetadata, !isWide {
+                            VideoMetadataError(draft: video.draft, remove: video.actions.remove)
+                        }
                     }
                     ForEach(Array(draft.files.enumerated()), id: \.element.id) { index, file in
                         if index > 0 || draft.photo != nil || video != nil {
@@ -229,13 +234,26 @@ struct AttachmentTray: View {
                             draft.removeVoice()
                         }
                     }
+                    if let video, isDuo, isWide, VideoDraftRow.isEditable(video.draft) {
+                        QualityChoice(
+                            label: "Video quality", selected: video.draft.quality, stackedTitle: \.title, select: video.actions.setQuality
+                        )
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 10)
+                    }
+                    if let video, video.draft.cannotRemoveMetadata, isWide {
+                        VideoMetadataError(draft: video.draft, remove: nil)
+                    }
                 }
                 .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .strokeBorder(ConversationStyle.hairline, lineWidth: 1)
                 }
-                if let video, video.draft.prepared == nil {
+                if let video, video.draft.cannotRemoveMetadata {
+                    // The card says it: nothing can be sent before this video is gone.
+                    EmptyView()
+                } else if let video, video.draft.prepared == nil {
                     // No total before the video is ready.
                     VideoPreparationLine(model: model, destination: destination, draft: video.draft, actions: video.actions)
                 } else {
@@ -257,8 +275,8 @@ struct AttachmentTray: View {
                         )
                     }
                 }
-                if video != nil, VideoNoticeRow.isWide(windowLayout), !isLarge {
-                    Text(VideoText.keepsMetadata)
+                if let video, isWide, !video.draft.cannotRemoveMetadata {
+                    Text(VideoText.metadataNote(video.draft))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -312,12 +330,7 @@ struct AttachmentTray: View {
     /// A file or voice note row.
     private func itemRow(symbol: String, name: String, size: Int, removeLabel: String, remove: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 18))
-                .foregroundStyle(MagHopThemedStyle.accent)
-                .frame(width: 50, height: 50)
-                .background(MagHopThemedStyle.infoFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .accessibilityHidden(true)
+            TrayFileTile(symbol: symbol)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
                     .font(.body.weight(.semibold))
@@ -591,6 +604,9 @@ struct ChosenVideo {
     let load: @Sendable () async throws -> PickedVideo
     /// Removes a copy that exists already, when the video is not taken after all.
     let discard: @Sendable () -> Void
+    /// Whether it was chosen in Files on iPhone or iPad, and is sent byte for byte. On the Mac every
+    /// video follows Remove metadata.
+    var isFromFiles = false
 
     /// A copy that was made already.
     init(_ picked: PickedVideo) {
@@ -608,6 +624,9 @@ struct ChosenVideo {
             return try PickedVideo(copying: file)
         }
         discard = {}
+        #if !os(macOS)
+        isFromFiles = true
+        #endif
     }
 
     /// A video of the photo library, downloaded first when it is only in iCloud.
@@ -728,9 +747,11 @@ struct AttachFlowModifier: ViewModifier {
             .task {
                 // `--screen video-attach`: the menu is open. `--screen video-mixed`: a file is there too.
                 if VideoScreenshot.requested == .attach { flow.showsMenu = true }
-                if VideoScreenshot.requested == .mixed { _ = draft.addFile(name: "North ridge.gpx", data: Data(count: 38_000)) }
+                if draft.files.isEmpty, [.mixed, .files, .metadataError].contains(VideoScreenshot.requested) {
+                    _ = draft.addFile(name: "North ridge.gpx", data: Data(count: 38_000))
+                }
                 // `--screen video-trim`: Shorten opens once the clip was copied.
-                guard VideoScreenshot.requested == .trim else { return }
+                guard [.trim, .trimPrivate].contains(VideoScreenshot.requested) else { return }
                 while !Task.isCancelled, model.videoDraft(for: peer)?.source == nil { try? await Task.sleep(for: .milliseconds(200)) }
                 guard !Task.isCancelled else { return }
                 VideoScreenshot.requested = nil
@@ -951,7 +972,7 @@ struct AttachFlowModifier: ViewModifier {
         }
     }
 
-    /// Adds pictures as files that follow Remove photo metadata.
+    /// Adds pictures as files that follow Remove metadata.
     private func addPictures(_ pictures: [NamedPicture]) {
         let skipped = pictures.filter { !model.addDraftPicture($0.data, name: $0.name, to: peer) }.count
         showStoredDraft()
@@ -1011,7 +1032,7 @@ struct AttachFlowModifier: ViewModifier {
     /// once it could be read; a file that is no video joins as a file. All of it goes to the draft
     /// of `peer`, also when another chat was opened while the file loaded.
     private func setVideo(_ chosen: ChosenVideo) async {
-        switch await model.addVideo(name: chosen.name, to: peer, load: chosen.load) {
+        switch await model.addVideo(name: chosen.name, isFromFiles: chosen.isFromFiles, to: peer, load: chosen.load) {
         case .added:
             showStoredDraft()
         case .notVideo(let picked):
@@ -1082,9 +1103,9 @@ struct AttachFlowModifier: ViewModifier {
     }
 
     #if os(macOS)
-    /// Settings → Privacy → Remove photo metadata.
-    private var removesPhotoMetadata: Bool {
-        model.removesPhotoMetadata
+    /// Settings → Privacy → Remove metadata.
+    private var removesMediaMetadata: Bool {
+        model.removesMediaMetadata
     }
     #endif
 
@@ -1172,7 +1193,7 @@ extension AttachFlowModifier {
                 target = storedDraft
                 switch PastedImage.route(for: target, isReadOnly: isReadOnly) {
                 case .add:
-                    if let encoded = await DraftEncoding.withPhoto(target, source, name: nil, removingMetadata: removesPhotoMetadata) {
+                    if let encoded = await DraftEncoding.withPhoto(target, source, name: nil, removingMetadata: removesMediaMetadata) {
                         // Keep what changed in that draft while the photo was encoded.
                         let current = storedDraft
                         if current == target {
@@ -1180,7 +1201,7 @@ extension AttachFlowModifier {
                         } else {
                             target = current
                             if current.photoReplacement == .none {
-                                try? target.setPhoto(source, name: nil, removingMetadata: removesPhotoMetadata)
+                                try? target.setPhoto(source, name: nil, removingMetadata: removesMediaMetadata)
                             } else {
                                 // Nobody was asked about what came meanwhile.
                                 files.insert(image, at: 0)
@@ -1261,7 +1282,7 @@ struct DroppedFilesPlan {
         }
     }
 
-    /// Adds `files` to `draft` in order, pictures so that they follow Remove photo metadata, and
+    /// Adds `files` to `draft` in order, pictures so that they follow Remove metadata, and
     /// returns the names of those it could not take (over the file limit, or without bytes).
     static func add(_ files: [LoadedAttachmentFile], to draft: inout AttachmentDraft) -> [String] {
         var failed: [String] = []
@@ -1365,7 +1386,7 @@ struct DroppedAttachment: Transferable {
     }
 
     /// Adds dropped items to `draft` in order: every image after the first as a picture that
-    /// follows Remove photo metadata, anything else, also a drawing, as a file. Returns the first image, which
+    /// follows Remove metadata, anything else, also a drawing, as a file. Returns the first image, which
     /// becomes the photo, and how many items did not fit.
     static func add(_ items: [DroppedAttachment], to draft: inout AttachmentDraft) -> (photo: Data?, skipped: Int) {
         var photo: Data?
