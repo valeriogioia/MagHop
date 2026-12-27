@@ -19,6 +19,8 @@
   97% of a processor core before and 6% after (iPhone 17 simulator on a remote Mac, 30 seconds).
 - With VoiceOver, a tap on **New events** in the **Activity log** moves to the newest event. Before, the
   button disappeared and VoiceOver lost its place.
+- When you drop photos and a video together on a chat, MagHop asks you to send them separately and leaves
+  what you were writing as it was. Before, it took the video and left the photos out.
 - On a half-open iPhone Duo no screen runs across the fold any more. **Settings** shows your profile and
   the rows above it and the appearance controls below; contact details, **My profile**, **Help**,
   **Licenses**, **Offline delivery**, **Delivery path** and the PIN keypad use both halves too. Forms and

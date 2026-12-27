@@ -34,6 +34,11 @@ struct ContactScreen<Content: View, Footer: View>: View {
 
     /// Whether the screen stands above the fold of iPhone Duo, without room for the symbol.
     @Environment(\.isAboveDuoFold) private var isAboveFold
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Whether the actions end the content instead of staying in place: above the fold a large
+    /// button in place would cover the field.
+    private var scrollsFooter: Bool { isAboveFold && typeSize.isAccessibilitySize }
 
     /// The scrolling content with the footer below.
     var body: some View {
@@ -61,8 +66,13 @@ struct ContactScreen<Content: View, Footer: View>: View {
                 }
             }
             content()
+            if scrollsFooter, Footer.self != EmptyView.self {
+                VStack(spacing: 4) {
+                    footer()
+                }
+            }
         } footer: {
-            if Footer.self != EmptyView.self {
+            if !scrollsFooter, Footer.self != EmptyView.self {
                 VStack(spacing: 4) {
                     footer()
                 }

@@ -143,6 +143,23 @@ struct SeveralPicturesTests {
         #expect(ready.files.first?.data == Self.drawing)
     }
 
+    @Test("Photos and a video dropped together are refused; a drawing beside a video is a file")
+    func photosBesideVideo() throws {
+        let source = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mov")
+        try Data([1]).write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let clip = try PickedVideo(copying: source)
+        defer { clip.discard() }
+        let video = DroppedAttachment(data: Data(), name: nil, isImage: false, video: clip)
+        let picture = DroppedAttachment(data: try photo(), name: nil, isImage: true)
+        let drawing = DroppedAttachment(data: Self.drawing, name: nil, isImage: true)
+        let notes = DroppedAttachment(data: Data([1]), name: "notes.txt", isImage: false)
+        #expect(DroppedAttachment.mixesPhotosAndVideo([picture, video]))
+        #expect(DroppedAttachment.mixesPhotosAndVideo([video, notes, picture]))
+        #expect(!DroppedAttachment.mixesPhotosAndVideo([video, notes, drawing]))
+        #expect(!DroppedAttachment.mixesPhotosAndVideo([picture, picture, notes]))
+    }
+
     @Test("Files on iPhone and iPad: an SVG stays the file it is", arguments: [false, true])
     func filesDrawing(removed: Bool) async throws {
         let draft = try await withFiles([("d.svg", Self.drawing)]) { urls in
