@@ -248,7 +248,11 @@ enum MessengerBootstrap {
         #if DEBUG
         if options.useMockEngine {
             // The demo network writes no engine lines; a sample shows the log.
-            DemoActivity.seed(activity, server: store.settings.servers.primary)
+            if let rate = options.activityRate {
+                DemoActivity.flood(activity, server: store.settings.servers.primary, rate: rate)
+            } else {
+                DemoActivity.seed(activity, server: store.settings.servers.primary)
+            }
         }
         referenceScreenshot?.prepare(model)
         if options.useMockEngine {

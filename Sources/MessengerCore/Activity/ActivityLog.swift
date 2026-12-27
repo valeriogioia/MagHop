@@ -26,6 +26,8 @@ public final class ActivityLog {
     public private(set) var revision: UInt64 = 0
     /// The highest event id retained, or zero.
     public private(set) var latestID: UInt64 = 0
+    /// The newest event removed by clearing the log, or zero.
+    @ObservationIgnored public private(set) var clearedThrough: UInt64 = 0
     /// The filters of the log screen, kept for this session.
     public var filter = ActivityLogFilter()
 
@@ -246,6 +248,7 @@ public final class ActivityLog {
     /// Removes every event, also those hidden by filters, from memory and from the device,
     /// and turns the filters off. New events are recorded as usual.
     public func clear() {
+        clearedThrough = nextID - 1
         events = []
         filter.reset()
         file?.rewrite([])

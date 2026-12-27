@@ -155,8 +155,6 @@ struct ActivityEventRow: View {
     let copy: () -> Void
     /// Opens the related server, contact or relay; nil when none resolves.
     let openRelated: (() -> Void)?
-    /// The VoiceOver focus of the list, so a focused row holds the reading position.
-    let focus: AccessibilityFocusState<UInt64?>.Binding
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.magHopSettingsPane) private var settingsPane
@@ -189,7 +187,6 @@ struct ActivityEventRow: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(ActivityPresentation.accessibilityLabel(of: event, context: context))
             .accessibilityAddTraits(.isButton)
-            .accessibilityFocused(focus, equals: event.id)
             .accessibilityAction(named: "Copy", copy)
             .accessibilityActions {
                 if let openRelated {
