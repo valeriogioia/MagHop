@@ -85,7 +85,7 @@ struct ConnectionOverviewView: View {
             #endif
         }
         .activePeerChoice(peers, focus: peerFocus, search: search) {
-            showsPeers(model.connectionPhase) || search.isEditing || (settingsPane && !search.text.isEmpty)
+            settingsPane || showsPeers(model.connectionPhase) || search.isEditing
         }
     }
 
@@ -347,29 +347,17 @@ struct ConnectionOverviewView: View {
     #if os(macOS)
     // MARK: - Mac Settings pane
 
-    /// The Mac pane at a given time: the state with Announce now, its notice with the recovery,
-    /// the servers, the active peers, the offline delivery and the activity log, and Disconnect
-    /// with Open chats. The recovery stays with its notice, above lists of any length.
+    /// The Mac pane at a given time: the state with its line and Announce now, the servers, the
+    /// active peers, the offline delivery and the activity log, and Disconnect with Open chats.
+    ///
+    /// Nothing comes or goes above the search field when the connection changes, and the pane
+    /// keeps its height during a search, so the field stays where it is.
     private func paneContent(now: Date) -> some View {
         let phase = model.connectionPhase
-        return SettingsPaneScroll(title: "Connection") {
-            VStack(alignment: .leading, spacing: 14) {
-                paneHero(phase: phase, now: now)
-                notice(for: phase, now: now)
-                if let recovery = paneRecovery(for: phase) {
-                    HStack(spacing: 8) {
-                        Spacer(minLength: 0)
-                        recovery
-                    }
-                }
-                if let error = model.storageError {
-                    SettingsPaneError(text: error)
-                }
-            }
+        return SettingsPaneScroll(title: "Connection", keepsHeight: search.isEditing || !search.text.isEmpty) {
+            paneHero(phase: phase, now: now)
             paneServers(now: now)
-            if showsPeers(phase) || search.isEditing || !search.text.isEmpty {
-                panePeers(now: now)
-            }
+            panePeers(now: now)
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Delivery and diagnostics")
                 RowGroup {
@@ -386,6 +374,9 @@ struct ConnectionOverviewView: View {
                         CardRow(systemImage: "waveform.path.ecg", title: "Activity log", showsChevron: true)
                     }
                     .buttonStyle(.plain)
+                }
+                if let error = model.storageError {
+                    SettingsPaneError(text: error)
                 }
             }
             if offersOpenChats {
@@ -405,68 +396,26 @@ struct ConnectionOverviewView: View {
         }
     }
 
-    /// The state (`.net-face`): the network symbol in the tint of a problem, the status with how
-    /// many servers are connected, and Announce now, which reads "Announce requested." for a
-    /// moment after a click.
+    /// The state (`.net-face`): the status with how many servers are connected, Connect or Retry
+    /// now, and Announce now, which reads "Announce requested." for a moment after a click.
     private func paneHero(phase: ConnectionPhase, now: Date) -> some View {
-        let requested = model.showsAnnounceReceipt(now: now)
-        let tint: Color? = switch MagHopTone(phase) {
-        case .warning: MagHopTone.warningText
-        case .bad: MagHopTone.badText
-        case .good, .progress, .neutral: nil
-        }
-        return HStack(spacing: 12) {
-            MacSettingsHero(
-                systemImage: "point.3.connected.trianglepath.dotted",
-                title: phase.label(now: now),
-                subtitle: paneSummary(phase: phase),
-                tint: tint
-            )
-            Button(requested ? "Announce requested." : "Announce now") {
-                Task { await model.announceNow() }
-            }
-            .buttonStyle(.macPanel(.plain))
-            .disabled(!model.canAnnounce || requested)
-            .fixedSize()
-            .help("Broadcast your address and public name.")
-        }
-    }
-
-    /// "1 server connected" or "1 of 2 servers connected"; without a connection to a single
-    /// server, why Announce now is off.
-    private func paneSummary(phase: ConnectionPhase) -> String {
         let (connected, total) = model.connectedServerCount
-        if total > 1 {
-            return "\(connected) of \(total) servers connected"
-        }
-        return phase == .connected ? "1 server connected" : "Connect to announce."
+        return MacConnectionHero(
+            title: MacConnectionLine.title(of: phase, now: now),
+            line: MacConnectionLine(phase: phase, connected: connected, total: total),
+            tone: MagHopTone(phase),
+            serverCount: total,
+            isAnnounced: model.showsAnnounceReceipt(now: now),
+            canAnnounce: model.canAnnounce,
+            connect: { Task { await model.connect() } },
+            retry: { Task { await model.retryConnection() } },
+            openSystemSettings: openSystemSettings,
+            announce: { Task { await model.announceNow() } }
+        )
     }
 
-    /// The recovery of a problem, or Connect while disconnected; nil when nothing is wrong.
-    private func paneRecovery(for phase: ConnectionPhase) -> ScreenActions? {
-        let retry = { () -> Void in Task { await model.retryConnection() } }
-        switch phase {
-        case .connected, .connecting, .delayed:
-            return nil
-        case .off:
-            return ScreenActions(primary: ScreenAction(title: "Connect") { Task { await model.connect() } })
-        case .lost:
-            return ScreenActions(primary: ScreenAction(title: "Retry now", action: retry))
-        case .unreachable:
-            return ScreenActions(
-                primary: ScreenAction(title: phase.isGuardWait ? "Retry now" : "Try again", action: retry),
-                secondary: ScreenAction(title: "Edit server", action: editServer)
-            )
-        case .localNetworkDenied:
-            return ScreenActions(
-                primary: ScreenAction(title: SystemSettingsLink.buttonTitle, action: openSystemSettings),
-                secondary: ScreenAction(title: "Choose another server", action: editServer)
-            )
-        }
-    }
-
-    /// Disconnect while the connection is on, and Open chats, which is the primary action
-    /// unless a recovery is.
+    /// Disconnect while the connection is on, and Open chats, which is the primary action unless
+    /// the line under the status has one.
     private func paneEndActions(for phase: ConnectionPhase) -> some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
@@ -475,7 +424,7 @@ struct ConnectionOverviewView: View {
                     .buttonStyle(.macPanel(.plain))
             }
             Button("Open chats", action: openChats)
-                .buttonStyle(.macPanel(paneRecovery(for: phase) == nil ? .main : .plain))
+                .buttonStyle(.macPanel(offersRecovery(phase) ? .plain : .main))
         }
     }
 

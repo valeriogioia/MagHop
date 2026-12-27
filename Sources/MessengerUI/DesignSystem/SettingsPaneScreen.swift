@@ -168,6 +168,9 @@ struct SettingsPaneScroll<Content: View>: View {
     var note: String?
     /// Whether a short notice stands in place of the title, which keeps its room.
     var isTitleCovered = false
+    /// Whether the content never becomes shorter, as during a search: the end of a shorter one
+    /// would pull a pane that is scrolled down, with the field in it.
+    var keepsHeight = false
     @ViewBuilder let content: () -> Content
 
     /// The pane.
@@ -191,9 +194,29 @@ struct SettingsPaneScroll<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
+            .modifier(KeptHeight(isOn: keepsHeight))
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .magHopNavigationTitle()
+    }
+}
+
+/// Keeps a view as tall as it was at its tallest while `isOn`.
+private struct KeptHeight: ViewModifier {
+    let isOn: Bool
+    /// The height now, or the tallest one since `isOn`.
+    @ViewState private var height: CGFloat = 0
+
+    /// The view at the top of the height it keeps.
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured in
+                height = isOn ? max(height, measured) : measured
+            }
+            .onChange(of: isOn) { _, isOn in
+                if !isOn { height = 0 }
+            }
+            .frame(minHeight: isOn ? height : nil, alignment: .top)
     }
 }
 

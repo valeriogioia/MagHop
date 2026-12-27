@@ -255,17 +255,15 @@ struct MacSheetView: View {
     let sheet: MacSheet
     @Bindable var model: MessengerModel
     let identityStore: IdentityStore?
-    /// What New chat starts with; nil for an empty search.
-    var newChatSearch: NewChatSearch?
     /// Opens a conversation and closes the sheet.
     let openConversation: (Data) -> Void
     /// Replaces this sheet with another one (New chat's Show my code and Add contact).
     var replace: (MacSheet) -> Void = { _ in }
-    /// Replaces Connection with New chat and the words of its search.
-    var searchNewChat: (NewChatSearch) -> Void = { _ in }
     let close: () -> Void
 
     @ViewState private var path: [MainRoute] = []
+    /// New chat over the search of Connection or of a server's details.
+    @ViewState private var newChatReturn = MacNewChatReturn()
     /// The height of a sheet as tall as its content, set when its screen reports it.
     @ViewState private var contentHeight = MacSheetHeight.minimum
     /// Whether a screen pushed on the first one shows, also by a link that skips `path`.
@@ -287,11 +285,9 @@ struct MacSheetView: View {
         case .newChat:
             NavigationStack(path: $path) {
                 MacNewChatPanel(
-                    model: model, search: newChatSearch, openConversation: openConversation,
+                    model: model, openConversation: openConversation,
                     showMyCode: { replace(.myCode) }, addContact: { replace(.addContact) }, close: close
                 )
-                // Another search asked for while New chat is open starts it afresh.
-                .id(newChatSearch)
                 .macRouteDestinations(model: model, path: $path, identityStore: identityStore, openConversation: openConversation)
             }
             .frame(width: sheet.width, height: sheet.listHeight)
@@ -332,8 +328,10 @@ struct MacSheetView: View {
         .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: openConversation, openDetails: { destination in
             openConversation(destination)
             MacAppState.shared.showContact(destination)
-        }, openNewChat: searchNewChat))
+        }))
         .modifier(MacSettingsSwitches(isOn: sheet.usesSettingsGrid))
+        .environment(\.macNewChatReturn, newChatReturn)
+        .onChange(of: path) { _, path in newChatReturn.follow(path) }
         .environment(\.reportMacSheetContent) { resize(to: $0) }
         .frame(width: Self.fittingWidth(sheet.width), height: stackHeight)
         .readsMacSheetWindow(sheetWindow)

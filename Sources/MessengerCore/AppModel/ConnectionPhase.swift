@@ -138,6 +138,21 @@ public enum ConnectionPhase: Equatable, Sendable {
         return "Paused until \(formatter.string(from: until))"
     }
 
+    /// "Next attempt at 09:49.": when the engine tries again by itself, or "Retrying now…" while an
+    /// attempt runs.
+    ///
+    /// - Parameters:
+    ///   - retryAt: When the engine tries again; nil while it is trying now.
+    ///   - timeZone: The time zone of the clock time.
+    public static func nextAttemptText(at retryAt: Date?, timeZone: TimeZone = .current) -> String {
+        guard let retryAt else { return retryCountdown(retryAt: nil, now: .distantPast) }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "HH:mm"
+        return "Next attempt at \(formatter.string(from: retryAt))."
+    }
+
     /// Whether the phase is a wait of the hub guard: a pause of the engine's own or a block by
     /// the hub, rather than a server that failed. Such a server shows when it resumes instead of
     /// "Server unreachable".

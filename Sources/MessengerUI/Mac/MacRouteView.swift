@@ -28,9 +28,14 @@ struct MacRouteView: View {
 
     /// The screen.
     var body: some View {
-        content
+        let screen = content
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-            .reportsMacSheetContent()
+        if case .newChatSearch = route {
+            // Its list scrolls in the sheet as it is, which Back finds unchanged.
+            screen
+        } else {
+            screen.reportsMacSheetContent()
+        }
     }
 
     /// The shared screen of the route.
@@ -49,7 +54,7 @@ struct MacRouteView: View {
         case .newChat:
             NewChatView(model: model, onOpenConversation: openConversation)
         case .newChatSearch(let words):
-            NewChatView(model: model, search: words, onOpenConversation: openConversation)
+            MacNewChatStep(model: model, search: words, path: $path, openConversation: openConversation)
         case .contact(let destination, _):
             ContactDetailView(model: model, destination: destination, onMessage: openConversation, openHistory: openConversation)
         case .findByName:

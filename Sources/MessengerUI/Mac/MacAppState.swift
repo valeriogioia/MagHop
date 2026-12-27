@@ -46,9 +46,6 @@ public final class MacAppState {
     /// The last Contact details request for the main window, with a sequence number.
     private(set) var contactRequest: (destination: Data, sequence: Int)?
 
-    /// The last request for New chat with the words of a search, with a sequence number.
-    private(set) var newChatRequest: (search: NewChatSearch, sequence: Int)?
-
     /// The last command a menu sent to the main window, with a sequence number.
     private(set) var command: (kind: MacCommand, sequence: Int)?
     /// The settings pane to show when the Settings window opens.
@@ -122,11 +119,6 @@ public final class MacAppState {
     /// details.
     func showContact(_ destination: Data) {
         contactRequest = (destination, (contactRequest?.sequence ?? 0) + 1)
-    }
-
-    /// Asks the main window to open New chat with the words of a search.
-    func showNewChat(_ search: NewChatSearch) {
-        newChatRequest = (search, (newChatRequest?.sequence ?? 0) + 1)
     }
 
     /// Notes that ⌘F belongs to `target`, whose window became the key one.

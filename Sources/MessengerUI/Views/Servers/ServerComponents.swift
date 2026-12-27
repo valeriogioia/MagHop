@@ -48,7 +48,8 @@ struct ServerRow: View {
 
     /// The Mac Settings grid's row (`connection` board in design/macos/network.js): the name
     /// over the address with the active peers or the retry schedule, and the status on the
-    /// trailing edge, under the address at accessibility sizes.
+    /// trailing edge, under the address at accessibility sizes. Both lines stay lines, whatever the
+    /// status says, so the row never moves what stands below it; the details have the full text.
     private var paneBody: some View {
         let stacksStatus = dynamicTypeSize.isAccessibilitySize
         let label = StatusLabel(tone: MagHopTone(status), text: statusText, font: .system(size: 12))
@@ -61,12 +62,13 @@ struct ServerRow: View {
                 Text(server.label)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(stacksStatus ? nil : 1)
                 Text(detail.map { "\(server.address) · \($0)" } ?? server.address)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(stacksStatus ? nil : 1)
+                    .truncationMode(.middle)
                 if stacksStatus { label }
             }
             Spacer(minLength: 8)

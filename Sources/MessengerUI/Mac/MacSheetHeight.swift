@@ -60,7 +60,7 @@ enum MacSheetHeight {
     }
 }
 
-/// The window of a sheet, for the room it has on the display.
+/// The window that shows a view: a sheet's, for the room it has on the display.
 @MainActor
 final class MacSheetWindow {
     /// The window, once the sheet's content is in it.
