@@ -68,6 +68,16 @@ struct MovieFile: Sendable {
         var formats: [String]
         /// Whether its media is in another file or on the network.
         var refersOutside: Bool
+        /// Whether it has no sample at all, as a camera leaves a track it had no use for.
+        var isEmpty: Bool
+
+        /// The kind and the first format, for the activity log: "meta/mebx" for example. Other
+        /// characters than letters and digits, which only a damaged file has, become "?".
+        var name: String {
+            [handler, formats.first ?? "none"].map { text in
+                String(text.unicodeScalars.map { $0.isASCII && $0.properties.isAlphabetic || ("0" ... "9").contains($0) ? Character($0) : "?" })
+            }.joined(separator: "/")
+        }
     }
 
     /// The size of the file in bytes.
@@ -251,16 +261,19 @@ struct MovieFile: Sendable {
             }
         }
         var formats: [String] = []
+        var isEmpty = false
         for part in try boxes(in: bytes, table.payload) {
             if part.type == "stsd" {
                 formats = try boxes(in: bytes, try entries(of: part)).map(\.type)
             } else {
                 try checkTable(part, in: bytes, fileSize: fileSize)
+                if part.type == "stsz" { isEmpty = uint32(bytes, part.payload.lowerBound + 8) == 0 }
             }
         }
         return Track(
             handler: text(bytes, handlerBox.payload.lowerBound + 8), id: Int32(bitPattern: id), box: box, header: header, mediaHeader: mediaHeader,
-            metadata: children.filter { metadataTypes.contains($0.type) }, formats: formats, refersOutside: refersOutside
+            metadata: children.filter { metadataTypes.contains($0.type) }, formats: formats, refersOutside: refersOutside,
+            isEmpty: isEmpty
         )
     }
 

@@ -352,7 +352,7 @@ struct VideoPreparerTests {
     // MARK: - Helpers
 
     /// Checks that every metadata box and date of a copy is the source's.
-    private func expectSameMetadata(_ copy: URL, _ source: URL) throws {
+    func expectSameMetadata(_ copy: URL, _ source: URL) throws {
         let original = try MovieFile(contentsOf: source), written = try MovieFile(contentsOf: copy)
         #expect(written.metadata.map { written.movie[$0.range] } == original.metadata.map { original.movie[$0.range] })
         #expect(MovieMetadata.dates(written.movieHeader, in: written.movie) == MovieMetadata.dates(original.movieHeader, in: original.movie))

@@ -103,7 +103,12 @@ struct VideoCutTests {
         let all = Array(movie.tracks.indices)
         /// Whether the clip passes as a copy of itself with this length.
         func isKept(_ copy: URL, length: Double) throws -> Bool {
-            try MovieMetadata.isKept(from: movie, at: clip, in: copy, trackIndexes: all, isPart: true, length: length)
+            do {
+                try MovieMetadata.check(from: movie, at: clip, in: copy, trackIndexes: all, isPart: true, length: length)
+                return true
+            } catch is VideoCheckFailure {
+                return false
+            }
         }
         // The first round makes the boxes those of a copy.
         try MovieMetadata.transfer(from: movie, at: clip, to: clip, trackIndexes: all, isPart: true)

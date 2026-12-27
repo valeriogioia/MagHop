@@ -6,6 +6,14 @@
   last known path to the contact is long. A video of 1.8 MB to a contact 15 hops away waited 76 seconds
   on "Trying to reach" before; now it waits 15. Up to 4 hops it is 10 seconds, as before. A slow route on
   which the contact answered before still gets the time it needs.
+- Videos recorded with the iPhone camera no longer stop with **Couldn’t prepare video** when **Remove
+  metadata** is off. The camera’s notes about each moment, such as how you held the phone, start a
+  little before the picture, and MagHop took that for lost metadata. Date, place and camera details are
+  kept as before. If only such notes cannot be copied, the video is sent without them. Captions that
+  would be lost still stop it. Shortened videos and videos with captions from other apps had the same
+  problem.
+- When a video cannot be prepared, the **Activity log** says which check stopped it, with a short code. It
+  never has the name, the place or the content of the video.
 - A contact who has been away for hours no longer shows as active or heard recently only because you
   wrote to them. A server can answer with an old announce of the contact, and MagHop now shows when
   the contact was really heard. Messages leave as fast as before.
