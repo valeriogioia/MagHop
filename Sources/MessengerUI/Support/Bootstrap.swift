@@ -241,7 +241,9 @@ enum MessengerBootstrap {
         #else
         model.reportSubmitter = HTTPSReportSubmitter(identity: identity)
         #endif
-        model.videoTools = VideoTools(inspector: VideoInspector(), preparer: VideoPreparer())
+        model.videoTools = VideoTools(inspector: VideoInspector(), preparer: VideoPreparer(report: { [weak activity] line in
+            Task { @MainActor in activity?.record(line: line) }
+        }))
         activity.attach(model)
         // A voice note that can't be played logs its audio mode, size and reason.
         VoiceNotePlayer.shared.report = { [weak activity] line in activity?.record(line: line) }

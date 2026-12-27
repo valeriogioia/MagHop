@@ -43,7 +43,7 @@ public struct ActivityClassification: Equatable, Sendable {
 }
 
 /// Turns the engine's plain log lines into structured activity events, by their prefixes
-/// (`Connecting`, `ANNOUNCE`, `PATH`, `MESSAGE`, `INBOX`, `RELAY`, `LINK`, `SHORT SESSION`,
+/// (`Connecting`, `VIDEO`, `ANNOUNCE`, `PATH`, `MESSAGE`, `INBOX`, `RELAY`, `LINK`, `SHORT SESSION`,
 /// `TUNNEL SYNTHESIS`, `BACKGROUND`, …), so the engine's log calls stay as they are.
 ///
 /// Every name and hash in a line is marked sensitive at capture. Lines that only repeat
@@ -71,6 +71,12 @@ public enum ActivityClassifier {
         }
         if line.hasPrefix("VOICE NOTE ") {
             return ActivityClassification(.messages, .warning, "Voice note couldn’t be played")
+        }
+        if line.hasPrefix("VIDEO not prepared: ") {
+            return ActivityClassification(.messages, .warning, "Video couldn’t be prepared (\(line.dropFirst(20)))")
+        }
+        if line.hasPrefix("VIDEO timed data left out: ") {
+            return ActivityClassification(.messages, .info, "Video prepared without the camera’s timed data (\(line.dropFirst(27)))")
         }
         if line.hasPrefix("BLOCK ") || line.hasPrefix("UNBLOCK ") || line.hasPrefix("DROP <  ") {
             return blocking(line)

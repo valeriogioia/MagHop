@@ -125,6 +125,8 @@ struct VideoTranscoding: Sendable {
     var grace = 4.0
     /// Called before each read of a track; tests hold a reader here.
     var willRead: (@Sendable () -> Void)?
+    /// Told why technical tracks are left out of the copy.
+    var note: (@Sendable (VideoCheckFailure) -> Void)?
 
     /// How long a job that ends early waits for the running reads.
     private static let readLimit = 2.0
@@ -133,22 +135,66 @@ struct VideoTranscoding: Sendable {
     /// time codes. A copy without them would lose something the source says.
     private static let metadataKinds: Set<AVMediaType> = [.subtitle, .closedCaption, .text, .metadata, .timecode]
 
+    /// The kinds a camera or an editor adds for its own use, such as how the phone was held or where
+    /// faces were. The date and the place are in the metadata of the movie. So one of these that
+    /// cannot be copied is left out, and never stops a video.
+    private static let technicalKinds: Set<AVMediaType> = [.metadata, .timecode]
+
+    /// The handlers of the technical tracks.
+    private static let technicalHandlers: Set<String> = ["meta", "tmcd"]
+
     /// The handlers of these tracks in the file.
     private static let metadataHandlers: Set<String> = ["sbtl", "subt", "clcp", "text", "meta", "tmcd"]
 
     /// The tracks that are copied as they are. Without metadata only the captions.
-    private func carriedTracks(of movie: MovieFile, in tracks: [AVAssetTrack]) -> [AVAssetTrack] {
-        let carried = tracks.filter { Self.metadataKinds.contains($0.mediaType) }
-        guard removesMetadata else { return carried }
-        let chapters = movie.chapterTracks
-        return carried.filter { $0.mediaType != .metadata && $0.mediaType != .timecode && !chapters.contains($0.trackID) }
+    ///
+    /// A track without any sample is left out: it says nothing, and the writer refuses it.
+    ///
+    /// - Parameters:
+    ///   - keepsTechnical: Whether the technical tracks are copied too.
+    ///   - start: Where the part starts.
+    private func carriedTracks(
+        of movie: MovieFile, in tracks: [AVAssetTrack], keepsTechnical: Bool, from start: CMTime
+    ) async throws -> [AVAssetTrack] {
+        let empty = Set(movie.tracks.filter(\.isEmpty).map(\.id))
+        let carried = tracks.filter { Self.metadataKinds.contains($0.mediaType) && !empty.contains($0.trackID) }
+        guard !removesMetadata else {
+            let chapters = movie.chapterTracks
+            return carried.filter { !Self.technicalKinds.contains($0.mediaType) && !chapters.contains($0.trackID) }
+        }
+        var result: [AVAssetTrack] = []
+        for track in carried {
+            if Self.technicalKinds.contains(track.mediaType) {
+                if !keepsTechnical, try await !isOnlyPlace(track, of: movie) { continue }
+                // A time code names its first frame, which a later start would make wrong.
+                if track.mediaType == .timecode, start > .zero {
+                    note?(VideoCheckFailure(check: .timeCodeMoved, track: track.mediaType.rawValue))
+                    continue
+                }
+            }
+            result.append(track)
+        }
+        return result
     }
 
-    /// The tracks of the file that must be among them.
+    /// Whether a timed metadata track has the place, and the metadata of the movie has none. Some
+    /// cameras record a route that way. The draft says that the place is kept, so it must be.
+    private func isOnlyPlace(_ track: AVAssetTrack, of movie: MovieFile) async throws -> Bool {
+        let names = try await track.load(.formatDescriptions).flatMap { CMMetadataFormatDescriptionGetIdentifiers($0) as? [String] ?? [] }
+        guard track.mediaType == .metadata, names.contains(where: { $0.lowercased().contains("location") }) else { return false }
+        let details = Data(movie.metadata.flatMap { movie.movie[$0.range] })
+        let places = [Data("ISO6709".utf8), Data("loci".utf8), Data([0xA9]) + Data("xyz".utf8)]
+        return !places.contains { details.range(of: $0) != nil }
+    }
+
+    /// The tracks of the file that must be among them: captions and chapters.
     private func requiredTracks(of movie: MovieFile) -> [MovieFile.Track] {
-        guard removesMetadata else { return movie.tracks.filter { Self.metadataHandlers.contains($0.handler) } }
+        let tracks = movie.tracks.filter { !$0.isEmpty }
+        guard removesMetadata else {
+            return tracks.filter { Self.metadataHandlers.contains($0.handler) && !Self.technicalHandlers.contains($0.handler) }
+        }
         let chapters = movie.chapterTracks
-        return movie.tracks.filter { MovieCleaner.captionHandlers.contains($0.handler) && !chapters.contains($0.id) }
+        return tracks.filter { MovieCleaner.captionHandlers.contains($0.handler) && !chapters.contains($0.id) }
     }
 
     // MARK: - Unchanged sources
@@ -175,16 +221,40 @@ struct VideoTranscoding: Sendable {
 
     /// Writes the copy, on threads of its own, and gives up when nothing moves any more.
     ///
-    /// - Throws: `VideoPreparationError`, `CancellationError`, or an error of the system.
+    /// When it fails with technical tracks, it is written once more without them.
+    ///
+    /// - Throws: `VideoCheckFailure`, `VideoPreparationError`, `CancellationError`, or an error of
+    ///   the system.
     func run(_ progress: VideoProgress) async throws {
+        do {
+            try await run(progress, keepsTechnical: true)
+        } catch {
+            let hasTechnical = try !removesMetadata && MovieFile(contentsOf: source).tracks.contains { Self.technicalHandlers.contains($0.handler) }
+            guard hasTechnical, Self.mayBeTechnical(error) else { throw error }
+            try? FileManager.default.removeItem(at: target)
+            try await run(progress, keepsTechnical: false)
+            note?(error as? VideoCheckFailure ?? VideoCheckFailure(check: .trackNotCopied, track: "system"))
+        }
+    }
+
+    /// Whether another attempt without the technical tracks may end better: not when the work was
+    /// stopped, the storage is full, or something else of the source is the reason.
+    private static func mayBeTechnical(_ error: any Error) -> Bool {
+        if let failure = error as? VideoCheckFailure, failure.error == .unsupported || failure.check == .embeddedCaptions { return false }
+        let reason = VideoPreparer.failure(error)
+        return reason as? VideoPreparationError == .failed || reason as? VideoPreparationError == .metadataNotKept
+    }
+
+    /// Writes the copy, once.
+    private func run(_ progress: VideoProgress, keepsTechnical: Bool) async throws {
         let activity = MediaActivity()
         try await withStallLimit(seconds: stallLimit, grace: grace, activity: activity) {
-            try await write(progress, activity)
+            try await write(progress, activity, keepsTechnical: keepsTechnical)
         }
     }
 
     /// Writes the copy.
-    private func write(_ progress: VideoProgress, _ activity: MediaActivity) async throws {
+    private func write(_ progress: VideoProgress, _ activity: MediaActivity, keepsTechnical: Bool) async throws {
         let movie = try MovieFile(contentsOf: source)
         let asset = VideoInspector.asset(for: source)
         let (duration, tracks) = try await asset.load(.duration, .tracks)
@@ -212,18 +282,16 @@ struct VideoTranscoding: Sendable {
             trackIndexes.append(index)
             pumps.append(Pump(
                 provider: reader.outputProvider(for: output), receiver: writer.inputReceiver(for: input), step: step,
-                bounds: isMetadata && range != nil ? CMTimeRange(start: start, end: end) : nil,
+                bounds: isMetadata ? CMTimeRange(start: start, end: end) : nil,
                 shortestFirst: shortestFirst, progress: isMain ? reportTime : nil, activity: activity, willRead: willRead
             ))
         }
 
-        // Every track with metadata must be one that the system can copy.
-        let carried = carriedTracks(of: movie, in: tracks)
+        // Every track with captions must be one that the system can copy.
+        let carried = try await carriedTracks(of: movie, in: tracks, keepsTechnical: keepsTechnical, from: start)
         if let missing = requiredTracks(of: movie).first(where: { track in !carried.contains { $0.trackID == track.id } }) {
             throw VideoCheckFailure(check: .trackNotSeen, track: missing.name)
         }
-        // A time code names its first frame, which a later start would make wrong.
-        if start > .zero, carried.contains(where: { $0.mediaType == .timecode }) { throw VideoCheckFailure(check: .timeCodeMoved) }
         guard let video = try await VideoInspector.mainTrack(.video, in: tracks) else { throw VideoCheckFailure(check: .noPicture, error: .unsupported) }
         try await checkEmbeddedCaptions(of: asset, tracks: tracks)
         let settings = try await pictureSettings(for: video)
@@ -516,17 +584,17 @@ struct VideoTranscoding: Sendable {
             sample.withUnsafeSampleBuffer { buffer in
                 // A gap between timed values is a group without any.
                 if track.mediaType == .metadata, AVTimedMetadataGroup(sampleBuffer: buffer)?.items.isEmpty == true { return }
-                guard let data = try? buffer.dataBuffer?.dataBytes() else { return }
+                guard let data = try? buffer.dataBuffer?.dataBytes(), let times = try? buffer.movieTimes() else { return }
                 var offset = 0
                 for index in 0 ..< buffer.numSamples {
                     let size = buffer.sampleSize(at: index)
-                    guard size > 0, offset + size <= data.count, let timing = try? buffer.sampleTimingInfo(at: index) else { return }
+                    guard size > 0, offset + size <= data.count else { return }
                     let bytes = data.dropFirst(offset).prefix(size)
                     offset += size
                     // A text sample starts with the length of its text.
                     if isText, bytes.prefix(2).allSatisfy({ $0 == 0 }) { continue }
-                    let first = max(0, timing.presentationTimeStamp.seconds - from)
-                    let last = min(length, (timing.presentationTimeStamp + timing.duration).seconds - from)
+                    let first = max(0, times[index].start.seconds - from)
+                    let last = min(length, times[index].end.seconds - from)
                     guard last > first else { continue }
                     var hasher = Hasher()
                     bytes.withUnsafeBytes { hasher.combine(bytes: $0) }
@@ -595,7 +663,7 @@ private struct Pump: @unchecked Sendable {
             try Task.checkCancellation()
             if index % step == 0, let sample = try cut(sample) {
                 try await receiver.append(sample)
-                progress?(sample.presentationTimeStamp.seconds)
+                progress?(sample.outputPresentationTimeStamp.seconds)
             }
             index += 1
             following = try await next()
@@ -613,10 +681,7 @@ private struct Pump: @unchecked Sendable {
         guard let bounds else { return sample }
         return try sample.withUnsafeSampleBuffer { buffer in
             guard buffer.numSamples > 0 else { return nil }
-            let parts = try (0 ..< buffer.numSamples).map { index in
-                let timing = try buffer.sampleTimingInfo(at: index)
-                return CMTimeRange(start: timing.presentationTimeStamp, duration: timing.duration).intersection(bounds)
-            }
+            let parts = try buffer.movieTimes().map { $0.intersection(bounds) }
             guard let first = parts.firstIndex(where: { $0.duration > .zero }),
                   let last = parts.lastIndex(where: { $0.duration > .zero }) else { return nil }
             var inside: CMSampleBuffer?
@@ -628,7 +693,36 @@ private struct Pump: @unchecked Sendable {
                 CMSampleTimingInfo(duration: $0.duration, presentationTimeStamp: $0.start, decodeTimeStamp: .invalid)
             }
             nonisolated(unsafe) let copy = try CMSampleBuffer(copying: inside, withNewTiming: timings)
+            // The new times are those of the movie already: nothing is moved or trimmed any more.
+            CMRemoveAttachment(copy, key: kCMSampleBufferAttachmentKey_TrimDurationAtStart)
+            CMRemoveAttachment(copy, key: kCMSampleBufferAttachmentKey_TrimDurationAtEnd)
+            CMSampleBufferSetOutputPresentationTimeStamp(copy, newValue: timings[0].presentationTimeStamp)
             return CMReadySampleBuffer(unsafeBuffer: copy)
         }
+    }
+}
+
+extension CMSampleBuffer {
+    /// When each sample shows in the movie.
+    ///
+    /// The times of a sample that is read without decoding it are those of its track. They differ
+    /// from the movie's when the edit list moves the start, as in the recordings of a phone, whose
+    /// timed values begin before the first picture. The buffer says where its first sample goes,
+    /// and what the edit list hides of it.
+    fileprivate func movieTimes() throws -> [CMTimeRange] {
+        guard numSamples > 0 else { return [] }
+        let times = try (0 ..< numSamples).map { index in
+            let timing = try sampleTimingInfo(at: index)
+            return CMTimeRange(start: timing.presentationTimeStamp, duration: timing.duration)
+        }
+        guard let first = times.first, outputPresentationTimeStamp.isNumeric, outputDuration.isNumeric else { return times }
+        var hidden = CMTime.zero
+        if let value = CMGetAttachment(self, key: kCMSampleBufferAttachmentKey_TrimDurationAtStart, attachmentModeOut: nil),
+           CFGetTypeID(value) == CFDictionaryGetTypeID() {
+            hidden = CMTimeMakeFromDictionary((value as! CFDictionary))
+        }
+        let shift = outputPresentationTimeStamp - first.start - (hidden.isNumeric ? hidden : .zero)
+        let shown = CMTimeRange(start: outputPresentationTimeStamp, duration: outputDuration)
+        return times.map { CMTimeRange(start: $0.start + shift, duration: $0.duration).intersection(shown) }
     }
 }

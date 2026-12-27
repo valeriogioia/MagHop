@@ -101,7 +101,8 @@ public struct VideoPreparer: VideoPreparing {
         defer { reporter.close() }
         do {
             let transcoding = VideoTranscoding(
-                source: source.url, range: range, quality: request.quality, target: target, stallLimit: stallLimit, willRead: willRead
+                source: source.url, range: range, quality: request.quality, target: target, stallLimit: stallLimit, willRead: willRead,
+                note: { [report] in report?(Self.logLine(for: $0, isLeftOut: true)) }
             )
             let sourceFits = try await transcoding.fitsUnchanged()
             if sourceFits, try await transcoding.isSmallEnough(source.facts) { return unchanged }
@@ -343,9 +344,11 @@ public struct VideoPreparer: VideoPreparing {
 
     /// The line for the activity log: a fixed code, with the kind of the track or the number of the
     /// system's error. It has no name, place or content of the video.
-    static func logLine(for error: any Error) -> String {
+    ///
+    /// - Parameter isLeftOut: Whether the video was prepared without the technical tracks.
+    static func logLine(for error: any Error, isLeftOut: Bool = false) -> String {
         if let failure = error as? VideoCheckFailure {
-            return "VIDEO not prepared: \(failure.check.rawValue)" + (failure.track.map { " (\($0))" } ?? "")
+            return "VIDEO \(isLeftOut ? "timed data left out" : "not prepared"): \(failure.check.rawValue)" + (failure.track.map { " (\($0))" } ?? "")
         }
         if let known = error as? VideoPreparationError { return "VIDEO not prepared: \(known)" }
         if let known = error as? MovieFile.Failure { return "VIDEO not prepared: structure (\(known))" }

@@ -317,14 +317,22 @@ enum CameraVideo {
         }
     }
 
-    /// Replaces the edit list of the timed metadata track `number`: length, media time, in the units
-    /// of the movie and of the track. The times of all tracks here have 600 in a second.
-    static func edits(_ number: Int, _ list: [(length: Int32, start: Int32)]) -> ([UInt8]) throws -> [UInt8] {
+    /// Replaces the edit list of track `number` of a kind: length and media time, in units of
+    /// 1/600 s, at a speed.
+    static func edits(
+        _ number: Int, of kind: String = "meta", _ list: [(length: Int32, start: Int32)], speed: UInt8 = 1
+    ) -> ([UInt8]) throws -> [UInt8] {
         { bytes in
-            try editTracks(bytes) { handler, index, trak in
-                guard handler == "meta", index == number else { return trak }
+            var scale: UInt32 = 600
+            _ = try MarkedMovie.edit(bytes, ["moov", "mvhd"]) { payload in
+                scale = MovieFile.uint32(payload, 12) ?? 600
+                return payload
+            }
+            let list = list.map { (length: Int32(Int64($0.length) * Int64(scale) / 600), start: $0.start) }
+            return try editTracks(bytes) { handler, index, trak in
+                guard handler == kind, index == number else { return trak }
                 let entries = list.flatMap { edit -> [UInt8] in
-                    MarkedMovie.number(UInt32(bitPattern: edit.length)) + MarkedMovie.number(UInt32(bitPattern: edit.start)) + [0, 1, 0, 0]
+                    MarkedMovie.number(UInt32(bitPattern: edit.length)) + MarkedMovie.number(UInt32(bitPattern: edit.start)) + [0, speed, 0, 0]
                 }
                 let head: [UInt8] = [0, 0, 0, 0] + MarkedMovie.number(UInt32(list.count))
                 let box = MarkedMovie.box("edts", MarkedMovie.box("elst", head + entries))
@@ -335,6 +343,24 @@ enum CameraVideo {
                 }
             }
         }
+    }
+
+    /// Gives the headers 64-bit times, and the movie and every track metadata of their own.
+    static func longHeaders(_ bytes: [UInt8]) throws -> [UInt8] {
+        /// The payload with the four numbers from `start` in 64 bits, but for those in `short`.
+        func long(_ payload: [UInt8], count: Int, short: Set<Int>) -> [UInt8] {
+            let numbers = (0 ..< count).flatMap { index -> [UInt8] in
+                let value = Array(payload[4 + index * 4 ..< 8 + index * 4])
+                return short.contains(index) ? value : [0, 0, 0, 0] + value
+            }
+            return [1] + Array(payload[1 ..< 4]) + numbers + Array(payload[(4 + count * 4)...])
+        }
+        let place = MarkedMovie.box("udta", MarkedMovie.box("\u{A9}xyz", [0, UInt8(MarkedMovie.mark.count), 0x15, 0xC7] + MarkedMovie.mark))
+        var bytes = try MarkedMovie.edit(bytes, ["moov", "mvhd"]) { long($0, count: 4, short: [2]) }
+        bytes = try MarkedMovie.edit(bytes, ["moov", "trak", "tkhd"]) { long($0, count: 5, short: [2, 3]) }
+        bytes = try MarkedMovie.edit(bytes, ["moov", "trak", "mdia", "mdhd"]) { long($0, count: 4, short: [2]) }
+        bytes = try MarkedMovie.edit(bytes, ["moov", "trak"]) { $0 + place }
+        return try MarkedMovie.edit(bytes, ["moov"]) { $0 + place }
     }
 
     // MARK: - Shapes
@@ -371,12 +397,132 @@ enum CameraVideo {
             "edit list with a gap": with(Track(kind: .illumination, groups: run(to: length, every: 0.25)), patch: edits(1, [(300, -1), (900, 0)])),
             "edit list with an offset": with(Track(kind: .illumination, groups: run(to: length, every: 0.25)), patch: edits(1, [(900, 200)])),
             "edit list in two parts": with(Track(kind: .illumination, groups: run(to: length, every: 0.25)), patch: edits(1, [(400, 0), (500, 700)])),
+            "another speed": with(Track(kind: .illumination, groups: run(to: length, every: 0.25)), patch: edits(1, [(600, 0)], speed: 2)),
+            "long headers": Options(tracks: [Track(kind: .illumination, groups: run(from: -0.2, to: length, every: 0.1))], patch: longHeaders),
+            "4K, 60 pictures": Options(duration: 1, width: 3840, height: 2160, rate: 60, tracks: [
+                Track(kind: .orientation, groups: [Group(start: -0.3, duration: 1.4)]),
+                Track(kind: .illumination, groups: run(from: -0.25, to: 1.1, every: 1 / 60.0)),
+            ]),
             "five tracks": Options(tracks: [
                 plain, Track(kind: .faces, groups: run(to: length, every: frame, emptyEach: 4)),
                 Track(kind: .illumination, groups: run(from: -0.1, to: length + 0.1, every: 0.1)),
                 Track(kind: .stillImage, groups: [Group(start: 0.7, duration: 1 / 600)]), Track(kind: .framing, groups: run(to: length, every: frame)),
             ], hasUnknownSound: true),
         ]
+    }
+}
+
+@Suite("Videos of a phone")
+struct CameraVideoTests {
+    /// The names of the shapes.
+    static let names = CameraVideo.shapes().keys.sorted()
+    /// The shapes whose second timed track no copy can have.
+    static let leftOut: Set<String> = ["no samples", "another speed"]
+
+    /// When each value of the timed track `number` shows, in seconds, as the system says.
+    private func times(_ url: URL, _ kind: AVMediaType, _ number: Int = 0) async throws -> [(start: Double, end: Double)] {
+        let asset = AVURLAsset(url: url)
+        let track = try await asset.loadTracks(withMediaType: kind)[number]
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        reader.add(output)
+        #expect(reader.startReading())
+        var result: [(start: Double, end: Double)] = []
+        while let sample = output.copyNextSampleBuffer() {
+            guard sample.numSamples > 0, sample.totalSampleSize > 8 else { continue }
+            let start = sample.outputPresentationTimeStamp.seconds
+            result.append((start, start + sample.outputDuration.seconds))
+        }
+        return result
+    }
+
+    @Test("Every shape is prepared, whole and shortened: with its date and place, or with nothing", arguments: names)
+    func shapes(name: String) async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let options = try #require(CameraVideo.shapes()[name])
+        let file = folder.url.appendingPathComponent("clip.mov")
+        try await CameraVideo.write(to: file, options)
+        let notes = VideoNotes()
+        let preparer = VideoPreparer(directory: folder.url.appendingPathComponent("work"), report: notes.add)
+        let source = try await preparer.importVideo(from: file, name: "clip.mov")
+        let place = Data("+45.0000+007.0000".utf8), camera = Data("com.apple.quicktime".utf8)
+        for (quality, range) in [(PhotoQuality.small, nil), (.small, VideoRange(start: 0.46, end: 1.4)), (.original, VideoRange(start: 0.1, end: 0.9))] {
+            let result = try await preparer.prepare(.init(source: source, range: range, quality: quality)) { _ in }
+            try VideoPreparerTests().expectSameMetadata(result.url, source.url)
+            #expect(try Data(contentsOf: result.url).range(of: place) != nil)
+            let timed = try MovieFile(contentsOf: result.url).tracks.count { $0.handler == "meta" }
+            #expect(timed == (name == "another speed" ? 0 : options.tracks.count - (Self.leftOut.contains(name) ? 1 : 0)))
+            #expect(notes.take().isEmpty == (name != "another speed"))
+
+            let clean = try await preparer.prepare(.init(source: source, range: range, quality: quality, removesMetadata: true)) { _ in }
+            let bytes = try Data(contentsOf: clean.url), movie = try MovieFile(contentsOf: clean.url)
+            #expect(try MovieCleaner.isClean(clean.url) && !MarkedMovie.isMarked(clean.url))
+            #expect(bytes.range(of: place) == nil && bytes.range(of: camera) == nil && bytes.range(of: Data("mebx".utf8)) == nil)
+            #expect(movie.tracks.allSatisfy { ["vide", "soun"].contains($0.handler) })
+            #expect(clean.facts.geometry == result.facts.geometry && clean.facts.hasAudio)
+        }
+    }
+
+    @Test("Values that begin before the first picture keep their place in the movie")
+    func times() async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let file = folder.url.appendingPathComponent("clip.mov")
+        let groups = CameraVideo.run(from: -0.25, to: 2.2, every: 0.1)
+        try await CameraVideo.write(to: file, .init(tracks: [.init(kind: .illumination, groups: groups)]))
+        let preparer = VideoPreparer(directory: folder.url.appendingPathComponent("work"))
+        let source = try await preparer.importVideo(from: file, name: "clip.mov")
+        for range in [nil, VideoRange(start: 0.52, end: 1.5)] {
+            let result = try await preparer.prepare(.init(source: source, range: range)) { _ in }
+            let start = range?.start ?? 0, length = range?.duration ?? 2
+            let expected = groups.map { (max(0, $0.start - start), min(length, $0.start + $0.duration - start)) }.filter { $1 - $0 > 0.01 }
+            let found = try await times(result.url, .metadata).filter { $0.end - $0.start > 0.01 }
+            #expect(found.count == expected.count)
+            for (value, wanted) in zip(found, expected) { #expect(abs(value.start - wanted.0) < 0.01 && abs(value.end - wanted.1) < 0.01) }
+        }
+    }
+
+    @Test("Captions that an edit list moves keep their time; captions that cannot be kept still stop the video")
+    func captions() async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        var options = VideoPreparerTests.large
+        options.captions = [.init("The bridge", start: 0, end: 1), .init("The lake", start: 1, end: 2)]
+        let plain = [UInt8](try Data(contentsOf: try await folder.sample("plain.mov", options)))
+        let notes = VideoNotes()
+        let preparer = VideoPreparer(directory: folder.url.appendingPathComponent("work"), report: notes.add)
+        let moved = folder.url.appendingPathComponent("moved.mov"), fast = folder.url.appendingPathComponent("fast.mov")
+        // Half a second later, and from half a second on.
+        try Data(CameraVideo.edits(0, of: "sbtl", [(300, -1), (900, 300)])(plain)).write(to: moved)
+        let source = try await preparer.importVideo(from: moved, name: "moved.mov")
+        let result = try await preparer.prepare(.init(source: source)) { _ in }
+        let found = try await times(result.url, .subtitle)
+        #expect(found.count == 2)
+        for (value, wanted) in zip(found, [(0.5, 1.0), (1.0, 2.0)]) { #expect(abs(value.start - wanted.0) < 0.01 && abs(value.end - wanted.1) < 0.01) }
+
+        try Data(CameraVideo.edits(0, of: "sbtl", [(600, 0)], speed: 2)(plain)).write(to: fast)
+        let other = try await preparer.importVideo(from: fast, name: "fast.mov")
+        await #expect(throws: VideoPreparationError.metadataNotKept) { _ = try await preparer.prepare(.init(source: other)) { _ in } }
+        #expect(notes.take() == " [VIDEO not prepared: timed-values (sbtl)]")
+    }
+
+    @Test("The activity log names the check, and nothing of the video")
+    func log() throws {
+        let failure = VideoCheckFailure(check: .timedValues, track: "meta/mebx")
+        let line = VideoPreparer.logLine(for: failure)
+        #expect(line == "VIDEO not prepared: timed-values (meta/mebx)")
+        let event = try #require(ActivityClassifier.classify(line))
+        #expect(event.category == .messages && event.severity == .warning && event.sensitive.isEmpty)
+        #expect(event.summary == "Video couldn’t be prepared (timed-values (meta/mebx))")
+        let left = try #require(ActivityClassifier.classify(VideoPreparer.logLine(for: failure, isLeftOut: true)))
+        #expect(left.severity == .info && left.summary == "Video prepared without the camera’s timed data (timed-values (meta/mebx))")
+        // An error of the system names the file.
+        let system = NSError(domain: AVFoundationErrorDomain, code: -11_800, userInfo: [
+            NSFilePathErrorKey: "/Users/maya/IMG_1.mov", NSUnderlyingErrorKey: NSError(domain: NSOSStatusErrorDomain, code: -12_842),
+        ])
+        #expect(VideoPreparer.logLine(for: system) == "VIDEO not prepared: system (media -11800, status -12842)")
+        #expect(VideoPreparer.logLine(for: VideoPreparationError.interrupted) == "VIDEO not prepared: interrupted")
     }
 }
 
@@ -420,17 +566,6 @@ struct CameraVideoReport {
         for line in try await Self.lines(file, name: "file") {
             print(line)
             #expect(line.hasPrefix("OK"))
-        }
-    }
-
-    @Test("Every shape", .enabled(if: ProcessInfo.processInfo.environment["MAGHOP_SHAPES"] != nil))
-    func shapes() async throws {
-        let folder = try VideoTestFolder()
-        defer { folder.remove() }
-        for (name, options) in CameraVideo.shapes().sorted(by: { $0.key < $1.key }) {
-            let file = folder.url.appendingPathComponent(name + ".mov")
-            do { try await CameraVideo.write(to: file, options) } catch { print("WRITE \(name): \(error)"); continue }
-            for line in try await Self.lines(file, name: name, qualities: [.small, .original]) { print(line) }
         }
     }
 }
