@@ -931,6 +931,7 @@ struct SettingsIdentityImportFlow: View {
                     backUpFirst: backUp,
                     confirmsReplacementAtOnce: screenshot == .replaceAlert
                 )
+                .standsAboveFold()
             }
         }
         .task {
@@ -957,6 +958,7 @@ struct SettingsIdentityImportFlow: View {
                         }
                     }
                 )
+                    .standsAboveFold()
                 .navigationBarBackButtonHiddenOnIOS()
             } else {
                 AppLockPINChallenge(

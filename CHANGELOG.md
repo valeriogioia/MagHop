@@ -17,6 +17,15 @@
 - The **Activity log** stays still while you read it, at the top too. New events only raise the number
   on **New events**; a tap shows them. With a full log and 10 new events a second, the open log used
   97% of a processor core before and 6% after (iPhone 17 simulator on a remote Mac, 30 seconds).
+- With VoiceOver, a tap on **New events** in the **Activity log** moves to the newest event. Before, the
+  button disappeared and VoiceOver lost its place.
+- On a half-open iPhone Duo no screen runs across the fold any more. **Settings** shows your profile and
+  the rows above it and the appearance controls below; contact details, **My profile**, **Help**,
+  **Licenses**, **Offline delivery**, **Delivery path** and the PIN keypad use both halves too. Forms and
+  short screens, such as **Enter LXMF address** and **Review contact**, stay above the fold with their
+  button. Closed and fully open, nothing changes.
+- On iPhone Duo the title over the **Active peers** below the fold has the color of the other titles. Blue
+  is only for what you can tap.
 
 ### Search the active peers
 

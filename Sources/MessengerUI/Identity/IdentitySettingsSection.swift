@@ -303,6 +303,7 @@ extension View {
         #if os(iOS)
         return fullScreenCover(isPresented: isPresented) {
             IdentityDeletionFailedView { model.dismissDeletionFailure() }
+                .standsAboveMeasuredFold()
         }
         #else
         return sheet(isPresented: isPresented) {

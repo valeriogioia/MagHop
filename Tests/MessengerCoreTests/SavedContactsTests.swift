@@ -171,6 +171,27 @@ struct SavedContactsTests {
         #expect(results.sections.last?.rows.count == 2)
     }
 
+    @Test("# comes after the letters of every writing system", arguments: ["en", "it", "sv", "ru", "ar", "he", "ja", "zh", "ko"])
+    func otherSectionLast(language: String) {
+        let names: [String?] = [
+            "7", "٣ نور", "🌲 Pine", "🇮🇹", "@home", "«Eva»", "", "   ", nil,
+            "Zoe", "Дмитрий", "سارة", "דנה", "佐藤", "강민",
+        ]
+        let results = results("", over: names, locale: Locale(identifier: language))
+        #expect(results.sections.last?.letter == "#")
+        #expect(results.sections.last?.rows.count == 9)
+        #expect(results.sections.dropLast().allSatisfy { $0.letter != "#" })
+        #expect(results.destinations.count == names.count)
+    }
+
+    @Test("# stays last while searching")
+    func otherSectionLastFiltered() {
+        let results = results("no", over: ["🌙 Noor", "Zeno", "2 Nora", "Dino", "Дмитрий", "Åno", "Bea"], locale: Locale(identifier: "sv"))
+        #expect(results.sections.map(\.letter) == ["D", "Z", "Å", "#"])
+        #expect(results.sections.last?.rows.count == 2)
+        #expect(results.countText == "5 of 7 contacts")
+    }
+
     @Test("Names are ordered as a reader expects, with numbers by value and equal names by address")
     func order() {
         let results = results("", over: ["Node 10", "node 9", "Alex", "álex", "Alex", "Nóra"])

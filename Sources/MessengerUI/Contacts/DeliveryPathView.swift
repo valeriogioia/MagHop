@@ -85,6 +85,8 @@ struct DeliveryPathView: View {
                     title: "Contact blocked",
                     message: "Path details are hidden for blocked contacts."
                 )
+            } footer: {
+                EmptyView()
             }
         } else if let report {
             let lookup = finder.lookup(for: destination)
@@ -94,8 +96,8 @@ struct DeliveryPathView: View {
                 }
                 evidence(report: report, lookup: lookup, now: now)
                 recentDeliveries(now: now)
-            }
-            .safeAreaInset(edge: .bottom) {
+                    .startsBelowFold()
+            } footer: {
                 footer(report: report, lookup: lookup)
                     .padding(.horizontal, MagHopStyle.screenInset)
                     .padding(.vertical, 8)
@@ -105,17 +107,15 @@ struct DeliveryPathView: View {
         }
     }
 
-    /// The scrolling content.
-    private func scroll<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                content()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MagHopStyle.screenInset)
-            .padding(.top, 12)
-            .padding(.bottom, 24)
-        }
+    /// The scrolling content with the action in place under it.
+    private func scroll<Content: View, Footer: View>(
+        @ViewBuilder _ content: @escaping () -> Content, @ViewBuilder footer: @escaping () -> Footer
+    ) -> some View {
+        DuoFoldingPage(
+            spacing: 12,
+            insets: EdgeInsets(top: 12, leading: MagHopStyle.screenInset, bottom: 24, trailing: MagHopStyle.screenInset),
+            content: content, footer: footer
+        )
     }
 
     /// The line above a known route while a lookup runs or just ended.
@@ -158,6 +158,7 @@ struct DeliveryPathView: View {
                 ContactRowDivider()
                 fact("Direct link", DeliveryPathText.directLink(isOpen: isLinkOpen, roundTrip: report.linkRoundTrip))
             }
+            .startsBelowFold()
         case .notConnected:
             DeliveryPathEmptyCard(
                 systemImage: "wifi", name: name, title: "No connection", message: "Connect to a server to look for a path."
@@ -184,6 +185,7 @@ struct DeliveryPathView: View {
                 ContactRowDivider()
                 fact("Direct link", DeliveryPathText.directLink(isOpen: isLinkOpen, roundTrip: report.linkRoundTrip))
             }
+            .startsBelowFold()
         case .noPath, .unavailable:
             if lookup?.isLooking == true {
                 lookingCard(name: name)
@@ -226,6 +228,7 @@ struct DeliveryPathView: View {
                     fact("Link distance", DeliveryPathText.linkHops(hops))
                 }
             }
+            .startsBelowFold()
         }
     }
 

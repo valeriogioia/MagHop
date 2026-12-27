@@ -77,9 +77,11 @@ struct AppLockSettingsView: View {
             }
             #endif
         }
+        .standsAboveFold()
         .magHopNavigationTitle()
         .navigationDestination(item: $flow) { flow in
             AppLockFlowView(lock: lock, flow: flow, initialStep: initialStep, finish: { finish(flow) })
+                .clearOfDuoFold(.split)
         }
         .alert("Turn off App Lock?", isPresented: turnOffAlert) {
             Button("Cancel", role: .cancel) {}
@@ -547,6 +549,7 @@ struct AppLockFlowView: View {
                 lock.setGracePeriod(period)
                 finish()
             }
+            .standsAboveFold()
         case .forgot:
             AppLockForgotView(
                 lock: lock,
@@ -560,6 +563,7 @@ struct AppLockFlowView: View {
                     }
                 }
             )
+                .standsAboveFold()
         }
     }
 

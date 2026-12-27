@@ -489,7 +489,6 @@ struct ActivePeerSeatedHeader<Trailing: View>: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The row, or several with the largest text.
@@ -549,7 +548,7 @@ struct ActivePeerSeatedHeader<Trailing: View>: View {
             .accessibilityLabel("Back to \(parent)")
             Text(verbatim: title)
                 .font(.title3.weight(theme.titleWeight))
-                .foregroundStyle(theme == .pop ? theme.palette(for: scheme).chatsTitle : Color.primary)
+                .foregroundStyle(.primary)
                 .lineLimit(isLarge ? nil : 1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused(titleFocus, equals: .screen)

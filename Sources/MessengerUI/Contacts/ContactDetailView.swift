@@ -187,6 +187,7 @@ struct ContactDetailView: View {
                 paneNetwork(detail: detail, now: now)
             } else {
                 phoneNetwork(detail: detail)
+                    .startsBelowFold()
             }
             if isPane {
                 // The board's inspector has no Notifications section: Mute notifications stays
@@ -532,6 +533,7 @@ struct ContactDetailView: View {
                 }
             } else {
                 blockedActions(name: detail.title)
+                    .startsBelowFold()
             }
         }
     }

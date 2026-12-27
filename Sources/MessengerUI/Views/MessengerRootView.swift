@@ -485,6 +485,7 @@ struct HomeView: View {
                 isOnboarding = false
                 path = [.connection, route]
             }
+            .standsAboveMeasuredFold()
         } else {
             mainScreens
             .environment(\.pushRoute, PushRoute(push: push))
@@ -686,6 +687,7 @@ struct HomeView: View {
                         )
                 } else {
                     destination(route)
+                        .clearOfDuoFold(route.duoPagePlace)
                 }
             }
         }
