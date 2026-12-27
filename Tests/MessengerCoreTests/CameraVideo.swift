@@ -417,7 +417,7 @@ struct CameraVideoTests {
     /// The names of the shapes.
     static let names = CameraVideo.shapes().keys.sorted()
     /// The shapes whose second timed track no copy can have.
-    static let leftOut: Set<String> = ["no samples", "another speed"]
+    static let leftOut: Set<String> = ["no samples", "no groups", "another speed"]
 
     /// When each value of the timed track `number` shows, in seconds, as the system says.
     private func times(_ url: URL, _ kind: AVMediaType, _ number: Int = 0) async throws -> [(start: Double, end: Double)] {
@@ -475,10 +475,10 @@ struct CameraVideoTests {
         let source = try await preparer.importVideo(from: file, name: "clip.mov")
         for range in [nil, VideoRange(start: 0.52, end: 1.5)] {
             let result = try await preparer.prepare(.init(source: source, range: range)) { _ in }
-            let start = range?.start ?? 0, length = range?.duration ?? 2
+            let start = range?.start ?? 0, length = try #require(range?.duration ?? source.facts.duration)
             let expected = groups.map { (max(0, $0.start - start), min(length, $0.start + $0.duration - start)) }.filter { $1 - $0 > 0.01 }
             let found = try await times(result.url, .metadata).filter { $0.end - $0.start > 0.01 }
-            #expect(found.count == expected.count)
+            #expect(found.count == expected.count, "\(found) \(expected)")
             for (value, wanted) in zip(found, expected) { #expect(abs(value.start - wanted.0) < 0.01 && abs(value.end - wanted.1) < 0.01) }
         }
     }
