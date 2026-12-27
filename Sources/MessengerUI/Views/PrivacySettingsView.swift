@@ -28,6 +28,11 @@ struct PrivacySettingsView: View {
     /// The layout of the window: on iPhone the media switch comes last, as on its board.
     @Environment(\.windowLayout) private var windowLayout
 
+    #if DEBUG
+    /// Whether it opens scrolled to its end (`--screen privacy-media`).
+    static var opensAtEnd = false
+    #endif
+
     /// Opens Privacy for `model`.
     init(model: MessengerModel) {
         self.model = model
@@ -51,6 +56,9 @@ struct PrivacySettingsView: View {
             .magHopScreenInsets(top: 12)
             .padding(.bottom, 24)
         }
+        #if DEBUG
+        .defaultScrollAnchor(Self.opensAtEnd ? .bottom : nil)
+        #endif
         .background(MagHopSurface.background.ignoresSafeArea())
         .magHopNavigationTitle()
     }
