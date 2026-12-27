@@ -71,7 +71,7 @@ public enum PastedImage {
     }
 
     /// Whether `data` is a drawing in a vector format (SVG, PDF, EPS). It counts as a document,
-    /// not as a photo: it travels as the file it is, whatever Remove photo metadata says. Its
+    /// not as a photo: it travels as the file it is, whatever Remove metadata says. Its
     /// first bytes decide; `fileExtension` only for bytes that are neither a drawing nor an
     /// image, so that a damaged SVG stays a document too, and a photo with a wrong name does not
     /// become one.

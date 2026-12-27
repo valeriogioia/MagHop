@@ -74,6 +74,8 @@ struct MovieFile: Sendable {
     let size: Int
     /// The family, from the major brand; QuickTime when there is none.
     let container: Container
+    /// The major brand and the compatible ones, at most 32; empty when there are none.
+    let brands: [String]
     /// The boxes of the file, as offsets in the file.
     let topLevel: [Box]
     /// Whether the last box is longer than the file, as in a copy that was cut off.
@@ -95,6 +97,31 @@ struct MovieFile: Sendable {
     /// Whether it has a picture track.
     var hasVideo: Bool {
         tracks.contains { $0.handler == "vide" }
+    }
+
+    /// The part of `movie` with the boxes inside the movie box.
+    var contents: Range<Int> {
+        (Self.uint32(movie, 0) == 1 ? 16 : 8) ..< movie.count
+    }
+
+    /// The tracks that another one names as its chapters: their titles or their pictures.
+    var chapterTracks: Set<Int32> {
+        var result: Set<Int32> = []
+        for track in tracks {
+            let parts = (try? Self.boxes(in: movie, track.box.payload)) ?? []
+            for list in parts where list.type == "tref" {
+                let references = (try? Self.boxes(in: movie, list.payload)) ?? []
+                for reference in references where reference.type == "chap" { result.formUnion(Self.trackIDs(reference, in: movie)) }
+            }
+        }
+        return result
+    }
+
+    /// The tracks a reference names.
+    static func trackIDs(_ reference: Box, in bytes: [UInt8]) -> [Int32] {
+        stride(from: reference.payload.lowerBound, to: reference.payload.upperBound - 3, by: 4).compactMap { offset in
+            uint32(bytes, offset).map { Int32(bitPattern: $0) }
+        }
     }
 
     /// Reads the structure of the file at `url`.
@@ -124,8 +151,12 @@ struct MovieFile: Sendable {
         self.isTruncated = isTruncated
         if let brand = boxes.first, brand.type == "ftyp", brand.payload.count >= 4 {
             let start = brand.payload.lowerBound
-            container = Self.text(try Self.read(handle, start ..< start + 4), 0) == "qt  " ? .quickTime : .mpeg4
+            let bytes = try Self.read(handle, start ..< start + min(brand.payload.count, 136))
+            // The second one is a version.
+            brands = stride(from: 0, to: bytes.count - 3, by: 4).filter { $0 != 4 }.map { Self.text(bytes, $0) }
+            container = brands.first == "qt  " ? .quickTime : .mpeg4
         } else {
+            brands = []
             container = .quickTime
         }
 

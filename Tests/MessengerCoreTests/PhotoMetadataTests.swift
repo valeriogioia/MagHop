@@ -408,17 +408,17 @@ struct PhotoMetadataTests {
         try MetadataSamples.expectClean(ProfilePhotoImaging.renderDerivative(source: prepared.data, crop: .initial), "\(type) shared")
     }
 
-    @Test("Remove photo metadata is off by default, also in settings saved before it existed, and is saved")
+    @Test("Remove metadata is off by default, also in settings saved before it existed, and is saved")
     func settingDefault() throws {
-        #expect(!AppSettings().removesPhotoMetadata)
+        #expect(!AppSettings().removesMediaMetadata)
         var settings = AppSettings()
-        settings.removesPhotoMetadata = true
+        settings.removesMediaMetadata = true
         let saved = try JSONEncoder().encode(settings)
-        #expect(try JSONDecoder().decode(AppSettings.self, from: saved).removesPhotoMetadata)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: saved).removesMediaMetadata)
         var older = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
         #expect(older.removeValue(forKey: "removesPhotoMetadata") != nil)
         let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: older))
-        #expect(!decoded.removesPhotoMetadata)
+        #expect(!decoded.removesMediaMetadata)
     }
 }
 
@@ -460,7 +460,7 @@ struct PhotoMetadataModelTests {
         draft.addFile(name: "Lake cabin.jpg", data: source)
 
         // Turned on after the photo was added, and sent with the draft as it was.
-        model.setRemovesPhotoMetadata(true)
+        model.setRemovesMediaMetadata(true)
         #expect(await model.send("On", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
         let cleaned = try #require(sent(engine).last?.photo)
         try MetadataSamples.expectClean(cleaned, "\(quality)")
@@ -470,7 +470,7 @@ struct PhotoMetadataModelTests {
         var other = AttachmentDraft()
         try other.setPhoto(source, name: nil, removingMetadata: true)
         try other.setPhotoQuality(quality)
-        model.setRemovesPhotoMetadata(false)
+        model.setRemovesMediaMetadata(false)
         #expect(await model.send("Off", attachments: other, sendDirectly: true, to: Self.peer) == .sent)
         let kept = try #require(sent(engine).last?.photo)
         #expect(try !MetadataSamples.read(kept, kCGImagePropertyGPSDictionary).isEmpty)
@@ -488,7 +488,7 @@ struct PhotoMetadataModelTests {
         let before = try #require(draft.photoSize(at: .small))
         let total = model.limitDecision(caption: "", draft: draft).total
 
-        model.setRemovesPhotoMetadata(true)
+        model.setRemovesMediaMetadata(true)
         for _ in 0 ..< 200 where model.attachmentDraft(for: Self.peer).photo?.removesMetadata != true {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
@@ -518,7 +518,7 @@ struct PhotoMetadataModelTests {
         #expect(await model.send("Off", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
         #expect(sent(engine).last?.files == [notes] + pictures)
 
-        model.setRemovesPhotoMetadata(true)
+        model.setRemovesMediaMetadata(true)
         #expect(await model.send("On", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
         let files = try #require(sent(engine).last?.files)
         #expect(files.first == notes)
@@ -537,7 +537,7 @@ struct PhotoMetadataModelTests {
     func latePhoto(removed: Bool) async throws {
         let directory = try TemporaryDirectory()
         let (model, engine) = try await makeModel(directory)
-        model.setRemovesPhotoMetadata(removed)
+        model.setRemovesMediaMetadata(removed)
         let (first, late) = try (MetadataSamples.photo(.jpeg), MetadataSamples.photo(.heic))
         await model.setDraftPhoto(first, name: nil, to: Self.peer)
         let photo = try #require(model.attachmentDraft(for: Self.peer).photo)
@@ -563,7 +563,7 @@ struct PhotoMetadataModelTests {
         model.setAttachmentDraft(draft, for: Self.peer)
 
         for removed in [true, false] {
-            model.setRemovesPhotoMetadata(removed)
+            model.setRemovesMediaMetadata(removed)
             for _ in 0 ..< 200 where !model.attachmentDraft(for: Self.peer).followsPhotoMetadata(removed: removed) {
                 try await Task.sleep(nanoseconds: 20_000_000)
             }
@@ -600,14 +600,14 @@ struct PhotoMetadataModelTests {
         var draft = AttachmentDraft()
         try draft.setPhoto(MetadataSamples.photo(.jpeg), name: "First.jpg")
         draft.addPicture(name: "Lake.jpg", data: damaged)
-        model.setRemovesPhotoMetadata(true)
+        model.setRemovesMediaMetadata(true)
         model.setAttachmentDraft(draft, for: Self.peer)
         #expect(await model.send("On", attachments: draft, sendDirectly: true, to: Self.peer) == .storageFailed)
         #expect(model.storageError == "The details could not be removed from “Lake.jpg”. Remove it or choose another photo.")
         #expect(sent(engine).isEmpty)
         #expect(model.attachmentDraft(for: Self.peer) == draft)
 
-        model.setRemovesPhotoMetadata(false)
+        model.setRemovesMediaMetadata(false)
         #expect(await model.send("Off", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
         #expect(sent(engine).last?.files == [damaged])
     }
@@ -671,7 +671,7 @@ struct PhotoMetadataModelTests {
     func drawings() async throws {
         let directory = try TemporaryDirectory()
         let (model, engine) = try await makeModel(directory)
-        model.setRemovesPhotoMetadata(true)
+        model.setRemovesMediaMetadata(true)
         let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
         let drawings: [(String, Data)] = try [
             ("plain.svg", Data(svg.utf8)),

@@ -216,8 +216,6 @@ struct VideoModelTests {
 
         let draft = AttachmentDraft().with(video: model.videoDraft(for: Self.peer))
         #expect(draft.isReady)
-        // Remove photo metadata is for photos: the video is no picture for it.
-        model.setRemovesPhotoMetadata(true)
         #expect(await model.send("Look", attachments: draft, sendDirectly: false, to: Self.peer) == .sent)
         let sends = engine.calls.compactMap { call -> LXMFAttachmentFields? in
             if case .sendAttachments(_, _, _, let fields, _) = call { return fields }
@@ -232,6 +230,125 @@ struct VideoModelTests {
         let record = try #require(store.messages(with: Self.peer).first?.video)
         #expect(record.kind == .file && record.video == .playable && record.duration == 18 && record.size == 300)
         #expect(record.isPicture == nil)
+    }
+
+    /// The bytes of the files of every send so far.
+    private func sentFiles(_ engine: MockMessengerEngine) -> [Data] {
+        engine.calls.flatMap { call -> [Data] in
+            if case .sendAttachments(_, _, _, let fields, _) = call { return fields.files.map(\.data) }
+            return []
+        }
+    }
+
+    @Test("A changed Remove metadata prepares the video again, and what was made before is never sent")
+    func metadataSetting() async throws {
+        let directory = try TemporaryDirectory()
+        let preparer = FakePreparer(directory: directory.url)
+        let (model, engine, _) = try makeModel(directory, preparer: preparer)
+        await model.launch()
+        let file = try picked(directory)
+        await model.addVideo(name: "Video", to: Self.peer) { file }
+        try await wait("the first preparation") { await preparer.requests.count == 1 }
+        #expect(await preparer.requests.last?.removesMetadata == false)
+        await preparer.end(size: 111)
+        try await wait("it is ready") { model.videoDraft(for: Self.peer)?.prepared != nil }
+        let stale = AttachmentDraft().with(video: model.videoDraft(for: Self.peer))
+
+        model.setRemovesMediaMetadata(true)
+        #expect(model.videoDraft(for: Self.peer)?.phase == .preparing)
+        #expect(model.videoDraft(for: Self.peer)?.results.isEmpty == true)
+        // The composer still holds the earlier one, for example when Send was pressed just before.
+        #expect(await model.send("Look", attachments: stale, sendDirectly: false, to: Self.peer) == .refused)
+        try await wait("the second preparation") { await preparer.requests.count == 2 }
+        #expect(await preparer.requests.last?.removesMetadata == true)
+        await preparer.end(size: 222)
+        try await wait("it is ready again") { model.videoDraft(for: Self.peer)?.prepared != nil }
+        #expect(model.videoDraft(for: Self.peer)?.prepared?.facts.size == 222)
+        #expect(await model.send("Look", attachments: stale, sendDirectly: false, to: Self.peer) == .refused)
+        #expect(sentFiles(engine).isEmpty)
+        let current = AttachmentDraft().with(video: model.videoDraft(for: Self.peer))
+        #expect(await model.send("Look", attachments: current, sendDirectly: false, to: Self.peer) == .sent)
+        #expect(sentFiles(engine) == [Data(repeating: 5, count: 222)])
+    }
+
+    @Test("Turning Remove metadata on while a video is prepared drops that result; a cancelled one stays cancelled")
+    func metadataSettingMeanwhile() async throws {
+        let directory = try TemporaryDirectory()
+        let preparer = FakePreparer(directory: directory.url)
+        let (model, _, _) = try makeModel(directory, preparer: preparer)
+        let file = try picked(directory)
+        await model.addVideo(name: "Video", to: Self.peer) { file }
+        try await wait("the first preparation") { await preparer.requests.count == 1 }
+        model.setRemovesMediaMetadata(true)
+        try await wait("the second preparation") { await preparer.requests.count == 2 }
+        await preparer.end(size: 111)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(model.videoDraft(for: Self.peer)?.prepared == nil)
+        model.cancelVideoPreparation(for: Self.peer)
+        await preparer.end()
+        model.setRemovesMediaMetadata(false)
+        #expect(model.videoDraft(for: Self.peer)?.phase == .cancelled)
+        #expect(model.videoDraft(for: Self.peer)?.removesMetadata == false)
+    }
+
+    @Test("Details that cannot be removed block Send, also with Original; the other files stay")
+    func metadataNotRemoved() async throws {
+        let directory = try TemporaryDirectory()
+        let preparer = FakePreparer(directory: directory.url)
+        let (model, engine, _) = try makeModel(directory, preparer: preparer)
+        await model.launch()
+        model.setRemovesMediaMetadata(true)
+        let file = try picked(directory)
+        await model.addVideo(name: "Video", to: Self.peer) { file }
+        try await wait("the preparation") { await preparer.requests.count == 1 }
+        await preparer.end(error: .metadataNotRemoved)
+        try await wait("the failure") { model.videoDraft(for: Self.peer)?.phase == .failed }
+        let video = try #require(model.videoDraft(for: Self.peer))
+        #expect(video.cannotRemoveMetadata && video.isFailureFinal && !video.canUseOriginal(within: 1_000_000))
+        #expect(VideoText.metadataNotRemoved(video.name)
+            == "The details could not be removed from “Lake trail.mov”. Remove it or choose another video.")
+        var files = AttachmentDraft()
+        _ = files.addFile(name: "North ridge.gpx", data: Data(count: 10))
+        let draft = files.with(video: video)
+        #expect(!draft.isReady)
+        #expect(await model.send("Look", attachments: draft, sendDirectly: false, to: Self.peer) != .sent)
+        #expect(sentFiles(engine).isEmpty)
+        model.removeVideo(for: Self.peer)
+        #expect(files.with(video: nil).isReady && files.files.count == 1)
+        // With the switch off the same video can go.
+        model.setRemovesMediaMetadata(false)
+        let again = try picked(directory)
+        await model.addVideo(name: "Video", to: Self.peer) { again }
+        try await wait("the next preparation") { await preparer.requests.count == 2 }
+        #expect(await preparer.requests.last?.removesMetadata == false)
+        await preparer.end()
+    }
+
+    @Test("A video from Files is sent as it is, whatever the switch says, also after Edit message")
+    func fromFiles() async throws {
+        let directory = try TemporaryDirectory()
+        let preparer = FakePreparer(directory: directory.url)
+        let (model, engine, store) = try makeModel(directory, preparer: preparer)
+        await model.launch()
+        model.setRemovesMediaMetadata(true)
+        let file = try picked(directory)
+        await model.addVideo(name: "Video", isFromFiles: true, to: Self.peer) { file }
+        try await wait("the preparation") { await preparer.requests.count == 1 }
+        let request = try #require(await preparer.requests.first)
+        #expect(request.quality == .original && request.range == nil && !request.removesMetadata)
+        await preparer.end(size: 333)
+        try await wait("it is ready") { model.videoDraft(for: Self.peer)?.prepared != nil }
+        // Neither the switch nor a choice changes it.
+        model.setRemovesMediaMetadata(false)
+        model.setRemovesMediaMetadata(true)
+        model.setVideoQuality(.small, for: Self.peer)
+        model.setVideoRange(VideoRange(start: 1, end: 3), for: Self.peer)
+        let video = try #require(model.videoDraft(for: Self.peer))
+        #expect(video.prepared != nil && video.quality == .original && video.range == nil)
+        #expect(await preparer.requests.count == 1)
+        #expect(await model.send("Look", attachments: AttachmentDraft().with(video: video), sendDirectly: false, to: Self.peer) == .sent)
+        #expect(sentFiles(engine) == [Data(repeating: 5, count: 333)])
+        #expect(store.messages(with: Self.peer).first?.video?.isFromFiles == true)
     }
 
     @Test("Cancel keeps the draft; Prepare video starts again")

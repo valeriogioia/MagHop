@@ -42,7 +42,7 @@ extension MessengerModel {
     @discardableResult
     public func setDraftPhoto(_ data: Data, name: String?, to destination: Data) async -> PhotoAddResult {
         let (photo, video) = (attachmentDrafts[destination]?.photo, videoDrafts[destination]?.id)
-        guard let encoded = await Self.encodedPhoto(data, name: name, removingMetadata: removesPhotoMetadata) else { return .unreadable }
+        guard let encoded = await Self.encodedPhoto(data, name: name, removingMetadata: removesMediaMetadata) else { return .unreadable }
         var draft = attachmentDrafts[destination] ?? AttachmentDraft()
         // Nobody was asked about one that came meanwhile.
         if let current = videoDrafts[destination]?.id, current != video {
@@ -57,7 +57,7 @@ extension MessengerModel {
         return .photo(size: encoded.selected?.data.count ?? 0)
     }
 
-    /// Adds an image to a conversation's draft as a file that follows Remove photo metadata, so that
+    /// Adds an image to a conversation's draft as a file that follows Remove metadata, so that
     /// it replaces nothing. Returns false when the draft holds as many files as a message carries.
     @discardableResult
     public func addDraftPicture(_ data: Data, name: String?, to destination: Data) -> Bool {
@@ -76,31 +76,34 @@ extension MessengerModel {
         return draft.photo
     }
 
-    /// Settings → Privacy → Remove photo metadata.
-    public var removesPhotoMetadata: Bool {
-        settings.removesPhotoMetadata
+    /// Settings → Privacy → Remove metadata.
+    public var removesMediaMetadata: Bool {
+        settings.removesMediaMetadata
     }
 
-    /// Turns Remove photo metadata on or off. It applies to every photo sent from now on, also
-    /// those already in a draft, whose sizes are computed again; messages already sent keep their
-    /// photo as it is, through their retries.
-    public func setRemovesPhotoMetadata(_ enabled: Bool) {
-        guard settings.removesPhotoMetadata != enabled else { return }
+    /// Turns Remove metadata on or off. It applies to every photo and video sent from now on, also
+    /// those already in a draft, which are prepared again with their sizes; messages already sent
+    /// stay as they are, through their retries.
+    public func setRemovesMediaMetadata(_ enabled: Bool) {
+        guard settings.removesMediaMetadata != enabled else { return }
         var updated = settings
-        updated.removesPhotoMetadata = enabled
+        updated.removesMediaMetadata = enabled
         settings = updated
         store.updateSettings(updated)
         saveNow()
         for destination in Array(attachmentDrafts.keys) {
             followPhotoMetadataSetting(in: destination)
         }
+        for destination in Array(videoDrafts.keys) {
+            followMetadataSetting(ofVideoFor: destination)
+        }
     }
 
     /// Encodes the photo of a conversation's draft and the pictures beside it again when they do
-    /// not follow Remove photo metadata, so that the sizes shown are those that would be sent.
+    /// not follow Remove metadata, so that the sizes shown are those that would be sent.
     /// `send` checks it again.
     private func followPhotoMetadataSetting(in destination: Data) {
-        let removed = settings.removesPhotoMetadata
+        let removed = settings.removesMediaMetadata
         guard let draft = attachmentDrafts[destination], !draft.followsPhotoMetadata(removed: removed) else { return }
         Task {
             guard let encoded = try? await draft.settingPhotoMetadata(removed: removed),
@@ -129,7 +132,7 @@ extension MessengerModel {
         }
         return AttachmentLimitDecision(
             total: draft.total(caption: caption, carriesReceiptMarker: marker), smallTotal: smallTotal, relay: relay,
-            videoQuality: draft.video?.quality,
+            videoQuality: draft.video?.quality, isVideoFromFiles: draft.video?.isFromFiles == true,
             sendLimit: maximumMessageSize
         )
     }
@@ -170,11 +173,11 @@ extension MessengerModel {
         }
         guard !photoSendsInPreparation.contains(destination) else { return .refused }
         // The setting as it is now decides, also for a photo chosen before it changed.
-        while !draft.followsPhotoMetadata(removed: settings.removesPhotoMetadata) {
+        while !draft.followsPhotoMetadata(removed: settings.removesMediaMetadata) {
             photoSendsInPreparation.insert(destination)
             defer { photoSendsInPreparation.remove(destination) }
             do {
-                draft = try await draft.settingPhotoMetadata(removed: settings.removesPhotoMetadata)
+                draft = try await draft.settingPhotoMetadata(removed: settings.removesMediaMetadata)
             } catch {
                 storageError = error.text
                 return .storageFailed
@@ -184,6 +187,11 @@ extension MessengerModel {
         guard !caption.isTooLong, draft.isReady, destination.count == 16, !isBlocked(destination) else { return .refused }
         // Never an earlier video while a new one is loaded in its place, or one that was removed.
         guard !isLoadingVideo(for: destination), draft.video.map({ $0.id == videoDrafts[destination]?.id }) ?? true else {
+            return .refused
+        }
+        // The setting once more, for the file that would go: one made before it changed never does.
+        guard draft.video?.followsMetadata(removed: settings.removesMediaMetadata) ?? true else {
+            followMetadataSetting(ofVideoFor: destination)
             return .refused
         }
         let body = caption.isBlank ? "" : text
@@ -283,7 +291,9 @@ extension MessengerModel {
         removeVideo(for: message.peer)
         if let video, let url = attachmentURL(video, of: message) {
             // In the tray before this returns, so that the text cannot go without it.
-            let choice = beginChoice(name: video.name, quality: .original, for: message.peer)
+            let choice = beginChoice(
+                name: video.name, quality: .original, isFromFiles: video.isFromFiles == true, for: message.peer
+            )
             Task {
                 let result = await loadVideo(choice, for: message.peer) { try PickedVideo(copying: url, name: video.name) }
                 if case .notVideo(let picked) = result { picked.discard() }

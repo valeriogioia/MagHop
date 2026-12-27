@@ -50,14 +50,18 @@ public struct VideoPreparationRequest: Equatable, Sendable {
     public var source: VideoSource
     /// The part to keep; nil for the whole video.
     public var range: VideoRange?
-    /// The quality. Original without a range is the source file, byte for byte.
+    /// The quality. Original without a range is the source file, byte for byte, unless its
+    /// metadata is removed.
     public var quality: PhotoQuality
+    /// Whether the result has no date, location, camera details or other metadata (Remove metadata).
+    public var removesMetadata: Bool
 
     /// Creates a request.
-    public init(source: VideoSource, range: VideoRange? = nil, quality: PhotoQuality = .small) {
+    public init(source: VideoSource, range: VideoRange? = nil, quality: PhotoQuality = .small, removesMetadata: Bool = false) {
         self.source = source
         self.range = range
         self.quality = quality
+        self.removesMetadata = removesMetadata
     }
 }
 
@@ -90,6 +94,8 @@ public enum VideoPreparationError: Error, Equatable, Sendable {
     case unsupported
     /// The result would lose metadata of the source (date, place, camera, captions).
     case metadataNotKept
+    /// The metadata of the source cannot be removed, or some was still there afterwards.
+    case metadataNotRemoved
     /// There is no room for the working files.
     case noSpace
     /// The system stopped the work, for example because the app left the screen.
@@ -100,7 +106,7 @@ public enum VideoPreparationError: Error, Equatable, Sendable {
     /// Whether the same request can never succeed, so that offering to try again is no help.
     public var isFinal: Bool {
         switch self {
-        case .unreadable, .unsupported, .metadataNotKept: true
+        case .unreadable, .unsupported, .metadataNotKept, .metadataNotRemoved: true
         case .noSpace, .interrupted, .failed: false
         }
     }
@@ -117,7 +123,8 @@ public protocol VideoPreparing: Sendable {
     /// - Throws: `VideoPreparationError`, or `CancellationError` when the task was cancelled.
     func importVideo(from url: URL, name: String) async throws -> VideoSource
 
-    /// Prepares a video, keeping the source's metadata and orientation. Cancelling the task
+    /// Prepares a video, keeping the source's orientation and captions, and its metadata unless the
+    /// request removes it: then the result was read again and has none. Cancelling the task
     /// stops the work and removes its partial file. A result of any size is returned: the size
     /// of the whole message is decided by `AttachmentLimitDecision`.
     ///

@@ -115,6 +115,9 @@ struct VideoTranscoding: Sendable {
     let quality: PhotoQuality
     /// The file to write.
     let target: URL
+    /// Whether the metadata of the source is left out: only captions are copied then, and the
+    /// result still has to go through `MovieCleaner`.
+    var removesMetadata = false
     /// After how many seconds in which no sample moves the work counts as stuck; it is four times
     /// as long before the first picture.
     var stallLimit = 30.0
@@ -132,6 +135,21 @@ struct VideoTranscoding: Sendable {
 
     /// The handlers of these tracks in the file.
     private static let metadataHandlers: Set<String> = ["sbtl", "subt", "clcp", "text", "meta", "tmcd"]
+
+    /// The tracks that are copied as they are. Without metadata only the captions.
+    private func carriedTracks(of movie: MovieFile, in tracks: [AVAssetTrack]) -> [AVAssetTrack] {
+        let carried = tracks.filter { Self.metadataKinds.contains($0.mediaType) }
+        guard removesMetadata else { return carried }
+        let chapters = movie.chapterTracks
+        return carried.filter { $0.mediaType != .metadata && $0.mediaType != .timecode && !chapters.contains($0.trackID) }
+    }
+
+    /// The tracks of the file that must be among them.
+    private func requiredTracks(of movie: MovieFile) -> [MovieFile.Track] {
+        guard removesMetadata else { return movie.tracks.filter { Self.metadataHandlers.contains($0.handler) } }
+        let chapters = movie.chapterTracks
+        return movie.tracks.filter { MovieCleaner.captionHandlers.contains($0.handler) && !chapters.contains($0.id) }
+    }
 
     // MARK: - Unchanged sources
 
@@ -200,11 +218,12 @@ struct VideoTranscoding: Sendable {
         }
 
         // Every track with metadata must be one that the system can copy.
-        guard movie.tracks.allSatisfy({ track in
-            !Self.metadataHandlers.contains(track.handler) || tracks.contains { $0.trackID == track.id }
-        }) else { throw VideoPreparationError.metadataNotKept }
+        let carried = carriedTracks(of: movie, in: tracks)
+        guard requiredTracks(of: movie).allSatisfy({ track in carried.contains { $0.trackID == track.id } }) else {
+            throw VideoPreparationError.metadataNotKept
+        }
         // A time code names its first frame, which a later start would make wrong.
-        if start > .zero, tracks.contains(where: { $0.mediaType == .timecode }) { throw VideoPreparationError.metadataNotKept }
+        if start > .zero, carried.contains(where: { $0.mediaType == .timecode }) { throw VideoPreparationError.metadataNotKept }
         guard let video = try await VideoInspector.mainTrack(.video, in: tracks) else { throw VideoPreparationError.unsupported }
         try await checkEmbeddedCaptions(of: asset, tracks: tracks)
         let settings = try await pictureSettings(for: video)
@@ -217,7 +236,7 @@ struct VideoTranscoding: Sendable {
             let sound = try await compressedAudio(track)
             try connect(track, sound.output, sound.input)
         }
-        for track in tracks where Self.metadataKinds.contains(track.mediaType) {
+        for track in carried {
             let copy = try await copied(track)
             let type = AVAssetTrack.AssociationType.metadataReferent.rawValue
             let describesPicture = try await track.loadAssociatedTracks(ofType: .metadataReferent).contains { $0.trackID == video.trackID }
@@ -270,9 +289,12 @@ struct VideoTranscoding: Sendable {
         }
 
         let isPart = range != nil
-        try MovieMetadata.transfer(from: movie, at: source, to: target, trackIndexes: trackIndexes, isPart: isPart)
-        guard try MovieMetadata.isKept(from: movie, at: source, in: target, trackIndexes: trackIndexes, isPart: isPart, length: length),
-              try await isTimedMetadataKept(of: asset, tracks: tracks, from: start, to: end, activity) else { throw VideoPreparationError.metadataNotKept }
+        try MovieMetadata.transfer(from: movie, at: source, to: target, trackIndexes: trackIndexes, isPart: isPart, removes: removesMetadata)
+        guard try MovieMetadata.isKept(
+            from: movie, at: source, in: target, trackIndexes: trackIndexes, isPart: isPart, length: length, removes: removesMetadata
+        ), try await isTimedMetadataKept(of: asset, originals: carried, from: start, to: end, activity) else {
+            throw VideoPreparationError.metadataNotKept
+        }
         progress.update(1)
     }
 
@@ -450,9 +472,8 @@ struct VideoTranscoding: Sendable {
     /// Whether the copy has every caption and timed value of the selected part, at its time, and no
     /// other one.
     private func isTimedMetadataKept(
-        of asset: AVURLAsset, tracks: [AVAssetTrack], from start: CMTime, to end: CMTime, _ activity: MediaActivity
+        of asset: AVURLAsset, originals: [AVAssetTrack], from start: CMTime, to end: CMTime, _ activity: MediaActivity
     ) async throws -> Bool {
-        let originals = tracks.filter { Self.metadataKinds.contains($0.mediaType) }
         guard !originals.isEmpty else { return true }
         let copy = VideoInspector.asset(for: target)
         let copies = try await copy.load(.tracks).filter { Self.metadataKinds.contains($0.mediaType) }

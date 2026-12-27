@@ -17,6 +17,8 @@ struct VideoTrimView: View {
     /// Whether it is the panel of iPad and Mac. The presenter decides: inside its own sheet an iPad
     /// is as narrow as an iPhone.
     let isPanel: Bool
+    /// Whether the copy leaves out the metadata (Remove metadata).
+    let removesMetadata: Bool
     /// Takes the selected part; nil for the whole video.
     let done: (VideoRange?) -> Void
     @State private var start: Double
@@ -35,13 +37,14 @@ struct VideoTrimView: View {
 
     /// Creates the screen with the part selected now.
     init(
-        source: VideoSource, length: Double, range: VideoRange?, inspector: any VideoInspecting, isPanel: Bool,
+        source: VideoSource, length: Double, range: VideoRange?, inspector: any VideoInspecting, isPanel: Bool, removesMetadata: Bool,
         done: @escaping (VideoRange?) -> Void
     ) {
         self.source = source
         self.length = length
         self.inspector = inspector
         self.isPanel = isPanel
+        self.removesMetadata = removesMetadata
         self.done = done
         _start = State(initialValue: range?.start ?? 0)
         _end = State(initialValue: range?.end ?? length)
@@ -97,6 +100,12 @@ struct VideoTrimView: View {
                 .font(.subheadline)
                 .monospacedDigit()
                 film.frame(height: 52)
+                Text(VideoText.trimNote(removesMetadata: removesMetadata))
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.88))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
             }
             .padding(.top, duoSeating.map { $0.playerPanel.fold + 14 } ?? 0)
             // The space above it, and the bottom margin of the screen, belong to the same half.
@@ -131,7 +140,7 @@ struct VideoTrimView: View {
                 endSlider("Start", value: Binding(get: { start }, set: { move(isStart: true, to: $0) }))
                 endSlider("End", value: Binding(get: { end }, set: { move(isStart: false, to: $0) }))
             }
-            Text("Trimming keeps the original file and its metadata.")
+            Text(VideoText.trimNote(removesMetadata: removesMetadata))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -310,7 +319,10 @@ struct VideoTrimPresenter: ViewModifier {
     private func trim(isPanel: Bool) -> some View {
         if let draft = model.videoDraft(for: peer), let source = draft.source, let length = source.facts.duration, length > 0,
            let inspector = model.videoTools?.inspector {
-            VideoTrimView(source: source, length: length, range: draft.range, inspector: inspector, isPanel: isPanel) { range in
+            VideoTrimView(
+                source: source, length: length, range: draft.range, inspector: inspector, isPanel: isPanel,
+                removesMetadata: draft.removesMetadata
+            ) { range in
                 model.setVideoRange(range, for: peer)
             }
         }

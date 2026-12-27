@@ -28,7 +28,7 @@ public enum PhotoEncoder {
     /// A photo in a format every device shows: HEIC becomes a JPEG of the same size, with its
     /// metadata, orientation and colour profile, as the photo picker did itself before it also
     /// offered videos. Any other format, and a photo that cannot be converted, stays as it is.
-    /// Remove photo metadata is applied later, when the photo is encoded for its quality.
+    /// Remove metadata is applied later, when the photo is encoded for its quality.
     public static func compatiblePhoto(_ data: Data) -> Data {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source) as String?,
               UTType(type)?.conforms(to: .heif) == true || UTType(type)?.conforms(to: .heic) == true else { return data }

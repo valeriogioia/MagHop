@@ -71,7 +71,23 @@ public enum VideoText {
     }
 
     /// What the file carries along, in the tray.
-    public static let keepsMetadata = "Videos keep their original metadata, including date and location."
+    public static func metadataNote(_ draft: VideoDraft) -> String {
+        if draft.isFromFiles { return "Added from Files. This video keeps its original metadata." }
+        return draft.removesMetadata ? "Date, location and camera details will be removed."
+            : "This video keeps its metadata, including date and location."
+    }
+
+    /// The same for the copy that Shorten makes.
+    public static func trimNote(removesMetadata: Bool) -> String {
+        removesMetadata ? "The trimmed copy won’t include the date, location or camera details. Your original stays unchanged."
+            : "The trimmed copy keeps its metadata. Your original stays unchanged."
+    }
+
+    /// Shown when the details of the video called `name` cannot be removed.
+    public static func metadataNotRemoved(_ name: String) -> String {
+        "The details could not be removed from “\(FileNameText.shortened(FileNameText.plain(name)))”. Remove it or choose another video."
+    }
+
     /// The same before an export.
     public static let exportMetadata = "The file keeps its metadata, including the date and location if recorded."
     /// Shown after Cancel.

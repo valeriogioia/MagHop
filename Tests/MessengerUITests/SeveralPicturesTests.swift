@@ -12,7 +12,7 @@ import Testing
 import UniformTypeIdentifiers
 
 /// Several pictures added at once, for every way in that takes more than one: the first is the
-/// message's photo, the others are files that follow Remove photo metadata, unless they were
+/// message's photo, the others are files that follow Remove metadata, unless they were
 /// picked in Files. The iPad's drop and Files run here too, as they share their code.
 @Suite("Several pictures at once")
 struct SeveralPicturesTests {

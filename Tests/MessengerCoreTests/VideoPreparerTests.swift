@@ -365,7 +365,7 @@ struct VideoPreparerTests {
     }
 
     /// The captions of a movie with their times.
-    private func captions(in url: URL) async throws -> [SampleVideo.Caption] {
+    func captions(in url: URL) async throws -> [SampleVideo.Caption] {
         try await withTaskExecutorPreference(MediaThread()) { try await readCaptions(in: url) }
     }
 

@@ -259,6 +259,7 @@ enum MessengerBootstrap {
             SharedScreenshot(screen: options.screen)?.prepare(model)
             FileScreenshot(screen: options.screen)?.prepare(model)
             VideoScreenshot(screen: options.screen)?.prepare(model)
+            if options.screen == "privacy-media-on" { model.setRemovesMediaMetadata(true) }
         }
         #endif
         if let draft = options.draft, let destination = options.openChat {

@@ -56,6 +56,24 @@ there before your first chat and works without a connection.
 - Looking through your contacts sends nothing and changes no chat, draft or unread count. MagHop does
   not ask for the contacts of your device.
 
+### Remove the metadata from videos too
+
+**Settings → Privacy → Photos and videos → Remove metadata** now removes the date, the location and the
+camera details from the videos you send as well, not only from photos. If you had **Remove photo
+metadata** on, it stays on and now covers videos too.
+
+- It works at every quality, also with **Original** and after **Shorten**. Orientation, colors, sound
+  and captions stay. Your own video, videos you receive and videos you save are not changed.
+- Before you send, the draft says whether the video keeps its details or loses them.
+- MagHop reads the finished video again and checks that nothing is left. If the details cannot be
+  removed, it says so and does not send the video.
+- Changing the switch while a video waits in a draft prepares the video again.
+- On iPhone and iPad a photo or video added from **Files** is sent exactly as it is, with its details,
+  and the draft says so. It has no quality and no **Shorten**. On the Mac every photo and video follows
+  the switch.
+- With **Original** the video is copied, not compressed again: a one-minute video of 4.4 MB took 0.04
+  seconds instead of none. **Small** took as long as before, 4.7 seconds (on a remote Mac).
+
 ## 0.3.0 - 2026-12-24
 
 ### Videos in chats

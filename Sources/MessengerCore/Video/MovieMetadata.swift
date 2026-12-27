@@ -12,6 +12,10 @@ import Foundation
 ///
 /// A shortened copy leaves out what shows or names the parts that were cut away: preview pictures
 /// that some cameras and shops embed, and chapter lists.
+///
+/// With Remove metadata on, nothing is carried over but what belongs to playing the movie: whether
+/// a track is on, which tracks are alternatives, and their languages. `MovieCleaner` then writes
+/// the file that is sent.
 enum MovieMetadata {
     /// Replaces the metadata of the finished movie at `copy` with that of `source`.
     ///
@@ -21,14 +25,17 @@ enum MovieMetadata {
     ///   - copy: The finished copy, changed in place.
     ///   - trackIndexes: For each track of the copy, in order, the index of its source track.
     ///   - isPart: Whether the copy holds a part of the source only.
+    ///   - removes: Whether the metadata and the dates of the source are left out.
     /// - Throws: `VideoPreparationError.metadataNotKept` when something cannot be carried over.
-    static func transfer(from source: MovieFile, at sourceURL: URL, to copy: URL, trackIndexes: [Int], isPart: Bool) throws {
+    static func transfer(
+        from source: MovieFile, at sourceURL: URL, to copy: URL, trackIndexes: [Int], isPart: Bool, removes: Bool = false
+    ) throws {
         let written = try MovieFile(contentsOf: copy)
         guard written.tracks.count == trackIndexes.count, trackIndexes.allSatisfy(source.tracks.indices.contains) else {
             throw VideoPreparationError.metadataNotKept
         }
-        let outside = try metadataOutsideMovie(of: source, at: sourceURL, isPart: isPart)
-        let inside = source.metadata + trackIndexes.flatMap { source.tracks[$0].metadata }
+        let outside = removes ? [] : try metadataOutsideMovie(of: source, at: sourceURL, isPart: isPart)
+        let inside = removes ? [] : source.metadata + trackIndexes.flatMap { source.tracks[$0].metadata }
         guard inside.allSatisfy({ !pointsIntoFile($0, in: source.movie) }),
               outside.count + inside.reduce(0, { $0 + $1.range.count }) <= MovieFile.Limits.metadata else {
             throw VideoPreparationError.metadataNotKept
@@ -39,26 +46,33 @@ enum MovieMetadata {
         for box in try MovieFile.boxes(in: written.movie, headerLength(of: written.movie) ..< written.movie.count)
         where movieParts.contains(box.type) {
             if box.type == "trak", let (track, index) = tracks.next() {
-                movie += try self.track(track, in: written.movie, from: source.tracks[index], of: source, isPart: isPart)
+                movie += try self.track(track, in: written.movie, from: source.tracks[index], of: source, isPart: isPart, removes: removes)
             } else if box.type == "mvhd" {
-                movie += try withDates(of: source.movieHeader, in: source.movie, box, in: written.movie)
+                movie += removes ? Array(written.movie[box.range]) : try withDates(of: source.movieHeader, in: source.movie, box, in: written.movie)
             }
         }
-        for box in source.metadata { movie += kept(Array(source.movie[box.range]), isPart: isPart) }
+        for box in source.metadata where !removes { movie += kept(Array(source.movie[box.range]), isPart: isPart) }
         try replaceMovie(of: written, at: copy, with: boxed("moov", movie) + outside)
     }
 
     /// Checks the copy as it is on disk against the source: every metadata box and every date must
     /// be there, and no box, track or media beyond what belongs to the copy.
     ///
-    /// - Parameter length: The seconds the copy was made of.
+    /// - Parameters:
+    ///   - length: The seconds the copy was made of.
+    ///   - removes: Whether the copy must have no metadata instead. Its dates are not looked at:
+    ///     `MovieCleaner` empties them.
     static func isKept(
-        from source: MovieFile, at sourceURL: URL, in copy: URL, trackIndexes: [Int], isPart: Bool, length: Double
+        from source: MovieFile, at sourceURL: URL, in copy: URL, trackIndexes: [Int], isPart: Bool, length: Double, removes: Bool = false
     ) throws -> Bool {
         let written = try MovieFile(contentsOf: copy)
         guard written.tracks.count == trackIndexes.count, trackIndexes.allSatisfy(source.tracks.indices.contains),
               try hasOnlyKnownParts(written), !isPart || written.tracks.allSatisfy({ ends($0, in: written.movie, before: length + 0.3) })
         else { return false }
+        if removes {
+            return written.metadata.isEmpty && !written.topLevel.contains { MovieFile.metadataTypes.contains($0.type) }
+                && zip(written.tracks, trackIndexes).allSatisfy { $0.metadata.isEmpty && $0.handler == source.tracks[$1].handler }
+        }
         /// The bytes of the boxes of the copy, one after the other.
         func bytes(_ boxes: [MovieFile.Box]) -> [UInt8] { boxes.flatMap { written.movie[$0.range] } }
         /// What the copy must have of the boxes of the source.
@@ -138,10 +152,8 @@ enum MovieMetadata {
     /// A metadata box for the copy: as it is, or for a part of the source without the previews
     /// and chapter lists inside it. It is empty when nothing else is left.
     ///
-    /// This is the one place that decides which metadata boxes go into a result. A source that is
-    /// sent unchanged does not pass it: an option to remove metadata must have such a file written
-    /// again, and must also cover the header dates, the timed metadata tracks and the check in
-    /// `isKept`.
+    /// This is the one place that decides which metadata boxes go into a result that keeps them. A
+    /// source that is sent unchanged does not pass it.
     static func kept(_ bytes: [UInt8], isPart: Bool, depth: Int = 0) -> [UInt8] {
         guard isPart else { return bytes }
         let start = headerLength(of: bytes), type = MovieFile.text(bytes, 4)
@@ -217,13 +229,13 @@ enum MovieMetadata {
 
     /// A track of the copy with the metadata, dates, language and role of its source track.
     private static func track(
-        _ track: MovieFile.Track, in bytes: [UInt8], from original: MovieFile.Track, of source: MovieFile, isPart: Bool
+        _ track: MovieFile.Track, in bytes: [UInt8], from original: MovieFile.Track, of source: MovieFile, isPart: Bool, removes: Bool
     ) throws -> [UInt8] {
         var result: [UInt8] = []
         for box in try MovieFile.boxes(in: bytes, track.box.payload) where trackParts.contains(box.type) {
             switch box.type {
             case "tkhd":
-                var header = try withDates(of: original.header, in: source.movie, box, in: bytes)
+                var header = removes ? Array(bytes[box.range]) : try withDates(of: original.header, in: source.movie, box, in: bytes)
                 copyRole(of: original.header, in: source.movie, to: &header)
                 result += header
             case "mdia":
@@ -233,7 +245,7 @@ enum MovieMetadata {
                         media += bytes[part.range]
                         continue
                     }
-                    var header = try withDates(of: original.mediaHeader, in: source.movie, part, in: bytes)
+                    var header = removes ? Array(bytes[part.range]) : try withDates(of: original.mediaHeader, in: source.movie, part, in: bytes)
                     copyLanguage(of: original.mediaHeader, in: source.movie, to: &header)
                     media += header
                 }
@@ -242,7 +254,7 @@ enum MovieMetadata {
                 result += bytes[box.range]
             }
         }
-        for box in original.metadata { result += kept(Array(source.movie[box.range]), isPart: isPart) }
+        for box in original.metadata where !removes { result += kept(Array(source.movie[box.range]), isPart: isPart) }
         return boxed("trak", result)
     }
 

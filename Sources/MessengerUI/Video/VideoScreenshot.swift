@@ -38,6 +38,12 @@ enum VideoScreenshot: String, CaseIterable {
     case removed = "video-removed"
     /// The draft, ready to send.
     case draft = "video-draft"
+    /// The draft with Remove metadata on.
+    case draftPrivate = "video-draft-private"
+    /// The draft with a video from Files, and a file.
+    case files = "video-files"
+    /// The details could not be removed.
+    case metadataError = "video-metadata-error"
     /// Preparing video, held.
     case preparing = "video-preparing"
     /// Preparation cancelled.
@@ -46,6 +52,8 @@ enum VideoScreenshot: String, CaseIterable {
     case failed = "video-failed"
     /// Shorten video.
     case trim = "video-trim"
+    /// Shorten video with Remove metadata on.
+    case trimPrivate = "video-trim-private"
     /// Message info of a sent video.
     case info = "video-info"
     /// Media of Shared in chat.
@@ -73,7 +81,7 @@ enum VideoScreenshot: String, CaseIterable {
     /// Whether the video is ours, on its way or sent.
     private var isOutgoing: Bool {
         switch self {
-        case .sent, .sending, .info, .draft, .mixed, .preparing, .cancelled, .failed, .trim: true
+        case .sent, .sending, .info, .draft, .mixed, .preparing, .cancelled, .failed, .trim, .draftPrivate, .files, .metadataError, .trimPrivate: true
         default: false
         }
     }
@@ -83,11 +91,12 @@ enum VideoScreenshot: String, CaseIterable {
         ContactsModel.shared(for: model).save(DemoVideos.maya)
         model.videoTools = DemoVideos.tools(
             checks: self == .checking ? .hold : self == .unsupported ? .fail : .real,
-            preparations: self == .failed ? .fail : self == .preparing || self == .cancelled ? .hold : .real
+            preparations: self == .failed ? .fail : self == .metadataError ? .keepDetails : self == .preparing || self == .cancelled ? .hold : .real
         )
+        model.setRemovesMediaMetadata([.draftPrivate, .metadataError, .trimPrivate].contains(self))
         Self.requested = self
         // The composer reads the text as the chat opens.
-        if [.draft, .mixed, .preparing, .cancelled, .failed].contains(self) {
+        if [.draft, .draftPrivate, .files, .metadataError, .mixed, .preparing, .cancelled, .failed].contains(self) {
             model.setDraft("The bridge is open again.", for: DemoVideos.maya)
         }
         guard self != .attach else { return }
@@ -107,7 +116,7 @@ enum VideoScreenshot: String, CaseIterable {
             if self == .removed, let (message, video) = await Self.video(in: model) { model.removeVideo(video, of: message) }
             return
         }
-        await DemoVideos.attach(url, isHeld: self == .sending, in: model)
+        await DemoVideos.attach(url, isHeld: self == .sending, isFromFiles: self == .files, in: model)
         switch self {
         case .cancelled:
             model.cancelVideoPreparation(for: DemoVideos.maya)

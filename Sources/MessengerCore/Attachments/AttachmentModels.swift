@@ -120,8 +120,11 @@ public struct StoredAttachment: Codable, Equatable, Identifiable, Sendable {
     /// How often the check of a received video had no result; nil before and after a verdict.
     public var undecidedVideoChecks: Int?
     /// Whether a file of ours is a picture that was added as a photo, so that Edit message lets
-    /// it follow Remove photo metadata again. Nil for other files. Never sent.
+    /// it follow Remove metadata again. Nil for other files. Never sent.
     public var isPicture: Bool?
+    /// Whether a video of ours was added from Files on iPhone or iPad, so that Edit message sends
+    /// the same bytes again. Nil for other files. Never sent.
+    public var isFromFiles: Bool?
 
     /// Creates an attachment record.
     public init(
@@ -218,6 +221,8 @@ public struct OutgoingAttachments: Equatable, Sendable {
     /// The prepared video, which is copied from its file and never read into `fields`. It goes
     /// first among the named files.
     public var video: PreparedVideo?
+    /// Whether the video was added from Files on iPhone or iPad, kept locally only.
+    public var isVideoFromFiles = false
     /// The positions in `fields.files` of pictures added as photos, kept locally only.
     public var pictureFiles: Set<Int>
 
