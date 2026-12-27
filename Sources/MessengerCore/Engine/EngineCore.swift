@@ -2775,7 +2775,7 @@ actor EngineCore {
                 log("\(outboundLogPrefix(id))\(id) write failed (\(error)); counted as sent")
             }
         }
-        let wait = proofWait(after: message.transmissions, to: message.destination)
+        let wait = proofWait(for: message)
         outbound[id]?.phase = .awaitingProof(deadline: time.addingTimeInterval(wait))
         outbound[id]?.directSince = message.directSince ?? time
         outbound[id]?.directSentAt = time

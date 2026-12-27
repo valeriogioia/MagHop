@@ -104,7 +104,8 @@ struct DirectAttemptState: Sendable {
 /// Direct delivery next to a relay.
 ///
 /// A message goes straight to its recipient first. Without an answer within `relayDelay(for:)`,
-/// about 10 s on ordinary routes, it goes to a relay, and the direct way goes on beside it:
+/// 10 s on ordinary routes and at most 15 s on longer ones not measured yet, it goes to a relay,
+/// and the direct way goes on beside it:
 ///
 /// - A message in one packet keeps the copies it has left (`maximumTransmissions`), at their usual
 ///   times (`proofTimeout` apart), also once a relay stored it: a recipient that is there but lost
@@ -120,10 +121,15 @@ extension EngineCore {
     /// Seconds a message to `destination` waits for an answer before it goes to a relay.
     ///
     /// Twice the measured time of an answer when there is one, otherwise a time that grows with
-    /// the hops above `relayDelayHops`; never less than `relayDelay`, or than
-    /// `silentContactRelayDelay` right after the contact left another message unanswered. The
-    /// number of hops does not tell a slow radio from the internet: only a measurement does.
-    func relayDelay(for destination: Data) -> TimeInterval {
+    /// the hops above `relayDelayHops`, up to `relayDelayMaximum`; never less than `relayDelay`, or
+    /// than `silentContactRelayDelay` right after the contact left another message unanswered. The
+    /// number of hops does not tell a slow radio from the internet: only a measurement does, and
+    /// only a measurement waits longer than that maximum.
+    ///
+    /// - Parameters:
+    ///   - destination: The contact.
+    ///   - isCapped: Whether `relayDelayMaximum` applies; false for a message no relay may take.
+    func relayDelay(for destination: Data, isCapped: Bool = true) -> TimeInterval {
         let time = now()
         let hops = router.path(to: destination, at: time)?.hops ?? peers.entry(for: destination)?.recipient.pathHops ?? 1
         let ordinary = max(configuration.relayDelay, 0)
@@ -133,7 +139,9 @@ extension EngineCore {
             return max(shortest, 2 * measured)
         }
         let extraHops = max(0, hops - configuration.relayDelayHops)
-        return extraHops == 0 ? shortest : ordinary + Double(extraHops) * max(configuration.relayDelayPerHop, 0)
+        guard extraHops > 0 else { return shortest }
+        let byLength = ordinary + Double(extraHops) * max(configuration.relayDelayPerHop, 0)
+        return isCapped ? min(byLength, max(ordinary, configuration.relayDelayMaximum)) : byLength
     }
 
     /// How long an answer from `destination` takes on its present route: the round trip of a link
@@ -292,9 +300,10 @@ extension EngineCore {
     /// `freshRouteGrace`, or half of a longer wait for the relay, when another server heard the
     /// recipient too: it may have left the server its path goes through, and the next copy goes
     /// through the other one.
-    func proofWait(after transmission: Int, to destination: Data) -> TimeInterval {
-        guard transmission == 1, router.hasOtherRoute(to: destination) else { return configuration.proofTimeout }
-        return min(configuration.proofTimeout, max(configuration.freshRouteGrace, relayDelay(for: destination) / 2))
+    func proofWait(for message: OutboundMessage) -> TimeInterval {
+        guard message.transmissions == 1, router.hasOtherRoute(to: message.destination) else { return configuration.proofTimeout }
+        let delay = relayDelay(for: message.destination, isCapped: mayUseRelay(message))
+        return min(configuration.proofTimeout, max(configuration.freshRouteGrace, delay / 2))
     }
 
     // MARK: From the direct way to a relay

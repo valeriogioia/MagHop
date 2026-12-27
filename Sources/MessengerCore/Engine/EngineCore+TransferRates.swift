@@ -97,7 +97,7 @@ extension EngineCore {
 
     /// The bytes of a message as packed, without a stamp. Counted once: a message can hold 25 MB, and the
     /// engine asks at each attempt. 0 for one that cannot be packed.
-    private func packedSize(of id: UUID) -> Int {
+    func packedSize(of id: UUID) -> Int {
         if let known = outbound[id]?.packedSize { return known }
         let size = (try? outbound[id]?.message.packedLength()) ?? 0
         outbound[id]?.packedSize = size

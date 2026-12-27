@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A message to a contact who is away goes to **Offline delivery** after 15 seconds at most, also when the
+  last known path to the contact is long. A video of 1.8 MB to a contact 15 hops away waited 76 seconds
+  on "Trying to reach" before; now it waits 15. Up to 4 hops it is 10 seconds, as before. A slow route on
+  which the contact answered before still gets the time it needs.
 - A contact who has been away for hours no longer shows as active or heard recently only because you
   wrote to them. A server can answer with an old announce of the contact, and MagHop now shows when
   the contact was really heard. Messages leave as fast as before.

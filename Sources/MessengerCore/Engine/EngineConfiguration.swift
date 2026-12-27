@@ -78,6 +78,9 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Seconds added for each further hop: what Reticulum allows per hop
     /// (`RNS.Reticulum.DEFAULT_PER_HOP_TIMEOUT`).
     public var relayDelayPerHop: TimeInterval = 6
+    /// The longest wait on a route whose answers were not measured. The path to a contact that is
+    /// away is an old one, so its length says little.
+    public var relayDelayMaximum: TimeInterval = 15
     /// The wait, instead of `relayDelay`, for a contact that just left a message unanswered.
     public var silentContactRelayDelay: TimeInterval = 4
     /// Seconds that shorter wait applies after an unanswered message. A proof ends it. Zero turns

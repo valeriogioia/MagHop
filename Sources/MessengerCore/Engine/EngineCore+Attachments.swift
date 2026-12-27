@@ -42,10 +42,14 @@ extension EngineCore {
     }
 
     /// The exact length of the stamped deposit of a message, which relays check against their
-    /// announced limits.
+    /// announced limits. The message is packed for it once only (`packedSize(of:)`): the engine asks
+    /// at every tick while the relay's turn is near.
     func depositSizeEstimate(_ message: OutboundMessage) -> Int {
-        let packed = (try? message.message.packedLength(withStamp: message.stamp != nil)) ?? Int.max / 2
-        return LXMFPropagatedMessage.stampedLength(packedLength: packed)
+        let size = packedSize(of: message.id)
+        // 0: it cannot be packed, so no relay takes it.
+        guard size > 0 else { return LXMFPropagatedMessage.stampedLength(packedLength: Int.max / 2) }
+        // The stamp is one more binary value, with 2 bytes of header.
+        return LXMFPropagatedMessage.stampedLength(packedLength: size + (message.stamp == nil ? 0 : LXMFMessage.stampLength + 2))
     }
 
     /// Why a message may not go to a relay, or nil when it may: relay selection is Off, the user

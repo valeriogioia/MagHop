@@ -249,19 +249,68 @@ struct RelaySoonerTests {
         await harness.finish()
     }
 
+    @Test("Up to 4 hops the relay comes after 10 s, on a longer route after 15 s at most", arguments: [(4, 10.0), (15, 15.0)], [false, true])
+    func longestWait(route: (hops: Int, wait: TimeInterval), isLong: Bool) async throws {
+        let harness = try await WaitHarness.start(hops: route.hops) { $0.silentContactDuration = 0 }
+        let id = await harness.send(isLong ? textOverALink : "Are you there?")
+        let taken = try #require(await harness.seconds { harness.events.outbound(id).contains(where: isStored) })
+        #expect(taken >= route.wait && taken <= route.wait + 4, "\(taken)")
+        #expect(harness.deposits == 1)
+        // What no relay may take keeps the pace of its copies.
+        #expect(await harness.engine.core.relayDelay(for: PeerFactory.destination, isCapped: false) == (route.hops == 4 ? 10 : 76))
+        if !isLong {
+            // The other copies still go beside the relay.
+            #expect(await harness.seconds { harness.copies.count == 3 } != nil)
+        }
+        await harness.finish()
+    }
+
+    @Test("The size of a 20 MB message is counted once, not at every check whether a relay takes it")
+    func sizeCountedOnce() async throws {
+        let harness = try await WaitHarness.start()
+        let core = harness.engine.core
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: "Video",
+            attachments: LXMFAttachmentFields(files: [.init(name: "Trail.mp4", data: Data(repeating: 7, count: 20_000_000))]),
+            directOnly: false, sentAt: harness.clock.now(), retryUntil: nil
+        )
+        #expect(await eventually { harness.linksToPeer == 1 })
+        for _ in 0 ..< 8 { await harness.clock.step() }
+        let message = try #require(await core.outbound[id])
+        let known = try #require(message.packedSize)
+        // Exact, also with the stamp a recipient may ask for.
+        #expect(try known == message.message.packedLength())
+        var stamped = message
+        stamped.stamp = Data(count: LXMFMessage.stampLength)
+        let expected = LXMFPropagatedMessage.stampedLength(packedLength: try message.message.packedLength(withStamp: true))
+        #expect(await core.depositSizeEstimate(stamped) == expected)
+        await harness.finish()
+    }
+
     @Test("A longer route waits longer, until its answers are measured")
     func routeLength() async throws {
         let harness = try await WaitHarness.start(hops: 6) { $0.silentContactDuration = 0 }
         let core = harness.engine.core
         let peer = PeerFactory.destination
-        #expect(await core.relayDelay(for: peer) == 22)
+        #expect(await core.relayDelay(for: peer) == 15)
         let taken = try #require(await harness.secondsToStorage())
-        #expect(taken >= 22 && taken <= 25, "\(taken)")
+        #expect(taken >= 15 && taken <= 18, "\(taken)")
         // Fast answers prove that the hops are no slow ones.
         _ = try await harness.sendAnswered(after: 1)
-        #expect(await core.relayDelay(for: peer) == 22)
+        #expect(await core.relayDelay(for: peer) == 15)
         _ = try await harness.sendAnswered(after: 1)
         #expect(await core.relayDelay(for: peer) == 10)
+        await harness.finish()
+    }
+
+    @Test("A long route measured as slow keeps twice its fastest answer, over 15 s")
+    func slowLongRoute() async throws {
+        let harness = try await WaitHarness.start(hops: 15) { $0.silentContactDuration = 0 }
+        for _ in 0 ..< 2 { _ = try await harness.sendAnswered(after: 12) }
+        #expect(await harness.engine.core.relayDelay(for: PeerFactory.destination) == 24)
+        let taken = try #require(await harness.secondsToStorage())
+        #expect(taken >= 24 && taken <= 27, "\(taken)")
         await harness.finish()
     }
 
