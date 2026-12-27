@@ -68,6 +68,14 @@ struct MovieFile: Sendable {
         var formats: [String]
         /// Whether its media is in another file or on the network.
         var refersOutside: Bool
+
+        /// The kind and the first format, for the activity log: "meta/mebx" for example. Other
+        /// characters than letters and digits, which only a damaged file has, become "?".
+        var name: String {
+            [handler, formats.first ?? "none"].map { text in
+                String(text.unicodeScalars.map { $0.isASCII && $0.properties.isAlphabetic || ("0" ... "9").contains($0) ? Character($0) : "?" })
+            }.joined(separator: "/")
+        }
     }
 
     /// The size of the file in bytes.

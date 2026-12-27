@@ -207,7 +207,7 @@ struct VideoTranscoding: Sendable {
         ) throws {
             let isMetadata = Self.metadataKinds.contains(track.mediaType)
             guard let index = movie.tracks.firstIndex(where: { $0.id == track.trackID }), reader.canAdd(output), writer.canAdd(input) else {
-                throw isMetadata ? VideoPreparationError.metadataNotKept : .failed
+                throw VideoCheckFailure(check: .trackNotCopied, track: track.mediaType.rawValue, error: isMetadata ? .metadataNotKept : .failed)
             }
             trackIndexes.append(index)
             pumps.append(Pump(
@@ -219,12 +219,12 @@ struct VideoTranscoding: Sendable {
 
         // Every track with metadata must be one that the system can copy.
         let carried = carriedTracks(of: movie, in: tracks)
-        guard requiredTracks(of: movie).allSatisfy({ track in carried.contains { $0.trackID == track.id } }) else {
-            throw VideoPreparationError.metadataNotKept
+        if let missing = requiredTracks(of: movie).first(where: { track in !carried.contains { $0.trackID == track.id } }) {
+            throw VideoCheckFailure(check: .trackNotSeen, track: missing.name)
         }
         // A time code names its first frame, which a later start would make wrong.
-        if start > .zero, carried.contains(where: { $0.mediaType == .timecode }) { throw VideoPreparationError.metadataNotKept }
-        guard let video = try await VideoInspector.mainTrack(.video, in: tracks) else { throw VideoPreparationError.unsupported }
+        if start > .zero, carried.contains(where: { $0.mediaType == .timecode }) { throw VideoCheckFailure(check: .timeCodeMoved) }
+        guard let video = try await VideoInspector.mainTrack(.video, in: tracks) else { throw VideoCheckFailure(check: .noPicture, error: .unsupported) }
         try await checkEmbeddedCaptions(of: asset, tracks: tracks)
         let settings = try await pictureSettings(for: video)
         let picture = try await compressedVideo(video, settings)
@@ -290,11 +290,10 @@ struct VideoTranscoding: Sendable {
 
         let isPart = range != nil
         try MovieMetadata.transfer(from: movie, at: source, to: target, trackIndexes: trackIndexes, isPart: isPart, removes: removesMetadata)
-        guard try MovieMetadata.isKept(
+        try MovieMetadata.check(
             from: movie, at: source, in: target, trackIndexes: trackIndexes, isPart: isPart, length: length, removes: removesMetadata
-        ), try await isTimedMetadataKept(of: asset, originals: carried, from: start, to: end, activity) else {
-            throw VideoPreparationError.metadataNotKept
-        }
+        )
+        try await checkTimedMetadata(of: asset, originals: carried, from: start, to: end, activity)
         progress.update(1)
     }
 
@@ -303,7 +302,7 @@ struct VideoTranscoding: Sendable {
     private func soundTracks(in tracks: [AVAssetTrack]) async throws -> [AVAssetTrack] {
         let sounds = tracks.filter { $0.mediaType == .audio }
         guard !sounds.isEmpty else { return [] }
-        guard let main = try await VideoInspector.mainTrack(.audio, in: tracks) else { throw VideoPreparationError.unsupported }
+        guard let main = try await VideoInspector.mainTrack(.audio, in: tracks) else { throw VideoCheckFailure(check: .noSound, error: .unsupported) }
         guard quality == .original else { return [main] }
         var result: [AVAssetTrack] = []
         for track in sounds where try await track.load(.isDecodable) { result.append(track) }
@@ -314,7 +313,7 @@ struct VideoTranscoding: Sendable {
     private func checkEmbeddedCaptions(of asset: AVURLAsset, tracks: [AVAssetTrack]) async throws {
         guard !tracks.contains(where: { $0.mediaType == .closedCaption }),
               let group = try await asset.loadMediaSelectionGroup(for: .legible) else { return }
-        if group.options.contains(where: { $0.mediaType == .closedCaption }) { throw VideoPreparationError.metadataNotKept }
+        if group.options.contains(where: { $0.mediaType == .closedCaption }) { throw VideoCheckFailure(check: .embeddedCaptions) }
     }
 
     // MARK: - Tracks
@@ -469,17 +468,18 @@ struct VideoTranscoding: Sendable {
         var isSliver: Bool { end - start <= 0.01 }
     }
 
-    /// Whether the copy has every caption and timed value of the selected part, at its time, and no
-    /// other one.
-    private func isTimedMetadataKept(
+    /// Checks that the copy has every caption and timed value of the selected part, at its time, and
+    /// no other one.
+    private func checkTimedMetadata(
         of asset: AVURLAsset, originals: [AVAssetTrack], from start: CMTime, to end: CMTime, _ activity: MediaActivity
-    ) async throws -> Bool {
-        guard !originals.isEmpty else { return true }
+    ) async throws {
+        guard !originals.isEmpty else { return }
         let copy = VideoInspector.asset(for: target)
         let copies = try await copy.load(.tracks).filter { Self.metadataKinds.contains($0.mediaType) }
-        guard copies.count == originals.count else { return false }
+        guard copies.count == originals.count else { throw VideoCheckFailure(check: .trackCount) }
         let length = (end - start).seconds
         for (original, written) in zip(originals, copies) {
+            let failure = VideoCheckFailure(check: .timedValues, track: original.mediaType.rawValue)
             let expected = try await timedValues(of: original, in: asset, from: start.seconds, length: length, activity)
             let found = try await timedValues(of: written, in: copy, from: 0, length: length, activity)
             // Both in order. A sliver at a cut may be there or not.
@@ -490,14 +490,13 @@ struct VideoTranscoding: Sendable {
                 }
                 guard let match else {
                     if value.isSliver { continue }
-                    return false
+                    throw failure
                 }
-                guard remaining[..<match].allSatisfy(\.isSliver) else { return false }
+                guard remaining[..<match].allSatisfy(\.isSliver) else { throw failure }
                 remaining = remaining[(match + 1)...]
             }
-            guard remaining.allSatisfy(\.isSliver) else { return false }
+            guard remaining.allSatisfy(\.isSliver) else { throw failure }
         }
-        return true
     }
 
     /// The values of a track between `from` and `from + length`, without empty captions.
@@ -506,7 +505,7 @@ struct VideoTranscoding: Sendable {
     ) async throws -> [TimedValue] {
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-        guard reader.canAdd(output) else { throw VideoPreparationError.metadataNotKept }
+        guard reader.canAdd(output) else { throw VideoCheckFailure(check: .trackNotCopied, track: track.mediaType.rawValue) }
         let provider = reader.outputProvider(for: output)
         try reader.start()
         let isText = track.mediaType == .subtitle || track.mediaType == .text
@@ -624,7 +623,7 @@ private struct Pump: @unchecked Sendable {
             let status = CMSampleBufferCopySampleBufferForRange(
                 allocator: nil, sampleBuffer: buffer, sampleRange: CFRange(location: first, length: last - first + 1), sampleBufferOut: &inside
             )
-            guard status == noErr, let inside else { throw VideoPreparationError.metadataNotKept }
+            guard status == noErr, let inside else { throw VideoCheckFailure(check: .sampleNotCut) }
             let timings = parts[first ... last].map {
                 CMSampleTimingInfo(duration: $0.duration, presentationTimeStamp: $0.start, decodeTimeStamp: .invalid)
             }

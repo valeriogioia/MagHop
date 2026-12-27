@@ -25,6 +25,8 @@ public struct VideoPreparer: VideoPreparing {
     private let stallLimit: Double
     /// Called before each read of a track; tests hold a reader here.
     private let willRead: (@Sendable () -> Void)?
+    /// Told one line for the activity log when a preparation fails.
+    private let report: (@Sendable (String) -> Void)?
 
     /// The working directory of the app, inside its temporary files.
     public static var defaultDirectory: URL {
@@ -33,13 +35,17 @@ public struct VideoPreparer: VideoPreparing {
 
     /// Creates a preparer.
     ///
-    /// - Parameter directory: A folder for the working files only; `removeLeftovers()` empties it.
-    public init(directory: URL = VideoPreparer.defaultDirectory) {
-        self.init(directory: directory, stallLimit: 30, willRead: nil)
+    /// - Parameters:
+    ///   - directory: A folder for the working files only; `removeLeftovers()` empties it.
+    ///   - report: Told one line for the activity log when a preparation fails: which check, and the
+    ///     kind of the track, but nothing of the video.
+    public init(directory: URL = VideoPreparer.defaultDirectory, report: (@Sendable (String) -> Void)? = nil) {
+        self.init(directory: directory, stallLimit: 30, willRead: nil, report: report)
     }
 
     /// Creates a preparer with another limit on the lack of progress, for tests.
-    init(directory: URL, stallLimit: Double, willRead: (@Sendable () -> Void)?) {
+    init(directory: URL, stallLimit: Double, willRead: (@Sendable () -> Void)?, report: (@Sendable (String) -> Void)? = nil) {
+        self.report = report
         self.directory = directory
         self.stallLimit = stallLimit
         self.willRead = willRead
@@ -113,7 +119,7 @@ public struct VideoPreparer: VideoPreparing {
             return PreparedVideo(request: request, url: target, name: source.name, facts: facts)
         } catch {
             try? FileManager.default.removeItem(at: target)
-            throw Self.failure(error)
+            throw note(error)
         }
     }
 
@@ -146,16 +152,17 @@ public struct VideoPreparer: VideoPreparing {
             let job = transcoding
             do {
                 try await Self.turns.run { try await job.run(reporter) }
-            } catch VideoPreparationError.metadataNotKept where copiesSource {
+            } catch var failure as VideoCheckFailure where copiesSource && failure.error == .metadataNotKept {
                 // The whole video, which cannot be copied either: no other choice would help.
-                throw VideoPreparationError.metadataNotRemoved
+                failure.error = .metadataNotRemoved
+                throw failure
             }
             try Task.checkCancellation()
             let written = await inspector.inspect(work, name: source.name)
             try Task.checkCancellation()
             guard let made = written.facts else { throw written == .undecided ? VideoPreparationError.interrupted : .failed }
             guard let facts = try await cleanCopy(of: work, facts: made, at: target, name: source.name, nil) else {
-                throw VideoPreparationError.metadataNotRemoved
+                throw VideoCheckFailure(check: .notClean, error: .metadataNotRemoved)
             }
             if sourceFits, facts.size >= source.facts.size {
                 // Compressing it again did not help.
@@ -168,7 +175,7 @@ public struct VideoPreparer: VideoPreparing {
             return PreparedVideo(request: request, url: target, name: source.name, facts: facts)
         } catch {
             try? FileManager.default.removeItem(at: target)
-            throw Self.failure(error)
+            throw note(error)
         }
     }
 
@@ -327,10 +334,32 @@ public struct VideoPreparer: VideoPreparing {
     /// their names do not exist on the Mac.
     private static let interruptions: Set<Int> = [-11_818, -11_819, -11_839, -11_840, -11_847]
 
+    /// Tells the activity log why a preparation failed, and returns the error to throw.
+    private func note(_ error: any Error) -> any Error {
+        let result = Self.failure(error)
+        if !(result is CancellationError) { report?(Self.logLine(for: error)) }
+        return result
+    }
+
+    /// The line for the activity log: a fixed code, with the kind of the track or the number of the
+    /// system's error. It has no name, place or content of the video.
+    static func logLine(for error: any Error) -> String {
+        if let failure = error as? VideoCheckFailure {
+            return "VIDEO not prepared: \(failure.check.rawValue)" + (failure.track.map { " (\($0))" } ?? "")
+        }
+        if let known = error as? VideoPreparationError { return "VIDEO not prepared: \(known)" }
+        if let known = error as? MovieFile.Failure { return "VIDEO not prepared: structure (\(known))" }
+        let system = error as NSError
+        let kinds = [AVFoundationErrorDomain: "media", NSOSStatusErrorDomain: "status", NSCocoaErrorDomain: "file", NSPOSIXErrorDomain: "posix"]
+        let cause = (system.userInfo[NSUnderlyingErrorKey] as? NSError).map { ", \(kinds[$0.domain] ?? "other") \($0.code)" } ?? ""
+        return "VIDEO not prepared: system (\(kinds[system.domain] ?? "other") \(system.code)\(cause))"
+    }
+
     /// The error to report for any error of the system.
     static func failure(_ error: any Error) -> any Error {
         if error is CancellationError || Task.isCancelled { return CancellationError() }
         if error is VideoPreparationError { return error }
+        if let failure = error as? VideoCheckFailure { return failure.error }
         if error is MovieFile.Failure { return VideoPreparationError.unreadable }
         var current: NSError? = error as NSError
         for _ in 0 ..< 8 {

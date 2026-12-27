@@ -112,6 +112,57 @@ public enum VideoPreparationError: Error, Equatable, Sendable {
     }
 }
 
+/// Which check stopped a preparation. The code goes into the activity log, so it is fixed, and names
+/// nothing of the video but the kind and the format of a track.
+struct VideoCheckFailure: Error, Equatable {
+    /// The checks.
+    enum Check: String, Sendable {
+        /// The system does not copy this track.
+        case trackNotCopied = "track-not-copied"
+        /// The system does not show a track that the file has.
+        case trackNotSeen = "track-not-seen"
+        /// A time code would be wrong after another start.
+        case timeCodeMoved = "time-code-moved"
+        /// There are captions inside the picture data.
+        case embeddedCaptions = "embedded-captions"
+        /// No picture that this device decodes.
+        case noPicture = "no-picture"
+        /// No sound that this device decodes.
+        case noSound = "no-sound"
+        /// A sample could not be cut.
+        case sampleNotCut = "sample-not-cut"
+        /// The copy has other tracks than it was given.
+        case trackCount = "track-count"
+        /// Metadata points to places in the file.
+        case metadataOffsets = "metadata-offsets"
+        /// There is more metadata than a copy repeats.
+        case metadataSize = "metadata-size"
+        /// The dates do not fit into the headers of the copy.
+        case dates
+        /// The copy has a box that does not belong there.
+        case unknownBox = "unknown-box"
+        /// A track of the copy has media after the end of the part.
+        case mediaAfterEnd = "media-after-end"
+        /// The metadata of the movie is not the source's.
+        case movieMetadata = "movie-metadata"
+        /// The metadata of a track is not the source's.
+        case trackMetadata = "track-metadata"
+        /// The metadata outside the movie box is not the source's.
+        case outerMetadata = "outer-metadata"
+        /// The captions or timed values are not the source's.
+        case timedValues = "timed-values"
+        /// Something is left in a copy that must have no metadata.
+        case notClean = "not-clean"
+    }
+
+    /// The check.
+    var check: Check
+    /// The kind and the format of the track, "meta/mebx" for example.
+    var track: String?
+    /// What the draft shows.
+    var error = VideoPreparationError.metadataNotKept
+}
+
 /// Copies, compresses and shortens videos in a private, protected working directory.
 public protocol VideoPreparing: Sendable {
     /// Copies a file into the working directory and checks it. The caller keeps `url` readable
