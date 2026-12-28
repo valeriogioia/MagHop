@@ -7,10 +7,16 @@
   contact's details. Messages, media and blocks stay, and the person can still write to you. They no
   longer get the profile photo and the status you share only with contacts. When the change cannot be
   saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
+
+## 1.0.0 - 2026-12-28
+
 - On the Mac, a version of MagHop signed for the App Store keeps your identity when it replaces one you
   built yourself. It moves the identity and the app lock PIN to the Keychain, and never offers a new
   identity because it cannot read the old one. At the first launch macOS asks whether MagHop may use the
   data of the other version: choose Allow. Make an identity backup before.
+- On the Mac, a chat at its end stays there when you add a photo, a video or a file or write several
+  lines, and when a message arrives. Before, the composer grew over the last message, and a new message
+  stayed below it. A chat you scrolled up still does not move.
 - A message to a contact who is away goes to **Offline delivery** after 15 seconds at most, also when the
   last known path to the contact is long. A video of 1.8 MB to a contact 15 hops away waited 76 seconds
   on "Trying to reach" before; now it waits 15. Up to 4 hops it is 10 seconds, as before. A slow route on
@@ -21,6 +27,8 @@
   kept as before. If only such notes cannot be copied, the video is sent without them. Captions that
   would be lost still stop it. Shortened videos and videos with captions from other apps had the same
   problem.
+- MagHop could close by itself, in rare cases, when a video was cancelled or failed while it was prepared.
+  It no longer does.
 - When a video cannot be prepared, the **Activity log** says which check stopped it, with a short code. It
   never has the name, the place or the content of the video.
 - A contact who has been away for hours no longer shows as active or heard recently only because you

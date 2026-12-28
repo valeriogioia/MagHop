@@ -1,6 +1,6 @@
 # MagHop App Store listing
 
-The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character counts are in brackets. The iOS app (iPhone and iPad) and the Mac app share every text except the description. Screenshots are in `store/screenshots/6.9/` (RM-069).
+The texts for App Store Connect (RM-068), as entered on 2026-12-24 and shortened on 2026-12-28. Character counts are in brackets. The iOS app (iPhone and iPad) and the Mac app share every text except the description. Screenshots are in `store/screenshots/` (RM-069).
 
 ## App information
 
@@ -23,7 +23,7 @@ The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character co
 
 > Chat privately without a phone number, an email or an account. Your messages are end-to-end encrypted, so only you and your contact can read them.
 
-## Description, iOS [1,738]
+## Description, iOS [1,448]
 
 > MagHop is a private messenger for iPhone and iPad. No phone number, no email, no account: choose a name, share your address and start chatting. Your messages are end-to-end encrypted, so only you and your contact can read them.
 >
@@ -46,13 +46,10 @@ The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character co
 > - Block an address, mute a chat, and report abuse from the app
 > - Encrypted identity backup, saved where you choose
 >
-> WHEN YOUR CONTACT IS OFFLINE
-> If someone is out of reach, an available relay can hold your encrypted message until they reconnect. Each message shows where it is: Sent, Stored for delivery, Delivered. MagHop keeps trying for 24 hours, and checks the relay for messages that waited for you.
->
 > NO SINGLE COMPANY IN THE MIDDLE
 > MagHop runs on Reticulum, a decentralized network that people run themselves, over the internet, local networks and radio. Use the server MagHop suggests, your own, or one someone shares with you, and add more than one. If a local Reticulum server is linked to compatible radio equipment, your messages can travel even when the internet is down.
 
-## Description, macOS [1,742]
+## Description, macOS [1,435]
 
 > MagHop is a private messenger for the Mac. No phone number, no email, no account: choose a name, share your address and start chatting. Your messages are end-to-end encrypted, so only you and your contact can read them.
 >
@@ -75,9 +72,6 @@ The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character co
 > - Block an address, mute a chat, and report abuse from the app
 > - Encrypted identity backup, saved where you choose
 >
-> WHEN YOUR CONTACT IS OFFLINE
-> If someone is out of reach, an available relay can hold your encrypted message until they reconnect. Each message shows where it is: Sent, Stored for delivery, Delivered. MagHop keeps trying for 24 hours while it is open, and checks the relay for messages that waited for you.
->
 > NO SINGLE COMPANY IN THE MIDDLE
 > MagHop runs on Reticulum, a decentralized network that people run themselves, over the internet, local networks and radio. Use the server MagHop suggests, your own, or one someone shares with you, and add more than one. If a local Reticulum server is linked to compatible radio equipment, your messages can travel even when the internet is down.
 
@@ -86,7 +80,7 @@ Notes for both descriptions:
 - **Source and license.** MagHop is distributed under the GNU General Public License with an additional permission for app stores (`LICENSE-EXCEPTION`). Its second condition asks that the app or its listing tells people prominently where the source is, and that it is offered under the GPL, version 3 or later. The listing does not say it, so the app must: **Settings → Licenses** (**Help → Licenses** on the Mac) starts with the license and the link to the source. Check that screen before each submission. If it ever goes, the description must name the source and the license again. See `docs/releasing.md`.
 - **Reticulum** is in the description and in the keywords, so that people looking for a Reticulum messenger find MagHop.
 - **The server MagHop suggests** is Prometheus One: the setup offers it first, and connects only after the user presses Connect.
-- **"Checks the relay for messages that waited for you"** includes Background App Refresh on iPhone and iPad, which iOS schedules at its own pace. Don't promise instant background delivery: there are no push notifications. The Mac app keeps trying only while it is open.
+- **Offline delivery** is not in the description (owner, 2026-12-28). If it comes back, don't promise instant background delivery: there are no push notifications, and iOS schedules Background App Refresh at its own pace.
 
 ## Keywords [94]
 
@@ -126,7 +120,7 @@ The answers as entered on 2026-12-24:
 > 2. Enter any public name.
 > 3. On "Choose a server", keep Prometheus One selected and press Connect. The status under "Chats" changes to Connected.
 > 4. Tap the plus button, Add contact, Enter LXMF address, and paste [DEMO CONTACT ADDRESS], our test contact. Send it a message: it answers within a minute.
-> 5. Settings → Show my code shows your own address as a QR code. Settings → Privacy holds App Lock (PIN and Face ID), Notification previews, Blocked contacts and Remove photo metadata.
+> 5. Settings → Show my code shows your own address as a QR code. Settings → Privacy holds App Lock (PIN and Face ID), Notification previews, Blocked contacts and Remove metadata.
 > 6. To see offline delivery, send a message to a contact that is not connected: the receipt changes to "Stored for delivery" when a relay holds it. Settings → Offline delivery shows the relay in use.
 > 7. To report or block, open a chat, tap the contact's name at the top, then Report or Block.
 >
@@ -142,23 +136,44 @@ The answers as entered on 2026-12-24:
 Open items before submission:
 
 - **Server and demo contact for App Review.** The setup suggests the public server Prometheus One (`1.maghop.app:4242`), so App Review can connect without one of its own: keep it online during the review. Still missing is a demo contact that answers. Put its address in the review notes above.
-- **Export compliance.** `Info.plist` sets `ITSAppUsesNonExemptEncryption` to true (since 0cea90e). In App Store Connect, answer that the app uses standard encryption algorithms only (CryptoKit, CommonCrypto, HTTPS); for France, file the ANSSI declaration or leave France out.
+- **Export compliance.** `Info.plist` does not set `ITSAppUsesNonExemptEncryption`, so App Store Connect asks for every build (see `docs/compliance.md`). In App Store Connect, answer that the app uses standard encryption algorithms only (CryptoKit, CommonCrypto, HTTPS); for France, file the ANSSI declaration or leave France out.
 - **Privacy nutrition label.** "Data not collected" except for what the user sends in a report (their MagHop address, the reported address, the reason and selected messages): declare those as User Content and Identifiers, used for app functionality (moderation), not linked to tracking.
 
-## Screenshots (6.9", 1320 × 2868)
+## Screenshots
 
-Pop theme, light and dark, from the Debug build with the mock engine and its demo network, so there are no real addresses or people. They have no frames or captions. The status bar is set with `xcrun simctl status_bar override`. Each one was taken with `tools/sim-launch.sh <device> --reset-data --no-notification-prompt --display-name 'Sam Rivera'` plus the arguments below.
+Pop theme, light only, US English, without frames or captions. The folders are in `store/screenshots/`.
+
+### iPhone and iPad
+
+Eight opaque sRGB PNG files per size, the same scenes in the order of the store page, in portrait. Every size comes from a simulator of that size and is never scaled.
+
+| Folder | Pixels | Simulator (iOS 27.2) | App Store Connect |
+| --- | --- | --- | --- |
+| `iphone-6.3/light/` | 1206 × 2622 | iPhone 17 Pro | iPhone with Dynamic Island, medium display: required |
+| `iphone-6.9/light/` | 1320 × 2868 | iPhone 17 Pro Max | iPhone with Dynamic Island, large display: optional |
+| `ipad-13/light/` | 2064 × 2752 | iPad Pro 13-inch (M5) | iPad 13-inch display: required for iPad |
+
+The sizes were checked on 2026-12-28 against [Apple's specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/), which take up to ten pictures per size. From April 2027 apps built with the iOS 27.1 SDK or later also need iPhone Duo pictures (1398 × 2034 and 2007 × 2853); there are none yet.
 
 | File | Scene | Arguments |
 | --- | --- | --- |
-| `01-chats.png` | Chats with unread counts and "12 new messages in 3 chats" from the relay | `--mock-scenario off-done` |
-| `02-conversation.png` | A conversation with replies, reactions and a photo | `--screen reference-photo` |
-| `03-stored-for-delivery.png` | A message stored on a relay for an offline contact | `--mock-scenario off-stored` |
-| `04-contact-delivery-path.png` | Contact details with personal status and Delivery path | `--screen path-contact` |
-| `05-choose-relay.png` | Choose a relay for offline delivery | `--mock-scenario off-relays --screen choose-relay` |
-| `06-my-contact-card.png` | My contact card with the QR code | `--screen my-card` |
-| `07-app-lock.png` | App Lock with Face ID | `--screen app-lock-locked` |
+| `01-conversation.png` | A conversation: photo, reply and reactions | `--open-chat <Maya>` |
+| `02-chats.png` | Chats with unread messages, and the way to Contacts | `--screen refresh-up-to-date`; on iPad `--open-chat <Noor>` |
+| `03-video.png` | A video sent in a chat | `--screen video-sent` |
+| `04-my-contact-card.png` | My contact card with the QR code | `--screen my-card` |
+| `05-app-lock.png` | App Lock with Face ID | `--screen app-lock-locked` |
+| `06-contacts.png` | Contacts | `--screen contacts-empty` |
+| `07-stored-for-delivery.png` | Messages stored for a contact who is offline | `--open-chat <Sofia>` |
 | `08-notification-previews.png` | Notification previews in Settings → Privacy | `--screen notification-previews` |
+
+Every scene also has `--mock-engine --mock-scenario quiet --display-name 'Sam Rivera' --no-notification-prompt`.
+
+They come from `tools/ios-store-shots/shots.sh <device> design/shared/chat/cabin.jpg <folder>` with the Debug app on a new simulator in light appearance and US English, then `tools/ios-store-shots/clean.py <folder> store/screenshots/<size>/light`:
+
+- The conversations are those of the Mac pictures, from `tools/mac-store-shots/seed.py`: people, addresses and texts are invented, and the mock engine never connects. `03-video.png` has its own conversation with Maya (`SEED_CHAT=video`) and the clip the app draws; `02-chats.png` on iPad has a longer one with Noor (`SEED_CHAT=chats`). The cabin photo is the designer's, see Mac below.
+- `contacts-empty` is the Contacts board that adds nobody, so the list shows the people of `seed.py`. The demo network still writes to Chats there; `SEED_CHAT=contacts` keeps its people out through the block list.
+- The app runs in a time zone in which it is 9:41. The status bar is set with `xcrun simctl status_bar <device> override --time 09:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --operatorName "" --batteryState discharging --batteryLevel 100` (with a full date iPad shows the wrong weekday).
+- `clean.py` removes the alpha channel and compresses the files without loss. It also paints over two marks of the simulator with the plain color around them: a dot of one point in the top left corner and, on iPad, the window resize handle in the bottom right corner.
 
 ### Mac (2880 × 1800)
 

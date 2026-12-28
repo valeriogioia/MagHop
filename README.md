@@ -12,7 +12,7 @@ MagHop is a messenger for iPhone, iPad and Mac on the [Reticulum](https://reticu
 
 | Chats | Conversation | App Lock |
 | :---: | :---: | :---: |
-| <img src="store/screenshots/6.9/light/01-chats.png" alt="The conversation list with sample contacts" width="250"> | <img src="store/screenshots/6.9/light/02-conversation.png" alt="A conversation with sample messages" width="250"> | <img src="store/screenshots/6.9/light/07-app-lock.png" alt="The App Lock screen" width="250"> |
+| <img src="store/screenshots/iphone-6.9/light/02-chats.png" alt="The conversation list with sample contacts" width="250"> | <img src="store/screenshots/iphone-6.9/light/01-conversation.png" alt="A conversation with sample messages" width="250"> | <img src="store/screenshots/iphone-6.9/light/05-app-lock.png" alt="The App Lock screen" width="250"> |
 
 Captured in the iOS Simulator with sample conversations.
 

@@ -2,10 +2,13 @@
 # MagHop - Copyright (c) 2026 Valerio Gioia
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
-"""Writes the demo conversations of the Mac store pictures into the mock store.
+"""Writes the demo conversations of the store pictures (Mac, iPhone and iPad) into the mock store.
 
 Usage: seed.py STORE PHOTO [CLOCK]  (STORE is Messenger-Mock after a run with --screen reference-photo)
 CLOCK, for example 09:41, is when Maya was last heard; without it she was heard just now.
+With SEED_CHAT=video in the environment Maya's chat asks for the clip of --screen video-sent,
+with "chats" Noor's chat has a longer talk (iPad), and with "contacts" the people of the demo network,
+who write in the contacts-empty board, stay out of Chats.
 Everything is invented: names, addresses and texts. The network is the mock's, which never connects.
 """
 import base64
@@ -70,7 +73,7 @@ people = {
         ("in", 0, "09:38", "This is the cabin.", {"photo": True, "react": [("me", "❤️")]}),
         ("me", 0, "09:41", "What a view! See you on Saturday.", {}),
     ]),
-    "Noor Ali": ("95e368c2b85653cf7eb787bf8cddf00e", 4, 2, None, [
+    "Noor Ali": ("95e368c2b85653cf7eb787bf8cddf01f", 4, 2, None, [
         ("in", 0, "09:34", "I found the book you were looking for!", {}),
         ("in", 0, "09:35", "Shall I bring it tonight?", {}),
     ]),
@@ -98,6 +101,24 @@ people = {
         ("in", 2, "19:02", "See you in Lisbon in March!", {}),
     ]),
 }
+
+if os.environ.get("SEED_CHAT") == "video":
+    people["Maya Chen"] = people["Maya Chen"][:4] + ([
+        ("me", 0, "09:22", "Good morning! I’m on my way to the cabin.", {}),
+        ("in", 0, "09:25", "Take the lake trail, it’s the prettiest one.", {"react": [("me", "👍")]}),
+        ("me", 0, "09:30", "Isn’t the bridge closed?", {}),
+        ("in", 0, "09:33", "I’m not sure. Can you have a look?", {}),
+    ],)
+
+if os.environ.get("SEED_CHAT") == "chats":
+    people["Noor Ali"] = people["Noor Ali"][:4] + ([
+        ("in", 1, "18:02", "How was the market?", {}),
+        ("me", 1, "18:05", "Lovely! I got the last sunflowers 🌻", {"react": [("in", "😍")]}),
+        ("in", 1, "18:06", "Lucky you! They sell out by ten.", {}),
+        ("me", 1, "18:09", "Did you ever see that old bird guide at the bookshop?", {}),
+        ("in", 1, "18:11", "Not yet. I’ll ask them tomorrow morning.", {"react": [("me", "🙏")]}),
+        ("me", 1, "18:12", "Thank you, you’re the best!", {}),
+    ] + people["Noor Ali"][4],)
 
 for name in ("Attachments", "conversations"):
     shutil.rmtree(os.path.join(store, name), ignore_errors=True)
@@ -163,6 +184,13 @@ dump("heard.json", {"servers": [{"id": server["id"], "peers": [{"destination": p
 # Maya's app is known to send delivery receipts.
 dump("receipts.json", {"support": [{"destination": b64(MAYA), "since": at("12:00", 30)}], "queued": [], "pending": [],
                        "answered": [], "sentTimes": [], "introducedAt": at("12:00", 40)})
+if os.environ.get("SEED_CHAT") == "contacts":
+    # DemoNetwork.peers in MockMessengerEngine.swift.
+    demo = ("a1c3e5f7091b2d3f41536577899bbdcf", "b2d4f6081a2c3e4052647688aaccee01", "c3e5071a2b3c4d5e6f708192a3b4c5d6",
+            "d4f6182a3b4c5d6e7f8091a2b3c4d5e6", "260aa8b323a08ba6afec41262701077e", "e3d185ed67fd403da17679540299474e",
+            "4101176bd3347ec61a00555ff661740b")
+    dump("blocked.json", {"version": 1, "owner": own, "entries": [
+        {"destination": b64(bytes.fromhex(address)), "blockedAt": at("12:00", 30)} for address in demo]})
 # The demo portraits, drawn by the app, for two people.
 profiles = load("profiles.json")
 photos = os.path.join(store, "ProfilePhotos")
