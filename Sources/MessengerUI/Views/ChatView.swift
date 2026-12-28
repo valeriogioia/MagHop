@@ -109,6 +109,9 @@ struct ChatView: View {
     @ViewState private var scrollRequest: ScrollRequest?
     /// Keeps a message in its place after a jump to it; replaced by each further jump.
     @ViewState private var revealTask: Task<Void, Never>?
+    /// The message of a jump, for about a second: the only row that is measured, so that scrolling
+    /// costs nothing.
+    @ViewState private var revealTarget: UUID?
     /// The original outlined briefly after a jump from its reply.
     @ViewState private var highlighted: UUID?
     /// The reply that Back to reply returns to, after a jump to its original.
@@ -263,10 +266,12 @@ struct ChatView: View {
                         .equatable()
                         .id(AnyHashable(message.id))
                         .readingRow(AnyHashable(message.id), in: followedReading) { holdPosition(proxy) }
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ConversationReading.space)) } action: { frame in
-                            visibleRows.frames[message.id] = frame
+                        .background {
+                            // Behind the row, so that the row stays the same view.
+                            if revealTarget == message.id {
+                                RevealProbe(message: message.id, rows: visibleRows)
+                            }
                         }
-                        .onDisappear { visibleRows.frames[message.id] = nil }
                         #if os(macOS)
                         .onAppear {
                             // Seen: it leaves the live count.
@@ -306,7 +311,7 @@ struct ChatView: View {
                 // composer.
                 scrollToBottom(proxy, animated: animated && isPositioned)
             } dragged: {
-                revealTask?.cancel()
+                endReveal()
             } moved: { viewport in
                 visibleRows.viewport = viewport
             })
@@ -543,7 +548,7 @@ struct ChatView: View {
             }
         }
         .onChange(of: attachments) { _, updated in
-            revealTask?.cancel()
+            endReveal()
             model.setAttachmentDraft(updated, for: destination)
         }
         .onChange(of: model.attachmentDrafts[destination]) { _, updated in
@@ -1538,22 +1543,46 @@ struct ChatView: View {
     /// Scrolls to a message, centered, and moves the VoiceOver focus there; an original is
     /// outlined for a moment. Animated only to a row that is built: on the way to another, the
     /// lazy stack replaces its estimated row heights and would leave the message out of view.
+    ///
+    /// Then scrolls there again, never animated, if the heights that the rows around it get moved
+    /// it out of view. A message in view is left alone: SwiftUI would center it again when the
+    /// composer grows. Ends when the reader drags or attaches a file, and when the end is shown.
     private func reveal(_ request: ScrollRequest, proxy: ScrollViewProxy) {
         // The first and the last message can't be centered; SwiftUI would leave a gap there.
         let messages = model.messages(with: destination)
         let isLast = request.id == messages.last?.id
         let target = isLast ? AnyHashable(Self.bottomID) : AnyHashable(request.id)
         let anchor: UnitPoint = isLast ? .bottom : request.id == messages.first?.id ? .top : .center
-        let isAnimated = !reduceMotion && visibleRows.frames[request.id] != nil
-        if isAnimated {
-            withAnimation {
+        endReveal()
+        visibleRows.revealed = nil
+        revealTarget = request.id
+        revealTask = Task { @MainActor in
+            // A row that is built reports its frame in the next rendering.
+            try? await Task.sleep(nanoseconds: 30_000_000)
+            guard !Task.isCancelled else { return }
+            let isAnimated = !reduceMotion && visibleRows.revealed?.message == request.id
+            if isAnimated {
+                withAnimation {
+                    scroll(proxy, to: target, anchor: anchor)
+                }
+            } else {
                 scroll(proxy, to: target, anchor: anchor)
             }
-        } else {
-            scroll(proxy, to: target, anchor: anchor)
+            accessibilityFocus = .message(request.id)
+            for delay: UInt64 in [isAnimated ? 500_000_000 : 50_000_000, 150_000_000, 300_000_000, 500_000_000] {
+                try? await Task.sleep(nanoseconds: delay)
+                guard !Task.isCancelled else { return }
+                guard !isDragging else { break }
+                // A row that is not built has no frame, so it is not in view either.
+                guard !visibleRows.shows(request.id) else { continue }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    scroll(proxy, to: target, anchor: anchor)
+                }
+            }
+            revealTarget = nil
         }
-        settle(proxy, at: request.id, target: target, anchor: anchor, after: isAnimated ? 500_000_000 : 50_000_000)
-        accessibilityFocus = .message(request.id)
         guard request.highlights else { return }
         highlighted = request.id
         Task {
@@ -1565,23 +1594,12 @@ struct ChatView: View {
         }
     }
 
-    /// Scrolls to the message of a jump again, never animated, if the heights that the rows around
-    /// it get after the jump moved it out of view; looks first after `delay` nanoseconds. A message
-    /// in view is left alone: SwiftUI would center it again when the composer grows. Ends when the
-    /// reader drags or attaches a file, and when the end is shown.
-    private func settle(_ proxy: ScrollViewProxy, at message: UUID, target: AnyHashable, anchor: UnitPoint, after delay: UInt64) {
+    /// Leaves the conversation where it is after a jump, and stops measuring its message.
+    private func endReveal() {
         revealTask?.cancel()
-        revealTask = Task { @MainActor in
-            for delay in [delay, 150_000_000, 300_000_000, 500_000_000] {
-                try? await Task.sleep(nanoseconds: delay)
-                guard !Task.isCancelled, !isDragging else { return }
-                guard !visibleRows.shows(message) else { continue }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) {
-                    scroll(proxy, to: target, anchor: anchor)
-                }
-            }
+        // Only when set: a change renders the conversation again.
+        if revealTarget != nil {
+            revealTarget = nil
         }
     }
 
@@ -1642,7 +1660,7 @@ struct ChatView: View {
 
     /// Scrolls to the end of the conversation, below the latest message and transfer card.
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
-        revealTask?.cancel()
+        endReveal()
         if animated && !reduceMotion {
             withAnimation {
                 scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
@@ -1832,7 +1850,7 @@ struct ChatView: View {
     /// count until they come into view. The draft, selection and keyboard stay as they are.
     private func jumpToFirstNew(_ proxy: ScrollViewProxy) {
         guard let first = pendingNew.first else { return }
-        revealTask?.cancel()
+        endReveal()
         if reduceMotion {
             scroll(proxy, to: AnyHashable(first), anchor: .top)
         } else {

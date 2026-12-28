@@ -69,21 +69,45 @@ struct ConversationViewport: Equatable {
     }
 }
 
-/// The rows of the conversation that are built, and those at least half visible. Not observed:
+/// The rows at least half visible in the conversation, and the message of a jump. Not observed:
 /// scrolling never renders the conversation again.
 @MainActor
 final class ConversationVisibleRows {
     /// The scroll ids of the rows at least half visible; empty on the Mac.
     var ids: Set<AnyHashable> = []
-    /// Where the rows that are built are in the content, by message. Scrolling does not change it.
-    var frames: [UUID: CGRect] = [:]
+    /// The message of the last jump and where its row is in the content; nil while the row is not
+    /// built.
+    var revealed: (message: UUID, frame: CGRect)?
     /// The visible part last reported.
     var viewport: ConversationViewport?
 
     /// Whether a message is whole between the header and the composer, or fills the space.
     func shows(_ message: UUID) -> Bool {
-        guard let frame = frames[message], let viewport else { return false }
+        guard let revealed, revealed.message == message, let viewport else { return false }
+        let frame = revealed.frame
         let visible = min(frame.maxY, viewport.top + viewport.visibleHeight) - max(frame.minY, viewport.top)
         return visible >= min(frame.height, viewport.visibleHeight) - 1
+    }
+}
+
+/// Measures the row of the message of a jump, from behind it, while the jump settles. One view for
+/// one row: SwiftUI works out the frame again for each scroll step, too much for every row.
+struct RevealProbe: View {
+    /// The message of the row.
+    let message: UUID
+    /// Where the frame is kept.
+    let rows: ConversationVisibleRows
+
+    /// An empty view with the size of the row.
+    var body: some View {
+        Color.clear
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ConversationReading.space)) } action: { frame in
+                rows.revealed = (message, frame)
+            }
+            .onDisappear {
+                if rows.revealed?.message == message {
+                    rows.revealed = nil
+                }
+            }
     }
 }
