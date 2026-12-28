@@ -115,7 +115,7 @@ public enum LXMFReply {
     }
 
     /// The text trimmed, with every run of spaces reduced to one.
-    private static func collapsed(_ text: String) -> String {
+    static func collapsed(_ text: String) -> String {
         var result = ""
         var previousWasSpace = false
         for character in text {

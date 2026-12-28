@@ -137,11 +137,11 @@ public enum PhotoCaption {
 
     /// A short summary of `message` for a preview line or a quote: its visible text trimmed,
     /// or a safe label for an attachment-only message ("Photo", "Video · 0:18", "Voice note", a
-    /// file name, "File"); "Message" when it has neither. "Attachment" while a received file is
-    /// still to be checked.
+    /// file name, "File") or a contact card ("Contact: Eli Brooks"); "Message" when it has
+    /// neither. "Attachment" while a received file is still to be checked.
     public static func summary(of message: StoredMessage) -> String {
         if message.isCheckingAttachment { return "Attachment" }
-        let text = visibleText(of: message).trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = message.previewText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { return text }
         if message.hasUncheckedAttachment { return "Attachment" }
         if let video = message.video { return VideoText.summary(duration: video.duration) }

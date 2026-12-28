@@ -825,3 +825,39 @@ How the app uses them (`MessageReferences.swift`, `EngineCore+References`, `Mess
 - **Demo.** The mock engine reports a hash (`.outboundMessage`) for what it sends, so our own demo messages can be answered and reacted to, and it delivers reaction changes after 0.4 s.
 - **Notifications.** `SystemMessageNotifier` plays no sound for quiet alerts (`isQuiet`, reactions) and removes a withdrawn reaction's alert by identifier.
 - **Store.** `reactions.json` (per identity) keeps accepted reactions (10,000 at most), pending and failed changes, unverified reactions and the last 2,048 reaction hashes. Stores of earlier versions have no file and no `reply` key in their messages; both read as empty.
+
+## Contact cards (protocol notes)
+
+**Share contact** sends the address of a saved contact inside a chat (`LXMFContactCard` in RNSKit). A card holds the 16-byte `lxmf.delivery` destination and, when known, the name that person announces. It never holds the local label, photo, status, verification, block or routing data. The screens are not built yet: a card shows as its text.
+
+**Decision: an entry of the custom meta map, in an ordinary message.**
+
+| Part | Value |
+| --- | --- |
+| 0xFD (`FIELD_CUSTOM_META`) | the msgpack map that already carries the profile marker, with one more entry: `{"rnskit.contact.v1": [address (bin 16), name (str)], "rnskit.profile.v1": 2}`; the array has one element when the name is unknown |
+| 0xFB, 0xFC | the delivery receipt marker, as in any message |
+| Content | `Contact: Eli Brooks`, a line break and `LXMF address: 21c45d3883d3cc96d2102278c1ffa8dc`; or `LXMF contact: 21c45d3883d3cc96d2102278c1ffa8dc` without a name |
+
+The card of Eli Brooks with both markers is a message of 273 bytes, which still travels as one packet. The name is in it twice, so a very long one (768 bytes in the longest vector) needs a link, like a long text. Everything else is a normal message: hash, signature, receipts, relays, retries.
+
+**Rejected.**
+
+- *A standard field.* LXMF 1.3.2 defines none for a contact. `FIELD_ICON_APPEARANCE` (0x04) describes the sender, `FIELD_GROUP` (0x0B), `FIELD_EVENT` (0x0D) and `FIELD_RNR_REFS` (0x0E) mean other things, and `FIELD_EMBEDDED_LXMS` (0x01) carries messages. `tools/gen_contact_card_vectors.py` fails when a later LXMF adds a field with CONTACT in its name, so the choice is looked at again.
+- *A new number.* The reference reserves the unassigned numbers from 0x00 to 0x80 and suggests numbers above 0xFF for experiments. A number of our own could meet another meaning later.
+- *Custom type and data (0xFB, 0xFC).* A message has only one custom type, and the delivery receipt marker uses it. A card there could not ask for a receipt.
+- *A file, such as a vCard, in `FIELD_FILE_ATTACHMENTS` (0x05).* Other clients would show a file, not the address, and it needs a link or a relay instead of one packet.
+- *Only a text or a link (`lxma://`).* A reader would have to guess which texts are cards, and that link also needs the public key, which a contact never heard does not have.
+
+**Clients that do not know cards** show the content. MagHop 0.3.0 and 1.0.0 look up only `rnskit.profile.v1` in the map and ignore the other entry, so they show the text with the full address, confirm it and keep reading the marker. The marker must share the map: the reference refuses a map with the same key twice (`LXMFMessage.addingMeta`).
+
+**Reading.** Every byte is untrusted. The card is **malformed**, and the message stays an ordinary text, when the entry is not an array of 1 to 8 elements, the address is not a 16-byte bin, the name is not a str or is over 256 bytes, or the entry or the field is repeated. Elements after the second are ignored. The name loses control and bidirectional characters, line breaks become spaces, and it is cut to 64 characters like an announced name; a name with nothing to see counts as none. A card in a message with attachments is ignored. A card without a text gets the text above. When the content says something else than the card, `StoredMessage.sharedContactNote` has it, so the screen shows both and nothing is hidden: the wording of the text is therefore part of the format.
+
+**Vectors.** `tools/gen_contact_card_vectors.py` packs, with RNS 1.6.2 and LXMF 1.3.2, a card with a name, with and without the markers, a card without a name, one with other scripts and a joined emoji, and one with the longest name, and checks that the reference reads them back. `ContactCardFieldTests` packs the same messages in Swift and compares every byte but the signature, then runs malformed and random input.
+
+How the app uses them (`SharedContact.swift`, `Contacts/SharedContacts.swift`, `EngineCore+References`):
+
+- **Sending.** `ContactsModel.shareOffer(for:)` makes the card to preview, from the announced name only; nil for somebody who is not saved, is blocked, or is ourselves. `share(_:with:)` checks both people again and stores the message: the recipient must be saved, not blocked, not ourselves and not the shared contact; being offline does not matter. It leaves the draft and the reply target alone and starts no chat with the shared person. `ContactShareModel` is the picker: `offer`, `text`, `results(now:)`, `select(_:)`, `recipient`, `send()`.
+- **Queue.** `StoredMessage.sharedContact` keeps the card as sent, and `ContactSharing.send` hands it to the engine again on Try again and after a relaunch, so the LXMF message and its hash stay the same, also when the person announces another name. Try again follows the rules of any message: it is refused only when the recipient is blocked.
+- **Receiving.** `sharedContactState(of:)` is `.new`, `.saved`, `.blocked` (before `.saved`), `.ownAddress`, or `.unverified` while the signature is not checked or is invalid, by the full address. `saveSharedContact(from:label:)` checks the stored message again, writes the contact before it reports `.saved`, keeps the label of a contact saved before, and never unblocks. Nothing is saved, looked up or sent on receipt.
+- **Texts.** The chat list, notifications and quotes show `Contact: Eli Brooks`, or `LXMF contact` without a name, or the sender's own text when there is one; the rules for invalid signatures and notification previews apply first. Search finds a card by its name and its complete address. The name is never a link of Shared in chat.
+- **Store.** Messages of earlier versions have no `sharedContact` key. An earlier version that opens a newer store ignores the key and shows the text.

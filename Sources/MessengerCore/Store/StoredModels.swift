@@ -265,6 +265,10 @@ public struct StoredMessage: Codable, Equatable, Identifiable, Sendable {
     /// received (resolved within this conversation when shown). Nil for other messages and for
     /// messages of earlier versions.
     public var reply: StoredReply?
+    /// The contact card of the message, sent or received; `text` holds its fallback text, or what
+    /// the sender wrote. Nil for other messages and for messages of earlier versions, which
+    /// ignore the key and show the text.
+    public var sharedContact: SharedContact?
     /// The arrival time this message is ordered by in its conversation (arrival order): our
     /// creation time for one of ours; for a received message, the arrival of the first message
     /// of its batch (see `MessengerStore.batchGap`), so a batch keeps its messages together and

@@ -40,4 +40,19 @@ extension MockMessengerEngine: MessageReferencing {
         later(0.4) { $0.emit(.outbound(id: id, status: .delivered(at: Date()))) }
     }
 }
+
+extension MockMessengerEngine: ContactSharing {
+    /// Records the contact card; in demo mode, plays it like a message with the same text.
+    public func send(
+        id: UUID, to destination: Data, content: String, contact: SharedContact, sentAt: Date, retryUntil: Date?,
+        lastAttemptAt: Date?
+    ) async {
+        record(.sendContact(id: id, to: destination, content: content, contact: contact, resumed: lastAttemptAt != nil))
+        guard behavior == .demo else {
+            emit(.outbound(id: id, status: .queued))
+            return
+        }
+        await send(id: id, to: destination, content: content, sentAt: sentAt, retryUntil: retryUntil)
+    }
+}
 #endif

@@ -8,10 +8,12 @@ import RNSKit
 /// Replies and reactions in the engine: the reply fields of outgoing messages, reaction messages
 /// sent for the app, and reactions received from peers.
 extension EngineCore {
-    /// The fields of a message's content: its attachments, then its reply reference. Markers are
-    /// appended after them when the message is built.
-    static func contentFields(attachments: LXMFAttachmentFields, reply: OutgoingReply?) -> [MsgPackPair] {
-        attachments.pairs + (reply?.fields ?? [])
+    /// The fields of a message's content: its attachments, its reply reference, then its contact
+    /// card. Markers are added after them when the message is built.
+    static func contentFields(
+        attachments: LXMFAttachmentFields, reply: OutgoingReply?, contact: SharedContact? = nil
+    ) -> [MsgPackPair] {
+        attachments.pairs + (reply?.fields ?? []) + (contact?.fields ?? [])
     }
 
     /// Checks the reply reference of a message before it is accepted. Reports the failure and
@@ -21,6 +23,32 @@ extension EngineCore {
         log("MESSAGE \(id) refused: the reply names an invalid message hash")
         emit(.outbound(id: id, status: .failed(reason: "The original message is not valid")))
         return false
+    }
+
+    /// Checks the contact card of a message before it is accepted. Reports the failure and returns
+    /// false when its address is not valid, or is the recipient's or our own.
+    func contactAcceptable(_ id: UUID, contact: SharedContact?, recipient: Data) -> Bool {
+        guard let contact else { return true }
+        guard contact.fields != nil, contact.destination != recipient, contact.destination != ownDestination else {
+            log("MESSAGE \(id) refused: the shared contact is not valid")
+            emit(.outbound(id: id, status: .failed(reason: "The shared contact is not valid")))
+            return false
+        }
+        return true
+    }
+
+    /// The contact card of a received message, nil without one, and what the log says about it. A
+    /// malformed card is dropped and the message stays a text. So is a card in a message with
+    /// attachments, since a card travels alone.
+    static func receivedContact(
+        _ message: LXMFMessage.Unpacked, attachments: LXMFAttachmentFields
+    ) -> (card: SharedContact?, summary: String) {
+        let content = LXMFContactCard.parse(fields: message.fields)
+        if content == .none { return (nil, "") }
+        guard attachments.isEmpty, let card = SharedContact(content) else {
+            return (nil, ", an unusable contact card shown as text")
+        }
+        return (card, ", a contact card")
     }
 
     /// Starts sending a reaction message: the hidden message pipeline, with the fallback text as

@@ -66,6 +66,7 @@ public final class MessageSearchIndex: @unchecked Sendable {
         let title: String
         let text: String
         let imageName: String?
+        let sharedContact: SharedContact?
         let isInbound: Bool
         let isInvalid: Bool
         /// The text of a message shows only once its attachment was checked.
@@ -76,6 +77,7 @@ public final class MessageSearchIndex: @unchecked Sendable {
             title = message.title
             text = message.text
             imageName = PhotoCaption.applies(to: message) ? PhotoCaption.knownName(of: message) : nil
+            sharedContact = message.sharedContact
             isInbound = message.direction == .inbound
             isInvalid = SignatureNotice(message) == .invalid
             isChecking = message.isCheckingAttachment
@@ -287,9 +289,10 @@ public final class MessageSearchIndex: @unchecked Sendable {
     }
 
     /// The text Chats search reads for `message`: the visible title and body, without photo
-    /// file name labels, joined by a line break when both have text.
+    /// file name labels, joined by a line break when both have text. A contact card is found by its
+    /// public name and its complete address.
     public static func searchableText(of message: StoredMessage) -> String {
-        [PhotoCaption.visibleTitle(of: message), PhotoCaption.visibleBody(of: message)]
+        [PhotoCaption.visibleTitle(of: message), message.sharedContact == nil ? PhotoCaption.visibleBody(of: message) : message.searchText]
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .joined(separator: "\n")
     }

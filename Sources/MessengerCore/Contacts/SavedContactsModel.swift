@@ -115,12 +115,7 @@ public final class SavedContactsModel {
 
     /// Everybody saved in order, worked out again only when somebody or a name changed.
     private func currentOrder() -> SavedContactOrder {
-        let entries = contacts.contacts.map { contact in
-            SavedContactOrder.Entry(
-                destination: contact.destination,
-                name: ActivePeerText.visibleName(contact.alias ?? contacts.announcedName(contact.destination))
-            )
-        }
+        let entries = contacts.orderEntries
         if let order, order.entries == entries { return order }
         let order = SavedContactOrder(entries, locale: locale)
         self.order = order

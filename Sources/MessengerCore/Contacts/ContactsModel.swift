@@ -175,6 +175,18 @@ public final class ContactsModel {
         return .saved(contact)
     }
 
+    /// Saves a destination like `save(_:alias:)`, and takes the new contact back when the file cannot
+    /// be written, so that nothing looks saved that a relaunch would lose.
+    ///
+    /// - Returns: The outcome, or nil when the file could not be written (see `storageError`).
+    func saveDurably(_ destination: Data, alias: String?) -> SaveOutcome? {
+        let outcome = save(destination, alias: alias)
+        guard case .saved = outcome, storageError != nil else { return outcome }
+        store.remove(destination)
+        reloadContacts()
+        return nil
+    }
+
     /// Changes the local name of a saved contact; a blank name falls back to the announced one.
     public func setAlias(_ alias: String?, for destination: Data) {
         store.setAlias(alias, for: destination)

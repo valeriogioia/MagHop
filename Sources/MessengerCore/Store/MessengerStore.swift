@@ -401,6 +401,7 @@ public final class MessengerStore {
         message.attachments = attachments
         message.encodedSize = encodedSize
         message.reply = inbound.reply.map(StoredReply.init)
+        message.sharedContact = inbound.sharedContact
         let orderedAt = batchOrderingTime(
             for: inbound.source, arrival: inbound.receivedAt, route: inbound.route, batch: batch
         )
@@ -420,7 +421,8 @@ public final class MessengerStore {
     @discardableResult
     public func addOutbound(
         id: UUID, to destination: Data, text: String, at date: Date, attachments: [StoredAttachment]? = nil,
-        encodedSize: Int? = nil, sendsDirectly: Bool? = nil, reply: OutgoingReply? = nil
+        encodedSize: Int? = nil, sendsDirectly: Bool? = nil, reply: OutgoingReply? = nil,
+        sharedContact: SharedContact? = nil
     ) -> StoredMessage {
         var message = StoredMessage(
             id: id,
@@ -436,6 +438,7 @@ public final class MessengerStore {
         message.encodedSize = encodedSize
         message.sendsDirectly = sendsDirectly
         message.reply = reply.map { StoredReply(messageHash: $0.messageHash, quote: $0.quote) }
+        message.sharedContact = sharedContact
         // Never above a message already in the conversation, even if the clock went back.
         message.orderedAt = Self.notBefore(conversations[destination]?.last?.orderingTime, date)
         openBatches[destination] = nil

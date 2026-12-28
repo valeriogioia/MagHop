@@ -1,0 +1,369 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+@testable import MessengerCore
+import RNSKit
+import Testing
+
+@MainActor
+@Suite("Contact cards in the app model")
+struct SharedContactModelTests {
+    typealias Harness = BlockingModelTests.Harness
+
+    nonisolated static let now = BlockingModelTests.now
+    nonisolated static let own = BlockingModelTests.own
+    nonisolated static let eli = Data(hex: "21c45d3883d3cc96d2102278c1ffa8dc")!
+    nonisolated static let maya = Data(hex: "ee1475a82264881531d6b3ecfe264670")!
+    nonisolated static let twin = Data(hex: "f20b857946dcf3ab310955a931238d01")!
+    nonisolated static let card = SharedContact(destination: eli, name: "Eli Brooks")
+
+    /// Reports an announce with a name.
+    func hear(_ destination: Data, _ name: String?, in harness: Harness) {
+        harness.model.handle(.peer(PeerAnnouncement(
+            destination: destination, displayName: name, identityHash: destination, heardAt: Self.now, hops: 2,
+            rawPacket: Data([0x01]) + destination
+        )))
+    }
+
+    /// A message from Maya with a card, stored and returned.
+    @discardableResult
+    func receive(
+        _ card: SharedContact?, text: String? = nil, hash: UInt8 = 1, signature: MessageSignature = .valid, in harness: Harness
+    ) throws -> StoredMessage {
+        let messageHash = Data(repeating: hash, count: 32)
+        harness.model.handle(.received(InboundMessage(
+            messageHash: messageHash, source: Self.maya, sentAt: Self.now, receivedAt: Self.now, title: "",
+            content: text ?? card?.fallbackText ?? "", signature: signature, route: .direct, sharedContact: card
+        )))
+        return try #require(harness.model.messages(with: Self.maya).last { $0.messageHash == messageHash })
+    }
+
+    /// The cards handed to the engine.
+    func sentCards(_ harness: Harness) -> [(id: UUID, to: Data, content: String, contact: SharedContact, resumed: Bool)] {
+        harness.engine.calls.compactMap {
+            if case .sendContact(let id, let to, let content, let contact, let resumed) = $0 {
+                return (id, to, content, contact, resumed)
+            }
+            return nil
+        }
+    }
+
+    // MARK: - Sharing
+
+    @Test("An offer has the address and the announced name, never the local label")
+    func offer() async throws {
+        let harness = try await Harness()
+        let contacts = harness.contacts
+        contacts.save(Self.eli, alias: "Secret label")
+        #expect(contacts.shareOffer(for: Self.eli)?.card == SharedContact(destination: Self.eli))
+        #expect(contacts.shareOffer(for: Self.eli)?.card.title == "LXMF contact")
+        hear(Self.eli, "Eli \u{202E}Brooks", in: harness)
+        #expect(contacts.shareOffer(for: Self.eli)?.card == Self.card)
+        // Not saved, our own address, and blocked contacts are not shared.
+        #expect(contacts.shareOffer(for: Self.maya) == nil && contacts.shareOffer(for: Self.own) == nil)
+        #expect(await harness.model.block(Self.eli) == .changed)
+        #expect(contacts.shareOffer(for: Self.eli) == nil)
+    }
+
+    @Test("A card is an ordinary message of the recipient's chat and leaves the draft and the reply alone")
+    func shares() async throws {
+        let harness = try await Harness(saved: [Self.eli, Self.maya])
+        let model = harness.model
+        hear(Self.eli, "Eli Brooks", in: harness)
+        let original = try receive(nil, text: "Who drives?", in: harness)
+        model.setDraft("Half a thought", for: Self.maya)
+        #expect(model.setReplyTarget(original.id, in: Self.maya))
+        let offer = try #require(harness.contacts.shareOffer(for: Self.eli))
+        let id = try await harness.contacts.share(offer, with: Self.maya).get()
+
+        let sent = try #require(sentCards(harness).first)
+        #expect(sentCards(harness).count == 1)
+        #expect(sent.id == id && sent.to == Self.maya && sent.contact == Self.card && sent.content == Self.card.fallbackText)
+        let stored = try #require(model.message(id, with: Self.maya))
+        #expect(stored.sharedContact == Self.card && stored.delivery == .queued && stored.reply == nil)
+        #expect(stored.retryUntil == Self.now.addingTimeInterval(24 * 3600))
+        #expect(stored.visibleText == Self.card.fallbackText)
+        #expect(model.draft(for: Self.maya) == "Half a thought" && model.replyTarget(for: Self.maya) != nil)
+        #expect(model.messages(with: Self.eli).isEmpty && !harness.contacts.startedConversations.contains(Self.eli))
+        // The usual states follow.
+        model.handle(.outbound(id: id, status: .storedForDelivery(at: Self.now, node: Self.twin)))
+        model.handle(.outbound(id: id, status: .delivered(at: Self.now)))
+        #expect(model.message(id, with: Self.maya)?.delivery == .delivered(at: Self.now))
+    }
+
+    @Test("Both people are checked again when the card is sent")
+    func rechecks() async throws {
+        let harness = try await Harness(saved: [Self.eli, Self.maya, Self.twin])
+        let contacts = harness.contacts
+        let offer = try #require(contacts.shareOffer(for: Self.eli))
+        #expect(await contacts.share(offer, with: Self.eli) == .failure(.recipientUnavailable))
+        #expect(await contacts.share(offer, with: Self.own) == .failure(.recipientUnavailable))
+        #expect(await contacts.share(offer, with: Data([1, 2])) == .failure(.recipientUnavailable))
+        contacts.remove(Self.twin)
+        #expect(await contacts.share(offer, with: Self.twin) == .failure(.recipientUnavailable))
+        #expect(await harness.model.block(Self.maya) == .changed)
+        #expect(await contacts.share(offer, with: Self.maya) == .failure(.recipientUnavailable))
+        #expect(await harness.model.unblock(Self.maya) == .changed)
+        #expect(await harness.model.block(Self.eli) == .changed)
+        #expect(await contacts.share(offer, with: Self.maya) == .failure(.contactUnavailable))
+        #expect(await harness.model.unblock(Self.eli) == .changed)
+        contacts.remove(Self.eli)
+        #expect(await contacts.share(offer, with: Self.maya) == .failure(.contactUnavailable))
+        #expect(sentCards(harness).isEmpty && harness.model.messages(with: Self.maya).isEmpty)
+    }
+
+    @Test("Try again and a relaunch send the same card, also when the name changed")
+    func retries() async throws {
+        let directory = try TemporaryDirectory()
+        let harness = try await Harness(directory: directory, saved: [Self.eli, Self.maya])
+        hear(Self.eli, "Eli Brooks", in: harness)
+        let offer = try #require(harness.contacts.shareOffer(for: Self.eli))
+        let id = try await harness.contacts.share(offer, with: Self.maya).get()
+        hear(Self.eli, "Somebody else", in: harness)
+        harness.model.handle(.outbound(id: id, status: .failed(reason: "No path")))
+        #expect(await harness.model.retry(messageID: id))
+        #expect(sentCards(harness).map(\.id) == [id, id] && sentCards(harness).last?.contact == Self.card)
+        harness.model.saveNow()
+
+        let relaunched = try await Harness(directory: directory)
+        let resumed = try #require(sentCards(relaunched).first)
+        #expect(resumed.id == id && resumed.contact == Self.card && resumed.content == Self.card.fallbackText && resumed.resumed)
+        // Blocked before the next launch: the pending card is never sent.
+        #expect(await relaunched.model.block(Self.maya) == .changed)
+        relaunched.model.saveNow()
+        #expect(sentCards(try await Harness(directory: directory)).isEmpty)
+    }
+
+    @Test("An engine without cards sends the text")
+    func plainEngine() async throws {
+        let directory = try TemporaryDirectory()
+        let store = try MessengerStore(directory: directory.url)
+        let engine = ReferenceRecordingEngine()
+        let model = MessengerModel(engine: engine, store: store, now: { Self.now })
+        let contacts = ContactsModel.shared(for: model)
+        contacts.save(Self.eli)
+        contacts.save(Self.maya)
+        let offer = try #require(contacts.shareOffer(for: Self.eli))
+        let id = try await contacts.share(offer, with: Self.maya).get()
+        #expect(engine.calls == [.send(id: id, content: "LXMF contact: \(Self.eli.hex)")])
+    }
+
+    // MARK: - Picker
+
+    @Test("The picker lists who can get the card, tells namesakes apart and sends once")
+    func picker() async throws {
+        let harness = try await Harness()
+        let contacts = harness.contacts
+        contacts.save(Self.eli, alias: "Maya Chen")
+        contacts.save(Self.maya, alias: "Maya Chen")
+        contacts.save(Self.twin, alias: "Alex Park")
+        let blocked = Data(repeating: 0x33, count: 16)
+        contacts.save(blocked, alias: "Luca")
+        #expect(await harness.model.block(blocked) == .changed)
+        #expect(ContactShareModel(sharing: blocked, contacts: contacts) == nil)
+
+        let picker = try #require(ContactShareModel(sharing: Self.eli, contacts: contacts, locale: Locale(identifier: "en")))
+        #expect(picker.results(now: Self.now).destinations == [Self.twin, Self.maya])
+        // The namesake is the shared contact, which is not in the list.
+        #expect(picker.results(now: Self.now).contact(Self.maya)?.shortAddress == "ee1475…4670")
+        #expect(picker.results(now: Self.now).contact(Self.twin)?.shortAddress == nil)
+        #expect(picker.recipient == nil)
+        #expect(await picker.send() == .failure(.recipientUnavailable))
+        picker.select(Self.eli)
+        picker.select(blocked)
+        #expect(picker.recipient == nil)
+        picker.select(Self.maya)
+        picker.text = "F20B8579"
+        #expect(picker.results(now: Self.now).destinations == [Self.twin] && picker.recipient == Self.maya)
+        picker.text = "nobody"
+        #expect(picker.results(now: Self.now).state == .noMatch)
+        // The choice goes away with the contact, and comes back with it.
+        contacts.remove(Self.maya)
+        #expect(picker.recipient == nil)
+        #expect(await picker.send() == .failure(.recipientUnavailable))
+        #expect(!picker.isSending)
+        contacts.save(Self.maya)
+        guard case .success? = await picker.send() else {
+            Issue.record("not sent")
+            return
+        }
+        #expect(await picker.send() == nil)
+        #expect(sentCards(harness).count == 1)
+        // Without anybody else there is nobody to choose.
+        contacts.remove(Self.maya)
+        contacts.remove(Self.twin)
+        picker.text = ""
+        #expect(picker.results(now: Self.now).state == .noContacts)
+    }
+
+    // MARK: - Receiving
+
+    @Test("A card is new, saved, blocked or our own by its full address")
+    func states() async throws {
+        let harness = try await Harness()
+        let contacts = harness.contacts
+        let first = try receive(Self.card, hash: 1, in: harness)
+        let second = try receive(SharedContact(destination: Self.eli), hash: 2, in: harness)
+        var close = Self.eli
+        close[15] ^= 1
+        let other = try receive(SharedContact(destination: close, name: "Eli Brooks"), hash: 3, in: harness)
+        let mine = try receive(SharedContact(destination: Self.own, name: "Me"), hash: 4, in: harness)
+        let plain = try receive(nil, text: "Hi", hash: 5, in: harness)
+        // Receiving saves nobody.
+        #expect(contacts.contacts.isEmpty)
+        #expect(contacts.sharedContactState(of: first) == .new && contacts.sharedContactState(of: second) == .new)
+        #expect(contacts.sharedContactState(of: mine) == .ownAddress && contacts.sharedContactState(of: plain) == nil)
+        contacts.save(Self.eli)
+        #expect(contacts.sharedContactState(of: first) == .saved && contacts.sharedContactState(of: second) == .saved)
+        #expect(contacts.sharedContactState(of: other) == .new)
+        #expect(await harness.model.block(Self.eli) == .changed)
+        #expect(contacts.sharedContactState(of: first) == .blocked)
+        contacts.remove(Self.eli)
+        #expect(contacts.sharedContactState(of: first) == .blocked)
+        #expect(contacts.saveSharedContact(from: first) == .refused)
+        #expect(contacts.saveSharedContact(from: mine) == .refused && contacts.saveSharedContact(from: plain) == .refused)
+        #expect(harness.model.isBlocked(Self.eli) && contacts.contacts.isEmpty)
+    }
+
+    @Test("Saving keeps an existing label, and the card keeps its own name")
+    func saves() async throws {
+        let harness = try await Harness()
+        let contacts = harness.contacts
+        let message = try receive(Self.card, in: harness)
+        let calls = harness.engine.calls.count
+        guard case .saved(let contact) = contacts.saveSharedContact(from: message, label: "  Eli from the hike ") else {
+            Issue.record("not saved")
+            return
+        }
+        #expect(contact.destination == Self.eli && contact.alias == "Eli from the hike")
+        #expect(contacts.saveSharedContact(from: message, label: "Another") == .alreadySaved(contact))
+        #expect(contacts.contact(Self.eli)?.alias == "Eli from the hike")
+        #expect(harness.model.message(message.id, with: Self.maya)?.sharedContact == Self.card)
+        // Nothing is sent and no chat starts.
+        #expect(!harness.engine.calls.dropFirst(calls).contains { if case .send = $0 { true } else { false } })
+        #expect(harness.model.messages(with: Self.eli).isEmpty)
+        // Removed, it can be saved again, without a label.
+        contacts.remove(Self.eli)
+        guard case .saved(let again) = contacts.saveSharedContact(from: message) else {
+            Issue.record("not saved again")
+            return
+        }
+        #expect(again.destination == Self.eli && again.alias == nil)
+    }
+
+    @Test("A contact that cannot be written is not shown as saved")
+    func saveFails() async throws {
+        let harness = try await Harness()
+        let message = try receive(Self.card, in: harness)
+        // A folder in place of the file refuses the write.
+        let file = harness.directory.url.appendingPathComponent("contacts-\(Self.own.hex).json")
+        try FileManager.default.createDirectory(at: file.appendingPathComponent("x"), withIntermediateDirectories: true)
+        #expect(harness.contacts.saveSharedContact(from: message) == .failed)
+        #expect(harness.contacts.sharedContactState(of: message) == .new && harness.contacts.storageError != nil)
+        try FileManager.default.removeItem(at: file)
+        guard case .saved = harness.contacts.saveSharedContact(from: message) else {
+            Issue.record("not saved after the error")
+            return
+        }
+        #expect(harness.contacts.storageError == nil)
+    }
+
+    @Test("A card offers nothing until its message is verified")
+    func signatures() async throws {
+        let harness = try await Harness()
+        let contacts = harness.contacts
+        let pending = try receive(Self.card, hash: 1, signature: .unknownSender, in: harness)
+        let forged = try receive(Self.card, hash: 2, signature: .invalid, in: harness)
+        #expect(contacts.sharedContactState(of: pending) == .unverified && contacts.sharedContactState(of: forged) == .unverified)
+        #expect(contacts.saveSharedContact(from: pending) == .refused && contacts.saveSharedContact(from: forged) == .refused)
+        // An invalid card shows and finds nothing.
+        #expect(ChatSummary(peer: StoredPeer(destination: Self.maya), lastMessage: forged).preview == SignatureNotice.invalidPreview)
+        #expect(MessageNotification(message: forged, senderName: "Maya", badge: 1).body == MessageNotification.unverifiedBody)
+        #expect(ChatSearch.matches("Eli", in: [forged]) { _ in nil }.isEmpty)
+        // The stored verdict counts, not the one the screen still has.
+        harness.model.handle(.signatureUpdated(messageHash: Data(repeating: 1, count: 32), signature: .valid))
+        let verified = try #require(harness.model.message(pending.id, with: Self.maya))
+        #expect(contacts.sharedContactState(of: verified) == .new)
+        guard case .saved = contacts.saveSharedContact(from: pending) else {
+            Issue.record("not saved once verified")
+            return
+        }
+    }
+
+    // MARK: - Text
+
+    @Test("Previews, notifications and quotes name the contact")
+    func previews() async throws {
+        let harness = try await Harness()
+        let message = try receive(Self.card, in: harness)
+        var mine = message
+        mine.direction = .outbound
+        let peer = StoredPeer(destination: Self.maya)
+        #expect(message.visibleText == Self.card.fallbackText && message.sharedContactNote == nil)
+        #expect(ChatSummary(peer: peer, lastMessage: message).preview == "Contact: Eli Brooks")
+        #expect(ChatSummary(peer: peer, lastMessage: mine).preview == "You: Contact: Eli Brooks")
+        #expect(MessengerModel.excerpt(of: message) == "Contact: Eli Brooks")
+        #expect(MessageNotification(message: message, senderName: "Maya", badge: 1).body == "Contact: Eli Brooks")
+        #expect(MessageNotification(message: message, senderName: "Maya", badge: 1, preview: .nameOnly).body == "New message")
+        let unnamed = try receive(SharedContact(destination: Self.eli), hash: 2, in: harness)
+        #expect(ChatSummary(peer: peer, lastMessage: unnamed).preview == "LXMF contact")
+        // A reply quotes the short form.
+        #expect(harness.model.setReplyTarget(message.id, in: Self.maya))
+        #expect(await harness.model.send("Thanks", to: Self.maya))
+        #expect(harness.engine.calls.contains {
+            if case .sendReply(_, _, _, let reply) = $0 { reply.quote == "Contact: Eli Brooks" } else { false }
+        })
+    }
+
+    @Test("Text the sender added to a card is never hidden")
+    func note() async throws {
+        let harness = try await Harness()
+        let message = try receive(Self.card, text: "Ask him about the seats", in: harness)
+        #expect(message.sharedContactNote == "Ask him about the seats")
+        #expect(ChatSummary(peer: StoredPeer(destination: Self.maya), lastMessage: message).preview == "Ask him about the seats")
+        #expect(MessageNotification(message: message, senderName: "Maya", badge: 1).body == "Ask him about the seats")
+        // A text for another address than the card's is shown too.
+        let swapped = try receive(Self.card, text: SharedContact(destination: Self.twin, name: "Eli Brooks").fallbackText, hash: 2, in: harness)
+        #expect(swapped.sharedContactNote == swapped.text)
+    }
+
+    @Test("Search finds a card by its name and its full address")
+    func search() async throws {
+        let harness = try await Harness()
+        let card = try receive(Self.card, hash: 1, in: harness)
+        let noted = try receive(Self.card, text: "Here", hash: 2, in: harness)
+        try receive(nil, text: "Hello", hash: 3, in: harness)
+        for query in ["eli brooks", "ÉLI", Self.eli.hex.uppercased(), "ffa8dc"] {
+            #expect(Set(ChatSearch.matches(query, in: [card, noted]) { _ in nil }.map(\.messageID)) == [card.id, noted.id], "\(query)")
+            let index = MessageSearchIndex()
+            index.update(Self.maya, messages: harness.model.messages(with: Self.maya))
+            #expect(Set(index.search(query).map(\.messageID)) == [card.id, noted.id], "\(query)")
+        }
+        // The name is no link of Shared in chat.
+        let link = try receive(SharedContact(destination: Self.eli, name: "https://example.com"), hash: 4, in: harness)
+        #expect(SharedCollection.build([link]) { _, _ in true }.items.isEmpty)
+    }
+
+    // MARK: - Store
+
+    @Test("Cards survive a relaunch, duplicates are dropped and earlier stores open")
+    func store() async throws {
+        let directory = try TemporaryDirectory()
+        let harness = try await Harness(directory: directory)
+        let message = try receive(Self.card, in: harness)
+        try receive(Self.card, in: harness)
+        #expect(harness.model.messages(with: Self.maya).count == 1)
+        harness.model.saveNow()
+        let reopened = try MessengerStore(directory: directory.url)
+        #expect(reopened.messages(with: Self.maya) == [message])
+
+        let json = #"{"id":"6E0F3C1A-5B2D-4C8E-9A71-2F4D6B8C0E13","peer":"EREREREREREREREREREREQ==","direction":"inbound","title":"","text":"Hi","date":0}"#
+        let old = try JSONDecoder().decode(StoredMessage.self, from: Data(json.utf8))
+        #expect(old.sharedContact == nil && old.sharedContactNote == nil && old.previewText == "Hi")
+        // An earlier version, which does not know the key, reads the text with the address.
+        let object = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(message)) as? [String: Any])
+        #expect(object["sharedContact"] != nil && object["text"] as? String == Self.card.fallbackText)
+    }
+}

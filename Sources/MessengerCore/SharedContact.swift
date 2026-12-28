@@ -1,0 +1,116 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import RNSKit
+
+// Contact cards ("Share contact"): the contract between the engine and the app. See
+// `LXMFContactCard` in RNSKit for the wire format, and TECHNICAL.md.
+
+/// The contact card of a message: a person's address and public name, as sent or received. Stored
+/// with the message, so a retry or a relaunch rebuilds the same LXMF message, and the card stays as
+/// it was when the person's name changes.
+///
+/// It says nothing about who the person is: the signature of the message only proves who sent the
+/// card.
+public struct SharedContact: Codable, Equatable, Hashable, Sendable {
+    /// The person's `lxmf.delivery` destination hash (16 bytes).
+    public var destination: Data
+    /// The person's public name; nil when the sender did not know one. Never a local label.
+    public var name: String?
+
+    /// Creates a card.
+    public init(destination: Data, name: String? = nil) {
+        self.destination = Data(destination)
+        self.name = name
+    }
+
+    /// The card read from a received message; nil when it has none or a malformed one.
+    init?(_ content: LXMFContactCard.Content) {
+        guard case .card(let card) = content else { return nil }
+        self.init(destination: card.destination, name: card.name)
+    }
+
+    /// The LXMF fields of the card, or nil when the address is not 16 bytes.
+    var fields: [MsgPackPair]? {
+        try? LXMFContactCard.fields(destination: destination, name: name)
+    }
+
+    /// The text of the message that carries the card, shown by apps that do not know cards.
+    public var fallbackText: String {
+        LXMFContactCard.fallbackText(destination: destination, name: name)
+    }
+
+    /// The title of the card: the public name, or "LXMF contact".
+    public var title: String {
+        ActivePeerText.visibleName(name) ?? Self.unnamedTitle
+    }
+
+    /// The card in one line, for the chat list, notifications and quotes: "Contact: Eli Brooks", or
+    /// "LXMF contact" without a name.
+    public var summary: String {
+        ActivePeerText.visibleName(name).map { "Contact: \($0)" } ?? Self.unnamedTitle
+    }
+
+    /// The title of a card without a public name.
+    public static let unnamedTitle = "LXMF contact"
+}
+
+extension StoredMessage {
+    /// The text the sender added to a contact card: the message text when it says something else
+    /// than the card. Nil for a card alone and for a message without a card. Show it with the card,
+    /// so that nothing the sender wrote is hidden.
+    public var sharedContactNote: String? {
+        guard let sharedContact, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !LXMFContactCard.isFallbackText(text, destination: sharedContact.destination, name: sharedContact.name) else {
+            return nil
+        }
+        return text
+    }
+
+    /// The text of the message in one line of the chat list, a notification or a quote: for a
+    /// contact card the sender's own text, else the card's summary; for any other message its
+    /// visible text.
+    var previewText: String {
+        guard let sharedContact else { return visibleText }
+        return sharedContactNote ?? sharedContact.summary
+    }
+
+    /// The text a search looks through: the visible text, and for a contact card always its public
+    /// name and complete address.
+    var searchText: String {
+        guard let sharedContact else { return visibleText }
+        return [sharedContactNote, sharedContact.fallbackText].compactMap { $0 }.joined(separator: "\n")
+    }
+}
+
+/// An engine that sends contact cards. `LXMFMessengerEngine` implements it. The app hands the text
+/// alone to an engine that does not.
+public protocol ContactSharing: MessengerEngine {
+    /// Sends, or hands back after a stop or a relaunch (`lastAttemptAt` not nil), a message with a
+    /// contact card. `content` is the card's `fallbackText`. The same values rebuild the same LXMF
+    /// message, so a retry keeps its hash. The message is delivered, confirmed and retried like any
+    /// text (see `MessengerEngine.send(id:to:content:sentAt:retryUntil:)`).
+    func send(
+        id: UUID, to destination: Data, content: String, contact: SharedContact, sentAt: Date, retryUntil: Date?,
+        lastAttemptAt: Date?
+    ) async
+}
+
+extension LXMFMessengerEngine: ContactSharing {
+    /// Sends or resumes a contact card (see `ContactSharing`).
+    public func send(
+        id: UUID, to destination: Data, content: String, contact: SharedContact, sentAt: Date, retryUntil: Date?,
+        lastAttemptAt: Date?
+    ) async {
+        if let lastAttemptAt {
+            await core.resume(
+                id: id, to: destination, content: content, sentAt: sentAt, retryUntil: retryUntil, lastAttemptAt: lastAttemptAt,
+                contact: contact
+            )
+        } else {
+            await core.send(id: id, to: destination, content: content, sentAt: sentAt, retryUntil: retryUntil, contact: contact)
+        }
+    }
+}
