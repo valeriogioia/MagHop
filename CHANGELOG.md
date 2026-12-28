@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.0 - 2026-12-28
+
 - On the Mac, a version of MagHop signed for the App Store keeps your identity when it replaces one you
   built yourself. It moves the identity and the app lock PIN to the Keychain, and never offers a new
   identity because it cannot read the old one. At the first launch macOS asks whether MagHop may use the
