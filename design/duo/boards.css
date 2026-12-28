@@ -174,3 +174,4 @@ footer a:first-child {margin-right:auto}
 .example.directory-share img{width:calc(100% * 466 / 382);left:0;top:-80%}
 .example.directory-send img{width:100%;left:0;top:0}
 .example.directory-review img{width:100%;left:0;top:-14%}
+.example.video-post img{width:calc(100% * 951 / 486);left:calc(-100% * 381 / 486);bottom:-22%}

@@ -97,3 +97,15 @@
 .vi-film input::-webkit-slider-thumb{appearance:none;pointer-events:auto;cursor:ew-resize;width:44px;height:66px;background:linear-gradient(to right,transparent 15px,#ffdc53 15px 20px,#333 20px 24px,#ffdc53 24px 29px,transparent 29px)}
 .vi-film input::-moz-range-thumb{pointer-events:all;cursor:ew-resize;width:44px;height:66px;border:none;background:linear-gradient(to right,transparent 15px,#ffdc53 15px 20px,#333 20px 24px,#ffdc53 24px 29px,transparent 29px)}
 @media(prefers-reduced-motion:reduce){.vi-phone *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+/* Recovery stays with the poster, leaving the next draft usable. */
+.vi-phone .vi-outgoing .ma-bubble[aria-haspopup]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.vi-phone .vi-error>.ma-receipt{color:var(--danger)}
+.vi-phone .vi-decision>.ma-receipt{margin-bottom:0;min-height:44px;align-items:center;padding-top:0;font-size:.84em;font-weight:600}
+.vi-phone .vi-decision>.ma-receipt .glyph{margin:0 1px}
+.vi-phone .vi-recovery{text-align:end;max-width:296px;margin-inline-start:auto}
+.vi-phone .vi-recovery p{font-size:.87em;line-height:1.35;color:var(--sub);margin:0 3px}
+.vi-phone .vi-recovery .ma-actions{margin-top:0;gap:18px}
+.vi-phone .vi-recovery .ma-flat{align-items:center;padding:0 3px}
+.vi-phone .vi-status{flex-wrap:wrap;column-gap:16px;row-gap:0}
+.vi-phone .vi-status>span{width:100%}
+.vi-phone .vi-modal .ctx-popup{max-height:270px}

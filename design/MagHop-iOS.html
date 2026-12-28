@@ -2913,6 +2913,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Share your identity</h4><p>Open Settings with the gear, then choose Show my code. Keep the QR on white in both appearances. Share the public card and a copyable address.</p><a href="#library" data-ds-screen="mvp-idCard">Open contact card →</a></div>
         <div><h4>Offline delivery</h4><p>Automatic starts with Prefer MagHop inboxes on. It selects MagHop inbox (68ad…128c) when available, then falls back to another compatible relay. Manual keeps the confirmed choice. Off lets direct messages continue.</p><a href="#library" data-ds-screen="mvp-rlAuto">Open Offline delivery →</a></div>
         <div><h4>Attachments</h4><p>Preview a photo or video with files and text. Check the prepared message against 25 MB and the current relay limit. Keep video playback off until the complete file passes its checks and the user presses Play.</p><a href="#library" data-ds-screen="mvp-maPick">Open attachment menu →</a></div>
+        <div><h4>Sending media after 1.0.0</h4><p>Prepare photos and videos silently. Allow Send immediately and omit unknown sizes. For unfinished work, show an outline clock beside Preparing video… or Preparing photo… only under the outgoing message. Announce the transition once. Keep Stop sending in the message menu. Late errors and direct delivery decisions belong to that message.</p><a href="#library" data-ds-screen="mvp-viPending">Send a video →</a></div>
         <div><h4>Voice transcripts</h4><p>Keep recognition on this device. Omit automatic labels and empty caption rows. Place Transcribe beside the time. Show up to eight lines in the bubble before expansion. Keep previews audio-only.</p><a href="#library" data-ds-screen="mvp-maTxIdle">Try transcription →</a></div>
         <div><h4>Voice note playback</h4><p>Keep play, seek and speed independent. After consent, skip opening silence during playback and trim new recordings before encoding.</p><a href="#library" data-ds-screen="mvp-maRateIdle">Compare player states →</a></div>
         <div><h4>Export a voice note</h4><p>Keep playback in the bubble. Offer Save to Files and Share… in the message menu and Message info for complete audio, even when playback is unavailable.</p><a href="#library" data-ds-screen="mvp-maVIn">Open voice note menu →</a></div>
@@ -4021,7 +4022,7 @@ const maBoards=[
  ['mvp-attachments','Attach and compose',[
   ['maStart','Composer','Tap the paperclip next to Message. A caption is optional.','Picking|Use the system photo picker, camera, file picker or voice recorder. The browser supplies local samples.','maPick,maPhoto,maRecord'],
   ['maPick','Attach menu','Photo library, Camera, Files and Voice note share one menu. Preserve the draft when the picker closes.','Selection|Photo library and Camera offer photos and videos. Ask before replacing a photo with a video. A video can travel with text and files. Files preserves the original bytes.','viLibrary,viCamera,maPhoto,maCamera,maFiles,maMic'],
-  ['maPhoto','Photo preview','A single image starts at Small. Show the compressed size before sending. Tap the thumbnail for a larger preview.','Quality|Recalculate the entire encoded message when quality, text or attachments change. Removing a photo keeps the caption. Apply Remove metadata even at Original quality, except for photos added from Files.','maMedium,maOriginal,maMixed,viPrivacyOff'],
+  ['maPhoto','Photo preview','A single image starts at Small. Send works immediately. Show the compressed size silently once known. Tap the thumbnail for a larger preview.','Quality|Recalculate the entire encoded message when quality, text or attachments change. Removing a photo keeps the caption. Apply Remove metadata even at Original quality, except for photos added from Files.','maMedium,maOriginal,maMixed,viPrivacyOff'],
   ['maFiles','Multiple files','Show the original name and size on each row. Remove one file without disturbing the rest of the draft.','Files|Preserve file bytes and names. The compact tray scrolls when necessary.','maMixed,maFileView'],
   ['maMixed','Text and attachments','Send text, one image and several files as a single LXMF message. Show the total above the editor.','Budget|The total includes the encoded fields, text and envelope. Retain the separate UTF-8 ring for message text.','maSending,maMixedBubble,maInfo']]],
  ['mvp-attachment-limits','Quality & delivery limits',[
@@ -13394,7 +13395,7 @@ const libraryEarlierTags={
 };
 // Tags shared by individual states on different boards.
 const libraryTagGroups={
- video:viPhone.ids.join(' '),trim:'viTrim viLimit viPrivateTrim',compression:'viDraft viPrivateDraft viPreparing viCancelled viFailed',captions:'viSubtitles viPlayer',
+ video:viPhone.ids.join(' '),trim:'viTrim viLimit viPrivateTrim',compression:'viDraft viPrivateDraft viPending viPreparing viLater viFailed viTooLarge viPrepareFailed viDetailsFailed viRelayDecision',captions:'viSubtitles viPlayer',
  shared:'contact rhDetail dpContact ppDetail',links:'shLinks shLink',gallery:'shPhotos shPhoto',missing:'shMissing maFileMissing maFileListMissing maFileListGone',
  animation:'launch',status:'ppProfile ppPhoto',settings:'psProfile psEdit psAudience settings apSettings ppSettings bkSettings ikSettings drSettings idManage lkPrivacy acPrivacy ppPrivacy',attachments:'urTray viAttach viMixed viDraft viInfo',accessibility:'urLarge psLarge npLarge viLarge viSubtitles',
  privacy:'lkPrivacy lkCover lkNotice npFull npName npHidden npLarge alOriginal alShare alCopy',
@@ -13844,6 +13845,7 @@ $('#wordmark-art').innerHTML=inlineBubble(true);$('#ds-mark').innerHTML=inlineBu
 window.addEventListener('resize',()=>{scaleMock();scaleBoard()});new ResizeObserver(scaleMock).observe($('.stage'));
 motionPreference.addEventListener('change',e=>setMotion(e.matches));
 const initial=new URLSearchParams(location.search);
+if(initial.get('screen')==='mvp-viCancelled')initial.set('screen','mvp-viStopped');
 // Redirect saved links to the server form without triggering a connection.
 if(initial.get('screen')==='mvp-lan')initial.set('screen','mvp-server');
 if(initial.get('sheet')&&(['mvp-theme-preview','mvp-launch-variants'].includes(initial.get('sheet'))||boards.some(b=>b[0]===initial.get('sheet')))){document.body.classList.add('export','paused');const output=document.createElement('div');output.className='exportnode';output.innerHTML=fullSheet(initial.get('sheet'));document.body.append(output);mvShowDraftEnd(output);ctxPlaceBoard(output);idPaintSheets(output)}

@@ -22,6 +22,8 @@
     user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3.5 21c0-9 17-9 17 0z',
     info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0m-10-4v.4M11 11h1v5h1',
     lock:'M6 10h12q2 0 2 2v8q0 2-2 2H6q-2 0-2-2v-8q0-2 2-2M7 10V7a5 5 0 0 1 10 0v3M12 15v2',
+    alert:'M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5M12 17v.2',
+    stopped:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9h6v6H9z',
     clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
     smile:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 14q4 5 8 0M9 9v.8M15 9v.8',
     photo:'M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3M2 16l5-5 6 5 4-3 5 5M17 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
@@ -115,10 +117,14 @@
     if(id==='relay-sending')Duo.openRelayExample();
     if(id==='seated-menu')state.contact='maya';
     if(view().video&&!Duo.video.isDraft())state.contact='maya';
+    Duo.video.setup(id);
     const {width,height,pose,title,note,list,split}=view();
-    const options=inPose(pose).filter(item=>!item.peer&&!item.directory);
+    const options=inPose(pose).filter(item=>!item.peer&&!item.directory&&!item.video);
     $('#duo-views').innerHTML=options.length<2?'':options.map(item=>
       `<button data-view="${item.id}" aria-pressed="${item.id===id}">${item.title}</button>`).join('');
+    if(inPose(pose).some(item=>item.video))$('#duo-views').insertAdjacentHTML('beforeend',
+      '<select aria-label="Video examples"><option value="">Video</option>'+inPose(pose).filter(item=>item.video).map(item=>
+      '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
     if(inPose(pose).some(item=>item.peer))$('#duo-views').insertAdjacentHTML('beforeend',
       '<select aria-label="Active peer examples"><option value="">Peers</option>'+inPose(pose).filter(item=>item.peer).map(item=>
       '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');

@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 144 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 149 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -125,7 +125,7 @@ Keep the whole receipt as the **Message info** target. VoiceOver reads “09:42,
 
 In the [attachment menu](../MagHop-iPadOS.html?screen=video-attach), **Photo library** and **Camera** each accept photos and videos. **Files** also accepts a movie. Keep **Voice note** separate. In a split layout keep Chats visible beside the [video draft](../MagHop-iPadOS.html?screen=video-draft). With the [onscreen keyboard](../MagHop-iPadOS.html?screen=video-keyboard), keep the caption and Send in view. Return inserts a line break and ⌘ Return sends.
 
-The existing attachment tray adds a poster, duration, final size, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Keep the original unchanged.
+The existing attachment tray adds a poster, duration, size when known, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Keep the original unchanged.
 
 ### Photo and video privacy
 
@@ -139,9 +139,16 @@ If [removal fails](../MagHop-iPadOS.html?screen=video-metadata-error), disable S
 
 ### Video states
 
+**First update after 1.0.0.** Selection and edits start local work immediately. The composer stays ready for Send. Keep the 1.0.0 release unchanged. See [the video handoff](../Video-0.3.0.md) for shared rules.
+
 | Existing component | Video behavior |
 | --- | --- |
-| Draft and Send | During [preparation](../MagHop-iPadOS.html?screen=video-preparing), show progress, keep the caption editable and disable Send. [Cancel](../MagHop-iPadOS.html?screen=video-cancelled) keeps the selection. [Try again](../MagHop-iPadOS.html?screen=video-failed) restarts preparation. Discard stale work if quality or source changes. |
+| Draft and Send | In the [draft](../MagHop-iPadOS.html?screen=video-pending), show duration until the final size is known. Omit progress, percentages, Cancel and VoiceOver updates. Keep Send available. Photos follow the same rule. A ready video goes straight to the normal delivery checks. |
+| Outgoing preparation | Move the poster, caption and files into a single [pending message](../MagHop-iPadOS.html?screen=video-preparing) immediately. Use an outline clock with **Preparing video…** and announce **Preparing video** once. Only actual network transfer has determinate progress. Update this receipt in place as sending proceeds automatically. Later messages can leave first and remain below it. |
+| Stop and resume | Touch and hold, secondary-click or use Shift-F10. Use the neutral **Stop sending** action in the message menu. Stop immediately without confirmation. Keep the [stopped item](../MagHop-iPadOS.html?screen=video-cancelled) for **Try again**. After relaunch restart unfinished preparation on the same message unless stopped or expired. |
+| Failure in the draft | [Try again](../MagHop-iPadOS.html?screen=video-failed) preserves the caption and selected range. Only show **Use Original** when the result can fit and respect metadata removal. Never reuse a stale revision. |
+| Failure after Send | Keep the unsent item in place. [Try again](../MagHop-iPadOS.html?screen=video-retry) reprocesses that message. For [over 25 MB](../MagHop-iPadOS.html?screen=video-too-large) offer **Edit draft** to restore the complete selection and caption. For [metadata failure](../MagHop-iPadOS.html?screen=video-private-error) require removal or replacement. Never transmit a fallback. |
+| Late relay decision | A [relay mismatch](../MagHop-iPadOS.html?screen=video-relay) pauses only this video. Show the final size, announced limit and **Send directly?** under the poster. **Send directly** consents to wait for a direct path. **Edit draft** restores the selection without sending. If the composer already has content, keep both items and say **Send or clear your current draft first.** |
 | Size checks | Enforce **25 MB** across the final message. If [Small is too large](../MagHop-iPadOS.html?screen=video-limit), shorten the clip or remove a file. Show [Send directly?](../MagHop-iPadOS.html?screen=video-direct) when the selected relay’s announced limit is lower. The examples use 256 KB. Warn that MagHop 0.1.0 accepts only 1 MB. |
 | Outgoing bubble | [Waiting for path](../MagHop-iPadOS.html?screen=video-waiting) → [sending](../MagHop-iPadOS.html?screen=video-send) → [delivered](../MagHop-iPadOS.html?screen=video-sent). Keep the sender’s poster visible. Follow the normal 24-hour retry and stop rules. |
 | Incoming bubble | Show only [size and progress](../MagHop-iPadOS.html?screen=video-receive), including after an [interruption](../MagHop-iPadOS.html?screen=video-interrupted). During [checking](../MagHop-iPadOS.html?screen=video-checking) withhold Play, dimensions, duration and the poster. Make the poster locally only after verification. |
@@ -274,6 +281,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 144 screens and 576 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 149 screens and 596 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

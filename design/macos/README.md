@@ -102,7 +102,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 138 named states and 552 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 143 named states and 572 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -283,7 +283,7 @@ Keep the whole receipt as the **Message info** target. VoiceOver reads “09:42,
 
 **Attach File…**, ⇧⌘A, a Finder drop and an explicit paste use the same [video attachment tray](../MagHop-macOS.html?screen=video-draft). The [Open panel](../MagHop-macOS.html?screen=video-attach) accepts video files. Keep the system file picker as the only paperclip action.
 
-The existing attachment tray adds a poster, duration, final size, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Keep the original unchanged.
+The existing attachment tray adds a poster, duration, size when known, **Shorten** and a quality control. **Small** is the default. **Medium** and **Original** recheck the complete message. One video can travel with a caption and files. Ask the user to remove an existing inline photo before adding a video or send it separately. Keep the original unchanged.
 
 ### Photo and video privacy
 
@@ -295,9 +295,16 @@ If [removal fails](../MagHop-macOS.html?screen=video-metadata-error), disable Se
 
 ### Video states
 
+**First update after 1.0.0.** Selection and edits start local work immediately. The composer stays ready for Send. Keep the 1.0.0 release unchanged. See [the video handoff](../Video-0.3.0.md) for shared rules.
+
 | Existing component | Video behavior |
 | --- | --- |
-| Draft and Send | During [preparation](../MagHop-macOS.html?screen=video-preparing), show progress, keep the caption editable and disable Send. [Cancel](../MagHop-macOS.html?screen=video-cancelled) keeps the selection. [Try again](../MagHop-macOS.html?screen=video-failed) restarts preparation. Discard stale work if quality or source changes. |
+| Draft and Send | In the [draft](../MagHop-macOS.html?screen=video-pending), show duration until the final size is known. Omit progress, percentages, Cancel and VoiceOver updates. Keep Send available. Photos follow the same rule. A ready video goes straight to the normal delivery checks. |
+| Outgoing preparation | Move the poster, caption and files into a single [pending message](../MagHop-macOS.html?screen=video-preparing) immediately. Use an outline clock with **Preparing video…** and announce **Preparing video** once. Only actual network transfer has determinate progress. Update this receipt in place as sending proceeds automatically. Later messages can leave first and remain below it. |
+| Stop and resume | Secondary-click or use Shift-F10. Use the neutral **Stop sending** action in the message menu. Stop immediately without confirmation. Keep the [stopped item](../MagHop-macOS.html?screen=video-cancelled) for **Try again**. After relaunch restart unfinished preparation on the same message unless stopped or expired. |
+| Failure in the draft | [Try again](../MagHop-macOS.html?screen=video-failed) preserves the caption and selected range. Only show **Use Original** when the result can fit and respect metadata removal. Never reuse a stale revision. |
+| Failure after Send | Keep the unsent item in place. [Try again](../MagHop-macOS.html?screen=video-retry) reprocesses that message. For [over 25 MB](../MagHop-macOS.html?screen=video-too-large) offer **Edit draft** to restore the complete selection and caption. For [metadata failure](../MagHop-macOS.html?screen=video-private-error) require removal or replacement. Never transmit a fallback. |
+| Late relay decision | A [relay mismatch](../MagHop-macOS.html?screen=video-relay) pauses only this video. Show the final size, announced limit and **Send directly?** under the poster. **Send directly** consents to wait for a direct path. **Edit draft** restores the selection without sending. If the composer already has content, keep both items and say **Send or clear your current draft first.** |
 | Size checks | Enforce **25 MB** across the final message. If [Small is too large](../MagHop-macOS.html?screen=video-limit), shorten the clip or remove a file. Show [Send directly?](../MagHop-macOS.html?screen=video-direct) when the selected relay’s announced limit is lower. The examples use 256 KB. Warn that MagHop 0.1.0 accepts only 1 MB. |
 | Outgoing bubble | [Waiting for path](../MagHop-macOS.html?screen=video-waiting) → [sending](../MagHop-macOS.html?screen=video-send) → [delivered](../MagHop-macOS.html?screen=video-sent). Keep the sender’s poster visible. Follow the normal 24-hour retry and stop rules. |
 | Incoming bubble | Show only [size and progress](../MagHop-macOS.html?screen=video-receive), including after an [interruption](../MagHop-macOS.html?screen=video-interrupted). During [checking](../MagHop-macOS.html?screen=video-checking) withhold Play, dimensions, duration and the poster. Make the poster locally only after verification. |
