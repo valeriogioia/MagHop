@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 149 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 152 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -247,6 +247,20 @@ Keep the existing navigation. The footer on earlier boards illustrates destinati
 
 Follow the [shared relay rules](../README.md#choosing-an-offline-relay--rm-060) in every window.
 
+## Jump to latest message
+
+| Preview | Pop Light | Pop Dark | Glass Light | Glass Dark |
+| --- | --- | --- | --- | --- |
+| [Split view](../MagHop-iPadOS.html?screen=jump-latest) | [Light](boards/pop-light/jump-latest.png) | [Dark](boards/pop-dark/jump-latest.png) | [Light](boards/glass-light/jump-latest.png) | [Dark](boards/glass-dark/jump-latest.png) |
+| [Docked keyboard](../MagHop-iPadOS.html?screen=jump-keyboard) | [Light](boards/pop-light/jump-keyboard.png) | [Dark](boards/pop-dark/jump-keyboard.png) | [Light](boards/glass-light/jump-keyboard.png) | [Dark](boards/glass-dark/jump-keyboard.png) |
+| [Compact chat](../MagHop-iPadOS.html?screen=jump-compact) | [Light](boards/pop-light/jump-compact.png) | [Dark](boards/pop-dark/jump-compact.png) | [Light](boards/glass-light/jump-compact.png) | [Dark](boards/glass-dark/jump-compact.png) |
+
+All three previews open on the same incoming message. Tap the down chevron to return to the last voice note. In [Conversation](../MagHop-iPadOS.html?screen=chat), scroll up to reveal the control again.
+
+- Center the 44 pt circle over the actual Send or microphone button, 8 pt above the entire composer including a quote or tray. Use the chat column for positioning. Recalculate after resizing, keyboard or inspector changes. Keep the 720 pt reading width and leave the list and details pane in place.
+- Use the [shared visibility and motion rules](../README.md#jump-to-latest-message). Reveal at 88 pt above the end, hide within 44 pt or when the whole thread fits, and retain the prior visibility in between. The circle floats without reserving any reading space.
+- Keep the opening unread divider, first-new action and **Back to reply** independent. Preserve the draft, selection and keyboard. A drag interrupts the 280 ms ease-out. With Reduce Motion, jump immediately. Announce **Jump to latest message** in VoiceOver. Move focus to the newest message unless the editor retains it.
+
 ## Touch, pointer and keyboard
 
 | Task | Touch or pointer | Hardware keyboard |
@@ -256,6 +270,7 @@ Follow the [shared relay rules](../README.md#choosing-an-offline-relay--rm-060) 
 | Contact | Tap the contact name or Info | ⌘I |
 | Refresh | While connected in Automatic or Manual, pull from the top of Chats or use the split view’s refresh button | ⌘R |
 | Focused server | Hold and drag, or secondary-click to move one position | ⌥↑ / ⌥↓ |
+| Jump to latest message | Tap the circle above Send | Focus the button and press Space or Return |
 | Message actions | Hold or secondary-click a bubble. Swipe right to reply. | Shift-F10 on a focused message |
 | Attach | Tap the paperclip, drop or paste into review | ⇧⌘A |
 | Write | Tap Send after reviewing the draft | Return adds a line, ⌘Return sends |
@@ -281,6 +296,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 149 screens and 596 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 152 screens and 608 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

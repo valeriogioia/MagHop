@@ -4,6 +4,9 @@
  const {chat,contact,compact,...messages}=source.Messages;
  const layouts={
   chat:['Conversation','Use the plus menu to start a chat. Tap the name to inspect a contact, or swipe right on a message to quote it.'],
+  'jump-latest':['Jump to latest message','Scroll through earlier messages, then tap the down chevron above Send to reach the end. Interrupt the glide with a drag.'],
+  'jump-keyboard':['Jump while typing','Tap the down chevron to return to the latest message without dismissing the keyboard or losing the draft.'],
+  'jump-compact':['Jump in a compact chat','In a single column, the down chevron stays over Send and jumps to the end of the conversation. Resize to try it in split view.'],
   portrait:['Portrait','Two panes leave room for the conversation. Tap the title to open contact details over the thread.'],
   compact:['Compact chat','Return to Chats with the back button. Open the thread again and keep your draft, reply and reading position.'],
   list:['Compact list','In a narrow window the list and selected conversation share a single navigation stack.'],
@@ -31,5 +34,5 @@
  source.Settings.deviceBackups=['Device backups','The device backup preference is independent of the encrypted identity export. Review what each backup includes.'];
  source.Settings.excludeChats=['Exclude chats','Confirm before disabling future inclusion. Cancel preserves the previous choice.'];
  window.PadScenes={Messages:{...layouts,...messages},'First run':source['First run'],Network:source.Network,Settings:source.Settings};
- window.PadFormats={portrait:'portrait',sheet:'portrait',compact:'compact',list:'compact',scan:'portrait',type:'portrait'};
+ window.PadFormats={'jump-compact':'compact',portrait:'portrait',sheet:'portrait',compact:'compact',list:'compact',scan:'portrait',type:'portrait'};
 })();

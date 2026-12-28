@@ -88,6 +88,9 @@
 #app .mh-choice{font-size:16px;min-height:44px}
 #app #pop{max-height:calc(100% - 54px);max-width:calc(100% - 20px);min-width:min(260px,95%);border-radius:21px;padding:7px}
 #app .pad-old,.sheet-shade{display:none}
+/* A full history keeps the morning messages available even in a short window. */
+#app .mh-log[data-history] .pad-old{display:flex}
+#app .mh-log[data-history] .msg:has(.picture){margin-block:5px}
 #app[data-sheet] .sheet-shade{display:block;position:absolute;inset:0;z-index:3;background:#0a133f45;backdrop-filter:blur(4px)}
 #app[data-sheet] .mh-inspect{position:absolute;inset:0;width:min(420px,100%);height:min(754px,100% - 50px);margin:auto;border-radius:30px;border:0;padding:10px 22px 24px;box-shadow:var(--shadow);z-index:4;background:var(--surface)}
 #app[data-stack] .mh-window>.mh-side,#app[data-stack][data-list] .mh-thread{display:none}

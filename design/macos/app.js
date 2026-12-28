@@ -96,7 +96,7 @@ const extraPeers=[person('Alice Scott','9670d501c0c83ccdb25f2c02811382e3','',0,'
 const start=query.get('screen')||'chat';
 const state={theme:query.get('theme')==='glass'?'glass':'pop',scheme:['dark','light'].includes(query.get('scheme'))?query.get('scheme'):'system',screen:'chat',name:'Alex Morgan',connected:true};
 const s=state;
-let current=maya,focusMsg=maya.messages[1],panel='',filter=false,find='',aside=false,hideSide=false,blank=false,narrow=false,peekSide=false,reading=null,selected=null,recording=0,sync=0,overlay='',jump=null;
+let current=maya,focusMsg=maya.messages.find(m=>m.type==='photo'),panel='',filter=false,find='',aside=false,hideSide=false,blank=false,narrow=false,peekSide=false,reading=null,selected=null,recording=0,sync=0,overlay='',jump=null;
 let audio=new Audio('macos/directions.m4a'),speed=1,hot=null,timer,toastTimer,priorFocus,syncTimer,syncSnapshot=false;
 let peerSearchOrigin=null;
 const isPrefs=()=>s.screen in catalog.Settings;
@@ -338,7 +338,7 @@ window.MacSavePanel=function(filename){
  const dot=filename.lastIndexOf('.');
  input.setSelectionRange(0,dot>0?dot:filename.length);
 };
-let report='',activeChat=null;
+let report='',activeChat=null,latestControl;
 function fileCommands(m,opt){
  const parts=m.parts?.filter(f=>f.type==='file')||[];
  if(parts.length>1)return opt('files','file','Files…');
@@ -447,6 +447,7 @@ function render(){
  if(!syncTimer&&!['checking','offline'].includes(s.screen))sync=0;
  // Keep the live player, selection and scroll position across theme and size changes.
  if(ChatLibrarySheet.active){setTheme();reference();return}
+ latestControl?.dispose();
  const existingInspector=$('.mac-inspect'),old=$('.mac-log'),same=old&&activeChat===current;
  const top=same?old.scrollTop:0,stay=same&&old.scrollHeight-old.scrollTop-old.clientHeight>5;
  const left=$('.mac-list')?.scrollTop||0;
@@ -468,6 +469,7 @@ function render(){
  WidePeers.mount();
  WideContacts.mount();
  if(jump){const n=$('[data-index="'+current.messages.indexOf(jump)+'"]');n?.scrollIntoView({block:'center'});n?.classList.add('focus-msg');jump=null}
+ latestControl=JumpLatest.wide({desktop:true});
 }
 function selectChat(p,m=null){
  if(peerSearchOrigin){peerSearchOrigin=null;network.discard()}
@@ -518,6 +520,10 @@ function go(id,fixture=false){
  if(isNet()&&!peerSearchOrigin&&!(id in catalog.Network)&&!(id in catalog['First run']))network.discard?.();
  if(id==='locked'||fixture||id==='photo')audio.pause();
  if(fixture){
+ // Keep the longer transcript local to the two reading examples. Preserve the actual photo for Reply.
+ activeChat=null;
+ maya.messages=maya.messages.filter(m=>!m.earlier);
+ if(id==='chat'||id==='jump-latest')maya.messages.unshift(...JumpLatest.history().map(m=>({...m,earlier:true})));
  network.previewConnection(id);
  network.previewRelay(id);
  WideFiles.clear(people);
@@ -525,7 +531,7 @@ function go(id,fixture=false){
  if(people.includes(warningChat))people.splice(people.indexOf(warningChat),1);
  if(people.includes(relayChat))people.splice(people.indexOf(relayChat),1);
  if(people.includes(pending))people.splice(people.indexOf(pending),1);
- filter=false;find='';current=maya;aside=false;reading=null;blank=false;hideSide=false;peekSide=false;narrow=false;focusMsg=maya.messages[1];recording=0;
+ filter=false;find='';current=maya;aside=false;reading=null;blank=false;hideSide=false;peekSide=false;narrow=false;focusMsg=maya.messages.find(m=>m.type==='photo');recording=0;
  maya.messages.filter(m=>m.type==='voice').forEach(m=>m.show=id==='transcript');
  if(maya.preview){maya.files=[];maya.reply=null;maya.draft='';maya.preview=false}
  }
@@ -534,6 +540,7 @@ function go(id,fixture=false){
  if(contactExample){current=contactExample;focusMsg=current.messages.at(-1)}
  panel=overlay='';s.screen=id;
  if(id==='chat'){aside=false;recording=0;peekSide=false}
+ if(id==='jump-latest'&&!current.draft){current.draft='What time should we meet?';current.preview=true}
  if(id==='compact'){narrow=true}
  if(id==='contact-public')current=people.find(p=>p.address===ContactStatus.publicExample);
  if(id==='contact'||id==='contact-public'){aside=true;peekSide=false}
@@ -563,6 +570,12 @@ function go(id,fixture=false){
  WideVideo.enter(id,fixture,current,sampleFile,previousScreen);
  if(id.startsWith('shared-')||id==='video-media'){aside=true;peekSide=false}
  render();
+ if(id==='jump-latest'){
+   const log=$('.mac-log');
+   const first=log.querySelector('.msg');
+   if(first)log.scrollTop+=first.getBoundingClientRect().top-log.getBoundingClientRect().top-16;
+   latestControl?.refresh();
+ }
  if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,'videos');
  if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,id.slice(7));
  if(id==='search')$('#find')?.focus();

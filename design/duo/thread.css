@@ -4,7 +4,9 @@
   --dt-player:340px;display:flex;flex-direction:column;overflow:hidden;
   color:var(--ink);background:var(--bg);letter-spacing:-.28px;line-height:1.3;
 }
-#duo-thread :is(.duo-upper,.duo-lower){min-height:0;min-width:0;display:flex;flex-direction:column}
+#duo-thread :is(.duo-upper,.duo-lower){min-height:0;min-width:0;display:flex;flex-direction:column;position:relative}
+/* Keep the shortcut on the same local plane as the composer when either half tilts. */
+.dt-entry{flex:none}
 #duo-thread .duo-upper{flex:1}
 #duo-thread .duo-lower{flex:none}
 #duo-thread [hidden]{display:none!important}
@@ -33,6 +35,9 @@
 .dt-tail{display:none}
 .dt-history,.dt-stage{display:flex;flex-direction:column;gap:12px;align-items:flex-start;padding:8px 0}
 .dt-history{padding-block:14px 18px}
+.dt-history [data-msg^=hike-] .dt-bubble{line-height:22px;border-width:1px}
+[data-pose=Upright] .dt-history [data-msg^=hike-] .dt-bubble{padding-block:9px}
+[data-pose=Seated] .dt-history [data-msg^=hike-] .dt-bubble{line-height:24px}
 .dt-stage{padding:10px 0;gap:15px}
 .dt-feature{min-height:100%;gap:8px;justify-content:space-between}
 .dt-day{align-self:center;display:flex;align-items:center;height:26px;flex:none}

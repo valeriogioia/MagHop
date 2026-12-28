@@ -84,8 +84,8 @@
      if(fixture){
        format=fixed||PadFormats[id]||'landscape';size();
        large=id==='type';showList=['list','addMenu','refresh','search','checking','offline'].includes(id);
-       keyboard=id==='keyboard';
-       if(keyboard){current.draft='Meet you at the lake';current.preview=true}
+       keyboard=id==='keyboard'||id==='jump-keyboard';
+       if(keyboard||id.startsWith('jump-')){current.draft='Meet you at the lake';current.preview=true}
      }
      if(id.startsWith('video-')){showList=false;keyboard=id==='video-keyboard'}
      if(id==='list')showList=true;
@@ -101,7 +101,7 @@
      if(aside)$('.mh-inspect').insertAdjacentHTML('beforebegin','<button class="sheet-shade" tabindex="-1" aria-label="Close details" data-act="inspector"></button>');
      if(peekSide)showList=true;
      if(s.screen==='list')showList=true;
-     if(s.screen==='swipe')$('[data-index="5"]')?.classList.add('armed');
+     if(s.screen==='swipe')$('.msg:has(.mh-image)')?.classList.add('armed');
      if(s.screen==='refresh'&&bridge.canPull())$('.mh-list')?.insertAdjacentHTML('beforebegin','<div class="pad-refresh">'+icon('refresh',21)+' Release to check for messages</div>');
      if($('#draft')&&keyboard){
        const input=$('#draft');input.inputMode='none';

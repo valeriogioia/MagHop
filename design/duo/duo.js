@@ -113,15 +113,22 @@
     if(!Object.hasOwn(screens,id))return;
     Duo.dismiss(false);
     Duo.video.leave();
+    Duo.releaseThread();
     state.screen=id;
+    if(id.startsWith('jump-'))Duo.readHistory();
     if(id==='relay-sending')Duo.openRelayExample();
     if(id==='seated-menu')state.contact='maya';
     if(view().video&&!Duo.video.isDraft())state.contact='maya';
     Duo.video.setup(id);
     const {width,height,pose,title,note,list,split}=view();
-    const options=inPose(pose).filter(item=>!item.peer&&!item.directory&&!item.video);
+    const options=inPose(pose).filter(item=>!item.peer&&!item.directory&&!item.video&&!item.id.startsWith('jump-'));
     $('#duo-views').innerHTML=options.length<2?'':options.map(item=>
       `<button data-view="${item.id}" aria-pressed="${item.id===id}">${item.title}</button>`).join('');
+    const jumps=inPose(pose).filter(item=>item.id.startsWith('jump-'));
+    $('#duo-views').insertAdjacentHTML('beforeend',jumps.length===1
+      ? '<button data-view="'+jumps[0].id+'" aria-pressed="'+(id===jumps[0].id)+'">Jump</button>'
+      : '<select aria-label="Jump to latest examples"><option value="">Jump</option>'+jumps.map(item=>
+        '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
     if(inPose(pose).some(item=>item.video))$('#duo-views').insertAdjacentHTML('beforeend',
       '<select aria-label="Video examples"><option value="">Video</option>'+inPose(pose).filter(item=>item.video).map(item=>
       '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
@@ -166,7 +173,7 @@
       if(id){
         if(id==='chat'&&state.screen==='relay-sending')state.contact='maya';
         show(id);
-        if($('#duo-cover').hidden)$('#duo-views [aria-pressed=true]')?.focus({preventScroll:true});
+        if($('#duo-cover').hidden&&id!=='jump-typing')$('#duo-views [aria-pressed=true]')?.focus({preventScroll:true});
       }
     };
     for(const button of document.querySelectorAll('[data-pose]')){

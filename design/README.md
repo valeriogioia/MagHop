@@ -1,6 +1,6 @@
 # MagHop design
 
-[Jump to latest message](#jump-to-latest-message) adds a shortcut to the end of an iPhone chat, even when no new messages have arrived.
+[Jump to latest message](#jump-to-latest-message) returns to the end of a conversation on [iPhone](MagHop-iOS.html?screen=mvp-jlHistory#library), [iPad](MagHop-iPadOS.html?screen=jump-latest), [Mac](MagHop-macOS.html?screen=jump-latest) and [iPhone Duo](MagHop-iPhone-Duo.html?screen=jump-latest), even when no new messages have arrived.
 
 [Connection with TCP and Bluetooth](#tcp-servers-and-a-bluetooth-radio) shows the proposed iOS layout for using an [RNode alongside servers](MagHop-iOS.html?screen=mvp-rnBoth#library).
 
@@ -28,7 +28,7 @@
 
 [Mac UI review](macos/UI-review.html) · [Developer findings](macos/UI-review-2026-12-21.md) · [Mac components](macos/README.md#approved-mac-components) · [Attach files](macos/README.md#attaching-files-on-mac) · [Save attachments](macos/README.md#saving-attachments) · [Mac backups](macos/README.md#mac-backups) · [App icon](macos/README.md#mac-app-icon)
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 143 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 144 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -46,11 +46,11 @@ Use **this device** or **your device** in app-authored English UI and accessibil
 
 ## iPhone Duo
 
-Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 280 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
+Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 304 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 149 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 152 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -911,10 +911,17 @@ Use the same leading alignment and secondary caption style as ordinary incoming 
 
 ### Jump to latest message
 
+| Platform | Control and placement |
+| --- | --- |
+| [iPhone](MagHop-iOS.html?screen=mvp-jlHistory#library) | 44 pt over Send, centered on its current position. |
+| [iPad](MagHop-iPadOS.html?screen=jump-latest) | 44 pt inside the reading column. Follow Send in a [compact window](MagHop-iPadOS.html?screen=jump-compact), with a [docked keyboard](MagHop-iPadOS.html?screen=jump-keyboard) or next to an inspector. [All iPad boards](ipad/README.md#jump-to-latest-message) |
+| [Mac](MagHop-macOS.html?screen=jump-latest) | 32 pt inside the reading column with visible keyboard focus and the tooltip **Jump to latest message**. Let the scroll wheel or trackpad interrupt the movement. Leave editor shortcuts intact. |
+| [iPhone Duo](MagHop-iPhone-Duo.html?screen=jump-latest) | One 44 pt circle in the chat pane on the cover, [flat](MagHop-iPhone-Duo.html?screen=jump-open), [book](MagHop-iPhone-Duo.html?screen=jump-book) and [upright](MagHop-iPhone-Duo.html?screen=jump-upright) layouts. When [seated](MagHop-iPhone-Duo.html?screen=jump-seated), follow the composer below the fold while reading and above it [while typing](MagHop-iPhone-Duo.html?screen=jump-typing). Bring both parts of the conversation to the end together. |
+
 On iPhone, scroll up in [a conversation](MagHop-iOS.html?screen=mvp-thread#library) or open [Earlier messages](MagHop-iOS.html?screen=mvp-jlHistory#library). Tap the circular down chevron to return to the [end of the chat](MagHop-iOS.html?screen=mvp-jlEnd#library). It works even when no messages have arrived.
 
 - **Visibility.** After initial positioning, show the circle when 88 pt or more of the thread lies below the viewport. Hide it at 44 pt or less. Keep its previous state in between to avoid flicker. Hide it when the whole thread fits. Preserve the opening position at the unread divider and the existing 44 pt rule for following arrivals.
-- **Placement.** Float a 44 × 44 pt circle 8 pt above the entire composer, including the reply preview or attachment tray. Center it horizontally over **Send** using the measured button frame. At 390 pt the trailing inset is 19 pt in the attachment composer and 21 pt in the plain conversation. Recalculate for larger text and respect the keyboard inset. Showing the circle must leave the visible messages and composer in place. Use a single `chevron.down`. In Pop, give the circle a neutral surface and outline, with a cobalt chevron in Light and lime in Dark. Keep the primary fill for **Send** and the live count. In Glass, use a bordered translucent surface. Keep the symbol legible over message bubbles in both appearances.
+- **Placement.** Float the circle 8 pt above the entire composer, including the reply preview or attachment tray. Center it horizontally over **Send** using the measured button frame. On a 390 pt iPhone the trailing inset is 19 pt in the attachment composer and 21 pt in the plain conversation. Recalculate for larger text and respect the keyboard inset. Showing the circle must leave the visible messages and composer in place. Use a single `chevron.down`. In Pop, give the circle a neutral surface and outline, with a cobalt chevron in Light and lime in Dark. Keep the primary fill for **Send** and the live count. In Glass, use a bordered translucent surface. Keep the symbol legible over message bubbles in both appearances.
 - **Movement.** Scroll to the bottom edge below the last message, receipt or transfer card in one 280 ms ease-out. A drag interrupts the motion. With Reduce Motion, jump immediately. Preserve the draft, selection, attachments, keyboard and editing focus. Resume following incoming messages at the bottom.
 - **Different destinations.** In [New messages below](MagHop-iOS.html?screen=mvp-jlIncoming#library), tap **8 new messages** to reach the first pending incoming message. The trailing circle always goes to the end. **Back to reply** returns to the saved reply. Keep the existing priority of the count over **Back to reply**. Preserve separate tap targets and let the centered label wrap at large sizes.
 - **Accessibility.** Label the circle **Jump to latest message**. After the jump, move VoiceOver focus to the latest message unless the composer is being edited. Keep the live count on its own button. Announce new arrivals once per batch.
