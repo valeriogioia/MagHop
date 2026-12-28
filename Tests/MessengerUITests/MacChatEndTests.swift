@@ -64,6 +64,20 @@ struct MacChatEndTests {
             }
         }
 
+        /// Waits until the chat has stood still for a second and a half: it opens at a message in
+        /// several steps, which take longer while other suites run.
+        func standStill() async throws {
+            var place = CGFloat.nan
+            var steps = 0
+            for _ in 0..<400 where steps < 25 {
+                window.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(60))
+                let next = try messages().contentView.bounds.minY
+                steps = next == place ? steps + 1 : 0
+                place = next
+            }
+        }
+
         /// The scroll view of the messages, the tallest one.
         func messages() throws -> NSScrollView {
             func all(in view: NSView) -> [NSScrollView] {
@@ -107,7 +121,7 @@ struct MacChatEndTests {
     func scrolledUp() async throws {
         let chat = try Chat(at: 12)
         defer { chat.close() }
-        try await chat.settle()
+        try await chat.standStill()
         let view = try chat.messages()
         let offset = view.contentView.bounds.minY
         let distance = try chat.distanceToEnd()
