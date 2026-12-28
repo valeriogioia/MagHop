@@ -126,7 +126,7 @@ The answers as entered on 2026-12-24:
 > 2. Enter any public name.
 > 3. On "Choose a server", keep Prometheus One selected and press Connect. The status under "Chats" changes to Connected.
 > 4. Tap the plus button, Add contact, Enter LXMF address, and paste [DEMO CONTACT ADDRESS], our test contact. Send it a message: it answers within a minute.
-> 5. Settings → Show my code shows your own address as a QR code. Settings → Privacy holds App Lock (PIN and Face ID), Notification previews, Blocked contacts and Remove photo metadata.
+> 5. Settings → Show my code shows your own address as a QR code. Settings → Privacy holds App Lock (PIN and Face ID), Notification previews, Blocked contacts and Remove metadata.
 > 6. To see offline delivery, send a message to a contact that is not connected: the receipt changes to "Stored for delivery" when a relay holds it. Settings → Offline delivery shows the relay in use.
 > 7. To report or block, open a chat, tap the contact's name at the top, then Report or Block.
 >
