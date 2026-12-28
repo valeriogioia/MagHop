@@ -1138,6 +1138,15 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .review-notice{margin:8px 0 14px;padding:14px 16px 3px;border:1px solid var(--line);border-radius:16px;background:var(--warn-bg)}
 .review-notice strong,.review-error{display:flex;align-items:flex-start;gap:8px}.review-notice strong{color:var(--warn)}
 .review-notice .glyph,.review-error .glyph{width:19px;height:19px;flex-shrink:0}.review-notice p{margin:7px 0}
+.rn-network .mv-row{gap:9px;padding-block:10px}
+.rn-network+.mv-section{margin-top:14px}
+.mv .rn-network+.mv-section+.ap-browser{margin-top:12px}
+.rn-network .mv-row>.glyph{flex:none}
+.rn-network .mv-txt{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+.rn-network .mv-txt>span:first-child{min-width:0}
+.rn-network .mv-txt .mv-state{margin:0;font-size:.81em}
+.rn-network .rn-retry{font-size:.87em;font-weight:600;color:var(--link)}
+.rn-network .mv-row:active{background:var(--tint)}
 .review-notice .mv-quiet{padding-inline:0}.server-line .mv-state{margin:0}.server-line>.glyph:last-child{width:16px;color:var(--sub)}
 .mv .neutral,.inbox .neutral{color:var(--sub)}.review-error{font-size:.9em;color:var(--danger);line-height:1.35}.ctx-source .review-error{margin:4px 0 6px}
 .mv .id-alert [data-mv=svRemove],.mv [data-go="mvp-svRemove"]{color:var(--danger)}
@@ -3703,7 +3712,7 @@ const mvpBoards = [
     ['vpLanguage','Transcription language','Automatic follows the device language. Choose a language to override it for manual and automatic transcription.','Selection|Offer Automatic, English, French, German, Italian and Spanish. The initial download may take time. Changing the setting alone leaves saved transcripts intact.','vpOff,vpOn,maTxAuto'],
     ['vpLarge','Large text','Wrap setting names. Keep the selected language on its own line. Allow vertical scrolling and preserve focus when a choice changes.','VoiceOver|Read each switch with its own value. Announce the selected language once. Keep the explanatory text below each group.','vpOff,vpOn,vpLanguage,vpEntry']]],
   ['mvp-link','Connection',[
-    ['online','Connected','Connected to the server and listening for LXMF announces. A recent announce is evidence of activity, not guaranteed reachability.','Active window|Count distinct peers heard in the last 30 minutes, including the boundary. Tap or hold a peer for the same choices as on the server.','apConnection,apNew,chats,zero,retry'],
+    ['online','Connected','Connected to the server and listening for LXMF announces. A recent announce is evidence of activity, not guaranteed reachability.','Active window|Count distinct peers heard in the last 30 minutes, including the boundary. Tap or hold a peer for the same choices as on the server.','rnBoth,rnAdd,apConnection,apNew,chats,zero,retry'],
     ['zero','No active peers','A working server can have zero recent peers. Keep the connection visibly healthy.','History|Show the actual last announce if one exists, even beyond 30 minutes. Use “None yet” only if no announce has been received.','new,empty'],
     ['retry','Reconnecting','A previously working connection dropped. Keep local chats available while the transport retries.','Feedback|Amber status and plain-language reason. Update seconds visually. Announce loss and restoration once each, never each tick. Preserve last-known announce.','online,chats'],
     ['unreachable','First attempt failed','There has never been a successful connection to this server. Keep host and port available for correction.','Recovery|Retry the same endpoint or edit it. A timeout alone does not establish that local network permission was denied.','server,online'],
@@ -3882,6 +3891,12 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-identity-removal'),0,
   ['largeBkPassword','Large text','Let labels and instructions wrap above secure fields. Keep the action reachable with the keyboard and accessibility text sizes.','Focus|Provide accessible field labels and errors. Keep the password masked in announcements and the app switcher.','bkPassword,bkFiles']]]);
 
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-link')+1,0,
+ ['mvp-connection-radio','TCP & Bluetooth',[
+  ['rnBoth','Servers and radio','Connection shows saved TCP servers and one nearby RNode together. The Bluetooth link connects this device to the radio. LoRa carries traffic from there.','Independent connections|Open TCP servers to manage endpoints. Tap the RNode to edit its radio settings. Keep the network status Connected while either transport is ready. Count each recent LXMF destination once across both.','rnAdd,rnDown,rnOnly,svList,online'],
+  ['rnAdd','Add a radio','Use Add radio to find a Bluetooth RNode, review its LoRa profile and connect. Keep the server connections running throughout.','Bluetooth|Request access only when needed. Wait for radio initialization before marking the link connected. Backing out preserves the existing setup.','rnBoth,rnDown,svList'],
+  ['rnDown','Radio disconnected','A known RNode lost its Bluetooth link. Reconnect retries only the saved radio. The TCP servers remain available.','Recovery|Show the radio name and status together. Announce the radio transition once without interrupting Chats. A failed retry keeps Reconnect available.','rnBoth,rnOnly,rnAdd'],
+  ['rnOnly','Radio only','An initialized RNode keeps MagHop connected while every TCP server is disconnected. Open TCP servers to connect one saved endpoint.','Availability|The RNode being ready says nothing about a specific peer or relay. Keep the offline delivery preference separate from relay reachability. Preserve each interface’s own status and retry schedule.','rnBoth,svList,rnDown']
+ ]],
  ['mvp-manual-announce','Manual announce',[
   ['anHold','Hold the connection row','In Chats, touch and hold the connection status to reveal Announce now. A regular tap still opens Connection.','Gesture|Scope the gesture to the existing status button. Scrolling, lifting early or dismissing the menu must never request an announce.','anMore,anRequested,online'],
   ['anMore','Connection menu','The More button in Connection offers the same action without a long press. Zero active peers is a valid connected state.','Accessibility|Give the status row a native VoiceOver custom action named Announce now when connected. The More button exposes an ordinary alternative.','anHold,anRequested,anOffline'],
@@ -7225,9 +7240,63 @@ const serverSamples=[
 ];
 let serverDemo=structuredClone(serverSamples),serverSelection='bay',serverView='mixed',permissionDemo='nAsk';
 const serverScreen=id=>id==='bay'?'svHold':id==='lake'?'svOffice':'svOK';
+// Keep the Bluetooth preview independent of the earlier Wi-Fi bridge and saved server examples.
+const rnFrames=new Set(['rnBoth','rnAdd','rnDown','rnOnly']);
+let rnCurrent='rnBoth',rnSaved={...defaults},rnSetup=null,rnPending=false;
+const rnPaused=new Set();
+/** Keep the current radio example across a round trip through Chats or Settings. */
+function rnDestination(){
+ return mvState.connected?rnCurrent:'online';
+}
+/** Keep both transport rows accessible as whole buttons even when their status wraps. */
+function rnRow(glyph,title,sub,status,action,disclose=true){
+ return '<button type="button" class="mv-row" '+action+'>'+icon(glyph)+
+  '<span class="mv-txt"><span><strong><bdi>'+h(title)+'</bdi></strong><small>'+h(sub)+'</small></span>'+status+'</span>'+
+  (disclose?'<span aria-hidden="true" class="mv-tail">'+icon('next')+'</span>':'')+'</button>';
+}
+/** Combine the two interface summaries without counting a destination twice. */
+function rnOverview(frame,snapshot){
+ const routes=phonePeers.routes(reviewedServers(snapshot,false),frame,snapshot);
+ const tcp=frame==='rnOnly'?routes.filter(row=>!snapshot&&!rnPaused.has(row.id)):routes;
+ const up=tcp.filter(row=>row.phase==='Connected').length;
+ const waiting=tcp.some(row=>row.phase==='Waiting to retry'||row.phase==='Connecting');
+ const saved=snapshot?defaults:rnSaved;
+ const linked=frame==='rnBoth'||frame==='rnOnly',pending=!snapshot&&frame==='rnDown'&&rnPending;
+ const ready=up>0||linked;
+ const phase=ready?'Connected':waiting||pending?'Reconnecting':'Disconnected';
+ const tcpState=up?up+' connected':waiting?'Reconnecting':'Disconnected';
+ const servers=rnRow('globe','TCP servers',routes.length+' saved',mvStateLabel(up?'good':waiting?'warn':'neutral',tcpState),mvGo('svList'));
+ const device=linked?rnRow('bt',saved.name,'Bluetooth LE · SF'+saved.sf,mvStateLabel('good','Connected'),mvAct('rnEdit')):
+  frame==='rnAdd'?rnRow('bt','Add radio','RNode via Bluetooth LE','',mvAct('rnPair')):
+  rnRow('bt',saved.name,pending?'Bluetooth LE':'Bluetooth LE · Disconnected',pending?mvStateLabel('warn','Connecting'):'<span class="rn-retry">Reconnect</span>',mvAct('rnReconnect')+(pending?' disabled':''),false);
+ const recent=phonePeers.activeAddresses(tcp);
+ if(linked&&!recent.includes(phonePeers.addresses[0]))recent.unshift(phonePeers.addresses[0]);
+ const peers=phonePeers.visible(recent,snapshot);
+ const body=mvTitle('Connection')+mvStateLabel(serverTone(phase),phase)+anFeedback(false)+
+  '<div class="rn-network">'+mvCard(servers+device)+'</div>'+offlineRelaySection(false,!ready,snapshot)+
+  (peers.length||!snapshot&&phonePeers.hasFilter()?phonePeers.rows(peers,frame,snapshot):phonePeers.cold('No recent peers','Peers appear here after they announce.'))+
+  mvSection('Last announce',mvCard(mvRow('Last announce received','4 min ago','time')));
+ return {ready,body};
+}
+/** A radio-only sample can reconnect a saved endpoint without modifying other samples. */
+function rnPrepare(frame,from){
+ if(rnFrames.has(frame)){
+  if(frame==='rnOnly'&&rnCurrent!==frame)serverDemo.forEach(row=>rnPaused.add(row.id));
+  if(frame!=='rnOnly')rnPaused.clear();
+  rnCurrent=frame;
+  serverView='mixed';
+ }else if(frame==='svList'&&from===mid('rnOnly'))serverView='radio';
+}
+/** Reuse the LoRa setup draft and return here only after the simulated radio is ready. */
+function rnStart(action){
+ rnSetup={previous:radio,depth:historyIds.length};
+ radio={...(action==='rnPair'?defaults:rnSaved)};
+ visit(action==='rnPair'?'bt':'settings');
+}
 /** Read each server separately so one failure cannot displace an available route. */
 function reviewedServers(snapshot,solo){
  const rows=snapshot?serverSamples:serverDemo;
+ if(!snapshot&&serverView==='radio')return rows.map(row=>rnPaused.has(row.id)?{...row,phase:'Disconnected'}:row);
  return solo?rows.map(row=>row.id==='bay'?row:{...row,phase:'Disconnected'}):rows;
 }
 /** Use one semantic dot alongside the text label across Connection and Servers. */
@@ -12397,6 +12466,11 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   body=mvHero('key')+mvTitle('Restore this identity?','Check that this is the address you backed up.')+
    mvCard(mvRow('LXMF address','…83ecabeb','identityCard')+mvRow('Backup made','December 8, 2026 at 14:06','time')+((snapshot||brRestoreCount)?mvRow('Blocked contacts','1 address','brBlock'):''))+mvHint('You’ll choose your public name next.');
   foot=mvButton('Restore identity',mvAct('restoreInstall'))+mvButton('Cancel',mvAct('restoreCancel'),true);break;
+ case 'rnBoth':case 'rnAdd':case 'rnDown':case 'rnOnly':{
+  const overview=rnOverview(frame,snapshot);
+  trailing=anAnchor(mvNavButton('anMore','More connection actions',mvAct('anMenu')+' aria-haspopup="menu" aria-expanded="false"'),'more',overview.ready,false);
+  body=overview.body;foot=mvButton('Open chats',mvGo('chats'));break;
+ }
  case 'netFirst':
   body=mvTitle('Connection')+mvStateLabel('warn','Connecting')+mvCard(mvRow('Field Hub','hub.example:4242','globe'))+mvHint('Opening a connection to this server.');
   foot=mvButton('Open chats',mvGo('chFirst'));break;
@@ -12507,7 +12581,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   trailing=mvNavButton('gear','Open Settings',mvGo('settings'))+
    '<div class="inbox-create"><button type="button" class="mv-circle inbox-plus" data-mv="chatMenu" aria-label="New chat or add contact" aria-haspopup="menu" aria-expanded="'+open+'">'+icon('inboxPlus')+'</button>'+(open?inboxMenu():'')+'</div>';
   const state=phase?phase[0]:connected?'Connected':s.statusView==='retry'?'Reconnecting':'Disconnected';
-  const destination=phase?phase[2]:connected?(screen==='offSyncNone'?'offNoRoute':empty?'zero':'online'):(s.statusView==='retry'?'retry':'online');
+  const destination=phase?phase[2]:connected?(screen==='offSyncNone'?'offNoRoute':empty?'zero':rnDestination()):(s.statusView==='retry'?'retry':'online');
   const inboxEnabled=snapshot||rlLive.mode!=='off';
   const check=!inboxEnabled||!connected?'':!snapshot&&refreshPhase!==null?refreshPhase:frame==='pullCheck'?'offCheck':frame;
   const {label,content}=inboxStatus(state,check);
@@ -12583,7 +12657,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   if(screen!=='settings'){kind='lk-identity';nav='<strong class="bk-navtitle" aria-hidden="true">Settings</strong>'}
   body=mvTitle('Settings')+mvSection('Profile',mvCard(ppSettingsProfile(snapshot)))+
   mvSection('Preferences',mvCard(appearanceRow()+vpRow(snapshot)+mvRow('Notifications',snapshot?'Off in Settings':permissionDemo==='nAsk'?'Not requested':permissionDemo==='nOn'?'On':'Off in Settings','notifyBell',mvGo(snapshot?'nDenied':permissionDemo))+drSettingsRow(snapshot)+mvRow('Help','','brHelp',mvGo('brHelp'))))+
-  mvSection('Connection',mvCard(mvRow('Servers','Manage connections','globe',mvGo('svList'))+mvRow(snapshot||s.connected?'Connected':'Disconnected','','wifi',mvGo('online'))+rlEntryRow(snapshot,false,!snapshot&&!s.connected)+alSettings(snapshot)+'<button type="button" class="mv-row mv-textbtn" data-mv="toggleLink">'+(snapshot||s.connected?'Disconnect':'Connect')+'</button>'))+
+  mvSection('Connection',mvCard(mvRow('Servers','Manage connections','globe',mvGo('svList'))+mvRow(snapshot||s.connected?'Connected':'Disconnected','','wifi',mvGo(rnDestination()))+rlEntryRow(snapshot,false,!snapshot&&!s.connected)+alSettings(snapshot)+'<button type="button" class="mv-row mv-textbtn" data-mv="toggleLink">'+(snapshot||s.connected?'Disconnect':'Connect')+'</button>'))+
   mvSection('Identity',mvCard(mvRow('Show my code','','qr',mvGo('idCard')))+mvAddressCard(mvSelf)+mvCard(mvRow('Back up identity','Save an encrypted file','bkFile',mvAct('bkOpen'))+mvRow('Import identity','Private key from another app','lkImport',lkAction('import')))+'<button type="button" class="id-delete-entry" data-mv="idAsk">'+icon('idTrash')+'Delete identity…</button>');break;
  case 'edit':{
   const value=snapshot?idSampleName:s.editName??s.name??idSampleName;
@@ -12651,6 +12725,8 @@ function finishServerSetup(server){
  mvState.connected=true;
  mvState.statusView='online';
  adoptFirstServer(mvState.server);
+ // A new installation has its first server, with no radio paired yet.
+ rnCurrent='rnAdd';rnPaused.clear();
  visit(mid('online'));
 }
 /** This heuristic only controls the inline hint. iOS decides whether to prompt. */
@@ -12828,6 +12904,7 @@ function mvPrep(id,from,remember=true){
  if(['netMixed','chMixed','settings'].includes(offScreen))serverView='mixed';
  if(['nOn','nDenied','nAsk'].includes(offScreen))permissionDemo=offScreen;
  if(offScreen==='svList'&&!['mvp-svOrder','mvp-netWait','mvp-svAdd','mvp-svEdit','mvp-svHold','mvp-svOK','mvp-svOffice','mvp-svRemove'].includes(from))serverView='mixed';
+ rnPrepare(offScreen,from);
  if(offScreen==='svHold')serverSelection='bay';
  if(offScreen==='svOffice')serverSelection='lake';
  if(offScreen==='svOK'&&!serverSelection.startsWith('added-'))serverSelection='ridge';
@@ -12875,16 +12952,29 @@ document.addEventListener('click',async e=>{
  }
  case 'restoreCancel':historyIds.length=0;visit(mid('name'),false);break;
  case 'restoreInstall':historyIds.length=0;s.name='';brReset();brSetBlocked(!!brRestoreCount);visit(mid('rName'),false);mvSay(brRestoreCount?'Identity restored with 1 blocked contact. Choose your name.':'Identity restored. Choose your name.');break;
+ case 'rnPair':case 'rnEdit':rnStart(act);break;
+ case 'rnReconnect':{
+  if(rnPending)break;
+  rnPending=true;draw();
+  setTimeout(()=>{
+   rnPending=false;
+   if(rnCurrent!=='rnDown')return;
+   rnCurrent='rnBoth';
+   if(active===mid('rnDown')){visit(mid('rnBoth'),false);mvSay(rnSaved.name+' connected.')}
+  },900);
+  break;
+ }
  case 'serverSelect':serverSelection=b.dataset.id;visit(mid(serverScreen(serverSelection)));break;
  case 'serverRetry':case 'serverToggle':{
   const row=serverDemo.find(item=>item.id===b.dataset.id);if(!row)break;
   if(act==='serverRetry'&&row.phase!=='Waiting to retry')break;
-  const opening=act==='serverRetry'||row.phase==='Disconnected'||phonePeers.offline(screen,false);
+  const opening=act==='serverRetry'||row.phase==='Disconnected'||phonePeers.offline(screen,false)||(serverView==='radio'&&rnPaused.has(row.id));
+  rnPaused.delete(row.id);
   if(opening)phonePeers.reconnected();
   row.phase=opening?'Connecting':'Disconnected';draw();mvSay(row.phase);
   if(opening)setTimeout(()=>{
    if(row.phase!=='Connecting')return;row.phase='Connected';
-   if(phonePeers.frames.has(active.slice(4))||['svHold','svOK','svOffice','svList','netWait','netMixed','chPaused','chMixed'].includes(active.slice(4))){draw();mvSay(row.name+' connected.')}
+   if(rnFrames.has(active.slice(4))||phonePeers.frames.has(active.slice(4))||['svHold','svOK','svOffice','svList','netWait','netMixed','chPaused','chMixed'].includes(active.slice(4))){draw();mvSay(row.name+' connected.')}
   },900);
   break;
  }
@@ -13215,7 +13305,7 @@ function mk(id,boardMode=false){
  const transport=boardMode?(id==='heard'?'Wi-Fi':'Bluetooth'):radio.transport;
  const title=heading, button=action;
  const segMode=sel=>seg('Internet','Radio',sel,['internet','radio'],['globe','radio']);
- const segLink=sel=>seg('Bluetooth','Wi-Fi',sel,['bt','wifi'],['bt','wifi']);
+ const segLink=sel=>rnSetup&&!boardMode?'':seg('Bluetooth','Wi-Fi',sel,['bt','wifi'],['bt','wifi']);
  if(['mode','internet','radio'].includes(id)){
    const isRadio=id==='radio';back=false;
    content=art('bubble',id==='internet'?'large':'')+title('How would you like to connect?')+para('If you’re unsure, start with Internet.')+segMode(isRadio?1:0)+fine(isRadio?'Use an RNode to send messages over LoRa.':'Use Wi-Fi or mobile data.');
@@ -13347,6 +13437,7 @@ const libraryBoardTags={
  'identity-card':'identity qr share','identity-states':'identity qr',
  'identity-removal':'identity delete settings','identity-backup':'identity backup',
  'backup-recovery':'identity backup',restore:'identity restore backup','restore-errors':'identity backup restore error',
+ 'connection-radio':'connection bluetooth ble rnode radio lora tcp server servers settings peers',
  'header-states':'chats connection','server-status':'server connection','server-management':'server settings',
  'voice-settings':'settings voice audio pause transcription',notifications:'notifications settings permission',
  'contact-links':'contacts link reachability','contact-activity':'contacts last-heard reachability',
@@ -13454,6 +13545,7 @@ const libraryNames={
  peerNameMatch:'New chat search all peers by name',peerAddressMatch:'New chat search all peers by address',
  maLargePhoto:'Large text photo title and caption',
  launch:'Splash screen launch animation Pop app icon wordmark symbol only',name:'Choose your name',serverChoice:['Choose a server','Prometheus One','1.maghop.app:4242','Default or custom server'],server:['Connect to a server','Local network','Custom server'],
+ rnBoth:'Connection TCP servers and Bluetooth LE BLE RNode',rnAdd:'Pair a Bluetooth radio',rnDown:'Reconnect Bluetooth RNode',rnOnly:'Radio without TCP servers',
  settings:'Settings',edit:'Edit public name',appearance:'Appearance Pop Glass Light Dark System color scheme',
  new:'New chat',chats:'Chat list',dpRoute:'Delivery path details',dpRelayDetail:'Recorded relay details',dpLarge:'Delivery path at large text',rxQuick:'React to a message',rxPicker:'Emoji picker',rxPeople:'View reactions',replyCompose:'Reply to a specific message',replyOriginal:'Back to reply',pullStart:'Pull to refresh chats',pullCheck:'Refresh messages',chatMenu:'New chat Add contact',thread:'Chat',contact:'Contact details',
  cbOff:'Include chats in device backups',cbOn:'iCloud and computer backups',cbConfirm:'Keep chats out of backups',cbDetails:'How backups work',
@@ -13708,6 +13800,9 @@ function draw(){
 }
 function visit(id,remember=true){
  if(!screens[id])return;
+ if(rnSetup&&!['bt','found','settings','modem','airtime','review','connecting'].includes(id)){
+  radio=rnSetup.previous;rnSetup=null;
+ }
  if(!remember&&id===mid('thread')&&brBlocked(mvState.recipient.addr))
   id=mid(mvState.recipient.addr===brState.addr?'blBlocked':'bcList');
  mvPrep(id,active,remember);
@@ -13752,7 +13847,14 @@ function follow(id){
  if(id==='wifi')radio.transport='Wi-Fi';
  if(id==='keyreview')keySource=active==='backup'?'identity.rsi':'identity.key';
  visit(id);
- if(id==='connecting')startupTimer=setTimeout(()=>{if(active==='connecting')visit('listening')},2800);
+ if(id==='connecting')startupTimer=setTimeout(()=>{
+  if(active!=='connecting')return;
+  if(!rnSetup){visit('listening');return}
+  rnSaved={...radio};
+  historyIds.length=rnSetup.depth;
+  visit(mid(rnCurrent==='rnOnly'?'rnOnly':'rnBoth'),false);
+  mvSay(rnSaved.name+' connected.');
+ },2800);
 }
 function fullSheet(id){
  if(id==='mvp-launch-variants')return '<div class="sheet" style="width:780px">'+launchScreen(false)+launchScreen(true)+'</div>';
