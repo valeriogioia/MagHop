@@ -1041,8 +1041,10 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .id-address-label {display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;color:var(--sub);font-size:.77em;font-weight:600;line-height:1.35}
 .id-address-label .glyph {width:17px;height:17px;color:var(--link)}
 .id-address-label.copied,.id-address-label.copied .glyph {color:var(--good)}
-.id-hex {display:block;direction:ltr;unicode-bidi:isolate;font:520 .97em/1.4 var(--rt-mono);font-variant-ligatures:none;letter-spacing:.025em;overflow-wrap:anywhere}
-.id-hex-line {display:block}
+/* Let both halves sit flush on one line. Narrow cards wrap at 16, then at groups of four. */
+.id-hex {display:block;font:520 .88em/1.4 var(--rt-mono);letter-spacing:0}
+.id-hex-line {display:inline-block;max-width:100%;vertical-align:top}
+.mv.ax .id-hex {font-size:1em}
 .id-seal {border-top:1px solid var(--pass-edge);padding:7px 19px;display:flex;align-items:center;gap:7px;color:var(--rt-ink);font-weight:620;font-size:.81em}
 .id-seal img {width:29px;height:29px;object-fit:contain}
 .mv .id-privacy {margin:12px 3px 4px;color:var(--sub);font-size:.86em;line-height:1.4}
@@ -2243,7 +2245,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 :root[data-design=pop] .id-pass :is(.id-address,.id-address-label,.id-address-label .glyph,.id-seal){color:white}
 :root[data-design=pop] .id-pass .id-address-label.copied,:root[data-design=pop] .id-pass .id-address-label.copied .glyph{color:var(--lime)}
 :root[data-design=pop] .id-pass .id-address{padding-top:10px;border-top:1px solid var(--pass-edge);border-radius:0;outline-color:var(--lime)}
-:root[data-design=pop] .id-pass .id-hex{font-weight:650;font-size:1.04em}
+:root[data-design=pop] .id-pass .id-hex{font-weight:650}
 :root[data-design=pop] .id-pass .id-seal{font-size:1.18em;letter-spacing:-.05em;font-weight:850}
 :root[data-design=pop] .id-seal img{width:42px;height:38px;background:radial-gradient(ellipse,#fff 28%,#ffffffcc 44%,transparent 72%)}
 :root[data-design=pop] .mv-title.id-title{font-size:1.88em}
@@ -3849,15 +3851,15 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-draft'),0,
 
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-person')+1,0,
  ['mvp-identity-card','My contact card',[
-  ['idCard','Show my code','Show the public profile and a scannable LXMF delivery destination. The same card opens from Settings, Add contact and empty Chats.','Scanning|Encode exactly 32 lowercase hexadecimal digits. Use black modules on an opaque white square in both appearances. Leave the system brightness under the owner’s control.','idCopied,idShare,idUnnamed,idUnannounced,idOffline,largeIdCard'],
+  ['idCard','Show my code','Show the full address on one line below its label and copy icon. Use 15 pt monospaced text at the default size. Open this card from Settings, Add contact and empty Chats.','Scanning|Encode exactly 32 lowercase hexadecimal digits. Use black modules on an opaque white square in both appearances. Leave the system brightness under the owner’s control.','idCopied,idShare,idUnnamed,idUnannounced,idOffline,largeIdCard'],
   ['idCopied','Address copied','A single tap on the address copies all 32 characters without spaces or line breaks. The check and confirmation appear in the same row.','VoiceOver|Keep focus on Copy address and announce “Address copied.” after the pasteboard write succeeds. Clear the visual confirmation after two seconds.','idCard,idShare'],
-  ['idShare','Share sheet','Open the native iOS share sheet with a PNG of the card and a plain-text introduction containing the name and complete address.','Preview|Use the actual card thumbnail and a name-specific title. Destinations come from iOS. The HTML illustrates the sheet and provides working Save image and Copy text actions.','idCard,idUnnamed']]],
+  ['idShare','Share sheet','Open the native iOS share sheet with a PNG of the card and a plain-text introduction containing the name and complete address.','Preview|Use the actual card thumbnail and a name-specific title. Render the complete address on one line in the shared PNG. Destinations come from iOS. The HTML illustrates the sheet and provides working Save image and Copy text actions.','idCard,idUnnamed']]],
  ['mvp-identity-states','Contact card states',[
   ['idUnnamed','No public name','Show No public name and the first two address digits in the avatar. Copy and Share stay available.','Export|Use LXMF contact as the image heading. Omit the missing name from the text payload. A local alias is not a public name.','idCard,idShare'],
   ['idUnannounced','First announce pending','Someone can save the address immediately. A quiet note explains why a route may not be available yet.','Evidence|Use the current identity’s own announce history. Incoming peer announcements cannot establish that this identity has announced.','idOfflineFirst,idCard'],
   ['idOffline','Offline','Keep the locally generated code, address, Copy and Share usable offline. Show one connectivity note outside the card.','Share|The destination app controls transport. Exclude current network status from the shared image and text.','idOfflineFirst,idCard'],
   ['idOfflineFirst','Offline before first announce','Combine both conditions in one note. The other person can still save the address.','Recovery|When reconnected, clear the offline state. Clear the first-announce note after a local announce of this identity.','idUnannounced,idOffline'],
-  ['largeIdCard','Accessibility size','Wrap the full public name and address. The Share action remains reachable below the scrolling content.','VoiceOver|Expose the name and a copyable, character-by-character address. Hide the QR and decorative artwork from the accessibility tree. Provide named Copy address and Share actions.','idCard,idShare']]]
+  ['largeIdCard','Accessibility size','Let the name wrap. If the full address cannot fit, use two lines of 16 digits, then wrap in groups of four as needed. Keep the chosen text size and every digit visible. Keep Share below the scrolling content.','VoiceOver|Expose the name and a copyable, character-by-character address. Hide the QR and decorative artwork from the accessibility tree. Provide named Copy address and Share actions.','idCard,idShare']]]
 );
 
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-identity-states')+1,0,
@@ -4679,7 +4681,7 @@ async function idRenderArt(p){
  }
  if(line)lines.push(line);
  const header=Math.max(164,76+lines.length*60),scale=17,qrSide=idModules*scale;
- const qrY=header+16,addrY=qrY+qrSide+62,sealY=addrY+157;
+ const qrY=header+16,addrY=qrY+qrSide+62,sealY=addrY+102;
  canvas.height=sealY+108;
  const bg=ctx.createLinearGradient(0,0,canvas.width,canvas.height);bg.addColorStop(0,'#eaf2fe');bg.addColorStop(.59,'#ffffff');
  ctx.fillStyle=bg;ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -4692,7 +4694,7 @@ async function idRenderArt(p){
  ctx.fillStyle='#111921';
  idMatrix.forEach((row,y)=>Array.from(row,(bit,x)=>{if(bit==='1')ctx.fillRect(qrX+(x+idQuiet)*scale,qrY+(y+idQuiet)*scale,scale,scale)}));
  ctx.textBaseline='alphabetic';ctx.font='600 29px -apple-system, BlinkMacSystemFont, sans-serif';ctx.fillStyle='#465c77';ctx.fillText('LXMF address',58,addrY);
- ctx.fillStyle='#152437';ctx.direction='ltr';ctx.font='500 43px Menlo, monospace';ctx.fillText(p.addr.slice(0,16),58,addrY+60);ctx.fillText(p.addr.slice(16),58,addrY+115);
+ ctx.fillStyle='#152437';ctx.direction='ltr';ctx.font='500 38px Menlo, monospace';ctx.fillText(p.addr,58,addrY+60,canvas.width-116);
  ctx.fillStyle='#c9d8eb';ctx.fillRect(0,sealY,canvas.width,2);ctx.drawImage(logo,52,sealY+17,74,74);
  ctx.fillStyle='#18273a';ctx.font='650 36px -apple-system, BlinkMacSystemFont, sans-serif';ctx.fillText('MagHop',140,sealY+68);
  const blob=await new Promise((ok,fail)=>canvas.toBlob(v=>v?ok(v):fail(Error('Unable to render card')),'image/png'));
