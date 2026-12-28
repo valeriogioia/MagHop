@@ -4,10 +4,9 @@
 
 import SwiftUI
 
-/// What the conversation shows of its content on iPhone and iPad, measured between the header
-/// and the composer.
+/// What the conversation shows of its content, measured between the header and the composer.
 ///
-/// `ScrollGeometry.containerSize` already leaves out the content insets there, so the end is
+/// `ScrollGeometry.containerSize` already leaves out the content insets, so the end is
 /// measured from `visibleRect`, which spans the whole scroll view behind the bars.
 struct ConversationViewport: Equatable {
     /// How far from the end new arrivals are still followed.

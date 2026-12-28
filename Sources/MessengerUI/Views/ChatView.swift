@@ -2177,30 +2177,17 @@ private struct ScrollBottomTracking: ViewModifier {
     var keepEnd: (_ animated: Bool) -> Void = { _ in }
 
     #if os(macOS)
-    /// The visible height of the scroll view and its distance from the end.
-    private struct Viewport: Equatable {
-        var visibleHeight: CGFloat
-        var distanceToEnd: CGFloat
-    }
-
     /// The content with the scroll observers.
     func body(content: Content) -> some View {
         content
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                let maxOffset = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.containerSize.height
-                return maxOffset - geometry.contentOffset.y <= 44
-            } action: { _, near in
-                isNearBottom = near
-            }
             .onScrollPhaseChange { _, phase in
                 isDragging = phase == .interacting
             }
-            .onScrollGeometryChange(for: Viewport.self) { geometry in
-                let visible = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
-                let maxOffset = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.containerSize.height
-                return Viewport(visibleHeight: visible.rounded(), distanceToEnd: maxOffset - geometry.contentOffset.y)
+            .onScrollGeometryChange(for: ConversationViewport.self) { geometry in
+                ConversationViewport(geometry)
             } action: { old, new in
-                if new.visibleHeight < old.visibleHeight - 0.5, old.distanceToEnd <= 44, !isDragging {
+                isNearBottom = new.isNearEnd(after: old, wasNearEnd: isNearBottom)
+                if !isDragging, new.coversEnd(after: old) {
                     keepEnd(false)
                 }
             }

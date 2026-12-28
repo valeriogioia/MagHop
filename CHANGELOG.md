@@ -6,6 +6,9 @@
   built yourself. It moves the identity and the app lock PIN to the Keychain, and never offers a new
   identity because it cannot read the old one. At the first launch macOS asks whether MagHop may use the
   data of the other version: choose Allow. Make an identity backup before.
+- On the Mac, a chat at its end stays there when you add a photo, a video or a file or write several
+  lines, and when a message arrives. Before, the composer grew over the last message, and a new message
+  stayed below it. A chat you scrolled up still does not move.
 - A message to a contact who is away goes to **Offline delivery** after 15 seconds at most, also when the
   last known path to the contact is long. A video of 1.8 MB to a contact 15 hops away waited 76 seconds
   on "Trying to reach" before; now it waits 15. Up to 4 hops it is 10 seconds, as before. A slow route on
