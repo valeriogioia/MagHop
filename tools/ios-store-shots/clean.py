@@ -48,8 +48,8 @@ def clean(source, target):
         fill(data, width, (0, 0, 4, 4), color_at(data, width, 8, 0))
         done.append("dot")
     if width == 2064:
-        # The handle lies within 64 pixels of the corner. The edge of that square must be plain.
-        box = (width - 64, height - 64, width, height)
+        # The handle lies within 56 pixels of the corner. The line around it must be plain.
+        box = (width - 57, height - 57, width, height)
         plain = color_at(data, width, box[0], box[1])
         edge = [(x, box[1]) for x in range(box[0], width)] + [(box[0], y) for y in range(box[1], height)]
         if any(color_at(data, width, x, y) != plain for x, y in edge):

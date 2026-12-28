@@ -83,6 +83,13 @@ if [[ ! -d "$template" ]]; then
     stop
     find_zone
     launch "$output/.template.png" --reset-data --screen reference-photo
+    # The portraits arrive some seconds after the app has connected.
+    for _ in $(seq 60); do
+        portraits=("$store/ProfilePhotos"/peer-*.jpg)
+        if ((${#portraits[@]} >= 2)); then break; fi
+        sleep 3
+    done
+    sleep 3
     stop
     # An identity that has announced has no note under its contact card.
     sed -i '' 's/"announceHistoryComplete" *: *true/"announceHistoryComplete":false/' "$store/inbox.json"
@@ -112,7 +119,7 @@ sofia=b8d5c660c870a602d49651f68540c62b
 delay=$((delay + 16)) scene 04-my-contact-card --screen my-card
 if [[ -n "$pad" ]]; then
     # Chats stand beside a conversation on iPad, so it opens one other than Maya's.
-    scene 02-chats --open-chat "$noor"
+    SEED_CHAT=chats scene 02-chats --open-chat "$noor"
 else
     delay=16 scene 02-chats --screen refresh-up-to-date
 fi
@@ -121,7 +128,7 @@ scene 01-conversation --open-chat "$maya"
 minute=39 SEED_CHAT=video scene 03-video --screen video-sent
 scene 05-app-lock --screen app-lock-locked
 # This board changes nobody, so Contacts shows the people of seed.py.
-scene 06-contacts --screen contacts-empty
+SEED_CHAT=contacts scene 06-contacts --screen contacts-empty
 scene 07-stored-for-delivery --open-chat "$sofia"
 scene 08-notification-previews --screen notification-previews
 stop
