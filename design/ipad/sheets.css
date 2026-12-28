@@ -213,3 +213,22 @@
   #app .net-window .net-footer:has(> :nth-child(3)) { flex-direction: column-reverse; align-items: stretch }
   #app .net-window .net-footer .net-link:first-child { margin: 0 }
 }
+
+/* Keep both routes together while the peer list scrolls in the Connection sheet. */
+#app .net-routes .net-stack + .net-stack,
+#app .net-routes .ap-region + .net-stack { margin-top: 16px }
+#app .net-routes .net-reconnect { color: var(--accent); font-weight: 650 }
+#app .net-radio-settings .net-field { margin-top: 16px }
+#app .net-radio-settings .net-field[hidden] { display: none }
+#app .net-radio-settings select { font-size: 16px; font-weight: 450; border-radius: 13px }
+@container tablet (max-width: 460px) {
+  #app .net-routes .net-row { gap: 7px; padding-inline: 10px }
+  #app .net-routes .net-face { gap: 10px }
+  #app .net-routes .net-face .net-meta { flex-basis: 152px }
+}
+
+/* Make room for the second route without inheriting the inline server list height. */
+#app .net-routes.net-short { --route-sheet: 562px }
+[data-device=pad] #app .net-window.net-routes:has(#ap-search):has([data-act="net:announce"]) { height: min(100%,var(--route-sheet,704px)) }
+#app .net-routes .net-body:has(.ap-region):has([data-act="net:announce"]) .net-face { margin-bottom: 16px }
+[data-device=pad] #app .net-window.net-routes .net-body:has(#ap-search):has([data-act="net:announce"]) > .net-stack > .net-row { padding-block: 10px; min-height: 51px }

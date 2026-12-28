@@ -65,9 +65,14 @@
   /** Keep each search inside its own list. A row is always identified by address. */
   const search=()=>app.querySelector('#ap-search');
   const P=PeerSearch;
-  let scope='', available=false, online=false, autofocus=false, fixture='', historyMode=false;
+  let scope='', available=false, viaRadio=false, online=false, autofocus=false, fixture='', historyMode=false;
   const queries=new Map(), remembered=new Map();
-  const recent=()=>online&&available?P.scope(peers):[];
+  /** Merge live sources before the 30-minute address filter. Server details omit the RNode. */
+  function recent(){
+    if(!online)return [];
+    const radio=viaRadio?peers.filter(p=>p.addr===ConnectionRadio.peer):[];
+    return P.scope(available?peers.concat(radio):radio);
+  }
   const size=n=>n?P.scope(peers).length:0;
   const activeQuery=()=>queries.get(scope)||'';
 
@@ -99,8 +104,8 @@
     }
     return '<div class="net-label ap-title" id="ap-title" role="heading" aria-level="3" tabindex="-1">'+heading+'<span>Last 30 min</span></div>'+body;
   }
-  function rows(key,connected,hasPeers){
-    scope=key;online=connected;available=hasPeers;
+  function rows(key,connected,hasPeers,radioReady=false){
+    scope=key;online=connected;available=hasPeers;viaRadio=radioReady;
     const all=recent(),term=activeQuery(),show=all.length||term;
     return '<section class="ap-region">'+(show?
       M.searchField('ap-search','Name or address',term,'Search active peers')+

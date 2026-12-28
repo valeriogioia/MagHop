@@ -31,7 +31,11 @@ window.PadScenes={
  import:['Import identity','Review the raw key warning and resulting address. Never accept real keys in this prototype.']
  },
  'Network':{
- connection:['Connection','Open from the transport status under Chats. Inspect servers, announce manually and check offline delivery.'],
+ 'connection-radio':['Connection · TCP and radio','Open TCP servers to manage the list or select RNode Alba to change the LoRa profile. Both routes can work together.'],
+ 'radio-add':['Add radio','Select Add radio to connect a nearby RNode over Bluetooth LE. Keep the saved servers connected.'],
+ 'radio-down':['Reconnect radio','Retry the Bluetooth LE connection without changing server sessions. Chats stays connected through TCP.'],
+ 'radio-only':['Radio only','A ready RNode is enough for Connected. Open TCP servers and connect to a saved server at any time.'],
+ connection:['Connection · TCP only','Current TCP layout with inline servers. Inspect servers, announce manually and check offline delivery.'],
  'server-order':['Reorder servers','Press and hold a server for 350 ms, drag, then release to save. A quick click opens details. Option + ↑ or ↓ and Move up or Move down provide alternatives. Enabled servers still connect in parallel.'],
  retry:['Server backoff','Show a server refusing repeated connections without marking the whole app offline while another server is working.'],
  relay:['Offline delivery','Automatic starts with Prefer MagHop inboxes on. Open Details for the full MagHop inbox address. If unavailable, use another compatible relay. Turning off the preference keeps Automatic active.'],

@@ -8,6 +8,7 @@
   const saved=badgeSvg('M14 7.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 20c0-7 11-9 14-4M15 10l2.5 2.5L22 7.5');
   const blocked=badgeSvg('M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M5 5l14 14');
   const button=(act,body,style='',attrs='')=>`<button type="button" class="${style}" data-peer-action="${act}" ${attrs}>${body}</button>`;
+  let combined=false;
   let peers=A.create(),address='',page='connection',panel='',draft='',fromChat=false,offline=false;
   let result='',example='',scrollTop=0,press,consumeRelease=false;
   const visible=()=>!root.hidden;
@@ -46,7 +47,7 @@
   // A local filter, distinct from the broader New chat history.
   const S=PeerSearch;
   let query='',editing=false,resultsTop=0,searchExample='',pinned=null;
-  const recent=()=>offline?[]:S.scope(peers);
+  const recent=()=>offline?[]:S.scope(combined?D.radio.scope(peers,page):peers);
   const filtered=()=>S.filter(recent(),query);
   const showKeys=()=>editing&&!panel&&(compact()||seated());
   function searchField(){
@@ -67,7 +68,7 @@
       ${button('wider',complete?'Review in New chat':'Search in New chat','dp-wider')}</div>`;
   }
   /** Reuse one list for the server and aggregate Connection view. */
-  function source(){
+  function source(separate){
     const server=page==='server',all=recent(),matches=filtered();
     const back=pose()==='Cover'?'':button('back',icon('back',24)+(server?'Connection':'Chats'),'dp-back');
     const status=offline?'Disconnected':'Connected';
@@ -79,9 +80,12 @@
       <div class="dp-heading"><h2 id="dp-group" tabindex="-1">${S.heading(matches.length,all.length,query)}</h2><span>Last 30 min</span></div>
       <span class="dt-notice" id="dp-live" role="status" aria-atomic="true"></span>
       <div id="dp-results">${resultBody(all,matches)}</div></section>`;
-    const extras=server?'':`<footer><p>Offline delivery · Automatic</p>${button('sync',icon('refresh',18)+'Check for messages','dp-back',offline?'disabled':'')}</footer>`;
+    const summary=combined&&!server?D.radio.summary(top):'';
+    const intro=summary?(separate?'':summary):top+link;
+    const extras=server||summary?'':`<footer><p>Offline delivery · Automatic</p>${button('sync',icon('refresh',18)+'Check for messages','dp-back',offline?'disabled':'')}</footer>`;
     const savedHint=result?`<div class="dp-result"><span role="status">${esc(result)}</span>${button('message','Message')}</div>`:'';
-    return `<section class="dp-source" ${compact()&&panel?'inert':''}>${top}${link}${rows}${extras}${savedHint}</section>`;
+    const content=`<section class="dp-source" ${compact()&&panel?'inert':''}>${intro}${rows}${extras}${savedHint}</section>`;
+    return {content,summary};
   }
   function guidance(){
     if(!recent().length)return 'You can still find people you heard earlier in New chat.';
@@ -198,12 +202,17 @@
   /** A folded screen keeps the source in one safe region and the keyboard in the other. */
   function draw(focus=''){
     const p=selected(),choice=panel&&p?identity(p):'';
-    const sourceMarkup=source();
+    const separate=combined&&page==='connection'&&!compact();
+    root.classList.toggle('dr-wide',separate);
+    root.setAttribute('aria-label',combined&&page==='connection'?'Connection':'Active peers');
+    const {content:sourceMarkup,summary}=source(separate);
     const guide=`<div class="dp-guide">${icon('contacts',40)}<h2>Peer details</h2><p>${guidance()}</p></div>`;
     const keys='<div class="dt-keys" role="group" aria-label="Onscreen keyboard"></div>';
     if(seated()){
-      root.innerHTML=`<div class="duo-upper">${choice||guide}</div>
+      root.innerHTML=`<div class="duo-upper">${choice||summary||guide}</div>
         <div class="duo-lower">${sourceMarkup}</div>${keys}`;
+    }else if(separate){
+      root.innerHTML=`<div class="dp-layer">${choice||summary}</div>`+sourceMarkup;
     }else{
       const aside=compact()&&!choice?'':`<div class="dp-layer">${choice||guide}</div>`;
       root.innerHTML=sourceMarkup+aside+(compact()?keys:'');
@@ -230,7 +239,7 @@
     if(panel){panel='choice';draw();return}
     if(query)return clearSearch();
     if(editing)return endSearch();
-    if(page==='server'){page='connection';scrollTop=resultsTop=0;draw('[data-peer-action=server]');return}
+    if(page==='server'){page='connection';scrollTop=resultsTop=0;draw(combined?'[data-peer-action=tcp]':'[data-peer-action=server]');return}
     D.backToChats();
     document.querySelector('.duo-status')?.focus({preventScroll:true});
   }
@@ -247,6 +256,10 @@
   function handle(action){
     const p=selected();
     switch(action){
+      case 'tcp':case 'radio':case 'relay':
+        return D.radio.open(action,()=>handle('server'),()=>handle('sync'),focus=>{
+          if(visible()&&combined&&!panel&&page==='connection')draw(editing?'#dp-search':focus);
+        });
       case 'back':return back();
       case 'server':page='server';scrollTop=resultsTop=0;editing=false;panel=query=result=example='';return draw();
       case 'clear':return clearSearch();
@@ -346,17 +359,20 @@
   });
   /** Keep selection, typed name and last observation intact while changing device position. */
   function fold(next){
+    if(combined)return D.show(D.radio.scene(next),true);
     const id={Cover:'peer-server',Open:'peer-open',Seated:'peer-seated',Book:'book',Upright:'upright'}[next];
     const exampleId=searchExample&&['Cover','Open','Seated'].includes(next)?'peer-search-'+next.toLowerCase()+'-'+searchExample:id;
     D.show(exampleId,true);
   }
   function begin(){
     D.dismiss(false);
+    combined=!offline;
     page='connection';panel=result=example=address=query=searchExample='';scrollTop=resultsTop=0;fromChat=editing=false;
     pinned=null;
     fold(pose());
   }
   function fromBanner(p){
+    combined=false;
     const index=peers.findIndex(x=>x.addr===p.addr);
     if(index>=0)peers[index]=p;
     else peers.push(p);
@@ -366,7 +382,7 @@
   }
   function enter(id,keep){
     holdEnd();
-    const active=keep||D.view().peer;
+    const active=keep||D.view().peer||D.view().radio;
     root.hidden=!active;screen.toggleAttribute('data-peers',active);
     if(!active){root.replaceChildren();return false}
     D.pauseVoice();
@@ -377,7 +393,12 @@
       peers=searchExample?S.create():A.create();
       fromChat=false;example=id;scrollTop=resultsTop=0;result='';pinned=null;
       offline=id==='peer-offline'||searchExample==='offline';
-      if(searchExample){
+      combined=D.view().radio;
+      if(combined){
+        D.radio.reset(id);
+        page='connection';
+        panel=address=draft='';
+      }else if(searchExample){
         page=searchExample==='one'?'server':'connection';
         panel=address=draft='';
         if(searchExample==='zero'||offline)peers=[];
@@ -399,6 +420,7 @@
     if(typeof event.detail.offline==='boolean'&&offline!==event.detail.offline){
       offline=event.detail.offline;
       const status=find('.dp-status');
+      if(!status)return draw();
       status.classList.toggle('dp-offline',offline);
       status.innerHTML='<i></i>'+(offline?'Disconnected':'Connected')+(page==='server'?' · 1.maghop.app:4242':'');
       const sync=find('[data-peer-action=sync]');

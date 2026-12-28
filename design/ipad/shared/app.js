@@ -470,6 +470,7 @@ function selectChat(p,m=null){
 }
 function go(id,fixture=false){
  ChatLibrarySheet.close();
+ if(!fixture&&id==='connection'&&(!isNet()||s.screen.startsWith('relay')))id=network.connectionPage();
  if(!ids.includes(id))id='chat';
  syncSnapshot=fixture&&['checking','offline'].includes(id)&&(!s.connected||!network.relayEnabled());
  if(id!=='record'&&id!=='appearance'&&!isPrefs())recording=0;
@@ -482,7 +483,8 @@ function go(id,fixture=false){
  // Other fixtures retain their own transcript and search scope.
  maya.messages=maya.messages.filter(m=>!m.scrollback);
  if(id==='chat'||id.startsWith('jump-'))maya.messages.unshift(...JumpLatest.history().map(m=>({...m,scrollback:true})));
- WidePeers.prepare(id);
+ WidePeers.prepare(ConnectionRadio.screens.includes(id)?'connection':id);
+ network.previewRadio(id);
  network.previewRelay(id);
  resetSync();
  WideFiles.clear(people);
@@ -543,6 +545,7 @@ function dismiss(){
  if(overlay){overlay='';render();return}
  if(WideContacts.dismiss())return;
  if($('.scrim')){
+ if(network.radioBack())return;
  if(s.screen==='server-order')return go('connection');
  if($('.scrim [data-act="net:relayBack"]'))return network.click('relayBack');
  if(['server-choice','setup'].includes(s.screen))return $('.net-intro .net-footer .net-quiet').click();

@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 152 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 156 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -38,7 +38,7 @@ Touch and hold a row or use a pointer’s secondary click. Shift F10 on a focuse
 
 [Empty field](../MagHop-iPadOS.html?screen=peer-search-empty) · [Two matches](../MagHop-iPadOS.html?screen=peer-search-matches) · [One server](../MagHop-iPadOS.html?screen=peer-search-one) · [No match](../MagHop-iPadOS.html?screen=peer-search-none) · [Quiet network](../MagHop-iPadOS.html?screen=peer-search-zero) · [Disconnected](../MagHop-iPadOS.html?screen=peer-search-offline)
 
-Reuse the New chat field with **Name or address** above **Active peers** as soon as the list has one person. In Connection, combine the last 30 minutes from connected servers by full LXMF address. In Server details, use only that server. Keep each query separate. A quiet connection shows **No active peers**. Going offline shows **Disconnected** with the existing Connect button. Omit the field on initial empty and offline screens. If the last result expires while typing, keep the query, focus and keyboard.
+Reuse the New chat field with **Name or address** above **Active peers** as soon as the list has one person. In Connection, combine the last 30 minutes from connected servers and the ready radio, counting each full LXMF address once. In Server details, use only that server. Keep each query separate. A quiet connection shows **No active peers**. Going offline shows **Disconnected** with the existing Connect button. Omit the field on initial empty and offline screens. If the last result expires while typing, keep the query, focus and keyboard.
 
 Filter on this device. Match the saved name, announced name or any part of the full address. Try **Juniper** to find Maya Chen. **Nina** returns two namesakes. Keep both short addresses even when an address fragment narrows the list to one person. Update **Active peers · 2 of 34** as observations change. Preserve the field, list anchor and selected address during live updates. Open the existing peer actions and return to the same result on dismissal.
 
@@ -228,9 +228,22 @@ For a local address, show **For this local server, join the same network.** inli
 
 If iPadOS reports that access was denied, keep the address, port and name. Show **Local access off** with **Open Settings** and **Choose another server**. Recheck when the app returns to the foreground. A timeout alone does not establish a denial. Follow the [shared validation and permission rules](../README.md#server-setup).
 
+### TCP servers and a Bluetooth radio
+
+[Both connected](../MagHop-iPadOS.html?screen=connection-radio) · [Add radio](../MagHop-iPadOS.html?screen=radio-add) · [Reconnect](../MagHop-iPadOS.html?screen=radio-down) · [Radio only](../MagHop-iPadOS.html?screen=radio-only)
+
+Open **Connection** from the status under Chats or from Settings. Keep the status, **Last announce** and **Announce now** above one card. Open **TCP servers** for the saved list. Open **RNode Alba** to change the LoRa profile or disconnect the radio. Display the active spreading factor, for example **Bluetooth LE · SF9**. Keep **Offline delivery**, peer search and the activity log in the same sheet.
+
+- After first server setup show **Add radio**. Request Bluetooth access only when the user chooses that action. The prototype simulates a nearby RNode and profile selection. Cancel discards the draft. Connect and Save leave the TCP list, sessions and retry deadlines intact.
+- When the radio drops, choose **Reconnect** to retry only that radio. Show **Connecting** until the interface is ready. Offer **Reconnect** again on failure. With radio alone, select **TCP servers**, choose a saved server and tap **Connect**. The bulk actions in **TCP servers** affect only those servers.
+- Keep Chats **Connected** whenever any route works, even with no peers. In the example, Nina Vale was heard on both routes. She appears once among four destinations and remains searchable when only the radio works. Keep individual server counts and the selected relay independent.
+- In compact windows, let the sheet scroll and keep the route actions at least 44 pt high. Preserve the radio draft and selected server on resize. Escape returns one step. Restore focus to the originating row. VoiceOver reads the name, transport, status and action together and announces each change once.
+
+See the [shared rules](../README.md#tcp-servers-and-a-bluetooth-radio) and compare [Pop Light](boards/pop-light/connection-radio.png), [Pop Dark](boards/pop-dark/connection-radio.png), [Glass Light](boards/glass-light/connection-radio.png) and [Glass Dark](boards/glass-dark/connection-radio.png).
+
 ### Server display order
 
-Keep **Add server** at the end of [Connection](../MagHop-iPadOS.html?screen=connection) and omit **Manage servers** there. In Connection and Servers, hold any server row for 350 ms when two or more are saved. A tap opens details. Allow scrolling before the hold completes. Briefly compress the row, then [lift it](../MagHop-iPadOS.html?screen=server-order) with a shadow and handle. Show an insertion line and animate neighboring rows. Release saves immediately. Escape or cancellation restores the previous order. Keep the gesture in the list without a separate edit screen.
+Keep **Add server** at the end of the inline list in [TCP-only Connection](../MagHop-iPadOS.html?screen=connection). In the [combined design](../MagHop-iPadOS.html?screen=connection-radio), tap **TCP servers** to reach that list. Keep the radio outside the reorder gesture. In either list, hold any server row for 350 ms when two or more are saved. A tap opens details. Allow scrolling before the hold completes. Briefly compress the row, then [lift it](../MagHop-iPadOS.html?screen=server-order) with a shadow and handle. Show an insertion line and animate neighboring rows. Release saves immediately. Escape or cancellation restores the previous order. Keep the gesture in the list without a separate edit screen.
 
 Count the one-time hint as seen only after it finishes playing. With Reduce Motion, skip the hint and keep it eligible for later. The outlined row jumps between insertion positions as the finger or pointer crosses them.
 
@@ -296,6 +309,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 152 screens and 608 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 156 screens and 624 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

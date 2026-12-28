@@ -54,6 +54,14 @@ const duoViews = [
   ['contacts-seated-review', 'Seated', 'Review contact', 'Check the address above the fold. The optional name below stays on this device.', 'seated-chats'],
   ['contacts-seated-remove', 'Seated', 'Remove contact', 'Confirm above the fold. Removing a saved contact keeps the conversation and any block.', 'seated-chats'],
   ['contacts-cover-removed', 'Cover', 'Contact removed', 'Return to the same directory and announce the change once. Existing chats stay in place.', 'chats'],
+  ['connection-radio', 'Cover', 'Servers and radio', 'TCP servers and the Bluetooth radio can carry traffic at the same time. Tap either row to inspect it.', 'chats'],
+  ['radio-add', 'Cover', 'Add radio', 'Select a nearby RNode and review its LoRa profile without interrupting TCP.', 'chats'],
+  ['radio-down', 'Cover', 'Radio disconnected', 'Reconnect only the radio. TCP servers continue carrying traffic.', 'chats'],
+  ['radio-only', 'Cover', 'Radio only', 'The radio keeps MagHop connected. Open TCP servers to reconnect a saved server.', 'chats'],
+  ['radio-open', 'Open', 'Connection', 'Inspect TCP servers and the radio alongside one list of recently heard peers.', 'open'],
+  ['radio-book', 'Book', 'Connection', 'Connection stays on the left of the fold. Search active peers on the right.', 'book'],
+  ['radio-upright', 'Upright', 'Connection', 'The route summary and active peers share a single scroll surface.', 'upright'],
+  ['radio-seated', 'Seated', 'Connection', 'Keep both routes above the fold and the active peer list below. Search moves the results above the keyboard.', 'seated-chats'],
   ['peer-server', 'Cover', 'Active peers', 'Choose any peer on Prometheus One. Back leads to Connection, where the same rows have the same actions.', 'chats'],
   ['peer-pressed', 'Cover', 'Pressed row', 'Press highlights the whole row. Lift to see the person. A drag cancels the press.', 'chats'],
   ['peer-new', 'Cover', 'New peer', 'Check the address before sending a message or reviewing a new contact.', 'chats'],
@@ -73,7 +81,7 @@ const duoViews = [
 ].map(([id, pose, title, note, layout = id]) => {
   const split = pose === 'Open' || pose === 'Book';
   const [width, height] = split ? [951, 669] : pose === 'Cover' ? [466, 678] : [669, 951];
-  return {id, layout, directory:id.startsWith('contacts-'), peer:id.startsWith('peer-'), video:id.startsWith("video-"), pose, title, note, split, list: layout === 'chats' || title === 'Chats' || layout==='seated-chats', width, height};
+  return {id, layout, radio:id==='connection-radio'||id.startsWith('radio-'), directory:id.startsWith('contacts-'), peer:id.startsWith('peer-'), video:id.startsWith("video-"), pose, title, note, split, list: layout === 'chats' || title === 'Chats' || layout==='seated-chats', width, height};
 });
 
 // A transfer fraction and a finished-message count are independent.

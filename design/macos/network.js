@@ -45,7 +45,7 @@
   const input=(key,title,value,placeholder='',attrs='')=>'<label class="net-field">'+title+'<input autocomplete="off" spellcheck="false" data-net="'+key+'" value="'+e(value)+'" placeholder="'+e(placeholder)+'" '+attrs+'></label>';
   const feedback='<div class="net-feedback" role="alert"></div>';
   const row=(action,symbol,title,sub='',aside='',attrs='')=>{
-    const bits=(symbol?'<span class="net-leading">'+i(symbol,18)+'</span>':'')+'<span class="net-meta"><strong>'+title+'</strong>'+(sub?'<small>'+sub+'</small>':'')+'</span>'+(aside?'<span class="net-aside">'+aside+'</span>':'');
+    const bits=(symbol?'<span class="net-leading">'+(symbol==='bluetooth'?ConnectionRadio.icon:i(symbol,18))+'</span>':'')+'<span class="net-meta"><strong>'+title+'</strong>'+(sub?'<small>'+sub+'</small>':'')+'</span>'+(aside?'<span class="net-aside">'+aside+'</span>':'');
     return action?b(action,bits+'<span class="net-tip">'+i('chevron',13)+'</span>','row',attrs):'<div class="net-row">'+bits+'</div>';
   };
   const win=(title,body,tools='',cls='')=>'<section aria-label="'+e(title||'MagHop')+'" class="net-window '+cls+'"><div class="net-header"><div class="net-controls">'+M.traffic()+'</div><h2>'+title+'</h2><div class="net-tools">'+tools+'</div></div><div class="net-body">'+body+'</div></section>';
@@ -103,7 +103,23 @@
   function previewConnection(id){
     if(N.pauseExample)M.state.connected=true;
     N.pauseExample=id==='connection-retry';
-    WidePeers.prepare(N.pauseExample?'peer-search-matches':id);
+    if(N.snapshot){
+      N.servers=N.snapshot.servers;
+      M.state.connected=N.snapshot.connected;
+      N.snapshot=null;
+    }
+    N.radio=N.radioPage=null;
+    const radio=ConnectionRadio.screens.includes(id);
+    if(radio){
+      // Isolate gallery examples from ongoing edits, drag order and per-server timers.
+      N.snapshot={servers:N.servers,connected:ready()};
+      N.radioPage=id;
+      N.radio=ConnectionRadio.create(id);
+      N.servers=initialServers.map(s=>({...s,status:N.radio.radioOnly?'Disconnected':s.status}));
+      N.selected=0;
+      N.sub='';
+    }
+    WidePeers.prepare(N.pauseExample?'peer-search-matches':radio?'connection':id);
     if(N.pauseExample)M.state.connected=false;
   }
   const paused=()=>N.pauseExample&&!ready();
@@ -135,19 +151,83 @@
     const demo=N.page==='server-order'&&N.servers.length>1?' sort-demo':'';
     return '<div class="net-stack'+demo+'">'+rows+row('add','plus','Add server')+'</div>'+ServerOrder.live;
   }
+  const initialServers=N.servers.map(s=>({...s}));
+  const connected=()=>N.radio?.status==='ready'||N.servers.some(s=>s.status==='Connected');
+
+  /** Open the combined view from Chats and Settings. Preserve existing TCP gallery examples on Back. */
+  function connectionPage(inNetwork){
+    if(N.radioPage)return N.radioPage;
+    if(inNetwork||N.pauseExample)return 'connection';
+    N.radioPage=ready()?'connection-radio':'radio-add';
+    N.radio=ConnectionRadio.create(N.radioPage);
+    return N.radioPage;
+  }
+
+  /** Keep Bluetooth outside the server reorder list. The entire row invokes its visible action. */
+  function radioRow(){
+    const {name,sf,status}=N.radio, add=status==='none',down=status==='disconnected',busy=status==='connecting';
+    const title=add?'Add radio':name;
+    const sub=add?'RNode via Bluetooth LE':'Bluetooth LE · '+(down?'Disconnected':'SF'+sf);
+    const action=down?'Reconnect':add?'':ConnectionRadio.label(status);
+    const tone=down?'net-reconnect':busy?'net-muted':'net-success';
+    const end=down||busy?'':'<span class="net-tip">'+i('chevron',13)+'</span>';
+    return stack(b(down?'reconnectRadio':'radioSettings',
+      '<span class="net-leading">'+ConnectionRadio.icon+'</span>'+
+      '<span class="net-meta"><strong>'+title+'</strong><small>'+sub+'</small></span>'+
+      (action?'<span class="net-aside '+tone+'">'+(status==='ready'?'<span class="net-dot"></span>':'')+action+'</span>':'')+end,
+      'row net-radio-row',busy?'disabled aria-busy="true"':''));
+  }
+
+  /** Only the profile and radio state change in this compact preview. */
+  function radioSettings(){
+    const radio=N.radio,add=radio.status==='none';
+    const choice=(value,label,selected)=>'<option value="'+value+'"'+(selected?' selected':'')+'>'+label+'</option>';
+    const profiles=[...Object.keys(ConnectionRadio.profiles),'Custom'].map(p=>
+      choice(p,ConnectionRadio.profileLabel(p,radio.sf),p===radio.profile)).join('');
+    const factors=[5,6,7,8,9,10,11,12].map(sf=>choice(sf,'SF'+sf,sf===radio.sf)).join('');
+    return win(add?'Add radio':'Radio settings',
+      stack(row('','bluetooth',radio.name,'Bluetooth LE',add?'Nearby':'Connected'))+
+      '<label class="net-field">LoRa profile<select data-net="profile">'+profiles+'</select></label>'+
+      '<label class="net-field"'+(radio.profile==='Custom'?'':' hidden')+'>Spreading factor<select data-net="sf">'+factors+'</select></label>'+
+      hint('Use the same radio settings as the people you want to reach.')+
+      foot((add?'':b('dropRadio','Disconnect radio'))+b('overview','Cancel','quiet')+action('saveRadio',add?'Connect':'Save')),
+      '','net-radio-settings');
+  }
+  function connectRadio(){
+    const radio=N.radio;
+    radio.status='connecting';
+    show('');
+    setTimeout(()=>{
+      if(N.radio!==radio)return;
+      radio.status='ready';
+      M.state.connected=true;
+      // Keep other dialogs or a draft on screen if the user left during the attempt.
+      if(N.page===N.radioPage&&!N.sub||!N.page)M.render();
+      M.toast(radio.name+' connected.');
+    },850);
+  }
   function connection(){
+    if(N.sub==='radio')return radioSettings();
     if(N.sub==='remove')return win('Remove server?',note('Remove '+e(current().label)+' from this device? Chats and contacts will stay here.',true)+foot(b('detail','Cancel','quiet')+b('confirmRemove','Remove server','btn net-delete')));
     if(['edit','add'].includes(N.sub))return win(N.sub==='edit'?'Edit server':'Add server',hostFields()+foot(b(N.sub==='edit'?'detail':'overview','Cancel','quiet')+action('saveHost',N.sub==='edit'?'Save':'Add server')));
     if(N.sub==='detail'||(N.page==='retry'&&!N.sub))return serverDetail();
     const online=ready(), servers=N.servers.filter(s=>online&&s.status==='Connected');
+    const radio=ConnectionRadio.screens.includes(N.page);
     const title=online?'Connected':paused()?'Waiting to retry':'Disconnected';
     const count=N.servers.length===1?'1 server connected':servers.length+' of '+N.servers.length+' servers connected';
-    const support=online?count:paused()?b('all','Retry now','btn')+'Next attempt at 09:49.':b('all','Connect','btn');
+    const viaRadio=radio&&N.radio.status==='ready';
+    const radioOnly=viaRadio&&!servers.length;
+    const tcpCount=N.servers.length===1?(servers.length?'1 TCP server connected':'1 TCP server disconnected'):
+      servers.length+' of '+N.servers.length+' TCP servers connected';
+    const support=radio?(radioOnly?'Radio only · ':'')+tcpCount:online?count:paused()?b('all','Retry now','btn')+'Next attempt at 09:49.':b('all','Connect','btn');
     return win('Connection',face('network',title,support,b('announce',N.announcing?'Announce requested.':'Announce now','quiet',!online||N.announcing?'disabled':''))+
-      head('Servers')+serverList(online)+
-      WidePeers.rows('connection',online,servers.some(s=>s.peers))+
+      head(radio?'TCP servers':'Servers')+serverList(online)+
+      (radio?head('Radio')+radioRow():'')+
+      WidePeers.rows('connection',online,servers.some(s=>s.peers),viaRadio)+
       head('Delivery and diagnostics')+stack(row('screen:'+relayPage(),'message','Offline delivery','',relayMode())+row('screen:activity','log','Activity log',N.log.length?'2 warnings in the last hour':''))+
-      foot((online?b('all',N.servers.length>1?'Disconnect all':'Disconnect','quiet'):'')+b('close','Done','btn')),'','net-connection');
+      foot((radio?b('tcp',servers.length?'Disconnect servers':'Connect servers','quiet'):
+        online?b('all',N.servers.length>1?'Disconnect all':'Disconnect','quiet'):'')+b('close','Done','btn')),
+      '','net-connection'+(radio?' net-combined':'')+(radioOnly?' net-radio-only':''));
   }
   const relayMode=()=>N.relayOff?'Off':N.relay?'Manual':'Automatic';
   const relayPage=()=>N.relayOff?'relay-off':'relay';
@@ -299,7 +379,7 @@
       if(page==='setup')N.serverChoice='custom';
       if(page!=='lan')N.pending=null;
     }
-    if(WidePeers.isSample(page))return connection();
+    if(WidePeers.isSample(page)||ConnectionRadio.screens.includes(page))return connection();
     switch(page){
       case 'server-order':case 'connection-retry':
       case 'connection':case 'retry':return connection();
@@ -310,6 +390,12 @@
   }
   function read(el){
     const key=el.dataset.net;
+    if(key==='profile'||key==='sf'){
+      const profile=document.querySelector('[data-net="profile"]'),sf=document.querySelector('[data-net="sf"]');
+      sf.parentElement.hidden=profile.value!=='Custom';
+      profile.querySelector('[value="Custom"]').textContent=ConnectionRadio.profileLabel('Custom',sf.value);
+      return;
+    }
     if(key==='serverChoice'){
       if(el.checked){
         N.serverChoice=el.value;
@@ -390,6 +476,8 @@
     return true;
   }
   function join(server){
+    N.radioPage='radio-add';
+    N.radio=ConnectionRadio.create(N.radioPage);
     M.state.connected=true;
     N.servers=[{...server,label:server.label||server.host,peers:0,status:'Connected'}];
     N.selected=0;
@@ -436,6 +524,26 @@
         N.name='';discard();M.go('onboarding');return;
       case 'backup':case 'cancelReplace':discard();M.go(a==='backup'?'backup':'identity');return;
       case 'overview':if(N.page==='retry')M.go('connection');else show('');return;
+      case 'radioSettings':show('radio');return;
+      case 'dropRadio':
+        N.radio.status='disconnected';
+        M.state.connected=connected();
+        show('');return;
+      case 'saveRadio':{
+        const profile=document.querySelector('[data-net="profile"]').value;
+        N.radio.profile=profile;
+        N.radio.sf=ConnectionRadio.profiles[profile]??Number(document.querySelector('[data-net="sf"]').value);
+        if(N.radio.status==='ready')show('');
+        else connectRadio();
+        return;
+      }
+      case 'reconnectRadio':connectRadio();return;
+      case 'tcp':{
+        const active=N.servers.some(s=>s.status==='Connected');
+        N.servers.forEach(s=>s.status=active?'Disconnected':'Connected');
+        M.state.connected=connected();
+        M.render();return;
+      }
       case 'announce':
         if(!ready()||N.announcing)return;
         N.announcing=true;M.render();M.toast('Announce requested.');
@@ -450,7 +558,7 @@
         if(N.waiting)return;
         const s=current();
         if(ready()&&s.status==='Connected'){
-          s.status='Disconnected';M.state.connected=N.servers.some(s=>s.status==='Connected');M.render();
+          s.status='Disconnected';M.state.connected=connected();M.render();
         }else{
           N.waiting=true;M.render();
           setTimeout(()=>{
@@ -470,12 +578,12 @@
         const s={host:N.host,port:N.port,peers:0,label:N.serverName||N.host,status:'Disconnected'};
         if(N.sub==='edit')N.servers[N.selected]=s;
         else{N.servers.push(s);N.selected=N.servers.length-1}
-        M.state.connected=N.servers.some(item=>item.status==='Connected');
+        M.state.connected=connected();
         show('detail');return;
       }
       case 'confirmRemove':
         if(N.servers.length>1)N.servers.splice(N.selected,1);
-        N.selected=0;M.state.connected=N.servers.some(s=>s.status==='Connected');M.go('connection');show('');return;
+        N.selected=0;M.state.connected=connected();M.go('connection');show('');return;
       case 'relayBack':
         if(N.sub){show(N.sub==='addressReview'?'manual':'');return}
         M.go(N.page==='relay-manual'?relayPage():'connection');return;
@@ -534,5 +642,5 @@
     const button=document.querySelector('.net-window [data-net-default]');
     if(button){event.preventDefault();button.click()}
   });
-  window.network={html,click,input:read,discard,previewConnection,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
+  window.network={html,click,input:read,discard,connectionPage,previewConnection,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
 })();

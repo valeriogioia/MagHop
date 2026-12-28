@@ -121,9 +121,14 @@
     if(view().video&&!Duo.video.isDraft())state.contact='maya';
     Duo.video.setup(id);
     const {width,height,pose,title,note,list,split}=view();
-    const options=inPose(pose).filter(item=>!item.peer&&!item.directory&&!item.video&&!item.id.startsWith('jump-'));
+    const options=inPose(pose).filter(item=>!item.radio&&!item.peer&&!item.directory&&!item.video&&!item.id.startsWith('jump-'));
     $('#duo-views').innerHTML=options.length<2?'':options.map(item=>
       `<button data-view="${item.id}" aria-pressed="${item.id===id}">${item.title}</button>`).join('');
+    const routes=inPose(pose).filter(item=>item.radio);
+    $('#duo-views').insertAdjacentHTML('beforeend',routes.length===1
+      ? '<button data-view="'+routes[0].id+'" aria-pressed="'+(id===routes[0].id)+'">Connection</button>'
+      : '<select aria-label="Connection examples"><option value="">Connection</option>'+routes.map(item=>
+        '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
     const jumps=inPose(pose).filter(item=>item.id.startsWith('jump-'));
     $('#duo-views').insertAdjacentHTML('beforeend',jumps.length===1
       ? '<button data-view="'+jumps[0].id+'" aria-pressed="'+(id===jumps[0].id)+'">Jump</button>'

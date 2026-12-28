@@ -499,6 +499,7 @@ function returnToPeerSearch(){
  field.setSelectionRange(origin.start,origin.end);
 }
 function go(id,fixture=false){
+ if(!fixture&&id==='connection')id=network.connectionPage(isNet());
  ChatLibrarySheet.close();
  if(!ids.includes(id))id='chat';
  if(fixture&&id==='new-from-peers'){
@@ -592,6 +593,7 @@ function dismiss(){
  if(WideContacts.dismiss())return;
  if(peerSearchOrigin)return returnToPeerSearch();
  if($('.scrim')){
+ if($('.net-radio-settings'))return network.click('overview');
  if(s.screen==='server-order')return go('connection');
  if($('.scrim [data-act="net:relayBack"]'))return network.click('relayBack');
  if(['server-choice','setup','lan'].includes(s.screen))return $('.net-intro .net-footer .net-quiet').click();
