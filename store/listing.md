@@ -1,6 +1,6 @@
 # MagHop App Store listing
 
-The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character counts are in brackets. The iOS app (iPhone and iPad) and the Mac app share every text except the description. Screenshots are in `store/screenshots/6.9/` (RM-069).
+The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character counts are in brackets. The iOS app (iPhone and iPad) and the Mac app share every text except the description. Screenshots are in `store/screenshots/` (RM-069).
 
 ## App information
 
@@ -145,20 +145,40 @@ Open items before submission:
 - **Export compliance.** `Info.plist` sets `ITSAppUsesNonExemptEncryption` to true (since 0cea90e). In App Store Connect, answer that the app uses standard encryption algorithms only (CryptoKit, CommonCrypto, HTTPS); for France, file the ANSSI declaration or leave France out.
 - **Privacy nutrition label.** "Data not collected" except for what the user sends in a report (their MagHop address, the reported address, the reason and selected messages): declare those as User Content and Identifiers, used for app functionality (moderation), not linked to tracking.
 
-## Screenshots (6.9", 1320 × 2868)
+## Screenshots
 
-Pop theme, light and dark, from the Debug build with the mock engine and its demo network, so there are no real addresses or people. They have no frames or captions. The status bar is set with `xcrun simctl status_bar override`. Each one was taken with `tools/sim-launch.sh <device> --reset-data --no-notification-prompt --display-name 'Sam Rivera'` plus the arguments below.
+Pop theme, light only, US English, without frames or captions. The folders are in `store/screenshots/`.
+
+### iPhone and iPad
+
+Eight opaque sRGB PNG files per size, the same scenes in the order of the store page, in portrait. Every size comes from a simulator of that size and is never scaled.
+
+| Folder | Pixels | Simulator (iOS 27.2) | App Store Connect |
+| --- | --- | --- | --- |
+| `iphone-6.3/light/` | 1206 × 2622 | iPhone 17 Pro | iPhone with Dynamic Island, medium display: required |
+| `iphone-6.9/light/` | 1320 × 2868 | iPhone 17 Pro Max | iPhone with Dynamic Island, large display: optional |
+
+The sizes were checked on 2026-12-28 against [Apple's specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/), which take up to ten pictures per size. From April 2027 apps built with the iOS 27.1 SDK or later also need iPhone Duo pictures (1398 × 2034 and 2007 × 2853); there are none yet.
 
 | File | Scene | Arguments |
 | --- | --- | --- |
-| `01-chats.png` | Chats with unread counts and "12 new messages in 3 chats" from the relay | `--mock-scenario off-done` |
-| `02-conversation.png` | A conversation with replies, reactions and a photo | `--screen reference-photo` |
-| `03-stored-for-delivery.png` | A message stored on a relay for an offline contact | `--mock-scenario off-stored` |
-| `04-contact-delivery-path.png` | Contact details with personal status and Delivery path | `--screen path-contact` |
-| `05-choose-relay.png` | Choose a relay for offline delivery | `--mock-scenario off-relays --screen choose-relay` |
-| `06-my-contact-card.png` | My contact card with the QR code | `--screen my-card` |
-| `07-app-lock.png` | App Lock with Face ID | `--screen app-lock-locked` |
+| `01-conversation.png` | A conversation: photo, reply and reactions | `--open-chat <Maya>` |
+| `02-chats.png` | Chats with unread messages, and the way to Contacts | `--screen refresh-up-to-date` |
+| `03-video.png` | A video sent in a chat | `--screen video-sent` |
+| `04-my-contact-card.png` | My contact card with the QR code | `--screen my-card` |
+| `05-app-lock.png` | App Lock with Face ID | `--screen app-lock-locked` |
+| `06-contacts.png` | Contacts | `--screen contacts-empty` |
+| `07-stored-for-delivery.png` | Messages stored for a contact who is offline | `--open-chat <Sofia>` |
 | `08-notification-previews.png` | Notification previews in Settings → Privacy | `--screen notification-previews` |
+
+Every scene also has `--mock-engine --mock-scenario quiet --display-name 'Sam Rivera' --no-notification-prompt`.
+
+They come from `tools/ios-store-shots/shots.sh <device> design/shared/chat/cabin.jpg <folder>` with the Debug app on a new simulator in light appearance and US English, then `tools/ios-store-shots/clean.py <folder> store/screenshots/<size>/light`:
+
+- The conversations are those of the Mac pictures, from `tools/mac-store-shots/seed.py`: people, addresses and texts are invented, and the mock engine never connects. `03-video.png` has its own conversation with Maya (`SEED_CHAT=video`) and the clip the app draws. The cabin photo is the designer's, see Mac below.
+- `contacts-empty` is the Contacts board that adds nobody, so the list shows the people of `seed.py`.
+- The app runs in a time zone in which it is 9:41. The status bar is set with `xcrun simctl status_bar <device> override --time <date>T09:41:00 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --operatorName "" --batteryState discharging --batteryLevel 100` (the time with the offset of the Mac).
+- `clean.py` removes the alpha channel and compresses the files without loss. It also paints over two marks of the simulator with the plain color around them: a dot of one point in the top left corner and, on iPad, the window resize handle in the bottom right corner.
 
 ### Mac (2880 × 1800)
 
