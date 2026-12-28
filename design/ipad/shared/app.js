@@ -147,7 +147,7 @@ function row(p,hit){
 }
 function list(){
  const all=blank?[]:people.filter(p=>!WideContacts.blocked(p.address)&&(!filter||p.unread)&&!(people.includes(filesChat)&&p!==filesChat&&p.address===filesChat.address)),matches=all.filter(p=>match(p.name+' '+p.address,find));
- const hits=find?all.flatMap(p=>p.messages.filter(m=>m.type==='text'&&(!m.early||$('#app').clientHeight>=1030)&&match(m.text,find)).reverse().map(m=>row(p,m))).join(''):'';
+ const hits=find?all.flatMap(p=>p.messages.filter(m=>m.type==='text'&&(!m.early||p.messages[0]?.scrollback||$('#app').clientHeight>=1030)&&match(m.text,find)).reverse().map(m=>row(p,m))).join(''):'';
  return (matches.length&&find?'<div class="mini-heading">Chats</div>':'')+matches.map(p=>row(p)).join('')+(hits?'<div class="mini-heading">Messages</div>'+hits:'')||`<div class="no-items">${find?'No results':filter?'No unread chats':'No chats yet'}</div>`;
 }
 /** Keep the same transport button across every inbox phase, including catalog previews. */
@@ -248,7 +248,7 @@ function message(m,index){
 }
 function messageLog(){
  const list=current.messages,cut=reading?.person===current?reading.index:-1;
- return `<div class="mh-log" tabindex="0" aria-label="Conversation history"><div class="mh-flow">${list.length?'<div class="dayline">'+(current.last.includes(':')?'Today':esc(current.last))+'</div>':''}
+ return `<div class="mh-log"${list[0]?.scrollback?' data-history':''} tabindex="0" aria-label="Conversation history"><div class="mh-flow">${list.length?'<div class="dayline">'+(current.last.includes(':')?'Today':esc(current.last))+'</div>':''}
  ${list.map((m,i)=>(i===cut?'<div class="unread-line">Unread messages</div>':'')+message(m,i)).join('')||'<div class="no-items">Start a conversation with '+esc(current.name)+'.</div>'}</div></div>`;
 }
 function composer(){
@@ -319,7 +319,7 @@ function messageInfo(m){
 }
 
 
-let report='',activeChat=null;
+let report='',activeChat=null,latestShortcut=null;
 function fileCommands(m,opt){
  const parts=m.parts?.filter(f=>f.type==='file')||[];
  if(parts.length>1)return opt('files','file','Files…');
@@ -415,14 +415,23 @@ function fields(){
  if(current.lengthBand!==band&&document.activeElement===el)$('#spoken').textContent=over?'Message too long. '+warn:warn;
  current.lengthBand=band;
 }
-function render(){
+/** Align all three shortcut previews to the same received message at the bottom of the visible history. */
+function positionHistory(log){
+ const row=log.querySelector('[data-index="'+current.messages.findIndex(m=>m.time==='07:14'&&m.scrollback)+'"]');
+ if(!row||!log.clientHeight)return;
+ const viewport=log.getBoundingClientRect();
+ const delta=(row.getBoundingClientRect().bottom-viewport.bottom)*log.clientHeight/viewport.height;
+ log.scrollTop+=delta+6;
+}
+function render(initialScene){
  // Keep the live player, selection and scroll position across theme and size changes.
  if(ChatLibrarySheet.active){setTheme();reference();return}
  if(!canRefresh()||(!syncTimer&&!['checking','offline'].includes(s.screen)))resetSync();
+ latestShortcut?.dispose();latestShortcut=null;
  const existingInspector=$('.mh-inspect'),old=$('.mh-log'),same=old&&activeChat===current;
- const top=same?old.scrollTop:0,stay=same&&old.scrollHeight-old.scrollTop-old.clientHeight>5;
+ const top=same?old.scrollTop:0,stay=same&&old.scrollHeight-old.scrollTop-old.clientHeight>44;
  const left=$('.mh-list')?.scrollTop||0;
- const prior=document.activeElement,field=prior?.id,action=prior?.dataset?.act,caret=prior?.selectionStart;
+ const prior=document.activeElement,field=prior?.id,action=prior?.dataset?.act,caret=prior?.selectionStart,end=prior?.selectionEnd;
  const layer=modal();
  setTheme();reference();$('#app').classList.toggle('compact',narrow);
  $('#app').innerHTML=(showApp()?`<div class="mh-window ${hideSide?'no-side':''} ${peekSide?'peek':''} ${aside?'detail':''}" ${layer?'inert':''}>${sidebar()}${thread()}</div>`:'')+
@@ -435,15 +444,20 @@ function render(){
  activeChat=current;fields();position();updatePlayback();
  if(isNet())ServerOrder.hint($('#app'));
  if(aside&&!existingInspector&&old) $('.mh-inspect')?.classList.add('opening');
- const log=$('.mh-log');if(log)log.scrollTop=stay?top:log.scrollHeight;
+ const log=$('.mh-log');
+ if(log){
+  if(initialScene?.startsWith?.('jump-'))positionHistory(log);
+  else log.scrollTop=stay&&!initialScene?top:log.scrollHeight;
+ }
  if($('.mh-list'))$('.mh-list').scrollTop=left;
  const nextFocus=field?document.getElementById(field):action?$$('[data-act]').find(b=>b.dataset.act===action):null;
  if(nextFocus&&!nextFocus.closest('[inert]')){
- nextFocus.focus({preventScroll:true});if(caret!=null&&nextFocus.setSelectionRange)nextFocus.setSelectionRange(caret,caret);
+ nextFocus.focus({preventScroll:true});if(caret!=null&&nextFocus.setSelectionRange)nextFocus.setSelectionRange(caret,end,prior.selectionDirection);
  }else if(layer&&field!=='sceneQuery')$('.scrim input:not(#ap-search,#directory-search,[type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
  WidePeers.mount();
  WideContacts.mount();
  if(jump){const n=$('[data-index="'+current.messages.indexOf(jump)+'"]');n?.scrollIntoView({block:'center'});n?.classList.add('focus-msg');jump=null}
+ if(log)latestShortcut=JumpLatest.wide({desktop:false});
 }
 function selectChat(p,m=null){
  if(!people.includes(p))people.unshift(p);
@@ -464,6 +478,10 @@ function go(id,fixture=false){
  if(isNet()&&!(id in catalog.Network)&&!(id in catalog['First run']))network.discard?.();
  if(id==='locked'||fixture||id==='photo')audio.pause();
  if(fixture){
+ // The main conversation and shortcut demos include the earlier page of history.
+ // Other fixtures retain their own transcript and search scope.
+ maya.messages=maya.messages.filter(m=>!m.scrollback);
+ if(id==='chat'||id.startsWith('jump-'))maya.messages.unshift(...JumpLatest.history().map(m=>({...m,scrollback:true})));
  WidePeers.prepare(id);
  network.previewRelay(id);
  resetSync();
@@ -509,7 +527,7 @@ function go(id,fixture=false){
  if(fileExample)({current,focusMsg,panel,overlay}=fileExample);
  WideVideo.enter(id,fixture,current,sampleFile,previousScreen);
  if(id.startsWith('shared-')||id==='video-media'){aside=true;peekSide=false}
- render();
+ render(fixture?id:undefined);
  if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,'videos');
  if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,id.slice(7));
  if(id==='search')$('#find')?.focus();

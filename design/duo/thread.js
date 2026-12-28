@@ -4,7 +4,7 @@
   const {esc,icon,state} = D;
   const conversations = new Map();
   const seated = () => D.view().pose === 'Seated';
-  const typing = () => state.screen === 'seated';
+  const typing = () => D.view().layout === 'seated';
   const lowerReply = () => D.view().layout === 'seated-chat' && !D.view().video;
   const sound = new Audio('shared/chat/directions.m4a');
   const duration = 18;
@@ -23,6 +23,7 @@
     if (!conversations.has(person.id)) {
       const maya = person.id === 'maya';
       const history = maya ? [
+        ...JumpLatest.history().map((item,i)=>message('hike-'+i,item.text,item.time,Boolean(item.delivery))),
         message('plan','Let’s meet by the lake tomorrow.','17:20'),
         message('map','I’ve got a paper map.','17:25',true),
         message('view','How’s the view up there?','09:36',true)
@@ -35,6 +36,39 @@
       conversations.set(person.id,{person,history,messages,extra:[],anchor:null,lowerOffset:0});
     }
     return conversations.get(person.id);
+  }
+
+  // Only an explicit gallery choice sets the reading position. Folding preserves it.
+  D.readHistory=()=>{
+    state.contact='maya';
+    const chat=conversation(D.people.find(person=>person.id===state.contact));
+    const [index,inset]={
+      'jump-latest':[0,11], 'jump-open':[3,11], 'jump-book':[6,7],
+      'jump-upright':[4,8], 'jump-seated':[3,10], 'jump-typing':[4,7]
+    }[state.screen];
+    chat.anchor={id:'hike-'+index,offset:-inset};
+    chat.lowerOffset=0;
+    state.drafts.maya??='I’ll bring the map';
+  };
+  let jump;
+  D.releaseThread=()=>{
+    jump?.dispose();
+    jump=null;
+  };
+  function bindJump(){
+    const send=el('.dt-compose button:last-child');
+    const composer=el('.dt-entry');
+    const host=composer.parentElement;
+    const scrollers=[...root.querySelectorAll('#duo-log,.dt-tail')];
+    jump=JumpLatest.bind({
+      host,composer,send,scroller:scrollers,
+      target:()=>[...root.querySelectorAll('[data-msg]')].at(-1),
+      // A projected bounding box would displace the button in the folded preview.
+      place:button=>{
+        button.style.left=send.offsetLeft+'px';
+        button.style.top=composer.offsetTop-52+'px';
+      }
+    });
   }
 
   // The card is a normal thread item. Its display name always comes from the
@@ -153,6 +187,7 @@
     }
     restorePosition();
     playback();
+    jump?.refresh();
   }
 
   // Anchor by message ID and position within that message rather than scroll percentage.
@@ -177,9 +212,9 @@
   function composer() {
     const value=D.video.isDraft()?D.video.caption():state.drafts[active.person.id]||'';
     const quote=active.reply?'<div class="dt-reply"><span>'+esc(active.reply.who)+' · '+esc(active.reply.name)+'</span>'+control('cancel-reply','Cancel reply','close')+'</div>':'';
-    return quote+'<div class="dt-compose">'+control('attach','Add attachment','clip',28)+
+    return '<div class="dt-entry">'+quote+'<div class="dt-compose">'+control('attach','Add attachment','clip',28)+
       '<textarea id="duo-draft" rows="1" autocomplete="off" placeholder="Message" aria-label="Message '+esc(active.person.name)+'"'+
-      (seated()?' inputmode="none"':'')+'>'+esc(value)+'</textarea>'+control('record','Record voice note','mic',25)+'</div>';
+      (seated()?' inputmode="none"':'')+'>'+esc(value)+'</textarea>'+control('record','Record voice note','mic',25)+'</div></div>';
   }
   function updateDraft() {
     const input=el('#duo-draft'),ready=D.video.isDraft()||Boolean(input.value.trim());
@@ -195,7 +230,20 @@
     input.style.height=Math.min(seated()?82:100,Math.max(input.scrollHeight+3,44))+'px';
   }
 
-  D.sendMessage=(text,kind='text')=>{
+  // Update only the original row, preserving composer focus, reading position and later messages.
+  D.refreshVideo=(item,notice)=>{
+    if(!active||!root||D.view().list)return;
+    const origin=el('[data-msg="'+item.id+'"]');
+    if(!origin||D.video.resolve(origin)!==item)return;
+    rememberPosition();
+    const focused=origin.contains(document.activeElement);
+    origin.outerHTML=D.video.bubble(item);
+    restorePosition();
+    if(focused)el('[data-msg="'+item.id+'"]').focus({preventScroll:true});
+    if(notice)el('.dt-notice').textContent=notice;
+  };
+  D.sentVideo=id=>active?.extra.find(item=>item.id===id&&item.kind==='video');
+  D.sendMessage=(text,kind='text',clip=null)=>{
     if(!active)return;
     if(kind==='text'&&D.video.isDraft())return D.video.confirm();
     const body=String(text||'').trim();
@@ -204,7 +252,7 @@
     const item=message('sent'+active.extra.length,kind==='photo'?body:label,'09:42',true,kind);
     item.pending=true;item.queued=D.peers.disconnected();
     if(active.reply){item.reply=active.reply;active.reply=null;el('.dt-reply')?.remove()}
-    if(kind==='video')item.clip=D.video.snapshot();
+    if(kind==='video'){item.clip=clip;item.text=body}
     active.extra.push(item);
     Object.assign(active.person,{preview:label,time:item.time,unread:0});
     active.anchor=null;active.lowerOffset=0;
@@ -213,6 +261,7 @@
     stopSearch();
     timeline();
     D.updateList();
+    if(kind==='video')return D.video.start(item);
     el('.dt-notice').textContent=item.queued?'Message queued.':'Message sent.';
   };
 
@@ -395,7 +444,9 @@
     return set.map(mark=>'<button data-mark="'+mark+'" aria-label="React with '+mark+'">'+mark+'</button>').join('');
   }
   D.messageMenu=row=>{
-    if(!row||!row.isConnected||!seated())return;
+    if(!row||!row.isConnected)return;
+    if(row.matches('.dv-outgoing'))return D.video.menu(row);
+    if(!seated())return;
     const m=[...active.history,...active.messages,...active.extra].find(item=>item.id===row.dataset.msg);
     if(!m)return;
     const audio=m.kind==='voice', asset=audio||m.kind==='file'||m.kind==='photo';
@@ -443,7 +494,7 @@
   function bindMessageMenus() {
     let press;
     const cancel=()=>{clearTimeout(press?.timer);press=null};
-    const target=e=>seated()&&!D.view().video&&e.target.closest('[data-msg]');
+    const target=e=>e.target.closest('.dv-outgoing')||seated()&&!D.view().video&&e.target.closest('[data-msg]');
     root.addEventListener('pointerdown',e=>{
       cancel();
       const row=target(e);
@@ -491,6 +542,7 @@
     const person=D.people.find(p=>p.id===state.contact)||D.people[0];
     const frame=document.getElementById('duo-thread');
     if(!frame||D.view().list)return;
+    D.releaseThread();
     if(root!==frame){root=frame;bind()}
     const before=el('#duo-draft');
     const hadFocus=before&&document.activeElement===before;
@@ -514,5 +566,6 @@
     const input=el('#duo-draft');
     input.setSelectionRange(...(active.selection||[input.value.length,input.value.length]));
     if(typing()||hadFocus&&!lowerReply())input.focus({preventScroll:true});
+    bindJump();
   };
 })();
