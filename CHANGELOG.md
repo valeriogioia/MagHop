@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Remove from Contacts** takes a person out of your address book, from the menu of a contact in
+  **Contacts** (touch and hold, or a secondary click or Shift-F10 on the Mac) and at the end of a saved
+  contact's details. Messages, media and blocks stay, and the person can still write to you. They no
+  longer get the profile photo and the status you share only with contacts. When the change cannot be
+  saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
 - On the Mac, a version of MagHop signed for the App Store keeps your identity when it replaces one you
   built yourself. It moves the identity and the app lock PIN to the Keychain, and never offers a new
   identity because it cannot read the old one. At the first launch macOS asks whether MagHop may use the

@@ -14,6 +14,8 @@ struct ContactsPane: View {
     let split: ActivePeerSplit
     /// Opens the conversation with an address.
     let openChat: (Data) -> Void
+    /// Removes a contact; false when the change could not be saved.
+    let remove: (Data) -> Bool
     /// Closes the details.
     let close: () -> Void
 
@@ -36,7 +38,7 @@ struct ContactsPane: View {
                     .padding(.top, split.isSeated ? 6 : 24)
                     .padding(.bottom, 8)
                 ContactDetailView(
-                    model: contacts.messenger, destination: destination, onMessage: openChat, isFromContacts: true
+                    model: contacts.messenger, destination: destination, onMessage: openChat, isFromContacts: true, removeFromList: remove
                 )
                 .id(destination)
             } else {

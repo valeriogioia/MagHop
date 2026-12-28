@@ -31,6 +31,8 @@ struct ContactsView: View {
     /// The row or the offer that the arrows reached on iPad and iPhone, where the field keeps the
     /// keyboard.
     @ViewState private var marked: ActivePeerFocus?
+    /// The question about the contact to remove, asked from its row.
+    @ViewState private var removal: ContactRemovalQuestion?
     /// The row or the title with the VoiceOver focus.
     @AccessibilityFocusState private var spoken: ActivePeerFocus?
     @Environment(\.magHopTheme) private var theme
@@ -59,6 +61,14 @@ struct ContactsView: View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             screen(book.results(now: context.date))
         }
+        .contactRemoval($removal) { destination in
+            // The keys stay in the list, on the row that takes the place of this one.
+            let wasMarked = marked == .row(destination)
+            guard place.remove(destination) else { return false }
+            if wasMarked { marked = place.nextFocus }
+            return true
+        }
+        .contactNotice(Bindable(place).notice)
         .onChange(of: keyboard) { previous, current in
             if current == .field { book.isEditing = true } else if previous == .field { book.endEditing() }
         }
@@ -86,7 +96,7 @@ struct ContactsView: View {
             if let split {
                 ContactsPane(
                     contacts: book.contacts, destination: book.selection, split: split,
-                    openChat: openChat, close: { place.choose(nil) }
+                    openChat: openChat, remove: place.remove, close: { place.choose(nil) }
                 )
                 .opacity(hidesPane ? 0 : 1)
                 .accessibilityHidden(hidesPane)
@@ -316,7 +326,8 @@ struct ContactsView: View {
                         row: row, isFirst: row.id == section.rows.first?.id, isLast: row.id == section.rows.last?.id,
                         model: book.contacts.messenger, surface: surface,
                         isChosen: split != nil && book.selection == row.id, keyboard: $keyboard,
-                        isMarked: focus.current == .row(row.id), open: { choose(row.id) }, press: { press($0, in: proxy) }
+                        isMarked: focus.current == .row(row.id), open: { choose(row.id) }, press: { press($0, in: proxy) },
+                        perform: { perform($0, on: row.id) }
                     )
                     .accessibilityFocused($spoken, equals: .row(row.id))
                 }
@@ -347,6 +358,19 @@ struct ContactsView: View {
             place.choose(destination)
         } else {
             open(.contact(destination, offersMessage: true))
+        }
+    }
+
+    /// Carries out a command of a row's menu.
+    private func perform(_ command: SavedContactCommand, on destination: Data) {
+        switch command {
+        case .message:
+            keyboard = nil
+            openChat(book.contacts.startConversation(with: destination))
+        case .copyAddress:
+            if Clipboard.copy(destination.hex) { place.notice = ContactNotice(text: SavedContactText.addressCopied) }
+        case .remove:
+            removal = book.contacts.removalQuestion(for: destination)
         }
     }
 
