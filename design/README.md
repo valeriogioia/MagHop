@@ -1540,6 +1540,18 @@ These boards reuse the earlier screens in the HTML library. Use the current boar
 | [Unlock](MagHop-iOS.html?sheet=unlock) | [Light](mockups/earlier/pop/unlock-light.png) | [Dark](mockups/earlier/pop/unlock-dark.png) | [Light](mockups/earlier/glass/unlock-light.png) | [Dark](mockups/earlier/glass/unlock-dark.png) |
 | [Messaging](MagHop-iOS.html?sheet=messaging) | [Light](mockups/earlier/pop/messaging-light.png) | [Dark](mockups/earlier/pop/messaging-dark.png) | [Light](mockups/earlier/glass/messaging-light.png) | [Dark](mockups/earlier/glass/messaging-dark.png) |
 
+#### LoRa profiles
+
+For the radio concept, use the **Radio setup** and **Manual controls** boards above in [Pop](mockups/earlier/pop/) and [Glass](mockups/earlier/glass/). Show the name and spreading factor in the **LoRa profile** menu, its selected value and the **Profile** row in **Review your radio**.
+
+| Short | Medium | Long |
+| --- | --- | --- |
+| Short Turbo · SF7 | Medium Fast · SF9 (default) | Long Turbo · SF11 |
+| Short Fast · SF7 | Medium Slow · SF10 | Long Fast · SF11 |
+| Short Slow · SF8 | | Long Moderate · SF11 |
+
+Keep the raw preset name as the lookup and storage key. Several presets share an SF but use different bandwidths or coding rates. For **Custom**, show the current manual value, for example **Custom · SF12**. On review, show only bandwidth and coding rate in **Modem** so the SF appears once.
+
 ## Superseded and deferred files
 
 | Status | Files and intended use |
@@ -1562,5 +1574,6 @@ These boards reuse the earlier screens in the HTML library. Use the current boar
 | Replaced in place for offline delivery | The current Light and Dark exports for `mvp-link`, `mvp-inbox` and `mvp-messages` include the relay row, foreground sync flow and storage receipt respectively. The four `mvp-offline-*` board pairs provide the full flow. |
 | Superseded for the MVP | `mockups/messaging-light.png`, `messaging-dark.png`, `maghop-liquid-glass-v2.png` and `settings-dark.png` remain the earlier messaging, connection and settings proposals. Use the corresponding `mvp-*` boards above for implementation. |
 | Superseded security concepts | `maghop-03-import-key.png`, `identity-pin-setup.png`, `face-id-01-settings.png`, `face-id-02-unlock.png` and their older HTML studies. Use `mvp-lock-*`, `mvp-import-*` and `mvp-security-access-*`. The shared setup, Identity and Privacy exports now show the new entries. |
-| Separate future concepts | `maghop-01-create-identity.png`, `maghop-02-restore-identity.png`, `radio-01-discovery.png`, `radio-02-setup.png`, `radio-03-manual-controls.png`, `radio-04-status.png`. Corresponding identity and radio boards remain separately labeled in the HTML. Use the current notification-permission board for Settings. |
+| Separate future concepts | `maghop-01-create-identity.png`, `maghop-02-restore-identity.png`. Use the current notification-permission board for Settings. |
+| Earlier radio exports | `radio-01-discovery.png`, `radio-02-setup.png`, `radio-03-manual-controls.png`, `radio-04-status.png`. The setup and controls files mirror Glass Light. See [LoRa profiles](#lora-profiles) and the themed boards above. |
 | Historical style studies | `maghop-liquid-glass.png`, `maghop-ios-list.png`, `maghop-postcard.png`, `maghop-station.png`. These early connection studies use Reticulum only for the server. |
