@@ -82,6 +82,15 @@
 				<string>35F9.1</string>
 			</array>
 		</dict>
+		<!-- Free space before a chosen video is copied, to say that there is not enough. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>E174.1</string>
+			</array>
+		</dict>
 		<!-- The reaction field asks for the emoji keyboard when it is installed. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>

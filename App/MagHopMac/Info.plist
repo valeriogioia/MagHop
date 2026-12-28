@@ -26,6 +26,8 @@
 	<string>public.app-category.social-networking</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 Valerio Gioia</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connects to Reticulum nodes on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>

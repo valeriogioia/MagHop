@@ -37,6 +37,7 @@
 		48CA3A56BA3C62F2B76FDF37 /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = wrapper.cfbundle; path = Settings.bundle; sourceTree = "<group>"; };
 		492F07F19DF1198818791CB0 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		536BA280DC3DC3AA6EA575F7 /* MagHopMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MagHopMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7CAFF56B6053DE18AC66B874 /* MagHopMac-Release.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "MagHopMac-Release.entitlements"; sourceTree = "<group>"; };
 		83A7BDE46F1BC8784D5E46E3 /* MagHopApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagHopApp.swift; sourceTree = "<group>"; };
 		9556C9E26537C4E79661C6E4 /* LICENSE-EXCEPTION */ = {isa = PBXFileReference; path = "LICENSE-EXCEPTION"; sourceTree = "<group>"; };
 		A910E94D2FEE7A115DB510E0 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
@@ -139,6 +140,7 @@
 			children = (
 				B28BFE25A856543DC0DD861F /* Assets.xcassets */,
 				19954B490402495CD906DA5A /* Info.plist */,
+				7CAFF56B6053DE18AC66B874 /* MagHopMac-Release.entitlements */,
 				34175F115F6D4F1267311D0D /* MagHopMac.entitlements */,
 				1989DADBF3EC5582C4F0F249 /* MagHopMacApp.swift */,
 			);
@@ -205,10 +207,6 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					0B30BEBAE705C8F1687F7DDC = {
-						DevelopmentTeam = "";
-						ProvisioningStyle = Manual;
-					};
 					C4C4FFECBC2DE249F02A02F8 = {
 						DevelopmentTeam = 2GXUWGST8J;
 						ProvisioningStyle = Automatic;
@@ -467,13 +465,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = MagHopMac/MagHopMac.entitlements;
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_ENTITLEMENTS = "MagHopMac/MagHopMac-Release.entitlements";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 2GXUWGST8J;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_TESTABILITY = NO;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;

@@ -447,11 +447,16 @@ struct SendDirectlySheet: View {
 enum MediaAccess {
     /// Whether the camera can be used, asking the first time.
     static func camera() async -> Bool {
+        #if os(iOS)
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized: return true
         case .notDetermined: return await AVCaptureDevice.requestAccess(for: .video)
         default: return false
         }
+        #else
+        // The Mac app never opens the camera and declares no use of it.
+        return false
+        #endif
     }
 
     /// Opens this app's page in the Settings app.
