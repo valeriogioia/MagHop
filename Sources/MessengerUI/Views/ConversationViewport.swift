@@ -16,6 +16,8 @@ struct ConversationViewport: Equatable {
     let contentHeight: CGFloat
     /// The scroll offset.
     let offset: CGFloat
+    /// The top of the visible part, below the header, in the content.
+    let top: CGFloat
     /// The height between the header and the composer (or the keyboard).
     let visibleHeight: CGFloat
     /// How much of the conversation is below the visible part; negative when it ends above.
@@ -35,6 +37,7 @@ struct ConversationViewport: Equatable {
     init(contentHeight: CGFloat, offset: CGFloat, insetTop: CGFloat, insetBottom: CGFloat, visibleRect: CGRect) {
         self.contentHeight = contentHeight
         self.offset = offset
+        top = visibleRect.minY + insetTop
         visibleHeight = visibleRect.height - insetTop - insetBottom
         distanceToEnd = contentHeight + insetBottom - visibleRect.maxY
     }
@@ -66,10 +69,21 @@ struct ConversationViewport: Equatable {
     }
 }
 
-/// The rows at least half visible in the conversation. Not observed: scrolling never renders
-/// the conversation again.
+/// The rows of the conversation that are built, and those at least half visible. Not observed:
+/// scrolling never renders the conversation again.
 @MainActor
 final class ConversationVisibleRows {
-    /// The scroll ids of the rows.
+    /// The scroll ids of the rows at least half visible; empty on the Mac.
     var ids: Set<AnyHashable> = []
+    /// Where the rows that are built are in the content, by message. Scrolling does not change it.
+    var frames: [UUID: CGRect] = [:]
+    /// The visible part last reported.
+    var viewport: ConversationViewport?
+
+    /// Whether a message is whole between the header and the composer, or fills the space.
+    func shows(_ message: UUID) -> Bool {
+        guard let frame = frames[message], let viewport else { return false }
+        let visible = min(frame.maxY, viewport.top + viewport.visibleHeight) - max(frame.minY, viewport.top)
+        return visible >= min(frame.height, viewport.visibleHeight) - 1
+    }
 }
