@@ -1527,11 +1527,16 @@ struct ChatView: View {
     /// Scrolls to a message, centered, and moves the VoiceOver focus there; an original is
     /// outlined for a moment.
     private func reveal(_ request: ScrollRequest, proxy: ScrollViewProxy) {
+        // The first and the last message can't be centered; SwiftUI would leave a gap there.
+        let messages = model.messages(with: destination)
+        let isLast = request.id == messages.last?.id
+        let target = isLast ? AnyHashable(Self.bottomID) : AnyHashable(request.id)
+        let anchor: UnitPoint = isLast ? .bottom : request.id == messages.first?.id ? .top : .center
         if reduceMotion {
-            scroll(proxy, to: AnyHashable(request.id), anchor: .center)
+            scroll(proxy, to: target, anchor: anchor)
         } else {
             withAnimation {
-                scroll(proxy, to: AnyHashable(request.id), anchor: .center)
+                scroll(proxy, to: target, anchor: anchor)
             }
         }
         accessibilityFocus = .message(request.id)
@@ -1592,6 +1597,10 @@ struct ChatView: View {
         if isInLowerHalf(id) {
             // Already on screen below the fold; the thread shows what comes right before it.
             proxy.scrollTo(AnyHashable(Self.bottomID), anchor: .bottom)
+        } else if let message = id.base as? UUID, followedReading?.height(of: id) == nil {
+            // By its own id, not the `AnyHashable` of its row: a row that is not built yet is
+            // known only by the id of its message, and any other is ignored.
+            proxy.scrollTo(message, anchor: anchor)
         } else {
             proxy.scrollTo(id, anchor: anchor)
         }
