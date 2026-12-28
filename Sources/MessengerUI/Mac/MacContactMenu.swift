@@ -52,6 +52,8 @@ private struct MacContactMenuModifier: ViewModifier {
         RunLoop.main.perform(inModes: [.default]) {
             MainActor.assumeIsolated {
                 let menu = MacContactMenu.make(commands, perform: perform)
+                // Light or dark as chosen in the app, also when the system is the other.
+                menu.appearance = NSApp.keyWindow?.effectiveAppearance
                 menu.popUp(positioning: nil, at: point, in: nil)
             }
         }
@@ -119,15 +121,21 @@ private final class MacContactMenuItem: NSMenuItem {
         color(isHighlighted: false)
     }
 
-    /// Shows a destructive command in red, except on the color of the highlight.
+    /// Shows a destructive command in red, except on the color of the highlight. macOS 27 hides the
+    /// symbols of a menu unless they are asked for.
     func color(isHighlighted: Bool) {
-        let isRed = command.isDestructive && !isHighlighted
-        attributedTitle = isRed ? NSAttributedString(string: command.title, attributes: [
-            .foregroundColor: NSColor.systemRed, .font: NSFont.menuFont(ofSize: 0),
-        ]) : nil
         let size = NSImage.SymbolConfiguration(scale: .medium)
+        var symbol = size
+        if command.isDestructive {
+            let color = isHighlighted ? NSColor.selectedMenuItemTextColor : .systemRed
+            attributedTitle = NSAttributedString(string: command.title, attributes: [
+                .foregroundColor: color, .font: NSFont.menuFont(ofSize: 0),
+            ])
+            symbol = size.applying(.init(paletteColors: [color]))
+        }
         image = NSImage(systemSymbolName: command.systemImage, accessibilityDescription: nil)?
-            .withSymbolConfiguration(isRed ? size.applying(.init(paletteColors: [.systemRed])) : size)
+            .withSymbolConfiguration(symbol)
+        if #available(macOS 27.0, *) { preferredImageVisibility = .visible }
     }
 
     @available(*, unavailable)

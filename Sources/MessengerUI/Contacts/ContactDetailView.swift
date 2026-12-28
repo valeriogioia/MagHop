@@ -352,6 +352,8 @@ struct ContactDetailView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
+                        removeSection(detail)
+                            .padding(.top, 8)
                     }
                     .frame(maxWidth: isWide ? .infinity : 348)
                 }
@@ -365,11 +367,8 @@ struct ContactDetailView: View {
                     }
                     SharedInChatEntry(model: model, destination: destination)
                     phoneNetwork(detail: detail)
-                    removeSection(detail)
                     ContactSection(title: "Notifications") { RowGroup { muteToggle } }
                     safetySection(isBlocked: false, name: detail.title)
-                } else {
-                    removeSection(detail)
                 }
             }
             .padding(.horizontal, 28)

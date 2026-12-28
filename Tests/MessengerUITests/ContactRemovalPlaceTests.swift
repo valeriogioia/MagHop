@@ -63,8 +63,18 @@ struct ContactRemovalPlaceTests {
         let menu = MacContactMenu.make(SavedContactCommand.menu(isBlocked: false)) { chosen.append($0) }
         #expect(menu.items.map(\.title) == ["Message", "Copy address", "", "Remove from Contacts"])
         #expect(menu.items[2].isSeparatorItem)
-        // Without an application object the menu itself sends nothing.
         let item = menu.items[3]
+        // The words stay on the highlight, in its own color, and turn red again after it.
+        func color() -> NSColor? {
+            item.attributedTitle?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+        }
+        #expect(color() == .systemRed)
+        menu.delegate?.menu?(menu, willHighlight: item)
+        #expect(item.attributedTitle?.string == "Remove from Contacts" && color() == .selectedMenuItemTextColor)
+        menu.delegate?.menu?(menu, willHighlight: menu.items[0])
+        #expect(color() == .systemRed)
+        #expect(menu.items.allSatisfy { $0.isSeparatorItem || $0.image != nil })
+        // Without an application object the menu itself sends nothing.
         _ = (item.target as? NSObject)?.perform(item.action, with: item)
         #expect(chosen == [.remove])
     }

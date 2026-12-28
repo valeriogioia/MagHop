@@ -136,8 +136,8 @@ private struct ContactRemovalModifier: ViewModifier {
             }
     }
 
-    /// The safe answer. Its role alone makes it the one of Escape; as the default action it would get
-    /// a fill on which the theme's text cannot be read.
+    /// The safe answer. Not marked as the default action, which would get a fill on which the
+    /// theme's text cannot be read.
     private var cancel: some View {
         Button("Cancel", role: .cancel) {}
     }
