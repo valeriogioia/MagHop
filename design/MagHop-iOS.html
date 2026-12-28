@@ -773,17 +773,37 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv.ax .ps-input textarea{min-height:3em}
 #ps-simulation{margin:0 0 12px}
 #ps-simulation button{min-height:44px}
-/* RM-062. The divider scrolls with the transcript. The jump button owns a separate row. */
+/* RM-062. Only the live arrival count reserves a row above the composer. */
 .ma-phone .ma-chat.ur-thread{position:relative;overflow-anchor:none;gap:12px;padding:12px 16px}
 .ur-thread .ur-divider{display:flex;align-items:center;gap:12px;align-self:stretch;font:650 .81em/1.3 var(--rt-font);letter-spacing:-.012em;color:var(--link);text-align:center;min-height:25px;margin:2px 0}
 .ur-thread .ur-divider::before,.ur-thread .ur-divider::after{content:"";height:1px;flex:1 0 16px;background:currentColor;opacity:.38}
 .ur-thread .mv-day+.ur-divider{margin-top:-3px}
 
-.ur-dock{flex:none;display:flex;justify-content:center;padding:6px 16px 2px}
+.ur-dock{flex:none;display:flex;justify-content:center;padding:6px 72px 8px}
 .ur-dock[hidden]{display:none}
 .ur-thread:has(+.ur-dock:not([hidden])){mask-image:linear-gradient(black calc(100% - 18px),transparent)}
 .mv .ur-jump{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;max-width:100%;padding:9px 17px;border-radius:26px;border:1px solid var(--rt-edge);background:var(--rt-surface);color:var(--link);box-shadow:var(--rt-surface-shadow);backdrop-filter:blur(20px);font:650 .9em/1.22 var(--rt-font);letter-spacing:-.018em}
-.mv .ur-jump svg{width:1.07em;height:1.07em;flex:none}
+/* The zero-height anchor follows the full composer inset, including a tray or reply. */
+.jl-anchor{position:relative;align-self:stretch;flex:0 0 0;z-index:2}
+.jl-anchor .jl-jump{position:absolute;inset-inline-end:calc(var(--jl-composer-inset,16px) + var(--jl-entry-inset,5px));bottom:8px}
+.ma-phone .jl-anchor{--jl-composer-inset:14px}
+.jl-anchor:has(~.mv-compose .mv-entry.expanded){--jl-entry-inset:9px}
+.ma-phone .ma-chat.ur-thread[data-unread^=jl]{gap:14px}
+.ur-thread[data-unread^=jl] :is(.in+.out,.out+.in){margin-block-start:2px}
+.mv .jl-jump,.ds-sample .jl-jump{
+ display:grid;place-items:center;width:44px;height:44px;padding:0;box-sizing:border-box;
+ border-radius:50%;border:1px solid var(--rt-edge);color:var(--rt-ink);
+ background:color-mix(in srgb,var(--rt-received) 86%,transparent);
+ -webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);
+ box-shadow:inset 0 1px 1px rgb(255 255 255 / .25),0 3px 11px rgb(8 28 54 / .16);
+}
+.jl-jump svg{width:26px;height:26px}
+[data-design=pop] :is(.mv,.ds-sample) .jl-jump{color:var(--rt-primary);background:var(--rt-surface);border-color:color-mix(in srgb,var(--rt-ink) 26%,var(--rt-edge));box-shadow:0 2px 6px rgb(0 0 0 / .14)}
+.mv .jl-jump[hidden]{display:none}
+.jl-jump:active{filter:brightness(.88)}
+.ds-jump-sample{display:flex;align-items:center;justify-content:flex-end}
+@media (prefers-reduced-transparency:reduce){.mv .jl-jump,.ds-sample .jl-jump{background:var(--rt-received);backdrop-filter:none}}
+@media (forced-colors:active){.mv .jl-jump,.ds-sample .jl-jump{border:2px solid ButtonText}}
 [data-design=pop] .mv .ur-jump{background:var(--rt-primary);color:var(--rt-primary-ink);border-color:transparent;box-shadow:none;font-weight:740}
 [data-design=pop] .ur-thread .ur-divider{font-weight:750}
 [data-design=pop] .ur-thread .ur-divider::before,[data-design=pop] .ur-thread .ur-divider::after{height:2px;opacity:.55}
@@ -2907,6 +2927,10 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
           <button type="button" aria-pressed="false" data-phase="offCheck">Checking</button>
           <button type="button" aria-pressed="false" data-phase="offDownload">Receiving</button>
         </div></div><p>One 44 pt button under Chats. Keep 13 pt semibold in Pop and medium in Glass. Fade only the text over 150 ms, instantly with Reduce Motion. Use the compact phrase at large sizes and retain the full VoiceOver label. During a measured download, place a 17 pt ring 5 pt after the count. The count tracks complete messages and the ring tracks the current file transfer. Keep both in the same button. Return to Connected on completion.</p></article>
+      <article><h3>Jump to latest</h3>
+        <div class="ds-sample ds-jump-sample"><a class="jl-jump" href="#library" data-ds-screen="mvp-jlHistory" aria-label="Preview Jump to latest message"></a></div>
+        <p>Use a 44 pt circle with <code>chevron.down</code>, centered over Send and 8 pt above the full composer. Float it over the thread without changing the scroll position. Pop pairs a primary chevron with an outlined surface. Glass uses a bordered material with an opaque fallback. The <a href="#library" data-ds-screen="mvp-jlIncoming">new message count</a> has its own action.</p>
+      </article>
       <article><h3>File actions</h3><div class="ds-sample ds-action-stack"><a class="pbtn primary" href="#library" data-ds-screen="mvp-maFileDetails">Open</a><a class="pbtn secondary" href="#library" data-ds-screen="mvp-maFileList">Files…</a></div><p>A large <a href="?screen=mvp-maFilePDF#library">File details sheet</a> keeps Back at the top left. Place Open above the save and share actions. <a href="?screen=mvp-maFileRisk#library">Confirm once</a> for active content or a sender outside Contacts. Hold a message with several files to choose one via “Files…”. Keep <a href="?screen=mvp-maFileListMissing#library">missing rows</a> in place and preserve the original size in details. In <a href="?screen=mvp-shUnverified#library">Shared in chat</a>, withhold all file actions while the signature remains unverified. In the <a href="?screen=mvp-maLargeFileMenuEnd#library">AX5 message menu</a>, let each action grow with its text before scrolling the list.</p></article>
       <article><h3>Symbols</h3><div class="ds-sample ds-icons" id="ds-icons"></div>
         <div id="ds-relay-receipt"></div>
@@ -3769,7 +3793,7 @@ const mvpBoards = [
     ['replyMissing','Unavailable original','A missing, deleted or unsafe source has no author, preview or jump action. The answer remains readable.','Privacy|Resolve the reference only in this conversation. Replace the placeholder if the original arrives and verifies later. Never fetch a missing original just to fill the quote.','replySent,menuHidden'],
     ['largeReply','Large text reply','Keep the quote above the composer. Let the author wrap and keep the cancel action reachable with a 44 pt target.','Accessibility|Speak Replying to Alice and the excerpt when selected. Keep the keyboard and text selection when cancelling. Reduce Motion uses a stationary arrow and an outline.','replyCompose,replySent']]],
   ['mvp-messages','Message status',[
-    ['thread','Conversation','Swipe right on an eligible message or choose Reply from its menu. Group each message with its sender, text, time and state in reading order.','Header|Show Connected for an open contact link, otherwise the last-heard tier. Keep an address suffix for ambiguous names. Tap for the full copyable LXMF address.','rxQuick,replySwipe,blMenu,blMessage,maPick,rhOpen,rhRecent,menuActive,menuValid,contact,delivery,signature,near'],
+    ['thread','Conversation','Swipe right on an eligible message or choose Reply from its menu. Group each message with its sender, text, time and state in reading order.','Header|Show Connected for an open contact link, otherwise the last-heard tier. Keep an address suffix for ambiguous names. Tap for the full copyable LXMF address.','jlHistory,rxQuick,replySwipe,blMenu,blMessage,maPick,rhOpen,rhRecent,menuActive,menuValid,contact,delivery,signature,near'],
     ['delivery','Delivery states','Keep outgoing text at full contrast. Show a short text receipt below each bubble and one reason on failure.','Meanings|Label relay acceptance Stored for delivery. Use Delivered for either a direct proof or a matched delivery receipt. Show the difference in Message info.','drStored,drProof,offDirect,offStored,thread,signature'],
     ['signature','Incoming signatures','Tap a message to see its signature. Keep the text visible while waiting for the sender’s identity and when verification is no longer possible. Hide only a message with an invalid signature.','Reading order|Read the verification notice before the body. Pending checks can resolve for up to 7 days after arrival. When the data is unavailable, remove the clock and waiting text.','signatureInfo,menuPending,menuHidden,menuValid,contact,chats'],
     ['signatureInfo','Couldn’t verify message','Use Couldn’t verify for a message that can no longer be checked. The signature did not fail a check.','Message info|Older versions may lack the verification data. For new messages, checks end after 7 days. Keep Copy available. Omit Retry, Reply and reactions.','signature,menuPending,menuHidden']]],
@@ -4443,16 +4467,20 @@ const psFrames=new Set(psBoards.flatMap(b=>b[2].map(entry=>entry[0])));
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-profile-photo'),0,...psBoards);
 // RM-062. The opening count and the live count have independent lifetimes.
 const urBoards=[
+ ['mvp-jump-latest','Jump to latest',[
+  ['jlHistory','Reading history','Tap the down chevron to return to the newest message, even when there are no new arrivals. Scroll up to bring it back.','Position|Show the 44 pt control at 88 pt above the end. Hide it within 44 pt. Float it above the composer and any attached items without moving the message list.','jlIncoming,jlEnd,thread,urDay'],
+  ['jlIncoming','New messages below','Tap the count to read from the first new arrival. Tap the chevron to go straight to the end. Each action preserves the draft.','Separate targets|Keep the count centered, clear of the trailing control. Retire unseen IDs as the reader passes them. Keep the original unread divider and delivery receipts unchanged.','jlHistory,jlEnd,urTray,urLarge'],
+  ['jlEnd','Latest message','At the end, both controls disappear. Scroll back or use Receive message to try the near-bottom behavior.','Motion and focus|Use a 280 ms ease-out. A manual scroll stops it. Jump immediately with Reduce Motion. VoiceOver reads “Jump to latest message”. Focus the last message on arrival unless the reader is editing.','jlHistory,jlIncoming,urFirst']]],
  ['mvp-unread','First unread message',[
   ['urFirst','Unread messages','Start at the first unread incoming message. Keep one short, complete message above the divider when it fits.','Opening count|Capture incoming IDs before marking the chat read. Keep this count and position until the chat closes. They never trigger read receipts.','urDay,urLate,urLatest,urReading'],
   ['urDay','New day · 200 unread','Show the date first, then the unread divider and the first message. Start here even after a large relay download.','Position|Use the first unread ID in arrival order. Place the day chip near the top and omit yesterday’s context. Open without scrolling animation.','urLate,urReading,urLarge'],
   ['urLate','Late arrivals','Two messages arrived at 09:41, after the last reply. Show the opening count above the first new arrival.','Reading position|Preserve the visible anchor while reading. The next open clears the divider and leaves both timing captions intact.','arBurst,offInfo,urLatest'],
   ['urLatest','All caught up','With no unread messages, open directly at the newest message. A new arrival here stays in view.','Follow|Follow the bottom when the reader is within 44 pt of it and is not dragging. Otherwise keep the visible message and its offset.','urReading,urFirst,chats']]],
  ['mvp-unread-jump','New messages while reading',[
-  ['urReading','Reading earlier messages','Two new messages arrived below the visible history. Keep the current passage still. Tap the pill to reach the first new arrival.','Jump|Count unseen incoming messages below the viewport. Remove each from the live count when its start comes into view. Hide the pill at zero.','urCaught,urTray,urLarge,urFirst'],
+  ['urReading','Reading earlier messages','Keep the current passage still. Tap the count for the first new arrival, or the chevron for the latest message.','Jump|Count unseen incoming messages below the viewport. Remove each from the live count when its start comes into view. Hide the pill at zero.','urCaught,urTray,urLarge,urFirst'],
   ['urTray','Attachment tray','The pill sits above the entire composer, including the attachment tray. Try the jump with the caption in place.','Safe area|Keep the pill clear of the keyboard. Grow the composer upward without moving the top visible message. Preserve the draft, selection and attachments.','urReading,urCaught,maPhoto'],
   ['urCaught','After the jump','Land on the first new message, stopping at the end if the remaining messages fit. Both new messages are visible here.','More arrivals|Keep the pill for any remaining unseen messages below. At the bottom, follow fresh arrivals without showing a pill or adding another divider.','urReading,urLatest'],
-  ['urLarge','Large text','The opening count stays fixed. The separate jump button counts only later arrivals. Both labels grow with Dynamic Type.','VoiceOver|Start on the divider and read the first incoming message next. Announce new arrivals politely as a batch without stealing focus. Skip motion on open and with Reduce Motion.','urFirst,urReading,largeChat']]]
+  ['urLarge','Large text','The opening count stays fixed. Only the count pill tracks later arrivals. Let labels wrap beside the separate Jump to latest message control.','VoiceOver|Start on the divider and read the first incoming message next. Announce new arrivals politely as a batch without stealing focus. Skip motion on open and with Reduce Motion.','urFirst,urReading,largeChat']]]
 ];
 const urFrames=new Set(urBoards.flatMap(b=>b[2].map(entry=>entry[0])));
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-inbox')+1,0,...urBoards);
@@ -6975,7 +7003,19 @@ function mvTranscript(screen,p,snapshot){
    mvMessage('Great. Can you send your field notes?','09:18','','',mvLabel(p));
  }
  else if(p.addr===mvMallory.addr){body+=mvWarnings(snapshot,true)}
- else if(p.addr===mvPeers[0].addr){body+=mvMessage('Are you on the mesh yet?',snapshot?'16:37':'15:45','','',mvLabel(p))+mvMessage('Yes, I can hear you.',snapshot?'16:39':'15:47','Delivered')+mvMessage('Good signal here too.',snapshot?'16:40':'15:48','','',mvLabel(p))}
+ else if(p.addr===mvPeers[0].addr){
+  // The live conversation includes the history above the short board sample.
+  if(!snapshot&&screen==='thread')body+=mvMessage('Do you still have the map?','14:09','','',mvLabel(p))+
+   mvMessage('Yes, I marked the path by the lake.','14:14','Delivered')+
+   mvMessage('We’re just leaving the cabin.','14:29','','',mvLabel(p))+
+   mvMessage('Meet at the bridge?','14:31','Delivered')+
+   mvMessage('Sounds good. I’ll wait by the mill.','14:37','','',mvLabel(p))+
+   mvMessage('I’ll take the radio with me.','14:45','Delivered')+
+   mvMessage('The signal drops after the bend.','15:12','','',mvLabel(p))+
+   mvMessage('I’ll check again at the ridge.','15:24','Delivered')+
+   mvMessage('Which way are you going?','15:39','','',mvLabel(p))+
+   mvMessage('I’m on the north trail.','15:41','Delivered');
+  body+=mvMessage('Are you on the mesh yet?',snapshot?'16:37':'15:45','','',mvLabel(p))+mvMessage('Yes, I can hear you.',snapshot?'16:39':'15:47','Delivered')+mvMessage('Good signal here too.',snapshot?'16:40':'15:48','','',mvLabel(p))}
  else if([...inboxExamples,...profileThreads].some(row=>row.p.addr===p.addr)){
   const row=[...inboxExamples,...profileThreads].find(item=>item.p.addr===p.addr);
   if(row.time==='Yesterday')body='<div class="mv-day">Yesterday</div>';
@@ -8789,7 +8829,7 @@ function urExample(v){
  const late=(time,text)=>arBubble(mvLabel(v.peer),text,arTimes(time,'09:41'),'ur-'+time);
  const earlier=showDay+received('08:15','Did you sleep well?')+sent('08:16','Yes! The lake is so quiet.')+
   received('08:19','I’ll bring coffee.')+sent('08:21','I’ll bring the map.');
- const trail=received('08:28','Do you remember the old stone bridge?')+sent('08:30','The one near the mill?')+
+ const trail=received('08:28',f.startsWith('jl')?'Remember the old stone bridge?':'Do you remember the old stone bridge?')+sent('08:30','The one near the mill?')+
   received('08:33','Yes. Take the path on the left just before it.')+
   sent('08:34','Got it. Is there a sign?')+received('08:35','Look for a blue arrow on the big oak.')+
   sent('08:38','Found it!')+received('08:39','Keep going until you see the dock.')+
@@ -8798,7 +8838,14 @@ function urExample(v){
  v.unread={seen:new Set(),serial:0};
  v.large=f==='urLarge';
  if(f==='urTray'){v.items=['photo'];v.text='Here’s the cabin.'}
- if(f==='urFirst'){
+ if(f==='jlHistory'||f==='jlIncoming'||f==='jlEnd'){
+  v.transcript=earlier+trail;
+  v.text='I can see the dock.';
+  if(f!=='jlHistory')for(let i=0;i<8;i++){
+   v.transcript+=urArrival(v);
+   if(f==='jlEnd')v.unread.seen.add(v.unread.serial);
+  }
+ }else if(f==='urFirst'){
   v.transcript=earlier+received('08:28','I’m at the old bridge.')+sent('08:31','Which way from here?')+
    urDivider(6)+received('08:33','Turn left just before the bridge.')+
    received('08:34','There’s a blue arrow painted on the big oak. Can you see it?')+
@@ -8810,7 +8857,7 @@ function urExample(v){
    received('06:20','Morning! We made it to the lake.')+received('06:21','We came up the north trail.')+
    received('06:22','The river is still too high to cross on foot.')+received('06:23','Use the bridge by the mill instead.')+
    received('06:24','I marked the turn with a blue arrow.')+received('06:25','I’ll send our trail log now.')+
-   received('06:26','Each point has the elevation and distance from the bridge.')+
+   received('06:26','Elevation and distance\nfrom the bridge are in the log.')+
    Array.from({length:193},(_,i)=>{
     const minutes=387+i,time=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
     return received(time,'Trail point '+(i+1)+' · '+((i+1)*.07).toFixed(2)+' km · '+Math.round(848+i*2+12*Math.sin(i/8))+' m');
@@ -8832,22 +8879,99 @@ function urExample(v){
 }
 /** Give each new incoming message a stable local ID for the lifetime of the example. */
 function urArrival(v){
- const texts=['I’m by the red canoe on the other side of the lake.','Wave if you can see me!','I saved you a seat.','We’re leaving in ten minutes.','See you on the other side.'];
+ const example=v.frame.startsWith('jl');
+ const texts=['I’m by the red canoe on the other side of the lake.','Wave if you can see me!',...(example?
+  ['We’ve just reached the far bank.','The path is dry all the way down.','There’s a picnic table under the trees.','I left your jacket there.','We’re near the boathouse now.','Can you see the dock?']:
+  ['I saved you a seat.','We’re leaving in ten minutes.','See you on the other side.'])];
+ const times=example?['09:30','09:31','09:33','09:34','09:36','09:38','09:40','09:41']:['09:39','09:40'];
  const id=++v.unread.serial;
- return mvMessage(texts[(id-1)%texts.length],id===1?'09:39':id===2?'09:40':'Now','','',mvLabel(v.peer))
+ return mvMessage(texts[(id-1)%texts.length],times[id-1]??'Now','','',mvLabel(v.peer))
   .replace('class="mv-message','data-arrival="'+id+'" class="mv-message');
 }
 /** Reserve space above the full composer. A growing draft or attachment tray never covers the action. */
 function urDock(v){
  const count=v.unread.serial-v.unread.seen.size;
  return '<div class="ur-dock"'+(count?'':' hidden')+'><button type="button" class="ur-jump" aria-description="Jump to the first new message below."><span>'+
-  urCount(count,'new')+'</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v14m-6-6 6 6 6-6"/></svg></button></div>';
+  urCount(count,'new')+'</span></button></div>';
+}
+
+const jlChevron='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 8.5 8 8 8-8"/></svg>';
+let jlDispose;
+/** Use the same tail distance for the static sheets and the live scroll view. */
+function jlDistance(thread){
+ return Math.max(0,thread.scrollHeight-thread.clientHeight-thread.scrollTop);
+}
+/** Keep the button outside the transcript so it never scrolls or adds a gap to the history. */
+function jlPlace(thread){
+ const anchor=thread.nextElementSibling?.matches('.ur-dock')?thread.nextElementSibling:thread;
+ if(!anchor.nextElementSibling?.matches('.jl-anchor')){
+  anchor.insertAdjacentHTML('afterend','<div class="jl-anchor"><button type="button" class="jl-jump" aria-label="Jump to latest message" hidden>'+jlChevron+'</button></div>');
+ }
+ const button=anchor.nextElementSibling.firstElementChild;
+ button.hidden=jlDistance(thread)<88;
+ return button;
+}
+/** Scroll just this conversation. The count pill retains its independent first-arrival action. */
+function jlBind(thread,arrived){
+ const button=jlPlace(thread),controller=new AbortController(),signal=controller.signal;
+ let animation=0,near=jlDistance(thread)<=44;
+ function sync(){
+  const gap=jlDistance(thread);
+  near=gap<=44;
+  if(!animation)button.hidden=button.hidden?gap<88:near;
+ }
+ function stop(){
+  cancelAnimationFrame(animation);
+  animation=0;
+  sync();
+ }
+ function jump(){
+  if(animation)return;
+  const start=thread.scrollTop,begin=performance.now();
+  function step(now){
+   if(!thread.isConnected)return;
+   const t=paused||motionPreference.matches?1:Math.min(1,Math.max(0,(now-begin)/280));
+   // Aim at the final viewport from the start, even while the count still occupies a row.
+   const dock=thread.nextElementSibling;
+   const inset=dock?.matches('.ur-dock')?dock.offsetHeight:0;
+   const end=Math.max(0,thread.scrollHeight-thread.clientHeight-inset);
+   thread.scrollTop=end-(end-start)*(1-t)**3;
+   if(t<1){animation=requestAnimationFrame(step);return}
+   animation=0;
+   arrived?.();
+   sync();
+   if(document.activeElement?.closest('.mv-compose'))return;
+   const last=thread.lastElementChild;
+   if(last){
+    if(!last.hasAttribute('tabindex'))last.tabIndex=-1;
+    last.focus({preventScroll:true});
+   }
+  }
+  step(begin);
+ }
+ button.addEventListener('pointerdown',e=>{
+  if(document.activeElement?.closest('.mv-compose'))e.preventDefault();
+ });
+ button.addEventListener('click',jump);
+ thread.addEventListener('scroll',sync,{passive:true,signal});
+ for(const type of ['pointerdown','touchstart','wheel','keydown']){
+  document.addEventListener(type,()=>{if(animation)stop()},{passive:true,capture:true,signal});
+ }
+ const resize=new ResizeObserver(()=>{
+  if(near&&!animation)thread.scrollTop=thread.scrollHeight;
+  sync();
+ });
+ resize.observe(thread);
+ jlDispose=()=>{controller.abort();resize.disconnect();cancelAnimationFrame(animation)};
+ return {sync,jump,stop};
 }
 
 /** Choose the visible range before the first paint, in unscaled phone points. */
 function urPosition(thread){
  const frame=thread.dataset.unread,divider=thread.querySelector('.ur-divider');
- if(frame==='urReading'||frame==='urTray'){
+ if(frame==='jlHistory'||frame==='jlIncoming'){
+  thread.scrollTop=thread.querySelector('[data-message-time="08:21"]').offsetTop-12;
+ }else if(frame==='urReading'||frame==='urTray'){
   thread.scrollTop=thread.querySelector('[data-message-time="08:28"]').offsetTop-12;
  }else if(divider){
   const before=divider.previousElementSibling;
@@ -8861,8 +8985,12 @@ function urActivate(v,thread,demo){
  const dock=thread.nextElementSibling,button=dock.querySelector('button');
  if(state.top==null)urPosition(thread);
  else thread.scrollTop=state.top;
- const bottom=()=>thread.scrollHeight-thread.scrollTop-thread.clientHeight<=44;
+ const bottom=()=>jlDistance(thread)<=44;
  const pending=()=>[...thread.querySelectorAll('[data-arrival]')].filter(row=>!state.seen.has(Number(row.dataset.arrival)));
+ const latestControl=jlBind(thread,()=>{
+  for(const row of pending())state.seen.add(Number(row.dataset.arrival));
+  update();
+ });
  /** Retire arrivals as their first lines come into view. Never consume the frozen opening count. */
  function update(){
   const edge=thread.scrollTop+thread.clientHeight;
@@ -8870,6 +8998,7 @@ function urActivate(v,thread,demo){
   const count=state.serial-state.seen.size;
   if(count)button.querySelector('span').textContent=urCount(count,'new');
   dock.hidden=!count;
+  latestControl.sync();
   state.top=thread.scrollTop;
  }
  function latest(){thread.scrollTop=thread.scrollHeight;update()}
@@ -8881,6 +9010,7 @@ function urActivate(v,thread,demo){
  // Keep the keyboard and selection when the reader taps the button while composing.
  button.onpointerdown=e=>{if(document.activeElement.closest('.mv-compose'))e.preventDefault()};
  button.onclick=()=>{
+  latestControl.stop();
   const first=pending()[0];if(!first)return;
   const editing=document.activeElement.closest('.mv-compose');
   thread.scrollTop=first.offsetTop-12;
@@ -8901,7 +9031,7 @@ function urActivate(v,thread,demo){
    state.notice=setTimeout(()=>{
     if(thread.isConnected)mvSay(dock.hidden?'New message from '+mvLabel(v.peer)+'.':button.textContent+' below.');
    },320);
-  }else if(action==='latest')latest();
+  }else if(action==='latest')latestControl.jump();
   else if(action==='open'){
    thread.querySelector('.ur-divider')?.remove();
    v.transcript=v.transcript.replace(/<div class="ur-divider".*?<\/div>/,'');
@@ -9468,6 +9598,7 @@ function maPaint(message='',focus=''){
  if(maPlaying!=null){v.pausedKey=maPlaying;maStopAudio()}
  const root=$('#mock'),old=root.querySelector('.ma-chat'),top=old?.scrollTop;
  const reading=old&&old.scrollHeight-old.clientHeight-top>1;
+ jlDispose?.();jlDispose=null;
  root.innerHTML=maScreen(v.frame,false);mvShowDraftEnd(root);maAfterDraw();
  if(v.transcript&&v.page==='chat'&&!v.modal)ctxAfterDraw();
  const thread=root.querySelector('.ma-chat');
@@ -9586,6 +9717,7 @@ function maAfterDraw(){
  $('#ma-simulation')?.remove();$('#ur-simulation')?.remove();
  const demo=$('#details .routes');
  if(v.unread&&thread)urActivate(v,thread,demo);
+ else if(thread&&v.transcript&&!v.modal)jlBind(thread);
  if(!demo)return;
  const m=maCurrent(v),controls=[];
  if(v.page==='file'&&v.fileState==='opening'){
@@ -12741,7 +12873,10 @@ function mvShowDraftEnd(root){
  fileMenu.position(root);
  root?.querySelectorAll('[data-peer-start]').forEach(positionPeerExample);
  root?.querySelectorAll('textarea[data-mv-field="draft"]').forEach(field=>{mvFitDraft(field);if(field.value)field.scrollTop=field.scrollHeight});
- root?.querySelectorAll('.sheet .ur-thread').forEach(urPosition);
+ root?.querySelectorAll('.sheet .ur-thread').forEach(thread=>{
+  urPosition(thread);
+  jlPlace(thread);
+ });
 }
 let mvTimer;
 function mvAfterDraw(){
@@ -12750,6 +12885,11 @@ function mvAfterDraw(){
  mvShowDraftEnd($('#mock'));
  const demo=$('#details .routes');
  const stage=active.slice(4);
+ if(stage==='thread'){
+  const thread=$('#mock .mv-thread');
+  thread.scrollTop=thread.scrollHeight;
+  jlBind(thread);
+ }
  phoneContacts.mount(stage);
  phonePeers.mount(stage,demo);
  if(stage==='serverChoice'){
@@ -13426,7 +13566,7 @@ const libraryBoardTags={
  'contact-receive':'contacts share card chat received add save review address privacy',
  'contact-remove':'contacts remove delete confirmation blocked privacy address book',
  contacts:'contacts address book saved contacts directory search address names blocked', 'contacts-states':'contacts saved empty no matches search accessibility large text',
- inbox:'chats contacts','chat-search':'chats search messages results highlight unread',unread:'chat messages unread','unread-jump':'chat messages unread jump',person:'contacts identity',messages:'messages chat',
+ inbox:'chats contacts','chat-search':'chats search messages results highlight unread',unread:'chat messages unread','unread-jump':'chat messages unread jump','jump-latest':'chat messages jump scroll bottom latest down chevron smooth unread history',person:'contacts identity',messages:'messages chat',
  'peer-limits':'chats contacts peers search address limits',
  draft:'composer messages limits',access:'accessibility large-text',
  reactions:'reactions emoji messages chat menu','reaction-states':'reactions emoji messages delivery retry blocked',
@@ -13525,6 +13665,7 @@ const libraryTagGroups={
 };
 // Include familiar headings when the compact tab uses a shorter name.
 const libraryNames={
+ jlHistory:'Jump to latest message Scroll to bottom of conversation',jlIncoming:'New messages below Jump to latest',jlEnd:'At the bottom of the conversation',
  apNew:'Active peers Message Add contact new peer',apSaved:'Saved contact Contact details',apServer:'Active peers server Disconnect Remove server',
  apConnection:'Connection Active peers',apLarge:'Largest text AX5 peer sheet',apAway:'Offline disconnected expired peer',
  offDirect:'Trying to reach Maya recipient direct attempt',offDownload:'Connected receiving 0 of 1 current transfer ring progress',
@@ -13789,6 +13930,7 @@ function drawScreenNotes(){
 }
 function draw(){
  shDispose?.();shDispose=null;
+ jlDispose?.();jlDispose=null;
  ctxBeforeDraw();
  drawScreenNotes();
  $('#mock').innerHTML=mk(active);
@@ -14030,6 +14172,7 @@ else {
   hint.textContent = valid?'Port is valid.':'Enter a port from 1 to 65535.';
   hint.classList.toggle('formerror',!valid);
  });
+ $('.ds-jump-sample .jl-jump').innerHTML=jlChevron;
  $('#ds-settings').innerHTML = '<a class="row routebutton" href="#library" data-ds-screen="mvp-ppProfile">'+icon('identityCard')+'<span class="label">Profile</span>'+icon('next')+'</a>'+
   '<a class="row routebutton" href="#library" data-ds-screen="mvp-appearance">'+icon('apPalette')+'<span class="label">Appearance</span>'+icon('next')+'</a>'+
   '<a class="row routebutton" href="#library" data-ds-screen="mvp-vpEntry">'+icon('maMic')+'<span class="label">Voice notes</span>'+icon('next')+'</a>'+
