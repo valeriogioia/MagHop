@@ -2737,8 +2737,8 @@ struct MessageRow: View {
         var transcriptItems = transcriptMenuItems
         let caption = transcriptItems.isEmpty ? nil : "Copy caption"
         var editPending = offersEditInMenu
-        // The answers a message waits for, or the way on after a failure, as below the bubble.
-        if offersEditDraft || receipt?.kind == .directChoice, let editDraft {
+        // The way on after a failure, as below the bubble.
+        if offersEditDraft, let editDraft {
             items.append(MessageMenuItem(title: Self.editDraftTitle, systemImage: "pencil", action: editDraft))
         }
         for action in actions {

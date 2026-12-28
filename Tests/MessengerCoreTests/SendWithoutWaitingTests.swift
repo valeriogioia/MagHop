@@ -582,6 +582,48 @@ extension VideoModelTests {
             #expect(run.sent.isEmpty)
         }
 
+        @Test("A photo or a video that was ready comes back as it was chosen when a picture beside it fails", arguments: [false, true])
+        func readyBesidePending(isVideo: Bool) async throws {
+            let run = try Run()
+            await run.model.launch()
+            run.model.setRemovesMediaMetadata(true)
+            let gate = Gate()
+            run.model.photoWork.encode = { data, quality, removed in
+                // Only the picture beside the photo is asked for at Original.
+                guard quality == .original else { return try await AttachmentDraft.encodePhoto(data, quality: quality, removingMetadata: removed) }
+                await gate.pass()
+                throw PhotoEncoder.EncodeError.unreadable
+            }
+            let source = AttachmentSamples.jpeg(width: 1_600, height: 1_200)
+            let range = VideoRange(start: 2, end: 9)
+            if isVideo {
+                try await run.attachVideo(quality: .medium, range: range)
+                await run.preparer.end(size: 300)
+            } else {
+                #expect(await run.model.setDraftPhoto(source, name: "Lake.heic", to: Self.peer) == .photo)
+                var draft = run.model.attachmentDraft(for: Self.peer)
+                draft.selectPhotoQuality(.medium)
+                run.model.setAttachmentDraft(draft, for: Self.peer)
+            }
+            try await run.wait("the draft is ready") { run.model.attachmentDraft(for: Self.peer).isReady }
+            #expect(run.model.addDraftPicture(AttachmentSamples.jpeg(width: 400, height: 300), name: "Map.jpg", to: Self.peer))
+            let message = try await run.send()
+            #expect(run.receipt(message.id)?.text == "Preparing photo…")
+            // Nothing has its own name before everything is ready.
+            #expect(run.files(of: message.id).allSatisfy { $0.hasPrefix(".") })
+            await gate.open()
+            try await run.wait("the failure") { run.receipt(message.id)?.kind == .failed }
+            #expect(run.sent.isEmpty)
+            #expect(await run.model.editDraft(messageID: message.id) == .restored)
+            let draft = run.model.attachmentDraft(for: Self.peer)
+            #expect(draft.files.map(\.name) == ["Map.jpg"])
+            if isVideo {
+                #expect(draft.video?.quality == .medium && draft.video?.range == range && draft.video?.name == "Lake.mov")
+            } else {
+                #expect(draft.photo?.quality == .medium && draft.photo?.source == source && draft.photo?.sourceName == "Lake.heic")
+            }
+        }
+
         // MARK: The store
 
         @Test("A store of version 1.0.0 opens with its chats, and is written the same way")

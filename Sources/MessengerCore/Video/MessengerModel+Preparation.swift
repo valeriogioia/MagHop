@@ -69,9 +69,9 @@ extension MessengerModel {
         return .sent
     }
 
-    /// Writes what `draft` holds into the folder of a new message: what is ready under its own
-    /// name, and the source of the rest under a hidden one. The records are in the order of
-    /// `AttachmentFileStore.store`; one that is not ready has no size.
+    /// Writes what `draft` holds into the folder of a new message: the photo and the video under
+    /// hidden names, with their sources, and what never needs work under its own. The records are in
+    /// the order of `AttachmentFileStore.store`; one that is not ready has no size.
     private func storePending(
         _ draft: AttachmentDraft, isLoading: Bool, messageID: UUID
     ) throws -> (records: [StoredAttachment], preparation: PendingPreparation) {
@@ -91,9 +91,23 @@ extension MessengerModel {
             if let record = others.popFirst() { records.append(record) }
         }
 
+        /// Hides the attachment that `takeReady` took, which cannot leave before the others, and keeps
+        /// its source, written by `write`: Edit draft brings it back as it was chosen.
+        func hold(_ item: (UUID) -> PendingPreparation.Item, write: (URL) throws -> Void) throws {
+            guard let id = records.last?.id else { return }
+            try write(files.sourceURL(messageID: messageID, attachmentID: id))
+            try FileManager.default.moveItem(
+                at: files.url(messageID: messageID, attachmentID: id), to: files.preparedURL(messageID: messageID, attachmentID: id)
+            )
+            items.append(item(id))
+        }
+
         if let photo = draft.photo {
             if ready.photo != nil {
                 takeReady()
+                try hold({
+                    .init(attachmentID: $0, sourceName: photo.sourceName, quality: photo.quality, removesMetadata: removed, isDone: true)
+                }, write: { try files.write(photo.source, to: $0) })
             } else {
                 let record = StoredAttachment(
                     kind: .image, name: photo.displayName, size: 0, format: "jpg", quality: photo.quality,
@@ -111,6 +125,14 @@ extension MessengerModel {
                 takeReady()
                 if let poster = video.poster, let record = records.last {
                     try? files.writePoster(poster, messageID: messageID, attachmentID: record.id)
+                }
+                if let source = video.source {
+                    try hold({
+                        .init(
+                            attachmentID: $0, sourceName: source.name, quality: video.quality, range: video.range,
+                            removesMetadata: video.removesMetadata, isDone: true
+                        )
+                    }, write: { try files.copy(source.url, to: $0) })
                 }
             } else {
                 var record = StoredAttachment(
@@ -629,6 +651,7 @@ extension MessengerModel {
                     guard message.attachments?.first(where: { $0.id == id })?.isFromFiles != true else { continue }
                     preparation.items[index].removesMetadata = true
                     preparation.items[index].isDone = false
+                    if message.video?.id == id { preparation.kind = .video }
                     try? FileManager.default.removeItem(at: files.preparedURL(messageID: message.id, attachmentID: id))
                     changed = true
                 }

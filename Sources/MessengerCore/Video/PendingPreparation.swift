@@ -35,7 +35,7 @@ public struct PendingPreparation: Codable, Equatable, Sendable {
         case sourceMissing
     }
 
-    /// One attachment that was not ready at the tap, with the choices made for it.
+    /// One attachment that is prepared, or was already, with the choices made for it.
     public struct Item: Codable, Equatable, Sendable {
         /// The attachment record of the message.
         public var attachmentID: UUID
@@ -65,7 +65,7 @@ public struct PendingPreparation: Codable, Equatable, Sendable {
 
     /// What the receipt names: the video when there is one to prepare.
     public var kind: Kind
-    /// The attachments that were not ready at the tap.
+    /// The attachments that were not ready at the tap, and a photo or video beside them that was.
     public var items: [Item]
     /// Why it stopped; nil while it goes on or waits for `directChoice`.
     public var problem: Problem?
