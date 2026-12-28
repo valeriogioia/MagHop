@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 136 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 144 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -21,6 +21,18 @@ From [Chats](../MagHop-iPadOS.html?screen=chat), open **Contacts** beside **All*
 - A row opens **Contact details**. Tap the full address to copy. **Message** opens that exact chat. **Add contact** reuses the existing review and returns to Contacts after **Save contact**. No message goes out and no thread is created on save.
 - Keep saved blocked addresses visible with initials, the short address and **Blocked**. Omit their photo, status, connection and Message. **Unblock…** requires confirmation and leaves the user in details. Cancel keeps the restriction.
 - In the directory use ⌘F or Tab for **Search contacts**, ↓ to enter results and ↑ from the first row to return. Return opens a focused row. Escape dismisses the confirmation, goes back to the row at its original offset, clears a query, then closes the directory and restores focus. Announce the result count once after typing pauses. VoiceOver reads the name, block state or visible note and final address digits as a single button.
+
+### Share and remove a contact
+
+[Quick actions](../MagHop-iPadOS.html?screen=contacts-menu) · [Share contact](../MagHop-iPadOS.html?screen=contacts-share) · [Send to Maya](../MagHop-iPadOS.html?screen=contacts-recipient) · [Sent](../MagHop-iPadOS.html?screen=contacts-sent) · [Received](../MagHop-iPadOS.html?screen=contacts-received) · [Review](../MagHop-iPadOS.html?screen=contacts-review) · [Confirm removal](../MagHop-iPadOS.html?screen=contacts-remove) · [Removed](../MagHop-iPadOS.html?screen=contacts-removed)
+
+Touch and hold a row or use a pointer’s secondary click. Shift F10 on a focused result opens the same menu. Use ↑ and ↓ to choose an action and Escape to dismiss. Offer equivalent VoiceOver actions. In [saved details](../MagHop-iPadOS.html?screen=contacts-detail) and the [chat inspector](../MagHop-iPadOS.html?screen=contact), place **Share contact** below **Offline delivery**, followed by a separate red **Remove from Contacts** row. Keep sharing out of blocked profiles and retain removal.
+
+**Send.** Present an adaptive sheet with a pinned send action. Keep targets at least 44 pt high, including in compact width. Preserve the selection and query through rotation. Preview exactly what the recipient gets. Send only the full LXMF address and optional public name. Maya Chen previews as Juniper. For an address with no known public name show **LXMF contact** and send the address alone. Keep initials local to the card. Exclude private labels, status, photos and verification history. Search saved recipients by name or address. Exclude the subject, this identity and blocked addresses. Require one selection and explicit **Send**. Disambiguate identical names using address endings. Keep existing drafts. The card uses the ordinary delivery states in the recipient’s conversation.
+
+**Receive.** The example switches to Maya’s perspective. **Add contact** opens a review with the sender, full copyable address and optional local name. **Save contact** returns to the same message and changes matching cards to **View contact**. Match the full address. Preserve existing labels, blocks and trust decisions. A shared card never verifies or saves a contact automatically. VoiceOver reads the sender, public name, last address digits and available action.
+
+**Remove.** Identify the selected contact in the alert and include the address ending for a namesake. Focus **Cancel** first. After confirmation remove only this identity’s local entry. Keep chat history, drafts, shared cards and any block. Stop future contacts-only updates. Restore the query and list position or keep the open chat. Announce success once. The removed example holds the brief confirmation for inspection.
 
 ## Search active peers · after 0.3.0
 
@@ -262,6 +274,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 136 screens and 544 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 144 screens and 576 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

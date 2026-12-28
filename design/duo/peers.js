@@ -266,7 +266,9 @@
         for(const chat of D.people)if(chat.peer?.addr===address)chat.name=p.name;
         if(fromChat){D.select(D.state.contact);D.toast(result);return}
         return draw(filtered().some(x=>x.addr===p.addr)?'[data-address="'+address+'"]':'#dp-group');
-      case 'details':panel='details';break;
+      case 'details':
+        if(D.directory.saved(p.addr))return D.directory.openDetails(D.directory.saved(p.addr),false);
+        panel='details';break;
       case 'message':return message();
       case 'unblock':panel='confirm';break;
       case 'confirm':p.blocked=false;panel='choice';D.toast('Contact unblocked');break;
@@ -415,5 +417,11 @@
     }
     refresh();
   });
-  D.peers={enter,begin,visible,fold,back,fromBanner,goOffline:()=>{offline=true},disconnected:()=>offline};
+  function unsave(addr){
+    for(const p of peers)if(p.addr===addr){
+      p.saved=false;
+      if(p.announcedName!==undefined)p.name=p.announcedName;
+    }
+  }
+  D.peers={unsave,enter,begin,visible,fold,back,fromBanner,goOffline:()=>{offline=true},disconnected:()=>offline};
 })();

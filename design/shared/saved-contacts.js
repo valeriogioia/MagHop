@@ -74,5 +74,41 @@ window.SavedContacts = (() => {
 
   const count = (shown,total,query='') => (query.trim() ? shown+' of ' : '') + total + (total===1?' contact':' contacts');
   const icon = (size=20) => `<svg aria-hidden="true" focusable="false" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.3" y="2.5" width="16.5" height="19" rx="3.5"/><path d="M2.2 7h3.6m-3.6 5h3.6m-3.6 5h3.6"/><circle cx="12.9" cy="9.3" r="2.5"/><path d="M8.8 17.1c.5-2 2-3.1 4.1-3.1s3.6 1.1 4.1 3.1"/></svg>`;
-  return Object.freeze({create,filter,groups,short,secondary,count,icon});
+
+  // Fixtures model the last publicly announced names separately from editable local names.
+  const announced = new Map(fixtures.filter(([, , ,heard])=>heard!=null)
+    .map(([id,name,addr])=>[addr,id==='maya'?'Juniper':name]));
+  announced.set('ed07a51f6e5f4513ac92c9442d908122','Juniper');
+  const owner='beee2e9c5c91c097b3d2a9e283ecabeb';
+  const addressOf = p => hex(String(typeof p==='string' ? p : p?.addr || ''));
+
+  /** Whitelist the two fields allowed in a card. Never fall back to the local label. */
+  function card(p) {
+    const addr=addressOf(p);
+    if (!p || p.blocked || p.isSelf || p.self || p.saved===false || addr===owner || !/^[a-f0-9]{32}$/.test(addr)) return null;
+    const name=String(p.announcedName || p.publicName || announced.get(addr) || '')
+      .replace(/[\p{Cc}\p{Bidi_Control}]/gu,' ').replace(/\s+/g,' ').trim();
+    return {addr,name};
+  }
+
+  /** Match saved recipients by their local names or addresses regardless of presence. */
+  function recipients(rows,subject,query='',selfAddress='') {
+    const excluded=new Set([owner,addressOf(selfAddress),addressOf(subject)]);
+    return filter(rows,query).filter(p=>!excluded.has(addressOf(p)) && card(p));
+  }
+
+  function removeNote(p) {
+    if (p?.blocked) return 'Your messages will stay. This address will stay blocked.';
+    return 'Your messages will stay. This person can still write to you but won’t receive updates you share only with contacts.';
+  }
+
+  const person='M15 20v-1.6c0-3.1-3.1-4.8-6.4-4.8s-6.4 1.7-6.4 4.8V20h12.8ZM8.6 10a3.7 3.7 0 1 1 0-7.4 3.7 3.7 0 0 1 0 7.4Z';
+  const paths={
+    share:'M3 19.5c1.1-9 5-11.9 11.3-12V3.7l7 7-7 6.9v-4.1c-5.8-.1-8.6 1.4-11.3 6Z',
+    remove:person+'M15.5 10.5h7',add:person+'M19 7v7m-3.5-3.5h7',
+    send:'M22 1.9a1.1 1.1 0 0 0-1.3-.2L2.4 9.5c-.9.4-.9 1.4.1 1.8l6.3 2.2 9-7.7-7.3 9 2.1 6.6c.3.9 1.5.9 1.9 0l7.8-18.2a1.2 1.2 0 0 0-.3-1.3Z',
+    check:'M4 13l5 5L20 6'
+  };
+  const actionIcon=(key,size=21)=>`<svg aria-hidden="true" focusable="false" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${key==='send'?'currentColor':'none'}" stroke="${key==='send'?'none':'currentColor'}" stroke-width="${key==='check'?2.6:1.85}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key] || ''}"/></svg>`;
+  return Object.freeze({create,filter,groups,short,secondary,count,icon,card,recipients,removeNote,actionIcon});
 })();

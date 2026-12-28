@@ -60,3 +60,108 @@
 #app .directory-detail .ins-top .contact-bio{margin-top:6px}
 #app[data-large] .directory-row .item-copy strong{font-size:23px}
 #app[data-large] .directory-row small{font-size:19px;white-space:normal;overflow-wrap:anywhere}
+
+/* Saved contact actions share a single bottom group. Preserve block/report in the inspector. */
+.directory-manage{display:grid;text-align:start;border-radius:14px;background:var(--muted-fill);overflow:hidden;margin-top:16px}
+.directory-detail .directory-manage{background:var(--surface);border:1px solid var(--divider)}
+#app .directory:has(.directory-manage){height:min(610px,100%)}
+#app .mh-panel.directory:has(.directory-manage){height:min(700px,100%)}
+#app :is(.mac-inspect,.mh-inspect):has(.directory-manage) .mini-heading{margin-top:11px}
+#app :is(.mac-inspect,.mh-inspect) .directory-manage{margin-top:11px}
+#app :is(.mac-inspect,.mh-inspect):has(.directory-manage) .ins-top{padding-top:2px}
+#app .mac-inspect:has(.directory-manage) .ins-data>*{min-height:34px}
+#app .mh-inspect:has(.directory-manage) .ins-data>*{min-height:44px}
+#app .mh-inspect:has(.directory-manage) .mh-choice{line-height:1.3}
+[data-device=pad] .bubble:has(.directory-bubble){width:240px}
+.directory-manage button,.directory-menu button{display:flex;align-items:center;text-align:start;gap:10px;padding:8px 12px;color:var(--accent);font-size:13.5px;line-height:1.3;min-height:39px;font-weight:550;overflow-wrap:anywhere}
+.directory-manage button+button{border-top:1px solid var(--divider)}
+.directory-manage button svg,.directory-menu button svg,.directory .panel-foot svg,.share-note svg{flex:none}
+.directory-manage button svg:last-child{margin-inline-start:auto;color:var(--muted)}
+.directory-manage button:focus-visible,.directory-menu button:focus-visible{outline-offset:-3px}
+#app [data-people=remove]{color:var(--danger)}
+#app .directory-detail .ins-data{margin-top:0}
+#app .directory-detail .ins-top+.ins-data{margin-top:8px}
+#app .directory-detail .directory-actions{margin-top:14px}
+#app .directory-detail:has(.directory-manage){padding-block:14px}
+#app .directory-detail:has(.directory-manage) .ins-top{padding:0 0 5px}
+#app .directory-detail:has(.directory-manage) .mini-heading{margin-top:12px}
+#app :is(.mac-inspect,.mh-inspect):has(.directory-manage) .ins-actions{margin-top:12px}
+#app .directory-manage button:hover,.directory-menu button:hover{background:var(--soft)}
+#app .directory-row.directory-context-row{background:var(--soft)}
+.directory-row[data-directory=open]{-webkit-touch-callout:none;user-select:none;touch-action:pan-y}
+
+/* Secondary click, touch and hold, or Shift F10. Only the top layer receives input. */
+.directory-mask{position:absolute;inset:0;display:grid;place-items:center;background:rgba(13,17,28,.32);border-radius:inherit;z-index:2}
+.scrim>.directory-mask:only-child{background:none}
+.directory-context{background:transparent}
+.directory-menu,.directory-alert{box-shadow:var(--shadow);border-radius:17px;border:1px solid var(--divider);background:var(--surface);color:var(--ink);max-height:calc(100% - 32px);overflow:auto}
+.directory-menu{position:absolute;width:min(236px,100% - 16px);padding:5px;border-radius:13px}
+.directory-menu button{width:100%;border-radius:8px;color:var(--ink);min-height:33px;padding:7px 10px;font-weight:500}
+.directory-menu hr{border:0;border-top:1px solid var(--divider);margin:4px 7px}
+.directory-alert{width:min(360px,100% - 32px);padding:21px;overflow-wrap:anywhere}
+.directory-alert h2{font-size:17px;line-height:1.25;letter-spacing:-.3px}
+.directory-alert p{font-size:14px;line-height:1.45;color:var(--muted);margin:10px 0 20px}
+.directory-alert>div{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.directory-notice{display:flex;align-items:center;gap:7px;position:absolute;bottom:40px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:30px;font-weight:550;font-size:14px;padding:11px 18px;pointer-events:none;width:max-content;max-width:92%}
+[data-theme=glass] :is(.directory-alert,.directory-menu){background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+
+/* Keep the card preview and a single explicit destination above the send action. */
+.share-intro{padding:16px var(--dir-pad) 0}
+.share-summary{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--divider);border-radius:16px;padding:12px}
+.share-summary>div,.directory-bubble>span>span{display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
+.share-summary strong{font-size:16px;line-height:1.25}
+.share-summary code,.directory-bubble code{font:13px/1.35 ui-monospace,monospace;color:var(--muted)}
+.share-intro p,#app .directory-review .directory-detail>p{margin:7px 3px 14px;font-size:13px;color:var(--muted);line-height:1.4}
+.share-intro h3{margin-inline:2px;font-size:15px;letter-spacing:-.18px}
+#app .directory-picker :is(.mac-field,.mh-field){margin-block:5px 0}
+#recipient-list{overflow:auto;min-height:3em;flex:1;scrollbar-width:thin;padding:0 var(--dir-pad) 15px;overscroll-behavior:contain}
+#app .directory-picker .directory-row[aria-pressed=true]{background:var(--soft)}
+.recipient-check{margin-inline-start:auto;background:var(--surface);border:1.5px solid var(--muted);border-radius:50%;width:20px;height:20px;display:grid;place-items:center;flex:none}
+[aria-pressed=true] .recipient-check{background:var(--primary);color:var(--on-primary);border-color:transparent}
+.directory .panel-foot{flex:none}
+#app .directory .panel-foot button{overflow-wrap:anywhere;max-width:100%;white-space:normal;padding-block:6px}
+#app .directory .panel-foot button:disabled{background:var(--group);color:var(--muted);opacity:1;cursor:default}
+#app .directory-review .directory-detail{text-align:start}
+#app .directory-review .stack-label{display:block;font-size:14px;font-weight:600;line-height:1.4;margin:18px 3px 5px}
+.directory-review .stack-label span{font-weight:400;color:var(--muted)}
+#app #shared-name{min-width:0;width:100%;padding:10px 12px}
+.directory-review .share-note{display:flex;align-items:start;gap:8px;font-size:13px;line-height:1.42;padding:12px;color:var(--ink);background:var(--soft);border-radius:12px}
+.share-note svg{color:var(--accent)}
+#app .directory-review .ins-top{padding:0}
+
+/* Keep ordinary bubbles, receipts, timestamps and message actions. */
+.bubble:has(.directory-bubble){width:220px;max-width:100%;white-space:normal;padding:0;overflow-wrap:anywhere}
+.directory-bubble{display:grid;text-align:start;width:100%;color:inherit;grid-template-columns:minmax(0,1fr)}
+.directory-bubble>span{display:flex;align-items:center;gap:11px;padding:13px 15px}
+.directory-bubble strong{font-size:1.05em;line-height:1.3}
+.directory-bubble>span:last-child{min-height:38px;justify-content:center;gap:6px;font-size:.95em;font-weight:600;border-top:1px solid var(--divider);color:var(--accent);padding-block:8px}
+.mine .directory-bubble>span:last-child{color:inherit;border-color:color-mix(in srgb,currentColor 22%,transparent)}
+.mine .directory-bubble code{color:inherit;opacity:.9}
+.directory-bubble:focus-visible{outline-offset:-3px;border-radius:inherit}
+#app .directory-bubble .av{margin:0;flex-shrink:0}
+
+[data-device=pad] .directory-manage button,[data-device=pad] .directory-menu button{font-size:16px;min-height:46px;padding:10px 13px}
+[data-device=pad] .directory-menu{width:min(278px,100% - 16px);border-radius:20px;padding:6px}
+[data-device=pad] .directory-menu button{flex-direction:row-reverse;justify-content:space-between;border-radius:13px}
+[data-device=pad] .directory-alert{border-radius:26px;text-align:center;padding:24px;width:min(370px,100% - 32px)}
+[data-device=pad] .directory-alert h2{font-size:20px}
+[data-device=pad] .directory-alert p{font-size:16px}
+[data-device=pad] .directory-alert button{flex:1}
+[data-device=pad] .directory-bubble>span:last-child{min-height:48px}
+[data-device=pad] .share-summary strong,[data-device=pad] .share-intro h3{font-size:18px}
+[data-device=pad] .share-summary code{font-size:14px}
+[data-device=pad] .share-intro p,#app .mh-panel.directory-review .directory-detail>p,[data-device=pad] .directory-review .share-note{font-size:15px}
+#app .mh-panel.directory-review .stack-label,#app .mh-panel #shared-name{font-size:16px}
+#app .mh-panel.directory .panel-foot button{width:100%}
+[data-device=pad] .recipient-check{width:24px;height:24px}
+#app[data-large] .directory-manage button,#app[data-large] .directory-menu button,#app[data-large] .directory-alert p,#app[data-large] .share-summary strong{font-size:21px}
+#app[data-large] .directory-picker :is(.mh-scroll,.mac-scroll){overflow:auto;display:block}
+#app[data-large] #recipient-list{overflow:visible}
+#app[data-large] .share-intro p,#app[data-large] .share-summary code{font-size:18px}
+@media (max-height:510px){
+ #app .mac-panel.directory-picker .mac-scroll{display:block;overflow:auto}
+ #app .mac-panel #recipient-list{overflow:visible}
+}
+@media (prefers-contrast:more){
+ .directory-menu,.directory-alert,.directory-detail .directory-manage,.share-summary{border-color:var(--muted)}
+}

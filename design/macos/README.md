@@ -26,6 +26,18 @@ From [Chats](../MagHop-macOS.html?screen=chat), open **Contacts** beside **All**
 - Keep saved blocked addresses visible with initials, the short address and **Blocked**. Omit their photo, status, connection and Message. **Unblock…** requires confirmation and leaves the user in details. Cancel keeps the restriction.
 - In the directory use ⌘F or Tab for **Search contacts**, ↓ to enter results and ↑ from the first row to return. Return opens a focused row. Escape dismisses the confirmation, goes back to the row at its original offset, clears a query, then closes the directory and restores focus. Announce the result count once after typing pauses. VoiceOver reads the name, block state or visible note and final address digits as a single button.
 
+### Share and remove a contact
+
+[Quick actions](../MagHop-macOS.html?screen=contacts-menu) · [Share contact](../MagHop-macOS.html?screen=contacts-share) · [Send to Maya](../MagHop-macOS.html?screen=contacts-recipient) · [Sent](../MagHop-macOS.html?screen=contacts-sent) · [Received](../MagHop-macOS.html?screen=contacts-received) · [Review](../MagHop-macOS.html?screen=contacts-review) · [Confirm removal](../MagHop-macOS.html?screen=contacts-remove) · [Removed](../MagHop-macOS.html?screen=contacts-removed)
+
+Secondary-click a contact in the directory or search results. Shift F10 on a focused result opens the same menu. Use ↑ and ↓ to choose an action and Escape to dismiss. Offer equivalent VoiceOver actions. In [saved details](../MagHop-macOS.html?screen=contacts-detail) and the [chat inspector](../MagHop-macOS.html?screen=contact), place **Share contact** below **Offline delivery**, followed by a separate red **Remove from Contacts** row. Keep sharing out of blocked profiles and retain removal.
+
+**Send.** Use a panel with native close and Cancel controls. Keep the footer pinned, and preserve the search through resizing. Avoid a system share sheet or file picker. Preview exactly what the recipient gets. Send only the full LXMF address and optional public name. Maya Chen previews as Juniper. For an address with no known public name show **LXMF contact** and send the address alone. Keep initials local to the card. Exclude private labels, status, photos and verification history. Search saved recipients by name or address. Exclude the subject, this identity and blocked addresses. Require one selection and explicit **Send**. Disambiguate identical names using address endings. Keep existing drafts. The card uses the ordinary delivery states in the recipient’s conversation.
+
+**Receive.** The example switches to Maya’s perspective. **Add contact** opens a review with the sender, full copyable address and optional local name. **Save contact** returns to the same message and changes matching cards to **View contact**. Match the full address. Preserve existing labels, blocks and trust decisions. A shared card never verifies or saves a contact automatically. VoiceOver reads the sender, public name, last address digits and available action.
+
+**Remove.** Identify the selected contact in the alert and include the address ending for a namesake. Focus **Cancel** first. After confirmation remove only this identity’s local entry. Keep chat history, drafts, shared cards and any block. Stop future contacts-only updates. Restore the query and list position or keep the open chat. Announce success once. The removed example holds the brief confirmation for inspection.
+
 ## Search active peers · after 0.3.0
 
 [Empty field](../MagHop-macOS.html?screen=peer-search-empty) · [Two matches](../MagHop-macOS.html?screen=peer-search-matches) · [One server](../MagHop-macOS.html?screen=peer-search-one) · [No match](../MagHop-macOS.html?screen=peer-search-none) · [Quiet network](../MagHop-macOS.html?screen=peer-search-zero) · [Disconnected](../MagHop-macOS.html?screen=peer-search-offline)
@@ -90,7 +102,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 130 named states and 520 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 138 named states and 552 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
