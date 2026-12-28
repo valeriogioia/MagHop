@@ -185,17 +185,63 @@ struct VideoPreparerTests {
         #expect(result.facts.size > 0 && files(in: work).count == 2)
     }
 
-    @Test("The reader may be cancelled only when no track reads any more")
-    func closingReads() async throws {
+    @Test("The reader may be cancelled only when no track reads any more, the writer only when none appends")
+    func closing() async throws {
         let activity = MediaActivity()
         try activity.beginRead()
-        #expect(await activity.closeReads(seconds: 0.05) == false)
+        #expect(await activity.close(seconds: 0.05) == (reader: false, writer: true))
         #expect(throws: CancellationError.self) { try activity.beginRead() }
-        async let isQuiet = activity.closeReads(seconds: 20)
+        #expect(throws: CancellationError.self) { try activity.append { Issue.record("It was closed") } }
+        async let isQuiet = activity.close(seconds: 20)
         try await Task.sleep(for: .milliseconds(20))
         activity.endRead()
-        #expect(await isQuiet)
+        #expect(await isQuiet == (reader: true, writer: true))
         #expect(activity.steps == 1)
+
+        let writing = MediaActivity(), gate = DispatchSemaphore(value: 0)
+        let (held, hold) = AsyncStream.makeStream(of: Void.self)
+        let append = Task(executorPreference: MediaThread()) {
+            try writing.append {
+                hold.yield()
+                gate.wait()
+            }
+        }
+        for await _ in held { break }
+        #expect(await writing.close(seconds: 0.05) == (reader: true, writer: false))
+        async let isDone = writing.close(seconds: 20)
+        gate.signal()
+        #expect(await isDone == (reader: true, writer: true))
+        try await append.value
+    }
+
+    @Test("A cancelled preparation lets a running append end before it cancels the writer", arguments: [AVMediaType.audio, .video])
+    func cancelledDuringAppend(kind: AVMediaType) async throws {
+        let folder = try VideoTestFolder()
+        defer { folder.remove() }
+        let source = try await folder.sample("clip.mov", .init(duration: 1))
+        let target = folder.url.appendingPathComponent("copy.mov")
+        let appends = OSAllocatedUnfairLock(initialState: 0), gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let (held, hold) = AsyncStream.makeStream(of: Void.self)
+        let job = Task {
+            defer { hold.finish() }
+            try await VideoTranscoding(source: source, range: nil, quality: .small, target: target, grace: 60, willAppend: {
+                guard $0 == kind, appends.withLock({ $0 += 1; return $0 }) == 3 else { return }
+                hold.yield()
+                gate.wait()
+            }).run(VideoProgress { _ in })
+        }
+        for await _ in held { break }
+        try #require(FileManager.default.fileExists(atPath: target.path))
+        job.cancel()
+        try await Task.sleep(for: .milliseconds(500))
+        // Cancelling the writer deletes its file, and an append that meets it ends the app.
+        #expect(FileManager.default.fileExists(atPath: target.path))
+        gate.signal()
+        await #expect(throws: CancellationError.self) { try await job.value }
+        #expect(!FileManager.default.fileExists(atPath: target.path))
+        // Nothing was appended after it.
+        #expect(kind == .video || appends.withLock { $0 } == 3)
     }
 
     @Test("Cancelling a preparation that is stuck frees the queue")

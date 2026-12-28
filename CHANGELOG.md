@@ -16,6 +16,8 @@
   kept as before. If only such notes cannot be copied, the video is sent without them. Captions that
   would be lost still stop it. Shortened videos and videos with captions from other apps had the same
   problem.
+- MagHop could close by itself, in rare cases, when a video was cancelled or failed while it was prepared.
+  It no longer does.
 - When a video cannot be prepared, the **Activity log** says which check stopped it, with a short code. It
   never has the name, the place or the content of the video.
 - A contact who has been away for hours no longer shows as active or heard recently only because you
