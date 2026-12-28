@@ -857,6 +857,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         }
         emit(.relay(lock.withLock { currentRelay }))
         playQuickCheck()
+        // Maya of the App Store pictures (`tools/mac-store-shots`) has a cached path.
+        if quiet { setPath(.known(hops: 1), for: DemoReferences.maya) }
         guard !quiet else { return }
         let alice = DemoNetwork.peers[0].destination
         // Recently heard peers have a cached path; the others do not.

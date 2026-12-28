@@ -159,3 +159,27 @@ Pop theme, light and dark, from the Debug build with the mock engine and its dem
 | `06-my-contact-card.png` | My contact card with the QR code | `--screen my-card` |
 | `07-app-lock.png` | App Lock with Face ID | `--screen app-lock-locked` |
 | `08-notification-previews.png` | Notification previews in Settings → Privacy | `--screen notification-previews` |
+
+### Mac (2880 × 1800)
+
+In `store/screenshots/mac/light/`: eight opaque sRGB PNG files, in the order of the store page. Pop theme, light only, US English, no captions. App Store Connect takes up to ten Mac pictures of 1280 × 800, 1440 × 900, 2560 × 1600 or 2880 × 1800 (checked on 2026-12-28).
+
+| File | Scene | Arguments |
+| --- | --- | --- |
+| `01-chat.png` | Chats with an open conversation: photo, reply and reactions | `--open-chat <Maya>` |
+| `02-contact-details.png` | Contact details beside the chat, with a personal status | `--open-chat <Maya> --screen contact` |
+| `03-contacts.png` | Contacts with its search field | `--open-chat <Maya> --screen mac-sheet-contacts` |
+| `04-video-draft.png` | A video ready to send, with its metadata removed | `--screen video-draft-private` |
+| `05-connection.png` | Connection with Prometheus One | `--open-chat <Maya> --screen mac-sheet-connection` |
+| `06-offline-delivery.png` | Messages stored for a contact who is offline | `--open-chat <Sofia>` |
+| `07-notification-previews.png` | Settings → Notifications with Name only | `--open-chat <Maya> --screen mac-settings-notifications` |
+| `08-app-lock.png` | App Lock asks for the PIN | `--open-chat <Maya> --screen app-lock-pin` |
+
+Every scene also has `--mock-engine --mock-scenario quiet --display-name 'Sam Rivera' --no-notification-prompt` and `--window-size 1280x824` (`1280x804` for Contact details, `960x640` for App Lock).
+
+They come from `tools/mac-store-shots/shots.sh design/macos/lake.jpg`, run between 09:41 and 11:30 on a Mac with a Retina display and a logged-in user (the screen may be locked). It builds the Debug app with its own bundle identifier and takes every scene in light (`SCHEMES="light dark"` also makes the dark ones):
+
+- `seed.py` writes the conversations into the mock store. People, addresses and texts are invented, and the mock engine never connects, not even to Prometheus One. Maya's known path comes from the `quiet` scenario of the mock engine. The portraits are the drawn ones of the demo network.
+- The cabin photo was made by the designer with an image generator on 2026-12-14 for MagHop's mockups; it has no stock source.
+- `capture.m` is loaded into the app for the run and is not part of it. The app takes the picture of its own windows with their shadows, pixel for pixel at 2x, centred on a plain background (`#DFE3F6` light, `#262938` dark). Nothing is scaled, and it needs no screen recording permission.
+- `capture.m` also draws the windows as active and makes Settings show notifications as On, because the Mac that takes the pictures is locked and never gave that permission.
