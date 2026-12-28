@@ -29,8 +29,9 @@ struct MacChatJumpTests {
         let peer = Data(repeating: 0x21, count: 16)
         private let directory: URL
 
-        /// Fills the chat, without showing it. The last `unread` messages stay unread.
-        init(unread: Int = 0) throws {
+        /// Fills the chat, without showing it. The last `unread` messages stay unread. Without
+        /// photos most rows are small, so the few long ones upset the estimated heights more.
+        init(unread: Int = 0, photos: Bool = true) throws {
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-chat-jump-\(UUID().uuidString)")
             let engine = MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16))
             model = MessengerModel(engine: engine, store: try MessengerStore(directory: directory))
@@ -41,9 +42,11 @@ struct MacChatJumpTests {
             for number in 0..<Self.count {
                 if number == Self.count - unread { read() }
                 var fields = LXMFAttachmentFields()
-                if number % 8 == 6 { fields.image = .init(format: "jpg", data: photo) }
+                if photos, number % 8 == 6 { fields.image = .init(format: "jpg", data: photo) }
+                let lines = !photos && number % 5 == 0 ? "\nwith a second line\nand a third" : ""
                 let more = number % 7 == 3 ? " " + String(repeating: "and the path goes on along the lake ", count: 20) : ""
-                receive("Message \(number).\(more)", number: number, at: start.addingTimeInterval(Double(number)), fields: fields)
+                // "Message 0" reads as the letter O.
+                receive(number == 0 ? "The start." : "Message \(number).\(more)\(lines)", number: number, at: start.addingTimeInterval(Double(number)), fields: fields)
             }
             if unread == 0 {
                 receive(
@@ -194,6 +197,16 @@ struct MacChatJumpTests {
             chat.show(at: number, sequence: index + 1)
             try await chat.expectVisible("Message \(number)")
         }
+    }
+
+    @Test("A jump from the end to a small row stays there", arguments: [0, 1, 2, 5, 8, 12])
+    func staysAtSmallRow(number: Int) async throws {
+        let chat = try Chat(photos: false)
+        defer { chat.close() }
+        chat.show()
+        try await chat.expectVisible("The answer")
+        chat.show(at: number, sequence: 1)
+        try await chat.expectVisible(number == 0 ? "The start" : "Message \(number)")
     }
 
     @Test("A reply quote moves to its original, which stays while the composer grows")

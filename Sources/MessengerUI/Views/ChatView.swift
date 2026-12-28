@@ -107,6 +107,8 @@ struct ChatView: View {
     @ViewState private var isPositioned = false
     /// A message to scroll to: the original of a reply, outlined, or the reply again.
     @ViewState private var scrollRequest: ScrollRequest?
+    /// Keeps a message in its place after a jump to it; replaced by each further jump.
+    @ViewState private var revealTask: Task<Void, Never>?
     /// The original outlined briefly after a jump from its reply.
     @ViewState private var highlighted: UUID?
     /// The reply that Back to reply returns to, after a jump to its original.
@@ -261,6 +263,10 @@ struct ChatView: View {
                         .equatable()
                         .id(AnyHashable(message.id))
                         .readingRow(AnyHashable(message.id), in: followedReading) { holdPosition(proxy) }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ConversationReading.space)) } action: { frame in
+                            visibleRows.frames[message.id] = frame
+                        }
+                        .onDisappear { visibleRows.frames[message.id] = nil }
                         #if os(macOS)
                         .onAppear {
                             // Seen: it leaves the live count.
@@ -299,6 +305,10 @@ struct ChatView: View {
                 // the conversation outgrew the screen: the latest message stays just above the
                 // composer.
                 scrollToBottom(proxy, animated: animated && isPositioned)
+            } dragged: {
+                revealTask?.cancel()
+            } moved: { viewport in
+                visibleRows.viewport = viewport
             })
             .readingViewport(followedReading, hasLatest: lowerMessage == nil) {
                 holdPosition(proxy)
@@ -533,6 +543,7 @@ struct ChatView: View {
             }
         }
         .onChange(of: attachments) { _, updated in
+            revealTask?.cancel()
             model.setAttachmentDraft(updated, for: destination)
         }
         .onChange(of: model.attachmentDrafts[destination]) { _, updated in
@@ -1525,20 +1536,23 @@ struct ChatView: View {
     }
 
     /// Scrolls to a message, centered, and moves the VoiceOver focus there; an original is
-    /// outlined for a moment.
+    /// outlined for a moment. Animated only to a row that is built: on the way to another, the
+    /// lazy stack replaces its estimated row heights and would leave the message out of view.
     private func reveal(_ request: ScrollRequest, proxy: ScrollViewProxy) {
         // The first and the last message can't be centered; SwiftUI would leave a gap there.
         let messages = model.messages(with: destination)
         let isLast = request.id == messages.last?.id
         let target = isLast ? AnyHashable(Self.bottomID) : AnyHashable(request.id)
         let anchor: UnitPoint = isLast ? .bottom : request.id == messages.first?.id ? .top : .center
-        if reduceMotion {
-            scroll(proxy, to: target, anchor: anchor)
-        } else {
+        let isAnimated = !reduceMotion && visibleRows.frames[request.id] != nil
+        if isAnimated {
             withAnimation {
                 scroll(proxy, to: target, anchor: anchor)
             }
+        } else {
+            scroll(proxy, to: target, anchor: anchor)
         }
+        settle(proxy, at: request.id, target: target, anchor: anchor, after: isAnimated ? 500_000_000 : 50_000_000)
         accessibilityFocus = .message(request.id)
         guard request.highlights else { return }
         highlighted = request.id
@@ -1547,6 +1561,26 @@ struct ChatView: View {
             guard highlighted == request.id else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
                 highlighted = nil
+            }
+        }
+    }
+
+    /// Scrolls to the message of a jump again, never animated, if the heights that the rows around
+    /// it get after the jump moved it out of view; looks first after `delay` nanoseconds. A message
+    /// in view is left alone: SwiftUI would center it again when the composer grows. Ends when the
+    /// reader drags or attaches a file, and when the end is shown.
+    private func settle(_ proxy: ScrollViewProxy, at message: UUID, target: AnyHashable, anchor: UnitPoint, after delay: UInt64) {
+        revealTask?.cancel()
+        revealTask = Task { @MainActor in
+            for delay in [delay, 150_000_000, 300_000_000, 500_000_000] {
+                try? await Task.sleep(nanoseconds: delay)
+                guard !Task.isCancelled, !isDragging else { return }
+                guard !visibleRows.shows(message) else { continue }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    scroll(proxy, to: target, anchor: anchor)
+                }
             }
         }
     }
@@ -1608,6 +1642,7 @@ struct ChatView: View {
 
     /// Scrolls to the end of the conversation, below the latest message and transfer card.
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
+        revealTask?.cancel()
         if animated && !reduceMotion {
             withAnimation {
                 scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
@@ -1797,6 +1832,7 @@ struct ChatView: View {
     /// count until they come into view. The draft, selection and keyboard stay as they are.
     private func jumpToFirstNew(_ proxy: ScrollViewProxy) {
         guard let first = pendingNew.first else { return }
+        revealTask?.cancel()
         if reduceMotion {
             scroll(proxy, to: AnyHashable(first), anchor: .top)
         } else {
@@ -2184,6 +2220,10 @@ private struct ScrollBottomTracking: ViewModifier {
     /// of the conversation was within 44 pt, to keep the end in view; on iPhone and iPad also,
     /// with true for an animated scroll, when a conversation that fit outgrows the screen.
     var keepEnd: (_ animated: Bool) -> Void = { _ in }
+    /// Called when the reader starts to drag.
+    var dragged: () -> Void = {}
+    /// Called with each new viewport.
+    var moved: (ConversationViewport) -> Void = { _ in }
 
     #if os(macOS)
     /// The content with the scroll observers.
@@ -2191,10 +2231,12 @@ private struct ScrollBottomTracking: ViewModifier {
         content
             .onScrollPhaseChange { _, phase in
                 isDragging = phase == .interacting
+                if isDragging { dragged() }
             }
             .onScrollGeometryChange(for: ConversationViewport.self) { geometry in
                 ConversationViewport(geometry)
             } action: { old, new in
+                moved(new)
                 isNearBottom = new.isNearEnd(after: old, wasNearEnd: isNearBottom)
                 if !isDragging, new.coversEnd(after: old) {
                     keepEnd(false)
@@ -2207,10 +2249,12 @@ private struct ScrollBottomTracking: ViewModifier {
         content
             .onScrollPhaseChange { _, phase in
                 isDragging = phase == .interacting
+                if isDragging { dragged() }
             }
             .onScrollGeometryChange(for: ConversationViewport.self) { geometry in
                 ConversationViewport(geometry)
             } action: { old, new in
+                moved(new)
                 contentFits = new.contentFits
                 isNearBottom = new.isNearEnd(after: old, wasNearEnd: isNearBottom)
                 guard !isDragging else { return }
