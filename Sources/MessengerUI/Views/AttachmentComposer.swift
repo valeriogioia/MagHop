@@ -175,10 +175,9 @@ struct AttachmentTray: View {
     @Binding var draft: AttachmentDraft
     /// The video of the draft, which the model keeps, and what the tray asks for it.
     var video: (draft: VideoDraft, actions: VideoDraftActions)?
-    /// The model and the conversation, for the progress of the video.
-    let model: MessengerModel
-    let destination: Data
-    /// The size decision for the draft and the caption.
+    /// The largest message the app sends.
+    let maximumSize: Int
+    /// The size decision for the draft and the caption, which counts once everything is ready.
     let decision: AttachmentLimitDecision
     /// Changes the photo quality (re-encodes off the main thread).
     let setQuality: (PhotoQuality) -> Void
@@ -253,21 +252,30 @@ struct AttachmentTray: View {
                 if let video, video.draft.cannotRemoveMetadata {
                     // The card says it: nothing can be sent before this video is gone.
                     EmptyView()
-                } else if let video, video.draft.prepared == nil {
-                    // No total before the video is ready.
-                    VideoPreparationLine(model: model, destination: destination, draft: video.draft, actions: video.actions)
+                } else if let video, video.draft.phase == .failed {
+                    VideoFailureLine(draft: video.draft, maximumSize: maximumSize, actions: video.actions)
                 } else {
+                    if let problem = draft.photoProblem {
+                        Label(problem.text, systemImage: "exclamationmark.triangle")
+                            .font(.subheadline)
+                            .foregroundStyle(MagHopTone.badText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 4)
+                    }
                     HStack(alignment: .firstTextBaseline) {
                         Text(whole.countText)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(AttachmentSizeText.amount(decision.total)) total")
-                            .fontWeight(.semibold)
+                        // Nothing says that the size is still to come.
+                        if whole.isReady {
+                            Text("\(AttachmentSizeText.amount(decision.total)) total")
+                                .fontWeight(.semibold)
+                        }
                     }
                     .font(.subheadline)
                     .padding(.horizontal, 4)
                     .accessibilityElement(children: .combine)
-                    if decision.showsNotice {
+                    if whole.isReady, decision.showsNotice {
                         LimitNotice(
                             decision: decision,
                             useSmall: { video.map { $0.actions.setQuality(.small) } ?? setQuality(.small) },
@@ -308,12 +316,15 @@ struct AttachmentTray: View {
                 Text(photo.displayName)
                     .font(.body.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(photo.selected.map { AttachmentSizeText.item($0.data.count) } ?? "Preparing…")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if let size = photo.selected?.data.count {
+                    Text(AttachmentSizeText.item(size))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Photo \(photo.displayName), \(photo.selected.map { AttachmentSizeText.item($0.data.count) } ?? "preparing"), \(photo.quality.title)")
+            .accessibilityLabel("Photo \(photo.displayName), "
+                + (photo.selected.map { AttachmentSizeText.item($0.data.count) + ", " } ?? "") + photo.quality.title)
             Spacer(minLength: 0)
             TrayRemoveButton(label: "Remove photo") { draft.removePhoto() }
         }
@@ -1114,14 +1125,14 @@ struct AttachFlowModifier: ViewModifier {
     }
     #endif
 
-    /// Makes a photo the draft's, encoded at Small, in place of its photo or video, and adds the
+    /// Makes a photo the draft's, at Small, in place of its photo or video, and adds the
     /// pictures dropped with it as files.
     private func setPhoto(_ data: Data, name: String?, others: [NamedPicture] = []) async {
         switch await model.setDraftPhoto(data, name: name, to: peer) {
-        case .photo(let size):
+        case .photo:
             showStoredDraft()
             if presence.isPresent {
-                AccessibilityNotification.Announcement("Photo added, Small, \(AttachmentSizeText.item(size)).").post()
+                AccessibilityNotification.Announcement("Photo added, Small.").post()
             }
         case .file:
             showStoredDraft()
@@ -1198,23 +1209,14 @@ extension AttachFlowModifier {
                 target = storedDraft
                 switch PastedImage.route(for: target, isReadOnly: isReadOnly) {
                 case .add:
-                    if let encoded = await DraftEncoding.withPhoto(target, source, name: nil, removingMetadata: removesMediaMetadata) {
-                        // Keep what changed in that draft while the photo was encoded.
-                        let current = storedDraft
-                        if current == target {
-                            target = encoded
-                        } else {
-                            target = current
-                            if current.photoReplacement == .none {
-                                try? target.setPhoto(source, name: nil, removingMetadata: removesMediaMetadata)
-                            } else {
-                                // Nobody was asked about what came meanwhile.
-                                files.insert(image, at: 0)
-                            }
-                        }
+                    let isPhoto = await MessengerModel.isPhoto(source)
+                    // Keep what changed in that draft while the photo was checked.
+                    target = storedDraft
+                    if isPhoto, target.photoReplacement == .none {
+                        target.choosePhoto(source, name: nil, removingMetadata: removesMediaMetadata)
                     } else {
+                        // Nobody was asked about what came meanwhile.
                         files.insert(image, at: 0)
-                        target = storedDraft
                     }
                 case .confirmReplacement:
                     if presence.isPresent {
@@ -1240,8 +1242,8 @@ extension AttachFlowModifier {
         if let replacement {
             await offerPhoto(replacement, name: nil, others: beside)
         }
-        if let photo = target.photo?.selected?.data.count, plan.image != nil, replacement == nil, presence.isPresent {
-            AccessibilityNotification.Announcement("Photo added, Small, \(AttachmentSizeText.item(photo)).").post()
+        if target.photo != nil, plan.image != nil, replacement == nil, presence.isPresent {
+            AccessibilityNotification.Announcement("Photo added, Small.").post()
         }
         let problem: String?
         switch failed.count {
@@ -1427,19 +1429,6 @@ enum DraftEncoding {
         return skipped
     }
 
-    /// The draft with a new photo encoded at Small, with or without its metadata; nil when the
-    /// bytes are not an image.
-    @concurrent
-    static func withPhoto(_ draft: AttachmentDraft, _ data: Data, name: String?, removingMetadata: Bool) async -> AttachmentDraft? {
-        var updated = draft
-        do {
-            try updated.setPhoto(data, name: name, removingMetadata: removingMetadata)
-            return updated
-        } catch {
-            return nil
-        }
-    }
-
     /// A private copy of a chosen file, made off the main thread while its access is held; nil for a
     /// folder or a file that cannot be read.
     @concurrent
@@ -1461,17 +1450,5 @@ enum DraftEncoding {
     @concurrent
     static func pastedPhoto(_ data: Data) async -> Data? {
         PastedImage.photoSource(from: data)
-    }
-
-    /// The draft with its photo encoded at another quality; nil when encoding failed.
-    @concurrent
-    static func withQuality(_ draft: AttachmentDraft, _ quality: PhotoQuality) async -> AttachmentDraft? {
-        var updated = draft
-        do {
-            try updated.setPhotoQuality(quality)
-            return updated
-        } catch {
-            return nil
-        }
     }
 }

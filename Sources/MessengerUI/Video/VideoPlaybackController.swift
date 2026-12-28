@@ -25,21 +25,27 @@ struct VideoPlayback: Identifiable {
     var posterURL: URL?
     /// Its still picture, for a draft.
     var posterData: Data?
-    /// The message and its record, which can be saved and shared; nil for a draft.
+    /// The message and its record, which can be saved and shared; nil for a draft and for a message
+    /// that is still being prepared.
     var stored: (message: StoredMessage, attachment: StoredAttachment)?
 
     /// A checked video of a message, whose copy is on this device; nil otherwise.
     @MainActor
     init?(_ attachment: StoredAttachment, of message: StoredMessage, model: MessengerModel) {
-        guard attachment.video == .playable, model.hasLocalCopy(attachment, of: message),
-              let url = model.attachmentURL(attachment, of: message) else { return nil }
+        // One that is still being prepared shows what was chosen, or the prepared copy.
+        let isPending = message.isAwaitingPreparation
+        guard attachment.video == .playable, isPending || model.hasLocalCopy(attachment, of: message),
+              let url = model.displayURL(attachment, of: message) else { return nil }
         id = attachment.id
         self.url = url
         name = attachment.name
         duration = attachment.duration
         geometry = attachment.geometry
-        posterURL = model.posterURL(attachment, of: message)
-        stored = (message, attachment)
+        range = model.displayRange(attachment, of: message)
+        let poster = model.posterURL(attachment, of: message)
+        // It may still be drawn; the bubble comes back for it.
+        posterURL = isPending && poster.map({ FileManager.default.fileExists(atPath: $0.path) }) != true ? nil : poster
+        stored = isPending ? nil : (message, attachment)
     }
 
     /// The whole chosen file, for Shorten video.

@@ -50,7 +50,7 @@ public struct AttachmentDraft: Equatable, Sendable {
         public private(set) var name: String
         /// The bytes, as sent.
         public private(set) var data: Data
-        /// The name and bytes of a picture as it was added, for `followingPhotoMetadata`; nil
+        /// The name and bytes of a picture as it was added, for `settingPhotoMetadata`; nil
         /// for a file, which stays as it is.
         private var added: Added?
         /// Whether `data` leaves out the metadata of the picture (Remove metadata).
@@ -80,25 +80,43 @@ public struct AttachmentDraft: Equatable, Sendable {
             added == nil || removesMetadata == removed
         }
 
-        /// The file with a picture's metadata removed, or with the picture as it was added. The
-        /// name changes only with the format, for one that cannot be written again. Throws when
-        /// the metadata cannot be removed: such a picture must not be sent.
-        func followingPhotoMetadata(removed: Bool) throws(PhotoEncoder.EncodeError) -> File {
+        /// The name and bytes of the file as it was added.
+        var original: (name: String, data: Data) {
+            added.map { ($0.name, $0.data) } ?? (name, data)
+        }
+
+        /// The name of a picture called `name` that was written again from `source` as `encoded`. It
+        /// changes only with the format, for one that cannot be written again.
+        static func name(_ name: String, of source: Data, encoded: EncodedPhoto) -> String {
+            let current = name as NSString
+            guard !current.pathExtension.isEmpty, encoded.format != PhotoEncoder.format(of: source) else { return name }
+            return "\(current.deletingPathExtension).\(encoded.format)"
+        }
+
+        /// The file with the picture written again without its metadata, or with the picture as it
+        /// was added. Throws when the metadata cannot be removed: such a picture must not be sent.
+        func followingPhotoMetadata(removed: Bool, encode: PhotoEncoding) async throws -> File {
             guard let added, removesMetadata != removed else { return self }
             var updated = self
             updated.removesMetadata = removed
             updated.name = added.name
             updated.data = added.data
             if removed {
-                let cleaned = try PhotoEncoder.encode(added.data, quality: .original, removingMetadata: true)
+                let cleaned = try await encode(added.data, .original, true)
                 updated.data = cleaned.data
-                let name = added.name as NSString
-                if !name.pathExtension.isEmpty, cleaned.format != PhotoEncoder.format(of: added.data) {
-                    updated.name = "\(name.deletingPathExtension).\(cleaned.format)"
-                }
+                updated.name = Self.name(added.name, of: added.data, encoded: cleaned)
             }
             return updated
         }
+    }
+
+    /// Encodes the bytes of a photo at a quality, with or without its metadata.
+    typealias PhotoEncoding = @Sendable (Data, PhotoQuality, Bool) async throws -> EncodedPhoto
+
+    /// The encoding with `PhotoEncoder`, off the main thread.
+    @concurrent
+    static func encodePhoto(_ source: Data, quality: PhotoQuality, removingMetadata: Bool) async throws -> EncodedPhoto {
+        try PhotoEncoder.encode(source, quality: quality, removingMetadata: removingMetadata)
     }
 
     /// The voice note of the draft (the seam with the voice note recorder).
@@ -126,6 +144,8 @@ public struct AttachmentDraft: Equatable, Sendable {
     /// The video, if any. `MessengerModel` keeps and prepares it and puts it here (see
     /// `MessengerModel+Videos`).
     public internal(set) var video: VideoDraft?
+    /// Why the photo or a picture beside it cannot be sent; nil again once it was changed.
+    public internal(set) var photoProblem: PhotoMetadataError?
 
     /// Most files in one message.
     public static let maximumFiles = 10
@@ -145,9 +165,15 @@ public struct AttachmentDraft: Equatable, Sendable {
         photo == nil && files.isEmpty && voice == nil && video == nil
     }
 
-    /// Whether everything attached is ready to be sent: a video must be prepared first.
+    /// Whether the bytes of everything attached are there, so that the size is known. Until then
+    /// the draft can be sent all the same: the message waits for them (`MessengerModel.send`).
     public var isReady: Bool {
-        video == nil || video?.prepared != nil
+        (video == nil || video?.prepared != nil) && (photo == nil || photo?.selected != nil)
+    }
+
+    /// Whether something attached is known not to work as it is: it has to be changed first.
+    public var isBlocked: Bool {
+        video?.phase == .failed || photoProblem != nil
     }
 
     /// Number of attached items.
@@ -187,11 +213,29 @@ public struct AttachmentDraft: Equatable, Sendable {
         photo = Photo(
             sourceName: name ?? Self.unnamedPhoto, source: source, quality: .small, encodings: [.small: small], removesMetadata: removingMetadata
         )
+        photoProblem = nil
     }
 
-    /// Sets a photo that was encoded already, replacing any earlier one.
-    public mutating func setPhoto(_ photo: Photo) {
-        self.photo = photo
+    /// Sets the photo at `quality` before it was encoded, replacing any earlier one. The app model
+    /// encodes the photo of a draft it is given. The caller checked that the bytes are an image.
+    public mutating func choosePhoto(_ source: Data, name: String?, quality: PhotoQuality = .small, removingMetadata: Bool) {
+        photo = Photo(
+            sourceName: name ?? Self.unnamedPhoto, source: source, quality: quality, encodings: [:], removesMetadata: removingMetadata
+        )
+        photoProblem = nil
+    }
+
+    /// Selects a photo quality without encoding it; the app model does.
+    public mutating func selectPhotoQuality(_ quality: PhotoQuality) {
+        guard photo != nil, photo?.quality != quality else { return }
+        photo?.quality = quality
+        photoProblem = nil
+    }
+
+    /// Whether the photo or a picture beside it is still to be encoded, with Remove metadata as
+    /// `removed`.
+    func needsPhotoWork(removed: Bool) -> Bool {
+        (photo != nil && photo?.selected == nil) || !followsPhotoMetadata(removed: removed)
     }
 
     /// Whether the photo and every picture beside it follow Remove metadata when it is
@@ -216,6 +260,12 @@ public struct AttachmentDraft: Equatable, Sendable {
             self.name = name
         }
 
+        /// Creates the error for a picture that was added as `name`, which may be the name of one
+        /// that came without.
+        init(chosenName name: String?) {
+            self.name = name == AttachmentDraft.unnamedPhoto || name == AttachmentDraft.unnamedFile ? nil : name
+        }
+
         /// The sentence for the user, with a long name shortened in the middle.
         public var text: String {
             guard let name else { return "Could not prepare the photo. Choose another quality or photo." }
@@ -223,37 +273,57 @@ public struct AttachmentDraft: Equatable, Sendable {
         }
     }
 
-    /// The draft with its photo and the pictures beside it encoded again, off the main thread,
-    /// to follow Remove metadata as it is now; throws for the first picture that cannot
-    /// be encoded that way.
-    @concurrent
+    /// The draft with its photo and the pictures beside it encoded, off the main thread, to follow
+    /// Remove metadata as it is now; throws for the first picture that cannot be encoded that way.
     public func settingPhotoMetadata(removed: Bool) async throws(PhotoMetadataError) -> AttachmentDraft {
+        try await settingPhotoMetadata(removed: removed) { try await Self.encodePhoto($0, quality: $1, removingMetadata: $2) }
+    }
+
+    /// The same with another encoding, which tests hold.
+    @concurrent
+    func settingPhotoMetadata(removed: Bool, encode: @escaping PhotoEncoding) async throws(PhotoMetadataError) -> AttachmentDraft {
         var updated = self
-        if var current = photo, current.removesMetadata != removed {
-            current.removesMetadata = removed
-            for quality in Array(current.encodings.keys) {
-                guard let encoded = try? PhotoEncoder.encode(current.source, quality: quality, removingMetadata: removed) else {
-                    throw PhotoMetadataError(name: removed && current.sourceName != Self.unnamedPhoto ? current.sourceName : nil)
+        if var current = photo {
+            // Small as well, because the screens offer it beside a larger one.
+            var needed = Set(current.encodings.keys).union([current.quality, .small])
+            if current.removesMetadata == removed { needed.subtract(current.encodings.keys) }
+            // The selected one first: its failure is the one to tell.
+            for quality in needed.sorted(by: { first, _ in first == current.quality }) {
+                guard let encoded = try? await encode(current.source, quality, removed) else {
+                    // Small beside another quality is only an offer.
+                    if quality != current.quality, quality == .small {
+                        current.encodings[quality] = nil
+                        continue
+                    }
+                    throw PhotoMetadataError(chosenName: removed ? current.sourceName : nil)
                 }
                 current.encodings[quality] = encoded
             }
+            current.removesMetadata = removed
             updated.photo = current
         }
         for index in files.indices {
-            guard let file = try? files[index].followingPhotoMetadata(removed: removed) else {
-                let name = files[index].name
-                throw PhotoMetadataError(name: removed && name != Self.unnamedFile ? name : nil)
+            guard let file = try? await files[index].followingPhotoMetadata(removed: removed, encode: encode) else {
+                throw PhotoMetadataError(chosenName: removed ? files[index].name : nil)
             }
             updated.files[index] = file
         }
         return updated
     }
 
-    /// Takes the pictures of `encoded`, a copy of `source` made with another metadata choice,
-    /// where this draft still holds them; its photo too unless it changed since `source`. What
-    /// was added or removed meanwhile stays so.
+    /// Takes the pictures of `encoded`, a copy of `source` made with another metadata choice or
+    /// quality, where this draft still holds them; the selected quality stays. What was added or
+    /// removed meanwhile stays so.
     public mutating func takePhotoMetadata(from encoded: AttachmentDraft, madeFrom source: AttachmentDraft) {
-        if photo == source.photo { photo = encoded.photo }
+        if let made = encoded.photo, var current = photo, current.source == made.source {
+            if current.removesMetadata == made.removesMetadata {
+                current.encodings.merge(made.encodings) { $1 }
+            } else {
+                current.encodings = made.encodings
+                current.removesMetadata = made.removesMetadata
+            }
+            photo = current
+        }
         for index in files.indices {
             if let file = encoded.files.first(where: { $0.id == files[index].id }) { files[index] = file }
         }
@@ -269,6 +339,7 @@ public struct AttachmentDraft: Equatable, Sendable {
         }
         current.quality = quality
         photo = current
+        photoProblem = nil
     }
 
     /// Encodes the photo at every quality, so that their sizes can be shown.
@@ -285,6 +356,7 @@ public struct AttachmentDraft: Equatable, Sendable {
     /// Removes the photo; the rest of the draft stays.
     public mutating func removePhoto() {
         photo = nil
+        photoProblem = nil
     }
 
     /// Adds a file. Returns false when the draft already holds `maximumFiles`.
@@ -310,6 +382,7 @@ public struct AttachmentDraft: Equatable, Sendable {
     /// Removes one file; the rest of the draft stays.
     public mutating func removeFile(id: UUID) {
         files.removeAll { $0.id == id }
+        photoProblem = nil
     }
 
     /// Sets the voice note, replacing any earlier one (confirm with `voiceReplacement` first).
@@ -334,6 +407,7 @@ public struct AttachmentDraft: Equatable, Sendable {
         if let source = sent.photo?.source, photo?.source == source {
             photo = nil
         }
+        photoProblem = nil
         let sentFiles = Set(sent.files.map(\.id))
         files.removeAll { sentFiles.contains($0.id) }
         if voice == sent.voice {
@@ -342,16 +416,6 @@ public struct AttachmentDraft: Equatable, Sendable {
         if video?.id == sent.video?.id {
             video = nil
         }
-    }
-
-    /// Takes the photo of `encoded`, a copy of this draft whose photo was encoded at another
-    /// quality or with another metadata choice, and keeps the files and the voice note as they
-    /// are now. Returns false, without a change, when this draft has no photo or another one.
-    @discardableResult
-    public mutating func takePhotoQuality(from encoded: AttachmentDraft) -> Bool {
-        guard let updated = encoded.photo, updated.source == photo?.source else { return false }
-        photo = updated
-        return true
     }
 
     /// The fields as they would be sent, with the photo at `quality` (the selected one when

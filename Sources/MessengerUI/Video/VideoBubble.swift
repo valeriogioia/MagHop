@@ -27,12 +27,23 @@ struct VideoBubble: View {
     @State private var width: CGFloat = 0
     @Environment(\.windowLayout) private var windowLayout
     @Environment(\.attachmentBubbleKind) private var kind
+    @Environment(\.conversationColors) private var colors
     private var controller: VideoPlaybackController { .shared }
 
     var body: some View {
         switch Self.content(attachment, of: message, model: model) {
         case .playable(let playback, let geometry):
             picture(playback, geometry: geometry)
+        case .pending(let geometry):
+            ChatPhotoFrame(attachment: attachment, geometry: geometry, outgoing: outgoing, url: model.posterURL(attachment, of: message))
+                .overlay {
+                    Image(systemName: "video")
+                        .font(.system(size: 24))
+                        .foregroundStyle(outgoing ? colors.outgoingText : colors.accent)
+                        .accessibilityHidden(true)
+                }
+                .padding(kind == .bundle ? 0 : PhotoFit.inset)
+                .layoutValue(key: BubbleColumnCentered.self, value: true)
         case .unsupported:
             VideoNoticeRow(attachment: attachment, outgoing: outgoing, notice: .unsupported, request: request)
         case .gone(let notice):
@@ -46,6 +57,8 @@ struct VideoBubble: View {
         case playable(VideoPlayback, PhotoGeometry)
         /// Its copy is here, but this device cannot play it.
         case unsupported
+        /// Our video that cannot be shown before it is prepared: a frame of its size.
+        case pending(PhotoGeometry)
         /// Its copy is not here, with the reason.
         case gone(String)
     }
@@ -54,11 +67,24 @@ struct VideoBubble: View {
     @MainActor
     static func content(_ attachment: StoredAttachment, of message: StoredMessage, model: MessengerModel) -> Content {
         if attachment.isRemoved { return .gone(VideoText.removed) }
+        if message.isAwaitingPreparation { return pendingContent(attachment, of: message, model: model) }
         guard model.hasLocalCopy(attachment, of: message) else { return .gone(VideoText.missing) }
         guard VideoPlaybackController.shared.failedID != attachment.id,
               let playback = VideoPlayback(attachment, of: message, model: model) else { return .unsupported }
-        // Without a size it gets the frame of a common video.
-        return .playable(playback, attachment.geometry ?? PhotoGeometry(pixelWidth: 1280, pixelHeight: 720, orientation: 1))
+        return .playable(playback, attachment.geometry ?? unknownGeometry)
+    }
+
+    /// A video without a known size gets the frame of a common one.
+    private static let unknownGeometry = PhotoGeometry(pixelWidth: 1280, pixelHeight: 720, orientation: 1)
+
+    /// What shows for our video before the message left: it plays from what was chosen, and while
+    /// that is still being loaded only its place shows.
+    @MainActor
+    private static func pendingContent(_ attachment: StoredAttachment, of message: StoredMessage, model: MessengerModel) -> Content {
+        let geometry = attachment.geometry ?? unknownGeometry
+        guard VideoPlaybackController.shared.failedID != attachment.id,
+              let playback = VideoPlayback(attachment, of: message, model: model) else { return .pending(geometry) }
+        return .playable(playback, geometry)
     }
 
     /// Whether the controls sit in a band below the picture, which is too flat or too narrow for

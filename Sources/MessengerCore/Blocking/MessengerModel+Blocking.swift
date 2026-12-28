@@ -179,7 +179,7 @@ extension MessengerModel {
         for message in store.messages(with: destination)
         where message.direction == .outbound && (message.delivery ?? .queued).isInProgress {
             if store.markStopped(id: message.id) != nil {
-                stopped.append(message.id)
+                if message.isAwaitingPreparation { endPreparation(of: message.id) } else { stopped.append(message.id) }
             }
             outboundTransfers[message.id] = nil
             outboundAttempts[message.id] = nil
@@ -263,6 +263,10 @@ extension MessengerModel {
                 await stopEngineSending(id: message.id)
             }
             guard delivery.isInProgress else { continue }
+            if message.isAwaitingPreparation {
+                endPreparation(of: message.id)
+                continue
+            }
             outboundTransfers[message.id] = nil
             outboundAttempts[message.id] = nil
             await stopEngineSending(id: message.id)

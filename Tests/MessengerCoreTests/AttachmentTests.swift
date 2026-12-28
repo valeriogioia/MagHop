@@ -243,20 +243,25 @@ struct AttachmentDraftTests {
     }
 
     @Test("A photo encoded at another quality keeps what changed in the draft meanwhile")
-    func takePhotoQuality() throws {
+    func takeEncodedQuality() async throws {
         var draft = AttachmentDraft()
-        try draft.setPhoto(AttachmentSamples.jpeg(width: 400, height: 300), name: nil)
-        var encoded = draft
-        try encoded.setPhotoQuality(.original)
+        draft.choosePhoto(AttachmentSamples.jpeg(width: 400, height: 300), name: nil, quality: .medium, removingMetadata: false)
+        #expect(!draft.isReady && draft.needsPhotoWork(removed: false))
+        let source = draft
+        let encoded = try await source.settingPhotoMetadata(removed: false)
+        // Small comes with it, which the screens offer beside a larger one.
+        #expect(encoded.photo.map { Set($0.encodings.keys) } == [.small, .medium])
         draft.addFile(name: "Trail notes.txt", data: Data("notes".utf8))
-        let taken = draft.takePhotoQuality(from: encoded)
-        #expect(taken)
-        #expect(draft.photo?.quality == .original)
-        #expect(draft.files.count == 1)
+        draft.selectPhotoQuality(.original)
+        draft.takePhotoMetadata(from: encoded, madeFrom: source)
+        #expect(draft.photo?.quality == .original && draft.files.count == 1)
+        // The choice made meanwhile is still to be encoded; the earlier one is there.
+        #expect(!draft.isReady)
+        draft.selectPhotoQuality(.medium)
+        #expect(draft.isReady && !draft.needsPhotoWork(removed: false))
         // A photo removed or sent meanwhile does not come back.
         draft.removePhoto()
-        let takenAfterRemoval = draft.takePhotoQuality(from: encoded)
-        #expect(!takenAfterRemoval)
+        draft.takePhotoMetadata(from: encoded, madeFrom: source)
         #expect(draft.photo == nil)
     }
 }

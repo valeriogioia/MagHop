@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- You can send a photo or a video at once, also while MagHop still prepares it. The composer no longer
+  shows a progress bar. If there is still work to do, the message says **Preparing video…** or
+  **Preparing photo…** in the chat and goes out by itself when it is ready. You can write the next
+  message meanwhile, and closing MagHop does not lose it: the preparation goes on at the next opening,
+  within the 24 hours of the message.
+- If such a message cannot go, it says why below its bubble and nothing is sent. **Try again** prepares
+  the same message again. **Edit draft** brings the text, the video or photo and the files back into the
+  composer, for example to shorten a video that is too large.
+- If a video turns out to be larger than your relay takes, MagHop asks **Send directly?** on the message
+  and waits for your answer.
+
 ## 1.0.0 - 2026-12-28
 
 - On the Mac, a version of MagHop signed for the App Store keeps your identity when it replaces one you

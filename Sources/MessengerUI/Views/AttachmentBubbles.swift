@@ -115,7 +115,8 @@ struct AttachmentBubbleContent: View {
                             }
                         } else {
                             FileAttachmentRow(attachment: attachment, outgoing: outgoing) {
-                                request(.preview(attachment))
+                                // A picture that is still being prepared has nothing to open yet.
+                                if attachment.size > 0 || !message.isAwaitingPreparation { request(.preview(attachment)) }
                             }
                         }
                     case .audio:
@@ -146,14 +147,14 @@ struct AttachmentBubbleContent: View {
     /// missing, and drawn as a file row instead.
     static func photoGeometry(_ attachment: StoredAttachment, of message: StoredMessage, model: MessengerModel) -> PhotoGeometry? {
         guard attachment.usability == .ready, !attachment.isRemoved else { return nil }
-        return PhotoThumbnailCache.geometry(attachment) { model.attachmentURL(attachment, of: message) }
+        return PhotoThumbnailCache.geometry(attachment) { model.displayURL(attachment, of: message) }
     }
 
     /// The whole photo, aspect-fit at its own size (RM-084); a damaged or missing one offers
     /// Save to Files instead.
     @ViewBuilder
     private func photo(_ attachment: StoredAttachment) -> some View {
-        let url = model.attachmentURL(attachment, of: message)
+        let url = model.displayURL(attachment, of: message)
         if let url, let geometry = Self.photoGeometry(attachment, of: message, model: model) {
             ChatPhoto(attachment: attachment, geometry: geometry, outgoing: outgoing, url: url) {
                 request(.viewPhoto(attachment))
@@ -197,9 +198,12 @@ struct FileAttachmentRow: View {
                     Text(FileNameText.isolated(attachment.name))
                         .font(kind == nil ? .body.weight(.semibold) : ConversationType.body)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(AttachmentSizeText.item(attachment.size))
-                        .font(detail)
-                        .opacity(0.8)
+                    // A picture that is still being prepared has no size yet.
+                    if attachment.size > 0 {
+                        Text(AttachmentSizeText.item(attachment.size))
+                            .font(detail)
+                            .opacity(0.8)
+                    }
                     if let note {
                         Text(note)
                             .font(detail)
@@ -218,7 +222,8 @@ struct FileAttachmentRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("File \(FileNameText.isolated(attachment.name)), \(AttachmentSizeText.item(attachment.size))\(note.map { ". \($0)" } ?? "")")
+        .accessibilityLabel("File \(FileNameText.isolated(attachment.name))"
+            + (attachment.size > 0 ? ", \(AttachmentSizeText.item(attachment.size))" : "") + (note.map { ". \($0)" } ?? ""))
         .accessibilityHint(note == nil ? "Opens the file details" : AttachmentSaveText.savesCopyHint)
         .accessibilityAddTraits(.isButton)
     }
@@ -421,7 +426,9 @@ struct AttachmentInfoSection: View {
     /// Every item, where the copies are, and what can be done with them.
     private var items: some View {
         let attachments = message.attachments ?? []
-        let video = message.video.flatMap { model.hasLocalCopy($0, of: message) ? $0 : nil }
+        // Nothing can be saved or removed before the message left.
+        let isPending = message.isAwaitingPreparation
+        let video = isPending ? nil : message.video.flatMap { model.hasLocalCopy($0, of: message) ? $0 : nil }
         let total = message.encodedSize.map { " · \(AttachmentSizeText.amount($0)) total" } ?? ""
         return VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Attachments\(total)")
@@ -430,7 +437,7 @@ struct AttachmentInfoSection: View {
                     if index > 0 {
                         Divider().padding(.leading, 56)
                     }
-                    if attachment.isVideo, attachment.id == video?.id {
+                    if attachment.isVideo, attachment.id == video?.id || isPending {
                         videoRow(attachment)
                     } else if attachment.isUncheckedVideo {
                         CardRow(systemImage: "paperclip", title: VideoText.checking, subtitle: AttachmentSizeText.item(attachment.size))
@@ -483,7 +490,7 @@ struct AttachmentInfoSection: View {
                     .buttonStyle(.plain)
             }
             // A message whose only copy is the video has Remove video… alone.
-            if message.hasLocalAttachments, video == nil || attachments.contains(where: { !$0.isVideo && !$0.isRemoved }) {
+            if message.hasLocalAttachments, !isPending, video == nil || attachments.contains(where: { !$0.isVideo && !$0.isRemoved }) {
                 Button("Remove attachments…") { confirmsRemoval = true }
                     .font(.body.weight(.semibold))
                     .foregroundStyle(MagHopTone.badText)
@@ -533,7 +540,7 @@ struct AttachmentInfoSection: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(FileNameText.isolated(video.name))
                     .font(.body.weight(.semibold))
-                Text(VideoText.detail(duration: video.duration, size: video.size))
+                Text(VideoText.detail(duration: video.duration, size: video.size > 0 ? video.size : nil))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -542,7 +549,8 @@ struct AttachmentInfoSection: View {
         }
         .padding(12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(video.name), \(VideoText.spokenSummary(duration: video.duration)), \(AttachmentSizeText.item(video.size))")
+        .accessibilityLabel("\(video.name), \(VideoText.spokenSummary(duration: video.duration))"
+            + (video.size > 0 ? ", \(AttachmentSizeText.item(video.size))" : ""))
     }
 
     /// The playable voice note of the message, if any.
@@ -578,7 +586,9 @@ struct AttachmentInfoSection: View {
     }
 
     /// The size of an item; a voice note adds its length and extension: "12 KB · 0:06 · .ogg".
-    private func detail(_ attachment: StoredAttachment) -> String {
+    private func detail(_ attachment: StoredAttachment) -> String? {
+        // Not before a photo is prepared.
+        guard attachment.size > 0 || !message.isAwaitingPreparation else { return nil }
         let size = AttachmentSizeText.item(attachment.size)
         guard attachment.kind == .audio else { return size }
         let length = attachment.duration.map { " · " + VoiceNoteText.clock($0) } ?? ""

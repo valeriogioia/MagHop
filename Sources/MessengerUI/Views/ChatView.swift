@@ -67,9 +67,11 @@ struct ChatView: View {
     @ViewState private var pendingDeletion: DeletionRequest?
     /// Whether the alert was opened for the launch argument already.
     @ViewState private var promptedAtLaunch = false
-    /// Whether "Message deleted." shows above the composer.
-    @ViewState private var showsDeletedNotice = false
-    /// Hides "Message deleted." after a moment; replaced by each new deletion.
+    /// The sentence above the composer, such as "Message deleted."; nil hides it.
+    @ViewState private var composerNotice: String?
+    /// Whether the draft is on its way to the model, so that a second tap does not send it again.
+    @ViewState private var isHandingOver = false
+    /// Hides that sentence after a moment; replaced by each new one.
     @ViewState private var noticeTask: Task<Void, Never>?
     /// The photo, files and voice note of the draft. Its video is the model's (`wholeDraft`).
     @ViewState private var attachments: AttachmentDraft
@@ -417,8 +419,8 @@ struct ChatView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if showsDeletedNotice {
-                DeletedNotice()
+            if let composerNotice {
+                ComposerNotice(text: composerNotice)
                     .padding(.bottom, 12)
                     .transition(.opacity)
             }
@@ -535,9 +537,10 @@ struct ChatView: View {
         .onChange(of: attachments) { _, updated in
             model.setAttachmentDraft(updated, for: destination)
         }
-        .onChange(of: model.attachmentDrafts[destination]) { _, updated in
-            // A draft restored by Edit message or set at launch.
-            let restored = updated ?? AttachmentDraft()
+        .onChange(of: model.attachmentDrafts[destination]) { _, _ in
+            // A draft restored by Edit message, set at launch, or whose photo was encoded. As it is
+            // now: the composer may have changed it in the same pass.
+            let restored = model.attachmentDraft(for: destination).with(video: nil)
             if restored != attachments {
                 attachments = restored
                 draft = model.draft(for: destination)
@@ -641,7 +644,7 @@ struct ChatView: View {
         }
         .onChange(of: model.lastDeletion) { _, deletion in
             guard let deletion, deletion.peer == destination else { return }
-            showDeletedNotice()
+            showNotice(LocalMessageDeletion.announcement)
             // The model announces "Message deleted." once; focus moves after the alert or
             // Message info is gone.
             moveAccessibilityFocus(to: deletion.focusMessageID.map { .message($0) } ?? .header)
@@ -957,18 +960,18 @@ struct ChatView: View {
         }
     }
 
-    /// Shows "Message deleted." above the composer for a moment. VoiceOver hears the model's
-    /// announcement instead.
-    private func showDeletedNotice() {
+    /// Shows a sentence above the composer for a moment, such as "Message deleted." VoiceOver hears
+    /// an announcement instead.
+    private func showNotice(_ text: String) {
         noticeTask?.cancel()
         withAnimation {
-            showsDeletedNotice = true
+            composerNotice = text
         }
         noticeTask = Task {
             try? await Task.sleep(nanoseconds: 2_200_000_000)
             guard !Task.isCancelled else { return }
             withAnimation {
-                showsDeletedNotice = false
+                composerNotice = nil
             }
         }
     }
@@ -1052,7 +1055,6 @@ struct ChatView: View {
             shorten: { attach.isTrimming = true },
             preview: { attach.showsVideoPreview = true },
             remove: { model.removeVideo(for: destination) },
-            cancel: { model.cancelVideoPreparation(for: destination) },
             prepare: { model.restartVideoPreparation(for: destination) }
         )
     }
@@ -1106,6 +1108,8 @@ struct ChatView: View {
                 attachmentRequest = (message.id, request)
             },
             editMessage: { editMessage(message.id) },
+            editDraft: { editDraft(message.id) },
+            sendDirectly: { sendDirectly(message.id) },
             unreadAtOpen: unread.isInterleaved && unread.contains(message.id),
             reportMessage: message.direction == .inbound
                 ? { reportStart = ReportStart(destination: destination, message: message.id) } : nil,
@@ -1205,8 +1209,7 @@ struct ChatView: View {
                     AttachmentTray(
                         draft: $attachments,
                         video: whole.video.map { ($0, videoActions) },
-                        model: model,
-                        destination: destination,
+                        maximumSize: model.maximumMessageSize,
                         decision: model.limitDecision(caption: caption, draft: whole),
                         setQuality: setPhotoQuality,
                         sendDirectly: { send(sendDirectly: false, confirmFirst: true) }
@@ -1259,7 +1262,10 @@ struct ChatView: View {
                     attach: { openAttach() },
                     record: recordAction,
                     hasAttachments: !whole.isEmpty,
-                    isWaiting: !whole.isReady,
+                    isBlocked: { caption in
+                        // What the tray says cannot be sent; anything that is still prepared can.
+                        whole.isBlocked || (whole.isReady && !whole.isEmpty && model.limitDecision(caption: caption, draft: whole).exceedsSendLimit)
+                    },
                     pasteImage: { data in attach.paste(data) },
                     pasteVideo: pasteVideo,
                     maximumLargeLines: target == nil ? 3 : 2
@@ -1294,16 +1300,33 @@ struct ChatView: View {
         #endif
     }
 
-    /// Changes the photo quality: Medium and Original are encoded off the main thread once.
+    /// Changes the photo quality. The model encodes it, and the tray shows its size then.
     private func setPhotoQuality(_ quality: PhotoQuality) {
-        let current = attachments
+        attachments.selectPhotoQuality(quality)
+    }
+
+    /// Edit draft: a message that could not leave, or that waits for an answer, returns to the
+    /// composer. A newer draft there stays, and so does the message.
+    private func editDraft(_ id: UUID) {
         Task {
-            let result = await DraftEncoding.withQuality(current, quality)
-            if let result, attachments.takePhotoQuality(from: result) {
-                if let size = result.photo?.selected?.data.count {
-                    AccessibilityNotification.Announcement("\(quality.title), \(AttachmentSizeText.item(size))").post()
-                }
+            switch await model.editDraft(messageID: id) {
+            case .restored:
+                draft = model.draft(for: destination)
+                attachments = model.attachmentDraft(for: destination).with(video: nil)
+                inputFocused = true
+            case .occupied:
+                showNotice(MessengerModel.occupiedDraftText)
+                AccessibilityNotification.Announcement(MessengerModel.occupiedDraftText).post()
+            case .unavailable:
+                break
             }
+        }
+    }
+
+    /// Send directly, on a message that asks for it.
+    private func sendDirectly(_ id: UUID) {
+        Task {
+            await model.sendDirectly(messageID: id)
         }
     }
 
@@ -1315,25 +1338,31 @@ struct ChatView: View {
         inputFocused = true
     }
 
-    /// Sends the draft with its attachments. A message no known relay limit allows for asks
-    /// Send directly? first; `sendDirectly` is the confirmed choice.
+    /// Sends the draft with its attachments, also while its photo or video is still being
+    /// prepared. A message no known relay limit allows for asks Send directly? first, once its size
+    /// is known; `sendDirectly` is the confirmed choice.
     private func send(sendDirectly: Bool, confirmFirst: Bool = false) {
         let pending = wholeDraft
         guard !pending.isEmpty else {
             send()
             return
         }
-        guard pending.isReady else { return }
+        guard !pending.isBlocked, !isHandingOver else { return }
         let state = MessageDraft(text: draft, limit: model.maximumContentLength)
         guard !state.isTooLong else { return }
-        let decision = model.limitDecision(caption: draft, draft: pending)
-        if confirmFirst || (decision.needsDirectConfirmation && !sendDirectly) {
-            guard decision.needsDirectConfirmation else { return }
-            attach.directConfirmation = DirectConfirmation(decision: decision)
-            return
+        // The size is decided now only when it is known; otherwise the message asks, if it must.
+        if pending.isReady {
+            let decision = model.limitDecision(caption: draft, draft: pending)
+            if confirmFirst || (decision.needsDirectConfirmation && !sendDirectly) {
+                guard decision.needsDirectConfirmation else { return }
+                attach.directConfirmation = DirectConfirmation(decision: decision)
+                return
+            }
         }
         let text = draft
+        isHandingOver = true
         Task {
+            defer { isHandingOver = false }
             switch await model.send(text, attachments: pending, sendDirectly: sendDirectly, to: destination) {
             case .sent:
                 // A fresh recording with a long opening silence counts toward the suggestion.
@@ -1829,8 +1858,9 @@ struct ComposerBar: View {
     var record: (() -> Void)?
     /// Whether the draft has attachments, so that Send works with no text.
     var hasAttachments = false
-    /// Whether Send waits for the video of the draft; the text can be edited meanwhile.
-    var isWaiting = false
+    /// Whether something attached is known not to work with the text as the caption: Send waits
+    /// until it was changed, and the text can be edited meanwhile.
+    var isBlocked: (String) -> Bool = { _ in false }
     /// Receives the bytes of an image pasted into the field (iOS); nil pastes text only.
     var pasteImage: ((Data) -> Void)?
     /// Receives a video pasted into the field; nil pastes text only.
@@ -1950,7 +1980,7 @@ struct ComposerBar: View {
 
     /// Whether Send works: there is something to send, not too long and ready.
     private func canSend(_ state: MessageDraft) -> Bool {
-        !isWaiting && (state.canSend || (hasAttachments && !state.isTooLong))
+        (state.canSend || (hasAttachments && !state.isTooLong)) && !isBlocked(state.text)
     }
 
     /// "Remove N characters", in the error color.
@@ -2231,14 +2261,18 @@ struct DeletionRequest: Identifiable, Equatable {
     let origin: ChatFocus
 }
 
-/// "Message deleted.", shown briefly above the composer after a deletion. Hidden from
-/// VoiceOver, which hears the announcement instead.
-private struct DeletedNotice: View {
+/// A sentence shown briefly above the composer, such as "Message deleted." Hidden from VoiceOver,
+/// which hears the announcement instead.
+private struct ComposerNotice: View {
+    /// The sentence.
+    let text: String
+
     /// The capsule with the text.
     var body: some View {
-        Text(LocalMessageDeletion.announcement)
+        Text(text)
             .font(.subheadline)
             .foregroundStyle(.primary)
+            .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
             .background(MagHopSurface.group, in: Capsule())
@@ -2405,6 +2439,10 @@ struct MessageRow: View {
     var openAttachment: ((AttachmentRequest) -> Void)?
     /// Edit message, after a size refusal.
     var editMessage: (() -> Void)?
+    /// Edit draft, on a message whose photo or video cannot be sent as it is or needs an answer.
+    var editDraft: (() -> Void)?
+    /// Send directly, on a message that asks for it.
+    var sendDirectly: (() -> Void)?
     /// Whether "Unread at open" follows the time: a captured row of interleaved relay history.
     var unreadAtOpen = false
     /// Report message, for a received message (RM-064); nil hides it.
@@ -2646,6 +2684,10 @@ struct MessageRow: View {
         var transcriptItems = transcriptMenuItems
         let caption = transcriptItems.isEmpty ? nil : "Copy caption"
         var editPending = offersEditInMenu
+        // The answers a message waits for, or the way on after a failure, as below the bubble.
+        if offersEditDraft || receipt?.kind == .directChoice, let editDraft {
+            items.append(MessageMenuItem(title: Self.editDraftTitle, systemImage: "pencil", action: editDraft))
+        }
         for action in actions {
             if editPending, action == .info || action == .deleteMessage, let editMessage {
                 items.append(MessageMenuItem(title: "Edit message", systemImage: "pencil", action: editMessage))
@@ -2714,7 +2756,7 @@ struct MessageRow: View {
 
     /// Save video (Save… on the Mac) and Share… of a video whose copy is here.
     private var videoExportItems: [MessageMenuItem] {
-        guard let openAttachment, let video else { return [] }
+        guard let openAttachment, let video, !message.isAwaitingPreparation else { return [] }
         if case .gone = video.content { return [] }
         let attachment = video.attachment
         return [
@@ -2913,7 +2955,9 @@ struct MessageRow: View {
                 }
                 Group {
                     if outgoing {
-                        (files.isEmpty ? receiptText(receipt) : Text("\(LiftedFilesPreview.size(of: files)) · \(receiptText(receipt))"))
+                        // The size only when it is known.
+                        (files.isEmpty || files.contains { $0.size == 0 }
+                            ? receiptText(receipt) : Text("\(LiftedFilesPreview.size(of: files)) · \(receiptText(receipt))"))
                             .foregroundStyle(colors.outgoingSecondary)
                     } else {
                         let arrival = MessageInfo.timeLabel(for: message, time: time)
@@ -3060,7 +3104,7 @@ struct MessageRow: View {
                     chip
                 }
                 reactionFailureLine
-                if let note = receipt?.note {
+                if let note = receipt?.note, !showsDirectCard {
                     RetryNoteText(text: note, nextStep: receipt?.nextStep)
                         .font(.footnote)
                         .magHopSupportingText()
@@ -3091,7 +3135,9 @@ struct MessageRow: View {
                 .compactMap { $0 }.joined(separator: ". "))
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
-            if receipt?.canRetry == true, retry != nil || delete != nil {
+            if receipt?.kind == .directChoice {
+                directChoice
+            } else if receipt?.canRetry == true || offersEditDraft, retry != nil || delete != nil {
                 recoveryActions
             } else {
                 stopSendingButton
@@ -3104,28 +3150,15 @@ struct MessageRow: View {
     /// top of their own 44 × 44 pt targets, which grow downwards, 2 pt below the receipt.
     private var recoveryActions: some View {
         HStack(alignment: .top, spacing: 4) {
-            if isTooLarge, let editMessage {
-                Button(action: editMessage) {
-                    Text("Edit message")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(colors.accent)
-                        .padding(.horizontal, 4)
-                        .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: .top)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Returns the text and attachments to the composer")
+            if offersEditDraft, let editDraft {
+                recoveryButton(Self.editDraftTitle, action: editDraft)
+                    .accessibilityHint("Returns the text and attachments to the composer")
+            } else if isTooLarge, let editMessage {
+                recoveryButton("Edit message", action: editMessage)
+                    .accessibilityHint("Returns the text and attachments to the composer")
             } else if let retry, canTryAgain {
-                Button(action: retry) {
-                    Text("Try again")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(colors.accent)
-                        .padding(.horizontal, 4)
-                        .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: .top)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Try sending this message again")
+                recoveryButton("Try again", action: retry)
+                    .accessibilityLabel("Try sending this message again")
             }
             if let delete {
                 Button {
@@ -3143,6 +3176,84 @@ struct MessageRow: View {
                 .chatAccessibilityFocus(accessibilityFocus, .trash(message.id))
             }
         }
+    }
+
+    /// "Edit draft", below the bubble, in the menu and for VoiceOver.
+    private static let editDraftTitle = "Edit draft"
+
+    /// One action of the line below our message, in words.
+    private func recoveryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(colors.accent)
+                .padding(.horizontal, 4)
+                .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: .top)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Whether Edit draft takes the place of Try again: the same photo or video would fail again.
+    private var offersEditDraft: Bool {
+        editDraft != nil && message.preparation?.canRetry == false && message.delivery?.isInProgress != true
+    }
+
+    /// Whether "Send directly?" is a card below the receipt, as on iPad and Mac.
+    private var showsDirectCard: Bool {
+        receipt?.kind == .directChoice && VideoNoticeRow.isWide(windowLayout) && !dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// The answers to "Send directly?" below our message: two words on iPhone, a card with the
+    /// question's text on iPad and Mac.
+    @ViewBuilder
+    private var directChoice: some View {
+        if showsDirectCard, let editDraft, let sendDirectly {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(receipt?.note ?? "")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // The message says it.
+                    .accessibilityHidden(true)
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    recoveryButton(Self.editDraftTitle, action: editDraft)
+                        .frame(minHeight: MagHopStyle.minimumTarget, alignment: .center)
+                    Button(action: sendDirectly) {
+                        Text("Send directly")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(colors.actionText)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 34)
+                            .background(colors.action, in: Capsule())
+                            .frame(minHeight: MagHopStyle.minimumTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(EdgeInsets(top: 12, leading: 14, bottom: 6, trailing: 10))
+            .frame(maxWidth: 340, alignment: .leading)
+            .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
+                    .strokeBorder(ConversationStyle.hairline, lineWidth: 1)
+            }
+            .padding(.top, 4)
+        } else {
+            // One above the other where large text leaves no room side by side.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 12) { directButtons }
+                VStack(alignment: .trailing, spacing: 0) { directButtons }
+            }
+        }
+    }
+
+    /// Edit draft and Send directly, in words.
+    @ViewBuilder
+    private var directButtons: some View {
+        if let editDraft { recoveryButton(Self.editDraftTitle, action: editDraft) }
+        if let sendDirectly { recoveryButton("Send directly", action: sendDirectly) }
     }
 
     /// Whether Try again can work: on the Mac not for a message refused for its size (Edit
@@ -3169,6 +3280,8 @@ struct MessageRow: View {
 
     /// Whether our message was refused for its size: Edit message replaces Try again.
     private var isTooLarge: Bool {
+        // One that was still being prepared says it itself, with Edit draft.
+        guard !message.isAwaitingPreparation else { return false }
         if case .failed(let reason)? = message.delivery, reason == OutboundStatus.tooLargeReason { return true }
         return false
     }
@@ -3178,6 +3291,14 @@ struct MessageRow: View {
         guard let attachments = message.attachments, !attachments.isEmpty else { return nil }
         if message.video == nil, attachments.allSatisfy(\.isRemoved) { return "Attachments removed" }
         return attachments.map { attachment in
+            // One that is still being prepared has no size yet.
+            guard attachment.size > 0 || !message.isAwaitingPreparation else {
+                switch attachment.kind {
+                case .image: return "Photo"
+                case .file where attachment.isVideo: return VideoText.spokenSummary(duration: attachment.duration)
+                default: return "File \(attachment.name)"
+                }
+            }
             let size = AttachmentSizeText.item(attachment.size)
             switch attachment.kind {
             case .image: return "Photo, \(size)"
@@ -3199,7 +3320,7 @@ struct MessageRow: View {
     private func videoSummary(_ attachment: StoredAttachment, size: String) -> String {
         guard let model else { return "" }
         switch VideoBubble.content(attachment, of: message, model: model) {
-        case .playable: return VideoText.spokenSummary(duration: attachment.duration) + ", " + size
+        case .playable, .pending: return VideoText.spokenSummary(duration: attachment.duration) + ", " + size
         case .unsupported: return "\(attachment.name), \(size). \(VideoText.unsupported)"
         case .gone(let reason): return reason
         }
@@ -3236,7 +3357,7 @@ struct MessageRow: View {
             case .unsupported:
                 Button(AttachmentSaveText.save) { openAttachment(.saveVideo(video.attachment)) }
                 Button(FileDetailsText.share) { openAttachment(.shareVideo(video.attachment)) }
-            case .gone:
+            case .gone, .pending:
                 EmptyView()
             }
         }
@@ -3245,7 +3366,8 @@ struct MessageRow: View {
     /// Stop sending, in sight below our video while it is on its way.
     @ViewBuilder
     private var stopSendingButton: some View {
-        if message.video != nil, let stopSending, actions.contains(.stopSending) {
+        // While it is prepared, Stop sending is in the menu only.
+        if message.video != nil, !message.isAwaitingPreparation, let stopSending, actions.contains(.stopSending) {
             Button(action: stopSending) {
                 Text(MessageAction.stopSending.title)
                     .font(.subheadline.weight(.semibold))
@@ -3324,8 +3446,10 @@ struct MessageRow: View {
     private func showsPicture(_ attachment: StoredAttachment) -> Bool {
         guard let model else { return false }
         if attachment.isVideo {
-            if case .playable = VideoBubble.content(attachment, of: message, model: model) { return true }
-            return false
+            switch VideoBubble.content(attachment, of: message, model: model) {
+            case .playable, .pending: return true
+            case .unsupported, .gone: return false
+            }
         }
         return attachment.kind == .image && AttachmentBubbleContent.photoGeometry(attachment, of: message, model: model) != nil
     }
@@ -3647,6 +3771,12 @@ struct MessageRow: View {
         if offersEditInMenu, let editMessage {
             Button("Edit message", action: editMessage)
         }
+        if offersEditDraft || receipt?.kind == .directChoice, let editDraft {
+            Button(Self.editDraftTitle, action: editDraft)
+        }
+        if receipt?.kind == .directChoice, let sendDirectly {
+            Button("Send directly", action: sendDirectly)
+        }
         ForEach(actions, id: \.self) { action in
             Button(action.title) { perform(action) }
         }
@@ -3687,6 +3817,7 @@ struct MessageRow: View {
         case .unconfirmed: "clock"
         case .retrying: "clock"
         case .stopped: "stop.circle"
+        case .preparingMedia, .directChoice: "clock"
         }
     }
 }

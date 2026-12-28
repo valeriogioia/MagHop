@@ -186,6 +186,19 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
         }
     }
 
+    /// The decision made earlier for a message that waits for the answer to Send directly?.
+    init(total: Int, exceedsRelayLimit: Bool, relayLimitKilobytes: Int64?, videoQuality: PhotoQuality?) {
+        self.total = total
+        self.exceedsRelayLimit = exceedsRelayLimit
+        self.relayLimitKilobytes = relayLimitKilobytes
+        self.videoQuality = videoQuality
+        exceedsTypicalDirectLimit = total > MessageSizing.typicalDirectLimit
+        exceedsSendLimit = false
+        fitsRelay = false
+        smallFitsRelay = false
+        isVideoFromFiles = false
+    }
+
     /// Largest packed message the app sends: 25 MB, segmented above 1 MiB.
     public static let maximumMessageSize = 25_000_000
 

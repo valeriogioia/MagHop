@@ -21,13 +21,13 @@ extension MessengerModel {
     public func setAttachmentDraft(_ draft: AttachmentDraft, for destination: Data) {
         let draft = draft.with(video: nil)
         attachmentDrafts[destination] = draft.isEmpty ? nil : draft
-        followPhotoMetadataSetting(in: destination)
+        preparePhotos(in: destination)
     }
 
     /// What became of an image chosen as a photo.
     public enum PhotoAddResult: Equatable, Sendable {
-        /// It is the draft's photo now, with this size at Small.
-        case photo(size: Int)
+        /// It is the draft's photo now. It is encoded silently; Send need not wait for it.
+        case photo
         /// It joined as a file, because the draft got another photo or a video meanwhile.
         case file
         /// It is not an image that can be read.
@@ -36,13 +36,13 @@ extension MessengerModel {
         case full
     }
 
-    /// Makes an image the photo of a conversation's draft, encoded at Small off the main thread, in
-    /// place of its photo or its video. The caller has asked about replacing. What else was added
-    /// or removed meanwhile stays so, also when the conversation was left.
+    /// Makes an image the photo of a conversation's draft at Small, in place of its photo or its
+    /// video, and encodes it after this returns. The caller has asked about replacing. What else was
+    /// added or removed meanwhile stays so, also when the conversation was left.
     @discardableResult
     public func setDraftPhoto(_ data: Data, name: String?, to destination: Data) async -> PhotoAddResult {
         let (photo, video) = (attachmentDrafts[destination]?.photo, videoDrafts[destination]?.id)
-        guard let encoded = await Self.encodedPhoto(data, name: name, removingMetadata: removesMediaMetadata) else { return .unreadable }
+        guard await Self.isPhoto(data) else { return .unreadable }
         var draft = attachmentDrafts[destination] ?? AttachmentDraft()
         // Nobody was asked about one that came meanwhile.
         if let current = videoDrafts[destination]?.id, current != video {
@@ -51,10 +51,10 @@ extension MessengerModel {
         if let current = draft.photo, current.source != photo?.source {
             return addDraftPicture(data, name: name, to: destination) ? .file : .full
         }
-        draft.setPhoto(encoded)
+        draft.choosePhoto(data, name: name, removingMetadata: removesMediaMetadata)
         setAttachmentDraft(draft, for: destination)
         removeVideo(for: destination)
-        return .photo(size: encoded.selected?.data.count ?? 0)
+        return .photo
     }
 
     /// Adds an image to a conversation's draft as a file that follows Remove metadata, so that
@@ -68,12 +68,10 @@ extension MessengerModel {
         return true
     }
 
-    /// A photo at Small, encoded off the main thread; nil when the bytes are not an image.
+    /// Whether bytes are an image that can be shown, checked off the main thread.
     @concurrent
-    private static func encodedPhoto(_ data: Data, name: String?, removingMetadata: Bool) async -> AttachmentDraft.Photo? {
-        var draft = AttachmentDraft()
-        try? draft.setPhoto(data, name: name, removingMetadata: removingMetadata)
-        return draft.photo
+    public static func isPhoto(_ data: Data) async -> Bool {
+        PhotoEncoder.validate(data) != nil
     }
 
     /// Settings → Privacy → Remove metadata.
@@ -92,25 +90,47 @@ extension MessengerModel {
         store.updateSettings(updated)
         saveNow()
         for destination in Array(attachmentDrafts.keys) {
-            followPhotoMetadataSetting(in: destination)
+            attachmentDrafts[destination]?.photoProblem = nil
+            preparePhotos(in: destination)
         }
         for destination in Array(videoDrafts.keys) {
             followMetadataSetting(ofVideoFor: destination)
         }
     }
 
-    /// Encodes the photo of a conversation's draft and the pictures beside it again when they do
-    /// not follow Remove metadata, so that the sizes shown are those that would be sent.
-    /// `send` checks it again.
-    private func followPhotoMetadataSetting(in destination: Data) {
+    /// Encodes the photo of a conversation's draft and the pictures beside it when they are not
+    /// encoded for their quality and Remove metadata, one round after the other until they are.
+    /// Nothing shows meanwhile; a picture that cannot be sent this way is named in the draft.
+    private func preparePhotos(in destination: Data) {
+        guard photoWork.drafts[destination] == nil, let draft = attachmentDrafts[destination], draft.photoProblem == nil,
+              draft.needsPhotoWork(removed: settings.removesMediaMetadata) else { return }
+        let id = UUID()
+        let encode = photoWork.encode
+        photoWork.drafts[destination] = id
         let removed = settings.removesMediaMetadata
-        guard let draft = attachmentDrafts[destination], !draft.followsPhotoMetadata(removed: removed) else { return }
-        Task {
-            guard let encoded = try? await draft.settingPhotoMetadata(removed: removed),
-                  var current = attachmentDrafts[destination] else { return }
-            // What was added to the draft meanwhile stays; a newer choice is followed next.
-            current.takePhotoMetadata(from: encoded, madeFrom: draft)
-            setAttachmentDraft(current, for: destination)
+        Task { [weak self] in
+            let result: Result<AttachmentDraft, AttachmentDraft.PhotoMetadataError>
+            do throws(AttachmentDraft.PhotoMetadataError) {
+                result = .success(try await draft.settingPhotoMetadata(removed: removed, encode: encode))
+            } catch {
+                result = .failure(error)
+            }
+            // The message was sent meanwhile: it does the rest of the work itself.
+            guard let self, self.photoWork.drafts[destination] == id else { return }
+            self.photoWork.drafts[destination] = nil
+            guard var current = self.attachmentDrafts[destination] else { return }
+            switch result {
+            case .success(let encoded):
+                // What was added to the draft meanwhile stays; a newer choice is followed next.
+                current.takePhotoMetadata(from: encoded, madeFrom: draft)
+            case .failure(let problem):
+                // Of the same pictures and the same choice only.
+                if current == draft, removed == self.settings.removesMediaMetadata {
+                    current.photoProblem = problem
+                    self.announce(problem.text)
+                }
+            }
+            self.setAttachmentDraft(current, for: destination)
         }
     }
 
@@ -147,12 +167,12 @@ extension MessengerModel {
 
     /// Why a message with attachments was not sent.
     public enum AttachmentSendResult: Equatable, Sendable {
-        /// Stored and handed to the engine.
+        /// Stored, and handed to the engine unless its photo or video is still being prepared.
         case sent
         /// The size needs the user's confirmation first (Send directly?).
         case needsDirectConfirmation(AttachmentLimitDecision)
-        /// Nothing to send, the caption is too long, the video is not ready, or the message
-        /// exceeds the send limit.
+        /// Nothing to send, the caption is too long, an attachment is known not to work, or the
+        /// message exceeds the send limit.
         case refused
         /// The attachments could not be saved on this device.
         case storageFailed
@@ -164,6 +184,10 @@ extension MessengerModel {
     /// is stored with the message and kept on every retry. The attachments are stored privately
     /// first, then the message, then it goes to the engine. The draft of the conversation is
     /// cleared on success.
+    ///
+    /// A photo or a video that is still being prepared does not hold it up: the message is
+    /// accepted and stored at once, and leaves when it is ready (see
+    /// `MessengerModel+Preparation`). Its size is decided then.
     @discardableResult
     public func send(_ text: String, attachments draft: AttachmentDraft, sendDirectly: Bool, to destination: Data) async
         -> AttachmentSendResult {
@@ -171,30 +195,21 @@ extension MessengerModel {
         guard !draft.isEmpty else {
             return await send(text, to: destination) ? .sent : .refused
         }
-        guard !photoSendsInPreparation.contains(destination) else { return .refused }
-        // The setting as it is now decides, also for a photo chosen before it changed.
-        while !draft.followsPhotoMetadata(removed: settings.removesMediaMetadata) {
-            photoSendsInPreparation.insert(destination)
-            defer { photoSendsInPreparation.remove(destination) }
-            do {
-                draft = try await draft.settingPhotoMetadata(removed: settings.removesMediaMetadata)
-            } catch {
-                storageError = error.text
-                return .storageFailed
-            }
-        }
         let caption = MessageDraft(text: text, limit: maximumContentLength)
-        guard !caption.isTooLong, draft.isReady, destination.count == 16, !isBlocked(destination) else { return .refused }
+        guard !caption.isTooLong, destination.count == 16, !isBlocked(destination) else { return .refused }
         // Never an earlier video while a new one is loaded in its place, or one that was removed.
-        guard !isLoadingVideo(for: destination), draft.video.map({ $0.id == videoDrafts[destination]?.id }) ?? true else {
-            return .refused
-        }
-        // The setting once more, for the file that would go: one made before it changed never does.
-        guard draft.video?.followsMetadata(removed: settings.removesMediaMetadata) ?? true else {
+        guard draft.video.map({ $0.id == videoDrafts[destination]?.id }) ?? true else { return .refused }
+        // The setting as it is now decides, also for a photo or a video chosen before it changed.
+        let removed = settings.removesMediaMetadata
+        if draft.video != nil {
             followMetadataSetting(ofVideoFor: destination)
-            return .refused
+            draft.video = videoDrafts[destination]
         }
+        guard !draft.isBlocked else { return .refused }
         let body = caption.isBlank ? "" : text
+        guard draft.isReady, !draft.needsPhotoWork(removed: removed), draft.video?.followsMetadata(removed: removed) ?? true else {
+            return sendWhilePreparing(body, attachments: draft, sendDirectly: sendDirectly, to: destination)
+        }
         let decision = limitDecision(caption: body, draft: draft)
         guard !decision.exceedsSendLimit else { return .refused }
         if decision.needsDirectConfirmation, !sendDirectly {
@@ -266,6 +281,7 @@ extension MessengerModel {
     /// message instead).
     public func canResendAttachments(of message: StoredMessage) -> Bool {
         guard let records = message.attachments else { return true }
+        if message.isAwaitingPreparation { return canPrepareAgain(message) }
         if case .failed(let reason)? = message.delivery, reason == OutboundStatus.tooLargeReason { return false }
         return store.attachmentFiles.fields(for: records, messageID: message.id) != nil
     }
@@ -283,7 +299,9 @@ extension MessengerModel {
     /// at Original. The failed message stays.
     @discardableResult
     public func editMessage(messageID: UUID) -> Bool {
-        guard let message = store.outboundMessage(id: messageID), let all = message.attachments else { return false }
+        guard let message = store.outboundMessage(id: messageID), let all = message.attachments, !message.isAwaitingPreparation else {
+            return false
+        }
         let video = message.video
         let records = all.filter { $0.id != video?.id }
         guard let fields = store.attachmentFiles.fields(for: records, messageID: messageID),
@@ -479,7 +497,8 @@ extension MessengerModel {
     /// copies are not touched. Returns the bytes freed, or nil when nothing was removed.
     @discardableResult
     public func removeAttachments(messageID: UUID, peer: Data) -> Int? {
-        guard let message = store.messages(with: peer).first(where: { $0.id == messageID }), message.hasLocalAttachments else {
+        guard let message = store.messages(with: peer).first(where: { $0.id == messageID }), message.hasLocalAttachments,
+              !message.isAwaitingPreparation else {
             return nil
         }
         let freed = store.attachmentFiles.removeAll(messageID: messageID)

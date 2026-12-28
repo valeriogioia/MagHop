@@ -18,14 +18,44 @@ public struct VideoTools: Sendable {
     }
 }
 
+/// One run of a video preparation. It belongs to a draft, or to a message that was sent while the
+/// preparation went on; Send hands it over as it is.
+struct VideoAttempt {
+    /// What the result is for.
+    enum Owner: Equatable {
+        /// The draft of a conversation.
+        case draft(Data)
+        /// A message of ours that waits for it.
+        case message(UUID)
+    }
+
+    /// What the result is for.
+    var owner: Owner
+    /// What is prepared; nil while the stored source of a message is copied for it.
+    var request: VideoPreparationRequest?
+    /// How often the app had left the screen when it started (`VideoWork.backgroundVisits`).
+    let visit: Int
+    /// The share done in whole percent, reported to what keeps the screen on.
+    var percent = -1
+    /// The work. It is cancelled only through this task.
+    var task: Task<Void, Never>?
+}
+
 /// What the model keeps about videos while the app runs, apart from the drafts the screens see.
 struct VideoWork {
-    /// The preparation of each conversation's draft.
-    var preparations: [Data: Task<Void, Never>] = [:]
-    /// The drafts whose preparation iOS stopped while the app was in the background.
-    var interrupted: Set<Data> = []
+    /// The running preparations. One that is not here any more was replaced or stopped, and what it
+    /// still brings is discarded.
+    var attempts: [UUID: VideoAttempt] = [:]
+    /// The drafts and messages whose preparation iOS stopped while the app was in the background.
+    var interrupted: [VideoAttempt.Owner] = []
+    /// How often the app went to the background.
+    var backgroundVisits = 0
     /// The file being loaded and copied for each conversation, by the id of its draft.
     var choices: [Data: UUID] = [:]
+    /// The messages that were sent while their file was still loaded, by the id of the draft.
+    var sentChoices: [UUID: UUID] = [:]
+    /// The messages that Edit draft is turning back into a draft.
+    var restoring: Set<UUID> = []
     /// The earlier video of each conversation whose new one is still being loaded. It comes back
     /// when the new file cannot be read.
     var replaced: [Data: VideoDraft] = [:]
@@ -85,8 +115,8 @@ extension MessengerModel {
 
     /// Makes a file the draft's video and prepares it. The preparation goes on after this returns.
     ///
-    /// The tray shows the video at once, while its file is still loaded, and Send waits for it. An
-    /// earlier video is kept aside until the new one can be read, so a file that fails replaces
+    /// The tray shows the video at once, while its file is still loaded. A message sent meanwhile
+    /// takes the file when it arrives. An earlier video is kept aside until the new one can be read, so a file that fails replaces
     /// nothing. The caller has asked about replacing: the photo and the voice note go as soon as
     /// the video is there, also when the conversation was left meanwhile.
     ///
@@ -142,6 +172,10 @@ extension MessengerModel {
             return isCurrent ? .failed : .superseded
         }
         picked.discard()
+        if let messageID = videoWork.sentChoices.removeValue(forKey: draft.id) {
+            takeSource(source, for: messageID)
+            return .superseded
+        }
         guard videoWork.choices[destination] == draft.id else {
             await tools.preparer.discard(source)
             return .superseded
@@ -160,8 +194,13 @@ extension MessengerModel {
     }
 
     /// Ends a choice that gave no video: its placeholder leaves the tray and an earlier video
-    /// comes back. Returns false when another choice or a removal ended it before.
+    /// comes back. Returns false when another choice or a removal ended it before, or when the
+    /// message was sent already, which then says that its video is missing.
     private func endChoice(_ id: UUID, for destination: Data) -> Bool {
+        if let messageID = videoWork.sentChoices.removeValue(forKey: id) {
+            stopPreparation(of: messageID, problem: .sourceMissing)
+            return false
+        }
         guard videoWork.choices[destination] == id else { return false }
         videoWork.choices[destination] = nil
         videoDrafts[destination] = videoWork.replaced.removeValue(forKey: destination)
@@ -170,14 +209,19 @@ extension MessengerModel {
         return true
     }
 
-    /// Whether the file of a conversation's video is still being loaded, so that nothing is sent.
+    /// Whether the file of a conversation's video is still being loaded.
     func isLoadingVideo(for destination: Data) -> Bool {
         videoWork.choices[destination] != nil
     }
 
     /// Removes the working files of a video that left its draft.
-    private func discardVideo(_ draft: VideoDraft?) {
-        guard let source = draft?.source, let tools = videoTools else { return }
+    func discardVideo(_ draft: VideoDraft?) {
+        discardSource(draft?.source)
+    }
+
+    /// Removes a working copy with everything prepared from it.
+    func discardSource(_ source: VideoSource?) {
+        guard let source, let tools = videoTools else { return }
         Task { await tools.preparer.discard(source) }
     }
 
@@ -216,15 +260,7 @@ extension MessengerModel {
         prepareVideo(for: destination)
     }
 
-    /// Stops the preparation; the video and the choices stay in the draft.
-    public func cancelVideoPreparation(for destination: Data) {
-        guard videoDrafts[destination]?.phase == .preparing else { return }
-        endPreparation(for: destination)
-        videoDrafts[destination]?.stop()
-        announce("Preparation cancelled. Draft kept.")
-    }
-
-    /// Prepares the draft's video again (Prepare video, Try again).
+    /// Prepares the draft's video again (Try again).
     public func restartVideoPreparation(for destination: Data) {
         guard videoDrafts[destination]?.prepared == nil else { return }
         videoDrafts[destination]?.restart()
@@ -243,74 +279,125 @@ extension MessengerModel {
     func resumeInterruptedVideos() {
         let stopped = videoWork.interrupted
         videoWork.interrupted = []
-        for destination in stopped where videoDrafts[destination]?.phase == .preparing {
-            prepareVideo(for: destination)
+        for owner in stopped {
+            switch owner {
+            case .draft(let destination): prepareVideo(for: destination)
+            case .message(let id): startPreparation(of: id)
+            }
         }
     }
 
-    /// Cancels the running preparation of a draft and forgets its progress.
+    /// Cancels the running preparation of a draft or a message, and forgets one that iOS stopped.
+    /// The working copy of a message goes with it; that of a draft stays in the draft.
+    func endAttempts(of owner: VideoAttempt.Owner) {
+        videoWork.interrupted.removeAll { $0 == owner }
+        for (id, attempt) in videoWork.attempts where attempt.owner == owner {
+            videoWork.attempts[id] = nil
+            attempt.task?.cancel()
+            if case .message = owner { discardSource(attempt.request?.source) }
+        }
+    }
+
+    /// Cancels the running preparation of a draft.
     private func endPreparation(for destination: Data) {
-        videoWork.preparations.removeValue(forKey: destination)?.cancel()
-        videoWork.interrupted.remove(destination)
-        videoProgress[destination] = nil
+        endAttempts(of: .draft(destination))
     }
 
     /// Starts the preparation the draft's choices ask for, in place of a running one. Does nothing
-    /// while the file is still copied, after Cancel, or when the result is already there.
-    private func prepareVideo(for destination: Data) {
+    /// while the file is still copied, or when the result is already there. Nothing is said about
+    /// it: only a failure shows in the draft.
+    func prepareVideo(for destination: Data) {
         endPreparation(for: destination)
-        guard let tools = videoTools, let draft = videoDrafts[destination], draft.phase == .preparing, let request = draft.request else {
-            return
-        }
-        announce("Preparing video.")
+        guard let draft = videoDrafts[destination], draft.phase == .preparing, let request = draft.request else { return }
+        startAttempt(request, for: .draft(destination))
+    }
+
+    /// Starts one preparation of a video that has its working copy.
+    func startAttempt(_ request: VideoPreparationRequest, for owner: VideoAttempt.Owner) {
+        startAttempt(for: owner, request: request) { _ in request }
+    }
+
+    /// Starts one preparation.
+    ///
+    /// - Parameters:
+    ///   - owner: What the result is for.
+    ///   - request: What to prepare, when it is known already.
+    ///   - makeRequest: Gives what to prepare, after the source was copied for example.
+    func startAttempt(
+        for owner: VideoAttempt.Owner, request: VideoPreparationRequest?,
+        makeRequest: @escaping @Sendable (VideoTools) async throws -> VideoPreparationRequest
+    ) {
+        guard let tools = videoTools else { return }
+        let id = UUID()
+        videoWork.attempts[id] = VideoAttempt(owner: owner, request: request, visit: videoWork.backgroundVisits)
         let report: @Sendable (Double) -> Void = { [weak self] share in
             guard let self else { return }
-            Task { @MainActor in
-                self.noteVideoProgress(share, of: request, for: destination)
-            }
+            Task { @MainActor in self.noteVideoProgress(share, of: id) }
         }
-        videoWork.preparations[destination] = Task { [weak self] in
+        videoWork.attempts[id]?.task = Task { [weak self] in
             let outcome: Result<PreparedVideo, any Error>
             do {
+                let request = try await makeRequest(tools)
+                guard self?.videoWork.attempts[id] != nil else {
+                    // Stopped while the source was copied.
+                    if case .message = owner { await tools.preparer.discard(request.source) }
+                    return
+                }
+                self?.videoWork.attempts[id]?.request = request
                 outcome = .success(try await tools.preparer.prepare(request, progress: report))
             } catch {
                 outcome = .failure(error)
             }
-            // A cancelled task was replaced or stopped: the draft is already in its next state.
-            guard !Task.isCancelled else { return }
-            self?.finishPreparation(outcome, of: request, for: destination)
+            await self?.finishAttempt(id, outcome)
         }
     }
 
-    /// Keeps the share done, in whole percent, while `request` is still what the draft asks for.
-    private func noteVideoProgress(_ share: Double, of request: VideoPreparationRequest, for destination: Data) {
-        guard share.isFinite, let draft = videoDrafts[destination], draft.phase == .preparing, draft.request == request else { return }
-        let rounded = (min(max(share, 0), 1) * 100).rounded(.down) / 100
-        guard rounded > videoProgress[destination] ?? -1 else { return }
-        let before = Int((videoProgress[destination] ?? 0) * 4)
-        videoProgress[destination] = rounded
-        let quarter = Int(rounded * 4)
-        if quarter > before, quarter < 4 { announce("Preparing video, \(quarter * 25) percent.") }
+    /// Keeps the screen on for a sent message whose preparation goes on, at each whole percent.
+    private func noteVideoProgress(_ share: Double, of id: UUID) {
+        guard share.isFinite, let attempt = videoWork.attempts[id] else { return }
+        let percent = Int(min(max(share, 0), 1) * 100)
+        guard percent > attempt.percent else { return }
+        videoWork.attempts[id]?.percent = percent
+        if case .message(let messageID) = attempt.owner { backgroundActivity?.renew(.preparation(messageID)) }
     }
 
-    /// Takes the end of a preparation when its request is still current.
-    private func finishPreparation(_ outcome: Result<PreparedVideo, any Error>, of request: VideoPreparationRequest, for destination: Data) {
-        guard videoDrafts[destination]?.request == request else { return }
-        videoWork.preparations[destination] = nil
-        videoProgress[destination] = nil
+    /// Takes the end of a preparation, for whatever it belongs to by now.
+    private func finishAttempt(_ id: UUID, _ outcome: Result<PreparedVideo, any Error>) async {
+        guard let attempt = videoWork.attempts.removeValue(forKey: id) else {
+            // It was replaced or stopped: its owner is already in its next state.
+            if case .success(let video) = outcome { await videoTools?.preparer.discard(video) }
+            return
+        }
+        if case .failure(let error) = outcome, error as? VideoPreparationError == .interrupted,
+           !isInForeground || attempt.visit != videoWork.backgroundVisits {
+            if case .message(let messageID) = attempt.owner {
+                discardSource(attempt.request?.source)
+                backgroundActivity?.end(.preparation(messageID))
+            }
+            videoWork.interrupted.append(attempt.owner)
+            // The app came back before this arrived.
+            if isInForeground { resumeInterruptedVideos() }
+            return
+        }
+        switch attempt.owner {
+        case .draft(let destination):
+            finishPreparation(outcome, of: attempt.request, for: destination)
+        case .message(let messageID):
+            await finishVideo(outcome, of: messageID)
+            discardSource(attempt.request?.source)
+        }
+    }
+
+    /// Takes the end of a draft's preparation when its request is still current.
+    private func finishPreparation(_ outcome: Result<PreparedVideo, any Error>, of request: VideoPreparationRequest?, for destination: Data) {
+        guard let request, videoDrafts[destination]?.request == request else { return }
         switch outcome {
         case .success(let video):
-            if videoDrafts[destination]?.finish(video) == true {
-                announce("Video ready. \(AttachmentSizeText.item(video.facts.size)).")
-            }
+            videoDrafts[destination]?.finish(video)
         case .failure(let error):
-            if error as? VideoPreparationError == .interrupted, !isInForeground {
-                videoWork.interrupted.insert(destination)
-                return
-            }
-            videoDrafts[destination]?.stop(error as? VideoPreparationError ?? .failed)
-            let name = videoDrafts[destination]?.name ?? ""
-            announce(error as? VideoPreparationError == .metadataNotRemoved ? VideoText.metadataNotRemoved(name) : VideoText.failed)
+            let reason = error as? VideoPreparationError ?? .failed
+            videoDrafts[destination]?.stop(reason)
+            announce(reason == .metadataNotRemoved ? VideoText.metadataNotRemoved(videoDrafts[destination]?.name ?? "") : VideoText.failed)
         }
     }
 
@@ -449,7 +536,7 @@ extension MessengerModel {
     }
 
     /// Changes one attachment record of a stored message.
-    private func changeRecord(_ id: UUID, of messageID: UUID, peer: Data, _ change: (inout StoredAttachment) -> Void) {
+    func changeRecord(_ id: UUID, of messageID: UUID, peer: Data, _ change: (inout StoredAttachment) -> Void) {
         store.updateMessage(id: messageID, peer: peer) { message in
             guard var records = message.attachments, let index = records.firstIndex(where: { $0.id == id }) else { return false }
             change(&records[index])
@@ -472,6 +559,7 @@ extension MessengerModel {
     @discardableResult
     public func removeVideo(_ attachment: StoredAttachment, of message: StoredMessage) -> Int? {
         guard attachment.isVideo, let current = store.messages(with: message.peer).first(where: { $0.id == message.id }),
+              !current.isAwaitingPreparation,
               current.attachments?.first(where: { $0.id == attachment.id })?.isRemoved == false else { return nil }
         let freed = store.attachmentFiles.remove(messageID: message.id, attachmentID: attachment.id)
         changeRecord(attachment.id, of: message.id, peer: message.peer) { $0.isRemoved = true }

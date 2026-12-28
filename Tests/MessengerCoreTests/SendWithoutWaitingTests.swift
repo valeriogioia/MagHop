@@ -1,0 +1,665 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+@testable import MessengerCore
+import RNSKit
+import Testing
+
+/// A clock that tests move by hand.
+@MainActor
+private final class HandClock {
+    var time = Date(timeIntervalSince1970: 1_798_000_000)
+}
+
+/// One run of the app on a store: a model, its engine and the tools whose preparations end when the
+/// test says so.
+@MainActor
+private final class Run {
+    let directory: TemporaryDirectory
+    let clock: HandClock
+    let preparer: FakePreparer
+    let engine: MockMessengerEngine
+    let store: MessengerStore
+    let model: MessengerModel
+
+    static let peer = Fixture.destination(0x42)
+
+    /// Opens the app on a new store, or on a copy of the store folder `previous`.
+    init(clock: HandClock = HandClock(), previous: URL? = nil) throws {
+        directory = try TemporaryDirectory()
+        self.clock = clock
+        let folder = directory.url.appendingPathComponent("store", isDirectory: true)
+        if let previous { try FileManager.default.copyItem(at: previous, to: folder) }
+        store = try MessengerStore(directory: folder)
+        var settings = store.settings
+        settings.displayName = "Tester"
+        settings.endpoint = NodeEndpoint(host: "192.0.2.10", port: 4242)
+        store.updateSettings(settings)
+        engine = MockMessengerEngine(ownDestination: Fixture.destination(0x11), maximumContentLength: 16_000)
+        model = MessengerModel(engine: engine, store: store, now: { clock.time })
+        preparer = FakePreparer(directory: directory.url)
+        model.videoTools = VideoTools(inspector: FakeInspector(), preparer: preparer)
+    }
+
+    /// The folder of the store.
+    var folder: URL {
+        directory.url.appendingPathComponent("store", isDirectory: true)
+    }
+
+    /// The app was killed now, and is opened again: a copy of what is on the disk, with nothing that
+    /// was only in memory.
+    func killedAndReopened() async throws -> Run {
+        let next = try Run(clock: clock, previous: folder)
+        await next.model.launch()
+        return next
+    }
+
+    /// A picked file of 900 bytes.
+    func picked(name: String = "Lake.mov") throws -> PickedVideo {
+        let url = directory.url.appendingPathComponent(UUID().uuidString)
+        try Data(repeating: 9, count: 900).write(to: url)
+        return try PickedVideo(copying: url, name: name)
+    }
+
+    /// Puts a video into the draft and waits until its preparation runs.
+    func attachVideo(quality: PhotoQuality = .small, range: VideoRange? = nil) async throws {
+        let before = await preparer.requests.count
+        let file = try picked()
+        await model.addVideo(name: "Lake.mov", to: Self.peer) { file }
+        try await wait("the preparation starts") { await self.preparer.requests.count == before + 1 }
+        // Each edit starts another one, and the earlier one ends without a use.
+        var count = before + 1
+        if quality != .small {
+            model.setVideoQuality(quality, for: Self.peer)
+            count += 1
+            try await wait("the preparation at that quality") { await self.preparer.requests.count == count }
+            await preparer.end(size: 1)
+        }
+        if let range {
+            model.setVideoRange(range, for: Self.peer)
+            count += 1
+            try await wait("the preparation of that part") { await self.preparer.requests.count == count }
+            await preparer.end(size: 1)
+        }
+        try await wait("only the last one runs") { self.model.videoWork.attempts.count == 1 }
+        #expect(await preparer.requests.last?.quality == quality && preparer.requests.last?.range == range)
+    }
+
+    /// Sends the draft with a text, and returns the message.
+    @discardableResult
+    func send(_ text: String = "The bridge is open again.", sendDirectly: Bool = false) async throws -> StoredMessage {
+        let draft = model.attachmentDraft(for: Self.peer)
+        #expect(await model.send(text, attachments: draft, sendDirectly: sendDirectly, to: Self.peer) == .sent)
+        return try #require(messages.last)
+    }
+
+    /// The conversation.
+    var messages: [StoredMessage] {
+        model.messages(with: Self.peer)
+    }
+
+    /// The message as it is now.
+    func message(_ id: UUID) -> StoredMessage? {
+        messages.first { $0.id == id }
+    }
+
+    /// The receipt of a message.
+    func receipt(_ id: UUID) -> DeliveryReceipt? {
+        message(id).map { DeliveryReceipt(message: $0, now: clock.time) }
+    }
+
+    /// What the engine was given to send with attachments.
+    var sent: [(id: UUID, text: String, fields: LXMFAttachmentFields, directOnly: Bool)] {
+        engine.calls.compactMap {
+            if case .sendAttachments(let id, _, let text, let fields, let directOnly) = $0 { return (id, text, fields, directOnly) }
+            return nil
+        }
+    }
+
+    /// The ids of everything the engine was given to send, in order.
+    var order: [UUID] {
+        engine.calls.compactMap {
+            switch $0 {
+            case .send(let id, _, _), .sendAttachments(let id, _, _, _, _), .sendReply(let id, _, _, _): id
+            default: nil
+            }
+        }
+    }
+
+    /// The names of all files kept for a message, also the hidden ones.
+    func files(of id: UUID) -> [String] {
+        let folder = store.attachmentFiles.directory.appendingPathComponent(id.uuidString)
+        return (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    }
+
+    /// Lets the work that is on its way to the main actor finish, to show that it changes nothing.
+    func settle() async throws {
+        try await wait("the preparations end") { self.model.videoWork.attempts.isEmpty && self.model.photoWork.messages.isEmpty }
+        for _ in 0 ..< 50 { await Task.yield() }
+    }
+
+    /// Waits until `condition` holds, for ten seconds at most.
+    func wait(_ what: Comment, until condition: () async -> Bool) async throws {
+        for _ in 0 ..< 2_000 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        Issue.record("Timed out: \(what)")
+    }
+}
+
+extension VideoModelTests {
+    /// Messages whose photo or video was not ready at the tap on Send. In this suite, because
+    /// launching a model removes the picked files of the others.
+    @Suite("Send without waiting", .serialized)
+    @MainActor
+    struct SendWithoutWaitingTests {
+        private static let peer = Run.peer
+
+        // MARK: The usual way
+
+        @Test("Send before the video is ready: one bubble at once, then it goes out by itself, once")
+        func tapBeforeReady() async throws {
+            let run = try Run()
+            await run.model.launch()
+            var files = AttachmentDraft()
+            _ = files.addFile(name: "North ridge.gpx", data: Data("ridge".utf8))
+            run.model.setAttachmentDraft(files, for: Self.peer)
+            try await run.attachVideo()
+            #expect(run.model.announcement == nil)
+            let message = try await run.send()
+
+            #expect(run.model.attachmentDraft(for: Self.peer).isEmpty && run.model.draft(for: Self.peer).isEmpty)
+            #expect(run.messages.count == 1 && message.text == "The bridge is open again." && message.date == run.clock.time)
+            #expect(message.video?.duration == 18 && message.video?.size == 0)
+            let receipt = try #require(run.receipt(message.id))
+            #expect(receipt.kind == .preparingMedia && receipt.text == "Preparing video…" && receipt.note == nil && !receipt.canRetry)
+            #expect(MessageAction.actions(for: message) == [.copy, .stopSending, .info])
+            #expect(run.model.announcement?.text == "Preparing video.")
+            #expect(run.sent.isEmpty)
+            let video = try #require(message.video)
+            #expect(!run.files(of: message.id).contains(video.id.uuidString))
+            // What is on screen is the chosen file, which nothing can save or share.
+            #expect(run.model.displayURL(video, of: message).map { FileManager.default.contents(atPath: $0.path)?.count } == 900)
+            #expect(!run.model.hasLocalCopy(video, of: message) && FileExport.files(of: message).isEmpty)
+
+            run.clock.time += 60
+            await run.preparer.end(size: 300)
+            try await run.wait("it is sent") { !run.sent.isEmpty }
+            // The work of the draft was used.
+            #expect(await run.preparer.requests.count == 1)
+            try await run.settle()
+            #expect(run.sent.count == 1)
+            let sent = try #require(run.sent.first)
+            #expect(sent.id == message.id && sent.text == message.text && !sent.directOnly)
+            #expect(sent.fields.files.map(\.name) == ["Lake.mov", "North ridge.gpx"])
+            #expect(sent.fields.files.first?.data == Data(repeating: 5, count: 300))
+            let after = try #require(run.message(message.id))
+            #expect(after.preparation == nil && after.date == message.date && after.video?.size == 300)
+            #expect(run.receipt(message.id)?.kind != .preparingMedia)
+            // Only the attachments themselves are left, and the still picture.
+            #expect(run.files(of: message.id).filter { $0.hasPrefix(".") }.isEmpty)
+        }
+
+        @Test("The measured size is that of the same message sent when ready")
+        func sameMessage() async throws {
+            let (early, late) = try (Run(), Run())
+            for run in [early, late] {
+                await run.model.launch()
+                try await run.attachVideo()
+            }
+            let first = try await early.send()
+            await early.preparer.end(size: 300)
+            try await early.wait("it is sent") { !early.sent.isEmpty }
+            await late.preparer.end(size: 300)
+            try await late.wait("it is ready") { late.model.attachmentDraft(for: Self.peer).isReady }
+            let second = try await late.send()
+            #expect(second.preparation == nil)
+            // Ready media never says that it is prepared.
+            #expect(late.model.announcement == nil)
+            let size = try #require(second.encodedSize)
+            #expect(early.message(first.id)?.encodedSize == size)
+            #expect(early.sent.first?.fields == late.sent.first?.fields)
+        }
+
+        @Test("Later texts leave at once, a newer draft stays, and the chat keeps the order of the taps")
+        func meanwhile() async throws {
+            let run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let video = try await run.send()
+            run.clock.time += 5
+            #expect(await run.model.send("I will be there at ten.", to: Self.peer))
+            let text = try #require(run.messages.last)
+            #expect(run.order == [text.id])
+            var newer = AttachmentDraft()
+            _ = newer.addFile(name: "Notes.txt", data: Data("notes".utf8))
+            run.model.setAttachmentDraft(newer, for: Self.peer)
+            run.model.setDraft("Next", for: Self.peer)
+
+            run.clock.time += 5
+            await run.preparer.end()
+            try await run.wait("the video is sent") { run.order.count == 2 }
+            #expect(run.order == [text.id, video.id])
+            #expect(run.messages.map(\.id) == [video.id, text.id])
+            #expect(run.model.draft(for: Self.peer) == "Next" && run.model.attachmentDraft(for: Self.peer) == newer)
+        }
+
+        @Test("A video that is still being loaded is accepted too, and prepared once it arrives")
+        func sentWhileLoading() async throws {
+            let run = try Run()
+            await run.model.launch()
+            let (gate, file) = try (Gate(), run.picked())
+            let choice = Task { await run.model.addVideo(name: "Video", to: Self.peer) { await gate.pass(); return file } }
+            try await run.wait("the file is loaded") { await gate.arrivals == 1 }
+            let message = try await run.send()
+            #expect(run.receipt(message.id)?.kind == .preparingMedia)
+            #expect(await run.preparer.requests.isEmpty)
+            #expect(run.model.attachmentDraft(for: Self.peer).isEmpty)
+            await gate.open()
+            _ = await choice.value
+            try await run.wait("the preparation starts") { await run.preparer.requests.count == 1 }
+            #expect(run.message(message.id)?.video?.name == "Lake.mov" && run.message(message.id)?.video?.duration == 18)
+            // It did not come back into the draft.
+            #expect(run.model.attachmentDraft(for: Self.peer).isEmpty)
+            await run.preparer.end()
+            try await run.wait("it is sent") { run.sent.count == 1 }
+        }
+
+        @Test("The choice of Remove metadata at the tap stays, also when it is turned off afterwards")
+        func metadataChoice() async throws {
+            let run = try Run()
+            await run.model.launch()
+            run.model.setRemovesMediaMetadata(true)
+            try await run.attachVideo(quality: .medium, range: VideoRange(start: 2, end: 9))
+            let message = try await run.send()
+            run.model.setRemovesMediaMetadata(false)
+            let next = try await run.killedAndReopened()
+            try await next.wait("the preparation starts again") { await next.preparer.requests.count == 1 }
+            let request = try #require(await next.preparer.requests.first)
+            #expect(request.removesMetadata && request.quality == .medium && request.range == VideoRange(start: 2, end: 9))
+            await next.preparer.end()
+            try await next.wait("it is sent") { next.sent.map(\.id) == [message.id] }
+        }
+
+        // MARK: Restart, stop and time
+
+        @Test("Closed while preparing: the next opening prepares again from its own copy and sends once, within the same 24 hours")
+        func restart() async throws {
+            let run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let message = try await run.send()
+            let next = try await { run.clock.time += 3_600; return try await run.killedAndReopened() }()
+            try await next.wait("the preparation starts again") { await next.preparer.requests.count == 1 }
+            #expect(next.receipt(message.id)?.text == "Preparing video…" && next.sent.isEmpty)
+            let kept = try #require(next.message(message.id))
+            #expect(kept.date == message.date && kept.retryDeadline == message.retryDeadline)
+            await next.preparer.end()
+            try await next.wait("it is sent") { !next.sent.isEmpty }
+            #expect(next.sent.map(\.text) == [message.text])
+            // Opened once more: there is nothing left to prepare.
+            let last = try await next.killedAndReopened()
+            try await last.wait("it is handed over again") { last.sent.count == 1 }
+            #expect(await last.preparer.requests.isEmpty)
+            #expect(last.messages.count == 1)
+        }
+
+        @Test("Closed before the file arrived: the message keeps its caption and says so")
+        func sourceNeverArrived() async throws {
+            let run = try Run()
+            await run.model.launch()
+            let (gate, file) = try (Gate(), run.picked())
+            let choice = Task { await run.model.addVideo(name: "Video", to: Self.peer) { await gate.pass(); return file } }
+            try await run.wait("the file is loaded") { await gate.arrivals == 1 }
+            let message = try await run.send()
+            let next = try await run.killedAndReopened()
+            let receipt = try #require(next.receipt(message.id))
+            #expect(receipt.text == "Not sent" && receipt.note == "Couldn’t prepare video." && !receipt.canRetry)
+            #expect(next.sent.isEmpty)
+            #expect(await next.model.editDraft(messageID: message.id) == .restored)
+            #expect(next.model.draft(for: Self.peer) == message.text && next.messages.isEmpty)
+            await gate.open()
+            _ = await choice.value
+        }
+
+        @Test("Stop sending ends the work; its late end sends nothing, and Try again starts a new 24 hours")
+        func stop() async throws {
+            let run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let message = try await run.send()
+            #expect(await run.model.stopSending(messageID: message.id))
+            #expect(run.receipt(message.id)?.spokenText.contains("Sending stopped") == true)
+            await run.preparer.end(size: 111)
+            try await run.settle()
+            #expect(run.sent.isEmpty && run.message(message.id)?.delivery == .stopped)
+
+            // It stays stopped after another opening, until the person tries again.
+            run.clock.time += 7_200
+            let next = try await run.killedAndReopened()
+            #expect(await next.preparer.requests.isEmpty)
+            #expect(next.message(message.id)?.delivery == .stopped)
+            #expect(await next.model.retry(messageID: message.id))
+            try await next.wait("the preparation starts again") { await next.preparer.requests.count == 1 }
+            #expect(next.message(message.id)?.retryDeadline == next.clock.time.addingTimeInterval(24 * 3_600))
+            #expect(next.message(message.id)?.date == message.date)
+            await next.preparer.end(size: 222)
+            try await next.wait("it is sent") { next.sent.count == 1 }
+            #expect(next.sent.first?.fields.files.first?.data.count == 222 && next.messages.count == 1)
+        }
+
+        @Test("The 24 hours start at Send and end the preparation, with the app open or closed", arguments: [false, true])
+        func expiry(isClosed: Bool) async throws {
+            var run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let message = try await run.send()
+            run.clock.time += 24 * 3_600
+            if isClosed {
+                run = try await run.killedAndReopened()
+                #expect(await run.preparer.requests.isEmpty)
+            } else {
+                run.model.expirePreparations()
+                await run.preparer.end()
+                try await run.settle()
+            }
+            #expect(run.message(message.id)?.delivery == .failed(reason: "The video was not prepared within 24 hours"))
+            #expect(run.receipt(message.id)?.canRetry == true && run.sent.isEmpty)
+        }
+
+        @Test("Deleting the message, blocking the person or deleting the chat ends the work and takes the files", arguments: 0 ..< 3)
+        func removed(way: Int) async throws {
+            let run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let message = try await run.send()
+            #expect(!run.files(of: message.id).isEmpty)
+            switch way {
+            case 0:
+                await run.model.stopSending(messageID: message.id)
+                #expect(await run.model.deleteMessage(messageID: message.id) == .deleted)
+            case 1:
+                #expect(await run.model.block(Self.peer))
+                #expect(run.message(message.id)?.delivery == .stopped)
+            default:
+                _ = await run.model.deleteChat(with: Self.peer)
+            }
+            await run.preparer.end()
+            try await run.settle()
+            #expect(run.sent.isEmpty)
+            if way != 1 { #expect(run.files(of: message.id).isEmpty && run.messages.isEmpty) }
+        }
+
+        // MARK: Failures after Send
+
+        @Test("A failure says so under the bubble; Try again prepares the same message with the protection of now")
+        func failure() async throws {
+            let run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let message = try await run.send()
+            await run.preparer.end(error: .failed)
+            try await run.wait("the failure") { run.receipt(message.id)?.kind == .failed }
+            let receipt = try #require(run.receipt(message.id))
+            #expect(receipt.text == "Not sent" && receipt.note == "Couldn’t prepare video." && receipt.canRetry)
+            #expect(run.model.announcement?.text == "Couldn’t prepare video. Try again.")
+            #expect(run.sent.isEmpty)
+
+            run.model.setRemovesMediaMetadata(true)
+            #expect(await run.model.retry(messageID: message.id))
+            try await run.wait("the second preparation") { await run.preparer.requests.count == 2 }
+            #expect(await run.preparer.requests.last?.removesMetadata == true)
+            await run.preparer.end(size: 222)
+            try await run.wait("it is sent") { run.sent.count == 1 }
+            #expect(run.sent.first?.id == message.id && run.sent.first?.text == message.text && run.messages.count == 1)
+        }
+
+        @Test("Details that cannot be removed: the file is never sent, and only Edit draft goes on")
+        func metadataFailure() async throws {
+            let run = try Run()
+            await run.model.launch()
+            run.model.setRemovesMediaMetadata(true)
+            try await run.attachVideo()
+            let message = try await run.send()
+            await run.preparer.end(error: .metadataNotRemoved)
+            try await run.wait("the failure") { run.receipt(message.id)?.kind == .failed }
+            let text = "The details could not be removed from “Lake.mov”. Remove it or choose another video."
+            #expect(run.receipt(message.id)?.note == text && run.receipt(message.id)?.canRetry == false)
+            let failed = try #require(run.message(message.id))
+            #expect(MessageAction.actions(for: failed) == [.copy, .info, .deleteMessage])
+            // Turning the option off does not send what failed.
+            run.model.setRemovesMediaMetadata(false)
+            #expect(await run.model.retry(messageID: message.id) == false)
+            let next = try await run.killedAndReopened()
+            #expect(next.receipt(message.id)?.note == text)
+            #expect(await next.preparer.requests.isEmpty)
+            #expect(run.sent.isEmpty && next.sent.isEmpty)
+        }
+
+        @Test("Too large after Send: nothing goes, and Edit draft brings everything back as it was", arguments: [PhotoQuality.small, .medium])
+        func tooLarge(quality: PhotoQuality) async throws {
+            let run = try Run()
+            await run.model.launch()
+            run.model.handle(.received(InboundMessage(
+                messageHash: Fixture.hash(7), source: Self.peer, sentAt: run.clock.time, receivedAt: run.clock.time, title: "",
+                content: "Is it open?", signature: .valid, route: .direct
+            )))
+            let question = try #require(run.messages.first)
+            #expect(run.model.setReplyTarget(question.id, in: Self.peer))
+            var files = AttachmentDraft()
+            _ = files.addFile(name: "North ridge.gpx", data: Data("ridge".utf8))
+            run.model.setAttachmentDraft(files, for: Self.peer)
+            let range = VideoRange(start: 2, end: 9)
+            try await run.attachVideo(quality: quality, range: range)
+            let message = try await run.send()
+            #expect(message.reply != nil && run.model.replyTarget(for: Self.peer) == nil)
+            await run.preparer.end(size: 25_000_000)
+            try await run.wait("the failure") { run.receipt(message.id)?.kind == .failed }
+            #expect(run.receipt(message.id)?.note == (quality == .small
+                ? "Video too large. Shorten it to stay within 25 MB." : "Video too large. Shorten it or choose Small."))
+            #expect(await run.model.retry(messageID: message.id) == false)
+            #expect(run.sent.isEmpty)
+
+            // A newer draft stays, and so does the message.
+            run.model.setDraft("Something else", for: Self.peer)
+            #expect(await run.model.editDraft(messageID: message.id) == .occupied)
+            #expect(run.model.draft(for: Self.peer) == "Something else" && run.message(message.id) != nil)
+            run.model.setDraft("", for: Self.peer)
+
+            let requests = await run.preparer.requests.count
+            #expect(await run.model.editDraft(messageID: message.id) == .restored)
+            #expect(await run.model.editDraft(messageID: message.id) == .unavailable)
+            #expect(run.messages.map(\.id) == [question.id] && run.files(of: message.id).isEmpty)
+            let draft = run.model.attachmentDraft(for: Self.peer)
+            #expect(run.model.draft(for: Self.peer) == message.text && draft.files.map(\.name) == ["North ridge.gpx"])
+            #expect(draft.video?.quality == quality && draft.video?.range == range && draft.video?.name == "Lake.mov")
+            #expect(run.model.replyTarget(for: Self.peer)?.messageID == question.id)
+            // It is prepared again as a draft, and only a new Send sends it.
+            try await run.wait("the draft is prepared") { await run.preparer.requests.count == requests + 1 }
+            #expect(run.sent.isEmpty)
+            await run.preparer.end()
+            try await run.wait("the draft is ready") { run.model.attachmentDraft(for: Self.peer).isReady }
+            #expect(run.sent.isEmpty)
+        }
+
+        @Test("Over the relay limit: the message asks, also after a restart, and goes directly only with a yes")
+        func relayLimit() async throws {
+            let run = try Run()
+            await run.model.launch()
+            let relay = RelaySelection(destination: Fixture.destination(9), name: "Ridge", hops: 1, transferLimit: 256)
+            run.model.handle(.relay(relay))
+            try await run.attachVideo()
+            let message = try await run.send()
+            await run.preparer.end(size: 3_800_000)
+            try await run.wait("the question") { run.receipt(message.id)?.kind == .directChoice }
+            let receipt = try #require(run.receipt(message.id))
+            #expect(receipt.text == "Send directly?" && !receipt.canRetry)
+            #expect(receipt.note == "3.8 MB is over the 256 KB relay limit. This message will wait for a direct link.")
+            #expect(run.message(message.id).map { MessageAction.actions(for: $0) }?.contains(.stopSending) == true)
+            #expect(await run.model.send("Meanwhile", to: Self.peer))
+            #expect(run.sent.isEmpty && run.order.count == 1)
+
+            let next = try await run.killedAndReopened()
+            next.model.handle(.relay(relay))
+            #expect(next.receipt(message.id)?.note == receipt.note)
+            #expect(await next.preparer.requests.isEmpty)
+            #expect(next.sent.isEmpty)
+            #expect(await next.model.sendDirectly(messageID: message.id))
+            #expect(await next.model.sendDirectly(messageID: message.id) == false)
+            #expect(next.sent.count == 1 && next.sent.first?.directOnly == true)
+            #expect(next.message(message.id)?.sendsDirectly == true && next.message(message.id)?.date == message.date)
+        }
+
+        @Test("Over 1 MB with no relay known: the same question; one the relay takes goes by itself")
+        func unknownRelay() async throws {
+            let run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let first = try await run.send()
+            await run.preparer.end(size: 1_200_000)
+            try await run.wait("the question") { run.receipt(first.id)?.kind == .directChoice }
+            #expect(run.sent.isEmpty)
+            #expect(await run.model.editDraft(messageID: first.id) == .restored)
+            try await run.wait("the draft is prepared") { await run.preparer.requests.count == 2 }
+            run.model.handle(.relay(RelaySelection(destination: Fixture.destination(9), name: nil, hops: 1, transferLimit: 5_000)))
+            let second = try await run.send()
+            await run.preparer.end(size: 1_200_000)
+            try await run.wait("it is sent") { run.sent.map(\.id) == [second.id] }
+            #expect(run.sent.first?.directOnly == false)
+        }
+
+        // MARK: Photos
+
+        @Test("A photo sent before it is encoded says Preparing photo…, then goes with the bytes of its quality", arguments: [false, true])
+        func photo(isReopened: Bool) async throws {
+            var run = try Run()
+            await run.model.launch()
+            let gate = Gate()
+            run.model.photoWork.encode = { data, quality, removed in
+                await gate.pass()
+                return try await AttachmentDraft.encodePhoto(data, quality: quality, removingMetadata: removed)
+            }
+            let source = AttachmentSamples.jpeg(width: 1_600, height: 1_200)
+            #expect(await run.model.setDraftPhoto(source, name: "Lake.heic", to: Self.peer) == .photo)
+            #expect(!run.model.attachmentDraft(for: Self.peer).isReady && run.model.announcement == nil)
+            let message = try await run.send()
+            #expect(run.receipt(message.id)?.text == "Preparing photo…" && run.model.announcement?.text == "Preparing photo.")
+            #expect(message.attachments?.first?.geometry?.pixelWidth == 1_600)
+            #expect(run.sent.isEmpty)
+            if isReopened { run = try await run.killedAndReopened() }
+            await gate.open()
+            try await run.wait("it is sent") { run.sent.count == 1 }
+            let small = try await AttachmentDraft.encodePhoto(source, quality: .small, removingMetadata: false)
+            #expect(run.sent.first?.fields.image?.data == small.data && run.sent.first?.text == message.text)
+            #expect(run.message(message.id)?.attachments?.first?.name == "Lake.\(small.format)")
+            #expect(run.files(of: message.id).filter { $0.hasPrefix(".") }.isEmpty)
+        }
+
+        @Test("A photo whose metadata cannot be removed after Send is never sent; Edit draft brings it back")
+        func photoMetadataFailure() async throws {
+            let run = try Run()
+            await run.model.launch()
+            run.model.setRemovesMediaMetadata(true)
+            let gate = Gate()
+            run.model.photoWork.encode = { _, _, _ in
+                await gate.pass()
+                throw PhotoEncoder.EncodeError.unreadable
+            }
+            let source = AttachmentSamples.jpeg(width: 400, height: 300)
+            await run.model.setDraftPhoto(source, name: "Lake.jpg", to: Self.peer)
+            let message = try await run.send()
+            await gate.open()
+            try await run.wait("the failure") { run.receipt(message.id)?.kind == .failed }
+            #expect(run.receipt(message.id)?.note == "The details could not be removed from “Lake.jpg”. Remove it or choose another photo.")
+            #expect(run.sent.isEmpty)
+            #expect(await run.model.editDraft(messageID: message.id) == .restored)
+            #expect(run.model.attachmentDraft(for: Self.peer).photo?.source == source)
+            try await run.wait("the draft says it too") { run.model.attachmentDraft(for: Self.peer).isBlocked }
+            #expect(run.sent.isEmpty)
+        }
+
+        // MARK: The store
+
+        @Test("A store of version 1.0.0 opens with its chats, and is written the same way")
+        func currentStore() throws {
+            let run = try Run()
+            let text = run.store.addOutbound(to: Self.peer, text: "Hello", at: run.clock.time)
+            run.store.updateOutbound(id: text.id, status: .delivered(at: run.clock.time))
+            try run.store.flush()
+            // Nothing new is written for a message that is not being prepared.
+            #expect(try conversationFiles(run.folder).allSatisfy { try !String(contentsOf: $0, encoding: .utf8).contains("preparation") })
+            let next = try Run(clock: run.clock, previous: run.folder)
+            #expect(next.store.messages(with: Self.peer) == run.store.messages(with: Self.peer))
+        }
+
+        @Test("Version 1.0.0, which does not know the preparation, sends nothing of such a message", arguments: [false, true])
+        func olderVersion(isAsking: Bool) async throws {
+            let run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let message = try await run.send()
+            if isAsking {
+                await run.preparer.end(size: 1_200_000)
+                try await run.wait("the question") { run.receipt(message.id)?.kind == .directChoice }
+            }
+            // As that version reads the store: without the field.
+            for file in try conversationFiles(run.folder) {
+                let stripped = Self.removingPreparation(try JSONSerialization.jsonObject(with: Data(contentsOf: file)))
+                try JSONSerialization.data(withJSONObject: stripped).write(to: file)
+            }
+            let old = try await run.killedAndReopened()
+            #expect(old.message(message.id)?.preparation == nil)
+            try await old.wait("it fails") { old.message(message.id)?.delivery?.isInProgress == false }
+            #expect(old.message(message.id)?.delivery == .failed(reason: "The attachments are no longer on this device"))
+            #expect(await old.model.retry(messageID: message.id) == false)
+            #expect(old.order.isEmpty)
+        }
+
+        /// The files with the conversations of a store.
+        private func conversationFiles(_ folder: URL) throws -> [URL] {
+            let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+            let files = found.filter { $0.pathExtension == "json" && $0.deletingLastPathComponent().lastPathComponent != "store" }
+            try #require(!files.isEmpty)
+            return files
+        }
+
+        /// A decoded JSON value without every key `preparation` in it.
+        private static func removingPreparation(_ value: Any) -> Any {
+            if let object = value as? [String: Any] {
+                return object.filter { $0.key != "preparation" }.mapValues(removingPreparation)
+            }
+            return (value as? [Any])?.map(removingPreparation) ?? value
+        }
+
+        // MARK: Screen and background
+
+        @Test("The screen stays on and time in the background is asked for while a sent message is prepared, not for a draft")
+        func staysAwake() async throws {
+            let run = try Run()
+            await run.model.launch()
+            let holder = RecordingActivityHolder()
+            run.model.backgroundActivity = BackgroundActivityPolicy(
+                holder: holder, clock: StoppedClock(), scope: .cutOffByLock, counts: { _ in false }
+            )
+            try await run.attachVideo()
+            #expect(!holder.isHeld)
+            let message = try await run.send()
+            #expect(holder.isHeld && run.model.hasOutboundWorkInFlight)
+            // Losing the server does not end work that needs none.
+            run.model.handle(.connection(.disconnected))
+            #expect(holder.isHeld)
+            await run.model.stopSending(messageID: message.id)
+            #expect(!holder.isHeld)
+            await run.preparer.end()
+            #expect(await run.model.retry(messageID: message.id))
+            #expect(holder.isHeld)
+            try await run.wait("the preparation starts again") { await run.preparer.requests.count == 2 }
+            await run.preparer.end()
+            try await run.wait("it is sent") { run.message(message.id)?.preparation == nil }
+            try await run.wait("the preparation holds nothing") { !holder.isHeld }
+        }
+    }
+}

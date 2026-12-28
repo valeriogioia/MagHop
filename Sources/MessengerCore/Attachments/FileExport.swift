@@ -10,7 +10,7 @@ public enum FileExport {
     /// with or without a preview. A message whose signature is not verified has none. It reads
     /// the records only; `MessengerModel.hasLocalCopy` checks the disk.
     public static func files(of message: StoredMessage) -> [StoredAttachment] {
-        guard SignatureNotice(message) == .none, !message.isCheckingAttachment else { return [] }
+        guard SignatureNotice(message) == .none, !message.isCheckingAttachment, !message.isAwaitingPreparation else { return [] }
         // A video has its own screens, also when this device cannot play it.
         return (message.attachments ?? []).filter { $0.kind == .file && !$0.isVideo && !$0.isUncheckedVideo && !$0.isRemoved && $0.usability == .ready }
     }
