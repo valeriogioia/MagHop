@@ -88,7 +88,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.valeriogioia.maghop
-        # Valerio Gioia (Personal Team). Change it to sign with another team.
+        # Valerio Gioia (Apple Developer Program). Change it to sign with another team.
         DEVELOPMENT_TEAM: 2GXUWGST8J
         CODE_SIGN_IDENTITY: Apple Development
         PRODUCT_NAME: MagHop
@@ -140,6 +140,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.social-networking
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        # The About window.
+        NSHumanReadableCopyright: Copyright © 2026 Valerio Gioia
         ITSAppUsesNonExemptEncryption: true
         NSMicrophoneUsageDescription: Record voice notes on this Mac. MagHop uses the microphone only while you record.
         NSLocalNetworkUsageDescription: Connects to Reticulum nodes on your local network.
@@ -152,25 +154,12 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension:
                 - reticulumbackup
-    entitlements:
-      path: MagHopMac/MagHopMac.entitlements
-      properties:
-        com.apple.security.app-sandbox: true
-        com.apple.security.network.client: true
-        com.apple.security.network.server: true
-        com.apple.security.files.user-selected.read-write: true
-        com.apple.security.device.audio-input: true
     configFiles:
       Debug: Version.xcconfig
       Release: Version.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.valeriogioia.maghop
-        # Sign to Run Locally. The data protection keychain needs a team-signed build: see
-        # "The Mac app" in TECHNICAL.md.
-        CODE_SIGN_STYLE: Manual
-        CODE_SIGN_IDENTITY: "-"
-        DEVELOPMENT_TEAM: ""
         ENABLE_HARDENED_RUNTIME: YES
         PRODUCT_NAME: MagHop
         SWIFT_VERSION: "6.0"
@@ -180,7 +169,21 @@ targets:
         DEAD_CODE_STRIPPING: YES
         COMBINE_HIDPI_IMAGES: YES
       configs:
+        # Sign to Run Locally, so everybody can build without a team. Such a build cannot use the
+        # data protection keychain: see "Keychain" under "Mac app" in TECHNICAL.md.
+        Debug:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "-"
+          DEVELOPMENT_TEAM: ""
+          CODE_SIGN_ENTITLEMENTS: MagHopMac/MagHopMac.entitlements
+        # Signed by the team, for the Mac App Store. The Keychain group needs a provisioning
+        # profile, which automatic signing makes. Change the team to sign with another one.
+        # Both entitlements files are written by hand and differ only in that group.
         Release:
+          CODE_SIGN_STYLE: Automatic
+          CODE_SIGN_IDENTITY: Apple Development
+          DEVELOPMENT_TEAM: 2GXUWGST8J
+          CODE_SIGN_ENTITLEMENTS: MagHopMac/MagHopMac-Release.entitlements
           SWIFT_OPTIMIZATION_LEVEL: "-O"
           SWIFT_COMPILATION_MODE: wholemodule
           ENABLE_TESTABILITY: NO

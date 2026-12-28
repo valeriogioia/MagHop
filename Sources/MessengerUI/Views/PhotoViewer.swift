@@ -87,6 +87,7 @@ struct PhotoViewer: View {
     /// The longest side the viewer decodes, in pixels.
     private static let viewerPixels = 4096
 
+    #if os(iOS)
     /// Saves a copy to Photos with add-only access; confirms only on success.
     private func saveToPhotos() {
         guard let data = model.attachmentData(attachment, of: message) else { return }
@@ -96,6 +97,7 @@ struct PhotoViewer: View {
             AccessibilityNotification.Announcement(saveResult ?? "").post()
         }
     }
+    #endif
 
     /// Share: hands a copy of the original to the share sheet, or to the share menu on the Mac.
     /// It is written only now, so looking at a photo leaves the copy shared before alone. The
@@ -321,6 +323,7 @@ struct PhotoViewer: View {
         return message.direction == .inbound ? size : "\(attachment.name) · \(size)"
     }
 
+    #if os(iOS)
     /// Close, the title, Share, the name and size, and Save to Photos, over the photo.
     private var chrome: some View {
         VStack {
@@ -363,6 +366,7 @@ struct PhotoViewer: View {
             .padding(16)
         }
     }
+    #endif
 
     #if os(macOS)
     /// The height of the Mac viewer's bar.

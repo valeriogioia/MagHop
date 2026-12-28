@@ -731,7 +731,8 @@ enum PhotoViewerScreenshot {
     static var isRequested = false
 }
 
-/// Saves a photo or a video to the library with add-only access.
+#if os(iOS)
+/// Saves a photo or a video to the library with add-only access. The Mac saves to files.
 enum PhotoLibrarySaver {
     /// How saving a video ended.
     enum VideoResult {
@@ -777,3 +778,4 @@ enum PhotoLibrarySaver {
         }
     }
 }
+#endif

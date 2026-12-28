@@ -487,7 +487,7 @@ A conversation is shown in the order its messages reached this device, so a mess
 
 The `MagHopMac` target of `App/MagHop.xcodeproj` is the native Mac app (macOS 26 or later), built from `design/macos/README.md`. It is a separate target with the same bundle identifier as the iOS app (`com.valeriogioia.maghop`), so the two can be one universal purchase while the iOS target keeps its own settings. The app shell is `App/MagHopMac/MagHopMacApp.swift`; the scenes, menus and Mac screens live in `Sources/MessengerUI/Mac/` under `#if os(macOS)`, and `MessengerRootView` shows `MacHomeView` instead of the iOS navigation stack. Everything else (identity, engine, store, delivery, the shared screens) is the same code as on iOS.
 
-Build and run the **Debug** configuration without a signing identity ("Sign to Run Locally"). A **Release** build signed only this way cannot save an identity, because the keychain refuses it (see **Keychain** below). The arguments below open the demo network; leave them out to use the app with a real server.
+Build and run the **Debug** configuration without a signing identity ("Sign to Run Locally"). The **Release** configuration is signed by the team in `App/project.yml`, because the keychain refuses a build signed only this way (see **Keychain** below). The arguments below open the demo network; leave them out to use the app with a real server.
 
 ```bash
 xcodebuild -project App/MagHop.xcodeproj -scheme MagHopMac -destination 'platform=macOS' \
@@ -507,14 +507,15 @@ The iOS launch arguments apply (debug builds only). The Mac adds `--window-size 
 - **Connection.** `MacConnectionHero` shows the status and, below it, `MacConnectionLine`: the connected count, Connect, Retry now with `ConnectionPhase.nextAttemptText`, or Open System Settings. The line is at least 32 pt high and the state is always as tall as its tallest content at that width, so nothing below it moves. The full reason of a failure is in the server's details. During a search `SettingsPaneScroll(keepsHeight:)` also keeps the length of the pane, so a scrolled one stays where it is when the people leave the list (`MacConnectionTests`).
 - **Menus.** File → New Chat… (⌘N), Add Contact…, Show My Code, Attach File… (⇧⌘A, also the paperclip: the open panel at once, no source menu; the files join the draft for Send); Edit → Find in Chat (⌘F; Search Active Peers or Search Contacts while the key window shows that search), Search Chats (⇧⌘F); View → Hide Sidebar / Show Sidebar (⌃⌘S), Contact Details (⌘I); Conversation → Check for Messages (⌘R); Window → MagHop (⌘0), Connection, Activity Log; Help → MagHop Help (⌘?), Licenses, Report a Problem… (sheets of the main window). Chat commands are disabled during the setup, while a sheet is open and while Settings or another window is key, so a shortcut never edits the hidden thread.
 - **Contacts.** `MacContactsSheet` (`Sources/MessengerUI/Mac/MacContactsPanel.swift`, `MacSheet.contacts`, opened by `MacCommand.contacts` from the sidebar) owns the `SavedContactsModel` and shows either the address book or Add contact in its place; `savedContactReturn` in the environment makes Review contact go back to the new row instead of opening a chat. The details lie over the list, which stays alive, disabled and hidden, so its offset never changes. `macPeerSearchKeys` reads ⌘F, ↓ and Escape before the window, and `SavedContactsModel.press` decides what they do. While Keyboard navigation is off in System Settings the Mac moves the focus only between text fields, so the panel itself moves it with Tab: to the field, and between Back, Message, Unblock…, Cancel and Unblock. Add contact turns off the sheet's own dismissal, so Escape presses its Cancel. The `--screen contacts…` states open this sheet.
-- **Keychain.** The identity and the App Lock PIN use the data protection keychain, which needs a signed build with a keychain entitlement; the project does not add one for the Mac, and a Mac build signed with a team has not been tested. A debug build that is only signed to run locally cannot use it (`errSecMissingEntitlement`), so it keeps those secrets in files in its container (`DevelopmentSecretStore`, `Application Support/DevelopmentSecrets`, mode 0600). Release builds never compile that fallback.
-- **Sandbox.** App Sandbox with outgoing and incoming network connections, user-selected files and audio input (`App/MagHopMac/MagHopMac.entitlements`).
+- **Keychain.** The identity and the App Lock PIN use the data protection keychain, which needs a signed build with a keychain entitlement and a provisioning profile. Release has it (`keychain-access-groups` with `<team>.com.valeriogioia.maghop`, the same group as the app identifier). A debug build that is only signed to run locally cannot use it (`errSecMissingEntitlement`), so it keeps those secrets in files in its container (`DevelopmentSecretStore`, `Application Support/DevelopmentSecrets`, mode 0600). The login keychain is never used.
+- **From a locally signed build to a team-signed one.** Both have the same bundle identifier, so they share the container with the chats, but not the place of the identity. `AdoptingSecretStore` moves each secret the first time the signed build reads it: it writes it to the Keychain, reads it back, and only then removes the file. If any step fails, the app says that the identity could not be read, keeps the file and offers no new identity. If the Keychain already holds another identity, that one is used and the file stays. After the move a note (`….moved`, without any secret) stays beside the place of the file, so a locally signed build opened later says that the identity is in the Keychain instead of offering a new one; deleting the identity in the signed build removes the note. macOS records who made a container: at the first launch of the signed build it asks whether MagHop may use the data of the other build, and the app waits for the answer. Choose Allow. Make an identity backup in the old build first.
+- **Sandbox.** App Sandbox with outgoing network connections, user-selected files and audio input. Debug uses `App/MagHopMac/MagHopMac.entitlements` and Release `MagHopMac-Release.entitlements`, which adds the Keychain group; change both together. The app opens no listening socket, so it does not ask for incoming connections.
 - **Voice notes.** `VoiceNotes.install()` registers the recorder and the player on the Mac too. `VoiceCapture` uses `AVCaptureDevice` authorization for audio and taps the engine's input node (no audio session); a configuration change (an input device removed) stops the take. `NSMicrophoneUsageDescription` is in `App/MagHopMac/Info.plist`. Debug builds with the mock engine take `--screen mac-record` (the recorder with a synthetic signal, no microphone), `mac-record-review` (the same take stopped after 4 s, in review), `mac-record-denied`, `mac-record-restricted` and `mac-record-undetermined` (the simulated prompt answers Don't Allow): none of them shows the system prompt or opens the microphone.
 - **Notifications.** `MagHopMacAppDelegate` is the `UNUserNotificationCenter` delegate and hands every model the shared `SystemMessageNotifier`. Alerts show while MagHop is not the active app (`hideConversationOnScreen()` on resign, `showConversationOnScreenAgain()` on activation, which also marks the open chat read); the connection stays up. Settings → Notifications asks with Enable notifications and opens `x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=<bundle id>` once macOS decided. Local notifications need no entitlement or Info.plist key. macOS keeps one decision per bundle id, so a build that was denied once (even by quitting with the prompt open) shows Open System Settings… until the permission is changed there. `--request-notifications` (debug builds) asks at launch and logs the state before and after, with any error, to check a build's signing.
 
 ## Release builds and TestFlight
 
-The *MagHop* scheme (iPhone and iPad) and the *MagHopMac* scheme (Mac) archive the **Release** configuration, which is what goes to TestFlight and the App Store. The commands below are for the iPhone and iPad app.
+The *MagHop* scheme (iPhone and iPad) and the *MagHopMac* scheme (Mac) archive the **Release** configuration, which is what goes to TestFlight and the App Store. The two apps are archived and uploaded one after the other, from the same commit.
 
 **What a release build leaves out.** Everything for screenshots, demos and automated runs is behind `#if DEBUG` in the package, so Release compiles it out rather than only hiding it:
 
@@ -550,17 +551,22 @@ tools/release.py notes [<version>]   # print the changelog section of a version
 xcodebuild archive -project App/MagHop.xcodeproj -scheme MagHop -configuration Release \
     -destination generic/platform=iOS -archivePath .build-archive/MagHop.xcarchive \
     CODE_SIGNING_ALLOWED=NO
+xcodebuild archive -project App/MagHop.xcodeproj -scheme MagHopMac -configuration Release \
+    -destination generic/platform=macOS -archivePath .build-archive/MagHopMac.xcarchive \
+    CODE_SIGNING_ALLOWED=NO
 ```
 
-**Archive, sign and upload** (the owner, on a Mac signed in to Xcode with the Apple Developer Program team). A free personal team can run the app on a device but cannot upload; App Store Connect needs a paid membership and an app record for the bundle identifier `com.valeriogioia.maghop`.
+**Archive, sign and upload** (the owner, on a Mac signed in to Xcode with the Apple Developer Program team). App Store Connect needs a paid membership and one app record for the bundle identifier `com.valeriogioia.maghop`, with the platforms iOS and macOS: that makes the two apps one universal purchase.
 
-1. Set the team: `DEVELOPMENT_TEAM` in `App/project.yml` (then `cd App && xcodegen generate`) and `teamID` in `App/ExportOptions-AppStore.plist` must both name it. Signing is automatic, so Xcode creates the distribution certificate and profile.
+1. Set the team: `DEVELOPMENT_TEAM` in `App/project.yml`, once for each app (then `cd App && xcodegen generate`) and `teamID` in `App/ExportOptions-AppStore.plist` must both name it. Signing is automatic, so Xcode creates the distribution certificates and profiles. The Mac app also needs an installer certificate (Mac Installer Distribution), which Xcode creates in the same way.
 2. Raise the build number with `tools/release.py prepare <version>` or `tools/release.py build`.
 3. Archive, signed:
 
    ```bash
    xcodebuild archive -project App/MagHop.xcodeproj -scheme MagHop -configuration Release \
        -destination generic/platform=iOS -archivePath build/MagHop.xcarchive -allowProvisioningUpdates
+   xcodebuild archive -project App/MagHop.xcodeproj -scheme MagHopMac -configuration Release \
+       -destination generic/platform=macOS -archivePath build/MagHopMac.xcarchive -allowProvisioningUpdates
    ```
 
 4. Export for App Store Connect, or upload directly:
@@ -569,9 +575,14 @@ xcodebuild archive -project App/MagHop.xcodeproj -scheme MagHop -configuration R
    # Writes build/export/MagHop.ipa, to upload with Transporter or `xcrun altool`.
    xcodebuild -exportArchive -archivePath build/MagHop.xcarchive \
        -exportOptionsPlist App/ExportOptions-AppStore.plist -exportPath build/export -allowProvisioningUpdates
+   # Writes build/export-mac/MagHop.pkg, with the same options file.
+   xcodebuild -exportArchive -archivePath build/MagHopMac.xcarchive \
+       -exportOptionsPlist App/ExportOptions-AppStore.plist -exportPath build/export-mac -allowProvisioningUpdates
    ```
 
-   Setting `destination` to `upload` in a copy of `ExportOptions-AppStore.plist` makes the same command upload the build instead (with an App Store Connect API key passed as `-authenticationKeyPath`, `-authenticationKeyID` and `-authenticationKeyIssuerID`, or the Apple ID signed in to Xcode). Alternatively open the archive in Xcode's Organizer (Window → Organizer → Distribute App → App Store Connect → Upload).
+   Check the Mac app before the upload: `codesign -d --entitlements - build/MagHopMac.xcarchive/Products/Applications/MagHop.app` must list the sandbox and the Keychain group.
+
+   Setting `destination` to `upload` in a copy of `ExportOptions-AppStore.plist` makes the same commands upload the builds instead (with an App Store Connect API key passed as `-authenticationKeyPath`, `-authenticationKeyID` and `-authenticationKeyIssuerID`, or the Apple ID signed in to Xcode). Alternatively open the archive in Xcode's Organizer (Window → Organizer → Distribute App → App Store Connect → Upload).
 5. In App Store Connect, answer the export compliance question for the build (the app uses encryption for its messages), then add it to a TestFlight group.
 
 ## Contributing
