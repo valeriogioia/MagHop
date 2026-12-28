@@ -162,7 +162,7 @@ Pop theme, light and dark, from the Debug build with the mock engine and its dem
 
 ### Mac (2880 × 1800)
 
-In `store/screenshots/mac/light/` and `store/screenshots/mac/dark/`: opaque sRGB PNG files, the same eight scenes in each, in the order of the store page. Pop theme, US English, no captions. App Store Connect takes up to ten Mac pictures of 1280 × 800, 1440 × 900, 2560 × 1600 or 2880 × 1800 (checked on 2026-12-28).
+In `store/screenshots/mac/light/`: eight opaque sRGB PNG files, in the order of the store page. Pop theme, light only, US English, no captions. App Store Connect takes up to ten Mac pictures of 1280 × 800, 1440 × 900, 2560 × 1600 or 2880 × 1800 (checked on 2026-12-28).
 
 | File | Scene | Arguments |
 | --- | --- | --- |
@@ -175,10 +175,11 @@ In `store/screenshots/mac/light/` and `store/screenshots/mac/dark/`: opaque sRGB
 | `07-notification-previews.png` | Settings → Notifications with Name only | `--open-chat <Maya> --screen mac-settings-notifications` |
 | `08-app-lock.png` | App Lock asks for the PIN | `--open-chat <Maya> --screen app-lock-pin` |
 
-Every scene also has `--mock-engine --mock-scenario quiet --display-name 'Sam Rivera' --no-notification-prompt` and `--window-size 1280x824` (`960x640` for App Lock).
+Every scene also has `--mock-engine --mock-scenario quiet --display-name 'Sam Rivera' --no-notification-prompt` and `--window-size 1280x824` (`1280x804` for Contact details, `960x640` for App Lock).
 
-They come from `tools/mac-store-shots/shots.sh design/macos/lake.jpg`, run after 09:41 on a Mac with a Retina display and a logged-in user (the screen may be locked). It builds the Debug app with its own bundle identifier and takes every scene in light and dark:
+They come from `tools/mac-store-shots/shots.sh design/macos/lake.jpg`, run between 09:41 and 11:30 on a Mac with a Retina display and a logged-in user (the screen may be locked). It builds the Debug app with its own bundle identifier and takes every scene in light (`SCHEMES="light dark"` also makes the dark ones):
 
-- `seed.py` writes the conversations into the mock store. People, addresses and texts are invented, and the mock engine never connects, not even to Prometheus One. The photo is the designer's sample picture; the portraits are the drawn ones of the demo network.
+- `seed.py` writes the conversations into the mock store. People, addresses and texts are invented, and the mock engine never connects, not even to Prometheus One. Maya's known path comes from the `quiet` scenario of the mock engine. The portraits are the drawn ones of the demo network.
+- The cabin photo was made by the designer with an image generator on 2026-12-14 for MagHop's mockups; it has no stock source.
 - `capture.m` is loaded into the app for the run and is not part of it. The app takes the picture of its own windows with their shadows, pixel for pixel at 2x, centred on a plain background (`#DFE3F6` light, `#262938` dark). Nothing is scaled, and it needs no screen recording permission.
 - `capture.m` also draws the windows as active and makes Settings show notifications as On, because the Mac that takes the pictures is locked and never gave that permission.

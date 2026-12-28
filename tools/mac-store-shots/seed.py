@@ -4,7 +4,8 @@
 # See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 """Writes the demo conversations of the Mac store pictures into the mock store.
 
-Usage: seed.py STORE PHOTO  (STORE is Messenger-Mock after a run with --screen reference-photo)
+Usage: seed.py STORE PHOTO [CLOCK]  (STORE is Messenger-Mock after a run with --screen reference-photo)
+CLOCK, for example 09:41, is when Maya was last heard; without it she was heard just now.
 Everything is invented: names, addresses and texts. The network is the mock's, which never connects.
 """
 import base64
@@ -17,6 +18,7 @@ import sys
 import uuid
 
 store, photo = sys.argv[1:3]
+maya_clock = sys.argv[3] if len(sys.argv) > 3 else None
 
 
 def b64(data):
@@ -53,10 +55,15 @@ def at(clock, day=0):
     return ms(now.replace(hour=h, minute=m, second=12, microsecond=0) - datetime.timedelta(days=day))
 
 
-# name: (address, minutes since last heard, unread, status, conversation)
+def heard_at(heard):
+    """When a person was last heard, from minutes ago or from (clock, days ago)."""
+    return at(*heard) if isinstance(heard, tuple) else ms(now) - heard * 60_000
+
+
+# name: (address, last heard as for heard_at, unread, status, conversation)
 # A message is (who, day, clock, text, extras); "me" is ours.
 people = {
-    "Maya Chen": (MAYA, 0.3, 0, "At the lake until Sunday 🏔️", [
+    "Maya Chen": (MAYA, (maya_clock, 0) if maya_clock else 0.3, 0, "At the lake until Sunday 🏔️", [
         ("me", 0, "09:29", "Can’t wait for Saturday! What should I bring?", {}),
         ("in", 0, "09:31", "Just warm clothes. I’ll cook.", {"react": [("me", "😍")]}),
         ("me", 0, "09:33", "Deal. I’ll bring the camera too.", {"reply": 1, "react": [("in", "❤️")]}),
@@ -70,11 +77,11 @@ people = {
     "Kai Nakamura": ("b21600c2380982ae61f18882d54f3b26", 9, 0, None, [
         ("in", 0, "09:12", "Got the tickets. Row F! 🎉", {}),
     ]),
-    "Sofia García": ("b8d5c660c870a602d49651f68540c62b", 880, 0, None, [
-        ("in", 1, "18:31", "Could you water my plants while I’m away?", {}),
-        ("me", 1, "18:34", "Sure! Where do you keep the keys?", {}),
-        ("in", 1, "18:36", "Noor has them 🪴", {"react": [("me", "👍")]}),
-        ("in", 1, "18:42", "Boarding now. I’ll be offline until tomorrow.", {}),
+    "Sofia García": ("b8d5c660c870a602d49651f68540c62b", ("08:42", 1), 0, None, [
+        ("in", 1, "08:31", "Could you water my plants while I’m away?", {}),
+        ("me", 1, "08:34", "Sure! Where do you keep the keys?", {}),
+        ("in", 1, "08:36", "Noor has them 🪴", {"react": [("me", "👍")]}),
+        ("in", 1, "08:42", "Boarding now. I’ll be offline until tomorrow.", {}),
         ("me", 0, "08:47", "All done, the plants look happy.", {"stored": True}),
         ("me", 0, "08:48", "Message me when you land!", {"stored": True}),
     ]),
@@ -135,12 +142,12 @@ for index, (name, (address, heard, unread, status, talk)) in enumerate(people.it
         messages.append(m)
     dump(f"conversations/{peer.hex()}.json", messages)
     peers.append({"destination": key, "displayName": name, "hops": 1 + index % 3, "unreadCount": unread,
-                  "lastHeard": ms(now) - heard * 60_000, "lastMessageAt": messages[-1]["orderedAt"],
+                  "lastHeard": heard_at(heard), "lastMessageAt": messages[-1]["orderedAt"],
                   "identityHash": b64(hashlib.sha256(name.encode()).digest()[:16]),
                   "announcePacket": b64(b"mock-announce" + peer)})
     contacts.append({"destination": key, "savedAt": at("12:00", 30) + index * 1000})
     if status:
-        statuses.append({"peer": key, "text": status, "heardAt": ms(now) - heard * 60_000})
+        statuses.append({"peer": key, "text": status, "heardAt": heard_at(heard)})
 
 dump("peers.json", peers)
 dump("reactions.json", {"unverified": [], "seen": [], "reactions": reactions, "pending": []})
@@ -153,8 +160,9 @@ settings |= {"servers": [server], "endpoint": {"host": server["host"], "port": 4
 dump("settings.json", settings)
 # Who was heard through the server, for the active people of Connection.
 dump("heard.json", {"servers": [{"id": server["id"], "peers": [{"destination": p["destination"], "heardAt": p["lastHeard"]} for p in peers]}]})
-if os.path.exists(os.path.join(store, "receipts.json")):
-    os.remove(os.path.join(store, "receipts.json"))
+# Maya's app is known to send delivery receipts.
+dump("receipts.json", {"support": [{"destination": b64(MAYA), "since": at("12:00", 30)}], "queued": [], "pending": [],
+                       "answered": [], "sentTimes": [], "introducedAt": at("12:00", 40)})
 # The demo portraits, drawn by the app, for two people.
 profiles = load("profiles.json")
 photos = os.path.join(store, "ProfilePhotos")

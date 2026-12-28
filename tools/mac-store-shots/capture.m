@@ -81,6 +81,12 @@ __attribute__((constructor)) static void start(void) {
     force(NSApplication.class, "isActive");
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (d - 2) * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         activate();
+        // Whole on the screen: the window server draws nothing beyond its edges.
+        NSRect all = NSScreen.screens.firstObject.frame, own = mainWindow().frame;
+        // The first move makes the second one count when the window server has another place for it.
+        NSPoint middle = NSMakePoint(NSMidX(all) - own.size.width / 2, NSMidY(all) - own.size.height / 2);
+        [mainWindow() setFrameOrigin:NSMakePoint(middle.x, middle.y - 5)];
+        [mainWindow() setFrameOrigin:middle];
         if (getenv("SHOT_END")) {
             NSScrollView *v = widest(mainWindow().contentView, nil);
             [v.documentView scrollPoint:NSMakePoint(0, v.documentView.isFlipped ? v.documentView.frame.size.height : 0)];
@@ -100,9 +106,14 @@ __attribute__((constructor)) static void start(void) {
         for (NSWindow *w in NSApp.orderedWindows)
             if (w.isVisible && n < 8 && (w == subject || w.sheetParent == subject || w == settingsWindow())) ids[n++] = (void *)(uintptr_t)w.windowNumber;
         // 1440 x 900 points around the window, 2880 x 1800 pixels on a Retina display.
-        NSRect f = subject.frame;
-        double top = NSScreen.screens.firstObject.frame.size.height - NSMaxY(f);
-        CGRect area = CGRectMake(NSMidX(f) - 720, top + f.size.height / 2 - 450, 1440, 900);
+        // The place comes from the window server, which draws the picture.
+        NSArray *info = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, (CGWindowID)subject.windowNumber));
+        CGRect f = CGRectZero;
+        if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)[info.firstObject objectForKey:(id)kCGWindowBounds], &f)) {
+            fprintf(stderr, "SHOT no bounds\n"); exit(1);
+        }
+        fprintf(stderr, "SHOT window %s, server %s\n", NSStringFromRect(subject.frame).UTF8String, NSStringFromRect(f).UTF8String);
+        CGRect area = CGRectMake(CGRectGetMidX(f) - 720, CGRectGetMidY(f) - 450, 1440, 900);
         save(wl(area, CFArrayCreate(NULL, ids, n, NULL), 0), @"picture.png", [scheme isEqual:@"dark"]);
         fprintf(stderr, "SHOT done\n"); exit(0);
     });
