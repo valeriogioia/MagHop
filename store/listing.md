@@ -1,6 +1,6 @@
 # MagHop App Store listing
 
-The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character counts are in brackets. The iOS app (iPhone and iPad) and the Mac app share every text except the description. Screenshots are in `store/screenshots/` (RM-069).
+The texts for App Store Connect (RM-068), as entered on 2026-12-24 and shortened on 2026-12-28. Character counts are in brackets. The iOS app (iPhone and iPad) and the Mac app share every text except the description. Screenshots are in `store/screenshots/` (RM-069).
 
 ## App information
 
@@ -23,7 +23,7 @@ The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character co
 
 > Chat privately without a phone number, an email or an account. Your messages are end-to-end encrypted, so only you and your contact can read them.
 
-## Description, iOS [1,738]
+## Description, iOS [1,448]
 
 > MagHop is a private messenger for iPhone and iPad. No phone number, no email, no account: choose a name, share your address and start chatting. Your messages are end-to-end encrypted, so only you and your contact can read them.
 >
@@ -46,13 +46,10 @@ The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character co
 > - Block an address, mute a chat, and report abuse from the app
 > - Encrypted identity backup, saved where you choose
 >
-> WHEN YOUR CONTACT IS OFFLINE
-> If someone is out of reach, an available relay can hold your encrypted message until they reconnect. Each message shows where it is: Sent, Stored for delivery, Delivered. MagHop keeps trying for 24 hours, and checks the relay for messages that waited for you.
->
 > NO SINGLE COMPANY IN THE MIDDLE
 > MagHop runs on Reticulum, a decentralized network that people run themselves, over the internet, local networks and radio. Use the server MagHop suggests, your own, or one someone shares with you, and add more than one. If a local Reticulum server is linked to compatible radio equipment, your messages can travel even when the internet is down.
 
-## Description, macOS [1,742]
+## Description, macOS [1,435]
 
 > MagHop is a private messenger for the Mac. No phone number, no email, no account: choose a name, share your address and start chatting. Your messages are end-to-end encrypted, so only you and your contact can read them.
 >
@@ -75,9 +72,6 @@ The texts for App Store Connect (RM-068), as entered on 2026-12-24. Character co
 > - Block an address, mute a chat, and report abuse from the app
 > - Encrypted identity backup, saved where you choose
 >
-> WHEN YOUR CONTACT IS OFFLINE
-> If someone is out of reach, an available relay can hold your encrypted message until they reconnect. Each message shows where it is: Sent, Stored for delivery, Delivered. MagHop keeps trying for 24 hours while it is open, and checks the relay for messages that waited for you.
->
 > NO SINGLE COMPANY IN THE MIDDLE
 > MagHop runs on Reticulum, a decentralized network that people run themselves, over the internet, local networks and radio. Use the server MagHop suggests, your own, or one someone shares with you, and add more than one. If a local Reticulum server is linked to compatible radio equipment, your messages can travel even when the internet is down.
 
@@ -86,7 +80,7 @@ Notes for both descriptions:
 - **Source and license.** MagHop is distributed under the GNU General Public License with an additional permission for app stores (`LICENSE-EXCEPTION`). Its second condition asks that the app or its listing tells people prominently where the source is, and that it is offered under the GPL, version 3 or later. The listing does not say it, so the app must: **Settings → Licenses** (**Help → Licenses** on the Mac) starts with the license and the link to the source. Check that screen before each submission. If it ever goes, the description must name the source and the license again. See `docs/releasing.md`.
 - **Reticulum** is in the description and in the keywords, so that people looking for a Reticulum messenger find MagHop.
 - **The server MagHop suggests** is Prometheus One: the setup offers it first, and connects only after the user presses Connect.
-- **"Checks the relay for messages that waited for you"** includes Background App Refresh on iPhone and iPad, which iOS schedules at its own pace. Don't promise instant background delivery: there are no push notifications. The Mac app keeps trying only while it is open.
+- **Offline delivery** is not in the description (owner, 2026-12-28). If it comes back, don't promise instant background delivery: there are no push notifications, and iOS schedules Background App Refresh at its own pace.
 
 ## Keywords [94]
 
