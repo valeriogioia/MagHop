@@ -1,6 +1,7 @@
 (function duoSheets(){
   'use strict';
   const selfAddress = 'beee2e9c5c91c097b3d2a9e283ecabeb';
+  window.Duo.selfAddress=selfAddress;
   // Shared iOS Core Image fixture for the example LXMF address. Include four quiet modules.
   const matrix = ["11111110001001110011101111111","10000010010111111000101000001","10111010101101010000001011101","10111010101100110111101011101","10111010111110011001001011101","10000010110110000110101000001","11111110101010101010101111111","00000000100100101010000000000","10111110010010001110001111100","01000000001001110101111111011","11001110010101111010010111000","00011101000111010011001010000","10010010011000110110110101100","00110000011000011001001010011","00000111011010000110010110100","11101100100000101000110001000","10111011001000000100010100100","11000100010001110011101011011","10101110011011110000111101000","10011000101011000001000010011","10111110101100110100111111110","00000000101110001011100010111","11111110001010011111101011000","10000010110100111000100011010","10111010100110010100111110110","10111010101011101010110000011","10111010101111010010001111110","10000010011100100000100110010","11111110101101110101001111100"];
   const path = matrix.map((row,y)=>Array.from(row,(bit,x)=>bit==='1'?`M${x+4} ${y+4}h1v1h-1z`:'').join('')).join('');
@@ -131,7 +132,8 @@
       case 'qr':return present('My code',`<strong>Alex Morgan</strong>${qr}<button data-option="copy" aria-label="Copy LXMF address"><code>${selfAddress}</code></button><p>Anyone with this address can message you.</p>`);
       case 'connection':return D.peers.begin();
       case 'info':return present('Contact info',`<strong>${esc(person.name)}</strong><p style="text-align:center">${person.live?'Connected':'Last heard · '+esc(person.time)}</p>`+
-        choice('search','Search in chat','search')+(D.video.readyClip()?choice('media','Shared in chat','grid'):'')+(person.id==='maya'?choice('photo','View shared photo','photo'):''));
+        choice('search','Search in chat','search')+(D.video.readyClip()?choice('media','Shared in chat','grid'):'')+(person.id==='maya'?choice('photo','View shared photo','photo'):'')+
+        (D.directory.byChat(person)?choice('contact-details','Contact details','contacts'):''));
       case 'more':return present('More',choice('mute',person.muted?'Unmute':'Mute')+
         '<a href="MagHop-iOS.html?screen=mvp-block-local#library">Block</a>'+
         '<a href="MagHop-iOS.html?screen=mvp-report-compose#library">Report</a>'+choice('delete','Delete chat'));
@@ -171,6 +173,7 @@
         D.action('settings');
         sheet.querySelector('[data-option="'+option+'"]').focus({preventScroll:true});
         return;
+      case 'contact-details':return D.directory.openDetails(D.directory.byChat(D.people.find(p=>p.id===state.contact)));
       case 'select':return D.select(value);
       case 'close':return D.dismiss();
       case 'sync':D.dismiss();return D.sync();

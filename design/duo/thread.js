@@ -37,6 +37,41 @@
     return conversations.get(person.id);
   }
 
+  // The card is a normal thread item. Its display name always comes from the
+  // public payload, while View / Add resolves against the current local book.
+  D.postContact=(person,card,mine=true,example=false)=>{
+    const chat=conversation(person);
+    const item={...message('card-'+chat.extra.length,card.name||'LXMF contact','09:42',mine,'shared-contact'),card};
+    if(example){
+      chat.history=[];
+      chat.messages=[
+        message('saturday','Are you joining us on Saturday?','09:38',mine),
+        message('ride','Yes! I just need a ride to the trailhead.','09:39',!mine),
+        message('seats','Eli’s driving from town. He has two seats left.','09:40',mine),
+        message('ask','Perfect! Can you share his contact?','09:41',!mine),
+        item
+      ];
+      // Frame the received card with the last exchange on the short cover.
+      if(!mine)chat.messages.shift();
+      chat.extra=[];
+      item.id='sample-card';
+    }else{
+      item.queued=D.peers.disconnected();
+      item.pending=true;
+      chat.extra.push(item);
+    }
+    chat.anchor=null;
+    chat.lowerOffset=0;
+    Object.assign(person,{preview:(mine?'You: ':'')+'Contact · '+item.text,time:item.time,unread:0});
+    state.contact=person.id;
+  };
+  function contactBubble(m){
+    const C=SavedContacts,known=D.directory.saved(m.card.addr);
+    const label=known?'View contact':'Add contact';
+    const avatar=D.avatar({name:m.card.name||'?',tone:'sky'},45);
+    return `<div class="dc-public">${avatar}<span><b dir="auto">${esc(m.text)}</b><code dir="ltr">${C.short(m.card)}</code></span></div>`+
+      `<button type="button" data-dt="contact" aria-label="${label}, ${esc(m.text)}, address ending in ${m.card.addr.slice(-4).split('').join(' ')}">${known?'':C.actionIcon('add',19)}${label}</button>`;
+  }
   // Keep the original message in the same conversation as the device changes shape.
   D.hasRelayExample=()=>state.contact==='luca'&&conversations.get('luca')?.messages.some(m=>m.sendingToRelay);
   D.openRelayExample=()=>{
@@ -86,7 +121,7 @@
     const heart = m.heart===undefined?'':'<button type="button" data-dt="reaction" aria-label="Heart reaction" aria-pressed="'+m.heart+'"><span>'+icon('heart',18)+'</span></button>';
     const stamp = m.queued?icon('clock',15)+'Queued':m.mine ? icon(m.pending?'check':'doubleCheck',18) : '';
     const caption = m.kind==='voice'?'':esc(m.text);
-    const contents = m.kind==='photo' ?
+    const contents = m.kind==='shared-contact'?contactBubble(m):m.kind==='photo' ?
       '<button type="button" class="dt-photo" data-dt="photo" aria-label="Open photo, '+photoAlt+'"><img src="'+photo+'" alt="'+photoAlt+'"></button>'+
       (caption?'<p>'+caption+'</p>':'')+heart :
       m.kind==='voice'?voice():m.kind==='file'?'<span class="dt-file">'+icon('file',22)+caption+'</span>':caption;
@@ -318,6 +353,12 @@
     if(b.dataset.key)return typeKey(b.dataset.key);
     switch(b.dataset.dt) {
       case 'cancel-reply':active.reply=null;el('.dt-reply').remove();el('#duo-draft').focus();return;
+      case 'contact':{
+        const id=b.closest('[data-msg]').dataset.msg;
+        const item=[...active.messages,...active.extra].find(m=>m.id===id);
+        if(item)D.directory.openCard(item.card,item.mine?'You':active.person.name);
+        return;
+      }
       case 'add-peer':return D.peers.fromBanner(active.person.peer);
       case 'back':return D.backToChats();
       case 'more':return D.action('more');

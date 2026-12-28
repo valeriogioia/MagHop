@@ -2926,6 +2926,8 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Reveal, copy, confirm</h4><p>Reveal the recovery words on request. After a successful copy, draw the checkmark over 320 ms and show “Copied to clipboard” for 2.6 seconds. Announce success once.</p><a href="#library" data-ds-screen="recovery">Open recovery screen →</a></div>
         <div><h4>Server order</h4><p>A brief lift on first use hints at the gesture. Hold any saved server for 350 ms. Lift the row, show a grip and move its neighbors aside as the insertion line changes. Release to save. Skip motion when requested. A tap opens details.</p><a href="#library" data-ds-screen="mvp-svOrder">Preview the gesture →</a></div>
         <div><h4>Saved contacts</h4><p>Keep the address book and Contacts label at the trailing edge of the All and Unread row. Use a separate navigation action, outside the filter selection. Search and group saved names locally.</p><a data-ds-screen="mvp-chats" href="#library">Chats</a> · <a data-ds-screen="mvp-contacts" href="#library">Contacts</a> · <a data-ds-screen="mvp-contactsLarge" href="#library">Large text</a></div>
+        <div><h4>Share a contact</h4><p>Offer Share contact on a long press in Contacts and below Offline delivery in a saved profile. Preview only the public name and LXMF address. Send to one saved MagHop contact. Always review before saving.</p><a data-ds-screen="mvp-contactsMenu" href="#library">Actions</a> · <a data-ds-screen="mvp-contactsShare" href="#library">Share</a> · <a data-ds-screen="mvp-contactsReview" href="#library">Review</a></div>
+        <div><h4>Remove from Contacts</h4><p>Separate the destructive row from Share contact. Confirm removal by name. Keep messages and blocks intact. Stop future updates restricted to contacts. Announce success once.</p><a data-ds-screen="mvp-contactsRemove" href="#library">Confirm</a> · <a data-ds-screen="mvp-contactsRestricted" href="#library">Blocked contact</a></div>
         <div><h4>Active peer actions</h4><p>Use a full-width button with a last heard time and chevron in Connection and Server. Add a person-check for a saved contact. <a data-ds-screen="mvp-apServer" href="#library">Rows</a> · <a data-ds-screen="mvp-apNew" href="#library">Peer sheet</a> · <a data-ds-screen="mvp-apLarge" href="#library">Largest text</a></p></div>
         <div><h4>Active peer search</h4><p>Reuse the New chat field directly above the active list. Pin it below the navigation bar while typing. The count and rows filter locally, with no change to the servers. <a data-ds-screen="mvp-apSearchEmpty" href="#library">Connection</a> · <a data-ds-screen="mvp-apSearchServer" href="#library">One server</a> · <a data-ds-screen="mvp-apSearchLarge" href="#library">Largest text</a></p></div>
         <div><h4>Server setup</h4><p>After the public name, offer Prometheus One or a custom server. Continue opens the custom form with port 4242 filled. Connect starts the connection immediately. For local addresses, keep the same-network hint in the form and let iOS handle permission.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a server →</a></div>
@@ -4975,7 +4977,7 @@ function mvContact(p,saved=false,facts=rhEvidence(p),snapshot=false){
  shEntry(p)+mvSection('LXMF address',mvAddressCard(p.addr))+
  mvSection('Network activity',mvCard(mvRow('Last heard',rhTimestamp(facts.heardAt),'time')+mvRow('Last announce',facts.announceAt==null?'None recorded':rhTimestamp(facts.announceAt)+(p.hops==null?'':' · '+p.hops+' '+(p.hops===1?'hop':'hops')),'radio')))+
  mvSection('Delivery path',mvCard(rhPath(facts,p)))+
- mvSection('Latest received message',mvCard(mvRow('Signature',sig,p.signature==='Valid'?'proved':'info')))+drContact(p);
+ mvSection('Latest received message',mvCard(mvRow('Signature',sig,p.signature==='Valid'?'proved':'info')))+drContact(p)+phoneContacts.actions(p,snapshot,saved);
 }
 
 
@@ -6500,7 +6502,7 @@ function ctxInfoHTML(m){
 const ctxKindFor={'Queued':'queued',[offlineCopy.offDirect.state]:'trying','Waiting for path':'waiting','Preparing for offline delivery…':'preparing','Sending to relay…':'deposit','Retrying delivery':'retrying','Storage unconfirmed':'unconfirmed','Sent':'sent','Stored for delivery':'stored','Delivered':'delivered','Not delivered':'expired'};
 function ctxWire(phone){
  const screen=active.slice(4),peer=mvState.recipient;let dropped=false;
- const nodes=[...phone.querySelectorAll('.mv-thread .mv-message,.mv-thread .mv-warning')].filter(el=>!el.parentElement.closest('.mv-message,.ctx-info'));
+ const nodes=[...phone.querySelectorAll('.mv-thread .mv-message:not([data-contacts-card]),.mv-thread .mv-warning')].filter(el=>!el.parentElement.closest('.mv-message,.ctx-info'));
  for(const [index,el] of nodes.entries()){
   let m;
   if(el.hasAttribute('data-context-source')&&ctxSamples[screen])m=ctxSample(screen);
@@ -6584,6 +6586,7 @@ function ctxPlace(phone,source,stack){
  stack.style.setProperty('--ctx-top',y+'px');
 }
 function ctxPlaceBoard(root){
+ phoneContacts.position(root);
  vtMeasure(root);
  if(root.querySelector('.lk-identity'))idPlaceRemoval(root);
  cbPosition(root);
@@ -12738,7 +12741,7 @@ function mvAfterDraw(){
   },1000);
  }
 }
-const mvDefaultBack={contactsDetail:'contacts',contactsBlocked:'contacts',...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,phonePeers.host(frame)==='svOK'?'svList':'chats'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
+const mvDefaultBack={contactsMenu:'contacts',contactsActions:'contacts',contactsShare:'contactsActions',contactsRemove:'contacts',contactsReview:'contactsReceived',contactsRestricted:'contacts',contactsDetail:'contacts',contactsBlocked:'contacts',...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,phonePeers.host(frame)==='svOK'?'svList':'chats'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
  phoneContacts.prepare(id.slice(4),remember);
  phonePeers.prepare(id.slice(4),remember);
@@ -13322,6 +13325,9 @@ const libraryBoardTags={
  'safety-help':'support help settings privacy block report','safety-support':'support help contact form website privacy policy',
  start:'onboarding',appearance:'appearance settings theme',link:'connection server',
  'manual-announce':'announce connection',add:'contacts add',save:'contacts add',
+ 'contact-share':'contacts saved share contact card send address recipient menu long press profile',
+ 'contact-receive':'contacts share card chat received add save review address privacy',
+ 'contact-remove':'contacts remove delete confirmation blocked privacy address book',
  contacts:'contacts address book saved contacts directory search address names blocked', 'contacts-states':'contacts saved empty no matches search accessibility large text',
  inbox:'chats contacts','chat-search':'chats search messages results highlight unread',unread:'chat messages unread','unread-jump':'chat messages unread jump',person:'contacts identity',messages:'messages chat',
  'peer-limits':'chats contacts peers search address limits',

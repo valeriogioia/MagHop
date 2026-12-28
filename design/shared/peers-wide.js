@@ -422,7 +422,15 @@
   });
   for(const name of ['pointerup','pointercancel','pointermove'])document.addEventListener(name,()=>clearTimeout(hold));
   new ResizeObserver(position).observe(app);
-  window.WidePeers={prepare,rows,mount,banner,size,historyResults,
+  /** Keep an observed peer in place when its saved name is changed or forgotten. */
+  function setSaved(address,saved,name){
+    const p=byAddress(address);
+    if(!p)return;
+    p.saved=saved;
+    p.name=name;
+    if(!saved&&feedback===address)clearFeedback();
+  }
+  window.WidePeers={prepare,rows,mount,banner,size,historyResults,setSaved,
     isSample:id=>Object.hasOwn(scenes,id),
     isServer:id=>!id.startsWith('peer-search-')||id==='peer-search-one'};
 })();

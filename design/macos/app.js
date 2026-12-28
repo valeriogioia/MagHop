@@ -228,7 +228,7 @@ function message(m,index){
  const voice=m.type==='voice',music=m.type==='music',photo=m.type==='photo',file=m.type==='file';
  const doc=`<button class="doc" data-act="${m.relayLimit?'info':'file'}"${m.relayLimit?'':' aria-description="Opens the file details"'}>${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
  const notice=MessageSignatures[m.type];
- const contents=m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mac-image"><img src="macos/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
+ const contents=m.card?WideContacts.bubble(m,current.name):m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mac-image"><img src="macos/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
  return `<article class="msg${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+deliveryText(m):''))}" aria-haspopup="menu">
  <div class="bubble-anchor"><div class="bubble${m.parts?' bundle':photo?' picture':voice||music?' audio':''}">${m.quote?quoted(m.quote):''}${contents}${m.caption&&!m.parts&&!voice?'<p class="caption">'+esc(m.caption)+'</p>':''}${m.emoji?`<button class="react-badge" data-act="react:${m.emoji}" title="Remove reaction">${m.emoji}</button>`:''}</div>
   <div class="context-btns">${notice||m.type==='invalid'?'':ib('reply','reply','Reply',15)}${ib('actions','more','Message actions',16)}</div></div>
@@ -265,7 +265,8 @@ function inspector(){
  <div>Last announce <strong>${p===maya?'09:33':esc(p.heard==='Not heard yet'?'Never':heard(p))}</strong></div><button data-act="path">Delivery path <strong>${live(p)?'2 hops':'Details'} ${icon('chevron',12)}</strong></button>
  <div>Signature <strong>${latestSignature(p)}</strong></div></div>
  <div class="mini-heading">Offline delivery</div><div class="ins-data"><div>Receipts <strong>${p===maya?'Supported':'Not seen yet'}</strong></div></div>
- <div class="ins-actions">${opt('block','ban','Block contact','','red')}${opt('screen:safety','shield','Report contact')}</div>`}</aside>`;
+ `}${p.outsideFiles?'':WideContacts.manage(p.address)}
+ ${blocked?'':`<div class="ins-actions">${opt('block','ban','Block contact','','red')}${opt('screen:safety','shield','Report contact')}</div>`}</aside>`;
 }
 function thread(){
  const p=current;
@@ -341,7 +342,7 @@ let report='',activeChat=null;
 function fileCommands(m,opt){
  const parts=m.parts?.filter(f=>f.type==='file')||[];
  if(parts.length>1)return opt('files','file','Files…');
- if(m.missing||parts[0]?.missing||m.type==='text'||(m.type==='bundle'&&!parts.length))return '';
+ if(m.card||m.missing||parts[0]?.missing||m.type==='text'||(m.type==='bundle'&&!parts.length))return '';
  return opt(parts.length?'sampleSave:file':'sampleSave','download','Save…')+opt('share','share','Share…');
 }
 function modal(){
@@ -529,7 +530,8 @@ function go(id,fixture=false){
  if(maya.preview){maya.files=[];maya.reply=null;maya.draft='';maya.preview=false}
  }
  const previousScreen=s.screen;
- WideContacts.prepare(id,fixture,previousScreen);
+ const contactExample=WideContacts.prepare(id,fixture,previousScreen,people,person,msg);
+ if(contactExample){current=contactExample;focusMsg=current.messages.at(-1)}
  panel=overlay='';s.screen=id;
  if(id==='chat'){aside=false;recording=0;peekSide=false}
  if(id==='compact'){narrow=true}
@@ -615,7 +617,18 @@ function openKnown(address){
  const person=selection().find(p=>p.address===address);
  if(person)selectChat(person);
 }
-window.M={copy,state,searchField,openKnown,icon,esc,traffic,frame,btn,avatar,go,render,toast,appearance,savePeer,openPeer};
+function renameContact(addr,name){
+ for(const p of selection())if(p.address===addr)p.name=name;
+}
+function sendCard(person,card){
+ // Contact cards are ordinary messages. Sending one never consumes the recipient's draft.
+ const p=savePeer(person);
+ selectChat(p);
+ const when=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+ const status=s.connected?(live(p)?'Sent':'Trying'):'Queued';
+ appendMessages(p,when,[msg('Contact · '+(card.name||'LXMF contact'),when,status,'contact',{card})]);
+}
+window.M={copy,state,searchField,sendCard,renameContact,openKnown,icon,esc,traffic,frame,btn,avatar,go,render,toast,appearance,savePeer,openPeer};
 
 
 function guide(mode){
@@ -643,7 +656,11 @@ function send(){
  const text=f.type==='text'?body:f.type==='photo'?body:f.title;
  return msg(text,when,d,f.type,{quote:i?null:p.reply,size:f.kb+' KB',caption:i||['text','photo'].includes(f.type)?'':body});
  });
- p.messages.push(...added);p.last=when;p.files=[];p.draft='';p.reply=null;reading=null;
+ p.files=[];p.draft='';p.reply=null;
+ appendMessages(p,when,added);
+}
+function appendMessages(p,when,added){
+ p.messages.push(...added);p.last=when;reading=null;
  if(people.includes(p)){people.splice(people.indexOf(p),1);people.unshift(p)}
  s.screen='chat';render();$('.mac-log').scrollTop=$('.mac-log').scrollHeight;$('#draft')?.focus();
  $('.msg:last-child')?.classList.add('just-sent');

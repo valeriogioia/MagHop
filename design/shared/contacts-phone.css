@@ -16,10 +16,10 @@
 .directory .inbox-search{position:relative;display:flex;align-items:center}
 .directory .inbox-search input{padding:10px 40px;min-height:46px}
 .directory .inbox-search input::-webkit-search-cancel-button{display:none}
-.directory .inbox-search [data-contacts=clear]{position:absolute;inset-inline-end:0;display:grid;place-items:center;width:44px;height:44px;background:transparent;border:0;color:var(--sub)}
-.directory .inbox-search [data-contacts=clear] .glyph{width:19px;height:19px;background:var(--sub);color:var(--panel);border-radius:50%;stroke-width:2.2}
-.directory.ax .inbox-search [data-contacts=clear] .glyph{width:24px;height:24px}
-.directory .inbox-search input:placeholder-shown+[data-contacts=clear]{display:none}
+.directory .inbox-search :is([data-contacts=clear],[data-contacts=clearRecipients]){position:absolute;inset-inline-end:0;display:grid;place-items:center;width:44px;height:44px;background:transparent;border:0;color:var(--sub)}
+.directory .inbox-search :is([data-contacts=clear],[data-contacts=clearRecipients]) .glyph{width:19px;height:19px;background:var(--sub);color:var(--panel);border-radius:50%;stroke-width:2.2}
+.directory.ax .inbox-search :is([data-contacts=clear],[data-contacts=clearRecipients]) .glyph{width:24px;height:24px}
+.directory .inbox-search input:placeholder-shown+:is([data-contacts=clear],[data-contacts=clearRecipients]){display:none}
 .directory .mv-circle[data-contacts=add]{background:var(--out);border:none;color:white;width:48px;height:48px}
 .directory .mv-circle[data-contacts=add] .glyph{width:24px;height:24px;stroke-width:2.4}
 :root[data-design=pop] .directory .mv-circle[data-contacts=add]{color:#101114;background:var(--lime)}
@@ -46,3 +46,67 @@
 .directory.ax [data-contacts=pick] .mv-txt strong{grid-column:2;line-height:1.08;overflow-wrap:anywhere}
 .directory.ax [data-contacts=pick] .mv-txt small{grid-column:1/-1;font-size:.81em}
 .directory.ax [data-contacts=pick] .mv-tail{grid-column:3;grid-row:1}
+
+/* Saved contact actions follow Offline delivery, outside the pinned Message / Call footer. */
+.directory-actions{display:grid;gap:14px;margin-top:22px}
+.directory-actions .mv-row{min-height:56px}
+.directory-actions .mv-row strong{font-weight:630}
+.directory-actions svg,.directory-menu svg,.directory-picker svg,.directory-toast svg{flex:none}
+.mv .directory-actions [data-contacts=share],.directory-actions [data-contacts=share] .mv-tail{color:var(--link)}
+.mv .directory-actions [data-contacts=remove],.mv .directory-menu [data-contacts=remove]{color:var(--danger)}
+.directory-actions [data-contacts=remove] .mv-tail{display:none}
+.directory:has(.directory-end) .mv-nav{border-bottom:1px solid var(--line)}
+.directory .directory-end{padding-bottom:31px;scrollbar-width:none}
+.directory .bk-navtitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.directory [data-contacts=pick]{-webkit-touch-callout:none;user-select:none;touch-action:pan-y}
+.directory-menu .ctx-stack{top:var(--ctx-top,455px)}
+.directory-menu .directory-lift{min-height:70px;border-radius:20px;background:var(--panel);box-shadow:0 8px 26px #0f173a28}
+.directory-menu .ctx-popup{width:263px}
+.directory-menu .ctx-command{min-height:51px;overflow-wrap:anywhere}
+.directory-menu .ctx-command .glyph{width:21px;height:21px}
+.directory-menu .ctx-command[data-contacts=remove]{border-top:5px solid var(--line)}
+.directory.ax .directory-menu .directory-lift{font-size:.77em;max-height:210px;overflow:auto}
+.directory.ax .directory-menu .ctx-command{font-size:.76em}
+.contacts-modal .id-alert h3{overflow-wrap:anywhere;text-wrap:balance}
+.contacts-modal .id-alert [data-contacts=cancelRemove]{font-weight:670}
+.directory-toast{position:absolute;z-index:4;bottom:32px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;display:flex;align-items:center;gap:8px;padding:13px 18px;font-size:.88em;font-weight:600;line-height:1.26;background:var(--rt-ink);color:var(--panel);box-shadow:0 8px 26px #0f173a24;border-radius:28px;overflow-wrap:anywhere;pointer-events:none}
+.directory-chat .directory-toast{bottom:132px}
+.directory-picker .mv-body{padding-top:10px}
+.directory-picker .mv-title{margin-bottom:20px}
+.directory-picker .mv-section{margin-top:17px}
+.directory .directory-preview{display:flex;align-items:center;gap:13px;padding:15px 15px 14px}
+.directory-preview strong{font-size:1.12em;letter-spacing:-.03em}
+.directory-preview .mv-ava{width:54px;height:54px;font-size:19px}
+.directory-preview .mv-code{display:block;font-size:.78em;letter-spacing:-.02em;color:var(--sub);margin-top:4px}
+.directory-picker .mv-hint{margin:9px 5px 0}
+.directory-picker .mv-body>h3{font-size:1.35em;line-height:1.16;font-weight:770;letter-spacing:-.037em;margin:24px 0 12px}
+.directory-picker .mv-row{min-height:64px;padding:11px 13px}
+.directory-picker .mv-row[aria-pressed=true]{background:var(--tint)}
+.directory-check{height:22px;width:22px;flex:none;margin-left:auto;border-radius:50%;border:1.5px solid var(--line)}
+.directory-picker [aria-pressed=true] .directory-check{background:var(--link);color:var(--panel);border-color:var(--link);display:grid;place-content:center}
+.directory-picker .mv-main{display:flex;align-items:center;justify-content:center;gap:6px;overflow-wrap:anywhere}
+.directory-picker .mv-main svg{margin-right:3px}
+.directory-picker .mv-foot{box-shadow:0 -1px 0 #16162b0d}
+.directory-review .mv-body{padding-top:14px}
+.directory-review .mv-person{padding:8px 0 2px}
+.directory-review .mv-person .mv-title{margin:0 0 6px}
+.directory-review .directory-by{font-size:.88em;color:var(--sub);line-height:1.38}
+.directory-review .mv-field{margin:21px 0 6px}
+.directory-review .mv-field input{padding:12px 14px}
+.directory-review .mv-hint{margin-inline-start:4px}
+.directory-review .mv-callout{margin-top:26px;line-height:1.4;border-radius:18px}
+.directory-review .mv-callout .glyph{margin-top:1px;flex:none}
+.directory-chat .mv-thread{gap:12px;padding-top:15px}
+.directory-chat .mv-thread .mv-day{margin-bottom:2px}
+.directory-chat .mv-thread .mv-message{max-width:85%}
+.directory-chat .mv-bub{line-height:1.3}
+.directory-chat .mv-message[data-contacts-card]{width:269px}
+:root .directory-chat [data-contacts-card] button.mv-bub{width:100%;padding:0;white-space:normal;overflow:hidden}
+.directory-inside{display:flex;align-items:center;gap:12px;padding:16px 15px 15px}
+.directory-inside .mv-ava{width:51px;height:51px;font-size:18px}
+.out .directory-inside .mv-ava{color:#fff;background:#0d34e5}
+.directory-inside bdi{display:block;font-size:1.12em;font-weight:690;letter-spacing:-.026em}
+.directory-inside .mv-code{display:block;font-size:.82em;color:var(--sub);margin-top:3px}
+.out .directory-inside .mv-code{color:inherit;opacity:.92}
+.directory-cta{display:flex;align-items:center;justify-content:center;gap:7px;min-height:45px;padding:4px 8px;border-top:1px solid var(--line);font-size:.94em;font-weight:650;color:var(--link)}
+.out .directory-cta{border-color:color-mix(in srgb,currentColor 22%,transparent);color:inherit}
