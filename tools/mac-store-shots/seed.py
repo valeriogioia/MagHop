@@ -2,10 +2,11 @@
 # MagHop - Copyright (c) 2026 Valerio Gioia
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
-"""Writes the demo conversations of the Mac store pictures into the mock store.
+"""Writes the demo conversations of the store pictures (Mac, iPhone and iPad) into the mock store.
 
 Usage: seed.py STORE PHOTO [CLOCK]  (STORE is Messenger-Mock after a run with --screen reference-photo)
 CLOCK, for example 09:41, is when Maya was last heard; without it she was heard just now.
+With SEED_CHAT=video in the environment Maya's chat asks for the clip of --screen video-sent.
 Everything is invented: names, addresses and texts. The network is the mock's, which never connects.
 """
 import base64
@@ -70,7 +71,7 @@ people = {
         ("in", 0, "09:38", "This is the cabin.", {"photo": True, "react": [("me", "❤️")]}),
         ("me", 0, "09:41", "What a view! See you on Saturday.", {}),
     ]),
-    "Noor Ali": ("95e368c2b85653cf7eb787bf8cddf00e", 4, 2, None, [
+    "Noor Ali": ("95e368c2b85653cf7eb787bf8cddf01f", 4, 2, None, [
         ("in", 0, "09:34", "I found the book you were looking for!", {}),
         ("in", 0, "09:35", "Shall I bring it tonight?", {}),
     ]),
@@ -98,6 +99,14 @@ people = {
         ("in", 2, "19:02", "See you in Lisbon in March!", {}),
     ]),
 }
+
+if os.environ.get("SEED_CHAT") == "video":
+    people["Maya Chen"] = people["Maya Chen"][:4] + ([
+        ("me", 0, "09:22", "Good morning! I’m on my way to the cabin.", {}),
+        ("in", 0, "09:25", "Take the lake trail, it’s the prettiest one.", {"react": [("me", "👍")]}),
+        ("me", 0, "09:30", "Isn’t the bridge closed?", {}),
+        ("in", 0, "09:33", "I’m not sure. Can you have a look?", {}),
+    ],)
 
 for name in ("Attachments", "conversations"):
     shutil.rmtree(os.path.join(store, name), ignore_errors=True)
