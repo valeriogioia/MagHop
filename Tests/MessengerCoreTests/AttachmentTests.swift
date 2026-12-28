@@ -5,7 +5,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import MessengerCore
+@testable import MessengerCore
 import RNSKit
 import Testing
 import UniformTypeIdentifiers

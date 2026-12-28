@@ -84,7 +84,8 @@ private final class Run {
             await preparer.end(size: 1)
         }
         try await wait("only the last one runs") { self.model.videoWork.attempts.count == 1 }
-        #expect(await preparer.requests.last?.quality == quality && preparer.requests.last?.range == range)
+        let last = await preparer.requests.last
+        #expect(last?.quality == quality && last?.range == range)
     }
 
     /// Sends the draft with a text, and returns the message.
@@ -200,7 +201,7 @@ extension VideoModelTests {
             #expect(after.preparation == nil && after.date == message.date && after.video?.size == 300)
             #expect(run.receipt(message.id)?.kind != .preparingMedia)
             // Only the attachments themselves are left, and the still picture.
-            #expect(run.files(of: message.id).filter { $0.hasPrefix(".") }.isEmpty)
+            #expect(run.files(of: message.id).filter { $0.hasPrefix(".") && !$0.hasSuffix(".poster.jpg") } == [])
         }
 
         @Test("The measured size is that of the same message sent when ready")
@@ -382,7 +383,7 @@ extension VideoModelTests {
                 await run.model.stopSending(messageID: message.id)
                 #expect(await run.model.deleteMessage(messageID: message.id) == .deleted)
             case 1:
-                #expect(await run.model.block(Self.peer))
+                #expect(await run.model.block(Self.peer) == .changed)
                 #expect(run.message(message.id)?.delivery == .stopped)
             default:
                 _ = await run.model.deleteChat(with: Self.peer)
@@ -555,7 +556,7 @@ extension VideoModelTests {
             let small = try await AttachmentDraft.encodePhoto(source, quality: .small, removingMetadata: false)
             #expect(run.sent.first?.fields.image?.data == small.data && run.sent.first?.text == message.text)
             #expect(run.message(message.id)?.attachments?.first?.name == "Lake.\(small.format)")
-            #expect(run.files(of: message.id).filter { $0.hasPrefix(".") }.isEmpty)
+            #expect(run.files(of: message.id).filter { $0.hasPrefix(".") && !$0.hasSuffix(".poster.jpg") } == [])
         }
 
         @Test("A photo whose metadata cannot be removed after Send is never sent; Edit draft brings it back")
@@ -586,7 +587,7 @@ extension VideoModelTests {
         @Test("A store of version 1.0.0 opens with its chats, and is written the same way")
         func currentStore() throws {
             let run = try Run()
-            let text = run.store.addOutbound(to: Self.peer, text: "Hello", at: run.clock.time)
+            let text = run.store.addOutbound(id: UUID(), to: Self.peer, text: "Hello", at: run.clock.time)
             run.store.updateOutbound(id: text.id, status: .delivered(at: run.clock.time))
             try run.store.flush()
             // Nothing new is written for a message that is not being prepared.
@@ -647,7 +648,7 @@ extension VideoModelTests {
             try await run.attachVideo()
             #expect(!holder.isHeld)
             let message = try await run.send()
-            #expect(holder.isHeld && run.model.hasOutboundWorkInFlight)
+            #expect(holder.isHeld && run.model.hasOutboundWorkInFlight(at: run.clock.time))
             // Losing the server does not end work that needs none.
             run.model.handle(.connection(.disconnected))
             #expect(holder.isHeld)
