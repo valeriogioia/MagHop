@@ -5,11 +5,13 @@
 import Foundation
 import os
 
-/// What the tracks of a media job do: whether they still move, and whether one reads right now.
+/// What the tracks of a media job do: whether they still move, and whether one reads or appends
+/// right now.
 ///
 /// `AVAssetReader.cancelReading()` must not be called while a track is in
-/// `copyNextSampleBuffer()`: that call can then wait for ever. So a job that ends early first
-/// closes the reads, which lets the running ones finish and starts no new one.
+/// `copyNextSampleBuffer()`: that call can then wait for ever. `AVAssetWriter.cancelWriting()` must
+/// not be called while a track appends a sample: that ends the app. So a job that ends early first
+/// closes both, which lets the running calls finish and starts no new one.
 final class MediaActivity: Sendable {
     /// The state behind the lock.
     private struct State {
@@ -17,12 +19,23 @@ final class MediaActivity: Sendable {
         var steps = 0
         /// How many tracks read right now.
         var reads = 0
+        /// How many tracks append right now.
+        var appends = 0
         /// Whether the first picture has arrived.
         var hasStarted = false
-        /// Whether no read may start any more.
+        /// Whether no read and no append may start any more.
         var isClosed = false
-        /// Waits for the last read.
+        /// Waits for the last call.
         var closing: CheckedContinuation<Void, Never>?
+        /// Whether no track reads or appends.
+        var isQuiet: Bool { reads == 0 && appends == 0 }
+
+        /// Takes the waiting end of the job when it has nothing to wait for any more.
+        mutating func takeClosing() -> CheckedContinuation<Void, Never>? {
+            guard isQuiet else { return nil }
+            defer { closing = nil }
+            return closing
+        }
     }
 
     /// The state, for any thread.
@@ -47,7 +60,7 @@ final class MediaActivity: Sendable {
 
     /// Announces a read; `endRead()` must follow.
     ///
-    /// - Throws: `CancellationError` when the reads are closed.
+    /// - Throws: `CancellationError` after `close(seconds:)`.
     func beginRead() throws {
         try state.withLock { state in
             if state.isClosed { throw CancellationError() }
@@ -57,25 +70,41 @@ final class MediaActivity: Sendable {
 
     /// Ends a read.
     func endRead() {
-        state.withLock { state -> CheckedContinuation<Void, Never>? in
+        state.withLock { state in
             state.reads -= 1
             state.steps += 1
-            guard state.reads == 0 else { return nil }
-            defer { state.closing = nil }
-            return state.closing
+            return state.takeClosing()
         }?.resume()
     }
 
-    /// Lets no read start any more, and waits for the running ones, `seconds` at most. It also
-    /// waits in a task that is cancelled.
+    /// Runs `body`, which gives something to the writer and must not wait for it.
     ///
-    /// - Returns: Whether no track reads any more. Only then the reader may be cancelled.
-    func closeReads(seconds: Double) async -> Bool {
+    /// - Throws: `CancellationError` after `close(seconds:)`, or the error of `body`.
+    func append<Value>(_ body: () throws -> Value) throws -> Value {
+        try state.withLock { state in
+            if state.isClosed { throw CancellationError() }
+            state.appends += 1
+        }
+        defer {
+            state.withLock { state in
+                state.appends -= 1
+                return state.takeClosing()
+            }?.resume()
+        }
+        return try body()
+    }
+
+    /// Lets no read and no append start any more, and waits for the running ones, `seconds` at
+    /// most. It also waits in a task that is cancelled.
+    ///
+    /// - Returns: Whether no track reads any more, and whether none appends. Only then the reader,
+    ///   or the writer, may be cancelled.
+    func close(seconds: Double) async -> (reader: Bool, writer: Bool) {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let isQuiet = state.withLock { state in
                 state.isClosed = true
-                if state.reads > 0 { state.closing = continuation }
-                return state.reads == 0
+                if !state.isQuiet { state.closing = continuation }
+                return state.isQuiet
             }
             if isQuiet { return continuation.resume() }
             Task {
@@ -86,7 +115,7 @@ final class MediaActivity: Sendable {
                 }?.resume()
             }
         }
-        return state.withLock { $0.reads == 0 }
+        return state.withLock { ($0.reads == 0, $0.appends == 0) }
     }
 }
 
