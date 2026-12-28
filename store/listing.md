@@ -136,7 +136,7 @@ The answers as entered on 2026-12-24:
 Open items before submission:
 
 - **Server and demo contact for App Review.** The setup suggests the public server Prometheus One (`1.maghop.app:4242`), so App Review can connect without one of its own: keep it online during the review. Still missing is a demo contact that answers. Put its address in the review notes above.
-- **Export compliance.** `Info.plist` sets `ITSAppUsesNonExemptEncryption` to true (since 0cea90e). In App Store Connect, answer that the app uses standard encryption algorithms only (CryptoKit, CommonCrypto, HTTPS); for France, file the ANSSI declaration or leave France out.
+- **Export compliance.** `Info.plist` does not set `ITSAppUsesNonExemptEncryption`, so App Store Connect asks for every build (see `docs/compliance.md`). In App Store Connect, answer that the app uses standard encryption algorithms only (CryptoKit, CommonCrypto, HTTPS); for France, file the ANSSI declaration or leave France out.
 - **Privacy nutrition label.** "Data not collected" except for what the user sends in a report (their MagHop address, the reported address, the reason and selected messages): declare those as User Content and Identifiers, used for app functionality (moderation), not linked to tracking.
 
 ## Screenshots

@@ -43,8 +43,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
-        # Export compliance: end-to-end encryption with standard algorithms (docs/compliance.md).
-        ITSAppUsesNonExemptEncryption: true
+        # ITSAppUsesNonExemptEncryption is left out on purpose: App Store Connect asks (docs/compliance.md).
         # Background App Refresh: checks the relay and retries pending messages (see
         # MessengerAppDelegate in MessengerUI).
         BGTaskSchedulerPermittedIdentifiers:
@@ -142,7 +141,6 @@ targets:
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         # The About window.
         NSHumanReadableCopyright: Copyright © 2026 Valerio Gioia
-        ITSAppUsesNonExemptEncryption: true
         NSMicrophoneUsageDescription: Record voice notes on this Mac. MagHop uses the microphone only while you record.
         NSLocalNetworkUsageDescription: Connects to Reticulum nodes on your local network.
         NSSpeechRecognitionUsageDescription: Turn voice notes into text on this Mac. Your audio and transcripts stay here.

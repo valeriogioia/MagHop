@@ -80,20 +80,21 @@ All the algorithms are standards published by NIST and the IETF (FIPS 197, RFC 7
 
 ### Info.plist key
 
-`ITSAppUsesNonExemptEncryption` is **`true`**, set in `App/project.yml`.
+`ITSAppUsesNonExemptEncryption` is **not set**, so App Store Connect asks the encryption questions for every build.
 
-Apple says to set the key to `NO` only when the app uses no encryption, or only encryption that is exempt from documentation. Its main example is OS-provided HTTPS. MagHop implements its own end-to-end encryption, which is Apple's category "industry standard algorithm, not provided within the Apple operating system". That category needs documentation (the French declaration) for distribution in France. `true` is the accurate and safe declaration. A wrong `NO` would be a false exemption claim, and the developer is liable for it.
+- `true` is refused at upload: "Invalid Export Compliance Code" (seen on 2026-12-28 with 1.0.0). With `true`, the build also needs `ITSEncryptionExportComplianceCode`, and Apple gives that code only for approved documentation. MagHop has none, because it needs none outside France.
+- `false` would say that the app uses no encryption or only exempt encryption. MagHop has its own end-to-end encryption with standard algorithms ("industry standard algorithm, not provided within the Apple operating system"), so don't set it without checking Apple's current definition first. The developer is liable for a wrong claim.
 
 ### What the owner must do in App Store Connect
 
-1. On the first upload, App Store Connect asks about encryption. Answer:
+1. After each upload, App Store Connect asks about encryption (**Manage** next to the build). Answer:
    - Does the app use encryption: **Yes**.
    - Algorithm type: **Standard encryption algorithms instead of, or in addition to, using or accessing the encryption within Apple's operating system**. Do not choose proprietary, and do not choose "None of the algorithms mentioned above".
    - Available on the App Store in France: answer according to the choice in step 2.
 2. **France.** Choose one:
    - **Distribute in France:** file a declaration of supply of a cryptology means with ANSSI (the French national cybersecurity agency). The legal basis is article 30 of law 2004-575 (LCEN) and decree 2007-663. The form is on the ANSSI site, under the cryptology regulatory controls. ANSSI acknowledges a complete file, and supply may start one month after filing unless ANSSI objects. Upload the declaration or ANSSI's acknowledgement in App Store Connect (App Information, App Encryption Documentation).
    - **Do not distribute in France yet:** remove France from availability under Pricing and Availability, and answer "No" to the France question.
-3. When Apple approves the documentation, it gives an export compliance code. Add it to `App/project.yml` as `ITSEncryptionExportComplianceCode`, next to `ITSAppUsesNonExemptEncryption`, so later builds skip the questions. Until then, answer the questions again for each build. TestFlight builds stay in "Missing Compliance" until the questions are answered.
+3. Answer the questions again for each build. If documentation is filed one day (for example for France) and Apple approves it, Apple gives an export compliance code: then set `ITSAppUsesNonExemptEncryption` to `true` and `ITSEncryptionExportComplianceCode` to that code in `App/project.yml`, and later builds skip the questions. TestFlight builds stay in "Missing Compliance" until the questions are answered.
 4. No US filing is needed (no CCATS and no annual report). Keep this page as the internal classification record (5D992.c, § 740.17(b)(1) mass market).
 5. The developer is in the EU. The EU dual-use regulation (2021/821) releases mass-market cryptography through the Cryptography Note (Note 3 to Category 5 Part 2), so EU distribution needs no export authorisation.
 
