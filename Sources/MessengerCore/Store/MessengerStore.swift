@@ -420,7 +420,7 @@ public final class MessengerStore {
     @discardableResult
     public func addOutbound(
         id: UUID, to destination: Data, text: String, at date: Date, attachments: [StoredAttachment]? = nil,
-        encodedSize: Int? = nil, sendsDirectly: Bool? = nil, reply: OutgoingReply? = nil
+        encodedSize: Int? = nil, sendsDirectly: Bool? = nil, reply: OutgoingReply? = nil, preparation: PendingPreparation? = nil
     ) -> StoredMessage {
         var message = StoredMessage(
             id: id,
@@ -435,6 +435,7 @@ public final class MessengerStore {
         message.attachments = attachments
         message.encodedSize = encodedSize
         message.sendsDirectly = sendsDirectly
+        message.preparation = preparation
         message.reply = reply.map { StoredReply(messageHash: $0.messageHash, quote: $0.quote) }
         // Never above a message already in the conversation, even if the clock went back.
         message.orderedAt = Self.notBefore(conversations[destination]?.last?.orderingTime, date)
@@ -527,6 +528,8 @@ public final class MessengerStore {
         mutateOutbound(id) { message in
             guard message.delivery?.isRetryable == true else { return false }
             message.delivery = .queued
+            message.preparation?.problem = nil
+            message.preparation?.problemItem = nil
             message.retryStartedAt = now
             message.retryUntil = now.addingTimeInterval(StoredMessage.retryWindow)
             return true
@@ -540,8 +543,43 @@ public final class MessengerStore {
         mutateOutbound(id) { message in
             guard message.delivery?.isStoppable == true else { return false }
             message.delivery = .stopped
+            // Asked again, with the size and the relay of then, if the person tries again.
+            message.preparation?.directChoice = nil
             return true
         }
+    }
+
+    /// Changes what is still to be prepared for one of our messages when `change` returns true.
+    /// Returns the message, or nil when it is unknown, has nothing to prepare, or did not change.
+    @discardableResult
+    func updatePreparation(id: UUID, _ change: (inout StoredMessage, inout PendingPreparation) -> Bool) -> StoredMessage? {
+        mutateOutbound(id) { message in
+            guard var preparation = message.preparation else { return false }
+            message.preparation = nil
+            guard change(&message, &preparation) else {
+                message.preparation = preparation
+                return false
+            }
+            message.preparation = preparation
+            return true
+        }
+    }
+
+    /// The messages whose photo or video is still to be prepared and whose window is open, in
+    /// the order they were sent, with those that wait for an answer.
+    func messagesInPreparation() -> [StoredMessage] {
+        conversations.values.joined().filter { $0.preparation != nil && $0.delivery?.isInProgress == true }.sorted { $0.date < $1.date }
+    }
+
+    /// Every message whose photo or video is still to be prepared, also when it was stopped, failed
+    /// or ran out of time.
+    func messagesWithPreparation() -> [StoredMessage] {
+        conversations.values.joined().filter { $0.preparation != nil }
+    }
+
+    /// Whether every change of a conversation is on the disk.
+    func isConversationSaved(_ destination: Data) -> Bool {
+        !dirtyConversations.contains(destination)
     }
 
     /// Records the route of the latest transmission of one of our messages, for Message info.
@@ -712,7 +750,8 @@ public final class MessengerStore {
     /// The outbound messages still in progress whose retry window is open at `now`, oldest
     /// first: the app hands them to the engine again after a launch. Messages whose window
     /// ended while the app was closed fail first, with the reason of their latest state (see
-    /// `expiryReason(for:)`).
+    /// `expiryReason(for:)`). A message whose photo or video is not ready is not among them: it
+    /// goes to the engine once it is (see `MessengerModel+Preparation`).
     public func resumeOutbound(now: Date) -> [StoredMessage] {
         var pending: [StoredMessage] = []
         for (destination, messages) in conversations {
@@ -723,11 +762,12 @@ public final class MessengerStore {
                 }
                 guard now < message.retryDeadline else {
                     var expired = message
-                    expired.delivery = .failed(reason: Self.expiryReason(for: delivery))
+                    expired.delivery = .failed(reason: message.preparation?.expiryReason ?? Self.expiryReason(for: delivery))
+                    expired.preparation?.directChoice = nil
                     changed = true
                     return expired
                 }
-                pending.append(message)
+                if message.preparation == nil { pending.append(message) }
                 return message
             }
             if changed {

@@ -31,12 +31,9 @@ public enum MessageSizing {
         content: String, title: String = "", attachments: LXMFAttachmentFields, reply: OutgoingReply? = nil,
         carriesReceiptMarker: Bool = false
     ) -> Int {
-        let message = LXMFMessage(
-            destinationHash: Data(count: LXMFMessage.hashLength), sourceHash: Data(count: LXMFMessage.hashLength),
-            timestamp: 0, title: title, content: content, fields: attachments.pairs + (reply?.fields ?? [])
+        packedLength(
+            content: content, title: title, attachments: attachments, unloadedFiles: [], reply: reply, carriesReceiptMarker: carriesReceiptMarker
         )
-        let built = carriesReceiptMarker ? message.addingFields(LXMFDeliveryReceipt.markerFields()) : message
-        return (try? built.packedLength()) ?? Int.max
     }
 
     /// A named file counted in a size without reading its bytes, for a file as large as a video.
@@ -60,16 +57,29 @@ public enum MessageSizing {
         content: String, title: String = "", attachments: LXMFAttachmentFields, unloadedFiles: [UnloadedFile], reply: OutgoingReply? = nil,
         carriesReceiptMarker: Bool = false
     ) -> Int {
+        // Packed without the bytes of the attachments, which are counted: the composer asks at every
+        // keystroke, and must not copy megabytes for it.
         var fields = attachments
-        fields.files += unloadedFiles.map { .init(name: $0.name, data: Data()) }
-        let base = packedLength(
-            content: content, title: title, attachments: fields, reply: reply, carriesReceiptMarker: carriesReceiptMarker
+        var sizes = attachments.files.map(\.data.count) + unloadedFiles.map(\.size)
+        fields.files = attachments.files.map { .init(name: $0.name, data: Data()) } + unloadedFiles.map { .init(name: $0.name, data: Data()) }
+        if let image = attachments.image {
+            sizes.append(image.data.count)
+            fields.image?.data = Data()
+        }
+        if let audio = attachments.audio {
+            sizes.append(audio.data.count)
+            fields.audio?.data = Data()
+        }
+        let message = LXMFMessage(
+            destinationHash: Data(count: LXMFMessage.hashLength), sourceHash: Data(count: LXMFMessage.hashLength),
+            timestamp: 0, title: title, content: content, fields: fields.pairs + (reply?.fields ?? [])
         )
-        return unloadedFiles.reduce(base) { total, file in
+        let built = carriesReceiptMarker ? message.addingFields(LXMFDeliveryReceipt.markerFields()) : message
+        return sizes.reduce((try? built.packedLength()) ?? Int.max) { total, size in
             guard total < Int.max - 5 else { return Int.max }
             // An empty binary value is packed in 2 bytes; a longer one needs a longer header.
-            let header = file.size <= 0xFF ? 2 : file.size <= 0xFFFF ? 3 : 5
-            let (sum, overflow) = max(0, file.size).addingReportingOverflow(total + header - 2)
+            let header = size <= 0xFF ? 2 : size <= 0xFFFF ? 3 : 5
+            let (sum, overflow) = max(0, size).addingReportingOverflow(total + header - 2)
             return overflow ? Int.max : sum
         }
     }
@@ -184,6 +194,19 @@ public struct AttachmentLimitDecision: Equatable, Sendable {
             fitsRelay = relay?.transferLimit != nil
             smallFitsRelay = false
         }
+    }
+
+    /// The decision made earlier for a message that waits for the answer to Send directly?.
+    init(total: Int, exceedsRelayLimit: Bool, relayLimitKilobytes: Int64?, videoQuality: PhotoQuality?) {
+        self.total = total
+        self.exceedsRelayLimit = exceedsRelayLimit
+        self.relayLimitKilobytes = relayLimitKilobytes
+        self.videoQuality = videoQuality
+        exceedsTypicalDirectLimit = total > MessageSizing.typicalDirectLimit
+        exceedsSendLimit = false
+        fitsRelay = false
+        smallFitsRelay = false
+        isVideoFromFiles = false
     }
 
     /// Largest packed message the app sends: 25 MB, segmented above 1 MiB.

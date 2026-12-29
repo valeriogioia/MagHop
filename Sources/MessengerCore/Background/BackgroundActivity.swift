@@ -46,6 +46,9 @@ public final class BackgroundActivityPolicy {
 
     /// One piece of work that holds the activity.
     public enum Work: Hashable, Sendable, CustomStringConvertible {
+        /// The photo or the video of a message the user sent before it was ready. It needs no
+        /// connection.
+        case preparation(UUID)
         /// An outgoing message on its way: queued while connected, waiting for a path, waiting
         /// for its proof, being prepared or uploaded to a relay.
         case send(UUID)
@@ -61,6 +64,7 @@ public final class BackgroundActivityPolicy {
         /// A short name for logs.
         public var description: String {
             switch self {
+            case .preparation: "preparing an attachment"
             case .send: "sending a message"
             case .outboundTransfer: "sending an attachment"
             case .inboundTransfer: "receiving an attachment"
@@ -207,13 +211,14 @@ public final class BackgroundActivityPolicy {
     ///   repeats it: a contact who is away never answers. After a failed attempt the engine goes
     ///   on by itself for up to a day, so later attempts count only while their bytes move.
     /// - A transfer counts while it makes progress, and the inbox only while messages download.
-    /// - Without a connection nothing moves, so nothing counts.
+    /// - Without a connection nothing moves, so nothing of this counts. The preparation of a sent
+    ///   photo or video, which the model reports itself, goes on.
     private func observeForLock(_ event: MessengerEvent) {
         switch event {
         case .connection(let status):
             isConnected = status == .connected
             if !isConnected {
-                endAll()
+                endNetworkWork()
             }
         case .outbound(let id, let status):
             observeForLock(id, status: status, counts: isConnected && counts?(event) ?? true)
@@ -293,9 +298,26 @@ public final class BackgroundActivityPolicy {
         update()
     }
 
+    /// Ends everything that needs a connection.
+    private func endNetworkWork() {
+        /// Whether `work` goes on without one.
+        func isLocal(_ work: Work) -> Bool {
+            if case .preparation = work { return true }
+            return false
+        }
+        deadlines = deadlines.filter { isLocal($0.key) }
+        expired = expired.filter(isLocal)
+        update()
+    }
+
     /// Starts `work` for the app's own reasons, outside the engine's events.
     public func begin(_ work: Work) {
         start(work)
+    }
+
+    /// Starts `work` again, or gives it more time, because it made progress.
+    public func renew(_ work: Work) {
+        start(work, renew: true)
     }
 
     /// Ends `work` started with `begin(_:)` or by an event.

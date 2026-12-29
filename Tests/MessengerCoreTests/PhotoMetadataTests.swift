@@ -11,7 +11,7 @@ import Testing
 import UniformTypeIdentifiers
 
 /// Generated photos that hold metadata, and what is read back from an encoded one.
-private enum MetadataSamples {
+enum MetadataSamples {
     /// Text put in the metadata of the samples; none of it may be left in a cleaned photo.
     static let secrets = ["CameraMakerMark", "CameraModelMark", "LensMark", "CommentMark", "CaptionMark", "CityMark", "MakerNoteMark", "2026:05:01"]
 
@@ -448,6 +448,15 @@ struct PhotoMetadataModelTests {
         }
     }
 
+    /// Waits until the engine was given `count` messages with attachments, for five seconds at most: a
+    /// picture that does not follow the choice is written again after Send.
+    private func waitUntilSent(_ count: Int, _ engine: MockMessengerEngine) async throws {
+        for _ in 0 ..< 1000 where sent(engine).count < count {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(sent(engine).count == count)
+    }
+
     @Test("The choice when the message is sent decides, also for a photo already in the draft", arguments: PhotoQuality.allCases)
     func choiceAtSendDecides(quality: PhotoQuality) async throws {
         let directory = try TemporaryDirectory()
@@ -462,6 +471,7 @@ struct PhotoMetadataModelTests {
         // Turned on after the photo was added, and sent with the draft as it was.
         model.setRemovesMediaMetadata(true)
         #expect(await model.send("On", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
+        try await waitUntilSent(1, engine)
         let cleaned = try #require(sent(engine).last?.photo)
         try MetadataSamples.expectClean(cleaned, "\(quality)")
         #expect(sent(engine).last?.files == [source])
@@ -472,6 +482,7 @@ struct PhotoMetadataModelTests {
         try other.setPhotoQuality(quality)
         model.setRemovesMediaMetadata(false)
         #expect(await model.send("Off", attachments: other, sendDirectly: true, to: Self.peer) == .sent)
+        try await waitUntilSent(2, engine)
         let kept = try #require(sent(engine).last?.photo)
         #expect(try !MetadataSamples.read(kept, kCGImagePropertyGPSDictionary).isEmpty)
         #expect(kept == draft.fields().image?.data)
@@ -520,6 +531,7 @@ struct PhotoMetadataModelTests {
 
         model.setRemovesMediaMetadata(true)
         #expect(await model.send("On", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
+        try await waitUntilSent(2, engine)
         let files = try #require(sent(engine).last?.files)
         #expect(files.first == notes)
         let reference = try MetadataSamples.photo(.jpeg, properties: MetadataSamples.properties(orientation: 6))
@@ -547,6 +559,7 @@ struct PhotoMetadataModelTests {
         #expect(draft.files.map(\.name) == ["Photo.heic"])
         #expect(draft.files.first?.isPicture == true)
         #expect(await model.send("Two", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
+        try await waitUntilSent(1, engine)
         let file = try #require(sent(engine).last?.files.first)
         #expect((file == late) == !removed)
         if removed { try MetadataSamples.expectClean(file, "late photo") }
@@ -592,7 +605,7 @@ struct PhotoMetadataModelTests {
         try MetadataSamples.expectClean(current.files[0].data, "taken")
     }
 
-    @Test("A picture whose metadata cannot be removed stops the send, says so, and stays in the draft")
+    @Test("A picture whose metadata cannot be removed is named in the draft, which cannot be sent until it is changed")
     func damagedPicture() async throws {
         let directory = try TemporaryDirectory()
         let (model, engine) = try await makeModel(directory)
@@ -602,12 +615,15 @@ struct PhotoMetadataModelTests {
         draft.addPicture(name: "Lake.jpg", data: damaged)
         model.setRemovesMediaMetadata(true)
         model.setAttachmentDraft(draft, for: Self.peer)
-        #expect(await model.send("On", attachments: draft, sendDirectly: true, to: Self.peer) == .storageFailed)
-        #expect(model.storageError == "The details could not be removed from “Lake.jpg”. Remove it or choose another photo.")
-        #expect(sent(engine).isEmpty)
-        #expect(model.attachmentDraft(for: Self.peer) == draft)
+        for _ in 0 ..< 1000 where model.attachmentDraft(for: Self.peer).photoProblem == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let blocked = model.attachmentDraft(for: Self.peer)
+        #expect(blocked.photoProblem?.text == "The details could not be removed from “Lake.jpg”. Remove it or choose another photo.")
+        #expect(blocked.isBlocked && blocked.files == draft.files)
+        #expect(await model.send("On", attachments: blocked, sendDirectly: true, to: Self.peer) == .refused)
+        #expect(sent(engine).isEmpty && model.messages(with: Self.peer).isEmpty)
 
         model.setRemovesMediaMetadata(false)
+        #expect(!model.attachmentDraft(for: Self.peer).isBlocked)
         #expect(await model.send("Off", attachments: draft, sendDirectly: true, to: Self.peer) == .sent)
         #expect(sent(engine).last?.files == [damaged])
     }

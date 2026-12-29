@@ -18,9 +18,7 @@ struct VideoDraftActions {
     let preview: () -> Void
     /// Removes the video.
     let remove: () -> Void
-    /// Stops the preparation.
-    let cancel: () -> Void
-    /// Prepares again after a cancellation or a failure.
+    /// Prepares again after a failure.
     let prepare: () -> Void
 }
 
@@ -353,63 +351,31 @@ struct TrayRemoveButton: View {
     }
 }
 
-/// The line under the tray while the video is not ready: the progress with Cancel, or why it
-/// stopped with the way on. It reads the progress itself, so only this line follows it.
-struct VideoPreparationLine: View {
-    let model: MessengerModel
-    let destination: Data
+/// The line under the tray when the video could not be prepared, with the way on.
+struct VideoFailureLine: View {
     let draft: VideoDraft
+    /// The largest message the app sends, which the original must fit.
+    let maximumSize: Int
     let actions: VideoDraftActions
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 10) {
-            switch draft.phase {
-            case .preparing:
-                let share = model.videoProgress[destination]
-                VStack(alignment: .leading, spacing: 4) {
-                    if let share {
-                        ProgressView(value: reduceMotion ? (share * 4).rounded(.down) / 4 : share)
-                    } else {
-                        ProgressView(value: 0)
-                    }
-                    Text(VideoText.preparing(share))
-                        .font(.footnote)
-                        .monospacedDigit()
-                        .magHopSupportingText()
-                }
-                .tint(MagHopThemedStyle.accent)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(VideoText.spokenPreparing(share))
-                button("Cancel", spoken: "Cancel preparation", action: actions.cancel)
-            case .cancelled:
-                text(VideoText.cancelled)
-                button(VideoText.prepare, action: actions.prepare)
-            case .failed:
-                text(VideoText.failed)
-                    .foregroundStyle(MagHopTone.badText)
-                if !draft.isFailureFinal {
-                    button("Try again", action: actions.prepare)
-                } else if draft.canUseOriginal(within: model.maximumMessageSize) {
-                    button("Use Original") { actions.setQuality(.original) }
-                }
-            case .ready:
-                EmptyView()
+            Text(VideoText.failed)
+                .font(.subheadline)
+                .foregroundStyle(MagHopTone.badText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !draft.isFailureFinal {
+                button("Try again", action: actions.prepare)
+            } else if draft.canUseOriginal(within: maximumSize) {
+                button("Use Original") { actions.setQuality(.original) }
             }
         }
         .padding(.horizontal, 4)
     }
 
-    /// Why the preparation stopped.
-    private func text(_ text: String) -> some View {
-        Text(text)
-            .font(.subheadline)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     /// The action of the line.
-    private func button(_ title: String, spoken: String? = nil, action: @escaping () -> Void) -> some View {
+    private func button(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
@@ -419,7 +385,6 @@ struct VideoPreparationLine: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .accessibilityLabel(spoken ?? title)
     }
 }
 

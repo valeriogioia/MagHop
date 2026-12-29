@@ -29,6 +29,24 @@ struct VideoLimitTests {
         }
     }
 
+    @Test("The size of a photo, files and a voice note is that of the packed message", arguments: [0, 1, 255, 256, 65_535, 65_536, 3_000_000])
+    func everyAttachment(size: Int) throws {
+        let data = Data(repeating: 0xA5, count: size)
+        let sender = Identity()
+        for fields in [
+            LXMFAttachmentFields(image: .init(format: "jpg", data: data)),
+            LXMFAttachmentFields(files: [.init(name: "Trail notes.txt", data: data), .init(name: "b", data: Data(count: 300))]),
+            LXMFAttachmentFields(audio: .init(mode: LXMFAudioMode.opusOgg, data: data)),
+            LXMFAttachmentFields(image: .init(format: "webp", data: data), files: [.init(name: "é.txt", data: data)], audio: .init(mode: 16, data: data)),
+        ] {
+            let message = LXMFMessage(
+                destinationHash: Identity().destinationHash(for: .lxmfDelivery), sourceHash: sender.destinationHash(for: .lxmfDelivery),
+                timestamp: 1_796_900_000.123, content: "The bridge is open again.", attachments: fields
+            )
+            #expect(MessageSizing.packedLength(content: "The bridge is open again.", attachments: fields) == (try message.pack(signer: sender).bytes.count))
+        }
+    }
+
     @Test("Sixteen files and more need a longer list header, which is counted")
     func manyFiles() {
         for count in [14, 15, 16, 17] {

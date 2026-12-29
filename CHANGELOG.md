@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- You can send a photo or a video at once, also while MagHop still prepares it. The composer no longer
+  shows a progress bar. If there is still work to do, the message says **Preparing video…** or
+  **Preparing photo…** in the chat and goes out by itself when it is ready. You can write the next
+  message meanwhile, and closing MagHop does not lose it: the preparation goes on at the next opening,
+  within the 24 hours of the message.
+- If such a message cannot go, it says why below its bubble and nothing is sent. **Try again** prepares
+  the same message again. **Edit draft** brings the text, the video or photo and the files back into the
+  composer, for example to shorten a video that is too large.
+- If a video turns out to be larger than your relay takes, MagHop asks **Send directly?** on the message
+  and waits for your answer.
 - Touching and holding a message on a link opens only the message menu. Before, on iPhone and iPad, the
   link opened as well when you lifted the finger. A short tap still opens it. The same goes for email
   addresses, phone numbers, the quote of a reply, photos, videos, files and voice notes.
@@ -26,6 +36,11 @@
   saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
 - Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
   behind and no longer followed new messages after the display woke up.
+- iPhone Duo, closed: a video in a chat stays inside its bubble. It was wider and ran under the buttons
+  at the edge of the screen.
+- Typing with large files attached is quicker: the size of the message is counted without packing the
+  files at every keystroke. Median time for that with 20 MB attached, over 60 characters (debug build on
+  a Mac): 3.9 ms before, 0.11 ms after.
 - Long chats scroll more smoothly, above all with voice notes. Measured in the iPhone simulator, 300
   messages at 3000 points a second, work for each frame: with voice notes only 9.8 to 5.8 ms on average,
   and frames over 16.7 ms from 7.4 to 0.4 %; in a mixed chat 4.3 to 3.8 ms, and 1.1 to 0.3 %.

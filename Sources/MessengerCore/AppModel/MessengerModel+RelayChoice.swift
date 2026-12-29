@@ -255,6 +255,7 @@ extension MessengerModel {
     func takeSelectedRelay(_ selection: RelaySelection?) {
         let earlier = relay?.destination
         relay = usesRelays ? selection : nil
+        settleForKnownRelay()
         guard let destination = relay?.destination, destination != earlier, let until = relayChangeAnnouncedUntil else { return }
         relayChangeAnnouncedUntil = nil
         if now() < until, relayChoice.mode == .automatic {

@@ -94,7 +94,7 @@ extension MessengerModel {
         await receipts.setRequestsDeliveryReceipts(settings.sendsDeliveryReceipts)
         for peer in store.peers where peer.hasConversation {
             for message in store.messages(with: peer.destination)
-            where message.direction == .outbound && (message.delivery ?? .queued).isInProgress {
+            where message.direction == .outbound && (message.delivery ?? .queued).isInProgress && !message.isAwaitingPreparation {
                 await receipts.setRequestsDeliveryReceipt(message.requestsReceipt ?? false, forMessage: message.id)
             }
         }

@@ -10,8 +10,10 @@ import SwiftUI
 // the window bounds that size them, the off-main downsampling and its cache, and the photo
 // button of a bubble.
 
-/// The chat column width and window height that photo sizes depend on, in points. Measured on
-/// the whole window, before keyboard and composer insets, so the keyboard never resizes a photo.
+/// The chat column width and window height that photo sizes depend on, in points. The height is
+/// measured on the whole window, before keyboard and composer insets, so the keyboard never resizes
+/// a photo. The width leaves out what lies beside the chat, such as the buttons of the closed iPhone
+/// Duo.
 struct PhotoFitBounds: Equatable {
     /// The width of the chat column.
     var columnWidth: CGFloat
@@ -38,7 +40,8 @@ struct PhotoFitBoundsReader: ViewModifier {
                         .onAppear { update(proxy.size) }
                         .onChange(of: proxy.size) { _, size in update(size) }
                 }
-                .ignoresSafeArea()
+                // Not at the sides: the messages stay clear of what is there, and so must photos.
+                .ignoresSafeArea(edges: .vertical)
                 .accessibilityHidden(true)
             }
     }
@@ -180,7 +183,7 @@ struct ChatPhoto: View {
         // The parts of a bundle share its inset; beside a caption the bubble sets it.
         .padding(kind == .bundle || isBesideCaption ? 0 : PhotoFit.inset)
         .layoutValue(key: BubbleColumnCentered.self, value: true)
-        .accessibilityLabel("Photo, \(AttachmentSizeText.item(attachment.size))")
+        .accessibilityLabel(attachment.size > 0 ? "Photo, \(AttachmentSizeText.item(attachment.size))" : "Photo")
         .accessibilityHint("Opens the photo")
     }
 }
@@ -227,7 +230,8 @@ struct ChatPhotoFrame: View {
             .frame(width: fit.targetSize.width, height: fit.targetSize.height)
             // The photo and its loading frame follow the bubble's corners.
             .clipShape(RoundedRectangle(cornerRadius: ConversationLayout.photoRadius(for: windowLayout), style: .continuous))
-            .task(id: key) {
+            // Again once a still picture that was not there yet is drawn.
+            .task(id: LoadRequest(key: key, url: url)) {
                 await load(key)
             }
         }
@@ -262,6 +266,12 @@ struct ChatPhotoFrame: View {
     private func cacheKey(_ fit: PhotoFit) -> PhotoThumbnailCache.Key {
         let pixels = fit.targetPixels(displayScale: displayScale, source: geometry)
         return .init(attachment: attachment.id, orientation: geometry.orientation, width: pixels.width, height: pixels.height)
+    }
+
+    /// What the pixels are loaded for.
+    private struct LoadRequest: Equatable {
+        let key: PhotoThumbnailCache.Key
+        let url: URL?
     }
 
     /// Decodes the display copy for `key` unless it is cached.
