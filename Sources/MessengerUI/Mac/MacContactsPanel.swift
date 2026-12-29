@@ -422,9 +422,9 @@ struct MacContactsPanel: View {
         return VStack(spacing: 4) {
             Group {
                 if contact.isBlocked {
-                    PeerAvatar(peer: peer, size: 72, tones: .candidates)
+                    PeerAvatar(peer: peer, size: 72)
                 } else {
-                    LinkedPeerAvatar(peer: peer, size: 72, isLinkOpen: model.isDirectLinkOpen(contact.destination), tones: .candidates)
+                    LinkedPeerAvatar(peer: peer, size: 72, isLinkOpen: model.isDirectLinkOpen(contact.destination))
                 }
             }
             .padding(.bottom, 9)

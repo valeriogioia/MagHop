@@ -21,6 +21,9 @@ final class JumpToLatest {
     nonisolated static let gap: CGFloat = 8
     /// The room that a centered label leaves on both sides, so that it never reaches the button.
     nonisolated static let labelMargin = size + 28
+    /// The shape of a centered label: a capsule on one line; one that wraps at large sizes keeps
+    /// these corners, which stay clear of its text.
+    nonisolated static let labelShape = RoundedRectangle(cornerRadius: 24, style: .circular)
 
     /// Whether the button shows.
     private(set) var isShown = false

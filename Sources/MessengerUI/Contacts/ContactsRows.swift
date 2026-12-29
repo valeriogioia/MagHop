@@ -132,9 +132,9 @@ struct ContactsRow: View {
     private func avatar(size: CGFloat) -> some View {
         let peer = StoredPeer(destination: row.id, displayName: row.name)
         if row.isBlocked {
-            PeerAvatar(peer: peer, size: size, tones: .candidates)
+            PeerAvatar(peer: peer, size: size)
         } else {
-            LinkedPeerAvatar(peer: peer, size: size, isLinkOpen: model.isDirectLinkOpen(row.id), tones: .candidates)
+            LinkedPeerAvatar(peer: peer, size: size, isLinkOpen: model.isDirectLinkOpen(row.id))
         }
     }
 

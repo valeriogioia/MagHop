@@ -600,7 +600,7 @@ struct MacChatRow: View {
         let secondary: Color = isSelected ? MacFill.selectionSecondary : palette.muted
         let large = dynamicTypeSize.isAccessibilitySize
         HStack(alignment: .center, spacing: 11) {
-            LinkedPeerAvatar(peer: chat.peer, size: MacLayout.rowAvatar(pop: pop), isLinkOpen: isLinkOpen, tones: .chats)
+            LinkedPeerAvatar(peer: chat.peer, size: MacLayout.rowAvatar(pop: pop), isLinkOpen: isLinkOpen, hasHeavyInitials: true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(Formatting.peerName(chat.peer))

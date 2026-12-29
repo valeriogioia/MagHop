@@ -418,22 +418,23 @@ private struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
 struct BackToReplyButton: View {
     let action: () -> Void
     @Environment(\.conversationColors) private var colors
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// The capsule button with a down chevron.
+    /// The button with a down chevron.
     var body: some View {
         Button(action: action) {
             Label("Back to reply", systemImage: "chevron.down")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(colors.accent)
                 .padding(.horizontal, 18)
-                .padding(.vertical, 8)
+                .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 10 : 8)
                 .frame(minHeight: MagHopStyle.minimumTarget)
                 .background {
-                    Capsule().fill(MagHopSurface.group)
-                        .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
+                    JumpToLatest.labelShape.fill(MagHopSurface.group)
+                        .overlay { JumpToLatest.labelShape.strokeBorder(colors.hairline, lineWidth: 1) }
                         .shadow(color: Color.black.opacity(0.08), radius: 6, y: 2)
                 }
-                .contentShape(Capsule())
+                .contentShape(JumpToLatest.labelShape)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Returns to the reply.")

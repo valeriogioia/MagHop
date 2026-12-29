@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A contact without a photo has the same avatar color everywhere, the one it has in Chats. Before, in the
+  Pop theme, Contacts, New chat, contact details, Connection and a few other screens used other colors,
+  and on iPad the color changed while the chat was open beside the list.
 - A line break in the message field no longer leaves an empty row below the text. Send stays beside the
   last line, as it does when a long text wraps by itself.
 - On iPhone and iPad, the fifth line in the message field is no longer cut at the bottom.
@@ -21,11 +24,15 @@
 - Jump to latest message: when you scroll up in a chat, a round button with a down arrow above Send
   takes you back to its end. It works also when no message has arrived, and leaves your draft and the
   keyboard as they are. "2 new messages" still goes to the first new one, and no longer has an arrow.
+- At large text sizes the words of **2 new messages** no longer touch the edge of the button when they take
+  two lines.
 - Messages that arrive in quick succession are followed when the chat is at its end, also while it
   opens. Before, the chat could stop and count them as new messages below.
 - A chat that scrolls to its end, for a message you send or one that arrives, corrects itself when it lands
   too far down, with empty space above the message field, or a little to the side. Before, it corrected
   itself only when it stopped short of the end.
+- A chat no longer opens with its last message behind the message field or the panel of a blocked contact.
+  It could happen when the app started slowly, above all with large text.
 - **Back to reply** and search results show the whole message when it is the first unread one. Before, the
   line "2 unread messages" took its place in the middle, and the end of a long message or of a photo
   stayed behind the message field.

@@ -24,10 +24,10 @@ struct LinkedPeerAvatar: View {
     let size: CGFloat
     /// Whether an established direct link to the peer is open.
     let isLinkOpen: Bool
-    /// The Pop tones of a list; nil keeps the original tones (see `PeerAvatar`).
-    var tones: MagHopAvatarTones? = nil
-    /// The scheme of the tones; nil for the one around the avatar.
-    var tonesScheme: ColorScheme? = nil
+    /// Whether Pop's initials are heavier (see `PeerAvatar`).
+    var hasHeavyInitials = false
+    /// The scheme of the tone; nil for the one around the avatar.
+    var toneScheme: ColorScheme? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -36,8 +36,8 @@ struct LinkedPeerAvatar: View {
     var body: some View {
         let badge = Self.badge(forAvatar: size)
         let shown = isLinkOpen ? 1.0 : 0.0
-        PeerAvatar(peer: peer, size: size, tones: tones)
-            .environment(\.colorScheme, tonesScheme ?? colorScheme)
+        PeerAvatar(peer: peer, size: size, hasHeavyInitials: hasHeavyInitials)
+            .environment(\.colorScheme, toneScheme ?? colorScheme)
             .mask {
                 Rectangle()
                     .overlay(alignment: .bottomTrailing) {

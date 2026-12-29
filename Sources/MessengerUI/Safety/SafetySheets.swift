@@ -248,7 +248,7 @@ struct SafetyConfirmationSheet: View {
             }
         case .unblock(let destination):
             centeredLayout(title: "Unblock \(name)?", address: destination, message: SafetyText.unblockMessage) {
-                PeerAvatar(peer: model.peerWithAlias(destination), size: 44, tones: .candidates)
+                PeerAvatar(peer: model.peerWithAlias(destination), size: 44)
             } actions: {
                 outlinedButton("Unblock", label: "Unblock \(name)") { await run() }
                 MagHopSecondaryButton(title: "Cancel") { dismiss() }

@@ -168,6 +168,27 @@ struct MacChatEndTests {
         }
     }
 
+    @Test("A chat at its end that falls short of it while the composer grows goes there again")
+    func fallsShort() async throws {
+        let chat = try Chat()
+        defer { chat.close() }
+        try await chat.standStill()
+        let view = try chat.messages()
+        let composer = view.contentInsets.bottom
+        chat.attach(photo: true)
+        for _ in 0..<400 where view.contentInsets.bottom <= composer {
+            chat.window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        // As when the rows get their heights at the same time: seen on iPhone at a slow start.
+        try await Task.sleep(for: .milliseconds(20))
+        view.contentView.scroll(to: CGPoint(x: 0, y: view.contentView.bounds.minY - 350))
+        view.reflectScrolledClipView(view.contentView)
+        #expect(try chat.distanceToEnd() > 300)
+        try await chat.standStill()
+        #expect(try chat.distanceToEnd() <= 14)
+    }
+
     @Test("A chat scrolled up by hand does not move while the draft grows or a message arrives")
     func scrolledUp() async throws {
         // A search result that nobody scrolled away from is kept in the middle instead (see

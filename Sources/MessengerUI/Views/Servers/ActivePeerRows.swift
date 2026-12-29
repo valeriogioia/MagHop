@@ -329,7 +329,7 @@ private struct ActivePeerRowView: View {
 
     /// The photo, or the initials.
     private func avatar(size: CGFloat) -> some View {
-        PeerAvatar(peer: StoredPeer(destination: row.destination, displayName: row.name), size: size, tones: .candidates)
+        PeerAvatar(peer: StoredPeer(destination: row.destination, displayName: row.name), size: size)
     }
 
     /// The name, or Unnamed.

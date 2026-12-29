@@ -508,36 +508,40 @@ struct MagHopAvatarTone {
     let text: Color
 }
 
-/// The Pop avatar tones of a list. Glass keeps `PeerAvatar`'s original four tones.
-enum MagHopAvatarTones {
-    /// The Chats rows (`.inbox-avatar`): lavender, iris and lime.
-    case chats
-    /// The New chat and Add contact candidates (`.mv-ava`): lavender, soft cobalt and sand.
-    case candidates
-}
-
 extension MagHopTheme {
-    /// The avatar tones of a list in this theme and scheme: Pop's tones from the HTML reference,
-    /// nil in Glass, which keeps the original tones.
-    func avatarTones(_ tones: MagHopAvatarTones, dark: Bool) -> [MagHopAvatarTone]? {
-        guard self == .pop else { return nil }
-        let color = MagHopPalette.color
-        // Light lavender on deep violet; Dark teal with white initials.
-        let lavender = MagHopAvatarTone(fill: color(dark ? 0x29616A : 0xE5DAFA), text: color(dark ? 0xFFFFFF : 0x403765))
-        switch tones {
-        case .chats:
+    /// The tone of a contact without a photo, the same on every screen: the only rule for it.
+    /// It comes from the first byte of the LXMF address and never from the name, which can change
+    /// and be copied. Pop has the tones of the Chats rows (`.inbox-avatar`), Glass the four of the
+    /// messaging mockups. Another rule or order gives contacts another color after an update.
+    func avatarTone(for destination: Data, dark: Bool) -> MagHopAvatarTone {
+        let tones = avatarTones(dark: dark)
+        return tones[Int(destination.first ?? 0) % tones.count]
+    }
+
+    /// The avatar tones of this theme, in a fixed order.
+    private func avatarTones(dark: Bool) -> [MagHopAvatarTone] {
+        /// The tone of a fill and its initials, for Light or Dark.
+        func tone(light: (fill: UInt32, text: UInt32), dark darkTone: (fill: UInt32, text: UInt32)) -> MagHopAvatarTone {
+            let tone = dark ? darkTone : light
+            return MagHopAvatarTone(fill: MagHopPalette.color(tone.fill), text: MagHopPalette.color(tone.text))
+        }
+        if self == .pop {
             return [
-                lavender,
-                MagHopAvatarTone(fill: color(dark ? 0x50667D : 0xBDDFFF), text: color(dark ? 0xFFFFFF : 0x0B4085)),
-                MagHopAvatarTone(fill: color(0xDDFF29), text: color(0x101114)),
-            ]
-        case .candidates:
-            return [
-                lavender,
-                MagHopAvatarTone(fill: color(dark ? 0x252F55 : 0xE9EDFF), text: color(dark ? 0xA8BAFF : 0x0A32E5)),
-                MagHopAvatarTone(fill: color(dark ? 0x382E20 : 0xFFF3DC), text: color(dark ? 0xFFD28A : 0x885400)),
+                // Deep violet on lavender in Light, white on teal in Dark.
+                tone(light: (0xE5DAFA, 0x403765), dark: (0x29616A, 0xFFFFFF)),
+                // Iris.
+                tone(light: (0xBDDFFF, 0x0B4085), dark: (0x50667D, 0xFFFFFF)),
+                // Lime.
+                tone(light: (0xDDFF29, 0x101114), dark: (0xDDFF29, 0x101114)),
             ]
         }
+        return [
+            // Blue, sage, plum and sand.
+            tone(light: (0xE3ECFC, 0x0B5BD3), dark: (0x22345A, 0xA9C5FF)),
+            tone(light: (0xE0F0E7, 0x2D6B4D), dark: (0x203A2D, 0xA6D9BC)),
+            tone(light: (0xF3E2EE, 0x7A3B69), dark: (0x3A2537, 0xE7B6D9)),
+            tone(light: (0xF6EAD9, 0x8A5A1E), dark: (0x3C3024, 0xEBCB9B)),
+        ]
     }
 
     /// The three strokes beside the Chats heading: ink in Pop Light, lime in Pop Dark, none in

@@ -260,7 +260,7 @@ struct ActivePeerCard: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             if let destination = peers.selection?.destination {
-                PeerAvatar(peer: StoredPeer(destination: destination, displayName: peers.name), size: 60, tones: .candidates)
+                PeerAvatar(peer: StoredPeer(destination: destination, displayName: peers.name), size: 60)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: heading)

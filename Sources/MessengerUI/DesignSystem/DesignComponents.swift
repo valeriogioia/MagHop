@@ -63,24 +63,16 @@ enum MagHopSurface {
     static let incomingBubble = adaptive(light: 0xEBEFF6, dark: 0x253246)
 }
 
-/// A circle with a peer's initials, tinted with one of the design's four tones, with the
+/// A circle with a peer's initials, in the tone of its address (`MagHopTheme.avatarTone`), with the
 /// peer's profile photo over it once one was accepted (`mvp-profile-contacts-*`). The initials
 /// show during a first download and for every peer without a usable photo, for whatever
 /// reason; nothing tells the reasons apart, VoiceOver included.
 struct PeerAvatar: View {
-    /// The four tones of the messaging mockups: blue, sage, plum, sand (background, text).
-    private static let tones: [(Color, Color)] = [
-        (MagHopSurface.adaptive(light: 0xE3ECFC, dark: 0x22345A), MagHopSurface.adaptive(light: 0x0B5BD3, dark: 0xA9C5FF)),
-        (MagHopSurface.adaptive(light: 0xE0F0E7, dark: 0x203A2D), MagHopSurface.adaptive(light: 0x2D6B4D, dark: 0xA6D9BC)),
-        (MagHopSurface.adaptive(light: 0xF3E2EE, dark: 0x3A2537), MagHopSurface.adaptive(light: 0x7A3B69, dark: 0xE7B6D9)),
-        (MagHopSurface.adaptive(light: 0xF6EAD9, dark: 0x3C3024), MagHopSurface.adaptive(light: 0x8A5A1E, dark: 0xEBCB9B)),
-    ]
-
     let peer: StoredPeer
     var size: CGFloat = 52
-    /// The Pop tones of a list (Chats rows, candidates); nil keeps the original tones. Glass
-    /// always keeps them.
-    var tones: MagHopAvatarTones? = nil
+    /// Whether Pop's initials are heavier, as in the Chats rows and the chat header (780 in the
+    /// reference).
+    var hasHeavyInitials = false
 
     /// The model whose accepted photos are shown.
     @Environment(\.profilePhotoModel) private var photoModel
@@ -104,22 +96,16 @@ struct PeerAvatar: View {
 
     /// The tinted circle with the initials.
     private var initials: some View {
-        let seed = Int(peer.destination.first ?? 0)
-        var tone = Self.tones[seed % Self.tones.count]
-        if let tones, let pop = theme.avatarTones(tones, dark: scheme == .dark) {
-            let popTone = pop[seed % pop.count]
-            tone = (popTone.fill, popTone.text)
-        }
-        // Pop's Chats initials are heavier (780 in the reference).
-        let weight: Font.Weight = tones == .chats && theme == .pop ? .heavy : .semibold
+        let tone = theme.avatarTone(for: peer.destination, dark: scheme == .dark)
+        let weight: Font.Weight = hasHeavyInitials && theme == .pop ? .heavy : .semibold
         return Text(Formatting.initials(peer))
             .font(.system(size: size * 0.36, weight: weight))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .padding(.horizontal, size * 0.08)
-            .foregroundStyle(tone.1)
+            .foregroundStyle(tone.text)
             .frame(width: size, height: size)
-            .background(tone.0, in: Circle())
+            .background(tone.fill, in: Circle())
             .accessibilityHidden(true)
     }
 }
