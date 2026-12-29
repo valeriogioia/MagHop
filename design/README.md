@@ -1,5 +1,8 @@
 # MagHop design
 
+**[Animated GIFs · MH-011](gifs/index.html)** · After 1.0.0, review the draft, playback, viewer, previews and limits on iPhone, iPad, Mac and iPhone Duo.
+[GIF design notes and all 128 boards](gifs/README.md) cover three silent loops, manual playback, sharing and privacy in Pop and Glass, Light and Dark.
+
 [Jump to latest message](#jump-to-latest-message) returns to the end of a conversation on [iPhone](MagHop-iOS.html?screen=mvp-jlHistory#library), [iPad](MagHop-iPadOS.html?screen=jump-latest), [Mac](MagHop-macOS.html?screen=jump-latest) and [iPhone Duo](MagHop-iPhone-Duo.html?screen=jump-latest), even when no new messages have arrived.
 
 [Connection with TCP and Bluetooth](#tcp-servers-and-a-bluetooth-radio) shows an RNode alongside TCP servers on [iPhone](MagHop-iOS.html?screen=mvp-rnBoth#library), [iPad](MagHop-iPadOS.html?screen=connection-radio), [Mac](MagHop-macOS.html?screen=connection-radio) and [iPhone Duo](MagHop-iPhone-Duo.html?screen=connection-radio).
