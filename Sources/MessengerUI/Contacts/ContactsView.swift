@@ -82,6 +82,7 @@ struct ContactsView: View {
         #if DEBUG
         .task {
             if await SavedContactBoard.play(book) { keyboard = .field }
+            if let person = await SharedContactBoard.sharedPerson(in: book.contacts) { open(.shareContact(person)) }
         }
         #endif
     }
@@ -96,7 +97,7 @@ struct ContactsView: View {
             if let split {
                 ContactsPane(
                     contacts: book.contacts, destination: book.selection, split: split,
-                    openChat: openChat, remove: place.remove, close: { place.choose(nil) }
+                    openChat: openChat, remove: place.remove, share: { open(.shareContact($0)) }, close: { place.choose(nil) }
                 )
                 .opacity(hidesPane ? 0 : 1)
                 .accessibilityHidden(hidesPane)
@@ -367,6 +368,9 @@ struct ContactsView: View {
         case .message:
             keyboard = nil
             openChat(book.contacts.startConversation(with: destination))
+        case .share:
+            keyboard = nil
+            open(.shareContact(destination))
         case .copyAddress:
             if Clipboard.copy(destination.hex) { place.notice = ContactNotice(text: SavedContactText.addressCopied) }
         case .remove:

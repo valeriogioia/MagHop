@@ -78,7 +78,8 @@ import RNSKit
 ///   `peers-offline` (see `ActivePeerScreenshot`), the search boards `peer-search-…`,
 ///   `connection-retry` and `new-from-peers` (see
 ///   `PeerSearchBoard`), the Contacts boards `contacts` and `contacts-…` (see
-///   `SavedContactBoard`), `settings`, `licenses`, `license-gpl`,
+///   `SavedContactBoard`), Share contact and the contact cards `contact-share…` and
+///   `contact-card…` (see `SharedContactBoard`), `settings`, `licenses`, `license-gpl`,
 ///   `license-exception`, `license-notice`, `appearance`, the relay choice
 ///   `offline-delivery`, `choose-relay`, `relay-address`, `relay-detail` (a heard relay other than
 ///   the current one), `relay-confirm` (Use this relay? for it), `relay-automatic` (Use
@@ -242,7 +243,7 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
             if let board = PeerSearchBoard(screen: screen) {
                 mockScenario = board.scenario
             }
-            if SavedContactBoard(screen: screen) != nil {
+            if SavedContactBoard(screen: screen) != nil || SharedContactBoard(screen: screen) != nil {
                 mockScenario = .savedContacts
             }
         }

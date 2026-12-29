@@ -37,6 +37,13 @@
   contact's details. Messages, media and blocks stay, and the person can still write to you. They no
   longer get the profile photo and the status you share only with contacts. When the change cannot be
   saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
+- **Share contact** sends the card of a saved contact to another one. It is in the menu of a contact in
+  **Contacts** and at the end of a saved contact's details. You see the card first: only the name the
+  person announces and the LXMF address go out, never your own label, the photo, the status or a note
+  about a block. You choose one recipient among your contacts, with those you wrote to last on top.
+- A card you get shows the name and the address with **Add contact**, or **View contact** when you have
+  that person already. Nothing is saved before you review the address and press **Save contact**; a label
+  you chose and a block stay as they are. Other LXMF apps show the card as a text with the address.
 - Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
   behind and no longer followed new messages after the display woke up.
 - iPhone Duo, closed: a video in a chat stays inside its bubble. It was wider and ran under the buttons

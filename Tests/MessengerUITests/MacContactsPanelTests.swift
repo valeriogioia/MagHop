@@ -20,7 +20,7 @@ struct MacContactsPanelTests {
 
     /// A blocked contact never offers Message, and the question starts with Cancel after Back.
     @Test func controls() {
-        #expect(MacContactsControl.details(isBlocked: false, isConfirming: false) == [.back, .message, .remove])
+        #expect(MacContactsControl.details(isBlocked: false, isConfirming: false) == [.back, .message, .share, .remove])
         #expect(MacContactsControl.details(isBlocked: true, isConfirming: false) == [.back, .unblock, .remove])
         #expect(MacContactsControl.details(isBlocked: true, isConfirming: true) == [.back, .cancel, .confirm])
     }

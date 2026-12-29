@@ -76,7 +76,7 @@ struct ReviewContactView: View {
                         }
                     }
                 }
-                aliasField(placeholder: announced)
+                ContactNameField(text: $alias, prompt: announced ?? "Local contact name")
             }
             if let error = contacts.storageError {
                 Label(error, systemImage: "exclamationmark.triangle")
@@ -120,7 +120,7 @@ struct ReviewContactView: View {
                         if let announced {
                             macNameBlock(heading: "Announced name", name: announced, detail: announceLine)
                         }
-                        macAliasField(placeholder: announced)
+                        MacContactNameField(text: $alias, prompt: announced ?? "Local contact name", focused: $aliasFocused, submit: macSave)
                     }
                     if let error = contacts.storageError {
                         Label(error, systemImage: "exclamationmark.triangle")
@@ -206,23 +206,6 @@ struct ReviewContactView: View {
         .padding(.top, 15)
     }
 
-    /// "Contact name (optional)" over the panel field, with its explanation; Return saves.
-    private func macAliasField(placeholder: String?) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("Contact name (optional)")
-                .font(.system(size: 13, weight: .semibold))
-                .accessibilityHidden(true)
-            MacPanelField(
-                label: "Contact name, optional", prompt: placeholder ?? "Local contact name", text: $alias,
-                focused: $aliasFocused, submit: macSave
-            )
-            .accessibilityHint("This name is only for your contact list.")
-            macHint("This name is only for your contact list.")
-                .accessibilityHidden(true)
-        }
-        .padding(.top, 15)
-    }
-
     /// A line of help under a control, at the panels' 12 pt.
     private func macHint(_ text: String) -> some View {
         Text(text)
@@ -276,31 +259,6 @@ struct ReviewContactView: View {
     private var announceLine: String {
         let heard = contacts.detail(for: destination).lastHeard
         return "Last announce \(ContactFormatting.lastAnnounce(heard, now: Date()).lowercasedFirst)"
-    }
-
-    /// The optional local name with its explanation.
-    private func aliasField(placeholder: String?) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("Contact name (optional)")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
-                .accessibilityHidden(true)
-            TextField("Contact name (optional)", text: $alias, prompt: Text(placeholder ?? "Local contact name"))
-                .font(.body)
-                .submitLabel(.done)
-                .padding(.horizontal, 16)
-                .frame(minHeight: MagHopStyle.fieldHeight)
-                .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.secondary.opacity(0.18), lineWidth: 1)
-                }
-                .accessibilityLabel("Contact name, optional")
-                .accessibilityHint("This name is only for your contact list.")
-            hint("This name is only for your contact list.")
-                .accessibilityHidden(true)
-        }
     }
 
     /// A line of help under a control.

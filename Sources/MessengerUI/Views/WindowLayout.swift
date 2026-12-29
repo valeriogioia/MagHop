@@ -116,11 +116,12 @@ struct SplitRoutes: Equatable {
         conversation == nil ? 0..<0 : 0..<detail.upperBound
     }
 
-    /// Whether the opened iPhone Duo shows Connection or Contacts on the whole display instead of
-    /// a sheet (design/duo/README.md, Active peers and Saved contacts): they have two panes of
-    /// their own.
+    /// Whether the opened iPhone Duo shows Connection, Contacts or the review of a card on the whole
+    /// display instead of a sheet (design/duo/README.md, Active peers and Saved contacts): they have
+    /// two panes of their own.
     static func fillsDuo(_ path: [MainRoute]) -> Bool {
-        SplitRoutes(path: path).sheet.map { path[$0.lowerBound] == .connection || path[$0.lowerBound] == .contacts } ?? false
+        guard let root = SplitRoutes(path: path).sheet.map({ path[$0.lowerBound] }) else { return false }
+        return root == .connection || root == .contacts || root.hasOwnClose
     }
 
     /// Cuts `path` into the parts of a split window.
@@ -218,7 +219,17 @@ extension MainRoute {
     /// Whether the route opens from Chats as a sheet over a split window.
     var opensSheetBesideChats: Bool {
         switch self {
-        case .settings, .newChat, .addContact, .contacts, .connection, .myCard, .myProfile: true
+        case .settings, .newChat, .addContact, .contacts, .connection, .myCard, .myProfile, .reviewSharedContact,
+             .shareContact(_, inOwnSheet: true): true
+        default: false
+        }
+    }
+
+    /// Whether the screen has Close in its own bar, so its sheet adds no Done: Share contact and
+    /// Review contact for a card.
+    var hasOwnClose: Bool {
+        switch self {
+        case .shareContact, .reviewSharedContact: true
         default: false
         }
     }

@@ -57,6 +57,9 @@ struct MacRouteView: View {
             MacNewChatStep(model: model, search: words, path: $path, openConversation: openConversation)
         case .contact(let destination, _):
             ContactDetailView(model: model, destination: destination, onMessage: openConversation, openHistory: openConversation)
+        case .shareContact, .reviewSharedContact:
+            // In their own sheets, from Contacts, the inspector and the conversation.
+            EmptyView()
         case .findByName:
             FindByNameView(contacts: .shared(for: model))
         case .enterAddress(let purpose):

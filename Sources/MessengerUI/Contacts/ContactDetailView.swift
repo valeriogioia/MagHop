@@ -39,6 +39,8 @@ struct ContactDetailView: View {
     /// Removes the contact and goes back to the list of Contacts; false when the change could not
     /// be saved. Nil elsewhere, where the details stay open.
     var removeFromList: ((Data) -> Bool)?
+    /// Opens Share contact for the contact; nil hides it.
+    var share: ((Data) -> Void)?
 
     private let contacts: ContactsModel
     /// The Block or Unblock confirmation (RM-064).
@@ -72,7 +74,8 @@ struct ContactDetailView: View {
         openHistory: ((Data) -> Void)? = nil,
         openBlockedContacts: (() -> Void)? = nil,
         isFromContacts: Bool = false,
-        removeFromList: ((Data) -> Bool)? = nil
+        removeFromList: ((Data) -> Bool)? = nil,
+        share: ((Data) -> Void)? = nil
     ) {
         self.model = model
         self.destination = destination
@@ -81,6 +84,7 @@ struct ContactDetailView: View {
         self.openBlockedContacts = openBlockedContacts
         self.isFromContacts = isFromContacts
         self.removeFromList = removeFromList
+        self.share = share
         contacts = ContactsModel.shared(for: model)
     }
 
@@ -140,13 +144,15 @@ struct ContactDetailView: View {
         return true
     }
 
-    /// Remove from Contacts in its own group, for a saved contact.
+    /// Share contact and Remove from Contacts, for a saved contact. A blocked one is not shared.
     @ViewBuilder
-    private func removeSection(_ detail: ContactDetail) -> some View {
+    private func savedActions(_ detail: ContactDetail) -> some View {
         if detail.isSaved {
-            RowGroup(style: isPane && !isFromContacts ? .muted : .standard) {
-                RemoveContactRow(name: detail.title) { removal = contacts.removalQuestion(for: destination) }
-            }
+            let canShare = contacts.shareOffer(for: destination) != nil
+            SavedContactActions(
+                name: detail.title, style: isPane && !isFromContacts ? .muted : .standard,
+                share: canShare ? share.map { share in { share(destination) } } : nil
+            ) { removal = contacts.removalQuestion(for: destination) }
         }
     }
 
@@ -226,7 +232,7 @@ struct ContactDetailView: View {
                 phoneNetwork(detail: detail)
                     .startsBelowFold()
             }
-            removeSection(detail)
+            savedActions(detail)
             if isPane {
                 // The board's inspector has no Notifications section: Mute notifications stays
                 // in the conversation's More menu and in the Chats row's swipe and context menu.
@@ -319,7 +325,7 @@ struct ContactDetailView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Unblock \(detail.title)")
             }
-            removeSection(detail)
+            savedActions(detail)
         }
     }
 
@@ -352,7 +358,7 @@ struct ContactDetailView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        removeSection(detail)
+                        savedActions(detail)
                             .padding(.top, 8)
                     }
                     .frame(maxWidth: isWide ? .infinity : 348)
@@ -572,7 +578,7 @@ struct ContactDetailView: View {
                 if let openBlockedContacts {
                     manageBlockedLink(action: openBlockedContacts)
                 }
-                removeSection(detail)
+                savedActions(detail)
             } else {
                 blockedActions(detail)
                     .startsBelowFold()
@@ -596,7 +602,7 @@ struct ContactDetailView: View {
                 }
             }
         }
-        removeSection(detail)
+        savedActions(detail)
         safetySection(isBlocked: true, name: detail.title)
     }
 

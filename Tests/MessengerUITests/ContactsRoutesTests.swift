@@ -59,6 +59,26 @@ struct ContactsRoutesTests {
         #expect(!SplitRoutes.fillsDuo([.chat(maya), .addContact]))
     }
 
+    /// Share contact and Review contact have the whole opened iPhone Duo and their own Close. Share
+    /// contact is a sheet of its own only when it opens from the inspector of an iPad window.
+    @Test func contactTasksCloseThemselves() {
+        let review = MainRoute.reviewSharedContact(SharedContactSource(peer: luca, message: UUID()))
+        #expect(review.hasOwnClose && review.opensSheetBesideChats)
+        #expect(MainRoute.shareContact(maya).hasOwnClose && !MainRoute.shareContact(maya).opensSheetBesideChats)
+        #expect(MainRoute.shareContact(maya, inOwnSheet: true).opensSheetBesideChats)
+        #expect(!MainRoute.contacts.hasOwnClose && !details(maya).hasOwnClose)
+        #expect(SplitRoutes.fillsDuo([.chat(luca), review]))
+        #expect(SplitRoutes(path: [.chat(luca), review]).selectedDestination == luca)
+    }
+
+    /// A card has Add contact for a new address, View contact for a saved or blocked one, and
+    /// nothing for our own address or a signature that was not checked.
+    @Test func cardsOfferOneAction() {
+        #expect(SharedContactAction(.new) == .add)
+        #expect(SharedContactAction(.saved) == .view && SharedContactAction(.blocked) == .view)
+        #expect(SharedContactAction(.ownAddress) == nil && SharedContactAction(.unverified) == nil)
+    }
+
     /// A visit starts with nothing typed; the details give the focus back to their row.
     @MainActor
     @Test func eachVisitStartsFresh() throws {
