@@ -1439,6 +1439,7 @@ public final class MessengerModel {
         messagesRevision &+= 1
         drafts = [:]
         for destination in Array(videoDrafts.keys) { removeVideo(for: destination) }
+        videoWork.sentChoices = [:]
         attachmentDrafts = [:]
         activeConversation = nil
         openConversationViews = [:]

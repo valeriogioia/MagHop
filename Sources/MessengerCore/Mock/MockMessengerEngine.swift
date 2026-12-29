@@ -128,6 +128,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     private var lastHeardTimes: [Data: Date] = [:]
     /// The path request gate the mock reports, in seconds.
     public var pathRequestGate: TimeInterval = 45
+    /// How long `stopSending(id:)` takes: the real engine answers after a moment. Nil for at once.
+    public var stopDelay: Duration?
     private let stream: AsyncStream<MessengerEvent>
     private let continuation: AsyncStream<MessengerEvent>.Continuation
 
@@ -448,6 +450,7 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
     /// Records the call. The demo network has nothing to stop: its scripted states simply end.
     public func stopSending(id: UUID) async {
         record(.stopSending(id))
+        if let stopDelay { try? await Task.sleep(for: stopDelay) }
     }
 
     /// Records the call.

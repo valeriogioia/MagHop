@@ -246,6 +246,8 @@ extension MessengerModel {
         } catch {
             return .failed("Couldn’t delete the chat.")
         }
+        // Before anything waits: what they still bring would be written again.
+        for message in removed where message.isAwaitingPreparation { endPreparation(of: message.id) }
         setDraft("", for: destination)
         // A thread started from New chat or Contact details stays in Chats while it has no
         // message; forget it, or the deleted chat comes back as an empty row until relaunch.
@@ -262,11 +264,8 @@ extension MessengerModel {
                 // A relay holds it, but the engine may still send copies straight to the contact.
                 await stopEngineSending(id: message.id)
             }
-            guard delivery.isInProgress else { continue }
-            if message.isAwaitingPreparation {
-                endPreparation(of: message.id)
-                continue
-            }
+            // The engine never heard of a message whose photo or video was not ready.
+            guard delivery.isInProgress, !message.isAwaitingPreparation else { continue }
             outboundTransfers[message.id] = nil
             outboundAttempts[message.id] = nil
             await stopEngineSending(id: message.id)

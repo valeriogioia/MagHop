@@ -11,7 +11,7 @@ import Testing
 import UniformTypeIdentifiers
 
 /// Generated photos that hold metadata, and what is read back from an encoded one.
-private enum MetadataSamples {
+enum MetadataSamples {
     /// Text put in the metadata of the samples; none of it may be left in a cleaned photo.
     static let secrets = ["CameraMakerMark", "CameraModelMark", "LensMark", "CommentMark", "CaptionMark", "CityMark", "MakerNoteMark", "2026:05:01"]
 

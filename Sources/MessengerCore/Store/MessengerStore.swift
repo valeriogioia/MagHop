@@ -571,6 +571,17 @@ public final class MessengerStore {
         conversations.values.joined().filter { $0.preparation != nil && $0.delivery?.isInProgress == true }.sorted { $0.date < $1.date }
     }
 
+    /// Every message whose photo or video is still to be prepared, also when it was stopped, failed
+    /// or ran out of time.
+    func messagesWithPreparation() -> [StoredMessage] {
+        conversations.values.joined().filter { $0.preparation != nil }
+    }
+
+    /// Whether every change of a conversation is on the disk.
+    func isConversationSaved(_ destination: Data) -> Bool {
+        !dirtyConversations.contains(destination)
+    }
+
     /// Records the route of the latest transmission of one of our messages, for Message info.
     /// A delivered message, or one stored on a relay, keeps the route it was recorded with.
     /// Returns the message, or nil when it is unknown or nothing changed.

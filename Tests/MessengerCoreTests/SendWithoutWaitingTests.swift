@@ -3,9 +3,11 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
+import ImageIO
 @testable import MessengerCore
 import RNSKit
 import Testing
+import UniformTypeIdentifiers
 
 /// A clock that tests move by hand.
 @MainActor
@@ -622,6 +624,253 @@ extension VideoModelTests {
             } else {
                 #expect(draft.photo?.quality == .medium && draft.photo?.source == source && draft.photo?.sourceName == "Lake.heic")
             }
+        }
+
+        // MARK: What the review of the feature found
+
+        @Test("A picture beside the media loses its metadata at Try again when the option was turned on meanwhile", arguments: [false, true])
+        func pictureBesideAtTryAgain(isReopened: Bool) async throws {
+            var run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let picture = try MetadataSamples.photo(.jpeg, width: 400, height: 300)
+            #expect(run.model.addDraftPicture(picture, name: "Map.jpg", to: Self.peer))
+            let message = try await run.send()
+            // It has no name of its own before the message may go, and its bytes are those that were added.
+            #expect(run.files(of: message.id).allSatisfy { $0.hasPrefix(".") })
+            await run.preparer.end(error: .failed)
+            try await run.wait("the failure") { run.receipt(message.id)?.kind == .failed }
+            if isReopened { run = try await run.killedAndReopened() }
+            run.model.setRemovesMediaMetadata(true)
+            let requests = await run.preparer.requests.count
+            #expect(await run.model.retry(messageID: message.id))
+            try await run.wait("the second preparation") { await run.preparer.requests.count == requests + 1 }
+            await run.preparer.end()
+            try await run.wait("it is sent") { run.sent.count == 1 }
+            let files = try #require(run.sent.first?.fields.files)
+            #expect(files.map(\.name) == ["Lake.mov", "Map.jpg"])
+            #expect(try MetadataSamples.read(files[1].data)[kCGImagePropertyGPSDictionary] == nil)
+            #expect(run.files(of: message.id).filter { $0.hasPrefix(".") && !$0.hasSuffix(".poster.jpg") } == [])
+        }
+
+        @Test("A picture beside the media goes as it was added when Remove metadata stays off")
+        func pictureBesideUnchanged() async throws {
+            let run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let picture = try MetadataSamples.photo(.jpeg, width: 400, height: 300)
+            #expect(run.model.addDraftPicture(picture, name: "Map.jpg", to: Self.peer))
+            try await run.send()
+            await run.preparer.end()
+            try await run.wait("it is sent") { run.sent.count == 1 }
+            #expect(run.sent.first?.fields.files.last?.data == picture)
+        }
+
+        /// The ways a message ends while its file is still loaded.
+        enum Ending: CaseIterable {
+            case stopped, blocked, expired, expiredWhileClosed
+        }
+
+        @Test("Ended while the file was loaded, then closed: Edit draft brings back the rest", arguments: Ending.allCases)
+        func lostWhileLoading(ending: Ending) async throws {
+            let run = try Run()
+            await run.model.launch()
+            var files = AttachmentDraft()
+            _ = files.addFile(name: "North ridge.gpx", data: Data("ridge".utf8))
+            run.model.setAttachmentDraft(files, for: Self.peer)
+            let (gate, file) = try (Gate(), run.picked())
+            let choice = Task { await run.model.addVideo(name: "Video", to: Self.peer) { await gate.pass(); return file } }
+            try await run.wait("the file is loaded") { await gate.arrivals == 1 }
+            let message = try await run.send()
+            switch ending {
+            case .stopped: await run.model.stopSending(messageID: message.id)
+            case .blocked: await run.model.block(Self.peer)
+            case .expired:
+                run.clock.time += 24 * 3_600
+                run.model.expirePreparations()
+            case .expiredWhileClosed: run.clock.time += 24 * 3_600
+            }
+            let next = try await run.killedAndReopened()
+            if ending == .blocked { await next.model.unblock(Self.peer) }
+            #expect(next.message(message.id)?.preparation?.canRetry == false)
+            #expect(await next.model.retry(messageID: message.id) == false)
+            #expect(await next.model.editDraft(messageID: message.id) == .restored)
+            let draft = next.model.attachmentDraft(for: Self.peer)
+            #expect(next.model.draft(for: Self.peer) == message.text && draft.files.map(\.name) == ["North ridge.gpx"] && draft.video == nil)
+            #expect(next.messages.isEmpty && next.sent.isEmpty)
+            await gate.open()
+            _ = await choice.value
+        }
+
+        @Test("A picture that fails beside a video that is still loaded: Edit draft goes on loading, or leaves out what never came", arguments: 0 ..< 3)
+        func pictureFailsWhileLoading(way: Int) async throws {
+            var run = try Run()
+            await run.model.launch()
+            run.model.setRemovesMediaMetadata(true)
+            let encoding = Gate()
+            run.model.photoWork.encode = { _, _, _ in
+                await encoding.pass()
+                throw PhotoEncoder.EncodeError.unreadable
+            }
+            #expect(run.model.addDraftPicture(AttachmentSamples.jpeg(width: 400, height: 300), name: "Map.jpg", to: Self.peer))
+            let (gate, file, first) = try (Gate(), run.picked(), run)
+            let choice = Task {
+                await first.model.addVideo(name: "Video", quality: .medium, to: Self.peer) {
+                    await gate.pass()
+                    if way == 1 { throw CocoaError(.fileReadUnknown) }
+                    return file
+                }
+            }
+            try await run.wait("the file is loaded") { await gate.arrivals == 1 }
+            let message = try await run.send()
+            await encoding.open()
+            try await run.wait("the failure") { run.receipt(message.id)?.kind == .failed }
+            switch way {
+            case 0: break
+            case 1:
+                await gate.open()
+                _ = await choice.value
+            default: run = try await run.killedAndReopened()
+            }
+            #expect(await run.model.editDraft(messageID: message.id) == .restored)
+            #expect(run.model.draft(for: Self.peer) == message.text && run.messages.isEmpty)
+            #expect(run.model.attachmentDraft(for: Self.peer).files.map(\.name) == ["Map.jpg"])
+            if way == 0 {
+                // The video is in the tray again, and still on its way.
+                #expect(run.model.attachmentDraft(for: Self.peer).video?.quality == .medium && run.model.isLoadingVideo(for: Self.peer))
+                await gate.open()
+                #expect(await choice.value == .added)
+                #expect(run.model.attachmentDraft(for: Self.peer).video?.source?.name == "Lake.mov")
+                try await run.wait("the draft is prepared") { await run.preparer.requests.count == 1 }
+                await run.preparer.end()
+            } else {
+                #expect(run.model.attachmentDraft(for: Self.peer).video == nil)
+                await gate.open()
+                _ = await choice.value
+            }
+            #expect(run.sent.isEmpty)
+        }
+
+        @Test("Asked only because no relay was known: a relay that takes the message sends it, one that does not is named", arguments: [false, true])
+        func relayReportedLater(takesIt: Bool) async throws {
+            let run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let message = try await run.send()
+            await run.preparer.end(size: 1_200_000)
+            try await run.wait("the question") { run.receipt(message.id)?.kind == .directChoice }
+            // The same answer says nothing new.
+            let announced = run.model.announcement
+            run.model.handle(.relay(RelaySelection(destination: Fixture.destination(8), name: nil, hops: 1)))
+            for _ in 0 ..< 50 { await Task.yield() }
+            #expect(run.receipt(message.id)?.kind == .directChoice && run.model.announcement == announced)
+
+            run.model.handle(.relay(RelaySelection(destination: Fixture.destination(9), name: nil, hops: 1, transferLimit: takesIt ? 5_000 : 256)))
+            if takesIt {
+                try await run.wait("it is sent") { run.sent.map(\.id) == [message.id] }
+                #expect(run.sent.first?.directOnly == false && run.message(message.id)?.preparation == nil)
+            } else {
+                try await run.wait("the limit is named") {
+                    run.receipt(message.id)?.note == "1.2 MB is over the 256 KB relay limit. This message will wait for a direct link."
+                }
+                #expect(run.sent.isEmpty)
+            }
+        }
+
+        @Test("A video that arrives after the identity was deleted leaves no file")
+        func identityDeleted() async throws {
+            let run = try Run()
+            await run.model.launch()
+            let (gate, file) = try (Gate(), run.picked())
+            let choice = Task { await run.model.addVideo(name: "Video", to: Self.peer) { await gate.pass(); return file } }
+            try await run.wait("the file is loaded") { await gate.arrivals == 1 }
+            let message = try await run.send()
+            let identity = IdentityStore(secrets: InMemoryKeychain(), account: "test")
+            _ = try identity.loadOrCreate()
+            run.model.enableIdentityDeletion(IdentityRemoval(identity: identity, directory: run.folder))
+            #expect(await run.model.deleteIdentity())
+            await gate.open()
+            _ = await choice.value
+            for _ in 0 ..< 50 { await Task.yield() }
+            #expect(run.files(of: message.id).isEmpty && run.model.videoWork.sentChoices.isEmpty)
+        }
+
+        @Test("Delete chat while a photo is encoded and earlier messages are being sent leaves no file")
+        func chatDeletedWhileEncoding() async throws {
+            let run = try Run()
+            await run.model.launch()
+            for index in 0 ..< 5 { #expect(await run.model.send("Message \(index)", to: Self.peer)) }
+            run.engine.stopDelay = .milliseconds(100)
+            let begun = Gate()
+            await begun.open()
+            run.model.photoWork.encode = { data, _, _ in
+                await begun.pass()
+                // Ends as soon as the chat is gone, while the engine still stops the earlier messages.
+                while await MainActor.run(body: { !run.messages.isEmpty }) { await Task.yield() }
+                return EncodedPhoto(data: data, format: "jpg")
+            }
+            let source = AttachmentSamples.jpeg(width: 400, height: 300)
+            #expect(await run.model.setDraftPhoto(source, name: "Lake.jpg", to: Self.peer) == .photo)
+            let message = try await run.send()
+            // Once for the draft, and once for the message.
+            try await run.wait("the photo of the message is encoded") { await begun.arrivals == 2 }
+            #expect(run.messages.dropLast().allSatisfy { $0.delivery?.isInProgress == true })
+            _ = await run.model.deleteChat(with: Self.peer)
+            try await run.settle()
+            #expect(run.messages.isEmpty && run.files(of: message.id).isEmpty)
+        }
+
+        @Test("Not saved, not sent: with a full disk the message stays, keeps its source, and goes once later")
+        func saveFails() async throws {
+            let run = try Run()
+            await run.model.launch()
+            try await run.attachVideo()
+            let message = try await run.send()
+            let conversations = run.folder.appendingPathComponent("conversations").path
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: conversations)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: conversations) }
+            await run.preparer.end()
+            try await run.wait("the failure") { run.receipt(message.id)?.kind == .failed || !run.sent.isEmpty }
+            #expect(run.sent.isEmpty && run.model.storageError != nil && run.receipt(message.id)?.canRetry == true)
+            #expect(run.files(of: message.id).allSatisfy { $0.hasPrefix(".") } && run.files(of: message.id).contains { $0.hasSuffix(".source") })
+
+            // Closed now, the next opening sends it once.
+            let next = try await run.killedAndReopened()
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: next.folder.appendingPathComponent("conversations").path
+            )
+            try await next.wait("it is prepared again") { await next.preparer.requests.count == 1 }
+            await next.preparer.end()
+            try await next.wait("it is sent") { next.sent.map(\.id) == [message.id] }
+
+            // Tried again with room on the disk, it is sent here too, without another preparation.
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: conversations)
+            #expect(await run.model.retry(messageID: message.id))
+            try await run.wait("it is sent") { run.sent.map(\.id) == [message.id] }
+            #expect(await run.preparer.requests.count == 1)
+        }
+
+        @Test("A photo sent with Remove metadata on stays protected through a restart and Try again")
+        func photoProtectedThroughRestart() async throws {
+            let run = try Run()
+            await run.model.launch()
+            run.model.setRemovesMediaMetadata(true)
+            let gate = Gate()
+            run.model.photoWork.encode = { data, quality, removed in
+                await gate.pass()
+                return try await AttachmentDraft.encodePhoto(data, quality: quality, removingMetadata: removed)
+            }
+            let source = try MetadataSamples.photo(.jpeg, width: 400, height: 300)
+            #expect(await run.model.setDraftPhoto(source, name: "Lake.jpg", to: Self.peer) == .photo)
+            let message = try await run.send()
+            await run.model.stopSending(messageID: message.id)
+            let next = try await run.killedAndReopened()
+            next.model.setRemovesMediaMetadata(false)
+            #expect(await next.model.retry(messageID: message.id))
+            try await next.wait("it is sent") { next.sent.count == 1 }
+            let image = try #require(next.sent.first?.fields.image)
+            #expect(try MetadataSamples.read(image.data)[kCGImagePropertyGPSDictionary] == nil)
+            await gate.open()
         }
 
         // MARK: The store

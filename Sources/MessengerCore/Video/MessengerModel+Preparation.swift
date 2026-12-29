@@ -155,11 +155,16 @@ extension MessengerModel {
             }
         }
         for file in draft.files {
+            let original = file.original
             if file.followsPhotoMetadata(removed: removed) {
                 takeReady()
+                guard file.isPicture else { continue }
+                // Remove metadata may be turned on before Try again, which then works from the source.
+                try hold({
+                    .init(attachmentID: $0, sourceName: original.name, quality: .original, removesMetadata: removed, isDone: true)
+                }, write: { try files.write(original.data, to: $0) })
                 continue
             }
-            let original = file.original
             let record = StoredAttachment(kind: .file, name: original.name, size: 0, isPicture: true)
             try files.write(original.data, to: files.sourceURL(messageID: messageID, attachmentID: record.id))
             records.append(record)
@@ -199,7 +204,9 @@ extension MessengerModel {
     /// Keeps the file of a video that arrived after its message was sent, and prepares it.
     func takeSource(_ source: VideoSource, for messageID: UUID) {
         let files = store.attachmentFiles
-        guard let message = store.outboundMessage(id: messageID), message.isAwaitingPreparation, let record = message.video else {
+        // Nothing is written any more for an identity that was deleted.
+        guard identityDeletion.isIdentityActive, let message = store.outboundMessage(id: messageID), message.isAwaitingPreparation,
+              let record = message.video else {
             discardSource(source)
             return
         }
@@ -264,18 +271,23 @@ extension MessengerModel {
     /// and a question that was not answered stays a question.
     func resumePreparations() {
         expirePreparations()
-        for message in store.messagesInPreparation() {
-            if isBlocked(message.peer) {
-                store.markStopped(id: message.id)
-                saveNow()
-                reloadConversation(message.peer)
-            } else if message.preparation?.items.contains(where: \.isLoading) == true, !videoWork.sentChoices.values.contains(message.id) {
-                // The app ended before the file arrived.
-                stopPreparation(of: message.id, problem: .sourceMissing)
-            } else {
-                startPreparation(of: message.id)
-            }
+        for message in store.messagesInPreparation() where isBlocked(message.peer) {
+            store.markStopped(id: message.id)
+            saveNow()
+            reloadConversation(message.peer)
         }
+        // The app ended before the file arrived. Those that were stopped or ran out of time are told
+        // too: Try again cannot help them, Edit draft can.
+        for message in store.messagesWithPreparation()
+        where message.preparation?.items.contains(where: \.isLoading) == true && loadingChoice(of: message.id) == nil {
+            stopPreparation(of: message.id, problem: .sourceMissing)
+        }
+        for message in store.messagesInPreparation() { startPreparation(of: message.id) }
+    }
+
+    /// The choice whose file is still being loaded for a message; nil when none will arrive.
+    private func loadingChoice(of messageID: UUID) -> UUID? {
+        videoWork.sentChoices.first { $0.value == messageID }?.key
     }
 
     /// Prepares what a message still needs, from its stored sources, or sends it when nothing is
@@ -284,8 +296,8 @@ extension MessengerModel {
     /// - Parameter keepingAttempt: Whether a video preparation that belongs to it already goes on.
     func startPreparation(of messageID: UUID, keepingAttempt: Bool = false) {
         if !keepingAttempt { endPreparation(of: messageID) }
-        guard let message = store.outboundMessage(id: messageID), message.delivery?.isInProgress == true,
-              let preparation = message.preparation, preparation.isRunning else { return }
+        guard identityDeletion.isIdentityActive, let message = store.outboundMessage(id: messageID),
+              message.delivery?.isInProgress == true, let preparation = message.preparation, preparation.isRunning else { return }
         schedulePreparationExpiry()
         backgroundActivity?.begin(.preparation(messageID))
         let files = store.attachmentFiles
@@ -345,6 +357,11 @@ extension MessengerModel {
     /// Keeps an encoded photo or picture of a message. Returns false when it failed, which stops
     /// the message.
     private func takePhoto(_ result: Result<EncodedPhoto, any Error>, for item: PendingPreparation.Item, of messageID: UUID) -> Bool {
+        // The files of a message that is gone, for example from a chat that grew too long, went with it.
+        guard store.outboundMessage(id: messageID)?.isAwaitingPreparation == true else {
+            endPreparation(of: messageID)
+            return false
+        }
         let files = store.attachmentFiles
         let encoded: EncodedPhoto
         switch result {
@@ -433,9 +450,13 @@ extension MessengerModel {
     /// Decides about a message once everything is ready: the size of the complete message against
     /// the limits, then the engine or the question "Send directly?". Nothing is sent before, and
     /// a message that was stopped, deleted, answered or sent meanwhile is left alone.
-    private func settlePreparation(of messageID: UUID) async {
+    ///
+    /// - Parameter askedForRelay: Whether a question that was asked because no relay was known is
+    ///   decided again.
+    private func settlePreparation(of messageID: UUID, askedForRelay: Bool = false) async {
         guard let message = store.outboundMessage(id: messageID), message.delivery?.isInProgress == true,
-              let preparation = message.preparation, preparation.isRunning, preparation.isDone,
+              let preparation = message.preparation, preparation.isDone,
+              preparation.isRunning || (askedForRelay && isWaitingForRelay(message)),
               let records = message.attachments, !isBlocked(message.peer) else { return }
         guard now() < message.retryDeadline else {
             expirePreparations()
@@ -467,6 +488,20 @@ extension MessengerModel {
         backgroundActivity?.end(.preparation(messageID))
     }
 
+    /// Whether a message asks "Send directly?" only because no relay was known that takes it.
+    private func isWaitingForRelay(_ message: StoredMessage) -> Bool {
+        message.preparation?.directChoice?.exceedsRelayLimit == false && !videoWork.restoring.contains(message.id)
+    }
+
+    /// Decides again about the messages that asked "Send directly?" before a relay was known, now
+    /// that one is: after a launch the question comes before the engine reports its relay.
+    func settleForKnownRelay() {
+        guard relay != nil else { return }
+        for message in store.messagesInPreparation() where isWaitingForRelay(message) {
+            Task { await settlePreparation(of: message.id, askedForRelay: true) }
+        }
+    }
+
     /// The exact packed length of a message whose attachments are ready, or nil when a file is
     /// missing. A named file is counted by its size, without reading it.
     private func packedLength(of message: StoredMessage, records: [StoredAttachment], preparation: PendingPreparation) -> Int? {
@@ -494,15 +529,20 @@ extension MessengerModel {
 
     /// Gives the prepared files their own names and makes the message a normal one, ready for the
     /// engine; from here on it is never prepared again. Returns nil, with nothing changed, when a
-    /// file cannot be moved.
+    /// file cannot be moved, or when the message cannot be saved: sent all the same, the next launch
+    /// would find it unsent and send it again.
     private func release(_ messageID: UUID, size: Int) -> StoredMessage? {
         let files = store.attachmentFiles
-        guard let items = store.outboundMessage(id: messageID)?.preparation?.items else { return nil }
+        guard let held = store.outboundMessage(id: messageID), let items = held.preparation?.items else { return nil }
+        /// Takes everything back.
+        func withhold() {
+            for item in items { files.withhold(messageID: messageID, attachmentID: item.attachmentID) }
+            forgetResults(of: messageID)
+        }
         do {
             for item in items { try files.release(messageID: messageID, attachmentID: item.attachmentID) }
         } catch {
-            for item in items { files.withhold(messageID: messageID, attachmentID: item.attachmentID) }
-            forgetResults(of: messageID)
+            withhold()
             return nil
         }
         let marker = newMessagesCarryReceiptMarker
@@ -514,6 +554,14 @@ extension MessengerModel {
             return true
         }
         saveNow()
+        guard store.isConversationSaved(held.peer) else {
+            _ = store.mutateOutbound(messageID) { message in
+                message = held
+                return true
+            }
+            withhold()
+            return nil
+        }
         for item in items {
             try? FileManager.default.removeItem(at: files.sourceURL(messageID: messageID, attachmentID: item.attachmentID))
         }
@@ -541,9 +589,12 @@ extension MessengerModel {
     /// Asks "Send directly?" on the message. Only the person answers it.
     private func ask(_ decision: AttachmentLimitDecision, about messageID: UUID) {
         let updated = store.updatePreparation(id: messageID) { _, preparation in
-            preparation.directChoice = .init(
+            let choice = PendingPreparation.DirectChoice(
                 total: decision.total, exceedsRelayLimit: decision.exceedsRelayLimit, relayLimitKilobytes: decision.relayLimitKilobytes
             )
+            // The same question is not asked twice.
+            guard preparation.directChoice != choice else { return false }
+            preparation.directChoice = choice
             return true
         }
         saveNow()
@@ -635,7 +686,7 @@ extension MessengerModel {
             let url = item.isDone ? files.preparedURL(messageID: message.id, attachmentID: item.attachmentID)
                 : files.sourceURL(messageID: message.id, attachmentID: item.attachmentID)
             return FileManager.default.fileExists(atPath: url.path)
-                || (item.isLoading && videoWork.sentChoices.values.contains(message.id))
+                || (item.isLoading && loadingChoice(of: message.id) != nil)
         }
     }
 
@@ -713,7 +764,17 @@ extension MessengerModel {
         defer { videoWork.restoring.remove(messageID) }
         let files = store.attachmentFiles
         var video: VideoDraft?
-        if let record = message.video {
+        // The file that is still being loaded for the message; it arrives in the draft then.
+        var loading: UUID?
+        if let record = message.video, let item = preparation.items.first(where: { $0.attachmentID == record.id }), item.isLoading {
+            loading = loadingChoice(of: messageID)
+            video = loading.map {
+                VideoDraft(
+                    id: $0, name: item.sourceName, quality: item.quality, removesMetadata: settings.removesMediaMetadata,
+                    isFromFiles: record.isFromFiles == true
+                )
+            }
+        } else if let record = message.video {
             let item = preparation.items.first { $0.attachmentID == record.id }
             let source = item.map { _ in files.sourceURL(messageID: messageID, attachmentID: record.id) }
                 ?? files.url(messageID: messageID, attachmentID: record.id)
@@ -752,6 +813,10 @@ extension MessengerModel {
             return .unavailable
         }
         videoDrafts[destination] = video
+        if let loading {
+            videoWork.sentChoices[loading] = nil
+            videoWork.choices[destination] = loading
+        }
         setDraft(message.text, for: destination)
         if let reply = message.reply {
             if let original = resolveOriginal(reply, in: destination), canReference(original) {
