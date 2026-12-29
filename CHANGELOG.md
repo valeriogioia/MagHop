@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A line break in the message field no longer leaves an empty row below the text. Send stays beside the
+  last line, as it does when a long text wraps by itself.
+- On iPhone and iPad, the fifth line in the message field is no longer cut at the bottom.
 - You can send a photo or a video at once, also while MagHop still prepares it. The composer no longer
   shows a progress bar. If there is still work to do, the message says **Preparing video…** or
   **Preparing photo…** in the chat and goes out by itself when it is ready. You can write the next

@@ -109,14 +109,14 @@ private struct ComposerTextViewRepresentable: UIViewRepresentable {
     /// most; beyond that the text view scrolls.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: PasteAwareTextView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
-        let lineHeight = (view.font ?? UIFont.preferredFont(forTextStyle: .body)).lineHeight
+        let font = view.font ?? UIFont.preferredFont(forTextStyle: .body)
         let natural = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let maximum = ceil(lineHeight * CGFloat(maximumLines))
+        let maximum = context.coordinator.height(ofLines: maximumLines, font: font)
         let scrolls = natural > maximum + 0.5
         if view.isScrollEnabled != scrolls {
             view.isScrollEnabled = scrolls
         }
-        return CGSize(width: width, height: min(max(natural, ceil(lineHeight)), maximum))
+        return CGSize(width: width, height: min(max(natural, ceil(font.lineHeight)), maximum))
     }
 
     /// The delegate that reports edits and focus.
@@ -132,10 +132,29 @@ private struct ComposerTextViewRepresentable: UIViewRepresentable {
         var sizeCategory: UIContentSizeCategory?
         /// The text the field and the binding last agreed on.
         var lastText: String?
+        /// The last result of `height(ofLines:font:)`.
+        private var measured: (lines: Int, font: UIFont, height: CGFloat)?
 
         /// Creates the delegate.
         init(parent: ComposerTextViewRepresentable) {
             self.parent = parent
+        }
+
+        /// The height a text view gives `lines` lines of text. This is not `font.lineHeight` times
+        /// `lines`: a text style has its own distance between lines, 22 pt for body text at the
+        /// standard size, where the font's line height is 20.3 pt. Measured again only for another
+        /// font or number of lines.
+        func height(ofLines lines: Int, font: UIFont) -> CGFloat {
+            if let measured, measured.lines == lines, measured.font == font { return measured.height }
+            let sample = UITextView()
+            sample.textContainerInset = .zero
+            sample.textContainer.lineFragmentPadding = 0
+            sample.isScrollEnabled = false
+            sample.font = font
+            sample.text = Array(repeating: "M", count: max(lines, 1)).joined(separator: "\n")
+            let height = ceil(sample.sizeThatFits(CGSize(width: 1_000, height: CGFloat.greatestFiniteMagnitude)).height)
+            measured = (lines, font, height)
+            return height
         }
 
         /// The draft changed in the field.

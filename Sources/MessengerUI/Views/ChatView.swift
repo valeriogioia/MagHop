@@ -2110,13 +2110,15 @@ struct ComposerBar: View {
         .background(MagHopSurface.background.opacity(0.94))
     }
 
-    /// The field, the repair text, the ring, and the send button.
+    /// The field, the repair text, the ring, and the send button. Send stays beside the last line of
+    /// the text; with the ring the text takes the whole width and the controls go below it.
     private var field: some View {
         let draft = composerDraft.text
         let state = MessageDraft(text: draft, limit: limit)
         let meter = ComposerMeter(draft: state)
         let isLarge = dynamicTypeSize.isAccessibilitySize
-        let expanded = meter.isVisible || draft.contains("\n")
+        // A line break grows the field as wrapped text does; only the ring takes a row of its own.
+        let expanded = meter.isVisible
         let repair = meter.repairText
         // One layout whose kind changes keeps the same text field, its focus and its selection.
         let layout = expanded
