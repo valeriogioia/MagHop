@@ -2685,7 +2685,7 @@ struct MessageRow: View {
                     .transformPreference(MacBubbleBounds.self) { $0 = nil }
                     .frame(maxWidth: MacLayout.messageMaximum, alignment: .trailing)
                     #else
-                    .simultaneousGesture(longPress)
+                    .highPriorityGesture(longPress)
                     #endif
                     .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
             } else {
@@ -2707,7 +2707,7 @@ struct MessageRow: View {
                 .transformPreference(MacBubbleBounds.self) { $0 = nil }
                 .frame(maxWidth: MacLayout.messageMaximum, alignment: .leading)
                 #else
-                .simultaneousGesture(longPress)
+                .highPriorityGesture(longPress)
                 #endif
                 .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
                 Spacer(minLength: Self.oppositeRoom)
@@ -2816,7 +2816,9 @@ struct MessageRow: View {
     }
     #endif
 
-    /// Touch and hold: opens the message menu.
+    /// Touch and hold: opens the message menu. It goes before the taps and buttons of the bubble,
+    /// so lifting the finger after it opens no link and presses nothing; a shorter touch fails it
+    /// and reaches them.
     private var longPress: some Gesture {
         LongPressGesture(minimumDuration: 0.4)
             .onEnded { _ in
