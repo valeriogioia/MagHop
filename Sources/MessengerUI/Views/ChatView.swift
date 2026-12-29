@@ -1722,8 +1722,8 @@ struct ChatView: View {
         #endif
     }
 
-    /// Scrolls to the end of the conversation, below the latest message and transfer card, and with
-    /// `animated` makes sure it gets there, also when Reduce Motion leaves the motion out.
+    /// Scrolls to the end of the conversation, below the latest message and transfer card, and makes
+    /// sure that it gets there. Not before the opening position is applied, which may be another.
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
         endReveal()
         visibleRows.startsToEnd()
@@ -1734,7 +1734,7 @@ struct ChatView: View {
             settleAtEnd(proxy, after: 500_000_000)
         } else {
             scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
-            if animated {
+            if isPositioned {
                 settleAtEnd(proxy, after: 50_000_000)
             }
         }
@@ -1928,9 +1928,10 @@ struct ChatView: View {
 
     /// Positions the conversation at open, never animated. A lazy stack ignores a scroll before
     /// its rows exist, so it waits for the first layout, then scrolls again once the estimated
-    /// row heights settle. VoiceOver starts on the divider, else on the latest message; a
-    /// search result opens centered on its message and outlines it. A conversation rebuilt by a
-    /// layout change opens where it was being read instead (see `ConversationAnchors`).
+    /// row heights settle, and makes sure that it reached the end if it opens there. VoiceOver
+    /// starts on the divider, else on the latest message; a search result opens centered on its
+    /// message and outlines it. A conversation rebuilt by a layout change opens where it was being
+    /// read instead (see `ConversationAnchors`).
     private func positionAtOpen(_ proxy: ScrollViewProxy, messages: [StoredMessage]) async {
         let focus = focusMessageID.flatMap { id in messages.contains { $0.id == id } ? id : nil }
         let kept = anchors?.takeRestore(for: destination)
@@ -1959,6 +1960,10 @@ struct ChatView: View {
                 }
             }
             isPositioned = true
+        }
+        if opensAtEnd {
+            // Under load the text size and the height of the composer can come only now.
+            settleAtEnd(proxy, after: 150_000_000)
         }
         updateJump()
         if let kept {

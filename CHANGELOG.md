@@ -23,6 +23,8 @@
 - A chat that scrolls to its end, for a message you send or one that arrives, corrects itself when it lands
   too far down, with empty space above the message field, or a little to the side. Before, it corrected
   itself only when it stopped short of the end.
+- A chat no longer opens with its last message behind the message field or the panel of a blocked contact.
+  It could happen when the app started slowly, above all with large text.
 - **Back to reply** and search results show the whole message when it is the first unread one. Before, the
   line "2 unread messages" took its place in the middle, and the end of a long message or of a photo
   stayed behind the message field.
