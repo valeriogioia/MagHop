@@ -107,7 +107,11 @@ struct ChatView: View {
     @ViewState private var isPositioned = false
     /// A message to scroll to: the original of a reply, outlined, or the reply again.
     @ViewState private var scrollRequest: ScrollRequest?
-    /// Keeps a message in its place after a jump to it; replaced by each further jump.
+    /// Whether Jump to latest message shows.
+    @ViewState private var jump = JumpToLatest()
+    /// Counts the taps on Jump to latest message.
+    @ViewState private var latestRequests = 0
+    /// Keeps a message, or the end, in its place after a jump to it; replaced by each further jump.
     @ViewState private var revealTask: Task<Void, Never>?
     /// The message of a jump, for about a second: the only row that is measured, so that scrolling
     /// costs nothing.
@@ -312,8 +316,10 @@ struct ChatView: View {
                 scrollToBottom(proxy, animated: animated && isPositioned)
             } dragged: {
                 endReveal()
+                visibleRows.leavesEnd()
             } moved: { viewport in
                 visibleRows.viewport = viewport
+                updateJump()
             })
             .readingViewport(followedReading, hasLatest: lowerMessage == nil) {
                 holdPosition(proxy)
@@ -335,21 +341,20 @@ struct ChatView: View {
             }
             #endif
             .opacity(isPositioned || messages.isEmpty ? 1 : 0)
+            // 8 pt above the composer, as Jump to latest message: the space of its inset.
             .overlay(alignment: .bottom) {
                 if !pendingNew.isEmpty {
                     NewMessagesButton(count: pendingNew.count) {
                         jumpToFirstNew(proxy)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, JumpToLatest.labelMargin)
                     .transition(.opacity)
                 } else if let reply = backToReply {
                     BackToReplyButton {
                         backToReply = nil
                         scrollRequest = ScrollRequest(id: reply, highlights: false)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, JumpToLatest.labelMargin)
                     .transition(.opacity)
                 }
             }
@@ -395,6 +400,9 @@ struct ChatView: View {
                 guard let request else { return }
                 scrollRequest = nil
                 reveal(request, proxy: proxy)
+            }
+            .onChange(of: latestRequests) {
+                jumpToLatest(proxy)
             }
             .onAppear {
                 promptDeletionForScreenshot(in: messages)
@@ -455,7 +463,7 @@ struct ChatView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: JumpToLatest.gap) {
             VStack(spacing: 0) {
                 if let lowerHalf {
                     lowerThread(lowerMessage, in: rows, half: lowerHalf)
@@ -475,6 +483,9 @@ struct ChatView: View {
                     isSeated ? proxy.size.height : 0
                 } action: { height in
                     composerHeight = height
+                }
+                .jumpToLatestButton(jump, isOffered: !isSearching && !messages.isEmpty) {
+                    latestRequests += 1
                 }
             }
             .frame(height: lowerHalf?.height, alignment: .top)
@@ -1182,7 +1193,14 @@ struct ChatView: View {
             .frame(height: half.fold)
             .accessibilityHidden(true)
         if let message {
-            DuoLatestMessage(maximumHeight: half.latestHeight, opensAtEnd: message.direction == .outbound) {
+            DuoLatestMessage(
+                maximumHeight: half.latestHeight, opensAtEnd: message.direction == .outbound,
+                endRequests: latestRequests, endAnimation: latestAnimation,
+                distanceChanged: { distance in
+                    jump.latestDistance = distance
+                    updateJump()
+                }
+            ) {
                 VStack(spacing: 10) {
                     rowHeading(for: message, in: rows)
                     messageRow(message, in: rows)
@@ -1573,8 +1591,10 @@ struct ChatView: View {
                 try? await Task.sleep(nanoseconds: delay)
                 guard !Task.isCancelled else { return }
                 guard !isDragging else { break }
-                // A row that is not built has no frame, so it is not in view either.
-                guard !visibleRows.shows(request.id) else { continue }
+                // A row that is not built has no frame, so it is not in view either. The latest
+                // message goes with the end below it, also when a receipt is all that is covered.
+                let isInPlace = isLast ? visibleRows.viewport?.isAtEnd == true : visibleRows.shows(request.id)
+                guard !isInPlace else { continue }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
@@ -1583,6 +1603,7 @@ struct ChatView: View {
             }
             revealTarget = nil
         }
+        visibleRows.leavesEnd()
         guard request.highlights else { return }
         highlighted = request.id
         Task {
@@ -1673,14 +1694,110 @@ struct ChatView: View {
     /// Scrolls to the end of the conversation, below the latest message and transfer card.
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
         endReveal()
+        visibleRows.startsToEnd()
         if animated && !reduceMotion && !Self.isDisplayAsleep {
             withAnimation {
                 scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
             }
+            settleAtEnd(proxy, after: 500_000_000)
         } else {
             scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
         }
     }
+
+    /// The motion of Jump to latest message; nil with Reduce Motion, which jumps at once.
+    private var latestAnimation: Animation? {
+        reduceMotion ? nil : .easeOut(duration: 0.28)
+    }
+
+    /// Shows or hides Jump to latest message for what is on screen; not before the opening position
+    /// is applied, nor while a new width is laid out.
+    private func updateJump() {
+        guard isPositioned, !reading.isHeld else { return }
+        jump.update(visibleRows.viewport)
+    }
+
+    /// Jump to latest message: goes to the end, below the receipts and the transfer cards. The
+    /// draft, the selection and the keyboard stay as they are, and VoiceOver goes to the latest
+    /// message unless the composer is edited.
+    private func jumpToLatest(_ proxy: ScrollViewProxy) {
+        visibleRows.startsToEnd()
+        #if os(macOS)
+        let glides = !reduceMotion
+        #else
+        let glides = false
+        #endif
+        if !glides {
+            withAnimation(latestAnimation) {
+                scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
+            }
+        }
+        settleAtEnd(proxy, after: glides || reduceMotion ? 50_000_000 : 330_000_000, glides: glides) {
+            // The reader chose to pass them by.
+            pendingNew = []
+            if !inputFocused, let last = model.messages(with: destination).last {
+                accessibilityFocus = .message(last.id)
+            }
+        }
+    }
+
+    /// Scrolls to the end again, never animated, if a scroll that went there did not reach it: the
+    /// rows on the way get their heights only then. Looks first after `delay` nanoseconds, when it
+    /// also calls `arrived`. Ends when the reader scrolls. With `glides`, on the Mac, it first goes
+    /// there itself, and a key ends it too; the way to a new message goes on while the reader types.
+    private func settleAtEnd(_ proxy: ScrollViewProxy, after delay: UInt64, glides: Bool = false, arrived: @escaping () -> Void = {}) {
+        endReveal()
+        revealTask = Task { @MainActor in
+            #if os(macOS)
+            let monitor = MacScrollStop(atKeys: glides) {
+                revealTask?.cancel()
+                visibleRows.leavesEnd()
+            }
+            defer { monitor.end() }
+            if glides {
+                await glideToEnd(proxy)
+            }
+            #endif
+            for (index, delay) in [delay, 150_000_000, 300_000_000].enumerated() {
+                try? await Task.sleep(nanoseconds: delay)
+                guard !Task.isCancelled, !isDragging else { return }
+                if visibleRows.viewport?.isAtEnd == false {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
+                    }
+                }
+                if index == 0 { arrived() }
+            }
+        }
+    }
+
+    #if os(macOS)
+    /// Goes to the end in 280 ms, easing out, in steps of its own: a scroll that SwiftUI
+    /// animates goes on when a key asks to stop it. Ends where it is when the task is cancelled.
+    private func glideToEnd(_ proxy: ScrollViewProxy) async {
+        guard let start = visibleRows.viewport?.distanceToEnd else { return }
+        let clock = ContinuousClock(), began = clock.now, duration = Duration.milliseconds(280)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        // The first step comes after a moment: rows not built yet only have an estimated height, so
+        // it could lead away from the end.
+        try? await Task.sleep(for: .milliseconds(8))
+        while !Task.isCancelled, !isDragging, let height = visibleRows.viewport?.visibleHeight, height > 1 {
+            let progress = min((clock.now - began) / duration, 1)
+            let distance = max(start * (1 - UnitCurve.easeOut.value(at: progress)), 12)
+            // The end is 1 pt high, above 12 pt of margin. Its part at `y` goes to the part of the
+            // visible height at `y`, below the composer for more than 1.
+            let anchor = UnitPoint(x: 0.5, y: (distance + height - 13) / (height - 1))
+            withTransaction(transaction) {
+                proxy.scrollTo(AnyHashable(Self.bottomID), anchor: anchor)
+            }
+            guard progress < 1 else { return }
+            try? await Task.sleep(for: .milliseconds(8))
+        }
+    }
+    #endif
 
     /// The reading position to follow; nil on iPhone and on the Mac, where the width stays.
     private var followedReading: ConversationReading? {
@@ -1742,6 +1859,7 @@ struct ChatView: View {
         } else {
             pendingNew.removeAll { visibleRows.ids.contains(AnyHashable($0)) }
         }
+        updateJump()
         recordAnchor()
     }
 
@@ -1784,6 +1902,7 @@ struct ChatView: View {
         if let kept {
             isNearBottom = kept.isNearBottom
         }
+        let opensAtEnd = kept?.isNearBottom ?? (target.id == AnyHashable(Self.bottomID))
         for delay: UInt64 in [0, 50_000_000, 150_000_000] {
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: delay)
@@ -1791,6 +1910,9 @@ struct ChatView: View {
                 await Task.yield()
             }
             guard !Task.isCancelled else { return }
+            if opensAtEnd {
+                visibleRows.startsToEnd()
+            }
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
@@ -1802,6 +1924,7 @@ struct ChatView: View {
             }
             isPositioned = true
         }
+        updateJump()
         if let kept {
             if focus != nil, isNearBottom {
                 model.readConversationToEnd(with: destination)
@@ -1838,13 +1961,16 @@ struct ChatView: View {
     private func receive(_ updated: [StoredMessage], proxy: ScrollViewProxy) {
         let fresh = ConversationUnread.newIncoming(in: updated, known: knownIDs)
         // While a new width is laid out, what counts is where the reader was before it.
-        let isNearBottom = reading.isHeld ? reading.position?.isNearBottom ?? isNearBottom : isNearBottom
+        // A reader on the way to the end counts as there: the chat just opened, or the messages
+        // before these are still being followed.
+        let isNearBottom = reading.isHeld
+            ? reading.position?.isNearBottom ?? isNearBottom : isNearBottom || visibleRows.headsToEnd
         let sentNew = updated.contains { $0.direction == .outbound && !knownIDs.contains($0.id) }
         knownIDs = Set(updated.map(\.id))
         let present = Set(knownIDs)
         pendingNew.removeAll { !present.contains($0) }
         if sentNew || (!fresh.isEmpty && isNearBottom && !isDragging) {
-            scrollToBottom(proxy, animated: true)
+            scrollToBottom(proxy, animated: isPositioned)
             pendingNew = []
         } else if !fresh.isEmpty {
             // In conversation order, so the live count goes first to the topmost new message,
@@ -1863,6 +1989,7 @@ struct ChatView: View {
     private func jumpToFirstNew(_ proxy: ScrollViewProxy) {
         guard let first = pendingNew.first else { return }
         endReveal()
+        visibleRows.leavesEnd()
         if reduceMotion {
             scroll(proxy, to: AnyHashable(first), anchor: .top)
         } else {
@@ -2054,6 +2181,7 @@ struct ComposerBar: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .anchorPreference(key: SendCenterKey.self, value: .center) { $0 }
         .padding((ComposerGeometry.field - ComposerGeometry.action) / 2)
         .help("Record voice note")
         .accessibilityLabel("Record voice note")
@@ -2071,6 +2199,7 @@ struct ComposerBar: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+        .anchorPreference(key: SendCenterKey.self, value: .center) { $0 }
         .padding((ComposerGeometry.field - ComposerGeometry.action) / 2)
         .accessibilityLabel("Send message")
         // A hardware keyboard on iPad: Return adds a line, Command-Return sends.
@@ -2402,8 +2531,8 @@ private struct UnreadDivider: View {
     }
 }
 
-/// The live count while reading (`mvp-unread-jump-*`): "2 new messages" with a down arrow,
-/// centered above the composer and the attachment tray. Solid primary colors in Pop, a bordered
+/// The live count while reading (`mvp-unread-jump-*`): "2 new messages", centered above
+/// the composer and the attachment tray; the arrow is Jump to latest message's. Solid primary colors in Pop, a bordered
 /// translucent surface in Glass. It wraps at large sizes.
 private struct NewMessagesButton: View {
     /// How many new messages wait below.
@@ -2414,27 +2543,23 @@ private struct NewMessagesButton: View {
     /// The capsule button.
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Text(ConversationUnread.newMessagesTitle(count))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "arrow.down")
-                    .accessibilityHidden(true)
-            }
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(colors.isPop ? colors.actionText : colors.accent)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 8)
-            .frame(minHeight: MagHopStyle.minimumTarget)
-            .background {
-                if colors.isPop {
-                    Capsule().fill(colors.action)
-                } else {
-                    Capsule().fill(.regularMaterial)
-                        .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
+            Text(ConversationUnread.newMessagesTitle(count))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(colors.isPop ? colors.actionText : colors.accent)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
+                .frame(minHeight: MagHopStyle.minimumTarget)
+                .background {
+                    if colors.isPop {
+                        Capsule().fill(colors.action)
+                    } else {
+                        Capsule().fill(.regularMaterial)
+                            .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
+                    }
                 }
-            }
-            .contentShape(Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(ConversationUnread.newMessagesTitle(count))
