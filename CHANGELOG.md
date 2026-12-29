@@ -13,8 +13,8 @@
 - Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
   behind and no longer followed new messages after the display woke up.
 - Long chats scroll more smoothly, above all with voice notes. In a chat of 300 voice notes the work for
-  each frame went from 9.6 to 8.2 ms on average (measured in the iPhone simulator at 3000 points a
-  second).
+  each frame went from 9.6 to 5.9 ms on average, and frames over 16.7 ms from 8.5 to 0.2 % (measured in
+  the iPhone simulator at 3000 points a second).
 
 ## 1.0.0 - 2026-12-28
 
