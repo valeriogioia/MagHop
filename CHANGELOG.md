@@ -12,6 +12,9 @@
   saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
 - Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
   behind and no longer followed new messages after the display woke up.
+- Long chats scroll more smoothly, above all with voice notes. In a chat of 300 voice notes the work for
+  each frame went from 9.6 to 8.2 ms on average (measured in the iPhone simulator at 3000 points a
+  second).
 
 ## 1.0.0 - 2026-12-28
 

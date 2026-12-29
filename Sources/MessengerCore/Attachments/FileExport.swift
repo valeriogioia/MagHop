@@ -40,9 +40,8 @@ public enum FileExport {
     /// the bytes, which can be 25 MB.
     static func isComplete(_ attachment: StoredAttachment, at url: URL) -> Bool {
         guard !attachment.isRemoved,
-              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-              attributes[.type] as? FileAttributeType == .typeRegular else { return false }
-        return (attributes[.size] as? NSNumber)?.intValue == attachment.size
+              let status = FileStatus(at: url), status.isRegularFile else { return false }
+        return status.size == attachment.size
     }
 }
 
