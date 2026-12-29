@@ -10,8 +10,10 @@ import SwiftUI
 // the window bounds that size them, the off-main downsampling and its cache, and the photo
 // button of a bubble.
 
-/// The chat column width and window height that photo sizes depend on, in points. Measured on
-/// the whole window, before keyboard and composer insets, so the keyboard never resizes a photo.
+/// The chat column width and window height that photo sizes depend on, in points. The height is
+/// measured on the whole window, before keyboard and composer insets, so the keyboard never resizes
+/// a photo. The width leaves out what lies beside the chat, such as the buttons of the closed iPhone
+/// Duo or the camera of an iPhone on its side.
 struct PhotoFitBounds: Equatable {
     /// The width of the chat column.
     var columnWidth: CGFloat
@@ -38,7 +40,8 @@ struct PhotoFitBoundsReader: ViewModifier {
                         .onAppear { update(proxy.size) }
                         .onChange(of: proxy.size) { _, size in update(size) }
                 }
-                .ignoresSafeArea()
+                // Not at the sides: the messages stay clear of what is there, and so must photos.
+                .ignoresSafeArea(edges: .vertical)
                 .accessibilityHidden(true)
             }
     }

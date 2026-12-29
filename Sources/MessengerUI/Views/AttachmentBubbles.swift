@@ -626,7 +626,7 @@ struct AttachmentPresenter: ViewModifier {
         content
             .videoPlayer($playing, model: model)
             .modifier(VideoExporter(model: model, request: $videoExport))
-            // Photos are fitted to the whole window, measured once here (RM-084).
+            // Photos are fitted to the window, measured once here (RM-084).
             .modifier(PhotoFitBoundsReader())
             .onChange(of: request?.message) { _, _ in handle() }
             #if DEBUG

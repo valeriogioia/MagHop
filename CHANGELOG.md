@@ -22,6 +22,8 @@
   saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
 - Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
   behind and no longer followed new messages after the display woke up.
+- iPhone Duo, closed: a video in a chat stays inside its bubble. It was wider and ran under the buttons
+  at the edge of the screen.
 
 ## 1.0.0 - 2026-12-28
 
