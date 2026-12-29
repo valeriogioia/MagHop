@@ -1,5 +1,8 @@
 # MagHop design
 
+[Add a radio over Wi-Fi · MH-012](radio/index.html) covers the Bluetooth LE and Wi-Fi choices in Connection on iPhone, iPad, Mac and iPhone Duo.
+[Radio setup notes and boards](radio/README.md) define the bridge address, port, retry and route counts for the update after 1.0.0.
+
 **[Animated GIFs · MH-011](gifs/index.html)** · After 1.0.0, review the draft, playback, viewer, previews and limits on iPhone, iPad, Mac and iPhone Duo.
 [GIF design notes and all 128 boards](gifs/README.md) cover three silent loops, manual playback, sharing and privacy in Pop and Glass, Light and Dark.
 
