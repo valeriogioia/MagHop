@@ -3801,7 +3801,7 @@ const mvpBoards = [
     ['signature','Incoming signatures','Tap a message to see its signature. Keep the text visible while waiting for the sender’s identity and when verification is no longer possible. Hide only a message with an invalid signature.','Reading order|Read the verification notice before the body. Pending checks can resolve for up to 7 days after arrival. When the data is unavailable, remove the clock and waiting text.','signatureInfo,menuPending,menuHidden,menuValid,contact,chats'],
     ['signatureInfo','Couldn’t verify message','Use Couldn’t verify for a message that can no longer be checked. The signature did not fail a check.','Message info|Older versions may lack the verification data. For new messages, checks end after 7 days. Keep Copy available. Omit Retry, Reply and reactions.','signature,menuPending,menuHidden']]],
   ['mvp-draft','Composer limits',[
-    ['shortDraft','Everyday draft','Most messages fit comfortably. Keep the composer quiet below 80% of the configured UTF-8 limit.','Placement|The editor grows with the draft. Reserve the trailing controls for the length ring and Send when the editor expands.','near,thread'],
+    ['shortDraft','Everyday draft','Most messages fit comfortably. Keep the composer quiet below 80% of the configured UTF-8 limit.','Placement|The editor grows with the draft. Keep Send beside the last visible line on the right, even after a manual line break. Use a separate control row only while the length ring or repair text is visible.','near,thread'],
     ['near','Ring appears','At 80%, reveal a thin neutral arc just to the left of Send. The arc fills clockwise from twelve o’clock.','Size and touch|Use a 24 pt diameter and a 2.4 pt stroke. The ring is a read-only meter. Tapping it leaves the keyboard and selection in place. VoiceOver can read its percentage on demand.','warnDraft,exact'],
     ['warnDraft','Near the limit','At 95%, add an exclamation mark inside the ring and use the warning color. Keep Send enabled.','VoiceOver|On entering this band from below, announce “Approaching the message limit.” once. Continue updating the accessible percentage silently.','exact,over'],
     ['exact','At the limit','A completely filled ring with an exclamation mark marks the last valid size. Send stays enabled for a nonblank draft.','Boundary|Compare the exact encoded size with the configured limit. A rounded percentage never changes the state.','over,warnDraft'],
@@ -5353,7 +5353,7 @@ function mvReport(bytes){
 }
 const mvFullReport=mvReport(mvMessageByteLimit);
 const mvSeedDraft={
- shortDraft:'I’ll send my notes from the ridge.',
+ shortDraft:'I’ll send my notes from the ridge.\nSee you at six!',
  near:mvReport(Math.ceil(mvMessageByteLimit*.80)),warnDraft:mvReport(Math.ceil(mvMessageByteLimit*.95)),
  exact:mvFullReport,over:mvFullReport+' I’ll send the last photo from the cabin 🏕️',largeDraft:mvFullReport+'👩🏽‍🚀'
 };
@@ -5807,9 +5807,8 @@ function mvFitDraft(field){
  const entry=field.closest('.mv-entry');
  if(!field.value){entry.classList.remove('expanded');field.style.height='';return}
  const priorScroll=field.scrollTop;
- entry.classList.toggle('expanded',field.dataset.band!=='quiet'||field.value.includes('\n'));
+ entry.classList.toggle('expanded',field.dataset.band!=='quiet');
  field.style.height='0px';
- if(field.scrollHeight>field.clientHeight+1)entry.classList.add('expanded');
  const style=getComputedStyle(field);
  const lines=field.closest('.ax')?3:5;
  const cap=Math.ceil(lines*parseFloat(style.lineHeight)+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom));
