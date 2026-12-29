@@ -51,4 +51,11 @@ extension MessengerModel {
         guard let url = attachmentURL(attachment, of: message) else { return false }
         return FileExport.isComplete(attachment, at: url)
     }
+
+    /// Whether a tap on a file of a message opens its details. Before the message left, only for a
+    /// file that is under its own name already: a picture beside a video that is still being
+    /// prepared is held back with it, although its size is known.
+    public func canOpenDetails(of attachment: StoredAttachment, of message: StoredMessage) -> Bool {
+        !message.isAwaitingPreparation || hasLocalCopy(attachment, of: message)
+    }
 }

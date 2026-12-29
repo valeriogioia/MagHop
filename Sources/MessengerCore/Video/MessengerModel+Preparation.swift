@@ -628,9 +628,11 @@ extension MessengerModel {
         endPreparation(of: messageID)
         let updated = store.updatePreparation(id: messageID) { message, preparation in
             guard message.delivery?.isInProgress == true else {
-                // Stopped or out of time already: only a file that never came is still news.
-                guard problem == .sourceMissing, preparation.problem == nil else { return false }
+                // Stopped, failed or out of time already: only a file that never came is still news,
+                // while Try again is offered that could not help any more.
+                guard problem == .sourceMissing, preparation.canRetry else { return false }
                 preparation.problem = problem
+                preparation.problemItem = item
                 return true
             }
             preparation.problem = problem

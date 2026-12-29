@@ -115,8 +115,7 @@ struct AttachmentBubbleContent: View {
                             }
                         } else {
                             FileAttachmentRow(attachment: attachment, outgoing: outgoing) {
-                                // A picture that is still being prepared has nothing to open yet.
-                                if attachment.size > 0 || !message.isAwaitingPreparation { request(.preview(attachment)) }
+                                if model.canOpenDetails(of: attachment, of: message) { request(.preview(attachment)) }
                             }
                         }
                     case .audio:

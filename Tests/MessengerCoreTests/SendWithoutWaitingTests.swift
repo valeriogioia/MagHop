@@ -666,6 +666,31 @@ extension VideoModelTests {
             #expect(run.sent.first?.fields.files.last?.data == picture)
         }
 
+        @Test("A picture beside the media opens its details once the message left, a file at once")
+        func detailsOfHeldPicture() async throws {
+            let run = try Run()
+            await run.model.launch()
+            var files = AttachmentDraft()
+            _ = files.addFile(name: "North ridge.gpx", data: Data("ridge".utf8))
+            run.model.setAttachmentDraft(files, for: Self.peer)
+            try await run.attachVideo()
+            #expect(run.model.addDraftPicture(AttachmentSamples.jpeg(width: 400, height: 300), name: "Map.jpg", to: Self.peer))
+            let id = try await run.send().id
+            func canOpen(_ name: String) throws -> Bool {
+                let message = try #require(run.message(id))
+                let attachment = try #require(message.attachments?.first { $0.name == name })
+                #expect(attachment.size > 0)
+                return run.model.canOpenDetails(of: attachment, of: message)
+            }
+            // The picture is ready, but its file has no name of its own yet.
+            #expect(try canOpen("Map.jpg") == false)
+            #expect(try canOpen("North ridge.gpx"))
+            await run.preparer.end()
+            try await run.wait("it is sent") { run.sent.count == 1 }
+            #expect(try canOpen("Map.jpg"))
+            #expect(try canOpen("North ridge.gpx"))
+        }
+
         /// The ways a message ends while its file is still loaded.
         enum Ending: CaseIterable {
             case stopped, blocked, expired, expiredWhileClosed
@@ -749,6 +774,50 @@ extension VideoModelTests {
                 _ = await choice.value
             }
             #expect(run.sent.isEmpty)
+        }
+
+        @Test("Failed for a full disk, then its video never came: Edit draft instead of a Try again that does nothing", arguments: [false, true])
+        func lostAfterFailure(isReopened: Bool) async throws {
+            var run = try Run()
+            await run.model.launch()
+            run.model.setRemovesMediaMetadata(true)
+            let encoding = Gate()
+            run.model.photoWork.encode = { data, _, _ in
+                await encoding.pass()
+                return EncodedPhoto(data: data, format: "jpg")
+            }
+            #expect(run.model.addDraftPicture(AttachmentSamples.jpeg(width: 400, height: 300), name: "Map.jpg", to: Self.peer))
+            let (gate, first) = (Gate(), run)
+            let choice = Task {
+                await first.model.addVideo(name: "Video", to: Self.peer) {
+                    await gate.pass()
+                    throw CocoaError(.fileReadUnknown)
+                }
+            }
+            try await run.wait("the file is loaded") { await gate.arrivals == 1 }
+            let id = try await run.send().id
+            let folder = run.store.attachmentFiles.directory.appendingPathComponent(id.uuidString).path
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder) }
+            await encoding.open()
+            try await run.wait("the failure") { run.receipt(id)?.kind == .failed }
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+            // The video can still come: Try again helps.
+            #expect(run.message(id)?.preparation?.problem == .failed && run.receipt(id)?.canRetry == true)
+
+            if isReopened { run = try await run.killedAndReopened() }
+            await gate.open()
+            _ = await choice.value
+            #expect(run.message(id)?.preparation?.problem == .sourceMissing && run.receipt(id)?.canRetry == false)
+            #expect(run.model.announcement?.text == "Couldn’t prepare video. Edit draft.")
+            // Told once.
+            let announced = run.model.announcement
+            run.model.stopPreparation(of: id, problem: .sourceMissing)
+            #expect(run.model.announcement == announced)
+            #expect(await run.model.retry(messageID: id) == false)
+            #expect(await run.model.editDraft(messageID: id) == .restored)
+            let draft = run.model.attachmentDraft(for: Self.peer)
+            #expect(draft.files.map(\.name) == ["Map.jpg"] && draft.video == nil && run.messages.isEmpty && run.sent.isEmpty)
         }
 
         @Test("Asked only because no relay was known: a relay that takes the message sends it, one that does not is named", arguments: [false, true])
