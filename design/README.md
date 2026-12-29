@@ -1,5 +1,8 @@
 # MagHop design
 
+[Sending attachments over radio · MH-012](radio-send/index.html) offers **Wait for server**, **Send by radio** and **Cancel** for photos, videos and files on all four devices.
+[Radio transfer notes and boards](radio-send/README.md) cover the pending receipt, route checks and 24-hour retry window for the update after 1.0.0.
+
 [Add a radio over Wi-Fi · MH-012](radio/index.html) covers the Bluetooth LE and Wi-Fi choices in Connection on iPhone, iPad, Mac and iPhone Duo.
 [Radio setup notes and boards](radio/README.md) define the bridge address, port, retry and route counts for the update after 1.0.0.
 
