@@ -32,6 +32,9 @@
   behind and no longer followed new messages after the display woke up.
 - iPhone Duo, closed: a video in a chat stays inside its bubble. It was wider and ran under the buttons
   at the edge of the screen.
+- Typing with large files attached is quicker: the size of the message is counted without packing the
+  files at every keystroke. Median time for that with 20 MB attached, over 60 characters (debug build on
+  a Mac): 3.9 ms before, 0.11 ms after.
 
 ## 1.0.0 - 2026-12-28
 
