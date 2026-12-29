@@ -64,7 +64,7 @@ enum QRCodeCache {
 }
 
 /// The shared image of the contact card (`identity-card-share.png`): avatar, name, QR code,
-/// full address and the MagHop seal on a light, opaque canvas in both appearances, so it also
+/// full address on one line and the MagHop seal on a light, opaque canvas in both appearances, so it also
 /// scans on paper. Laid out in pixels at scale 1, 888 pixels wide.
 struct ContactCardArtwork: View {
     /// Width of the image, in pixels.
@@ -121,18 +121,15 @@ struct ContactCardArtwork: View {
             .padding(.leading, ((Self.width - qrSide) / 2).rounded(.down))
             .padding(.top, 16)
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 14) {
                 Text("LXMF address")
                     .font(.system(size: 29, weight: .semibold))
                     .foregroundStyle(Self.color(0x465C77))
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(card.addressLines, id: \.self) { line in
-                        Text(line)
-                            .font(.system(size: 43, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Self.color(0x152437))
-                    }
-                }
-                .environment(\.layoutDirection, .leftToRight)
+                Text(card.address)
+                    .font(.system(size: 38, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Self.color(0x152437))
+                    .fixedSize()
+                    .environment(\.layoutDirection, .leftToRight)
             }
             .padding(.leading, 58)
             .padding(.top, 36)
