@@ -1649,9 +1649,11 @@ struct ChatView: View {
         if isInLowerHalf(id) {
             // Already on screen below the fold; the thread shows what comes right before it.
             proxy.scrollTo(AnyHashable(Self.bottomID), anchor: .bottom)
-        } else if let message = id.base as? UUID, followedReading?.height(of: id) == nil {
+        } else if let message = id.base as? UUID, followedReading?.height(of: id) == nil, visibleRows.revealed?.message != message {
             // By its own id, not the `AnyHashable` of its row: a row that is not built yet is
-            // known only by the id of its message, and any other is ignored.
+            // known only by the id of its message, and any other is ignored. That id stands for
+            // what is above the message too, such as the unread divider, so a row that is built,
+            // as the measured one of a jump, goes by the id of its row.
             proxy.scrollTo(message, anchor: anchor)
         } else {
             proxy.scrollTo(id, anchor: anchor)

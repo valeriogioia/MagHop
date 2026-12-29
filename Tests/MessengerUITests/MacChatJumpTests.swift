@@ -193,6 +193,19 @@ struct MacChatJumpTests {
         try await chat.expectVisible("Message \(number)")
     }
 
+    @Test("A tall message below the unread divider shows whole, not the divider in its place")
+    func belowTheDivider() async throws {
+        let chat = try Chat(photos: false)
+        defer { chat.close() }
+        let lines = ["The top line."] + Array(repeating: "and one more line", count: 18) + ["The bottom line."]
+        let number = Chat.count + 1
+        chat.receive(lines.joined(separator: "\n"), number: number, at: Date())
+        chat.receive("After it.", number: number + 1, at: Date())
+        chat.show(at: number)
+        try await chat.expectVisible("The bottom line")
+        try await chat.expectVisible("The top line")
+    }
+
     @Test("Search results in the open chat move it to each message")
     func movesToResults() async throws {
         let chat = try Chat()
