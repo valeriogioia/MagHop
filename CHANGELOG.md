@@ -12,6 +12,9 @@
   composer, for example to shorten a video that is too large.
 - If a video turns out to be larger than your relay takes, MagHop asks **Send directly?** on the message
   and waits for your answer.
+- Touching and holding a message on a link opens only the message menu. Before, on iPhone and iPad, the
+  link opened as well when you lifted the finger. A short tap still opens it. The same goes for email
+  addresses, phone numbers, the quote of a reply, photos, videos, files and voice notes.
 - Jump to latest message: when you scroll up in a chat, a round button with a down arrow above Send
   takes you back to its end. It works also when no message has arrived, and leaves your draft and the
   keyboard as they are. "2 new messages" still goes to the first new one, and no longer has an arrow.
