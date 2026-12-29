@@ -232,3 +232,100 @@
 [data-device=pad] #app .net-window.net-routes:has(#ap-search):has([data-act="net:announce"]) { height: min(100%,var(--route-sheet,704px)) }
 #app .net-routes .net-body:has(.ap-region):has([data-act="net:announce"]) .net-face { margin-bottom: 16px }
 [data-device=pad] #app .net-window.net-routes .net-body:has(#ap-search):has([data-act="net:announce"]) > .net-stack > .net-row { padding-block: 10px; min-height: 51px }
+
+/* Instant notifications. Keep the system permission and the local choice separate. */
+#app .pref-window .ni-link, #app .ni-sheet a { color:var(--accent); min-height:44px }
+#app .ni-links { margin:0 4px 8px; }
+#app .ni-links .ni-link { justify-content:flex-start; gap:4px; width:fit-content; border:0 }
+#app .ni-status { font-size:14px }
+#app .ni-settings [role=switch][aria-disabled=true] { opacity:.62; cursor:default }
+#app .pref-window.ni-sheet {
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  width:min(498px,100%);
+  height:auto;
+  font-size:17px;
+  max-height:100%;
+  overflow-wrap:anywhere;
+  text-align:left;
+}
+#app .ni-sheet :is(.ni-intro,section,.ni-question) { overflow:auto; overscroll-behavior:contain; padding:28px; min-height:0 }
+#app .ni-sheet .ni-intro { padding-bottom:0 }
+#app .ni-sheet :is(header,footer) { display:flex; gap:10px; align-items:center; flex:none }
+#app .ni-sheet header { padding:18px 22px 10px 18px }
+#app .ni-sheet header button {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  flex:none;
+  color:var(--accent);
+  background:var(--surface);
+  border-radius:50%;
+  border:1px solid var(--p-edge);
+}
+#app .ni-sheet footer { padding:24px 28px 28px }
+#app .ni-sheet footer .pref-btn { flex:1; min-height:50px; border-radius:32px; font-size:17px }
+#app .ni-sheet .ni-bell {
+  width:60px;
+  height:60px;
+  display:grid;
+  place-items:center;
+  color:var(--accent);
+  background:var(--soft);
+  border-radius:21px;
+}
+#app .ni-sheet h2 { font-size:27px; letter-spacing:-.7px; font-weight:var(--heavy); outline:none }
+#app .ni-intro h2 { margin:16px 0 10px }
+#app .ni-intro p { margin:0 0 20px; color:var(--muted); line-height:1.42 }
+#app .ni-system .pref-row, #app .ni-server .pref-row { flex-wrap:wrap }
+#app .ni-intro .pref-group + p { margin:12px 0 0 }
+#app .ni-sheet section.ni-info { padding:8px 26px 18px }
+#app .ni-sheet section.ni-info h3 { font-weight:var(--p-weight); font-size:18px; letter-spacing:-.24px }
+#app .ni-sheet section.ni-info p { margin:4px 0 18px; line-height:1.4; color:var(--muted); font-size:16px }
+#app .ni-sheet a svg { transform:rotate(45deg) }
+#app .ni-sheet a { display:inline-flex; align-items:center; gap:6px; font-weight:600; text-decoration:none }
+#app .ni-sheet.ni-permission { width:min(332px,100%); background:var(--surface) }
+#app .ni-sheet .ni-question { text-align:center; font-size:14px; padding:24px 0 0 }
+#app .ni-sheet .ni-question h2 { font-size:18px; letter-spacing:-.2px; margin:0 22px; font-weight:650 }
+#app .ni-question p { margin:8px 24px 20px }
+#app .ni-question div { display:flex; border-top:1px solid var(--p-edge) }
+#app .ni-question button { min-height:50px; color:var(--accent); font-size:17px; flex:1 }
+#app .ni-question button + button { font-weight:600; border-left:1px solid var(--p-edge) }
+#app .ni-sheet.ni-big { font-size:35px; width:min(712px,100%) }
+#app .ni-sheet.ni-big h2 { font-size:42px }
+#app .ni-sheet.ni-big h3, #app .ni-sheet.ni-big .pref-btn { font-size:36px }
+#app .ni-sheet.ni-big .pref-row { min-height:78px; padding-block:14px }
+#app .ni-sheet.ni-big .pref-btn { min-height:76px; border-radius:40px }
+#app .ni-sheet.ni-big section.ni-info p { font-size:34px }
+#app .ni-sheet.ni-big .ni-question h2 { font-size:30px }
+#app .ni-sheet.ni-big .ni-question, #app .ni-sheet.ni-big .ni-question button { font-size:26px }
+#screen:has(.ni-lock) #status span { visibility:hidden }
+#app .ni-lock {
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding:10cqh 20px 36px;
+  background:radial-gradient(ellipse at 18% 145%,var(--surface) 44%,transparent 44.3%),
+             radial-gradient(ellipse at 130% 120%,var(--soft) 64%,transparent 64.35%),
+             linear-gradient(155deg,var(--bg),color-mix(in srgb,var(--accent) 32%,var(--soft)));
+}
+#app .ni-lock b { margin-top:14px; font-size:22px; font-weight:550 }
+#app .ni-lock time { font-size:min(14cqh,29cqw); font-weight:650; line-height:1; letter-spacing:-.064em }
+#app .ni-lock .pref-banner {
+  width:min(408px,100%);
+  max-width:none;
+  background:color-mix(in srgb,var(--surface) 84%,transparent);
+  box-shadow:0 0 0 1px #ffffff42,0 6px 26px #0e23441c;
+  font-size:17px;
+  text-align:left;
+  margin-top:16cqh;
+}
+@container tablet (max-width:440px) {
+  #app .ni-sheet .ni-intro, #app .ni-sheet section.ni-info { padding-inline:18px }
+  #app .ni-sheet footer { padding:16px 18px 20px }
+  #app .pref-window .ni-settings .pref-row:first-child { flex-wrap:wrap; gap:4px }
+}

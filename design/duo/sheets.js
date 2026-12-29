@@ -70,6 +70,7 @@
         <header><h1 tabindex="-1">Settings</h1><button data-option="done">Done</button></header>
         <button data-option="qr" class="ds-account">${person}<span><b>Alex Morgan</b><small>Show my code</small></span>${icon('qr',28)}</button>
         <div class="ds-group">
+          <button data-option="notifications">${icon('bell')}Notifications${icon('right',17)}</button>
           <button data-option="privacy">${icon('lock')}Privacy${icon('right',17)}</button>
           <button data-option="connection">${icon('network')}Connection<small>${status}</small>${icon('right',17)}</button>
         </div>
@@ -124,9 +125,10 @@
       case 'privacy':return present('Privacy','<p>'+MediaPrivacy.section+'</p>'+
         '<button role="switch" aria-checked="'+MediaPrivacy.enabled+'" aria-describedby="d-media-note" data-option="mediaDetails">'+MediaPrivacy.label+
         '<span class="duo-picked">'+(MediaPrivacy.enabled?'On':'Off')+'</span></button><p id="d-media-note">'+MediaPrivacy.note(true)+'</p>');
+      case 'notifications':return D.instant.begin();
       case 'settings':
         if(D.view().pose==='Seated')return D.show('seated-settings');
-        return present('Settings',choice('privacy','Privacy','lock')+choice('qr','Show my code','qr')+choice('connection','Connection','network')+
+        return present('Settings',choice('notifications','Notifications','bell')+choice('privacy','Privacy','lock')+choice('qr','Show my code','qr')+choice('connection','Connection','network')+
         '<p>Theme</p>'+choice('theme:pop','Pop',null,state.theme==='pop')+choice('theme:glass','Glass',null,state.theme==='glass')+
         '<p>Appearance</p>'+choice('mode:light','Light',null,state.scheme==='light')+choice('mode:dark','Dark',null,state.scheme==='dark'));
       case 'qr':return present('My code',`<strong>Alex Morgan</strong>${qr}<button data-option="copy" aria-label="Copy LXMF address"><code>${selfAddress}</code></button><p>Anyone with this address can message you.</p>`);

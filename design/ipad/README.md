@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 156 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 168 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -9,6 +9,28 @@
 Open the HTML files from a checkout. The gallery filters by feature and text. **Compare** shows Pop and Glass side by side in either appearance. The prototype starts in Pop with the system appearance. Choose a scene in the middle of the toolbar. Change the preview size to keep the current conversation and try another layout. The expand control removes the frame and uses the browser window. Press Escape to return after closing any open sheets.
 
 The [iOS reference](../MagHop-iOS.html) defines the product behavior, language and palette. This tablet reference extends the same app to resizable windows. It uses local fixtures and the existing design assets. It runs without a server or a checkout of another design branch.
+
+## Instant notifications · MH-001
+
+[First use](../MagHop-iPadOS.html?screen=instant-notice) · [After update](../MagHop-iPadOS.html?screen=instant-update) · [What our server sees](../MagHop-iPadOS.html?screen=instant-info) · [Largest text](../MagHop-iPadOS.html?screen=instant-large) · [Settings](../MagHop-iPadOS.html?screen=notifications)
+
+This design follows the [mobile notification rules](../README.md#notifications) for after 1.0.0. Show a single centered sheet across windows, including after the first server connection. On a new installation, either switch position leads from **Continue** to the system question. In the compact update example, permission was already granted and **Continue** closes the sheet. No device or address information is shared for this feature before the notice is complete. There is no secondary dismissal. Escape returns from the disclosure to its link. Leave the draft intact through resizing.
+
+In Settings, group **Message notifications** with the instant switch above the preview choices. Keep preview content independent. In compact width, return to Settings using the leading back control. The buttons for the system permission use local examples.
+
+| State | Try in the prototype |
+| --- | --- |
+| [Permission undecided](../MagHop-iPadOS.html?screen=instant-ask) | The notice was completed. **Enable notifications** resumes the interrupted system question. |
+| [Denied](../MagHop-iPadOS.html?screen=instant-denied) | Open Settings, change the sample permission and return. Restore the switch’s last value. |
+| [Off](../MagHop-iPadOS.html?screen=instant-off) | Change the switch independently of the three preview choices. |
+| [Waiting](../MagHop-iPadOS.html?screen=instant-pending) | Turn off while disconnected. The [pending removal](../MagHop-iPadOS.html?screen=instant-removing) note replaces the retry note immediately. |
+| [Other servers](../MagHop-iPadOS.html?screen=instant-other) | Review [Prometheus One](../MagHop-iPadOS.html?screen=instant-server). Confirm to add it without replacing the existing list. |
+| [Delete identity](../MagHop-iPadOS.html?screen=deleteIdentity) | Read the link-removal sentence alongside the backup warning. For replacement, follow [Identity](../MagHop-iPadOS.html?screen=identity) → **Import identity** and review the incoming address. |
+| [Private alert](../MagHop-iPadOS.html?screen=instant-alert) | Use **MagHop · New message** if the content is unavailable. Use the same text silently when a muted or blocked alert must appear. The example opens App Lock. |
+
+At the largest text size, allow scrolling above the fixed action and wrap the disclosure link. The switch is one accessible control with its name, current value and note. Keep the reason for an unavailable control discoverable. **What our server sees** is a separate action. The prototype never requests notifications or links a real device.
+
+Compare [Pop Light](boards/pop-light/instant-notice.png), [Pop Dark](boards/pop-dark/instant-notice.png), [Glass Light](boards/glass-light/instant-notice.png) and [Glass Dark](boards/glass-dark/instant-notice.png) or use [Compare in Settings](Boards.html#settings).
 
 ## Saved contacts
 
@@ -309,6 +331,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 156 screens and 624 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 168 screens and 672 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

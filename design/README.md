@@ -46,11 +46,11 @@ Use **this device** or **your device** in app-authored English UI and accessibil
 
 ## iPhone Duo
 
-Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 336 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
+Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 388 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 156 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 168 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -188,6 +188,9 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | Server backoff & details | First attempt, sole route on hold, partial availability, server list and two details | [Light](mockups/mvp-server-status-light.png) | [Dark](mockups/mvp-server-status-dark.png) | [Light](mockups/glass/mvp-server-status-light.png) | [Dark](mockups/glass/mvp-server-status-dark.png) |
 | Manage servers | Drag to reorder, second healthy route, add, edit, confirm removal | [Light](mockups/mvp-server-management-light.png) | [Dark](mockups/mvp-server-management-dark.png) | [Light](mockups/glass/mvp-server-management-light.png) | [Dark](mockups/glass/mvp-server-management-dark.png) |
 | Notification permission | Before permission, system prompt, denial, system Settings, enabled | [Light](mockups/mvp-notifications-light.png) | [Dark](mockups/mvp-notifications-dark.png) | [Light](mockups/glass/mvp-notifications-light.png) | [Dark](mockups/glass/mvp-notifications-dark.png) |
+| Instant notifications | First use, update, server disclosure and largest text | [Light](mockups/mvp-instant-notifications-light.png) | [Dark](mockups/mvp-instant-notifications-dark.png) | [Light](mockups/glass/mvp-instant-notifications-light.png) | [Dark](mockups/glass/mvp-instant-notifications-dark.png) |
+| Instant notification states | Off, retry, offline removal, other servers and server review | [Light](mockups/mvp-instant-states-light.png) | [Dark](mockups/mvp-instant-states-dark.png) | [Light](mockups/glass/mvp-instant-states-light.png) | [Dark](mockups/glass/mvp-instant-states-dark.png) |
+| Private alerts | Unavailable content and the silent fallback | [Light](mockups/mvp-instant-alerts-light.png) | [Dark](mockups/mvp-instant-alerts-dark.png) | [Light](mockups/glass/mvp-instant-alerts-light.png) | [Dark](mockups/glass/mvp-instant-alerts-dark.png) |
 | Notification previews | Name and message, Name only, No preview, large text and sample alert | [Light](mockups/mvp-notification-previews-light.png) | [Dark](mockups/mvp-notification-previews-dark.png) | [Light](mockups/glass/mvp-notification-previews-light.png) | [Dark](mockups/glass/mvp-notification-previews-dark.png) |
 | Launch variants | With name and Symbol only, in that order | [Light](mockups/mvp-launch-variants-light.png) | [Dark](mockups/mvp-launch-variants-dark.png) | [Light](mockups/glass/mvp-launch-variants-light.png) | [Dark](mockups/glass/mvp-launch-variants-dark.png) |
 | First launch | Launch end frame, public name, server choice and custom server | [Light](mockups/mvp-start-light.png) | [Dark](mockups/mvp-start-dark.png) | [Light](mockups/glass/mvp-start-light.png) | [Dark](mockups/glass/mvp-start-dark.png) |
@@ -364,7 +367,7 @@ A block applies to one full LXMF destination for the current identity. A name ca
 
 **Confirmation and history.** Block takes effect on confirmation and stays local. The sender receives no notice. Existing history becomes read only and the conversation disappears from Chats. The contact remains in Contacts with a Blocked label. View chat history opens the retained transcript. Settings → Privacy → Blocked contacts also provides a route to retained history for an unsaved address. The footer replaces the composer and offers Unblock. Private photos and status disappear from the blocked contact’s detail. Delete chat has a separate confirmation and erases only this conversation’s local messages and attachments. It preserves the saved contact and the block preference.
 
-**Delivery and privacy.** Drop incoming messages, attachments, voice notes, calls and private profile updates from the blocked address. Suppress incoming notifications, unread counts and the Chats row. Stop sending delivery receipts or sharing private profile photos and status with this address. Blocking alone never opens or transmits a report.
+**Delivery and privacy.** Drop incoming messages, attachments, voice notes, calls and private profile updates from the blocked address. Suppress incoming notifications, unread counts and the Chats row. For an unavoidable system alert after 1.0.0, follow [Private alerts](#private-alerts). Stop sending delivery receipts or sharing private profile photos and status with this address. Blocking alone never opens or transmits a report.
 
 **Report evidence.** A header, inline or contact action starts at `rpReason` with no selected messages. Reporting a held message opens `rpMessage` with a preview of that message. Require an explicit choice to include it. The examples use Luca’s messages at 14:02, 14:04 and 14:06. The user can change the selection before preparing a report.
 
@@ -1155,7 +1158,47 @@ In **Connection** and each server’s **Active peers**, tap anywhere on a row to
 
 ### Notifications
 
-**Settings → Notifications** shows the current authorization. From the unrequested state, **Enable notifications** presents the system prompt. Ask once in context. After denial, show **Off in Settings** and **Open Settings**. After authorization show **On** and **Manage in Settings**. Map provisional authorization to **Delivered quietly**. Read the OS state on foreground, including when someone returns without changing it. Keep foreground chats quiet. A local alert can only follow a message the app receives while running in the background. The browser’s system screens are illustrative. [Permission flow](MagHop-iOS.html?screen=mvp-nAsk#library) · [Denied permission](MagHop-iOS.html?screen=mvp-nDenied#library)
+**MH-001 · Proposed after 1.0.0.** [iPhone](MagHop-iOS.html?screen=mvp-niNotice#library) · [iPad](MagHop-iPadOS.html?screen=instant-notice) · [iPhone Duo](MagHop-iPhone-Duo.html?screen=instant-notice) · [Shared English copy and sample states](shared/instant-notifications.js)
+
+Keep 1.0.0 unchanged. In that version, the app must receive a message in the background to show a local alert. This proposal adds an earlier alert for messages that reach MagHop’s server. Other messages may arrive later. Mac keeps its existing connection and notification behavior. All system screens and choices in the prototypes are simulations.
+
+#### Before the first alert
+
+Show **Get messages sooner** once after setup, or at the first launch after updating. Use the same switch as Settings, initially on. The choice lives on this device until **Continue**. Show the privacy summary in full. Keep **What our server sees** available without committing the choice. Back returns to the same switch setting and restores focus to the link. **Continue** is the only way forward. Dismissing by swipe, tapping outside and Escape cannot bypass this step. If the app closes first, show the notice again on return.
+
+Both switch positions lead to the system question if permission is undecided. Check the current authorization on Continue and on return to the foreground. With an existing decision, return directly to the app. If the flow was interrupted after Continue but before the system question, **Enable notifications** resumes that step. Before linking the address to this device, require a completed notice, an enabled switch and permission. Opening the notice, opening its explanation or adjusting the draft sends nothing for this feature.
+
+**What our server sees** explains the new link between a MagHop address and the code Apple assigns to MagHop on this device. The server sees arrival times and message sizes. It cannot read messages or open their attachments. Apple sees when MagHop sends this device an alert. The only message sent to Apple is **New message**. Sender and contents stay private. Any richer preview is assembled on the device. End the explanation with the effect of turning the switch off and a [Privacy policy](https://maghop.app/privacy/) link.
+
+| Review | iPhone | iPad | iPhone Duo |
+| --- | --- | --- | --- |
+| First use | [Setup](MagHop-iOS.html?screen=mvp-niNotice#library) | [Sheet](MagHop-iPadOS.html?screen=instant-notice) | [Cover](MagHop-iPhone-Duo.html?screen=instant-notice) |
+| Permission already granted | [Update](MagHop-iOS.html?screen=mvp-niUpdate#library) | [Compact](MagHop-iPadOS.html?screen=instant-update) | [Seated](MagHop-iPhone-Duo.html?screen=instant-update) |
+| What our server sees | [Details](MagHop-iOS.html?screen=mvp-niInfo#library) | [Details](MagHop-iPadOS.html?screen=instant-info) | [Open](MagHop-iPhone-Duo.html?screen=instant-info) |
+| Largest text | [Settings](MagHop-iOS.html?screen=mvp-niLarge#library) | [Portrait](MagHop-iPadOS.html?screen=instant-large) | [Book](MagHop-iPhone-Duo.html?screen=instant-large) |
+
+#### Settings and recovery
+
+Open **Settings → Notifications**. Place **Instant notifications** directly under **Message notifications**, followed by its note and **What our server sees**. Keep the system permission and the [preview choice](#notification-previews) independent. Leave quiet authorization as **Delivered quietly** and use **Manage in Settings** when authorized.
+
+| Situation | Behavior |
+| --- | --- |
+| [On and working](MagHop-iOS.html?screen=mvp-nOn#library) | Show only the standard note and disclosure. Skip success badges, speed estimates and banners. |
+| [Permission denied](MagHop-iOS.html?screen=mvp-nDenied#library) | Preserve the switch value and dim the control. Show **Notifications are off in Settings.** and **Open Settings**. Recheck on return even if nothing changed. |
+| [Waiting to register](MagHop-iOS.html?screen=mvp-niRetry#library) | Keep the switch on. Show **Not active yet. MagHop will try again.** Retry quietly. |
+| [Off](MagHop-iOS.html?screen=mvp-niOff#library) or [turned off while offline](MagHop-iOS.html?screen=mvp-niOffline#library) | Turn off immediately. Remove only this device’s link to the address. If offline, persist the removal across restarts, show the pending note and retry when online. Preserve normal messaging, system permission and previews. |
+| [Other servers only](MagHop-iOS.html?screen=mvp-niOther#library) | Leave the preference on. Explain which messages qualify. [Review Prometheus One](MagHop-iOS.html?screen=mvp-niServer#library) before adding it. Preserve all existing servers and their order. |
+| [Delete](MagHop-iOS.html?screen=mvp-idConfirmDelete#library) or [replace](MagHop-iOS.html?screen=mvp-ikConfirm#library) | Add one sentence to the existing final warning for a linked identity. Keep the backup warning and cancel action. Remove the old link only on confirmation. When offline, retain the removal request for the old address until it succeeds. A later identity gets a separate link only if eligible. |
+
+#### Private alerts
+
+Follow **Notification previews** after a permitted, verified message arrives. Keep the foreground conversation quiet. If the download runs out of time or the device remains locked after restarting, show [MagHop · New message](MagHop-iOS.html?screen=mvp-niLate#library). Avoid a second alert if the download finishes later. Hide sender details, images, filenames and identifiers from both the visual alert and VoiceOver.
+
+For a muted or blocked sender, suppress the alert wherever the system permits. If an alert is required, use [the same generic copy](MagHop-iOS.html?screen=mvp-niQuiet#library) without sound or vibration. Never reveal the restriction. Keep mute and block lists on the device. A blocked message still produces no thread, message, unread count or badge. Opening the generic alert must respect App Lock and must never reopen a blocked conversation.
+
+**Accessibility.** VoiceOver reads the switch name, its current on/off value, availability and the same note shown below it. Read the disclosure link separately. Announce a changed status once. At the largest Dynamic Type size, wrap the whole label and note, allow vertical scrolling and reserve room for **Continue** above the safe area. Keep each action at least 44 pt high. Preserve the choice through window changes and folding.
+
+For implementation, see Apple’s [permission guidance](https://developer.apple.com/design/human-interface-guidelines/privacy) and [notification filtering entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.usernotifications.filtering). Verify the system question, silent delivery, suppression and VoiceOver on hardware.
 
 #### Notification previews
 

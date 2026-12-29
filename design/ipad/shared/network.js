@@ -9,7 +9,7 @@
     selected:0, waiting:false, manual:'', relay:null, relayOff:false, preferMagHop:true, next:null, previous:null,
     log:[], query:'', category:'All categories', problems:false, contacts:false, anon:true, copy:false, event:0, offset:0
   };
-  // First run only. The preset joins the saved list only on an explicit Connect.
+  // Onboarding and the optional review in Notifications use the same preset.
   const prometheus={label:'Prometheus One',host:'1.maghop.app',port:'4242'};
   const names=new Intl.Segmenter(undefined,{granularity:'grapheme'});
   const address='c172b5de78f3106f96660c0f330900af';
@@ -82,7 +82,7 @@
     if(page==='setup')return intro('server','Connect to a server','Enter the address of a Reticulum server you trust. Ask your community for one or use your own.',hostFields()+pair('setup','Connect','screen:server-choice'));
     const restore=page==='restore', replace=M.state.replaceIdentity, cancel=replace?'cancelReplace':'screen:onboarding';
     if(N.sub==='pass')return intro('lock','Backup password','Use the password you set when you created this backup.',stack(row('','key','MagHop identity.reticulumbackup','Encrypted identity'))+note('The preview uses a sample password. No file or password is read.')+pair('review','Unlock sample'));
-    if(N.sub==='replace')return intro('alert','Replace this identity?','Replace …83ecabeb with …330900af. Your current chats, contacts and pending sends will be removed from this device.',
+    if(N.sub==='replace')return intro('alert','Replace this identity?','Replace …83ecabeb with …330900af. Your current chats, contacts and pending sends will be removed from this device.'+PadAlerts.linkNote(),
       note('Without a backup, you won’t be able to recover the current identity.',true)+foot(b('cancelReplace','Cancel','quiet')+b('accept','Replace identity','btn net-delete')));
     if(N.sub==='review'){
       if(restore)return intro('key','Restore this identity?','This backup includes your identity and 3 blocked contacts. Your chats and public name are separate.',
@@ -468,7 +468,14 @@
     M.state.connected=true;N.radio=R.create('radio-add');
     N.servers=[{...server,label:server.label||server.host,peers:0,status:'Connected'}];
     N.selected=0;
-    M.go('empty');
+    M.go('instant-notice');
+  }
+  /** Preserve every saved endpoint and its order on explicit confirmation in Notifications. */
+  function addMagHopServer(){
+    if(!N.servers.some(s=>s.host.toLowerCase()===prometheus.host && s.port===prometheus.port)){
+      N.servers.push({...prometheus,status:'Connected',peers:0});
+      updateRoutes();
+    }
   }
   function copy(text){
     if(!navigator.clipboard?.writeText){M.toast('Copy is unavailable in this preview.');return}
@@ -614,5 +621,5 @@
     const button=document.querySelector('.net-window [data-net-default]');
     if(button){event.preventDefault();button.click()}
   });
-  window.network={html,click,input:read,discard,previewRadio,radioBack,connectionPage,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
+  window.network={html,click,addMagHopServer,input:read,discard,previewRadio,radioBack,connectionPage,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
 })();

@@ -2843,6 +2843,9 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 <script src="shared/files-phone.js"></script>
 <link rel="stylesheet" href="shared/file-menu.css">
 <script src="shared/file-menu.js"></script>
+<link rel="stylesheet" href="shared/instant-phone.css">
+<script src="shared/instant-notifications.js"></script>
+<script src="shared/instant-phone.js"></script>
 </head>
 <body>
 <header class="topbar"><a href="#top" class="brand"><span id="wordmark-art" aria-hidden="true"></span>MagHop</a><nav aria-label="Document"><a href="MagHop-iPhone-Duo.html">iPhone Duo</a><a href="#library">Screen library</a><a href="#design-system">Design system</a></nav></header>
@@ -3898,7 +3901,7 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-person')+1,0,
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-identity-states')+1,0,
  ['mvp-identity-removal','Delete identity',[
   ['idManage','Identity settings','Place Back up identity and Import identity below the public address and above Delete identity… in Settings.','Entry|The first tap opens the native confirmation. The phone on this board is scrolled to Identity.','idConfirmDelete,bkStart,idCard'],
-  ['idConfirmDelete','Confirm deletion','Identify the current address and explain the need for a private-key backup before removing anything.','Actions|Cancel is the safe default. Back up first exits the destructive flow. Only Delete identity authorizes removal from this device. Return focus to the initiating row on cancellation.','idManage,bkStart,idDeleted,idDeleteError'],
+  ['idConfirmDelete','Confirm deletion','Identify the current address and explain the need for a private-key backup before removing anything.','Actions|Cancel is the safe default. Back up first exits the destructive flow. Only Delete identity authorizes removal from this device. Remove the old address link after success, retrying when online if needed. Return focus to the initiating row on cancellation.','idManage,bkStart,idDeleted,idDeleteError'],
   ['idDeleted','Identity deleted','Confirm local removal after it succeeds. Offer Set up MagHop and start first launch without the old identity.','Scope|The public address card cannot restore the private key. Never reuse the previous identity’s data for a new identity.','name,idManage'],
   ['idDeleteError','Removal failed','Explain that the identity could not be removed from this device. Return to Settings to review and confirm any later attempt.','Recovery|Keep the user on the current identity after a failed key removal. Report success only after durable deletion.','idManage,idConfirmDelete']]]);
 
@@ -3972,11 +3975,11 @@ mvpBoards.push(
   ["svRemove","Confirm removal","Confirm removal for the named server. Cancelling returns to its detail.","Scope|Remove only this entry. Chats and contacts stay on this device. Disable removal for the last saved server.","svList,svOK"]
  ]],
  ["mvp-notifications","Notification permission",[
-  ["nAsk","Permission not requested","Settings opens this detail. Explain when the app can post local alerts and request permission after an intentional tap.","iOS|The system supplies the permission dialog and button labels. A denial leads to the denied state.","nDenied,nOn,settings"],
-  ["nPrompt","System request","iOS presents the permission dialog after Enable notifications.","System UI|The browser models the two possible outcomes. Use the actual localized system prompt on the device.","nDenied,nOn"],
-  ["nDenied","Permission denied","Use a quiet status and one route to the app’s system notification settings.","Recovery|Re-read system authorization when returning to the foreground. Returning without a change keeps this state.","nOn,settings"],
+  ["nAsk","Permission not requested","This is the Settings path when the system has yet to ask. Enable notifications opens the same disclosure shown after setup.","iOS|The system supplies the permission dialog and button labels. Ask after Continue with either switch position.","niNotice,nDenied,nOn,settings"],
+  ["nPrompt","System request","iOS presents its own dialog after Continue, regardless of the instant notifications choice.","System UI|The browser models the two possible outcomes. Use the actual localized system prompt on the device.","nDenied,nOn"],
+  ["nDenied","Permission denied","Dim the switch without changing its value. Open Settings is the only permission recovery action.","Recovery|Re-read system authorization when returning to the foreground. Returning without a change keeps this state.","nOn,settings"],
   ["nSystem","System Settings","Open the app’s system notification settings and refresh authorization on return.","System UI|The browser models changing or leaving permission alone. Read the actual settings on foreground.","nDenied,nOn"],
-  ["nOn","Permission enabled","Show the system permission and link to the same preview choice as Privacy.","Behavior|App-in-foreground messages update Chats. Notifications depend on the app receiving a message in the background. Treat provisional delivery as quiet.","settings,npFull,nDenied"]
+  ["nOn","Permission enabled","Show the system permission and link to the same preview choice as Privacy.","Behavior|App-in-foreground messages update Chats. Use a private generic alert if the message is unavailable. Treat provisional delivery as quiet.","niNotice,niInfo,niOff,niRetry,niOther,niLate,npFull,nDenied,settings"]
  ]]);
 
 mvpBoards.push(
@@ -4346,7 +4349,7 @@ const npBoard=['mvp-notification-previews','Notification previews',[
  ['npLarge','Large text','Let labels and the sample wrap. Each full row selects one option. The checkmark and spoken selection work without color.','VoiceOver|Announce the selected row and read only the visible sample. Avoid exposing hidden names or content in accessibility labels.','npFull,npName,npHidden'],
  ['lkNotice','Sample alert','Preview the selected format on the Lock Screen. This example assumes notifications are allowed and iOS permits previews.','Opening|A tap follows the normal identity and App Lock checks. Open the intended conversation only after any required unlock.','npFull,npName,npHidden,lkUnlock']
 ]];
-mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-notifications')+1,0,npBoard);
+mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-notifications')+1,0,...phoneInstant.boards,npBoard);
 const npFrames=new Set(npBoard[2].map(entry=>entry[0]));
 const lkBoards=[
  ["mvp-lock-setup","App Lock setup",[
@@ -4391,7 +4394,7 @@ const lkBoards=[
   ["ikVerify","Verify PIN","Verify the current app PIN before handling the replacement.","Authorization|Use 246810 in the preview. Unlocking with Face ID alone does not authorize replacement.","ikSource,lkWait"],
   ["ikReplace","Compare identities","Show both full addresses and explain the local data loss. The primary action exports the current identity.","Backup|Discard the pending raw key before leaving. After saving a backup, reselect the incoming key and review both addresses again.","bkStart,ikBacked,ikConfirm"],
   ["ikBacked","After backup","Saving a backup never authorizes replacement. Ask for the new key again.","Data|The identity key and blocked destinations were backed up. Messages, contacts and pending sends cannot be recovered from that file.","ikSource,ikSettings"],
-  ["ikConfirm","Confirm replacement","Identify both destinations by suffix. Only the final red action commits replacement.","Atomic change|Preserve the old key and data until installation can succeed. Never merge histories or send pending messages under the new identity.","ikName,ikFailed"]]],
+  ["ikConfirm","Confirm replacement","Identify both destinations by suffix. Only the final red action commits replacement. Remove the old address link after success. Never transfer it to the new identity.","Atomic change|Preserve the old key and data until installation can succeed. Never merge histories or send pending messages under the new identity.","ikName,ikFailed"]]],
  ["mvp-import-errors","Import errors",[
   ["ikInvalid","Invalid file","Reject unrelated formats, wrong lengths and ordinary public addresses without showing any of the contents.","Recovery|Offer another file. Leave the existing identity untouched.","ikFiles,ikSource"],
   ["ikBroken","Unreadable key","Use only for an observable decoding or validation error. Do not claim that every damaged raw key can be detected.","Recovery|Discard the failed input. Offer a clean paste or file selection.","ikPaste,ikFiles"],
@@ -4829,8 +4832,9 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('focusout',event=>{if(event.target.matches('#mock [data-bk=confirm]'))bkValidate(true)});
 
-function idDeleteDialog(){
- return '<div class="id-delete-veil"><section class="id-alert" role="alertdialog" aria-modal="true" aria-label="Delete this identity?" aria-description="This removes the identity from this device. Without a backup of your private key, you cannot recover this identity or use its address again."><h3>Delete this identity?</h3><p class="id-target">Address ending in '+mvSelf.slice(-8)+'</p><p>This removes the identity from this device. Without a backup of your private key, you cannot recover this identity or use its address again.</p><div class="id-alert-actions"><button type="button" data-mv="idKeep">Cancel</button><button type="button" data-mv="bkOpen">Back up first</button><button type="button" class="id-delete-confirm" data-mv="idDestroy">Delete identity</button></div></section></div>';
+function idDeleteDialog(snapshot){
+ const note=snapshot||phoneInstant.linked()?' '+h(InstantNotifications.copy.delete):'';
+ return '<div class="id-delete-veil"><section class="id-alert" role="alertdialog" aria-modal="true" aria-label="Delete this identity?" aria-description="This removes the identity from this device. Without a backup of your private key, you cannot recover this identity or use its address again.'+note+'"><h3>Delete this identity?</h3><p class="id-target">Address ending in '+mvSelf.slice(-8)+'</p><p>This removes the identity from this device. Without a backup of your private key, you cannot recover this identity or use its address again.'+note+'</p><div class="id-alert-actions"><button type="button" data-mv="idKeep">Cancel</button><button type="button" data-mv="bkOpen">Back up first</button><button type="button" class="id-delete-confirm" data-mv="idDestroy">Delete identity</button></div></section></div>';
 }
 let idRemovalOrigin='settings';
 function idPlaceRemoval(root){
@@ -11184,7 +11188,7 @@ function lkScreen(f,snapshot){
   body=lkReview(false);foot=lkCTA('Import identity','install')+lkCTA('Cancel','leave',true);break;
  case 'ikReplace':case 'ikConfirm':case 'ikLargeReplace':
   body=lkReview(true,ax);foot=lkCTA('Back up first','backUp')+lkLink('Replace identity…','replace',true)+lkCTA('Cancel','leave',true);
-  if(f==='ikConfirm')overlay=lkDialog('Replace identity?','Replace …'+mvSelf.slice(-8)+' with …'+lkIncoming.slice(-8)+' and erase the current chats, contacts and pending messages? This can’t be undone.','Cancel','Replace identity','install');
+  if(f==='ikConfirm')overlay=lkDialog('Replace identity?','Replace …'+mvSelf.slice(-8)+' with …'+lkIncoming.slice(-8)+' and erase the current chats, contacts and pending messages? This can’t be undone.'+(snapshot||phoneInstant.linked()?' '+InstantNotifications.copy.replace:''),'Cancel','Replace identity','install');
   break;
  case 'ikBacked':
   body=lkHero('bkFile','good')+mvTitle('Identity backed up','Your identity is still active. Select the new private key again to review both addresses.')+
@@ -11377,7 +11381,7 @@ document.addEventListener('click',e=>{
  case 'restore':if(!v.replacing)visit(mid('rFile'));break;
  case 'backUp':bkOrigin='ikBacked';bkLocation=bkLocations[0];v.source='';lkGo('bkStart');break;
  case 'replace':lkGo('ikConfirm');break;
- case 'install':brReset();historyIds.length=0;mvState.name='';v.replacing=false;lkGo('ikName');mvSay('Identity imported. Choose your name.');break;
+ case 'install':phoneInstant.reset();brReset();historyIds.length=0;mvState.name='';v.replacing=false;lkGo('ikName');mvSay('Identity imported. Choose your name.');break;
  }
 });
 
@@ -12490,6 +12494,7 @@ function bcAfter(f,demo){
 }
 
 function mvScreen(id,snapshot=false,missed=null,safety=''){
+ if(phoneInstant.frames.has(id.slice(4))&&id!==mid('nPrompt'))return phoneInstant.screen(id.slice(4),snapshot);
  if(phoneContacts.frames.has(id.slice(4)))return phoneContacts.screen(id.slice(4),snapshot);
  if(Object.hasOwn(shViews,id.slice(4)))return shScreen(id.slice(4),snapshot);
  if(viPhone.has(id.slice(4))&&!viPhone.privacy.has(id.slice(4)))return viPhone.render(id.slice(4),snapshot);
@@ -12638,19 +12643,14 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
    if(screen==='svRemove')result='<div class="ctx-local-alert"><section role="alertdialog" aria-modal="true" aria-label="Remove server?" class="id-alert"><h3>Remove server?</h3><p>MagHop will stop using '+h(row.name)+'. Your chats and contacts stay on this device.</p><div class="id-alert-actions">'+mvButton('Cancel',mvAct('back'),true)+mvButton('Remove server',mvAct('svRemove'),true)+'</div></section></div>';
   }break;
  }
- case 'nAsk':case 'nOn':case 'nDenied':case 'nSystem':case 'nPrompt':{
-  const denied=screen==='nDenied',enabled=screen==='nOn';
-  if(screen==='nSystem'){
+ case 'nSystem':{
    back=false;nav=mvNavButton('back','Return to MagHop',mvAct('nReturn'));
    body=mvTitle('Notifications','MagHop')+mvCard('<button type="button" class="mv-row" role="switch" aria-checked="'+(!snapshot&&permissionDemo==='nOn')+'" data-mv="nToggle">'+mvText('Allow Notifications')+'<span aria-hidden="true" class="review-switch"></span></button>');break;
-  }
-  body=mvHero('notifyBell')+mvTitle('Notifications')+
-   mvStateLabel(enabled?'good':'neutral',enabled?'On':denied?'Off in Settings':'Not requested')+
-   mvCard(mvRow('Message notifications',denied?'Turn on notifications in Settings to get alerts for new messages.':'Get an alert when a message arrives while the app is in the background.','chatLine')+npRow(snapshot))+
-   mvHint('Changing previews won’t turn notifications on or off.');
-  foot=mvButton(enabled?'Manage in Settings':denied?'Open Settings':'Enable notifications',(screen==='nAsk'||screen==='nPrompt')?mvGo('nPrompt'):mvGo('nSystem'));
-  if(screen==='nPrompt')body+='<div class="ctx-local-alert"><section class="id-alert" role="alertdialog" aria-modal="true" aria-label="Notification permission"><h3>“MagHop” Would Like to Send You Notifications</h3><p>Notifications may include alerts, sounds and icon badges.</p><div class="id-alert-actions">'+mvButton('Don’t Allow',mvAct('nDeny'),true)+mvButton('Allow',mvAct('nAllow'),true)+'</div></section></div>';
-  break;
+ }
+ case 'nPrompt':{
+  const sheet=phoneInstant.promptBackground(snapshot);
+  const prompt='<div class="ctx-local-alert"><section class="id-alert" role="alertdialog" aria-modal="true" aria-label="Notification permission"><h3>“MagHop” Would Like to Send You Notifications</h3><p>Notifications may include alerts, sounds and icon badges.</p><div class="id-alert-actions">'+mvButton('Don’t Allow',mvAct('nDeny'),true)+mvButton('Allow',mvAct('nAllow'),true)+'</div></section></div>';
+  return sheet.slice(0,-6)+prompt+'</div>';
  }
  case 'rName':case 'name':{
   back=false;const name=snapshot?'':s.name??'';
@@ -12696,7 +12696,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   if(screen==='retry')foot=mvButton('Retry now',mvAct('retry'))+mvButton('Open chats',mvGo('chats'),true);
   else if(screen==='unreachable')foot=mvButton('Try again',mvAct('retry'))+mvButton('Edit server',mvGo('server'),true);
   else if(screen==='denied')foot=mvButton('Open Settings',mvAct('osSettings'))+mvButton('Choose another server',mvGo('server'),true);
-  else foot=mvButton(off?'Connect':'Open chats',off?mvAct('retry'):mvGo(screen==='offNoRoute'?'offSyncNone':screen==='offRoute'?'offCheck':screen==='zero'?'empty':'chats'));
+  else foot=mvButton(off?'Connect':'Open chats',off?mvAct('retry'):screen==='online'&&phoneInstant.noticeDue()?mvGo('niNotice'):mvGo(screen==='offNoRoute'?'offSyncNone':screen==='offRoute'?'offCheck':screen==='zero'?'empty':'chats'));
   break;
  }
  case 'rlInbox':case 'offCheck':case 'largeSync':case 'offDownload':case 'offBatch':case 'offDone':case 'offUpdated':case 'offSyncNone':case 'offSyncFail':case 'offRelayWait':case 'offRetry':case 'chats':case 'empty':{
@@ -12799,7 +12799,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  }
  const large=phonePeers.large(frame)||screen.startsWith('large')||frame==='csLarge'||frame==='rhLarge'||frame==='vpLarge';
  const sample=contextSample?ctxSample(screen,snapshot):null;
- let contextOverlay=screen==='idConfirmDelete'?idDeleteDialog():screen==='idShare'?idSheet(idProfile(screen,snapshot)):result;
+ let contextOverlay=screen==='idConfirmDelete'?idDeleteDialog(snapshot):screen==='idShare'?idSheet(idProfile(screen,snapshot)):result;
  if(screen==='cbConfirm')contextOverlay=cbSheet();
  if(!snapshot&&vpPages.has(screen)&&vpStage==='prompt')
   contextOverlay=maDialog(vpSpeech.title,vpSpeech.purpose,[['vpDeny','Don’t Allow'],['vpAllow','Allow']],'mv');
@@ -12853,6 +12853,7 @@ function mvCheckServerForm(settings){
 }
 /** Only an explicit first connection can add a server. Selecting an option never mutates the list. */
 function finishServerSetup(server){
+ phoneInstant.reset(server);
  mvState.server={...server};
  mvState.connected=true;
  mvState.statusView='online';
@@ -12890,6 +12891,7 @@ function mvAfterDraw(){
   thread.scrollTop=thread.scrollHeight;
   jlBind(thread);
  }
+ phoneInstant.mount(stage,demo);
  phoneContacts.mount(stage);
  phonePeers.mount(stage,demo);
  if(stage==='serverChoice'){
@@ -12938,7 +12940,7 @@ function mvAfterDraw(){
   for(const item of phone.querySelectorAll('button,input'))if(!alert.contains(item))item.inert=true;
   const options=[...alert.querySelectorAll('button')];options[0].focus({preventScroll:true});
   alert.onkeydown=e=>{
-   if(e.key==='Escape'){e.preventDefault();visit(historyIds.pop()||mid(mvDefaultBack[stage]),false)}
+   if(e.key==='Escape'){e.preventDefault();if(stage!=='nPrompt')visit(historyIds.pop()||mid(mvDefaultBack[stage]),false)}
    if(e.key==='Tab'){e.preventDefault();options[1-options.indexOf(document.activeElement)]?.focus()}
   };
  }
@@ -12966,6 +12968,7 @@ function mvAfterDraw(){
 }
 const mvDefaultBack={contactsMenu:'contacts',contactsActions:'contacts',contactsShare:'contactsActions',contactsRemove:'contacts',contactsReview:'contactsReceived',contactsRestricted:'contacts',contactsDetail:'contacts',contactsBlocked:'contacts',...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,phonePeers.host(frame)==='svOK'?'svList':'chats'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
+ phoneInstant.prepare(id.slice(4),from?.slice(4),remember);
  phoneContacts.prepare(id.slice(4),remember);
  phonePeers.prepare(id.slice(4),remember);
  viPhone.prepare(id.slice(4));
@@ -13081,6 +13084,7 @@ document.addEventListener('click',async e=>{
  if(/^bl[A-Z]/.test(act)){blAction(act,b);return}
  if(/^rp[A-Z]/.test(act)){rpAction(act,b);return}
  if(/^bc[A-Z]/.test(act)){bcAction(act,b);return}
+ if(/^ni[A-Z]/.test(act)){phoneInstant.action(act,screen);return}
  if(act.startsWith('dp')){dpAction(act,b,screen);return}
  if(act.startsWith('ps')){psAction(act,b);return}
  switch(act){
@@ -13143,8 +13147,7 @@ document.addEventListener('click',async e=>{
   else visit(mid('thread'),false);
   break;
  case 'nAllow':case 'nDeny':
-  permissionDemo=act==='nAllow'?'nOn':'nDenied';if(historyIds.at(-1)===mid('nAsk'))historyIds.pop();
-  visit(mid(permissionDemo),false);break;
+  phoneInstant.authorize(act==='nAllow');break;
  case 'vpOpen':
   visit(mid(vnSkip()?'vpOn':'vpOff'));
   $('#mock [data-mv=vpToggle]')?.focus({preventScroll:true});break;
@@ -13208,8 +13211,8 @@ document.addEventListener('click',async e=>{
  case 'drConfirm':drConfirm(screen);break;
  case 'nToggle':permissionDemo=permissionDemo==='nOn'?'nDenied':'nOn';draw();$('#mock [data-mv=nToggle]').focus();break;
  case 'nReturn':
-  if(['mvp-nOn','mvp-nDenied'].includes(historyIds.at(-1)))historyIds.pop();
-  visit(mid(permissionDemo==='nOn'?'nOn':'nDenied'),false);break;
+  if(phoneInstant.frames.has(historyIds.at(-1)?.slice(4)))historyIds.pop();
+  phoneInstant.authorize(permissionDemo==='nOn');break;
  case 'rhToggle':{
   const facts=rhEvidence(rhMaya);
   facts.open=!facts.open;rhLive.set(rhMaya.addr,facts);
@@ -13363,7 +13366,7 @@ document.addEventListener('click',async e=>{
   if(screen!=='idConfirmDelete'||!b.closest('[role="alertdialog"]'))break;
   b.disabled=true;historyIds.length=0;s.connected=false;s.name='';s.editName=null;
   s.drafts.clear();s.sent.clear();s.contacts.clear();idCachedArt=null;
-  brReset();visit(mid('idDeleted'),false);break;
+  phoneInstant.reset();brReset();visit(mid('idDeleted'),false);break;
  }
  case 'idSetUp':historyIds.length=0;visit(mid('name'),false);break;
  case 'idCopy':await idCopyAddress(b,idProfile(screen));break;
@@ -13613,6 +13616,9 @@ const libraryBoardTags={
  'calls-entry':'calls audio','calls-outgoing':'calls audio outgoing','calls-failures':'calls audio error',
  'calls-incoming':'calls audio incoming','calls-audio':'calls audio connection',
  'calls-history':'calls history chats','calls-privacy':'calls privacy',
+ 'instant-notifications':'mh-001 notifications instant notice privacy settings permission onboarding update server apple',
+ 'instant-states':'mh-001 notifications instant privacy settings server offline retry',
+ 'instant-alerts':'mh-001 notifications instant alerts muted blocked fallback privacy lock',
  'notification-previews':'privacy notifications alerts name message previews',
  'lock-setup':'app-lock pin security','lock-settings':'app-lock pin settings',
  'lock-face':'app-lock face-id security','lock-access':'app-lock pin privacy',

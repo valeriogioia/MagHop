@@ -109,7 +109,7 @@ let audio=new Audio('ipad/shared/directions.m4a'),speed=1,hot=null,timer,toastTi
 let syncTimer,summaryTimer,syncSnapshot=false,firstBatch=true;
 const isPrefs=()=>s.screen in catalog.Settings;
 const isNet=()=>s.screen in catalog.Network||s.screen in catalog['First run'];
-const showApp=()=>!(s.screen in catalog['First run'])&&s.screen!=='locked';
+const showApp=()=>!(s.screen in catalog['First run'])&&s.screen!=='locked'&&s.screen!=='instant-alert';
 const live=p=>p===maya&&s.connected&&!prefs.isBlocked(p.address);
 const heard=p=>live(p)?'Connected':p.heard==='Connected'?'Active':p.heard;
 const sys=matchMedia('(prefers-color-scheme: dark)');
@@ -501,11 +501,12 @@ function go(id,fixture=false){
  if(contactExample){current=contactExample;focusMsg=current.messages.at(-1)}
  panel=overlay='';s.screen=id;
  presentation?.open(id,fixture,current);
+ PadAlerts.enter(id,fixture);
  if(id==='chat'){aside=false;recording=0;peekSide=false}
  if(id==='list'){peekSide=true}
  if(id==='contact-public')current=people.find(p=>p.address===ContactStatus.publicExample);
  if(id==='contact'||id==='sheet'||id==='contact-public'){aside=true;peekSide=false}
- if(id==='empty'){blank=true;hideSide=false;peekSide=small()}
+ if(['empty','instant-notice','instant-large'].includes(id)){blank=true;hideSide=false;peekSide=small()}
  if(id==='unread'){current=people.find(p=>p.name==='Luca Rossi')||people[1];reading={person:current,index:1};current.unread=0}
  if(id==='relay-sending'){
   // Keep the example in flight so Message info and Stop sending can be inspected.
@@ -530,6 +531,7 @@ function go(id,fixture=false){
  WideVideo.enter(id,fixture,current,sampleFile,previousScreen);
  if(id.startsWith('shared-')||id==='video-media'){aside=true;peekSide=false}
  render(fixture?id:undefined);
+ if(isPrefs()&&$('.ni-sheet'))PadAlerts.focus();
  if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,'videos');
  if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,id.slice(7));
  if(id==='search')$('#find')?.focus();

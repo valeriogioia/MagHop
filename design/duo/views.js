@@ -54,6 +54,19 @@ const duoViews = [
   ['contacts-seated-review', 'Seated', 'Review contact', 'Check the address above the fold. The optional name below stays on this device.', 'seated-chats'],
   ['contacts-seated-remove', 'Seated', 'Remove contact', 'Confirm above the fold. Removing a saved contact keeps the conversation and any block.', 'seated-chats'],
   ['contacts-cover-removed', 'Cover', 'Contact removed', 'Return to the same directory and announce the change once. Existing chats stay in place.', 'chats'],
+  ['instant', 'Cover', 'Notifications', 'Tap the switch to change how quickly alerts arrive. Notification previews stay independent.', 'chats'],
+  ['instant-notice', 'Cover', 'First use', 'After setup, review what the server sees before anything is sent. Continue leads to the system question with either choice.', 'chats'],
+  ['instant-info', 'Open', 'What our server sees', 'Read what MagHop and Apple each see. Back keeps the choice you made.', 'open'],
+  ['instant-update', 'Seated', 'First opening after update', 'This device already has permission. Continue closes the notice without asking again.', 'seated-chats'],
+  ['instant-denied', 'Cover', 'Permission off', 'The switch keeps its previous value. Open Settings to change system permission.', 'chats'],
+  ['instant-pending', 'Cover', 'Not active yet', 'Keep the preference on and try again later. Turn it off while offline to see what happens next.', 'chats'],
+  ['instant-removing', 'Cover', 'Turned off offline', 'The choice applies here immediately. Remove the link from the server when this device reconnects.', 'chats'],
+  ['instant-other', 'Cover', 'Other servers', 'Messages outside MagHop’s server may still arrive late. Review the server before adding it.', 'chats'],
+  ['instant-review', 'Cover', 'Review server', 'Cancel to leave your servers unchanged. Add server keeps your existing connections.', 'chats'],
+  ['instant-delete', 'Upright', 'Delete identity', 'For a linked address, explain removal in the existing confirmation. Only sample data is shown.', 'upright'],
+  ['instant-replace', 'Upright', 'Replace identity', 'Remove the old link and keep any new address separate. Only sample data is shown.', 'upright'],
+  ['instant-alert', 'Cover', 'Private alert', 'If the message is unavailable, show only the app name and New message. Keep this fallback silent for a muted or blocked sender.', 'chats'],
+  ['instant-large', 'Book', 'Largest text', 'Scroll each side independently. The switch stays with its note. Keep the system toolbar and the fold clear.', 'book'],
   ['connection-radio', 'Cover', 'Servers and radio', 'TCP servers and the Bluetooth radio can carry traffic at the same time. Tap either row to inspect it.', 'chats'],
   ['radio-add', 'Cover', 'Add radio', 'Select a nearby RNode and review its LoRa profile without interrupting TCP.', 'chats'],
   ['radio-down', 'Cover', 'Radio disconnected', 'Reconnect only the radio. TCP servers continue carrying traffic.', 'chats'],
@@ -81,7 +94,7 @@ const duoViews = [
 ].map(([id, pose, title, note, layout = id]) => {
   const split = pose === 'Open' || pose === 'Book';
   const [width, height] = split ? [951, 669] : pose === 'Cover' ? [466, 678] : [669, 951];
-  return {id, layout, radio:id==='connection-radio'||id.startsWith('radio-'), directory:id.startsWith('contacts-'), peer:id.startsWith('peer-'), video:id.startsWith("video-"), pose, title, note, split, list: layout === 'chats' || title === 'Chats' || layout==='seated-chats', width, height};
+  return {id, layout, instant:id.startsWith('instant'), radio:id==='connection-radio'||id.startsWith('radio-'), directory:id.startsWith('contacts-'), peer:id.startsWith('peer-'), video:id.startsWith("video-"), pose, title, note, split, list: layout === 'chats' || title === 'Chats' || layout==='seated-chats', width, height};
 });
 
 // A transfer fraction and a finished-message count are independent.

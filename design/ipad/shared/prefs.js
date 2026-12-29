@@ -86,7 +86,7 @@
       note('Automatic uses your device language. Transcripts stay on this device.');
   }
   function notifications(){
-    return group(row('Notifications','<span class="pref-ok">On</span>'),row('Open Settings…',icon('arrow'),'prefs:system'))+
+    return PadAlerts.settings()+
       title('Notification previews')+
       group(...options.preview.map((item,k)=>`<button class="pref-row" aria-pressed="${p.preview===k}" data-act="prefs:notice:${k}">${item}<i class="pref-radio"></i></button>`))+
       note('Also applies when App Lock is on. iPadOS may hide more.')+
@@ -184,7 +184,7 @@
     case 'location':return group(row('Save as','<bdi>MagHop identity.reticulumbackup</bdi>'),row('Where','Documents'))+note('This preview doesn’t create a file.')+actions('Save','saved');
     case 'saved':return note('MagHop identity.reticulumbackup in Documents')+
       `<div class="pref-actions">${button('Done','identity','pref-main')}</div>`;
-    case 'delete':return note(`Remove ${esc(M.state.name)} (…${selfAddress.slice(-8)}) from this device? Without a backup of your private key, you can’t recover this identity or use its address again.`)+
+    case 'delete':return note(`Remove ${esc(M.state.name)} (…${selfAddress.slice(-8)}) from this device? Without a backup of your private key, you can’t recover this identity or use its address again.${PadAlerts.linkNote()}`)+
       `<div class="pref-actions">${cancel()}${button('Back up first','backup')}${button('Delete identity','deleted','pref-danger')}</div>`;
     case 'deleted':return note('This identity has been removed from the demo device.')+
       `<div class="pref-actions">${button('Set up MagHop','setup','pref-main')}</div>`;
