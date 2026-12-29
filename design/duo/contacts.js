@@ -26,8 +26,7 @@
   const live=p=>!p.blocked&&!offline&&chatFor(p)?.live;
   /** A blocked entry has initials and its address only. Photos never stand in for identity. */
   function face(p,size){
-    const tone=['sky','lilac','peach','mint','rose'][parseInt(p.addr.slice(-2),16)%5];
-    return D.avatar({id:p.blocked?'blocked':p.id,name:p.name,tone,live:live(p)},size);
+    return D.avatar({id:p.blocked?'blocked':p.id,name:p.name,addr:p.addr,live:live(p)},size);
   }
   /** Use one focus stop, including an explicit suffix for namesakes on a short results list. */
   function row(p){
@@ -151,7 +150,7 @@
   function ensureChat(p){
     let chat=chatFor(p);
     if(!chat){
-      chat={id:'peer-'+p.addr,name:p.name,peer:p,preview:'',time:'',unread:0,tone:'sky',live:false};
+      chat={id:'peer-'+p.addr,name:p.name,peer:p,preview:'',time:'',unread:0,live:false};
       D.people.unshift(chat);
     }
     return chat;
@@ -347,7 +346,7 @@
     const {kind,card,sender}=flow;
     const sharing=kind==='share';
     const name=card.name||'LXMF contact',first=card.name.split(' ')[0];
-    const avatar=D.avatar({name:card.name||'?',tone:'sky'},compact()?50:72);
+    const avatar=D.avatar({name:card.name||'?',addr:card.addr},compact()?50:72);
     const hint=first?'Only '+first+'’s public name and address are shared.':'Only the LXMF address is shared.';
     const preview=`<div class="dc-preview">
       <div class="dc-public">${avatar}<span><b dir="auto">${esc(name)}</b>${sharing?'':'<small>Shared by '+esc(sender)+'</small>'}</span></div>
@@ -509,7 +508,7 @@
       if(sent&&index<0)record(eli,book);
       let person=D.people.find(p=>p.id===(sent?'maya':'alex-morgan'));
       if(!person){
-        person={id:'alex-morgan',name:'Alex Morgan',tone:'sky',live:false,unread:0};
+        person={id:'alex-morgan',name:'Alex Morgan',addr:D.selfAddress,live:false,unread:0};
         D.people.unshift(person);
       }
       D.postContact(person,C.card(eli),sent,true);

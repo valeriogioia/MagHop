@@ -124,7 +124,7 @@
     if(p){p.status='';p.heard=null;p.revoked=true}
   }
   /** Use initials only while a contact is blocked. */
-  const avatar=(p,size)=>M.avatar(p.name,size,false,p.blocked||p.revoked?'blocked':p.addr);
+  const avatar=(p,size)=>M.avatar(p.name,size,false,p.addr,p.blocked||p.revoked);
   const action=(id,label,style='')=>`<button type="button" class="${kind}-btn ${style}" data-directory="${id}">${label}</button>`;
   const address=p=>`<button class="${kind}-address" data-directory="copy" aria-label="Copy LXMF address, ${esc(p.addr.split('').join(' '))}"><code dir="ltr">${esc(p.addr.slice(0,16))}<wbr>${esc(p.addr.slice(16))}</code>${M.icon('copy',17)}</button>`;
 
@@ -164,7 +164,7 @@
 
   const glyph=key=>C.actionIcon(key,pad?21:17);
   const titleOf=card=>card.name||'LXMF contact';
-  const face=(card,size)=>M.avatar(card.name||'?',size,false,'initials');
+  const face=(card,size)=>M.avatar(card.name||'?',size,false,card.addr,true);
   const first=name=>String(name).trim().split(/\s+/)[0];
   const liveBook=()=>C.recipients(contacts(),lookup(subject),query);
   const safeCard=p=>p&&!p.blocked?C.card(p):null;

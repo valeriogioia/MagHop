@@ -63,7 +63,7 @@
   function enter(id){
     settings.hidden=id!=='seated-settings';
     if(settings.hidden)return false;
-    const person=D.avatar({name:'Alex Morgan',tone:'sky'},58);
+    const person=D.avatar({name:'Alex Morgan',addr:selfAddress},58);
     const status=D.peers.disconnected()?'Disconnected':'Connected';
     settings.innerHTML=`
       <div class="ds-top"><div class="ds-scroll">

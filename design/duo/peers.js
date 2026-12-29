@@ -18,9 +18,8 @@
   const seated=()=>pose()==='Seated';
   const compact=()=>pose()==='Cover'||pose()==='Upright';
   const threadId=p=>p.id==='saved'?'maya':'peer-'+p.addr;
-  const tone=p=>p.id.startsWith('recent')?['sky','peach','mint','rose','lilac'][Number(p.id.slice(6))%5]:p.id==='new'?'lilac':'peach';
-  const portrait=(p,n)=>p.name?D.avatar({name:p.name,id:threadId(p),tone:tone(p)},n):
-    `<span class="duo-avatar" style="--av-size:${n}px" aria-hidden="true">${icon('user',n*.56)}</span>`;
+  const portrait=(p,n)=>p.name?D.avatar({name:p.name,id:threadId(p),addr:p.addr},n):
+    `<span class="duo-avatar" ${AvatarTone.attrs(p.addr)} style="--av-size:${n}px" aria-hidden="true">${icon('user',n*.56)}</span>`;
   /** Open a sheet by immutable address. A stale selection survives removal from the visible list. */
   function choose(addr){
     address=addr;
@@ -249,7 +248,7 @@
     if(!p||p.blocked)return;
     const id=threadId(p);
     let chat=D.people.find(x=>x.id===id);
-    if(!chat){chat={id,tone:tone(p),preview:'',time:'',unread:0};D.people.unshift(chat)}
+    if(!chat){chat={id,addr:p.addr,preview:'',time:'',unread:0};D.people.unshift(chat)}
     Object.assign(chat,{name:A.label(p),peer:p,offline,live:!offline&&Boolean(chat.live)});
     D.select(id);
   }

@@ -116,7 +116,7 @@
   }
   function blocked(){
     return note('You won’t receive messages from blocked contacts. Unblocking won’t recover messages they sent while blocked.')+
-      (p.blocked.length?group(...p.blocked.map(({name},i)=>row(`${M.avatar(name,30,false,'blocked')} ${esc(name)}`,button('Unblock…','unblock:'+i)))):hero(glyph('shield',25),'No blocked contacts','Block someone from their contact details.'));
+      (p.blocked.length?group(...p.blocked.map(({name,address},i)=>row(`${M.avatar(name,30,false,address,true)} ${esc(name)}`,button('Unblock…','unblock:'+i)))):hero(glyph('shield',25),'No blocked contacts','Block someone from their contact details.'));
   }
   function identity(){
     return hero(M.avatar(M.state.name,54),esc(M.state.name),address())+
@@ -168,7 +168,7 @@
     case 'consent':return note('Transcription happens on this device. No audio or text is sent. Only new voice notes you receive will be transcribed automatically.')+actions('Turn On','allow');
     case 'unblock':return note(`Allow new messages from ${esc(p.blocked[p.unblock].name)}?`)+actions('Unblock','allowContact');
     case 'share':
-      return `<div class="pref-export"><b>${esc(M.state.name.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||'').join('').toUpperCase())}</b><strong>${esc(M.state.name)}</strong>${qr}<bdi dir="ltr">${selfAddress}</bdi></div>`+
+      return `<div class="pref-export"><b ${AvatarTone.attrs(selfAddress)}>${esc(M.state.name.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||'').join('').toUpperCase())}</b><strong>${esc(M.state.name)}</strong>${qr}<bdi dir="ltr">${selfAddress}</bdi></div>`+
         note('Share an image and text with your public name and address. Your photo and status are left out.')+
         `<div class="pref-actions">${cancel()}${button('Share…','shareDemo','pref-main')}</div>`;
     case 'forgot':return note('Your PIN can’t be reset. If Face ID still works, unlock and back up your identity first. A backup can restore your address and blocked contacts. It can’t restore chats.')+
