@@ -14,6 +14,16 @@ This is the proposed desktop experience for macOS 26. Keep the product’s one-t
 4. Open [Appearance](../MagHop-macOS.html?screen=appearance) and switch themes and schemes independently. Try [the narrow window](../MagHop-macOS.html?screen=compact) and [Glass with details](../MagHop-macOS.html?screen=contact&theme=glass&scheme=dark).
 5. Choose [Connection](../MagHop-macOS.html?screen=connection), inspect a paused server and try a different relay. Filter [Activity log](../MagHop-macOS.html?screen=activity) by **Contacts only**, search for Maya and review a sample export.
 
+## Jump to latest message
+
+[Try the jump](../MagHop-macOS.html?screen=jump-latest) · [Pop Light](boards/pop-light/jump-latest.png) · [Pop Dark](boards/pop-dark/jump-latest.png) · [Glass Light](boards/glass-light/jump-latest.png) · [Glass Dark](boards/glass-dark/jump-latest.png)
+
+Scroll up in [Conversation](../MagHop-macOS.html?screen=chat). The down chevron appears even with no new arrivals. It takes the reader to the last edge below receipts and transfer cards. Keep the existing first-unread position on opening, the new-message count for the first pending arrival and **Back to reply** for a saved quote.
+
+- Align the 32 pt circle over the center of **Send**, 8 pt above the entire composer including reply and attachment previews. Follow the centered reading column through divider changes, resizing and inspector visibility. Float it without shifting the thread. Use a neutral outlined surface and a cobalt or lime symbol in Pop. Use a bordered material with an opaque fallback in Glass.
+- Follow the [shared visibility and motion rules](../README.md#jump-to-latest-message). Show at 88 pt from the bottom and hide within 44 pt. Keep the current visibility in between and hide when the thread fits. Ease out for 280 ms. Stop on wheel, trackpad or keyboard input. Move immediately with Reduce Motion.
+- Use **Jump to latest message** for the tooltip and VoiceOver label. Support a click, or Return and Space while the button has focus. Preserve the draft, text selection and editing focus. Otherwise move accessibility focus to the latest message. Leave text navigation keys, including Command-Down, to the editor.
+
 ## Saved contacts
 
 [Contacts](../MagHop-macOS.html?screen=contacts) · [Namesakes](../MagHop-macOS.html?screen=contacts-search) · [Contact details](../MagHop-macOS.html?screen=contacts-detail) · [Blocked](../MagHop-macOS.html?screen=contacts-blocked) · [No results](../MagHop-macOS.html?screen=contacts-none) · [No contacts yet](../MagHop-macOS.html?screen=contacts-empty)
@@ -102,11 +112,11 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 143 named states and 572 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 144 named states and 576 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
-| Window and navigation | [Chats](../MagHop-macOS.html?screen=chat), [narrow](../MagHop-macOS.html?screen=compact), [contact](../MagHop-macOS.html?screen=contact), [search](../MagHop-macOS.html?screen=search), [unread](../MagHop-macOS.html?screen=unread), [empty](../MagHop-macOS.html?screen=empty) |
+| Window and navigation | [Chats](../MagHop-macOS.html?screen=chat), [jump to latest](../MagHop-macOS.html?screen=jump-latest), [narrow](../MagHop-macOS.html?screen=compact), [contact](../MagHop-macOS.html?screen=contact), [search](../MagHop-macOS.html?screen=search), [unread](../MagHop-macOS.html?screen=unread), [empty](../MagHop-macOS.html?screen=empty) |
 | Write and receive | [New chat](../MagHop-macOS.html?screen=new), [add contact](../MagHop-macOS.html?screen=add), [actions](../MagHop-macOS.html?screen=menu), [reply](../MagHop-macOS.html?screen=reply), [checking](../MagHop-macOS.html?screen=checking), [receiving](../MagHop-macOS.html?screen=offline), [receipts](../MagHop-macOS.html?screen=delivery), [message info](../MagHop-macOS.html?screen=info) |
 | Media and safety | [Full photo](../MagHop-macOS.html?screen=photo), [attachments](../MagHop-macOS.html?screen=attachment), [recording](../MagHop-macOS.html?screen=record), [transcript](../MagHop-macOS.html?screen=transcript), [audio files](../MagHop-macOS.html?screen=audio), [invalid signature](../MagHop-macOS.html?screen=invalid), [report](../MagHop-macOS.html?screen=safety) |
 | First run | [Public name](../MagHop-macOS.html?screen=onboarding), [server choice](../MagHop-macOS.html?screen=server-choice), [custom server](../MagHop-macOS.html?screen=setup), [LAN](../MagHop-macOS.html?screen=lan), [restore](../MagHop-macOS.html?screen=restore), [import](../MagHop-macOS.html?screen=import) |

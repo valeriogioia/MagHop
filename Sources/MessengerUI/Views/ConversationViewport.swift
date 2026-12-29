@@ -47,6 +47,12 @@ struct ConversationViewport: Equatable {
         contentHeight <= visibleHeight
     }
 
+    /// Whether nothing of the latest message is covered. A scroll to the end leaves the 12 pt of
+    /// margin below it out of sight.
+    var isAtEnd: Bool {
+        distanceToEnd <= 14
+    }
+
     /// Whether the reader is at the end, given the viewport before the change. A message that
     /// arrives makes the content taller before it is followed: a reader who was at the end
     /// still counts as there.
@@ -80,6 +86,23 @@ final class ConversationVisibleRows {
     var revealed: (message: UUID, frame: CGRect)?
     /// The visible part last reported.
     var viewport: ConversationViewport?
+    /// Until when the conversation counts as being at its end, because a scroll takes it there.
+    private var headsToEndUntil = Date.distantPast
+
+    /// Whether a scroll to the end is under way: messages that arrive meanwhile are followed.
+    var headsToEnd: Bool {
+        Date() < headsToEndUntil
+    }
+
+    /// Records a scroll to the end, which takes less than a second.
+    func startsToEnd() {
+        headsToEndUntil = Date().addingTimeInterval(1)
+    }
+
+    /// Records that the reader, or a jump to a message, takes the conversation elsewhere.
+    func leavesEnd() {
+        headsToEndUntil = .distantPast
+    }
 
     /// Whether a message is whole between the header and the composer, or fills the space.
     func shows(_ message: UUID) -> Bool {

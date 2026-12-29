@@ -773,17 +773,37 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv.ax .ps-input textarea{min-height:3em}
 #ps-simulation{margin:0 0 12px}
 #ps-simulation button{min-height:44px}
-/* RM-062. The divider scrolls with the transcript. The jump button owns a separate row. */
+/* RM-062. Only the live arrival count reserves a row above the composer. */
 .ma-phone .ma-chat.ur-thread{position:relative;overflow-anchor:none;gap:12px;padding:12px 16px}
 .ur-thread .ur-divider{display:flex;align-items:center;gap:12px;align-self:stretch;font:650 .81em/1.3 var(--rt-font);letter-spacing:-.012em;color:var(--link);text-align:center;min-height:25px;margin:2px 0}
 .ur-thread .ur-divider::before,.ur-thread .ur-divider::after{content:"";height:1px;flex:1 0 16px;background:currentColor;opacity:.38}
 .ur-thread .mv-day+.ur-divider{margin-top:-3px}
 
-.ur-dock{flex:none;display:flex;justify-content:center;padding:6px 16px 2px}
+.ur-dock{flex:none;display:flex;justify-content:center;padding:6px 72px 8px}
 .ur-dock[hidden]{display:none}
 .ur-thread:has(+.ur-dock:not([hidden])){mask-image:linear-gradient(black calc(100% - 18px),transparent)}
 .mv .ur-jump{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;max-width:100%;padding:9px 17px;border-radius:26px;border:1px solid var(--rt-edge);background:var(--rt-surface);color:var(--link);box-shadow:var(--rt-surface-shadow);backdrop-filter:blur(20px);font:650 .9em/1.22 var(--rt-font);letter-spacing:-.018em}
-.mv .ur-jump svg{width:1.07em;height:1.07em;flex:none}
+/* The zero-height anchor follows the full composer inset, including a tray or reply. */
+.jl-anchor{position:relative;align-self:stretch;flex:0 0 0;z-index:2}
+.jl-anchor .jl-jump{position:absolute;inset-inline-end:calc(var(--jl-composer-inset,16px) + var(--jl-entry-inset,5px));bottom:8px}
+.ma-phone .jl-anchor{--jl-composer-inset:14px}
+.jl-anchor:has(~.mv-compose .mv-entry.expanded){--jl-entry-inset:9px}
+.ma-phone .ma-chat.ur-thread[data-unread^=jl]{gap:14px}
+.ur-thread[data-unread^=jl] :is(.in+.out,.out+.in){margin-block-start:2px}
+.mv .jl-jump,.ds-sample .jl-jump{
+ display:grid;place-items:center;width:44px;height:44px;padding:0;box-sizing:border-box;
+ border-radius:50%;border:1px solid var(--rt-edge);color:var(--rt-ink);
+ background:color-mix(in srgb,var(--rt-received) 86%,transparent);
+ -webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);
+ box-shadow:inset 0 1px 1px rgb(255 255 255 / .25),0 3px 11px rgb(8 28 54 / .16);
+}
+.jl-jump svg{width:26px;height:26px}
+[data-design=pop] :is(.mv,.ds-sample) .jl-jump{color:var(--rt-primary);background:var(--rt-surface);border-color:color-mix(in srgb,var(--rt-ink) 26%,var(--rt-edge));box-shadow:0 2px 6px rgb(0 0 0 / .14)}
+.mv .jl-jump[hidden]{display:none}
+.jl-jump:active{filter:brightness(.88)}
+.ds-jump-sample{display:flex;align-items:center;justify-content:flex-end}
+@media (prefers-reduced-transparency:reduce){.mv .jl-jump,.ds-sample .jl-jump{background:var(--rt-received);backdrop-filter:none}}
+@media (forced-colors:active){.mv .jl-jump,.ds-sample .jl-jump{border:2px solid ButtonText}}
 [data-design=pop] .mv .ur-jump{background:var(--rt-primary);color:var(--rt-primary-ink);border-color:transparent;box-shadow:none;font-weight:740}
 [data-design=pop] .ur-thread .ur-divider{font-weight:750}
 [data-design=pop] .ur-thread .ur-divider::before,[data-design=pop] .ur-thread .ur-divider::after{height:2px;opacity:.55}
@@ -1138,6 +1158,15 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .review-notice{margin:8px 0 14px;padding:14px 16px 3px;border:1px solid var(--line);border-radius:16px;background:var(--warn-bg)}
 .review-notice strong,.review-error{display:flex;align-items:flex-start;gap:8px}.review-notice strong{color:var(--warn)}
 .review-notice .glyph,.review-error .glyph{width:19px;height:19px;flex-shrink:0}.review-notice p{margin:7px 0}
+.rn-network .mv-row{gap:9px;padding-block:10px}
+.rn-network+.mv-section{margin-top:14px}
+.mv .rn-network+.mv-section+.ap-browser{margin-top:12px}
+.rn-network .mv-row>.glyph{flex:none}
+.rn-network .mv-txt{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+.rn-network .mv-txt>span:first-child{min-width:0}
+.rn-network .mv-txt .mv-state{margin:0;font-size:.81em}
+.rn-network .rn-retry{font-size:.87em;font-weight:600;color:var(--link)}
+.rn-network .mv-row:active{background:var(--tint)}
 .review-notice .mv-quiet{padding-inline:0}.server-line .mv-state{margin:0}.server-line>.glyph:last-child{width:16px;color:var(--sub)}
 .mv .neutral,.inbox .neutral{color:var(--sub)}.review-error{font-size:.9em;color:var(--danger);line-height:1.35}.ctx-source .review-error{margin:4px 0 6px}
 .mv .id-alert [data-mv=svRemove],.mv [data-go="mvp-svRemove"]{color:var(--danger)}
@@ -2898,6 +2927,10 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
           <button type="button" aria-pressed="false" data-phase="offCheck">Checking</button>
           <button type="button" aria-pressed="false" data-phase="offDownload">Receiving</button>
         </div></div><p>One 44 pt button under Chats. Keep 13 pt semibold in Pop and medium in Glass. Fade only the text over 150 ms, instantly with Reduce Motion. Use the compact phrase at large sizes and retain the full VoiceOver label. During a measured download, place a 17 pt ring 5 pt after the count. The count tracks complete messages and the ring tracks the current file transfer. Keep both in the same button. Return to Connected on completion.</p></article>
+      <article><h3>Jump to latest</h3>
+        <div class="ds-sample ds-jump-sample"><a class="jl-jump" href="#library" data-ds-screen="mvp-jlHistory" aria-label="Preview Jump to latest message"></a></div>
+        <p>Use a 44 pt circle with <code>chevron.down</code>, centered over Send and 8 pt above the full composer. Float it over the thread without changing the scroll position. Pop pairs a primary chevron with an outlined surface. Glass uses a bordered material with an opaque fallback. The <a href="#library" data-ds-screen="mvp-jlIncoming">new message count</a> has its own action.</p>
+      </article>
       <article><h3>File actions</h3><div class="ds-sample ds-action-stack"><a class="pbtn primary" href="#library" data-ds-screen="mvp-maFileDetails">Open</a><a class="pbtn secondary" href="#library" data-ds-screen="mvp-maFileList">Files…</a></div><p>A large <a href="?screen=mvp-maFilePDF#library">File details sheet</a> keeps Back at the top left. Place Open above the save and share actions. <a href="?screen=mvp-maFileRisk#library">Confirm once</a> for active content or a sender outside Contacts. Hold a message with several files to choose one via “Files…”. Keep <a href="?screen=mvp-maFileListMissing#library">missing rows</a> in place and preserve the original size in details. In <a href="?screen=mvp-shUnverified#library">Shared in chat</a>, withhold all file actions while the signature remains unverified. In the <a href="?screen=mvp-maLargeFileMenuEnd#library">AX5 message menu</a>, let each action grow with its text before scrolling the list.</p></article>
       <article><h3>Symbols</h3><div class="ds-sample ds-icons" id="ds-icons"></div>
         <div id="ds-relay-receipt"></div>
@@ -3703,7 +3736,7 @@ const mvpBoards = [
     ['vpLanguage','Transcription language','Automatic follows the device language. Choose a language to override it for manual and automatic transcription.','Selection|Offer Automatic, English, French, German, Italian and Spanish. The initial download may take time. Changing the setting alone leaves saved transcripts intact.','vpOff,vpOn,maTxAuto'],
     ['vpLarge','Large text','Wrap setting names. Keep the selected language on its own line. Allow vertical scrolling and preserve focus when a choice changes.','VoiceOver|Read each switch with its own value. Announce the selected language once. Keep the explanatory text below each group.','vpOff,vpOn,vpLanguage,vpEntry']]],
   ['mvp-link','Connection',[
-    ['online','Connected','Connected to the server and listening for LXMF announces. A recent announce is evidence of activity, not guaranteed reachability.','Active window|Count distinct peers heard in the last 30 minutes, including the boundary. Tap or hold a peer for the same choices as on the server.','apConnection,apNew,chats,zero,retry'],
+    ['online','Connected','Connected to the server and listening for LXMF announces. A recent announce is evidence of activity, not guaranteed reachability.','Active window|Count distinct peers heard in the last 30 minutes, including the boundary. Tap or hold a peer for the same choices as on the server.','rnBoth,rnAdd,apConnection,apNew,chats,zero,retry'],
     ['zero','No active peers','A working server can have zero recent peers. Keep the connection visibly healthy.','History|Show the actual last announce if one exists, even beyond 30 minutes. Use “None yet” only if no announce has been received.','new,empty'],
     ['retry','Reconnecting','A previously working connection dropped. Keep local chats available while the transport retries.','Feedback|Amber status and plain-language reason. Update seconds visually. Announce loss and restoration once each, never each tick. Preserve last-known announce.','online,chats'],
     ['unreachable','First attempt failed','There has never been a successful connection to this server. Keep host and port available for correction.','Recovery|Retry the same endpoint or edit it. A timeout alone does not establish that local network permission was denied.','server,online'],
@@ -3760,7 +3793,7 @@ const mvpBoards = [
     ['replyMissing','Unavailable original','A missing, deleted or unsafe source has no author, preview or jump action. The answer remains readable.','Privacy|Resolve the reference only in this conversation. Replace the placeholder if the original arrives and verifies later. Never fetch a missing original just to fill the quote.','replySent,menuHidden'],
     ['largeReply','Large text reply','Keep the quote above the composer. Let the author wrap and keep the cancel action reachable with a 44 pt target.','Accessibility|Speak Replying to Alice and the excerpt when selected. Keep the keyboard and text selection when cancelling. Reduce Motion uses a stationary arrow and an outline.','replyCompose,replySent']]],
   ['mvp-messages','Message status',[
-    ['thread','Conversation','Swipe right on an eligible message or choose Reply from its menu. Group each message with its sender, text, time and state in reading order.','Header|Show Connected for an open contact link, otherwise the last-heard tier. Keep an address suffix for ambiguous names. Tap for the full copyable LXMF address.','rxQuick,replySwipe,blMenu,blMessage,maPick,rhOpen,rhRecent,menuActive,menuValid,contact,delivery,signature,near'],
+    ['thread','Conversation','Swipe right on an eligible message or choose Reply from its menu. Group each message with its sender, text, time and state in reading order.','Header|Show Connected for an open contact link, otherwise the last-heard tier. Keep an address suffix for ambiguous names. Tap for the full copyable LXMF address.','jlHistory,rxQuick,replySwipe,blMenu,blMessage,maPick,rhOpen,rhRecent,menuActive,menuValid,contact,delivery,signature,near'],
     ['delivery','Delivery states','Keep outgoing text at full contrast. Show a short text receipt below each bubble and one reason on failure.','Meanings|Label relay acceptance Stored for delivery. Use Delivered for either a direct proof or a matched delivery receipt. Show the difference in Message info.','drStored,drProof,offDirect,offStored,thread,signature'],
     ['signature','Incoming signatures','Tap a message to see its signature. Keep the text visible while waiting for the sender’s identity and when verification is no longer possible. Hide only a message with an invalid signature.','Reading order|Read the verification notice before the body. Pending checks can resolve for up to 7 days after arrival. When the data is unavailable, remove the clock and waiting text.','signatureInfo,menuPending,menuHidden,menuValid,contact,chats'],
     ['signatureInfo','Couldn’t verify message','Use Couldn’t verify for a message that can no longer be checked. The signature did not fail a check.','Message info|Older versions may lack the verification data. For new messages, checks end after 7 days. Keep Copy available. Omit Retry, Reply and reactions.','signature,menuPending,menuHidden']]],
@@ -3882,6 +3915,12 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-identity-removal'),0,
   ['largeBkPassword','Large text','Let labels and instructions wrap above secure fields. Keep the action reachable with the keyboard and accessibility text sizes.','Focus|Provide accessible field labels and errors. Keep the password masked in announcements and the app switcher.','bkPassword,bkFiles']]]);
 
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-link')+1,0,
+ ['mvp-connection-radio','TCP & Bluetooth',[
+  ['rnBoth','Servers and radio','Connection shows saved TCP servers and one nearby RNode together. The Bluetooth link connects this device to the radio. LoRa carries traffic from there.','Independent connections|Open TCP servers to manage endpoints. Tap the RNode to edit its radio settings. Keep the network status Connected while either transport is ready. Count each recent LXMF destination once across both.','rnAdd,rnDown,rnOnly,svList,online'],
+  ['rnAdd','Add a radio','Use Add radio to find a Bluetooth RNode, review its LoRa profile and connect. Keep the server connections running throughout.','Bluetooth|Request access only when needed. Wait for radio initialization before marking the link connected. Backing out preserves the existing setup.','rnBoth,rnDown,svList'],
+  ['rnDown','Radio disconnected','A known RNode lost its Bluetooth link. Reconnect retries only the saved radio. The TCP servers remain available.','Recovery|Show the radio name and status together. Announce the radio transition once without interrupting Chats. A failed retry keeps Reconnect available.','rnBoth,rnOnly,rnAdd'],
+  ['rnOnly','Radio only','An initialized RNode keeps MagHop connected while every TCP server is disconnected. Open TCP servers to connect one saved endpoint.','Availability|The RNode being ready says nothing about a specific peer or relay. Keep the offline delivery preference separate from relay reachability. Preserve each interface’s own status and retry schedule.','rnBoth,svList,rnDown']
+ ]],
  ['mvp-manual-announce','Manual announce',[
   ['anHold','Hold the connection row','In Chats, touch and hold the connection status to reveal Announce now. A regular tap still opens Connection.','Gesture|Scope the gesture to the existing status button. Scrolling, lifting early or dismissing the menu must never request an announce.','anMore,anRequested,online'],
   ['anMore','Connection menu','The More button in Connection offers the same action without a long press. Zero active peers is a valid connected state.','Accessibility|Give the status row a native VoiceOver custom action named Announce now when connected. The More button exposes an ordinary alternative.','anHold,anRequested,anOffline'],
@@ -4428,16 +4467,20 @@ const psFrames=new Set(psBoards.flatMap(b=>b[2].map(entry=>entry[0])));
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-profile-photo'),0,...psBoards);
 // RM-062. The opening count and the live count have independent lifetimes.
 const urBoards=[
+ ['mvp-jump-latest','Jump to latest',[
+  ['jlHistory','Reading history','Tap the down chevron to return to the newest message, even when there are no new arrivals. Scroll up to bring it back.','Position|Show the 44 pt control at 88 pt above the end. Hide it within 44 pt. Float it above the composer and any attached items without moving the message list.','jlIncoming,jlEnd,thread,urDay'],
+  ['jlIncoming','New messages below','Tap the count to read from the first new arrival. Tap the chevron to go straight to the end. Each action preserves the draft.','Separate targets|Keep the count centered, clear of the trailing control. Retire unseen IDs as the reader passes them. Keep the original unread divider and delivery receipts unchanged.','jlHistory,jlEnd,urTray,urLarge'],
+  ['jlEnd','Latest message','At the end, both controls disappear. Scroll back or use Receive message to try the near-bottom behavior.','Motion and focus|Use a 280 ms ease-out. A manual scroll stops it. Jump immediately with Reduce Motion. VoiceOver reads “Jump to latest message”. Focus the last message on arrival unless the reader is editing.','jlHistory,jlIncoming,urFirst']]],
  ['mvp-unread','First unread message',[
   ['urFirst','Unread messages','Start at the first unread incoming message. Keep one short, complete message above the divider when it fits.','Opening count|Capture incoming IDs before marking the chat read. Keep this count and position until the chat closes. They never trigger read receipts.','urDay,urLate,urLatest,urReading'],
   ['urDay','New day · 200 unread','Show the date first, then the unread divider and the first message. Start here even after a large relay download.','Position|Use the first unread ID in arrival order. Place the day chip near the top and omit yesterday’s context. Open without scrolling animation.','urLate,urReading,urLarge'],
   ['urLate','Late arrivals','Two messages arrived at 09:41, after the last reply. Show the opening count above the first new arrival.','Reading position|Preserve the visible anchor while reading. The next open clears the divider and leaves both timing captions intact.','arBurst,offInfo,urLatest'],
   ['urLatest','All caught up','With no unread messages, open directly at the newest message. A new arrival here stays in view.','Follow|Follow the bottom when the reader is within 44 pt of it and is not dragging. Otherwise keep the visible message and its offset.','urReading,urFirst,chats']]],
  ['mvp-unread-jump','New messages while reading',[
-  ['urReading','Reading earlier messages','Two new messages arrived below the visible history. Keep the current passage still. Tap the pill to reach the first new arrival.','Jump|Count unseen incoming messages below the viewport. Remove each from the live count when its start comes into view. Hide the pill at zero.','urCaught,urTray,urLarge,urFirst'],
+  ['urReading','Reading earlier messages','Keep the current passage still. Tap the count for the first new arrival, or the chevron for the latest message.','Jump|Count unseen incoming messages below the viewport. Remove each from the live count when its start comes into view. Hide the pill at zero.','urCaught,urTray,urLarge,urFirst'],
   ['urTray','Attachment tray','The pill sits above the entire composer, including the attachment tray. Try the jump with the caption in place.','Safe area|Keep the pill clear of the keyboard. Grow the composer upward without moving the top visible message. Preserve the draft, selection and attachments.','urReading,urCaught,maPhoto'],
   ['urCaught','After the jump','Land on the first new message, stopping at the end if the remaining messages fit. Both new messages are visible here.','More arrivals|Keep the pill for any remaining unseen messages below. At the bottom, follow fresh arrivals without showing a pill or adding another divider.','urReading,urLatest'],
-  ['urLarge','Large text','The opening count stays fixed. The separate jump button counts only later arrivals. Both labels grow with Dynamic Type.','VoiceOver|Start on the divider and read the first incoming message next. Announce new arrivals politely as a batch without stealing focus. Skip motion on open and with Reduce Motion.','urFirst,urReading,largeChat']]]
+  ['urLarge','Large text','The opening count stays fixed. Only the count pill tracks later arrivals. Let labels wrap beside the separate Jump to latest message control.','VoiceOver|Start on the divider and read the first incoming message next. Announce new arrivals politely as a batch without stealing focus. Skip motion on open and with Reduce Motion.','urFirst,urReading,largeChat']]]
 ];
 const urFrames=new Set(urBoards.flatMap(b=>b[2].map(entry=>entry[0])));
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-inbox')+1,0,...urBoards);
@@ -6960,7 +7003,19 @@ function mvTranscript(screen,p,snapshot){
    mvMessage('Great. Can you send your field notes?','09:18','','',mvLabel(p));
  }
  else if(p.addr===mvMallory.addr){body+=mvWarnings(snapshot,true)}
- else if(p.addr===mvPeers[0].addr){body+=mvMessage('Are you on the mesh yet?',snapshot?'16:37':'15:45','','',mvLabel(p))+mvMessage('Yes, I can hear you.',snapshot?'16:39':'15:47','Delivered')+mvMessage('Good signal here too.',snapshot?'16:40':'15:48','','',mvLabel(p))}
+ else if(p.addr===mvPeers[0].addr){
+  // The live conversation includes the history above the short board sample.
+  if(!snapshot&&screen==='thread')body+=mvMessage('Do you still have the map?','14:09','','',mvLabel(p))+
+   mvMessage('Yes, I marked the path by the lake.','14:14','Delivered')+
+   mvMessage('We’re just leaving the cabin.','14:29','','',mvLabel(p))+
+   mvMessage('Meet at the bridge?','14:31','Delivered')+
+   mvMessage('Sounds good. I’ll wait by the mill.','14:37','','',mvLabel(p))+
+   mvMessage('I’ll take the radio with me.','14:45','Delivered')+
+   mvMessage('The signal drops after the bend.','15:12','','',mvLabel(p))+
+   mvMessage('I’ll check again at the ridge.','15:24','Delivered')+
+   mvMessage('Which way are you going?','15:39','','',mvLabel(p))+
+   mvMessage('I’m on the north trail.','15:41','Delivered');
+  body+=mvMessage('Are you on the mesh yet?',snapshot?'16:37':'15:45','','',mvLabel(p))+mvMessage('Yes, I can hear you.',snapshot?'16:39':'15:47','Delivered')+mvMessage('Good signal here too.',snapshot?'16:40':'15:48','','',mvLabel(p))}
  else if([...inboxExamples,...profileThreads].some(row=>row.p.addr===p.addr)){
   const row=[...inboxExamples,...profileThreads].find(item=>item.p.addr===p.addr);
   if(row.time==='Yesterday')body='<div class="mv-day">Yesterday</div>';
@@ -7225,9 +7280,63 @@ const serverSamples=[
 ];
 let serverDemo=structuredClone(serverSamples),serverSelection='bay',serverView='mixed',permissionDemo='nAsk';
 const serverScreen=id=>id==='bay'?'svHold':id==='lake'?'svOffice':'svOK';
+// Keep the Bluetooth preview independent of the earlier Wi-Fi bridge and saved server examples.
+const rnFrames=new Set(['rnBoth','rnAdd','rnDown','rnOnly']);
+let rnCurrent='rnBoth',rnSaved={...defaults},rnSetup=null,rnPending=false;
+const rnPaused=new Set();
+/** Keep the current radio example across a round trip through Chats or Settings. */
+function rnDestination(){
+ return mvState.connected?rnCurrent:'online';
+}
+/** Keep both transport rows accessible as whole buttons even when their status wraps. */
+function rnRow(glyph,title,sub,status,action,disclose=true){
+ return '<button type="button" class="mv-row" '+action+'>'+icon(glyph)+
+  '<span class="mv-txt"><span><strong><bdi>'+h(title)+'</bdi></strong><small>'+h(sub)+'</small></span>'+status+'</span>'+
+  (disclose?'<span aria-hidden="true" class="mv-tail">'+icon('next')+'</span>':'')+'</button>';
+}
+/** Combine the two interface summaries without counting a destination twice. */
+function rnOverview(frame,snapshot){
+ const routes=phonePeers.routes(reviewedServers(snapshot,false),frame,snapshot);
+ const tcp=frame==='rnOnly'?routes.filter(row=>!snapshot&&!rnPaused.has(row.id)):routes;
+ const up=tcp.filter(row=>row.phase==='Connected').length;
+ const waiting=tcp.some(row=>row.phase==='Waiting to retry'||row.phase==='Connecting');
+ const saved=snapshot?defaults:rnSaved;
+ const linked=frame==='rnBoth'||frame==='rnOnly',pending=!snapshot&&frame==='rnDown'&&rnPending;
+ const ready=up>0||linked;
+ const phase=ready?'Connected':waiting||pending?'Reconnecting':'Disconnected';
+ const tcpState=up?up+' connected':waiting?'Reconnecting':'Disconnected';
+ const servers=rnRow('globe','TCP servers',routes.length+' saved',mvStateLabel(up?'good':waiting?'warn':'neutral',tcpState),mvGo('svList'));
+ const device=linked?rnRow('bt',saved.name,'Bluetooth LE · SF'+saved.sf,mvStateLabel('good','Connected'),mvAct('rnEdit')):
+  frame==='rnAdd'?rnRow('bt','Add radio','RNode via Bluetooth LE','',mvAct('rnPair')):
+  rnRow('bt',saved.name,pending?'Bluetooth LE':'Bluetooth LE · Disconnected',pending?mvStateLabel('warn','Connecting'):'<span class="rn-retry">Reconnect</span>',mvAct('rnReconnect')+(pending?' disabled':''),false);
+ const recent=phonePeers.activeAddresses(tcp);
+ if(linked&&!recent.includes(phonePeers.addresses[0]))recent.unshift(phonePeers.addresses[0]);
+ const peers=phonePeers.visible(recent,snapshot);
+ const body=mvTitle('Connection')+mvStateLabel(serverTone(phase),phase)+anFeedback(false)+
+  '<div class="rn-network">'+mvCard(servers+device)+'</div>'+offlineRelaySection(false,!ready,snapshot)+
+  (peers.length||!snapshot&&phonePeers.hasFilter()?phonePeers.rows(peers,frame,snapshot):phonePeers.cold('No recent peers','Peers appear here after they announce.'))+
+  mvSection('Last announce',mvCard(mvRow('Last announce received','4 min ago','time')));
+ return {ready,body};
+}
+/** A radio-only sample can reconnect a saved endpoint without modifying other samples. */
+function rnPrepare(frame,from){
+ if(rnFrames.has(frame)){
+  if(frame==='rnOnly'&&rnCurrent!==frame)serverDemo.forEach(row=>rnPaused.add(row.id));
+  if(frame!=='rnOnly')rnPaused.clear();
+  rnCurrent=frame;
+  serverView='mixed';
+ }else if(frame==='svList'&&from===mid('rnOnly'))serverView='radio';
+}
+/** Reuse the LoRa setup draft and return here only after the simulated radio is ready. */
+function rnStart(action){
+ rnSetup={previous:radio,depth:historyIds.length};
+ radio={...(action==='rnPair'?defaults:rnSaved)};
+ visit(action==='rnPair'?'bt':'settings');
+}
 /** Read each server separately so one failure cannot displace an available route. */
 function reviewedServers(snapshot,solo){
  const rows=snapshot?serverSamples:serverDemo;
+ if(!snapshot&&serverView==='radio')return rows.map(row=>rnPaused.has(row.id)?{...row,phase:'Disconnected'}:row);
  return solo?rows.map(row=>row.id==='bay'?row:{...row,phase:'Disconnected'}):rows;
 }
 /** Use one semantic dot alongside the text label across Connection and Servers. */
@@ -8720,7 +8829,7 @@ function urExample(v){
  const late=(time,text)=>arBubble(mvLabel(v.peer),text,arTimes(time,'09:41'),'ur-'+time);
  const earlier=showDay+received('08:15','Did you sleep well?')+sent('08:16','Yes! The lake is so quiet.')+
   received('08:19','I’ll bring coffee.')+sent('08:21','I’ll bring the map.');
- const trail=received('08:28','Do you remember the old stone bridge?')+sent('08:30','The one near the mill?')+
+ const trail=received('08:28',f.startsWith('jl')?'Remember the old stone bridge?':'Do you remember the old stone bridge?')+sent('08:30','The one near the mill?')+
   received('08:33','Yes. Take the path on the left just before it.')+
   sent('08:34','Got it. Is there a sign?')+received('08:35','Look for a blue arrow on the big oak.')+
   sent('08:38','Found it!')+received('08:39','Keep going until you see the dock.')+
@@ -8729,7 +8838,14 @@ function urExample(v){
  v.unread={seen:new Set(),serial:0};
  v.large=f==='urLarge';
  if(f==='urTray'){v.items=['photo'];v.text='Here’s the cabin.'}
- if(f==='urFirst'){
+ if(f==='jlHistory'||f==='jlIncoming'||f==='jlEnd'){
+  v.transcript=earlier+trail;
+  v.text='I can see the dock.';
+  if(f!=='jlHistory')for(let i=0;i<8;i++){
+   v.transcript+=urArrival(v);
+   if(f==='jlEnd')v.unread.seen.add(v.unread.serial);
+  }
+ }else if(f==='urFirst'){
   v.transcript=earlier+received('08:28','I’m at the old bridge.')+sent('08:31','Which way from here?')+
    urDivider(6)+received('08:33','Turn left just before the bridge.')+
    received('08:34','There’s a blue arrow painted on the big oak. Can you see it?')+
@@ -8741,7 +8857,7 @@ function urExample(v){
    received('06:20','Morning! We made it to the lake.')+received('06:21','We came up the north trail.')+
    received('06:22','The river is still too high to cross on foot.')+received('06:23','Use the bridge by the mill instead.')+
    received('06:24','I marked the turn with a blue arrow.')+received('06:25','I’ll send our trail log now.')+
-   received('06:26','Each point has the elevation and distance from the bridge.')+
+   received('06:26','Elevation and distance\nfrom the bridge are in the log.')+
    Array.from({length:193},(_,i)=>{
     const minutes=387+i,time=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
     return received(time,'Trail point '+(i+1)+' · '+((i+1)*.07).toFixed(2)+' km · '+Math.round(848+i*2+12*Math.sin(i/8))+' m');
@@ -8763,22 +8879,99 @@ function urExample(v){
 }
 /** Give each new incoming message a stable local ID for the lifetime of the example. */
 function urArrival(v){
- const texts=['I’m by the red canoe on the other side of the lake.','Wave if you can see me!','I saved you a seat.','We’re leaving in ten minutes.','See you on the other side.'];
+ const example=v.frame.startsWith('jl');
+ const texts=['I’m by the red canoe on the other side of the lake.','Wave if you can see me!',...(example?
+  ['We’ve just reached the far bank.','The path is dry all the way down.','There’s a picnic table under the trees.','I left your jacket there.','We’re near the boathouse now.','Can you see the dock?']:
+  ['I saved you a seat.','We’re leaving in ten minutes.','See you on the other side.'])];
+ const times=example?['09:30','09:31','09:33','09:34','09:36','09:38','09:40','09:41']:['09:39','09:40'];
  const id=++v.unread.serial;
- return mvMessage(texts[(id-1)%texts.length],id===1?'09:39':id===2?'09:40':'Now','','',mvLabel(v.peer))
+ return mvMessage(texts[(id-1)%texts.length],times[id-1]??'Now','','',mvLabel(v.peer))
   .replace('class="mv-message','data-arrival="'+id+'" class="mv-message');
 }
 /** Reserve space above the full composer. A growing draft or attachment tray never covers the action. */
 function urDock(v){
  const count=v.unread.serial-v.unread.seen.size;
  return '<div class="ur-dock"'+(count?'':' hidden')+'><button type="button" class="ur-jump" aria-description="Jump to the first new message below."><span>'+
-  urCount(count,'new')+'</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v14m-6-6 6 6 6-6"/></svg></button></div>';
+  urCount(count,'new')+'</span></button></div>';
+}
+
+const jlChevron='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 8.5 8 8 8-8"/></svg>';
+let jlDispose;
+/** Use the same tail distance for the static sheets and the live scroll view. */
+function jlDistance(thread){
+ return Math.max(0,thread.scrollHeight-thread.clientHeight-thread.scrollTop);
+}
+/** Keep the button outside the transcript so it never scrolls or adds a gap to the history. */
+function jlPlace(thread){
+ const anchor=thread.nextElementSibling?.matches('.ur-dock')?thread.nextElementSibling:thread;
+ if(!anchor.nextElementSibling?.matches('.jl-anchor')){
+  anchor.insertAdjacentHTML('afterend','<div class="jl-anchor"><button type="button" class="jl-jump" aria-label="Jump to latest message" hidden>'+jlChevron+'</button></div>');
+ }
+ const button=anchor.nextElementSibling.firstElementChild;
+ button.hidden=jlDistance(thread)<88;
+ return button;
+}
+/** Scroll just this conversation. The count pill retains its independent first-arrival action. */
+function jlBind(thread,arrived){
+ const button=jlPlace(thread),controller=new AbortController(),signal=controller.signal;
+ let animation=0,near=jlDistance(thread)<=44;
+ function sync(){
+  const gap=jlDistance(thread);
+  near=gap<=44;
+  if(!animation)button.hidden=button.hidden?gap<88:near;
+ }
+ function stop(){
+  cancelAnimationFrame(animation);
+  animation=0;
+  sync();
+ }
+ function jump(){
+  if(animation)return;
+  const start=thread.scrollTop,begin=performance.now();
+  function step(now){
+   if(!thread.isConnected)return;
+   const t=paused||motionPreference.matches?1:Math.min(1,Math.max(0,(now-begin)/280));
+   // Aim at the final viewport from the start, even while the count still occupies a row.
+   const dock=thread.nextElementSibling;
+   const inset=dock?.matches('.ur-dock')?dock.offsetHeight:0;
+   const end=Math.max(0,thread.scrollHeight-thread.clientHeight-inset);
+   thread.scrollTop=end-(end-start)*(1-t)**3;
+   if(t<1){animation=requestAnimationFrame(step);return}
+   animation=0;
+   arrived?.();
+   sync();
+   if(document.activeElement?.closest('.mv-compose'))return;
+   const last=thread.lastElementChild;
+   if(last){
+    if(!last.hasAttribute('tabindex'))last.tabIndex=-1;
+    last.focus({preventScroll:true});
+   }
+  }
+  step(begin);
+ }
+ button.addEventListener('pointerdown',e=>{
+  if(document.activeElement?.closest('.mv-compose'))e.preventDefault();
+ });
+ button.addEventListener('click',jump);
+ thread.addEventListener('scroll',sync,{passive:true,signal});
+ for(const type of ['pointerdown','touchstart','wheel','keydown']){
+  document.addEventListener(type,()=>{if(animation)stop()},{passive:true,capture:true,signal});
+ }
+ const resize=new ResizeObserver(()=>{
+  if(near&&!animation)thread.scrollTop=thread.scrollHeight;
+  sync();
+ });
+ resize.observe(thread);
+ jlDispose=()=>{controller.abort();resize.disconnect();cancelAnimationFrame(animation)};
+ return {sync,jump,stop};
 }
 
 /** Choose the visible range before the first paint, in unscaled phone points. */
 function urPosition(thread){
  const frame=thread.dataset.unread,divider=thread.querySelector('.ur-divider');
- if(frame==='urReading'||frame==='urTray'){
+ if(frame==='jlHistory'||frame==='jlIncoming'){
+  thread.scrollTop=thread.querySelector('[data-message-time="08:21"]').offsetTop-12;
+ }else if(frame==='urReading'||frame==='urTray'){
   thread.scrollTop=thread.querySelector('[data-message-time="08:28"]').offsetTop-12;
  }else if(divider){
   const before=divider.previousElementSibling;
@@ -8792,8 +8985,12 @@ function urActivate(v,thread,demo){
  const dock=thread.nextElementSibling,button=dock.querySelector('button');
  if(state.top==null)urPosition(thread);
  else thread.scrollTop=state.top;
- const bottom=()=>thread.scrollHeight-thread.scrollTop-thread.clientHeight<=44;
+ const bottom=()=>jlDistance(thread)<=44;
  const pending=()=>[...thread.querySelectorAll('[data-arrival]')].filter(row=>!state.seen.has(Number(row.dataset.arrival)));
+ const latestControl=jlBind(thread,()=>{
+  for(const row of pending())state.seen.add(Number(row.dataset.arrival));
+  update();
+ });
  /** Retire arrivals as their first lines come into view. Never consume the frozen opening count. */
  function update(){
   const edge=thread.scrollTop+thread.clientHeight;
@@ -8801,6 +8998,7 @@ function urActivate(v,thread,demo){
   const count=state.serial-state.seen.size;
   if(count)button.querySelector('span').textContent=urCount(count,'new');
   dock.hidden=!count;
+  latestControl.sync();
   state.top=thread.scrollTop;
  }
  function latest(){thread.scrollTop=thread.scrollHeight;update()}
@@ -8812,6 +9010,7 @@ function urActivate(v,thread,demo){
  // Keep the keyboard and selection when the reader taps the button while composing.
  button.onpointerdown=e=>{if(document.activeElement.closest('.mv-compose'))e.preventDefault()};
  button.onclick=()=>{
+  latestControl.stop();
   const first=pending()[0];if(!first)return;
   const editing=document.activeElement.closest('.mv-compose');
   thread.scrollTop=first.offsetTop-12;
@@ -8832,7 +9031,7 @@ function urActivate(v,thread,demo){
    state.notice=setTimeout(()=>{
     if(thread.isConnected)mvSay(dock.hidden?'New message from '+mvLabel(v.peer)+'.':button.textContent+' below.');
    },320);
-  }else if(action==='latest')latest();
+  }else if(action==='latest')latestControl.jump();
   else if(action==='open'){
    thread.querySelector('.ur-divider')?.remove();
    v.transcript=v.transcript.replace(/<div class="ur-divider".*?<\/div>/,'');
@@ -9399,6 +9598,7 @@ function maPaint(message='',focus=''){
  if(maPlaying!=null){v.pausedKey=maPlaying;maStopAudio()}
  const root=$('#mock'),old=root.querySelector('.ma-chat'),top=old?.scrollTop;
  const reading=old&&old.scrollHeight-old.clientHeight-top>1;
+ jlDispose?.();jlDispose=null;
  root.innerHTML=maScreen(v.frame,false);mvShowDraftEnd(root);maAfterDraw();
  if(v.transcript&&v.page==='chat'&&!v.modal)ctxAfterDraw();
  const thread=root.querySelector('.ma-chat');
@@ -9517,6 +9717,7 @@ function maAfterDraw(){
  $('#ma-simulation')?.remove();$('#ur-simulation')?.remove();
  const demo=$('#details .routes');
  if(v.unread&&thread)urActivate(v,thread,demo);
+ else if(thread&&v.transcript&&!v.modal)jlBind(thread);
  if(!demo)return;
  const m=maCurrent(v),controls=[];
  if(v.page==='file'&&v.fileState==='opening'){
@@ -12397,6 +12598,11 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   body=mvHero('key')+mvTitle('Restore this identity?','Check that this is the address you backed up.')+
    mvCard(mvRow('LXMF address','…83ecabeb','identityCard')+mvRow('Backup made','December 8, 2026 at 14:06','time')+((snapshot||brRestoreCount)?mvRow('Blocked contacts','1 address','brBlock'):''))+mvHint('You’ll choose your public name next.');
   foot=mvButton('Restore identity',mvAct('restoreInstall'))+mvButton('Cancel',mvAct('restoreCancel'),true);break;
+ case 'rnBoth':case 'rnAdd':case 'rnDown':case 'rnOnly':{
+  const overview=rnOverview(frame,snapshot);
+  trailing=anAnchor(mvNavButton('anMore','More connection actions',mvAct('anMenu')+' aria-haspopup="menu" aria-expanded="false"'),'more',overview.ready,false);
+  body=overview.body;foot=mvButton('Open chats',mvGo('chats'));break;
+ }
  case 'netFirst':
   body=mvTitle('Connection')+mvStateLabel('warn','Connecting')+mvCard(mvRow('Field Hub','hub.example:4242','globe'))+mvHint('Opening a connection to this server.');
   foot=mvButton('Open chats',mvGo('chFirst'));break;
@@ -12507,7 +12713,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   trailing=mvNavButton('gear','Open Settings',mvGo('settings'))+
    '<div class="inbox-create"><button type="button" class="mv-circle inbox-plus" data-mv="chatMenu" aria-label="New chat or add contact" aria-haspopup="menu" aria-expanded="'+open+'">'+icon('inboxPlus')+'</button>'+(open?inboxMenu():'')+'</div>';
   const state=phase?phase[0]:connected?'Connected':s.statusView==='retry'?'Reconnecting':'Disconnected';
-  const destination=phase?phase[2]:connected?(screen==='offSyncNone'?'offNoRoute':empty?'zero':'online'):(s.statusView==='retry'?'retry':'online');
+  const destination=phase?phase[2]:connected?(screen==='offSyncNone'?'offNoRoute':empty?'zero':rnDestination()):(s.statusView==='retry'?'retry':'online');
   const inboxEnabled=snapshot||rlLive.mode!=='off';
   const check=!inboxEnabled||!connected?'':!snapshot&&refreshPhase!==null?refreshPhase:frame==='pullCheck'?'offCheck':frame;
   const {label,content}=inboxStatus(state,check);
@@ -12583,7 +12789,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   if(screen!=='settings'){kind='lk-identity';nav='<strong class="bk-navtitle" aria-hidden="true">Settings</strong>'}
   body=mvTitle('Settings')+mvSection('Profile',mvCard(ppSettingsProfile(snapshot)))+
   mvSection('Preferences',mvCard(appearanceRow()+vpRow(snapshot)+mvRow('Notifications',snapshot?'Off in Settings':permissionDemo==='nAsk'?'Not requested':permissionDemo==='nOn'?'On':'Off in Settings','notifyBell',mvGo(snapshot?'nDenied':permissionDemo))+drSettingsRow(snapshot)+mvRow('Help','','brHelp',mvGo('brHelp'))))+
-  mvSection('Connection',mvCard(mvRow('Servers','Manage connections','globe',mvGo('svList'))+mvRow(snapshot||s.connected?'Connected':'Disconnected','','wifi',mvGo('online'))+rlEntryRow(snapshot,false,!snapshot&&!s.connected)+alSettings(snapshot)+'<button type="button" class="mv-row mv-textbtn" data-mv="toggleLink">'+(snapshot||s.connected?'Disconnect':'Connect')+'</button>'))+
+  mvSection('Connection',mvCard(mvRow('Servers','Manage connections','globe',mvGo('svList'))+mvRow(snapshot||s.connected?'Connected':'Disconnected','','wifi',mvGo(rnDestination()))+rlEntryRow(snapshot,false,!snapshot&&!s.connected)+alSettings(snapshot)+'<button type="button" class="mv-row mv-textbtn" data-mv="toggleLink">'+(snapshot||s.connected?'Disconnect':'Connect')+'</button>'))+
   mvSection('Identity',mvCard(mvRow('Show my code','','qr',mvGo('idCard')))+mvAddressCard(mvSelf)+mvCard(mvRow('Back up identity','Save an encrypted file','bkFile',mvAct('bkOpen'))+mvRow('Import identity','Private key from another app','lkImport',lkAction('import')))+'<button type="button" class="id-delete-entry" data-mv="idAsk">'+icon('idTrash')+'Delete identity…</button>');break;
  case 'edit':{
   const value=snapshot?idSampleName:s.editName??s.name??idSampleName;
@@ -12651,6 +12857,8 @@ function finishServerSetup(server){
  mvState.connected=true;
  mvState.statusView='online';
  adoptFirstServer(mvState.server);
+ // A new installation has its first server, with no radio paired yet.
+ rnCurrent='rnAdd';rnPaused.clear();
  visit(mid('online'));
 }
 /** This heuristic only controls the inline hint. iOS decides whether to prompt. */
@@ -12665,7 +12873,10 @@ function mvShowDraftEnd(root){
  fileMenu.position(root);
  root?.querySelectorAll('[data-peer-start]').forEach(positionPeerExample);
  root?.querySelectorAll('textarea[data-mv-field="draft"]').forEach(field=>{mvFitDraft(field);if(field.value)field.scrollTop=field.scrollHeight});
- root?.querySelectorAll('.sheet .ur-thread').forEach(urPosition);
+ root?.querySelectorAll('.sheet .ur-thread').forEach(thread=>{
+  urPosition(thread);
+  jlPlace(thread);
+ });
 }
 let mvTimer;
 function mvAfterDraw(){
@@ -12674,6 +12885,11 @@ function mvAfterDraw(){
  mvShowDraftEnd($('#mock'));
  const demo=$('#details .routes');
  const stage=active.slice(4);
+ if(stage==='thread'){
+  const thread=$('#mock .mv-thread');
+  thread.scrollTop=thread.scrollHeight;
+  jlBind(thread);
+ }
  phoneContacts.mount(stage);
  phonePeers.mount(stage,demo);
  if(stage==='serverChoice'){
@@ -12828,6 +13044,7 @@ function mvPrep(id,from,remember=true){
  if(['netMixed','chMixed','settings'].includes(offScreen))serverView='mixed';
  if(['nOn','nDenied','nAsk'].includes(offScreen))permissionDemo=offScreen;
  if(offScreen==='svList'&&!['mvp-svOrder','mvp-netWait','mvp-svAdd','mvp-svEdit','mvp-svHold','mvp-svOK','mvp-svOffice','mvp-svRemove'].includes(from))serverView='mixed';
+ rnPrepare(offScreen,from);
  if(offScreen==='svHold')serverSelection='bay';
  if(offScreen==='svOffice')serverSelection='lake';
  if(offScreen==='svOK'&&!serverSelection.startsWith('added-'))serverSelection='ridge';
@@ -12875,16 +13092,29 @@ document.addEventListener('click',async e=>{
  }
  case 'restoreCancel':historyIds.length=0;visit(mid('name'),false);break;
  case 'restoreInstall':historyIds.length=0;s.name='';brReset();brSetBlocked(!!brRestoreCount);visit(mid('rName'),false);mvSay(brRestoreCount?'Identity restored with 1 blocked contact. Choose your name.':'Identity restored. Choose your name.');break;
+ case 'rnPair':case 'rnEdit':rnStart(act);break;
+ case 'rnReconnect':{
+  if(rnPending)break;
+  rnPending=true;draw();
+  setTimeout(()=>{
+   rnPending=false;
+   if(rnCurrent!=='rnDown')return;
+   rnCurrent='rnBoth';
+   if(active===mid('rnDown')){visit(mid('rnBoth'),false);mvSay(rnSaved.name+' connected.')}
+  },900);
+  break;
+ }
  case 'serverSelect':serverSelection=b.dataset.id;visit(mid(serverScreen(serverSelection)));break;
  case 'serverRetry':case 'serverToggle':{
   const row=serverDemo.find(item=>item.id===b.dataset.id);if(!row)break;
   if(act==='serverRetry'&&row.phase!=='Waiting to retry')break;
-  const opening=act==='serverRetry'||row.phase==='Disconnected'||phonePeers.offline(screen,false);
+  const opening=act==='serverRetry'||row.phase==='Disconnected'||phonePeers.offline(screen,false)||(serverView==='radio'&&rnPaused.has(row.id));
+  rnPaused.delete(row.id);
   if(opening)phonePeers.reconnected();
   row.phase=opening?'Connecting':'Disconnected';draw();mvSay(row.phase);
   if(opening)setTimeout(()=>{
    if(row.phase!=='Connecting')return;row.phase='Connected';
-   if(phonePeers.frames.has(active.slice(4))||['svHold','svOK','svOffice','svList','netWait','netMixed','chPaused','chMixed'].includes(active.slice(4))){draw();mvSay(row.name+' connected.')}
+   if(rnFrames.has(active.slice(4))||phonePeers.frames.has(active.slice(4))||['svHold','svOK','svOffice','svList','netWait','netMixed','chPaused','chMixed'].includes(active.slice(4))){draw();mvSay(row.name+' connected.')}
   },900);
   break;
  }
@@ -13215,7 +13445,7 @@ function mk(id,boardMode=false){
  const transport=boardMode?(id==='heard'?'Wi-Fi':'Bluetooth'):radio.transport;
  const title=heading, button=action;
  const segMode=sel=>seg('Internet','Radio',sel,['internet','radio'],['globe','radio']);
- const segLink=sel=>seg('Bluetooth','Wi-Fi',sel,['bt','wifi'],['bt','wifi']);
+ const segLink=sel=>rnSetup&&!boardMode?'':seg('Bluetooth','Wi-Fi',sel,['bt','wifi'],['bt','wifi']);
  if(['mode','internet','radio'].includes(id)){
    const isRadio=id==='radio';back=false;
    content=art('bubble',id==='internet'?'large':'')+title('How would you like to connect?')+para('If you’re unsure, start with Internet.')+segMode(isRadio?1:0)+fine(isRadio?'Use an RNode to send messages over LoRa.':'Use Wi-Fi or mobile data.');
@@ -13336,7 +13566,7 @@ const libraryBoardTags={
  'contact-receive':'contacts share card chat received add save review address privacy',
  'contact-remove':'contacts remove delete confirmation blocked privacy address book',
  contacts:'contacts address book saved contacts directory search address names blocked', 'contacts-states':'contacts saved empty no matches search accessibility large text',
- inbox:'chats contacts','chat-search':'chats search messages results highlight unread',unread:'chat messages unread','unread-jump':'chat messages unread jump',person:'contacts identity',messages:'messages chat',
+ inbox:'chats contacts','chat-search':'chats search messages results highlight unread',unread:'chat messages unread','unread-jump':'chat messages unread jump','jump-latest':'chat messages jump scroll bottom latest down chevron smooth unread history',person:'contacts identity',messages:'messages chat',
  'peer-limits':'chats contacts peers search address limits',
  draft:'composer messages limits',access:'accessibility large-text',
  reactions:'reactions emoji messages chat menu','reaction-states':'reactions emoji messages delivery retry blocked',
@@ -13347,6 +13577,7 @@ const libraryBoardTags={
  'identity-card':'identity qr share','identity-states':'identity qr',
  'identity-removal':'identity delete settings','identity-backup':'identity backup',
  'backup-recovery':'identity backup',restore:'identity restore backup','restore-errors':'identity backup restore error',
+ 'connection-radio':'connection bluetooth ble rnode radio lora tcp server servers settings peers',
  'header-states':'chats connection','server-status':'server connection','server-management':'server settings',
  'voice-settings':'settings voice audio pause transcription',notifications:'notifications settings permission',
  'contact-links':'contacts link reachability','contact-activity':'contacts last-heard reachability',
@@ -13434,6 +13665,7 @@ const libraryTagGroups={
 };
 // Include familiar headings when the compact tab uses a shorter name.
 const libraryNames={
+ jlHistory:'Jump to latest message Scroll to bottom of conversation',jlIncoming:'New messages below Jump to latest',jlEnd:'At the bottom of the conversation',
  apNew:'Active peers Message Add contact new peer',apSaved:'Saved contact Contact details',apServer:'Active peers server Disconnect Remove server',
  apConnection:'Connection Active peers',apLarge:'Largest text AX5 peer sheet',apAway:'Offline disconnected expired peer',
  offDirect:'Trying to reach Maya recipient direct attempt',offDownload:'Connected receiving 0 of 1 current transfer ring progress',
@@ -13454,6 +13686,7 @@ const libraryNames={
  peerNameMatch:'New chat search all peers by name',peerAddressMatch:'New chat search all peers by address',
  maLargePhoto:'Large text photo title and caption',
  launch:'Splash screen launch animation Pop app icon wordmark symbol only',name:'Choose your name',serverChoice:['Choose a server','Prometheus One','1.maghop.app:4242','Default or custom server'],server:['Connect to a server','Local network','Custom server'],
+ rnBoth:'Connection TCP servers and Bluetooth LE BLE RNode',rnAdd:'Pair a Bluetooth radio',rnDown:'Reconnect Bluetooth RNode',rnOnly:'Radio without TCP servers',
  settings:'Settings',edit:'Edit public name',appearance:'Appearance Pop Glass Light Dark System color scheme',
  new:'New chat',chats:'Chat list',dpRoute:'Delivery path details',dpRelayDetail:'Recorded relay details',dpLarge:'Delivery path at large text',rxQuick:'React to a message',rxPicker:'Emoji picker',rxPeople:'View reactions',replyCompose:'Reply to a specific message',replyOriginal:'Back to reply',pullStart:'Pull to refresh chats',pullCheck:'Refresh messages',chatMenu:'New chat Add contact',thread:'Chat',contact:'Contact details',
  cbOff:'Include chats in device backups',cbOn:'iCloud and computer backups',cbConfirm:'Keep chats out of backups',cbDetails:'How backups work',
@@ -13697,6 +13930,7 @@ function drawScreenNotes(){
 }
 function draw(){
  shDispose?.();shDispose=null;
+ jlDispose?.();jlDispose=null;
  ctxBeforeDraw();
  drawScreenNotes();
  $('#mock').innerHTML=mk(active);
@@ -13708,6 +13942,9 @@ function draw(){
 }
 function visit(id,remember=true){
  if(!screens[id])return;
+ if(rnSetup&&!['bt','found','settings','modem','airtime','review','connecting'].includes(id)){
+  radio=rnSetup.previous;rnSetup=null;
+ }
  if(!remember&&id===mid('thread')&&brBlocked(mvState.recipient.addr))
   id=mid(mvState.recipient.addr===brState.addr?'blBlocked':'bcList');
  mvPrep(id,active,remember);
@@ -13752,7 +13989,14 @@ function follow(id){
  if(id==='wifi')radio.transport='Wi-Fi';
  if(id==='keyreview')keySource=active==='backup'?'identity.rsi':'identity.key';
  visit(id);
- if(id==='connecting')startupTimer=setTimeout(()=>{if(active==='connecting')visit('listening')},2800);
+ if(id==='connecting')startupTimer=setTimeout(()=>{
+  if(active!=='connecting')return;
+  if(!rnSetup){visit('listening');return}
+  rnSaved={...radio};
+  historyIds.length=rnSetup.depth;
+  visit(mid(rnCurrent==='rnOnly'?'rnOnly':'rnBoth'),false);
+  mvSay(rnSaved.name+' connected.');
+ },2800);
 }
 function fullSheet(id){
  if(id==='mvp-launch-variants')return '<div class="sheet" style="width:780px">'+launchScreen(false)+launchScreen(true)+'</div>';
@@ -13928,6 +14172,7 @@ else {
   hint.textContent = valid?'Port is valid.':'Enter a port from 1 to 65535.';
   hint.classList.toggle('formerror',!valid);
  });
+ $('.ds-jump-sample .jl-jump').innerHTML=jlChevron;
  $('#ds-settings').innerHTML = '<a class="row routebutton" href="#library" data-ds-screen="mvp-ppProfile">'+icon('identityCard')+'<span class="label">Profile</span>'+icon('next')+'</a>'+
   '<a class="row routebutton" href="#library" data-ds-screen="mvp-appearance">'+icon('apPalette')+'<span class="label">Appearance</span>'+icon('next')+'</a>'+
   '<a class="row routebutton" href="#library" data-ds-screen="mvp-vpEntry">'+icon('maMic')+'<span class="label">Voice notes</span>'+icon('next')+'</a>'+

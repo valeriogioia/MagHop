@@ -4,7 +4,7 @@
   const {esc,icon,state} = D;
   const conversations = new Map();
   const seated = () => D.view().pose === 'Seated';
-  const typing = () => state.screen === 'seated';
+  const typing = () => D.view().layout === 'seated';
   const lowerReply = () => D.view().layout === 'seated-chat' && !D.view().video;
   const sound = new Audio('shared/chat/directions.m4a');
   const duration = 18;
@@ -23,6 +23,7 @@
     if (!conversations.has(person.id)) {
       const maya = person.id === 'maya';
       const history = maya ? [
+        ...JumpLatest.history().map((item,i)=>message('hike-'+i,item.text,item.time,Boolean(item.delivery))),
         message('plan','Let’s meet by the lake tomorrow.','17:20'),
         message('map','I’ve got a paper map.','17:25',true),
         message('view','How’s the view up there?','09:36',true)
@@ -35,6 +36,39 @@
       conversations.set(person.id,{person,history,messages,extra:[],anchor:null,lowerOffset:0});
     }
     return conversations.get(person.id);
+  }
+
+  // Only an explicit gallery choice sets the reading position. Folding preserves it.
+  D.readHistory=()=>{
+    state.contact='maya';
+    const chat=conversation(D.people.find(person=>person.id===state.contact));
+    const [index,inset]={
+      'jump-latest':[0,11], 'jump-open':[3,11], 'jump-book':[6,7],
+      'jump-upright':[4,8], 'jump-seated':[3,10], 'jump-typing':[4,7]
+    }[state.screen];
+    chat.anchor={id:'hike-'+index,offset:-inset};
+    chat.lowerOffset=0;
+    state.drafts.maya??='I’ll bring the map';
+  };
+  let jump;
+  D.releaseThread=()=>{
+    jump?.dispose();
+    jump=null;
+  };
+  function bindJump(){
+    const send=el('.dt-compose button:last-child');
+    const composer=el('.dt-entry');
+    const host=composer.parentElement;
+    const scrollers=[...root.querySelectorAll('#duo-log,.dt-tail')];
+    jump=JumpLatest.bind({
+      host,composer,send,scroller:scrollers,
+      target:()=>[...root.querySelectorAll('[data-msg]')].at(-1),
+      // A projected bounding box would displace the button in the folded preview.
+      place:button=>{
+        button.style.left=send.offsetLeft+'px';
+        button.style.top=composer.offsetTop-52+'px';
+      }
+    });
   }
 
   // The card is a normal thread item. Its display name always comes from the
@@ -153,6 +187,7 @@
     }
     restorePosition();
     playback();
+    jump?.refresh();
   }
 
   // Anchor by message ID and position within that message rather than scroll percentage.
@@ -177,9 +212,9 @@
   function composer() {
     const value=D.video.isDraft()?D.video.caption():state.drafts[active.person.id]||'';
     const quote=active.reply?'<div class="dt-reply"><span>'+esc(active.reply.who)+' · '+esc(active.reply.name)+'</span>'+control('cancel-reply','Cancel reply','close')+'</div>':'';
-    return quote+'<div class="dt-compose">'+control('attach','Add attachment','clip',28)+
+    return '<div class="dt-entry">'+quote+'<div class="dt-compose">'+control('attach','Add attachment','clip',28)+
       '<textarea id="duo-draft" rows="1" autocomplete="off" placeholder="Message" aria-label="Message '+esc(active.person.name)+'"'+
-      (seated()?' inputmode="none"':'')+'>'+esc(value)+'</textarea>'+control('record','Record voice note','mic',25)+'</div>';
+      (seated()?' inputmode="none"':'')+'>'+esc(value)+'</textarea>'+control('record','Record voice note','mic',25)+'</div></div>';
   }
   function updateDraft() {
     const input=el('#duo-draft'),ready=D.video.isDraft()||Boolean(input.value.trim());
@@ -507,6 +542,7 @@
     const person=D.people.find(p=>p.id===state.contact)||D.people[0];
     const frame=document.getElementById('duo-thread');
     if(!frame||D.view().list)return;
+    D.releaseThread();
     if(root!==frame){root=frame;bind()}
     const before=el('#duo-draft');
     const hadFocus=before&&document.activeElement===before;
@@ -530,5 +566,6 @@
     const input=el('#duo-draft');
     input.setSelectionRange(...(active.selection||[input.value.length,input.value.length]));
     if(typing()||hadFocus&&!lowerReply())input.focus({preventScroll:true});
+    bindJump();
   };
 })();

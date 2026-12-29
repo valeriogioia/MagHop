@@ -2,6 +2,14 @@
 
 [Interactive prototype](../MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light) · [Boards](Boards.html) · [Design system](Boards.html#system) · [Shared iOS behavior](../README.md#ios)
 
+## Jump to latest message
+
+Tap the down chevron on [Cover](../MagHop-iPhone-Duo.html?screen=jump-latest). Scroll back up, open [Book](../MagHop-iPhone-Duo.html?screen=jump-book) or [Open](../MagHop-iPhone-Duo.html?screen=jump-open) and check that only the conversation moves. [Upright](../MagHop-iPhone-Duo.html?screen=jump-upright) uses the full column. Keep one 44 pt circle centered over Send or the voice control, 8 pt above the entire composer including reply and attachment previews. Respect the system rail and active fold margins.
+
+- **Seated.** In [reading mode](../MagHop-iPhone-Duo.html?screen=jump-seated), keep one control below the fold with the composer. Include the remaining distance in both message panes, even if the latest message is already visible below. Return both to their ends together. With the [keyboard open](../MagHop-iPhone-Duo.html?screen=jump-typing), move the control above the fold with the composer. Preserve the visible message and offset on posture changes.
+- **Behavior.** Follow the [shared shortcut](../README.md#jump-to-latest-message). Show at 88 pt from the bottom and hide within 44 pt. Keep its previous state between those thresholds. Scroll in a single interruptible 280 ms ease-out, or jump instantly with Reduce Motion. Preserve draft text, selection, replies and keyboard focus.
+- **Access.** Use **Jump to latest message**. Move VoiceOver to the newest message unless editing. Keep the new-message count and the return to a reply as separate actions. In Pop use an outlined neutral surface with a cobalt or lime symbol. In Glass use the bordered material.
+
 ## Duo decisions for 0.3.0
 
 - **16 · Cover navigation.** Put **Back to Chats** in the [system column](../MagHop-iPhone-Duo.html?screen=chat). Use native navigation and preserve the edge gesture where available. Leave the avatar, name and status together as a single **Contact details** target in the 382 pt header. Restore the list’s position, filter and search. Upright and Seated retain their leading Back control.
@@ -70,7 +78,7 @@ Open the gear in [Seated Chats](../MagHop-iPhone-Duo.html?screen=seated-chats) o
 
 ## Board index
 
-The 70 views in four appearances give 280 flat boards. Choose a position above the device, then use the screen switch below it. The [gallery](Boards.html) links to the original PNGs and the matching interactive view. Append `&board` to a prototype URL to render the window without the device frame, then capture `#duo-screen` at 3×.
+The 76 views in four appearances give 304 flat boards. Choose a position above the device, then use the screen switch below it. The [gallery](Boards.html) links to the original PNGs and the matching interactive view. Append `&board` to a prototype URL to render the window without the device frame, then capture `#duo-screen` at 3×.
 
 | Interactive view | Logical size | Export at 3× | Pop Light | Pop Dark | Glass Light | Glass Dark |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -86,6 +94,12 @@ The 70 views in four appearances give 280 flat boards. Choose a position above t
 | [Seated · Chat](../MagHop-iPhone-Duo.html?screen=seated-chat) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/seated-chat.png) | [PNG](boards/pop-dark/seated-chat.png) | [PNG](boards/glass-light/seated-chat.png) | [PNG](boards/glass-dark/seated-chat.png) |
 | [Seated · Menu](../MagHop-iPhone-Duo.html?screen=seated-menu) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/seated-menu.png) | [PNG](boards/pop-dark/seated-menu.png) | [PNG](boards/glass-light/seated-menu.png) | [PNG](boards/glass-dark/seated-menu.png) |
 | [Seated · Typing](../MagHop-iPhone-Duo.html?screen=seated) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/seated.png) | [PNG](boards/pop-dark/seated.png) | [PNG](boards/glass-light/seated.png) | [PNG](boards/glass-dark/seated.png) |
+| [Cover · Jump to latest](../MagHop-iPhone-Duo.html?screen=jump-latest) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/jump-latest.png) | [PNG](boards/pop-dark/jump-latest.png) | [PNG](boards/glass-light/jump-latest.png) | [PNG](boards/glass-dark/jump-latest.png) |
+| [Open · Jump to latest](../MagHop-iPhone-Duo.html?screen=jump-open) | 951 × 669 pt | 2853 × 2007 px | [PNG](boards/pop-light/jump-open.png) | [PNG](boards/pop-dark/jump-open.png) | [PNG](boards/glass-light/jump-open.png) | [PNG](boards/glass-dark/jump-open.png) |
+| [Book · Jump to latest](../MagHop-iPhone-Duo.html?screen=jump-book) | 951 × 669 pt | 2853 × 2007 px | [PNG](boards/pop-light/jump-book.png) | [PNG](boards/pop-dark/jump-book.png) | [PNG](boards/glass-light/jump-book.png) | [PNG](boards/glass-dark/jump-book.png) |
+| [Upright · Jump to latest](../MagHop-iPhone-Duo.html?screen=jump-upright) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/jump-upright.png) | [PNG](boards/pop-dark/jump-upright.png) | [PNG](boards/glass-light/jump-upright.png) | [PNG](boards/glass-dark/jump-upright.png) |
+| [Seated · Jump while reading](../MagHop-iPhone-Duo.html?screen=jump-seated) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/jump-seated.png) | [PNG](boards/pop-dark/jump-seated.png) | [PNG](boards/glass-light/jump-seated.png) | [PNG](boards/glass-dark/jump-seated.png) |
+| [Seated · Jump while typing](../MagHop-iPhone-Duo.html?screen=jump-typing) | 669 × 951 pt | 2007 × 2853 px | [PNG](boards/pop-light/jump-typing.png) | [PNG](boards/pop-dark/jump-typing.png) | [PNG](boards/glass-light/jump-typing.png) | [PNG](boards/glass-dark/jump-typing.png) |
 | [Cover · Sending to relay](../MagHop-iPhone-Duo.html?screen=relay-sending) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/relay-sending.png) | [PNG](boards/pop-dark/relay-sending.png) | [PNG](boards/glass-light/relay-sending.png) | [PNG](boards/glass-dark/relay-sending.png) |
 | [Cover · Video](../MagHop-iPhone-Duo.html?screen=video-cover) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/video-cover.png) | [PNG](boards/pop-dark/video-cover.png) | [PNG](boards/glass-light/video-cover.png) | [PNG](boards/glass-dark/video-cover.png) |
 | [Open · Video](../MagHop-iPhone-Duo.html?screen=video-open) | 951 × 669 pt | 2853 × 2007 px | [PNG](boards/pop-light/video-open.png) | [PNG](boards/pop-dark/video-open.png) | [PNG](boards/glass-light/video-open.png) | [PNG](boards/glass-dark/video-open.png) |

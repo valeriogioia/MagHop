@@ -12,6 +12,14 @@
   composer, for example to shorten a video that is too large.
 - If a video turns out to be larger than your relay takes, MagHop asks **Send directly?** on the message
   and waits for your answer.
+- Jump to latest message: when you scroll up in a chat, a round button with a down arrow above Send
+  takes you back to its end. It works also when no message has arrived, and leaves your draft and the
+  keyboard as they are. "2 new messages" still goes to the first new one, and no longer has an arrow.
+- Messages that arrive in quick succession are followed when the chat is at its end, also while it
+  opens. Before, the chat could stop and count them as new messages below.
+- **Back to reply** and search results show the whole message when it is the first unread one. Before, the
+  line "2 unread messages" took its place in the middle, and the end of a long message or of a photo
+  stayed behind the message field.
 - **My contact card** and the picture you share show your full LXMF address on one line. Where the screen
   is too narrow or the text large, the address takes two lines of 16 digits, or more, and never gets
   smaller or cut. The line above the address no longer touches its label.
