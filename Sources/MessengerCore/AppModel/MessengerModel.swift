@@ -234,15 +234,14 @@ public final class MessengerModel {
     /// The video of each conversation's unsent message, apart from its other attachments: its
     /// preparation changes it while the composer edits the rest (see `MessengerModel+Videos`).
     public internal(set) var videoDrafts: [Data: VideoDraft] = [:]
-    /// The share done of each running video preparation, from 0 to 1; missing while unknown.
-    public internal(set) var videoProgress: [Data: Double] = [:]
     /// The running preparations and checks of videos.
     @ObservationIgnored var videoWork = VideoWork()
     /// What checks and prepares videos; nil treats them as plain files.
     @ObservationIgnored public var videoTools: VideoTools?
-    /// The conversations whose photo is being encoded again as part of a send, so that a second
-    /// press of Send does not send it twice.
-    @ObservationIgnored var photoSendsInPreparation: Set<Data> = []
+    /// The photos being encoded, for drafts and for messages that were sent before they were ready.
+    @ObservationIgnored var photoWork = PhotoWork()
+    /// What waits for the end of the 24 hours of a message that is still being prepared.
+    @ObservationIgnored var preparationExpiry: Task<Void, Never>?
     /// The reply target of each conversation's draft, by message id, kept while the app runs
     /// (see `MessengerModel+Replies`).
     public internal(set) var replyTargets: [Data: UUID] = [:]
@@ -734,6 +733,8 @@ public final class MessengerModel {
             await videoTools.preparer.removeLeftovers()
             checkRemainingVideos()
         }
+        // The messages that were sent before their photo or video was ready.
+        resumePreparations()
         await startEngineIfReady()
     }
 
@@ -753,6 +754,7 @@ public final class MessengerModel {
     /// such an attempt by itself, without reaching the server.
     public func sceneDidBecomeActive() async {
         pruneStrangersIfDue()
+        expirePreparations()
         resumeInterruptedVideos()
         await reconcileReachability()
         guard isEngineRunning, settings.isComplete, settings.connectionEnabled else { return }
@@ -1226,6 +1228,10 @@ public final class MessengerModel {
         reloadConversation(message.peer)
         outboundTransfers[messageID] = nil
         outboundAttempts[messageID] = nil
+        if message.isAwaitingPreparation {
+            prepareAgain(message)
+            return true
+        }
         guard isEngineRunning else { return true }
         await prepareReceiptChoice(for: message)
         // The same message, its attachments and its reply reference.
@@ -1243,6 +1249,11 @@ public final class MessengerModel {
         outboundAttempts[messageID] = nil
         saveNow()
         reloadConversation(message.peer)
+        // The engine never heard of a message whose photo or video is not ready.
+        if message.isAwaitingPreparation {
+            endPreparation(of: messageID)
+            return true
+        }
         await stopEngineSending(id: messageID)
         return true
     }
@@ -1280,6 +1291,7 @@ public final class MessengerModel {
             reloadConversation(current.peer)
             return .kept
         }
+        endPreparation(of: messageID)
         saveNow()
         reloadPeers()
         reloadConversation(removed.peer)
@@ -1400,6 +1412,7 @@ public final class MessengerModel {
         heardSaveTask?.cancel()
         heardSaveTask = nil
         isEngineRunning = false
+        endAllPreparations()
         if let backgroundActivity, backgroundActivity.scope == .cutOffByLock {
             // The events of the stop are ignored from here on, so no end would arrive.
             backgroundActivity.endAll()
@@ -1411,6 +1424,7 @@ public final class MessengerModel {
             try operation(removal, settings)
         } catch {
             identityDeletion = failure
+            resumePreparations()
             if wasRunning {
                 await startEngine()
             }
@@ -1425,6 +1439,9 @@ public final class MessengerModel {
         messageSearchIndex.removeAll()
         messagesRevision &+= 1
         drafts = [:]
+        for destination in Array(videoDrafts.keys) { removeVideo(for: destination) }
+        videoWork.sentChoices = [:]
+        attachmentDrafts = [:]
         activeConversation = nil
         openConversationViews = [:]
         partiallyReadConversations = []
@@ -1877,6 +1894,7 @@ public final class MessengerModel {
     /// attempt, so that a resume or a relaunch keeps their retry pacing instead of sending a
     /// path request and a transmission for each of them at once.
     private func resumePendingMessages() async {
+        expirePreparations()
         let pending = store.resumeOutbound(now: now())
         saveNow()
         reloadAll()
@@ -2113,11 +2131,14 @@ public final class MessengerModel {
     /// Whether an outgoing message is being attempted at `now`: while connected, a message
     /// queued, preparing its stamp, or uploading to a relay, or one waiting for a path or a
     /// delivery proof that was attempted within `recentAttemptWindow`. Messages waiting for the
-    /// engine's next retry, stored on a relay, or finished do not count.
+    /// engine's next retry, stored on a relay, or finished do not count. A sent message whose
+    /// photo or video is being prepared counts also without a connection; one that waits for an
+    /// answer does not.
     public func hasOutboundWorkInFlight(at now: Date) -> Bool {
+        if isPreparingMessages { return true }
         guard connection == .connected else { return false }
         for peer in peers where peer.hasConversation {
-            for message in messages(with: peer.destination) where message.direction == .outbound {
+            for message in messages(with: peer.destination) where message.direction == .outbound && !message.isAwaitingPreparation {
                 switch message.delivery {
                 case .queued?, .preparing?, .sendingToRelay?:
                     return true
@@ -2201,6 +2222,7 @@ public final class MessengerModel {
     /// the open conversation stops marking new messages as read until the app is active again.
     public func appDidEnterBackground() {
         isInForeground = false
+        videoWork.backgroundVisits += 1
         // A socket opened from now on could be cut by the system ending the app: public hubs
         // wait for the foreground (or a background task that can hold the socket).
         isPublicHubAccessClosedForBackground = true

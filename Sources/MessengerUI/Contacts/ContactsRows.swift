@@ -25,11 +25,16 @@ struct ContactsRow: View {
     let open: () -> Void
     /// Answers a key; false leaves it to the system.
     let press: (ActivePeerKey) -> Bool
+    /// Carries out a command of the menu.
+    let perform: (SavedContactCommand) -> Void
 
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.activePeerSplit) private var split
+
+    /// What the menu and VoiceOver offer.
+    private var commands: [SavedContactCommand] { SavedContactCommand.menu(isBlocked: row.isBlocked) }
 
     /// The row as one button.
     var body: some View {
@@ -47,13 +52,35 @@ struct ContactsRow: View {
                 Divider().padding(.leading, surface == .phone ? 0 : ContactsRowMetrics.dividerInset)
             }
         }
+        #if os(iOS)
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contextMenu {
+            ForEach(commands, id: \.self) { command in
+                if command.isDestructive { Divider() }
+                Button(role: command.isDestructive ? .destructive : nil) {
+                    perform(command)
+                } label: {
+                    Label(command.title, systemImage: command.systemImage)
+                }
+                .tint(command.isDestructive ? .red : nil)
+            }
+        }
+        #endif
         .modifier(ActivePeerRowKeyboard(isOn: !MagHopDevice.isPhone || split != nil, open: open, press: press))
         .focused(keyboard, equals: .row(row.id))
+        #if os(macOS)
+        .macContactMenu(commands, focus: { keyboard.wrappedValue = .row(row.id) }, perform: perform)
+        #endif
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.accessibilityLabel)
         .accessibilityHint(SavedContactText.rowHint)
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { open() }
+        .accessibilityActions {
+            ForEach(commands, id: \.self) { command in
+                Button(command.title) { perform(command) }
+            }
+        }
     }
 
     /// The corners of the card.

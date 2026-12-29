@@ -122,7 +122,8 @@ struct PhotoViewer: View {
         viewer
         .onAppear {
             focused = true
-            canShare = model.attachmentData(attachment, of: message) != nil
+            // Not while it is prepared: what shows may hold what is about to be removed.
+            canShare = !message.isAwaitingPreparation && model.attachmentData(attachment, of: message) != nil
         }
         .task {
             await load()
@@ -185,7 +186,7 @@ struct PhotoViewer: View {
 
     /// Decodes the viewer's copy off the main thread.
     private func load() async {
-        guard let url = model.attachmentURL(attachment, of: message) else {
+        guard let url = model.displayURL(attachment, of: message) else {
             failed = true
             return
         }
@@ -319,6 +320,7 @@ struct PhotoViewer: View {
     /// The footer line: the size alone for a received photo, whose file name is metadata;
     /// the name and size for ours.
     private var footerText: String {
+        guard attachment.size > 0 else { return attachment.name }
         let size = AttachmentSizeText.item(attachment.size)
         return message.direction == .inbound ? size : "\(attachment.name) · \(size)"
     }
@@ -354,13 +356,15 @@ struct PhotoViewer: View {
                         .font(.subheadline)
                         .foregroundStyle(.white)
                     Spacer()
-                    Button("Save to Photos") { saveToPhotos() }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: MagHopStyle.minimumTarget)
-                        .background(Color.white.opacity(0.15), in: Capsule())
-                        .buttonStyle(.plain)
+                    if !message.isAwaitingPreparation {
+                        Button("Save to Photos") { saveToPhotos() }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: MagHopStyle.minimumTarget)
+                            .background(Color.white.opacity(0.15), in: Capsule())
+                            .buttonStyle(.plain)
+                    }
                 }
             }
             .padding(16)
@@ -405,8 +409,10 @@ struct PhotoViewer: View {
             if canShare {
                 macBarButton("square.and.arrow.up", label: "Share photo") { share() }
             }
-            macBarButton("square.and.arrow.down", label: AttachmentSaveText.save) { saveOnMac() }
-                .keyboardShortcut("s", modifiers: .command)
+            if !message.isAwaitingPreparation {
+                macBarButton("square.and.arrow.down", label: AttachmentSaveText.save) { saveOnMac() }
+                    .keyboardShortcut("s", modifiers: .command)
+            }
         }
         .padding(.horizontal, 14)
         .frame(height: Self.macBarHeight)

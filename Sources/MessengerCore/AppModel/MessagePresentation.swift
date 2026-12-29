@@ -44,6 +44,10 @@ public struct DeliveryReceipt: Equatable, Sendable {
         case retrying
         /// The user stopped the attempts.
         case stopped
+        /// Accepted while its photo or video is still being prepared.
+        case preparingMedia
+        /// Ready, but it waits for the answer to "Send directly?".
+        case directChoice
     }
 
     /// The state of the receipt.
@@ -54,7 +58,7 @@ public struct DeliveryReceipt: Equatable, Sendable {
     /// A sentence shown under the receipt, for example `Encrypted and ready for Alice to collect.`
     public let note: String?
     /// Whether Try again is offered.
-    public let canRetry: Bool
+    public private(set) var canRetry: Bool
     /// "Trying until tomorrow at 14:06", under the receipt of a message still trying one hour
     /// or more into its window; nil otherwise.
     public private(set) var deadlineText: String?
@@ -101,6 +105,10 @@ public struct DeliveryReceipt: Equatable, Sendable {
         attempt: OutboundAttemptState? = nil
     ) {
         let state = message.delivery ?? .queued
+        if let preparation = message.preparation, let own = Self.receipt(of: preparation, state: state) {
+            self = own
+            return
+        }
         let visibleTransfer = OutboundTransferState.visible(transfer, delivery: state)
         if case .progress? = visibleTransfer, Self.showsSending(state) {
             self.init(kind: .sending, text: "Sending", note: nil, canRetry: false)
@@ -125,6 +133,24 @@ public struct DeliveryReceipt: Equatable, Sendable {
             deadlineText = "Trying until " + MessageInfo.describeRelative(message.retryDeadline, now: now, calendar: calendar, locale: locale)
                 .lowercasedFirstLetter
         }
+    }
+
+    /// The receipt of a message whose photo or video is not ready, or did not work out: nothing of
+    /// it was sent. Nil once it was stopped or its 24 hours passed, which read as for any message.
+    private static func receipt(of preparation: PendingPreparation, state: DeliveryState) -> DeliveryReceipt? {
+        if let problem = preparation.problemText, !state.isInProgress, state != .stopped {
+            return DeliveryReceipt(kind: .failed, text: "Not sent", note: problem, canRetry: preparation.canRetry)
+        }
+        guard state.isInProgress else {
+            guard !preparation.canRetry else { return nil }
+            var receipt = DeliveryReceipt(state)
+            receipt.canRetry = false
+            return receipt
+        }
+        if let question = preparation.directChoiceText {
+            return DeliveryReceipt(kind: .directChoice, text: "Send directly?", note: question, canRetry: false)
+        }
+        return DeliveryReceipt(kind: .preparingMedia, text: preparation.text, note: nil, canRetry: false)
     }
 
     /// Creates a receipt from its parts.
@@ -254,7 +280,7 @@ public struct DeliveryReceipt: Equatable, Sendable {
     public var spokenText: String {
         [text.hasSuffix("…") ? String(text.dropLast()) : text, note, interruptionText, deadlineText].compactMap { $0 }.reduce("") { spoken, part in
             guard !spoken.isEmpty else { return part }
-            return spoken + (spoken.hasSuffix(".") ? " " : ". ") + part
+            return spoken + (spoken.hasSuffix(".") || spoken.hasSuffix("?") ? " " : ". ") + part
         }
     }
 
@@ -511,6 +537,7 @@ public enum MessageAction: String, Equatable, Sendable, CaseIterable {
     /// - still being sent: Copy, Stop sending, Message info;
     /// - sent, stored or delivered: Copy, Message info;
     /// - failed, expired, or stopped: Copy, Try again, Message info, Delete message;
+    /// - with a photo or video that cannot be sent as it is: Copy, Message info, Delete message;
     /// - received: Copy, Message info;
     /// - invalid signature: Show message, Message info; once shown: Copy, Hide message, Message info.
     ///
@@ -527,7 +554,8 @@ public enum MessageAction: String, Equatable, Sendable, CaseIterable {
             return [.copy, .stopSending, .info]
         }
         if message.isLocallyDeletable {
-            return [.copy, .tryAgain, .info, .deleteMessage]
+            // What would fail the same way again is changed first (Edit draft).
+            return message.preparation?.canRetry == false ? [.copy, .info, .deleteMessage] : [.copy, .tryAgain, .info, .deleteMessage]
         }
         return [.copy, .info]
     }
@@ -748,12 +776,14 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         )
         if state.isInProgress, now < message.retryDeadline {
             tryingUntil = MessageInfo.describeRelative(message.retryDeadline, now: now, calendar: calendar, locale: locale)
-            if let last = message.lastAttemptAt {
+            if message.isAwaitingPreparation {
+                lastAttempt = nil
+            } else if let last = message.lastAttemptAt {
                 lastAttempt = MessageInfo.describeRelative(last, now: now, calendar: calendar, locale: locale)
             } else {
                 lastAttempt = message.retryStartedAt != nil ? "No attempts yet" : "Unavailable"
             }
-            hint = Self.retryHint
+            hint = message.isAwaitingPreparation ? nil : Self.retryHint
             windowEnded = nil
         } else {
             tryingUntil = nil

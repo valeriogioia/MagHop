@@ -26,6 +26,8 @@ public enum DemoVideos {
         case fail
         /// It cannot remove the details of the clip (Remove metadata).
         case keepDetails
+        /// The file it makes is larger than a message can be.
+        case tooLarge
     }
 
     /// Adds Maya's conversation with two texts, once.
@@ -45,9 +47,15 @@ public enum DemoVideos {
         store.markRead(maya)
     }
 
-    /// The tools of the model, held or failing as the state asks.
-    public static func tools(checks: Behavior = .real, preparations: Behavior = .real) -> VideoTools {
-        VideoTools(inspector: DemoInspector(behavior: checks), preparer: DemoPreparer(behavior: preparations))
+    /// The tools of the model, held or failing as the state asks; a preparation answers after
+    /// `delay` seconds, so that Send can come first.
+    public static func tools(checks: Behavior = .real, preparations: Behavior = .real, delay: Double = 0) -> VideoTools {
+        VideoTools(inspector: DemoInspector(behavior: checks), preparer: DemoPreparer(behavior: preparations, delay: delay))
+    }
+
+    /// Selects a relay that takes messages up to 256 KB, too few for the clip.
+    public static func selectSmallRelay(in model: MessengerModel) {
+        model.handle(.relay(RelaySelection(destination: Data(repeating: 0xC4, count: 16), name: "North Ridge", hops: 2, transferLimit: 256)))
     }
 
     /// Writes the clip to a temporary file.
@@ -95,7 +103,7 @@ private struct DemoInspector: VideoInspecting {
 
     func inspect(_ url: URL, name: String) async -> VideoVerdict {
         switch behavior {
-        case .real, .keepDetails: return await real.inspect(url, name: name)
+        case .real, .keepDetails, .tooLarge: return await real.inspect(url, name: name)
         case .fail: return .unsupported
         case .hold:
             try? await Task.sleep(for: .seconds(3600))
@@ -108,13 +116,16 @@ private struct DemoInspector: VideoInspecting {
     }
 }
 
-/// The real preparation, held at 42 percent or failing.
+/// The real preparation, held, late or failing.
 private struct DemoPreparer: VideoPreparing {
     let behavior: DemoVideos.Behavior
+    /// The seconds before it answers.
+    let delay: Double
     private let real = VideoPreparer()
 
-    init(behavior: DemoVideos.Behavior) {
+    init(behavior: DemoVideos.Behavior, delay: Double) {
         self.behavior = behavior
+        self.delay = delay
     }
 
     func importVideo(from url: URL, name: String) async throws -> VideoSource {
@@ -122,12 +133,20 @@ private struct DemoPreparer: VideoPreparing {
     }
 
     func prepare(_ request: VideoPreparationRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> PreparedVideo {
+        if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
         switch behavior {
         case .real: return try await real.prepare(request, progress: progress)
+        case .tooLarge:
+            let prepared = try await real.prepare(request, progress: progress)
+            let file = try FileHandle(forWritingTo: prepared.url)
+            defer { try? file.close() }
+            try file.truncate(atOffset: UInt64(AttachmentLimitDecision.maximumMessageSize))
+            var facts = prepared.facts
+            facts.size = AttachmentLimitDecision.maximumMessageSize
+            return PreparedVideo(request: request, url: prepared.url, name: prepared.name, facts: facts)
         case .fail: throw VideoPreparationError.failed
         case .keepDetails: throw VideoPreparationError.metadataNotRemoved
         case .hold:
-            progress(0.42)
             try await Task.sleep(for: .seconds(3600))
             throw CancellationError()
         }

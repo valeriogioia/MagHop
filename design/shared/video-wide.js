@@ -11,9 +11,14 @@
     trim:['Shorten video','Remove metadata is off. Keep the details when preparing the trimmed copy. Cancel leaves the previous selection intact.'],
     'trim-private':['Shorten video · Remove metadata on','Remove metadata from the trimmed copy, even with Original quality. Cancel leaves the previous selection intact.'],
     'metadata-error':['Video metadata removal failed','Block Send. Offer Remove video and preserve the caption and other files. Never send an unprocessed copy as a fallback.'],
-    preparing:['Preparing video','Keep the text editable. Cancel stops preparation and retains the draft. The received size is unknown until preparation finishes.'],
-    cancelled:['Video preparation cancelled','Keep the original video and caption. Offer Prepare again and Remove.'],
-    failed:['Video preparation failed','Keep the draft. Try again, shorten the original or remove the video.'],
+    pending:['Video draft · Size pending','Show duration alone until the size is known. Send immediately. This example holds the draft at that moment.'],
+    preparing:['Preparing video','Show one clock receipt on the outgoing video. Send the next message independently. Use the message menu to stop sending.'],
+    cancelled:['Video sending stopped','Keep the poster, caption and original selection. Try again starts a fresh attempt.'],
+    failed:['Video draft error','Keep the draft. Retry the conversion or change quality. Offer Use Original only when the file is eligible.'],
+    'too-large':['Video too large after Send','Keep the unsent video in place. Edit draft restores its caption, trim, quality and files. Respect the 25 MB message limit.'],
+    retry:['Video preparation failed after Send','Retry preparation on this message. Keep the caption and leave newer drafts alone.'],
+    'private-error':['Video metadata error after Send','Keep the message unsent. Edit draft to remove or replace the video. Preserve the metadata preference.'],
+    relay:['Send directly after preparation','Wait for the sender to decide on the message. Show the final size and relay limit. Keep the composer available.'],
     limit:['Video over the limit','Even Small can exceed 25 MB when combined with other files. Shorten the video or remove a file.'],
     direct:['Send video directly','Apply the relay’s actual limit to the whole message. Explain the compatibility risk for recipients using MagHop 0.1.0.'],
     waiting:['Video waiting for link','Waiting for a direct path is separate from preparing the local video. Stop sending ends the retry window.'],
@@ -41,9 +46,10 @@
   const caption='The bridge is open again.', filename='Lake trail.mov';
   const picture='<img src="shared/chat/cabin.jpg" alt="">';
   const qualities=['Small','Medium','Original'];
-  const compose=['draft','files','keyboard','trim','preparing','cancelled','failed','metadata-error','limit','direct'];
+  const compose=['draft','files','keyboard','trim','pending','failed','metadata-error','limit','direct'];
   const incoming=['receive','interrupted','checking'];
-  const outgoing=['waiting','send','sent'];
+  const pending=['preparing','waiting','send','relay'];
+  const outgoing=[...pending,'sent','cancelled','retry','private-error','too-large'];
   const screen=()=>M.state.screen.startsWith('video-')?M.state.screen.slice(6).replace(/-private$/,''):'';
   /** Keep the reference links in sync with the current source and privacy setting. */
   function go(page){
@@ -55,6 +61,7 @@
   const label=seconds=>seconds+' second'+(seconds===1?'':'s');
   const control=(action,title,cls='',attrs='')=>`<button type="button" class="${cls}" data-video="${action}" ${attrs}>${title}</button>`;
   const glyph=(action,symbol,name,cls='')=>control(action,icon(symbol,20),cls,`aria-label="${name}" title="${name}"`);
+  const stopIcon=size=>`<svg role="presentation" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="7.5" width="9" height="9" rx="1.5" fill="currentColor"/></svg>`;
   let v={},clock,job;
 
   /** Opening a board gives a stable sample. Following a link preserves caption, quality and playback position. */
@@ -63,19 +70,21 @@
     pause();
     const page=screen();
     if(!page){v={};return}
-    if(fixture&&compose.includes(page)){
-      MediaPrivacy.enabled=id.endsWith('-private')||['metadata-error','files'].includes(page);
+    if(fixture&&(compose.includes(page)||outgoing.includes(page))){
+      MediaPrivacy.enabled=id.endsWith('-private')||['metadata-error','private-error','files'].includes(page);
     }
     if(fixture||!v.owner||v.owner!==owner){
-      v={owner,sampleFile,quality:0,seconds:18,fromFiles:page==='files',file:page!=='files'&&(compose.includes(page)||page==='info'||page==='sent'),
+      v={owner,sampleFile,quality:page==='too-large'?2:0,seconds:18,fromFiles:page==='files',
+        file:(!['files','pending'].includes(page)&&compose.includes(page))||page==='info'||page==='sent',
+        later:[],relayLimit:['pending','preparing','retry','cancelled'].includes(page)?5:.256,
         largeFile:page==='limit',elapsed:['inline','player','save'].includes(page)?6:0,
         returnTo:'chat',muted:false,subtitles:false,reacted:true,stopped:false};
       if(fixture&&compose.includes(page)){owner.draft=caption;owner.preview=true}
+      if(fixture&&outgoing.includes(page))owner.preview=true;
     }
     if(page==='media'||(page==='player'&&previous==='video-media'))v.returnTo='media';
     if(page==='trim'){v.start=0;v.end=Math.max(1,v.seconds-5)}
-    if(page==='preparing')v.progress=42;
-    if(page==='send'||page==='waiting')v.stopped=false;
+    if(page==='cancelled')v.stopped=true;
     v.overlay='';
   }
 
@@ -83,7 +92,7 @@
   function sizes(){
     const video=v.fromFiles?16:Math.round([3.8,9.6,28.4][v.quality]*v.seconds/18*10)/10;
     const total=video+(v.file?(v.largeFile?22.1:.124):0);
-    return {video:video.toFixed(1)+' MB',total:total.toFixed(1)+' MB',over:total>25};
+    return {video:video.toFixed(1)+' MB',total:total.toFixed(1)+' MB',totalMB:total,over:total>25};
   }
 
   /** Use the existing caption field, send command and text limit while the tray is present. */
@@ -94,13 +103,79 @@
     button.setAttribute('aria-label','Send message');
     button.title='Send message';
     button.innerHTML=icon('arrow',19);
-    button.disabled=overText||sizes().over||!['draft','files','keyboard','limit'].includes(screen());
+    button.disabled=overText||(screen()!=='pending'&&sizes().over)||!['draft','files','keyboard','limit','pending'].includes(screen());
   }
 
+  /** Send a caption and its media once, or send an independent follow-up. */
   function trySend(){
-    if(!compose.includes(screen()))return false;
-    if(!$('.'+scope+'-entry .go')?.disabled)go('direct');
+    const page=screen();
+    if(!compose.includes(page)&&!outgoing.includes(page))return false;
+    if($('.'+scope+'-entry .go')?.disabled)return true;
+    if(outgoing.includes(page)){
+      const message=v.owner.draft.trim();
+      if(!message||v.owner.files.length)return false;
+      v.later.push(message);
+      v.owner.draft='';
+      M.render();
+      const log=$('.'+scope+'-log');
+      log.scrollTop=log.scrollHeight;
+      $('#draft')?.focus();
+    }else if(page==='pending'){
+      post();
+      startPreparation();
+    }else if(sizes().totalMB>v.relayLimit)go('direct');
+    else{post();sendPrepared()}
     return true;
+  }
+
+  /** Move the exact draft into the bubble. A subsequent draft belongs to the composer. */
+  function post(){
+    v.sentCaption=v.owner.draft;
+    v.owner.draft='';
+    v.stopped=false;
+  }
+
+  /** Run only the matching preview job. Library scenes stay still for inspection. */
+  function schedule(page,task,ms){
+    clearTimeout(job);
+    const owner=v;
+    job=setTimeout(()=>{
+      if(owner!==v||screen()!==page||v.stopped)return;
+      if(v.overlay){schedule(page,task,400);return}
+      task();
+    },ms);
+  }
+
+  /** A delayed size check can block sending or require direct-delivery consent. */
+  function startPreparation(){
+    v.stopped=false;
+    go('preparing');
+    const region=document.getElementById('spoken');
+    if(region)region.textContent='Preparing video.';
+    schedule('preparing',()=>{
+      const {over,totalMB}=sizes();
+      if(over)return go('too-large');
+      if(totalMB>v.relayLimit)return go('relay');
+      sendPrepared();
+    },3400);
+  }
+
+  /** This fixture already has a link. Waiting for path is a separate example. */
+  function sendPrepared(){
+    v.stopped=false;
+    go('send');
+    schedule('send',()=>go('sent'),4800);
+  }
+
+  /** Recover into an empty composer only. Keep the unsent item if a draft exists. */
+  function restoreDraft(){
+    if(v.owner.draft||v.owner.files.length||v.owner.reply){
+      M.toast('Send or clear your current draft first.');return;
+    }
+    const page=screen();
+    v.owner.draft=v.sentCaption??caption;
+    go(page==='private-error'?'metadata-error':page==='too-large'?'limit':'draft');
+    $('#draft')?.focus();
   }
 
   /** Simulate a file handoff using the declared type only. Keep real file contents out of the preview. */
@@ -125,11 +200,14 @@
     return true;
   }
 
-  /** Stay in the same composer while the operation is cancellable. */
+  /** Prepare silently without announcing progress or disabling the composer. */
   function prepare(){
-    go('preparing');
-    job=setTimeout(()=>{if(screen()==='preparing')go(sizes().over?'limit':'draft')},2200);
+    go('pending');
+    schedule('pending',()=>go(sizes().over?'limit':'draft'),2600);
   }
+
+  /** Keep the selected relay and its announced limit across edits and retries. */
+  const relaySize=()=>v.relayLimit<1?Math.round(v.relayLimit*1000)+' KB':v.relayLimit+' MB';
 
   function meter(percent,name){
     return `<progress value="${percent}" max="100" aria-label="${name}">${percent}%</progress>`;
@@ -137,21 +215,22 @@
 
   /** Extend the attachment tray with a poster, quality and a separate total. */
   function tray(page){
-    const {video,total,over}=sizes(),busy=page==='preparing';
-    const problem=['failed','cancelled'].includes(page),blocked=page==='metadata-error';
+    const {video,total,totalMB,over}=sizes(),unknown=page==='pending';
+    const problem=page==='failed',blocked=page==='metadata-error';
     const name=blocked||v.fromFiles?'Lake.mp4':filename;
-    const status=busy?`<strong>Preparing video… 42%</strong>${meter(42,'Preparing video')}`:
-      problem?`<strong>${page==='failed'?'Couldn’t prepare video':'Preparation cancelled'}</strong>${control('prepare',page==='failed'?'Try again':'Prepare again','vw-link')}`:
-      `<strong>${name}</strong><span>${time(v.seconds)} · ${video}</span>`;
-    const controls=blocked||v.fromFiles?'':busy?control('cancel-prepare','Cancel','vw-link'):
+    const status=`<strong>${name}</strong><span>${time(v.seconds)}${unknown||problem?'':' · '+video}</span>`;
+    const controls=blocked||v.fromFiles?'':
       `<label class="vw-quality"><span>Quality</span><select data-quality aria-label="Video quality">${qualities.map((q,i)=>`<option ${v.quality===i?'selected':''}>${q}</option>`).join('')}</select></label>${control('trim','Shorten','vw-link')}`;
+    const originalFits=28.4*v.seconds/18+(v.file?(v.largeFile?22.1:.124):0)<=25;
     const warn=over?`<strong>Message too large</strong> ${v.quality===0?'Shorten the video or remove a file to stay within 25 MB.':'Choose Small, shorten the video or remove a file to stay within 25 MB.'}`:
-      'Over the 256 KB relay limit. Send directly when connected.';
+      totalMB>v.relayLimit?'Over the '+relaySize()+' relay limit. Send directly when connected.':
+      totalMB>1?'Older versions of MagHop may refuse messages over 1 MB.':'';
     return `<section class="vw-tray" aria-label="Video draft">
       <div class="vw-file">${v.fromFiles?icon('file',26):'<div class="vw-thumb">'+picture+'</div>'}
-        <div class="vw-name" role="status">${status}</div>${controls}${blocked?control('remove','Remove video','vw-link'):glyph('remove','close','Remove video')}</div>
+        <div class="vw-name">${status}</div>${controls}${blocked?control('remove','Remove video','vw-link'):glyph('remove','close','Remove video')}</div>
       ${v.file?`<div class="vw-file vw-extra">${icon('file',20)}<strong>${v.largeFile?'Trail archive.zip':'Trail map.pdf'}</strong><span>${v.largeFile?'22.1 MB':'124 KB'}</span>${glyph('remove-file','close','Remove file')}</div>`:''}
-      ${busy||problem||blocked?'':`<div class="vw-charge ${over?'vw-alert':''}"><strong>${total} total</strong><span>${warn}</span></div>`}
+      ${problem?`<div class="vw-problem"><span role="alert">Couldn’t prepare video. Your draft is safe.</span>${control('prepare','Try again','vw-link')}${originalFits&&!MediaPrivacy.enabled?control('original','Use Original','vw-link'):''}</div>`:''}
+      ${unknown||problem||blocked?'':`<div class="vw-charge ${over?'vw-alert':''}"><strong>${total} total</strong><span>${warn}</span></div>`}
       ${blocked?`<div class="vw-charge vw-alert" role="alert">${icon('alert',18)}<span>${MediaPrivacy.error(name)}</span></div>`:
         `<div class="vw-meta">${MediaPrivacy.draft(MediaPrivacy.enabled,v.fromFiles)}</div>`}
     </section>`;
@@ -174,24 +253,38 @@
     </div>`;
   }
 
-  /** Restore receipt and local transfer state below the media. */
+  /** Use the delivery line for local work. Only a network transfer has a progress meter. */
   function transfer(page){
     if(page==='sent')return control('info','09:42 · '+icon('done',14)+' Delivered','stamp');
-    if(v.stopped)return `<div class="vw-state"><strong>Not delivered: Sending stopped.</strong>${control('send','Try again','vw-link')}</div>`;
-    const waiting=page==='waiting',size=sizes().total;
-    return `<div class="vw-state"><div role="status">${waiting?'Waiting for path':`Sending 1.6 MB of ${size}${meter(41,'Sending video')}`}</div>${control('stop','Stop sending','vw-danger')}</div>`;
+    const size=sizes().total,progress=(sizes().totalMB*.37).toFixed(1)+' MB';
+    const receipt=(symbol,words,cls='')=>`<div class="stamp ${cls}">09:42 · ${symbol==='stop'?stopIcon(14):icon(symbol,14)}<span>${words}</span></div>`;
+    if(page==='preparing')return receipt('clock','Preparing video…');
+    if(page==='waiting')return receipt('clock','Waiting for path');
+    if(page==='send')return `<div class="vw-upload">${receipt('arrow','Sending '+progress+' of '+size)}${meter(37,'Sending video')}</div>`;
+    if(page==='cancelled')return `<div class="vw-failure">${receipt('stop','Not delivered: Sending stopped.')}${control('retry','Try again','vw-link')}</div>`;
+    if(page==='relay')return `<section class="vw-consent" aria-label="Send directly?">
+      <strong>Send directly?</strong>
+      <p>${size} is over the ${relaySize()} relay limit. This message will wait for a direct link.</p>
+      <div>${control('edit','Edit draft','vw-link')}${control('send','Send directly','vw-primary')}</div>
+    </section>`;
+    const privacy=page==='private-error',edit=privacy||page==='too-large';
+    const reason=privacy?MediaPrivacy.error('Lake.mp4'):page==='too-large'?
+      (v.quality===0?'Video too large. Shorten it to stay within 25 MB.':'Video too large. Shorten it or choose Small.'):'Couldn’t prepare video.';
+    return `<div class="vw-failure">${receipt('alert','Not sent','error')}<p>${M.esc(reason)}</p>
+      ${control(edit?'edit':'retry',edit?'Edit draft':'Try again','vw-link')}</div>`;
   }
 
-  function textBubble(text,mine=false,quote=false){
+  function textBubble(text,mine=false,quote=false,sentAt=''){
     return `<div class="vw-msg ${mine?'mine':''}"><div class="bubble">${quote?control('jump','<b>'+M.esc(v.owner.name)+'</b>Video · 0:18','quoted'):''}${text}</div>
-      <span class="stamp">${mine?(quote?'09:42':'09:38')+' · '+icon('done',14)+' Delivered':'09:40'}</span></div>`;
+      <span class="stamp">${mine?(sentAt||(quote?'09:42':'09:38'))+' · '+icon('done',14)+' Delivered':'09:40'}</span></div>`;
   }
 
   /** The chat demo reuses the real message column, receipt styles, colors and composer. */
   function conversation(page){
     const header='<div class="dayline">Today</div>';
+    const after=v.later.map(line=>textBubble(M.esc(line),true,false,'09:43')).join('');
     if(compose.includes(page)||page==='attach'){
-      return header+textBubble('Which trail did you take?',true)+textBubble('The one by the lake. Is the bridge open?');
+      return header+textBubble('Which trail did you take?',true)+textBubble('The one by the lake. Is the bridge open?')+after;
     }
     if(incoming.includes(page))return header+textBubble('How does the trail look?',true)+
       `<div class="vw-msg"><div class="bubble">${receive(page)}</div></div>`;
@@ -201,12 +294,13 @@
       unsupported?`<div class="vw-transfer">${icon('file',25)}<div class="vw-name"><strong>Can’t play this format</strong><span>Trail.webm · 3.8 MB</span></div></div>
         <div class="vw-options">${control('save',pad?'Save to Files':'Save…','vw-link')}${control('share','Share…','vw-link')}</div>`:video;
     const text=mine?(v.sentCaption??caption):caption;
-    const attachment=mine&&v.file?'<div class="vw-extra">'+icon('file',20)+' Trail map.pdf · 124 KB</div>':'';
+    const attachment=mine&&v.file?'<div class="vw-extra">'+icon('file',20)+(v.largeFile?' Trail archive.zip · 22.1 MB':' Trail map.pdf · 124 KB')+'</div>':'';
     const reply=page==='chat'?textBubble('Let’s take that route.',true,true):'';
     const reaction=!mine&&page==='chat'&&v.reacted?control('unreact','❤️','react-badge','aria-label="Remove heart reaction"'):'';
     const stamp=mine?transfer(page):control('info','09:41 '+icon('info',13),'stamp','aria-label="09:41, Message info"');
+    const menu=pending.includes(page)?' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10" aria-label="Outgoing video, message actions"':'';
     return header+textBubble(mine?'Is the bridge open?':'How does the trail look?',!mine)+
-      `<div class="vw-msg vw-video ${mine?'mine':''}"><div class="bubble ${unsupported||missing?'':'picture'}">${clip}${attachment}<p>${M.esc(text)}</p>${reaction}</div>${stamp}</div>`+reply;
+      `<div class="vw-msg vw-video ${mine?'mine':''}"${menu}><div class="bubble ${unsupported||missing?'':'picture'}">${clip}${attachment}<p>${M.esc(text)}</p>${reaction}</div>${stamp}</div>`+reply+after;
   }
 
   /** Player shows an illustrative frame and simulates scrubbing, captions and the media clock. */
@@ -289,10 +383,15 @@
         '<p>Choose an example for this preview.</p><div class="vw-share">'+
         '<button data-act="sample:photo">'+icon('photo')+'Photo</button>'+control('start-draft',icon('play')+'Video')+'</div>',cancel());
       case 'trim':return trim();
-      case 'direct':return sheet('Send directly?',`<p>This message is ${sizes().total}. The relay accepts up to 256 KB. MagHop can only send it when ${M.esc(v.owner.name)} is reachable directly.</p>
-        <p>MagHop 0.1.0 can receive up to 1 MB. This message may not arrive.</p>`,cancel()+action('send','Send directly'));
-      case 'stop':return sheet('Stop sending?', '<p>MagHop will stop trying to send this message. You can try again later.</p>',cancel()+control('confirm-stop','Stop sending','vw-danger'));
-      case 'player':return player(true);
+      case 'direct':return sheet('Send directly?',`<p>This message is ${sizes().total}. The relay accepts up to ${relaySize()}. MagHop can only send it when ${M.esc(v.owner.name)} is reachable directly.</p>
+        <p>MagHop 0.1.0 can receive up to 1 MB. This message may not arrive.</p>`,control('back','Keep editing')+action('send','Send directly'));
+      case 'actions':return `<div class="vw-actions" role="menu" aria-label="Video actions">
+        ${v.sentCaption===''?'':control('copy',icon('copy',17)+'Copy','','role="menuitem"')}
+        ${control('stop',stopIcon(17)+'Stop sending','','role="menuitem"')}
+        ${control('pending-info',icon('info',17)+'Message info','','role="menuitem"')}</div>`;
+      case 'pending-info':return sheet('Message info',`<dl><div><dt>Video</dt><dd>${time(v.seconds)}${screen()==='preparing'?'':' · '+sizes().video}</dd></div>
+        <div><dt>Status</dt><dd>${({preparing:'Preparing video…',relay:'Waiting for your decision',waiting:'Waiting for path',send:'Sending'})[screen()]}</dd></div></dl>`,action('back','Done'));
+      case 'player':case 'preview':return player(true);
       case 'save':return pad?share():picker(true);
       case 'share':return share();
       case 'info':return info();
@@ -306,15 +405,21 @@
     const page=screen(),flow=$('.'+scope+'-flow');
     if(!page||page==='media'||!flow)return;
     const snippet=$('.'+scope+'-row.active .snippet .clip');
-    if(snippet)snippet.textContent=incoming.includes(page)?'Receiving attachment…':compose.includes(page)?'The one by the lake. Is the bridge open?':page==='chat'?'You: Let’s take that route.':caption;
+    if(snippet)snippet.textContent=v.later.at(-1)||(incoming.includes(page)?'Receiving attachment…':compose.includes(page)?'The one by the lake. Is the bridge open?':page==='chat'?'You: Let’s take that route.':(v.sentCaption??caption));
     flow.classList.add('vw-flow');
     flow.innerHTML=conversation(page);
     if(compose.includes(page))$('.'+scope+'-send')?.insertAdjacentHTML('beforebegin',tray(page));
     const content=dialog(v.overlay||page);
     if(content){
-      const player=page==='player'&&!v.overlay;
+      const player=page==='player'&&!v.overlay||v.overlay==='preview';
       $('.'+scope+'-window').inert=true;
       app.insertAdjacentHTML('beforeend',`<div class="scrim vw-layer ${player?'vw-cinema':'dim'}" role="dialog" aria-modal="true" aria-label="${M.esc(scenes[page]?.[0]||'Video')}">${content}</div>`);
+      if(v.overlay==='actions'){
+        const menu=$('.vw-actions'),bubble=$('.vw-video .bubble'),windowBox=app.getBoundingClientRect();
+        const rect=bubble.getBoundingClientRect();
+        menu.style.left=Math.max(8,rect.left-windowBox.left-menu.offsetWidth-8)+'px';
+        menu.style.top=Math.min(Math.max(8,rect.top-windowBox.top+8),windowBox.height-menu.offsetHeight-8)+'px';
+      }
       const initial=player?$('[data-video="play"]'):$('.vw-layer button');
       initial?.focus({preventScroll:true});
     }
@@ -336,7 +441,7 @@
   }
 
   function back(){
-    if(v.overlay){v.overlay='';M.render();return}
+    if(v.overlay){pause();v.overlay='';M.render();$('.vw-video')?.focus({preventScroll:true});return}
     if(screen()==='attach')M.go('chat');
     else if(compose.includes(screen()))go(sizes().over?'limit':'draft');
     else if(screen()==='delete')go('info');
@@ -344,6 +449,42 @@
     else if(screen()==='player')go(v.returnTo);
     else go(v.backTo||'chat');
   }
+
+  /** Support secondary click and the keyboard on both platforms, plus press and hold on iPad. */
+  function openActions(){
+    if(!pending.includes(screen())||v.overlay)return;
+    v.overlay='actions';
+    M.render();
+  }
+  app.addEventListener('contextmenu',e=>{
+    if(!e.target.closest('.vw-video[aria-haspopup]'))return;
+    e.preventDefault();openActions();
+  });
+  let hold;
+  function cancelHold(){if(hold)clearTimeout(hold.timer);hold=null}
+  if(pad){
+    app.addEventListener('pointerdown',e=>{
+      cancelHold();
+      const target=e.target.closest('.vw-video[aria-haspopup] .bubble');
+      if(!target||!e.isPrimary||e.button!==0)return;
+      hold={x:e.clientX,y:e.clientY,timer:setTimeout(()=>{if(target.isConnected)openActions()},500)};
+    });
+    app.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>9)cancelHold()});
+    for(const name of ['pointerup','pointercancel'])document.addEventListener(name,cancelHold);
+  }
+  app.addEventListener('keydown',e=>{
+    if((e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')&&e.target.closest('.vw-video[aria-haspopup]')){
+      e.preventDefault();openActions();
+    }
+    if(v.overlay==='actions'&&['ArrowUp','ArrowDown'].includes(e.key)){
+      e.preventDefault();
+      const items=Array.from(app.querySelectorAll('.vw-actions button'));
+      items[(items.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
+    }
+  });
+  app.addEventListener('click',e=>{
+    if(e.target.matches('.vw-layer')&&v.overlay==='actions')back();
+  });
 
   /** Preserve one clock across player transitions and expose seek position to assistive technology. */
   function updateTime(seconds){
@@ -387,6 +528,11 @@
     if(!button)return;
     event.preventDefault();
     const act=button.dataset.video;
+    if(['play-inline','player'].includes(act)&&outgoing.includes(screen())&&screen()!=='sent'){
+      v.overlay='preview';M.render();
+      if(act==='play-inline')play();
+      return;
+    }
     switch(act){
       case 'start-file':v.file=false;v.fromFiles=true;return go('files');
       case 'start-draft':v.file=false;v.fromFiles=false;return prepare();
@@ -397,16 +543,24 @@
         v.file=false;
         if(screen()!=='limit')return M.render();
         return go(sizes().over?'limit':'draft');
-      case 'cancel-prepare':return go('cancelled');
+      case 'original':v.quality=2;return prepare();
+      case 'edit':return restoreDraft();
+      case 'retry':
+        if(v.stopFrom==='send')return sendPrepared();
+        if(v.stopFrom==='relay'||v.stopFrom==='waiting'){v.stopped=false;return go(v.stopFrom)}
+        return startPreparation();
       case 'prepare':return prepare();
       case 'trim-done':v.seconds=v.end-v.start;return prepare();
-      case 'stop':case 'share':pause();v.overlay=act;return M.render();
-      case 'confirm-stop':v.stopped=true;v.overlay='';return M.render();
-      case 'send':
-        if(screen()==='direct'){v.sentCaption=v.owner.draft;v.owner.draft=''}
-        go('send');
-        job=setTimeout(()=>{if(screen()==='send'&&!v.stopped&&!v.overlay)go('sent')},4800);
+      case 'copy':back();return M.copy(v.sentCaption??caption);
+      case 'share':case 'pending-info':pause();v.overlay=act;return M.render();
+      case 'stop':
+        v.stopFrom=screen();
+        go('cancelled');
+        $('[data-video="retry"]')?.focus({preventScroll:true});
         return;
+      case 'send':
+        if(screen()==='direct')post();
+        return sendPrepared();
       case 'play-inline':go('inline');$('[data-video="play"]')?.focus({preventScroll:true});return play();
       case 'player':case 'info':case 'save':{
         const wasPlaying=v.playing;

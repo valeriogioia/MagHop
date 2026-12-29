@@ -67,9 +67,11 @@ struct ChatView: View {
     @ViewState private var pendingDeletion: DeletionRequest?
     /// Whether the alert was opened for the launch argument already.
     @ViewState private var promptedAtLaunch = false
-    /// Whether "Message deleted." shows above the composer.
-    @ViewState private var showsDeletedNotice = false
-    /// Hides "Message deleted." after a moment; replaced by each new deletion.
+    /// The sentence above the composer, such as "Message deleted."; nil hides it.
+    @ViewState private var composerNotice: String?
+    /// Whether the draft is on its way to the model, so that a second tap does not send it again.
+    @ViewState private var isHandingOver = false
+    /// Hides that sentence after a moment; replaced by each new one.
     @ViewState private var noticeTask: Task<Void, Never>?
     /// The photo, files and voice note of the draft. Its video is the model's (`wholeDraft`).
     @ViewState private var attachments: AttachmentDraft
@@ -107,6 +109,15 @@ struct ChatView: View {
     @ViewState private var isPositioned = false
     /// A message to scroll to: the original of a reply, outlined, or the reply again.
     @ViewState private var scrollRequest: ScrollRequest?
+    /// Whether Jump to latest message shows.
+    @ViewState private var jump = JumpToLatest()
+    /// Counts the taps on Jump to latest message.
+    @ViewState private var latestRequests = 0
+    /// Keeps a message, or the end, in its place after a jump to it; replaced by each further jump.
+    @ViewState private var revealTask: Task<Void, Never>?
+    /// The message of a jump, for about a second: the only row that is measured, so that scrolling
+    /// costs nothing.
+    @ViewState private var revealTarget: UUID?
     /// The original outlined briefly after a jump from its reply.
     @ViewState private var highlighted: UUID?
     /// The reply that Back to reply returns to, after a jump to its original.
@@ -261,6 +272,12 @@ struct ChatView: View {
                         .equatable()
                         .id(AnyHashable(message.id))
                         .readingRow(AnyHashable(message.id), in: followedReading) { holdPosition(proxy) }
+                        .background {
+                            // Behind the row, so that the row stays the same view.
+                            if revealTarget == message.id {
+                                RevealProbe(message: message.id, rows: visibleRows)
+                            }
+                        }
                         #if os(macOS)
                         .onAppear {
                             // Seen: it leaves the live count.
@@ -294,11 +311,19 @@ struct ChatView: View {
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
             }
             .scrollDismissesKeyboard(.interactively)
+            // One for the conversation: one in each row would cost time while it scrolls.
+            .sensoryFeedback(.impact(weight: .medium), trigger: menuOpenedAt)
             .modifier(ScrollBottomTracking(isNearBottom: $isNearBottom, isDragging: $isDragging, contentFits: $contentFits) { animated in
                 // The keyboard opened or the composer grew while the reader was at the end, or
                 // the conversation outgrew the screen: the latest message stays just above the
                 // composer.
                 scrollToBottom(proxy, animated: animated && isPositioned)
+            } dragged: {
+                endReveal()
+                visibleRows.leavesEnd()
+            } moved: { viewport in
+                visibleRows.viewport = viewport
+                updateJump()
             })
             .readingViewport(followedReading, hasLatest: lowerMessage == nil) {
                 holdPosition(proxy)
@@ -320,21 +345,20 @@ struct ChatView: View {
             }
             #endif
             .opacity(isPositioned || messages.isEmpty ? 1 : 0)
+            // 8 pt above the composer, as Jump to latest message: the space of its inset.
             .overlay(alignment: .bottom) {
                 if !pendingNew.isEmpty {
                     NewMessagesButton(count: pendingNew.count) {
                         jumpToFirstNew(proxy)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, JumpToLatest.labelMargin)
                     .transition(.opacity)
                 } else if let reply = backToReply {
                     BackToReplyButton {
                         backToReply = nil
                         scrollRequest = ScrollRequest(id: reply, highlights: false)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, JumpToLatest.labelMargin)
                     .transition(.opacity)
                 }
             }
@@ -381,6 +405,9 @@ struct ChatView: View {
                 scrollRequest = nil
                 reveal(request, proxy: proxy)
             }
+            .onChange(of: latestRequests) {
+                jumpToLatest(proxy)
+            }
             .onAppear {
                 promptDeletionForScreenshot(in: messages)
             }
@@ -417,8 +444,8 @@ struct ChatView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if showsDeletedNotice {
-                DeletedNotice()
+            if let composerNotice {
+                ComposerNotice(text: composerNotice)
                     .padding(.bottom, 12)
                     .transition(.opacity)
             }
@@ -440,7 +467,7 @@ struct ChatView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: JumpToLatest.gap) {
             VStack(spacing: 0) {
                 if let lowerHalf {
                     lowerThread(lowerMessage, in: rows, half: lowerHalf)
@@ -460,6 +487,9 @@ struct ChatView: View {
                     isSeated ? proxy.size.height : 0
                 } action: { height in
                     composerHeight = height
+                }
+                .jumpToLatestButton(jump, isOffered: !isSearching && !messages.isEmpty) {
+                    latestRequests += 1
                 }
             }
             .frame(height: lowerHalf?.height, alignment: .top)
@@ -533,11 +563,13 @@ struct ChatView: View {
             }
         }
         .onChange(of: attachments) { _, updated in
+            endReveal()
             model.setAttachmentDraft(updated, for: destination)
         }
-        .onChange(of: model.attachmentDrafts[destination]) { _, updated in
-            // A draft restored by Edit message or set at launch.
-            let restored = updated ?? AttachmentDraft()
+        .onChange(of: model.attachmentDrafts[destination]) { _, _ in
+            // A draft restored by Edit message, set at launch, or whose photo was encoded. As it is
+            // now: the composer may have changed it in the same pass.
+            let restored = model.attachmentDraft(for: destination).with(video: nil)
             if restored != attachments {
                 attachments = restored
                 draft = model.draft(for: destination)
@@ -641,7 +673,7 @@ struct ChatView: View {
         }
         .onChange(of: model.lastDeletion) { _, deletion in
             guard let deletion, deletion.peer == destination else { return }
-            showDeletedNotice()
+            showNotice(LocalMessageDeletion.announcement)
             // The model announces "Message deleted." once; focus moves after the alert or
             // Message info is gone.
             moveAccessibilityFocus(to: deletion.focusMessageID.map { .message($0) } ?? .header)
@@ -957,18 +989,18 @@ struct ChatView: View {
         }
     }
 
-    /// Shows "Message deleted." above the composer for a moment. VoiceOver hears the model's
-    /// announcement instead.
-    private func showDeletedNotice() {
+    /// Shows a sentence above the composer for a moment, such as "Message deleted." VoiceOver hears
+    /// an announcement instead.
+    private func showNotice(_ text: String) {
         noticeTask?.cancel()
         withAnimation {
-            showsDeletedNotice = true
+            composerNotice = text
         }
         noticeTask = Task {
             try? await Task.sleep(nanoseconds: 2_200_000_000)
             guard !Task.isCancelled else { return }
             withAnimation {
-                showsDeletedNotice = false
+                composerNotice = nil
             }
         }
     }
@@ -1052,7 +1084,6 @@ struct ChatView: View {
             shorten: { attach.isTrimming = true },
             preview: { attach.showsVideoPreview = true },
             remove: { model.removeVideo(for: destination) },
-            cancel: { model.cancelVideoPreparation(for: destination) },
             prepare: { model.restartVideoPreparation(for: destination) }
         )
     }
@@ -1106,6 +1137,8 @@ struct ChatView: View {
                 attachmentRequest = (message.id, request)
             },
             editMessage: { editMessage(message.id) },
+            editDraft: { editDraft(message.id) },
+            sendDirectly: { sendDirectly(message.id) },
             unreadAtOpen: unread.isInterleaved && unread.contains(message.id),
             reportMessage: message.direction == .inbound
                 ? { reportStart = ReportStart(destination: destination, message: message.id) } : nil,
@@ -1166,7 +1199,14 @@ struct ChatView: View {
             .frame(height: half.fold)
             .accessibilityHidden(true)
         if let message {
-            DuoLatestMessage(maximumHeight: half.latestHeight, opensAtEnd: message.direction == .outbound) {
+            DuoLatestMessage(
+                maximumHeight: half.latestHeight, opensAtEnd: message.direction == .outbound,
+                endRequests: latestRequests, endAnimation: latestAnimation,
+                distanceChanged: { distance in
+                    jump.latestDistance = distance
+                    updateJump()
+                }
+            ) {
                 VStack(spacing: 10) {
                     rowHeading(for: message, in: rows)
                     messageRow(message, in: rows)
@@ -1205,8 +1245,7 @@ struct ChatView: View {
                     AttachmentTray(
                         draft: $attachments,
                         video: whole.video.map { ($0, videoActions) },
-                        model: model,
-                        destination: destination,
+                        maximumSize: model.maximumMessageSize,
                         decision: model.limitDecision(caption: caption, draft: whole),
                         setQuality: setPhotoQuality,
                         sendDirectly: { send(sendDirectly: false, confirmFirst: true) }
@@ -1259,7 +1298,10 @@ struct ChatView: View {
                     attach: { openAttach() },
                     record: recordAction,
                     hasAttachments: !whole.isEmpty,
-                    isWaiting: !whole.isReady,
+                    isBlocked: { caption in
+                        // What the tray says cannot be sent; anything that is still prepared can.
+                        whole.isBlocked || (whole.isReady && !whole.isEmpty && model.limitDecision(caption: caption, draft: whole).exceedsSendLimit)
+                    },
                     pasteImage: { data in attach.paste(data) },
                     pasteVideo: pasteVideo,
                     maximumLargeLines: target == nil ? 3 : 2
@@ -1294,16 +1336,33 @@ struct ChatView: View {
         #endif
     }
 
-    /// Changes the photo quality: Medium and Original are encoded off the main thread once.
+    /// Changes the photo quality. The model encodes it, and the tray shows its size then.
     private func setPhotoQuality(_ quality: PhotoQuality) {
-        let current = attachments
+        attachments.selectPhotoQuality(quality)
+    }
+
+    /// Edit draft: a message that could not leave, or that waits for an answer, returns to the
+    /// composer. A newer draft there stays, and so does the message.
+    private func editDraft(_ id: UUID) {
         Task {
-            let result = await DraftEncoding.withQuality(current, quality)
-            if let result, attachments.takePhotoQuality(from: result) {
-                if let size = result.photo?.selected?.data.count {
-                    AccessibilityNotification.Announcement("\(quality.title), \(AttachmentSizeText.item(size))").post()
-                }
+            switch await model.editDraft(messageID: id) {
+            case .restored:
+                draft = model.draft(for: destination)
+                attachments = model.attachmentDraft(for: destination).with(video: nil)
+                inputFocused = true
+            case .occupied:
+                showNotice(MessengerModel.occupiedDraftText)
+                AccessibilityNotification.Announcement(MessengerModel.occupiedDraftText).post()
+            case .unavailable:
+                break
             }
+        }
+    }
+
+    /// Send directly, on a message that asks for it.
+    private func sendDirectly(_ id: UUID) {
+        Task {
+            await model.sendDirectly(messageID: id)
         }
     }
 
@@ -1315,25 +1374,31 @@ struct ChatView: View {
         inputFocused = true
     }
 
-    /// Sends the draft with its attachments. A message no known relay limit allows for asks
-    /// Send directly? first; `sendDirectly` is the confirmed choice.
+    /// Sends the draft with its attachments, also while its photo or video is still being
+    /// prepared. A message no known relay limit allows for asks Send directly? first, once its size
+    /// is known; `sendDirectly` is the confirmed choice.
     private func send(sendDirectly: Bool, confirmFirst: Bool = false) {
         let pending = wholeDraft
         guard !pending.isEmpty else {
             send()
             return
         }
-        guard pending.isReady else { return }
+        guard !pending.isBlocked, !isHandingOver else { return }
         let state = MessageDraft(text: draft, limit: model.maximumContentLength)
         guard !state.isTooLong else { return }
-        let decision = model.limitDecision(caption: draft, draft: pending)
-        if confirmFirst || (decision.needsDirectConfirmation && !sendDirectly) {
-            guard decision.needsDirectConfirmation else { return }
-            attach.directConfirmation = DirectConfirmation(decision: decision)
-            return
+        // The size is decided now only when it is known; otherwise the message asks, if it must.
+        if pending.isReady {
+            let decision = model.limitDecision(caption: draft, draft: pending)
+            if confirmFirst || (decision.needsDirectConfirmation && !sendDirectly) {
+                guard decision.needsDirectConfirmation else { return }
+                attach.directConfirmation = DirectConfirmation(decision: decision)
+                return
+            }
         }
         let text = draft
+        isHandingOver = true
         Task {
+            defer { isHandingOver = false }
             switch await model.send(text, attachments: pending, sendDirectly: sendDirectly, to: destination) {
             case .sent:
                 // A fresh recording with a long opening silence counts toward the suggestion.
@@ -1525,16 +1590,51 @@ struct ChatView: View {
     }
 
     /// Scrolls to a message, centered, and moves the VoiceOver focus there; an original is
-    /// outlined for a moment.
+    /// outlined for a moment. Animated only to a row that is built: on the way to another, the
+    /// lazy stack replaces its estimated row heights and would leave the message out of view.
+    ///
+    /// Then scrolls there again, never animated, if the heights that the rows around it get moved
+    /// it out of view. A message in view is left alone: SwiftUI would center it again when the
+    /// composer grows. Ends when the reader drags or attaches a file, and when the end is shown.
     private func reveal(_ request: ScrollRequest, proxy: ScrollViewProxy) {
-        if reduceMotion {
-            scroll(proxy, to: AnyHashable(request.id), anchor: .center)
-        } else {
-            withAnimation {
-                scroll(proxy, to: AnyHashable(request.id), anchor: .center)
+        // The first and the last message can't be centered; SwiftUI would leave a gap there.
+        let messages = model.messages(with: destination)
+        let isLast = request.id == messages.last?.id
+        let target = isLast ? AnyHashable(Self.bottomID) : AnyHashable(request.id)
+        let anchor: UnitPoint = isLast ? .bottom : request.id == messages.first?.id ? .top : .center
+        endReveal()
+        visibleRows.revealed = nil
+        revealTarget = request.id
+        revealTask = Task { @MainActor in
+            // A row that is built reports its frame in the next rendering.
+            try? await Task.sleep(nanoseconds: 30_000_000)
+            guard !Task.isCancelled else { return }
+            let isAnimated = !reduceMotion && visibleRows.revealed?.message == request.id
+            if isAnimated {
+                withAnimation {
+                    scroll(proxy, to: target, anchor: anchor)
+                }
+            } else {
+                scroll(proxy, to: target, anchor: anchor)
             }
+            accessibilityFocus = .message(request.id)
+            for delay: UInt64 in [isAnimated ? 500_000_000 : 50_000_000, 150_000_000, 300_000_000, 500_000_000] {
+                try? await Task.sleep(nanoseconds: delay)
+                guard !Task.isCancelled else { return }
+                guard !isDragging else { break }
+                // A row that is not built has no frame, so it is not in view either. The latest
+                // message goes with the end below it, also when a receipt is all that is covered.
+                let isInPlace = isLast ? visibleRows.viewport?.isAtEnd == true : visibleRows.shows(request.id)
+                guard !isInPlace else { continue }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    scroll(proxy, to: target, anchor: anchor)
+                }
+            }
+            revealTarget = nil
         }
-        accessibilityFocus = .message(request.id)
+        visibleRows.leavesEnd()
         guard request.highlights else { return }
         highlighted = request.id
         Task {
@@ -1543,6 +1643,15 @@ struct ChatView: View {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
                 highlighted = nil
             }
+        }
+    }
+
+    /// Leaves the conversation where it is after a jump, and stops measuring its message.
+    private func endReveal() {
+        revealTask?.cancel()
+        // Only when set: a change renders the conversation again.
+        if revealTarget != nil {
+            revealTarget = nil
         }
     }
 
@@ -1592,21 +1701,139 @@ struct ChatView: View {
         if isInLowerHalf(id) {
             // Already on screen below the fold; the thread shows what comes right before it.
             proxy.scrollTo(AnyHashable(Self.bottomID), anchor: .bottom)
+        } else if let message = id.base as? UUID, followedReading?.height(of: id) == nil, visibleRows.revealed?.message != message {
+            // By its own id, not the `AnyHashable` of its row: a row that is not built yet is
+            // known only by the id of its message, and any other is ignored. That id stands for
+            // what is above the message too, such as the unread divider, so a row that is built,
+            // as the measured one of a jump, goes by the id of its row.
+            proxy.scrollTo(message, anchor: anchor)
         } else {
             proxy.scrollTo(id, anchor: anchor)
         }
     }
 
-    /// Scrolls to the end of the conversation, below the latest message and transfer card.
+    /// Whether nothing on screen can move because the display sleeps, on the Mac: a scroll that is
+    /// animated then never runs, not even once the display wakes up.
+    private static var isDisplayAsleep: Bool {
+        #if os(macOS)
+        CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        #else
+        false
+        #endif
+    }
+
+    /// Scrolls to the end of the conversation, below the latest message and transfer card, and with
+    /// `animated` makes sure it gets there, also when Reduce Motion leaves the motion out.
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
-        if animated && !reduceMotion {
+        endReveal()
+        visibleRows.startsToEnd()
+        if animated && !reduceMotion && !Self.isDisplayAsleep {
             withAnimation {
                 scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
             }
+            settleAtEnd(proxy, after: 500_000_000)
         } else {
             scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
+            if animated {
+                settleAtEnd(proxy, after: 50_000_000)
+            }
         }
     }
+
+    /// The motion of Jump to latest message; nil with Reduce Motion, which jumps at once.
+    private var latestAnimation: Animation? {
+        reduceMotion ? nil : .easeOut(duration: 0.28)
+    }
+
+    /// Shows or hides Jump to latest message for what is on screen; not before the opening position
+    /// is applied, nor while a new width is laid out.
+    private func updateJump() {
+        guard isPositioned, !reading.isHeld else { return }
+        jump.update(visibleRows.viewport)
+    }
+
+    /// Jump to latest message: goes to the end, below the receipts and the transfer cards. The
+    /// draft, the selection and the keyboard stay as they are, and VoiceOver goes to the latest
+    /// message unless the composer is edited.
+    private func jumpToLatest(_ proxy: ScrollViewProxy) {
+        visibleRows.startsToEnd()
+        #if os(macOS)
+        let glides = !reduceMotion
+        #else
+        let glides = false
+        #endif
+        if !glides {
+            withAnimation(latestAnimation) {
+                scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
+            }
+        }
+        settleAtEnd(proxy, after: glides || reduceMotion ? 50_000_000 : 330_000_000, glides: glides) {
+            // The reader chose to pass them by.
+            pendingNew = []
+            if !inputFocused, let last = model.messages(with: destination).last {
+                accessibilityFocus = .message(last.id)
+            }
+        }
+    }
+
+    /// Scrolls to the end again, never animated, if a scroll that went there missed it, short of it
+    /// or past it: the rows on the way get their heights only then. Looks first after `delay`
+    /// nanoseconds, when it also calls `arrived`. Ends when the reader scrolls. With `glides`, on
+    /// the Mac, it first goes there itself, and a key ends it too; the way to a new message goes on
+    /// while the reader types.
+    private func settleAtEnd(_ proxy: ScrollViewProxy, after delay: UInt64, glides: Bool = false, arrived: @escaping () -> Void = {}) {
+        endReveal()
+        revealTask = Task { @MainActor in
+            #if os(macOS)
+            let monitor = MacScrollStop(atKeys: glides) {
+                revealTask?.cancel()
+                visibleRows.leavesEnd()
+            }
+            defer { monitor.end() }
+            if glides {
+                await glideToEnd(proxy)
+            }
+            #endif
+            for (index, delay) in [delay, 150_000_000, 300_000_000].enumerated() {
+                try? await Task.sleep(nanoseconds: delay)
+                guard !Task.isCancelled, !isDragging else { return }
+                if visibleRows.viewport?.isAtEnd == false {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
+                    }
+                }
+                if index == 0 { arrived() }
+            }
+        }
+    }
+
+    #if os(macOS)
+    /// Goes to the end in 280 ms, easing out, in steps of its own: a scroll that SwiftUI
+    /// animates goes on when a key asks to stop it. Ends where it is when the task is cancelled.
+    private func glideToEnd(_ proxy: ScrollViewProxy) async {
+        guard let start = visibleRows.viewport?.distanceToEnd else { return }
+        let clock = ContinuousClock(), began = clock.now, duration = Duration.milliseconds(280)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        // The first step comes after a moment: rows not built yet only have an estimated height, so
+        // it could lead away from the end.
+        try? await Task.sleep(for: .milliseconds(8))
+        while !Task.isCancelled, !isDragging, let height = visibleRows.viewport?.visibleHeight, height > 1 {
+            let progress = min((clock.now - began) / duration, 1)
+            let distance = max(start * (1 - UnitCurve.easeOut.value(at: progress)), 12)
+            // The end is 1 pt high, above 12 pt of margin. Its part at `y` goes to the part of the
+            // visible height at `y`, below the composer for more than 1.
+            let anchor = UnitPoint(x: 0.5, y: (distance + height - 13) / (height - 1))
+            withTransaction(transaction) {
+                proxy.scrollTo(AnyHashable(Self.bottomID), anchor: anchor)
+            }
+            guard progress < 1 else { return }
+            try? await Task.sleep(for: .milliseconds(8))
+        }
+    }
+    #endif
 
     /// The reading position to follow; nil on iPhone and on the Mac, where the width stays.
     private var followedReading: ConversationReading? {
@@ -1668,6 +1895,7 @@ struct ChatView: View {
         } else {
             pendingNew.removeAll { visibleRows.ids.contains(AnyHashable($0)) }
         }
+        updateJump()
         recordAnchor()
     }
 
@@ -1710,6 +1938,7 @@ struct ChatView: View {
         if let kept {
             isNearBottom = kept.isNearBottom
         }
+        let opensAtEnd = kept?.isNearBottom ?? (target.id == AnyHashable(Self.bottomID))
         for delay: UInt64 in [0, 50_000_000, 150_000_000] {
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: delay)
@@ -1717,6 +1946,9 @@ struct ChatView: View {
                 await Task.yield()
             }
             guard !Task.isCancelled else { return }
+            if opensAtEnd {
+                visibleRows.startsToEnd()
+            }
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
@@ -1728,6 +1960,7 @@ struct ChatView: View {
             }
             isPositioned = true
         }
+        updateJump()
         if let kept {
             if focus != nil, isNearBottom {
                 model.readConversationToEnd(with: destination)
@@ -1764,13 +1997,16 @@ struct ChatView: View {
     private func receive(_ updated: [StoredMessage], proxy: ScrollViewProxy) {
         let fresh = ConversationUnread.newIncoming(in: updated, known: knownIDs)
         // While a new width is laid out, what counts is where the reader was before it.
-        let isNearBottom = reading.isHeld ? reading.position?.isNearBottom ?? isNearBottom : isNearBottom
+        // A reader on the way to the end counts as there: the chat just opened, or the messages
+        // before these are still being followed.
+        let isNearBottom = reading.isHeld
+            ? reading.position?.isNearBottom ?? isNearBottom : isNearBottom || visibleRows.headsToEnd
         let sentNew = updated.contains { $0.direction == .outbound && !knownIDs.contains($0.id) }
         knownIDs = Set(updated.map(\.id))
         let present = Set(knownIDs)
         pendingNew.removeAll { !present.contains($0) }
         if sentNew || (!fresh.isEmpty && isNearBottom && !isDragging) {
-            scrollToBottom(proxy, animated: true)
+            scrollToBottom(proxy, animated: isPositioned)
             pendingNew = []
         } else if !fresh.isEmpty {
             // In conversation order, so the live count goes first to the topmost new message,
@@ -1788,6 +2024,8 @@ struct ChatView: View {
     /// count until they come into view. The draft, selection and keyboard stay as they are.
     private func jumpToFirstNew(_ proxy: ScrollViewProxy) {
         guard let first = pendingNew.first else { return }
+        endReveal()
+        visibleRows.leavesEnd()
         if reduceMotion {
             scroll(proxy, to: AnyHashable(first), anchor: .top)
         } else {
@@ -1829,8 +2067,9 @@ struct ComposerBar: View {
     var record: (() -> Void)?
     /// Whether the draft has attachments, so that Send works with no text.
     var hasAttachments = false
-    /// Whether Send waits for the video of the draft; the text can be edited meanwhile.
-    var isWaiting = false
+    /// Whether something attached is known not to work with the text as the caption: Send waits
+    /// until it was changed, and the text can be edited meanwhile.
+    var isBlocked: (String) -> Bool = { _ in false }
     /// Receives the bytes of an image pasted into the field (iOS); nil pastes text only.
     var pasteImage: ((Data) -> Void)?
     /// Receives a video pasted into the field; nil pastes text only.
@@ -1866,13 +2105,15 @@ struct ComposerBar: View {
         .background(MagHopSurface.background.opacity(0.94))
     }
 
-    /// The field, the repair text, the ring, and the send button.
+    /// The field, the repair text, the ring, and the send button. Send stays beside the last line of
+    /// the text; with the ring the text takes the whole width and the controls go below it.
     private var field: some View {
         let draft = composerDraft.text
         let state = MessageDraft(text: draft, limit: limit)
         let meter = ComposerMeter(draft: state)
         let isLarge = dynamicTypeSize.isAccessibilitySize
-        let expanded = meter.isVisible || draft.contains("\n")
+        // A line break grows the field as wrapped text does; only the ring takes a row of its own.
+        let expanded = meter.isVisible
         let repair = meter.repairText
         // One layout whose kind changes keeps the same text field, its focus and its selection.
         let layout = expanded
@@ -1950,7 +2191,7 @@ struct ComposerBar: View {
 
     /// Whether Send works: there is something to send, not too long and ready.
     private func canSend(_ state: MessageDraft) -> Bool {
-        !isWaiting && (state.canSend || (hasAttachments && !state.isTooLong))
+        (state.canSend || (hasAttachments && !state.isTooLong)) && !isBlocked(state.text)
     }
 
     /// "Remove N characters", in the error color.
@@ -1979,6 +2220,7 @@ struct ComposerBar: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .anchorPreference(key: SendCenterKey.self, value: .center) { $0 }
         .padding((ComposerGeometry.field - ComposerGeometry.action) / 2)
         .help("Record voice note")
         .accessibilityLabel("Record voice note")
@@ -1996,6 +2238,7 @@ struct ComposerBar: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+        .anchorPreference(key: SendCenterKey.self, value: .center) { $0 }
         .padding((ComposerGeometry.field - ComposerGeometry.action) / 2)
         .accessibilityLabel("Send message")
         // A hardware keyboard on iPad: Return adds a line, Command-Return sends.
@@ -2175,32 +2418,25 @@ private struct ScrollBottomTracking: ViewModifier {
     /// of the conversation was within 44 pt, to keep the end in view; on iPhone and iPad also,
     /// with true for an animated scroll, when a conversation that fit outgrows the screen.
     var keepEnd: (_ animated: Bool) -> Void = { _ in }
+    /// Called when the reader starts to drag.
+    var dragged: () -> Void = {}
+    /// Called with each new viewport.
+    var moved: (ConversationViewport) -> Void = { _ in }
 
     #if os(macOS)
-    /// The visible height of the scroll view and its distance from the end.
-    private struct Viewport: Equatable {
-        var visibleHeight: CGFloat
-        var distanceToEnd: CGFloat
-    }
-
     /// The content with the scroll observers.
     func body(content: Content) -> some View {
         content
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                let maxOffset = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.containerSize.height
-                return maxOffset - geometry.contentOffset.y <= 44
-            } action: { _, near in
-                isNearBottom = near
-            }
             .onScrollPhaseChange { _, phase in
                 isDragging = phase == .interacting
+                if isDragging { dragged() }
             }
-            .onScrollGeometryChange(for: Viewport.self) { geometry in
-                let visible = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
-                let maxOffset = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.containerSize.height
-                return Viewport(visibleHeight: visible.rounded(), distanceToEnd: maxOffset - geometry.contentOffset.y)
+            .onScrollGeometryChange(for: ConversationViewport.self) { geometry in
+                ConversationViewport(geometry)
             } action: { old, new in
-                if new.visibleHeight < old.visibleHeight - 0.5, old.distanceToEnd <= 44, !isDragging {
+                moved(new)
+                isNearBottom = new.isNearEnd(after: old, wasNearEnd: isNearBottom)
+                if !isDragging, new.coversEnd(after: old) {
                     keepEnd(false)
                 }
             }
@@ -2211,10 +2447,12 @@ private struct ScrollBottomTracking: ViewModifier {
         content
             .onScrollPhaseChange { _, phase in
                 isDragging = phase == .interacting
+                if isDragging { dragged() }
             }
             .onScrollGeometryChange(for: ConversationViewport.self) { geometry in
                 ConversationViewport(geometry)
             } action: { old, new in
+                moved(new)
                 contentFits = new.contentFits
                 isNearBottom = new.isNearEnd(after: old, wasNearEnd: isNearBottom)
                 guard !isDragging else { return }
@@ -2244,14 +2482,18 @@ struct DeletionRequest: Identifiable, Equatable {
     let origin: ChatFocus
 }
 
-/// "Message deleted.", shown briefly above the composer after a deletion. Hidden from
-/// VoiceOver, which hears the announcement instead.
-private struct DeletedNotice: View {
+/// A sentence shown briefly above the composer, such as "Message deleted." Hidden from VoiceOver,
+/// which hears the announcement instead.
+private struct ComposerNotice: View {
+    /// The sentence.
+    let text: String
+
     /// The capsule with the text.
     var body: some View {
-        Text(LocalMessageDeletion.announcement)
+        Text(text)
             .font(.subheadline)
             .foregroundStyle(.primary)
+            .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
             .background(MagHopSurface.group, in: Capsule())
@@ -2332,8 +2574,8 @@ private struct UnreadDivider: View {
     }
 }
 
-/// The live count while reading (`mvp-unread-jump-*`): "2 new messages" with a down arrow,
-/// centered above the composer and the attachment tray. Solid primary colors in Pop, a bordered
+/// The live count while reading (`mvp-unread-jump-*`): "2 new messages", centered above
+/// the composer and the attachment tray; the arrow is Jump to latest message's. Solid primary colors in Pop, a bordered
 /// translucent surface in Glass. It wraps at large sizes.
 private struct NewMessagesButton: View {
     /// How many new messages wait below.
@@ -2344,27 +2586,23 @@ private struct NewMessagesButton: View {
     /// The capsule button.
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Text(ConversationUnread.newMessagesTitle(count))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "arrow.down")
-                    .accessibilityHidden(true)
-            }
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(colors.isPop ? colors.actionText : colors.accent)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 8)
-            .frame(minHeight: MagHopStyle.minimumTarget)
-            .background {
-                if colors.isPop {
-                    Capsule().fill(colors.action)
-                } else {
-                    Capsule().fill(.regularMaterial)
-                        .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
+            Text(ConversationUnread.newMessagesTitle(count))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(colors.isPop ? colors.actionText : colors.accent)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
+                .frame(minHeight: MagHopStyle.minimumTarget)
+                .background {
+                    if colors.isPop {
+                        Capsule().fill(colors.action)
+                    } else {
+                        Capsule().fill(.regularMaterial)
+                            .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
+                    }
                 }
-            }
-            .contentShape(Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(ConversationUnread.newMessagesTitle(count))
@@ -2418,6 +2656,10 @@ struct MessageRow: View {
     var openAttachment: ((AttachmentRequest) -> Void)?
     /// Edit message, after a size refusal.
     var editMessage: (() -> Void)?
+    /// Edit draft, on a message whose photo or video cannot be sent as it is or needs an answer.
+    var editDraft: (() -> Void)?
+    /// Send directly, on a message that asks for it.
+    var sendDirectly: (() -> Void)?
     /// Whether "Unread at open" follows the time: a captured row of interleaved relay history.
     var unreadAtOpen = false
     /// Report message, for a received message (RM-064); nil hides it.
@@ -2488,7 +2730,7 @@ struct MessageRow: View {
                     .transformPreference(MacBubbleBounds.self) { $0 = nil }
                     .frame(maxWidth: MacLayout.messageMaximum, alignment: .trailing)
                     #else
-                    .simultaneousGesture(longPress)
+                    .highPriorityGesture(longPress)
                     #endif
                     .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
             } else {
@@ -2510,7 +2752,7 @@ struct MessageRow: View {
                 .transformPreference(MacBubbleBounds.self) { $0 = nil }
                 .frame(maxWidth: MacLayout.messageMaximum, alignment: .leading)
                 #else
-                .simultaneousGesture(longPress)
+                .highPriorityGesture(longPress)
                 #endif
                 .modifier(SwipeToReply(isEnabled: reply != nil) { reply?() })
                 Spacer(minLength: Self.oppositeRoom)
@@ -2531,7 +2773,6 @@ struct MessageRow: View {
             return .handled
         }
         #endif
-        .sensoryFeedback(.impact(weight: .medium), trigger: menuOpenCount)
         .onChange(of: requestsMenu) { _, requested in
             if requested { presentMenu() }
         }
@@ -2554,9 +2795,6 @@ struct MessageRow: View {
             }
         }
     }
-
-    /// How many times the menu opened, for its haptic.
-    @ViewState private var menuOpenCount = 0
 
     #if os(macOS)
     /// Whether the pointer is over the message's row, which shows Reply and More.
@@ -2623,7 +2861,9 @@ struct MessageRow: View {
     }
     #endif
 
-    /// Touch and hold: opens the message menu.
+    /// Touch and hold: opens the message menu. It goes before the taps and buttons of the bubble,
+    /// so lifting the finger after it opens no link and presses nothing; a shorter touch fails it
+    /// and reaches them.
     private var longPress: some Gesture {
         LongPressGesture(minimumDuration: 0.4)
             .onEnded { _ in
@@ -2639,7 +2879,6 @@ struct MessageRow: View {
         for file in audioFiles {
             AudioFileBubbleContent.pause(file)
         }
-        menuOpenCount += 1
         openMenu(MessageMenuRequest(
             id: message.id, frame: frameBox.frame, isOutgoing: message.direction == .outbound,
             preview: AnyView(menuPreview), items: menuItemList
@@ -2659,6 +2898,10 @@ struct MessageRow: View {
         var transcriptItems = transcriptMenuItems
         let caption = transcriptItems.isEmpty ? nil : "Copy caption"
         var editPending = offersEditInMenu
+        // The way on after a failure, as below the bubble.
+        if offersEditDraft, let editDraft {
+            items.append(MessageMenuItem(title: Self.editDraftTitle, systemImage: "pencil", action: editDraft))
+        }
         for action in actions {
             if editPending, action == .info || action == .deleteMessage, let editMessage {
                 items.append(MessageMenuItem(title: "Edit message", systemImage: "pencil", action: editMessage))
@@ -2727,7 +2970,7 @@ struct MessageRow: View {
 
     /// Save video (Save… on the Mac) and Share… of a video whose copy is here.
     private var videoExportItems: [MessageMenuItem] {
-        guard let openAttachment, let video else { return [] }
+        guard let openAttachment, let video, !message.isAwaitingPreparation else { return [] }
         if case .gone = video.content { return [] }
         let attachment = video.attachment
         return [
@@ -2926,7 +3169,9 @@ struct MessageRow: View {
                 }
                 Group {
                     if outgoing {
-                        (files.isEmpty ? receiptText(receipt) : Text("\(LiftedFilesPreview.size(of: files)) · \(receiptText(receipt))"))
+                        // The size only when it is known.
+                        (files.isEmpty || files.contains { $0.size == 0 }
+                            ? receiptText(receipt) : Text("\(LiftedFilesPreview.size(of: files)) · \(receiptText(receipt))"))
                             .foregroundStyle(colors.outgoingSecondary)
                     } else {
                         let arrival = MessageInfo.timeLabel(for: message, time: time)
@@ -3073,7 +3318,7 @@ struct MessageRow: View {
                     chip
                 }
                 reactionFailureLine
-                if let note = receipt?.note {
+                if let note = receipt?.note, !showsDirectCard {
                     RetryNoteText(text: note, nextStep: receipt?.nextStep)
                         .font(.footnote)
                         .magHopSupportingText()
@@ -3104,7 +3349,9 @@ struct MessageRow: View {
                 .compactMap { $0 }.joined(separator: ". "))
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
-            if receipt?.canRetry == true, retry != nil || delete != nil {
+            if receipt?.kind == .directChoice {
+                directChoice
+            } else if receipt?.canRetry == true || offersEditDraft, retry != nil || delete != nil {
                 recoveryActions
             } else {
                 stopSendingButton
@@ -3117,28 +3364,15 @@ struct MessageRow: View {
     /// top of their own 44 × 44 pt targets, which grow downwards, 2 pt below the receipt.
     private var recoveryActions: some View {
         HStack(alignment: .top, spacing: 4) {
-            if isTooLarge, let editMessage {
-                Button(action: editMessage) {
-                    Text("Edit message")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(colors.accent)
-                        .padding(.horizontal, 4)
-                        .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: .top)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Returns the text and attachments to the composer")
+            if offersEditDraft, let editDraft {
+                recoveryButton(Self.editDraftTitle, action: editDraft)
+                    .accessibilityHint("Returns the text and attachments to the composer")
+            } else if isTooLarge, let editMessage {
+                recoveryButton("Edit message", action: editMessage)
+                    .accessibilityHint("Returns the text and attachments to the composer")
             } else if let retry, canTryAgain {
-                Button(action: retry) {
-                    Text("Try again")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(colors.accent)
-                        .padding(.horizontal, 4)
-                        .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: .top)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Try sending this message again")
+                recoveryButton("Try again", action: retry)
+                    .accessibilityLabel("Try sending this message again")
             }
             if let delete {
                 Button {
@@ -3156,6 +3390,84 @@ struct MessageRow: View {
                 .chatAccessibilityFocus(accessibilityFocus, .trash(message.id))
             }
         }
+    }
+
+    /// "Edit draft", below the bubble, in the menu and for VoiceOver.
+    private static let editDraftTitle = "Edit draft"
+
+    /// One action of the line below our message, in words, at the top of its place to touch or, in
+    /// the card, in the middle beside Send directly.
+    private func recoveryButton(_ title: String, alignment: Alignment = .top, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(colors.accent)
+                .padding(.horizontal, 4)
+                .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: alignment)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Whether Edit draft takes the place of Try again: the same photo or video would fail again.
+    private var offersEditDraft: Bool {
+        editDraft != nil && message.preparation?.canRetry == false && message.delivery?.isInProgress != true
+    }
+
+    /// Whether "Send directly?" is a card below the receipt, as on iPad and Mac.
+    private var showsDirectCard: Bool {
+        receipt?.kind == .directChoice && VideoNoticeRow.isWide(windowLayout) && !dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// The answers to "Send directly?" below our message: two words on iPhone, a card with the
+    /// question's text on iPad and Mac.
+    @ViewBuilder
+    private var directChoice: some View {
+        if showsDirectCard, let editDraft, let sendDirectly {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(receipt?.note ?? "")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // The message says it.
+                    .accessibilityHidden(true)
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    recoveryButton(Self.editDraftTitle, alignment: .center, action: editDraft)
+                    Button(action: sendDirectly) {
+                        Text("Send directly")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(colors.actionText)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 34)
+                            .background(colors.action, in: Capsule())
+                            .frame(minHeight: MagHopStyle.minimumTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(EdgeInsets(top: 12, leading: 14, bottom: 6, trailing: 10))
+            .frame(maxWidth: 340, alignment: .leading)
+            .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
+                    .strokeBorder(ConversationStyle.hairline, lineWidth: 1)
+            }
+            .padding(.top, 4)
+        } else {
+            // One above the other where large text leaves no room side by side.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 12) { directButtons }
+                VStack(alignment: .trailing, spacing: 0) { directButtons }
+            }
+        }
+    }
+
+    /// Edit draft and Send directly, in words.
+    @ViewBuilder
+    private var directButtons: some View {
+        if let editDraft { recoveryButton(Self.editDraftTitle, action: editDraft) }
+        if let sendDirectly { recoveryButton("Send directly", action: sendDirectly) }
     }
 
     /// Whether Try again can work: on the Mac not for a message refused for its size (Edit
@@ -3182,6 +3494,8 @@ struct MessageRow: View {
 
     /// Whether our message was refused for its size: Edit message replaces Try again.
     private var isTooLarge: Bool {
+        // One that was still being prepared says it itself, with Edit draft.
+        guard !message.isAwaitingPreparation else { return false }
         if case .failed(let reason)? = message.delivery, reason == OutboundStatus.tooLargeReason { return true }
         return false
     }
@@ -3191,6 +3505,14 @@ struct MessageRow: View {
         guard let attachments = message.attachments, !attachments.isEmpty else { return nil }
         if message.video == nil, attachments.allSatisfy(\.isRemoved) { return "Attachments removed" }
         return attachments.map { attachment in
+            // One that is still being prepared has no size yet.
+            guard attachment.size > 0 || !message.isAwaitingPreparation else {
+                switch attachment.kind {
+                case .image: return "Photo"
+                case .file where attachment.isVideo: return VideoText.spokenSummary(duration: attachment.duration)
+                default: return "File \(attachment.name)"
+                }
+            }
             let size = AttachmentSizeText.item(attachment.size)
             switch attachment.kind {
             case .image: return "Photo, \(size)"
@@ -3212,7 +3534,7 @@ struct MessageRow: View {
     private func videoSummary(_ attachment: StoredAttachment, size: String) -> String {
         guard let model else { return "" }
         switch VideoBubble.content(attachment, of: message, model: model) {
-        case .playable: return VideoText.spokenSummary(duration: attachment.duration) + ", " + size
+        case .playable, .pending: return VideoText.spokenSummary(duration: attachment.duration) + ", " + size
         case .unsupported: return "\(attachment.name), \(size). \(VideoText.unsupported)"
         case .gone(let reason): return reason
         }
@@ -3249,7 +3571,7 @@ struct MessageRow: View {
             case .unsupported:
                 Button(AttachmentSaveText.save) { openAttachment(.saveVideo(video.attachment)) }
                 Button(FileDetailsText.share) { openAttachment(.shareVideo(video.attachment)) }
-            case .gone:
+            case .gone, .pending:
                 EmptyView()
             }
         }
@@ -3258,7 +3580,8 @@ struct MessageRow: View {
     /// Stop sending, in sight below our video while it is on its way.
     @ViewBuilder
     private var stopSendingButton: some View {
-        if message.video != nil, let stopSending, actions.contains(.stopSending) {
+        // While it is prepared, Stop sending is in the menu only.
+        if message.video != nil, !message.isAwaitingPreparation, let stopSending, actions.contains(.stopSending) {
             Button(action: stopSending) {
                 Text(MessageAction.stopSending.title)
                     .font(.subheadline.weight(.semibold))
@@ -3337,8 +3660,10 @@ struct MessageRow: View {
     private func showsPicture(_ attachment: StoredAttachment) -> Bool {
         guard let model else { return false }
         if attachment.isVideo {
-            if case .playable = VideoBubble.content(attachment, of: message, model: model) { return true }
-            return false
+            switch VideoBubble.content(attachment, of: message, model: model) {
+            case .playable, .pending: return true
+            case .unsupported, .gone: return false
+            }
         }
         return attachment.kind == .image && AttachmentBubbleContent.photoGeometry(attachment, of: message, model: model) != nil
     }
@@ -3660,6 +3985,12 @@ struct MessageRow: View {
         if offersEditInMenu, let editMessage {
             Button("Edit message", action: editMessage)
         }
+        if offersEditDraft || receipt?.kind == .directChoice, let editDraft {
+            Button(Self.editDraftTitle, action: editDraft)
+        }
+        if receipt?.kind == .directChoice, let sendDirectly {
+            Button("Send directly", action: sendDirectly)
+        }
         ForEach(actions, id: \.self) { action in
             Button(action.title) { perform(action) }
         }
@@ -3700,6 +4031,7 @@ struct MessageRow: View {
         case .unconfirmed: "clock"
         case .retrying: "clock"
         case .stopped: "stop.circle"
+        case .preparingMedia, .directChoice: "clock"
         }
     }
 }

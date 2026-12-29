@@ -105,10 +105,19 @@ public final class ContactStore {
         dirty = true
     }
 
-    /// Removes a saved contact; its conversation is not touched.
-    public func remove(_ destination: Data) {
-        guard contactsByDestination.removeValue(forKey: destination) != nil else { return }
-        dirty = true
+    /// Removes a saved contact from the file, then from memory; its conversation is not touched.
+    ///
+    /// - Throws: The error of the write. The contact is then still saved, in memory and in the file.
+    public func remove(_ destination: Data) throws {
+        guard contactsByDestination[destination] != nil else { return }
+        try write(contacts.filter { $0.destination != destination })
+        contactsByDestination[destination] = nil
+        dirty = false
+    }
+
+    /// Forgets a contact in memory only, after the write that added it failed: the file never had it.
+    func takeBack(_ destination: Data) {
+        contactsByDestination[destination] = nil
     }
 
     /// Whether some changes are not written yet.
@@ -119,6 +128,14 @@ public final class ContactStore {
     /// Writes the file when something changed, creating its directory when needed.
     public func flush() throws {
         guard dirty else { return }
+        try write(contacts)
+        dirty = false
+    }
+
+    // MARK: - Private
+
+    /// Replaces the file with `contacts`, creating its directory when needed.
+    private func write(_ contacts: [SavedContact]) throws {
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -129,10 +146,7 @@ public final class ContactStore {
         #else
         try data.write(to: file, options: .atomic)
         #endif
-        dirty = false
     }
-
-    // MARK: - Private
 
     /// Decodes the file; an undecodable file is moved aside.
     private static func load(from file: URL) -> [SavedContact] {

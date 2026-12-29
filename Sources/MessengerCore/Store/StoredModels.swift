@@ -280,6 +280,10 @@ public struct StoredMessage: Codable, Equatable, Identifiable, Sendable {
     /// arrived before they were kept), so it no longer waits for the sender's identity. Nil
     /// for every other message.
     public var signatureCheckEnded: Bool?
+    /// What is still to be prepared before one of our messages can leave, when it was sent before
+    /// its photo or video was ready. Nil for every other message, and once it was given to the
+    /// engine.
+    public var preparation: PendingPreparation?
 
     /// Creates a message.
     public init(

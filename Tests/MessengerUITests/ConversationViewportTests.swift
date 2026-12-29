@@ -4,7 +4,9 @@
 
 import CoreGraphics
 @testable import MessengerUI
+import Observation
 import SwiftUI
+import Synchronization
 import Testing
 
 /// The end of a conversation on iPhone, with the numbers measured on an iPhone 17: 874 pt of
@@ -33,6 +35,27 @@ struct ConversationViewportTests {
         let end = viewport(height: 2734, offset: 2734 + 106 - 874)
         #expect(end.distanceToEnd == 0)
         #expect(end.isNearEnd(after: end, wasNearEnd: false))
+    }
+
+    @Test("A conversation past its end or moved to the side is not at its end")
+    func pastTheEnd() {
+        // Measured on an iPhone 17: the scroll went to the end for an estimated height of 18,588
+        // pt, then the rows on screen turned out shorter.
+        let past = viewport(height: 18_001, offset: 17_496)
+        #expect(past.distanceToEnd == -263)
+        #expect(!past.isAtEnd)
+        #expect(viewport(height: 18_001, offset: 17_233).isAtEnd)
+        #expect(viewport(height: 18_001, offset: 17_221).isAtEnd)
+        #expect(!viewport(height: 18_001, offset: 17_218).isAtEnd)
+        // 16 pt to the left, with the end in the right place.
+        let aside = ConversationViewport(
+            contentHeight: 18_001, offset: 17_233, insetTop: 116, insetBottom: 106,
+            visibleRect: CGRect(x: 16, y: 17_233, width: 402, height: 874), sideways: 16
+        )
+        #expect(aside.distanceToEnd == 0)
+        #expect(!aside.isAtEnd)
+        // What fits always has room below it.
+        #expect(viewport(height: 267, offset: -116).isAtEnd)
     }
 
     @Test("Scrolled up by more than 44 pt, a new message is not followed")
@@ -72,5 +95,64 @@ struct ConversationViewportTests {
         let up = viewport(height: 2734, offset: 1500)
         #expect(!viewport(height: 2734, offset: 1500, bottom: 400).coversEnd(after: up))
         #expect(!end.coversEnd(after: end))
+    }
+
+    /// A long conversation with `distance` points below the visible part.
+    private func away(_ distance: CGFloat, bottom: CGFloat = 106) -> ConversationViewport {
+        viewport(height: 2734, offset: 2734 + bottom - 874 - distance, bottom: bottom)
+    }
+
+    @Test("Jump to latest shows from 88 pt above the end and hides within 44 pt", arguments: [
+        (distance: CGFloat(0), hidden: false, shown: false), (44, false, false), (44.5, false, true), (87, false, true),
+        (88, true, true), (2000, true, true),
+    ])
+    func jumpToLatest(distance: CGFloat, hidden: Bool, shown: Bool) {
+        #expect(JumpToLatest.shows(viewport: away(distance), isShown: false) == hidden)
+        #expect(JumpToLatest.shows(viewport: away(distance), isShown: true) == shown)
+    }
+
+    @Test("Jump to latest stays away from a conversation that fits, and when there is no room for it")
+    func noJumpToLatest() {
+        #expect(!JumpToLatest.shows(viewport: viewport(height: 267, offset: -116), isShown: true))
+        // Only 38 pt are left between the header and the keyboard.
+        #expect(!JumpToLatest.shows(viewport: away(400, bottom: 720), isShown: true))
+    }
+
+    @Test("A seated iPhone Duo counts what is left of the message below the fold too")
+    func jumpToLatestBelowTheFold() {
+        #expect(!JumpToLatest.shows(viewport: away(50), latestDistance: 30, isShown: false))
+        #expect(JumpToLatest.shows(viewport: away(50), latestDistance: 40, isShown: false))
+        #expect(JumpToLatest.shows(viewport: away(0), latestDistance: 90, isShown: false))
+        #expect(JumpToLatest.shows(viewport: viewport(height: 267, offset: -116), latestDistance: 90, isShown: false))
+    }
+
+    @MainActor
+    @Test("Scrolling renders Jump to latest only when it shows or hides")
+    func jumpToLatestRenders() {
+        let jump = JumpToLatest()
+        let changes = Mutex(0)
+        /// Counts the next change that a view would render, then observes again.
+        @MainActor func observe() {
+            withObservationTracking { _ = jump.isShown } onChange: { changes.withLock { $0 += 1 } }
+        }
+        observe()
+        // Up 2000 pt and back, one report for each point.
+        for distance in Array(0 ... 2000) + Array((0 ... 2000).reversed()) {
+            let before = changes.withLock { $0 }
+            jump.update(away(CGFloat(distance)))
+            if changes.withLock({ $0 }) != before { observe() }
+        }
+        #expect(changes.withLock { $0 } == 2)
+    }
+
+    @MainActor
+    @Test("A conversation counts as on its way to the end until the reader takes over")
+    func headsToEnd() {
+        let rows = ConversationVisibleRows()
+        #expect(!rows.headsToEnd)
+        rows.startsToEnd()
+        #expect(rows.headsToEnd)
+        rows.leavesEnd()
+        #expect(!rows.headsToEnd)
     }
 }

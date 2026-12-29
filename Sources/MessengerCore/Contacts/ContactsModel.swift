@@ -182,7 +182,7 @@ public final class ContactsModel {
     func saveDurably(_ destination: Data, alias: String?) -> SaveOutcome? {
         let outcome = save(destination, alias: alias)
         guard case .saved = outcome, storageError != nil else { return outcome }
-        store.remove(destination)
+        store.takeBack(destination)
         reloadContacts()
         return nil
     }
@@ -194,13 +194,46 @@ public final class ContactsModel {
         reloadContacts()
     }
 
-    /// Removes a saved contact; its conversation stays. The engine forgets how it was reached.
-    public func remove(_ destination: Data) {
-        store.remove(destination)
-        persist()
+    /// What **Remove from Contacts** asks about a saved contact; nil when it is not saved.
+    ///
+    /// The address ending tells the contact from another one whose name looks the same.
+    public func removalQuestion(for destination: Data) -> ContactRemovalQuestion? {
+        guard isSaved(destination) else { return nil }
+        let name = visibleName(destination)
+        let key = name.map(ActivePeerText.nameKey)
+        let isAmbiguous = key != nil && contacts.contains { other in
+            other.destination != destination && visibleName(other.destination).map(ActivePeerText.nameKey) == key
+        }
+        return ContactRemovalQuestion(
+            destination: destination, name: name, isAmbiguous: isAmbiguous, isBlocked: messenger.isBlocked(destination)
+        )
+    }
+
+    /// Removes a saved contact of this identity. The conversation, its media and draft, and a block
+    /// stay. What is shared only with contacts stops, and the engine forgets how it was reached.
+    ///
+    /// The file is written first: when that fails, the contact stays saved and nothing changes.
+    ///
+    /// - Returns: Whether the destination is not saved any more.
+    @discardableResult
+    public func remove(_ destination: Data) -> Bool {
+        guard isSaved(destination) else { return true }
+        do {
+            try store.remove(destination)
+        } catch {
+            return false
+        }
+        storageError = nil
         reloadContacts()
-        guard let engine = messenger.engine as? any ContactRouteForgetting else { return }
-        Task { await engine.forgetRoutes(to: [destination]) }
+        if let engine = messenger.engine as? any ContactRouteForgetting {
+            Task { await engine.forgetRoutes(to: [destination]) }
+        }
+        return true
+    }
+
+    /// The name to show for a destination, or nil when there is none that can be seen.
+    private func visibleName(_ destination: Data) -> String? {
+        ActivePeerText.visibleName(name(for: destination))
     }
 
     // MARK: - Conversations

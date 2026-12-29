@@ -54,22 +54,6 @@ public enum VideoText {
         return duration.map { "\(action), \(spoken($0))" } ?? action
     }
 
-    /// "Preparing video · 42%", or without the share while it is unknown.
-    public static func preparing(_ share: Double?) -> String {
-        share.map { "Preparing video · \(percent($0))%" } ?? "Preparing video"
-    }
-
-    /// "Preparing video, 42 percent", for VoiceOver.
-    public static func spokenPreparing(_ share: Double?) -> String {
-        share.map { "Preparing video, \(percent($0)) percent" } ?? "Preparing video"
-    }
-
-    /// A share from 0 to 1 as a whole percentage.
-    private static func percent(_ share: Double) -> Int {
-        guard share.isFinite else { return 0 }
-        return Int((min(max(share, 0), 1) * 100).rounded(.down))
-    }
-
     /// What the file carries along, in the tray.
     public static func metadataNote(_ draft: VideoDraft) -> String {
         if draft.isFromFiles { return "Added from Files. This video keeps its original metadata." }
@@ -90,12 +74,14 @@ public enum VideoText {
 
     /// The same before an export.
     public static let exportMetadata = "The file keeps its metadata, including the date and location if recorded."
-    /// Shown after Cancel.
-    public static let cancelled = "Preparation cancelled."
-    /// Its action.
-    public static let prepare = "Prepare video"
-    /// Shown after a failure.
+    /// Shown in the draft after a failure.
     public static let failed = "Couldn’t prepare video. Your draft is safe."
+    /// The same on a message that was sent already.
+    static let notPrepared = "Couldn’t prepare video."
+    /// Shown on a sent message whose video turned out too large for one message.
+    static let tooLarge = "Video too large. Shorten it or choose Small."
+    /// The same when Small was chosen already.
+    static let tooLargeAtSmall = "Video too large. Shorten it to stay within 25 MB."
     /// Shown for a chosen video that cannot be read.
     public static let unreadable = "This video could not be read."
     /// The note of a checked video this device cannot play.

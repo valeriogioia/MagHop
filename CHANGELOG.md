@@ -2,10 +2,64 @@
 
 ## Unreleased
 
+- A line break in the message field no longer leaves an empty row below the text. Send stays beside the
+  last line, as it does when a long text wraps by itself.
+- On iPhone and iPad, the fifth line in the message field is no longer cut at the bottom.
+- You can send a photo or a video at once, also while MagHop still prepares it. The composer no longer
+  shows a progress bar. If there is still work to do, the message says **Preparing video…** or
+  **Preparing photo…** in the chat and goes out by itself when it is ready. You can write the next
+  message meanwhile, and closing MagHop does not lose it: the preparation goes on at the next opening,
+  within the 24 hours of the message.
+- If such a message cannot go, it says why below its bubble and nothing is sent. **Try again** prepares
+  the same message again. **Edit draft** brings the text, the video or photo and the files back into the
+  composer, for example to shorten a video that is too large.
+- If a video turns out to be larger than your relay takes, MagHop asks **Send directly?** on the message
+  and waits for your answer.
+- Touching and holding a message on a link opens only the message menu. Before, on iPhone and iPad, the
+  link opened as well when you lifted the finger. A short tap still opens it. The same goes for email
+  addresses, phone numbers, the quote of a reply, photos, videos, files and voice notes.
+- Jump to latest message: when you scroll up in a chat, a round button with a down arrow above Send
+  takes you back to its end. It works also when no message has arrived, and leaves your draft and the
+  keyboard as they are. "2 new messages" still goes to the first new one, and no longer has an arrow.
+- Messages that arrive in quick succession are followed when the chat is at its end, also while it
+  opens. Before, the chat could stop and count them as new messages below.
+- A chat that scrolls to its end, for a message you send or one that arrives, corrects itself when it lands
+  too far down, with empty space above the message field, or a little to the side. Before, it corrected
+  itself only when it stopped short of the end.
+- **Back to reply** and search results show the whole message when it is the first unread one. Before, the
+  line "2 unread messages" took its place in the middle, and the end of a long message or of a photo
+  stayed behind the message field.
+- **My contact card** and the picture you share show your full LXMF address on one line. Where the screen
+  is too narrow or the text large, the address takes two lines of 16 digits, or more, and never gets
+  smaller or cut. The line above the address no longer touches its label.
+- **Remove from Contacts** takes a person out of your address book, from the menu of a contact in
+  **Contacts** (touch and hold, or a secondary click or Shift-F10 on the Mac) and at the end of a saved
+  contact's details. Messages, media and blocks stay, and the person can still write to you. They no
+  longer get the profile photo and the status you share only with contacts. When the change cannot be
+  saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
+- Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
+  behind and no longer followed new messages after the display woke up.
+- iPhone Duo, closed: a video in a chat stays inside its bubble. It was wider and ran under the buttons
+  at the edge of the screen.
+- Typing with large files attached is quicker: the size of the message is counted without packing the
+  files at every keystroke. Median time for that with 20 MB attached, over 60 characters (debug build on
+  a Mac): 3.9 ms before, 0.11 ms after.
+- Long chats scroll more smoothly, above all with voice notes. Measured in the iPhone simulator, 300
+  messages at 3000 points a second, work for each frame: with voice notes only 9.8 to 5.8 ms on average,
+  and frames over 16.7 ms from 7.4 to 0.4 %; in a mixed chat 4.3 to 3.8 ms, and 1.1 to 0.3 %.
+
+## 1.0.0 - 2026-12-28
+
+- A search result and a tap on the quote of a reply now bring you to the message, however far it is. In a
+  long chat the message was often not found, and the chat stayed where it was or opened at another
+  place. On iPhone, iPad and Mac.
 - On the Mac, a version of MagHop signed for the App Store keeps your identity when it replaces one you
   built yourself. It moves the identity and the app lock PIN to the Keychain, and never offers a new
   identity because it cannot read the old one. At the first launch macOS asks whether MagHop may use the
   data of the other version: choose Allow. Make an identity backup before.
+- On the Mac, a chat at its end stays there when you add a photo, a video or a file or write several
+  lines, and when a message arrives. Before, the composer grew over the last message, and a new message
+  stayed below it. A chat you scrolled up still does not move.
 - A message to a contact who is away goes to **Offline delivery** after 15 seconds at most, also when the
   last known path to the contact is long. A video of 1.8 MB to a contact 15 hops away waited 76 seconds
   on "Trying to reach" before; now it waits 15. Up to 4 hops it is 10 seconds, as before. A slow route on
@@ -16,6 +70,8 @@
   kept as before. If only such notes cannot be copied, the video is sent without them. Captions that
   would be lost still stop it. Shortened videos and videos with captions from other apps had the same
   problem.
+- MagHop could close by itself, in rare cases, when a video was cancelled or failed while it was prepared.
+  It no longer does.
 - When a video cannot be prepared, the **Activity log** says which check stopped it, with a short code. It
   never has the name, the place or the content of the video.
 - A contact who has been away for hours no longer shows as active or heard recently only because you

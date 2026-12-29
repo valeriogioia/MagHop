@@ -11,12 +11,10 @@ import Foundation
 public struct VideoDraft: Equatable, Identifiable, Sendable {
     /// Where the preparation stands.
     public enum Phase: Equatable, Sendable {
-        /// The file is copied, checked or compressed. Send waits.
+        /// The file is copied, checked or compressed. Nothing says so, and Send is accepted.
         case preparing
         /// The file to send for the current quality and range is ready.
         case ready(PreparedVideo)
-        /// The person cancelled it; the choices stay.
-        case cancelled
         /// It failed; the choices stay.
         case failed
     }
@@ -77,14 +75,14 @@ public struct VideoDraft: Equatable, Identifiable, Sendable {
     }
 
     /// Follows a changed Remove metadata: what was prepared before no longer fits and is dropped.
-    /// A cancelled preparation stays cancelled. Returns whether anything changed.
+    /// Returns whether anything changed.
     @discardableResult
     public mutating func setRemovesMetadata(_ removed: Bool) -> Bool {
         guard !isFromFiles, removesMetadata != removed else { return false }
         removesMetadata = removed
         results = [:]
         failure = nil
-        if phase != .cancelled { phase = .preparing }
+        phase = .preparing
         return true
     }
 
@@ -138,7 +136,7 @@ public struct VideoDraft: Equatable, Identifiable, Sendable {
         phase = .preparing
     }
 
-    /// Starts again after a cancellation or a failure.
+    /// Starts again after a failure.
     public mutating func restart() {
         guard prepared == nil else { return }
         failure = nil
@@ -157,11 +155,10 @@ public struct VideoDraft: Equatable, Identifiable, Sendable {
         return true
     }
 
-    /// Ends the preparation without a result, keeping the choices: after `failure`, or after Cancel
-    /// when it is nil.
-    public mutating func stop(_ failure: VideoPreparationError? = nil) {
+    /// Ends the preparation without a result after `failure`, keeping the choices.
+    public mutating func stop(_ failure: VideoPreparationError) {
         guard phase == .preparing else { return }
         self.failure = failure
-        phase = failure == nil ? .cancelled : .failed
+        phase = .failed
     }
 }

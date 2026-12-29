@@ -9,14 +9,14 @@
 #app .vw-link{color:var(--accent)}
 #app .vw-danger{color:var(--danger)}
 #app .vw-primary{color:var(--on-primary);background:var(--primary)}
-#app .vw-tray,#app .vw-sheet,#app .vw-state{font-size:var(--vw-ui);color:var(--ink);line-height:1.35}
+#app .vw-tray,#app .vw-sheet{font-size:var(--vw-ui);color:var(--ink);line-height:1.35}
 #app .vw-tray{
   margin-inline-start:var(--vw-leading);margin-bottom:10px;padding:8px 13px 10px;
   border:1px solid var(--line);border-radius:17px;background:var(--surface);
   max-height:310px;overflow:auto;scrollbar-width:thin
 }
 #app .vw-file,#app .vw-quality,#app .vw-extra,#app .vw-charge,#app .vw-transfer,
-#app .vw-state,#app .vw-end,#app .vw-options,#app .vw-input,#app .vw-item,
+#app .vw-end,#app .vw-options,#app .vw-input,#app .vw-item,
 #app .vw-top,#app .vw-transport,#app .vw-trimline,#app .vw-handles label{
   display:flex;align-items:center;gap:10px;min-width:0
 }
@@ -72,12 +72,8 @@
 #app .vw-poster .vw-expand{bottom:8px;right:8px}
 #app .vw-transfer{width:min(315px,58cqw);flex-wrap:wrap;padding:6px 0}
 #app .vw-transfer>svg{color:var(--accent)}
-#app .vw-transfer span,#app .vw-state{font-size:var(--vw-small)}
+#app .vw-transfer span{font-size:var(--vw-small)}
 #app .vw-options{justify-content:space-between;font-size:var(--vw-ui);padding-bottom:6px}
-#app .vw-state{width:100%;justify-content:space-between;flex-wrap:wrap}
-#app .vw-state div{flex:1;min-width:130px}
-#app .vw-state strong{color:var(--danger)}
-#app .vw-state button{font-size:var(--vw-ui)}
 #app .vw-layer{padding:18px}
 #app .vw-sheet{
   width:min(440px,100%);background:var(--surface);padding:22px;border-radius:22px;
@@ -157,3 +153,23 @@
 /* The small remaining thread area above a keyboard starts on the last exchange. */
 [data-keys] #app .vw-flow .dayline{display:none}
 #screen:has(.vw-cinema) #status,#screen:has(.vw-cinema) #status span,#screen:has(.vw-cinema) #status div{color:white}
+
+/* After Send, preparation occupies the normal receipt line. Only transfers get a bar. */
+#app .vw-upload{width:100%;display:grid;justify-items:end}
+#app .vw-upload progress{max-width:100%}
+#app .vw-problem,#app .vw-consent>div{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}
+#app .vw-problem{border-top:1px solid var(--line);font-size:var(--vw-small);color:var(--danger)}
+#app .vw-problem span{flex:1 1 11rem}
+#app .vw-failure,#app .vw-consent{width:min(360px,68cqw);font-size:var(--vw-ui);line-height:1.35}
+#app .vw-failure{display:grid;justify-items:end;gap:0}
+#app .vw-failure .stamp.error{color:var(--danger)}
+#app .vw-failure p{margin:3px 3px 0;text-align:end;color:var(--muted);font-size:var(--vw-small);text-wrap:balance}
+#app .vw-consent{margin-top:4px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:13px 15px 10px}
+#app .vw-consent p{margin:4px 0 7px;font-size:var(--vw-small);color:var(--muted)}
+#app .vw-consent>div{justify-content:end}
+#app .vw-consent button{padding-inline:10px}
+#app .vw-consent .vw-primary{border-radius:24px;padding-inline:16px}
+#app .vw-actions{position:absolute;background:var(--surface);box-shadow:var(--shadow);border:1px solid var(--line);border-radius:15px;display:grid;padding:5px;font-size:var(--vw-ui);min-width:195px}
+#app .vw-actions button{justify-content:start;padding-inline:10px;gap:12px;border-radius:10px}
+#app .vw-actions button:hover{background:var(--muted-fill)}
+#app .vw-video .picture p{white-space:pre-wrap}

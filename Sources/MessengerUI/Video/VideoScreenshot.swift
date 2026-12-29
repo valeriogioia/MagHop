@@ -44,12 +44,22 @@ enum VideoScreenshot: String, CaseIterable {
     case files = "video-files"
     /// The details could not be removed.
     case metadataError = "video-metadata-error"
-    /// Preparing video, held.
+    /// The draft of a video that is not prepared yet, held: nothing says so.
+    case pending = "video-pending"
+    /// Sent before it was ready: Preparing video…, held.
     case preparing = "video-preparing"
-    /// Preparation cancelled.
-    case cancelled = "video-cancelled"
-    /// Couldn’t prepare video.
+    /// The same, with a text sent after it.
+    case later = "video-later"
+    /// Couldn’t prepare video, in the draft.
     case failed = "video-failed"
+    /// Couldn’t prepare video, after Send.
+    case sentFailed = "video-sent-failed"
+    /// Video too large, after Send.
+    case sentTooLarge = "video-sent-too-large"
+    /// The details could not be removed, after Send.
+    case sentMetadataError = "video-sent-metadata-error"
+    /// Send directly?, after Send.
+    case sentRelay = "video-sent-relay"
     /// Shorten video.
     case trim = "video-trim"
     /// Shorten video with Remove metadata on.
@@ -81,8 +91,24 @@ enum VideoScreenshot: String, CaseIterable {
     /// Whether the video is ours, on its way or sent.
     private var isOutgoing: Bool {
         switch self {
-        case .sent, .sending, .info, .draft, .mixed, .preparing, .cancelled, .failed, .trim, .draftPrivate, .files, .metadataError, .trimPrivate: true
-        default: false
+        case .sent, .sending, .info, .draft, .mixed, .pending, .failed, .trim, .draftPrivate, .files, .metadataError, .trimPrivate: true
+        default: isSentEarly
+        }
+    }
+
+    /// Whether Send comes before the video is ready.
+    private var isSentEarly: Bool {
+        [.preparing, .later, .sentFailed, .sentTooLarge, .sentMetadataError, .sentRelay].contains(self)
+    }
+
+    /// How the preparation answers.
+    private var preparations: DemoVideos.Behavior {
+        switch self {
+        case .failed, .sentFailed: .fail
+        case .metadataError, .sentMetadataError: .keepDetails
+        case .pending, .preparing, .later: .hold
+        case .sentTooLarge: .tooLarge
+        default: .real
         }
     }
 
@@ -91,12 +117,12 @@ enum VideoScreenshot: String, CaseIterable {
         ContactsModel.shared(for: model).save(DemoVideos.maya)
         model.videoTools = DemoVideos.tools(
             checks: self == .checking ? .hold : self == .unsupported ? .fail : .real,
-            preparations: self == .failed ? .fail : self == .metadataError ? .keepDetails : self == .preparing || self == .cancelled ? .hold : .real
+            preparations: preparations, delay: isSentEarly ? 2 : 0
         )
-        model.setRemovesMediaMetadata([.draftPrivate, .metadataError, .trimPrivate].contains(self))
+        model.setRemovesMediaMetadata([.draftPrivate, .metadataError, .sentMetadataError, .trimPrivate].contains(self))
         Self.requested = self
         // The composer reads the text as the chat opens.
-        if [.draft, .draftPrivate, .files, .metadataError, .mixed, .preparing, .cancelled, .failed].contains(self) {
+        if [.draft, .draftPrivate, .files, .metadataError, .mixed, .pending, .failed].contains(self) {
             model.setDraft("The bridge is open again.", for: DemoVideos.maya)
         }
         guard self != .attach else { return }
@@ -117,9 +143,14 @@ enum VideoScreenshot: String, CaseIterable {
             return
         }
         await DemoVideos.attach(url, isHeld: self == .sending, isFromFiles: self == .files, in: model)
+        if isSentEarly {
+            if self == .sentRelay { DemoVideos.selectSmallRelay(in: model) }
+            let draft = model.attachmentDraft(for: DemoVideos.maya)
+            _ = await model.send("The bridge is open again.", attachments: draft, sendDirectly: false, to: DemoVideos.maya)
+            if self == .later { _ = await model.send("I will be there at ten.", to: DemoVideos.maya) }
+            return
+        }
         switch self {
-        case .cancelled:
-            model.cancelVideoPreparation(for: DemoVideos.maya)
         case .sent, .sending, .info:
             for _ in 0 ..< 300 where model.videoDraft(for: DemoVideos.maya)?.prepared == nil {
                 try await Task.sleep(for: .milliseconds(100))

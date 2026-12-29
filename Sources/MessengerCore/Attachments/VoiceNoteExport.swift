@@ -247,8 +247,7 @@ extension MessengerModel {
     /// time a menu, Message info or an export opens.
     public func canExportVoiceNote(_ attachment: StoredAttachment, of message: StoredMessage) -> Bool {
         guard attachment.kind == .audio, let url = attachmentURL(attachment, of: message) else { return false }
-        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue
-        return VoiceNoteExport.isAvailable(attachment, localByteCount: size)
+        return VoiceNoteExport.isAvailable(attachment, localByteCount: FileStatus(at: url)?.size)
     }
 
     /// The voice note of `message` that can be saved or shared, if any.

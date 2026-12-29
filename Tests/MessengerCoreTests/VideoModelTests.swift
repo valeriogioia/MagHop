@@ -8,7 +8,7 @@ import RNSKit
 import Testing
 
 /// An inspector that answers as told, without reading a movie.
-private final class FakeInspector: VideoInspecting, @unchecked Sendable {
+final class FakeInspector: VideoInspecting, @unchecked Sendable {
     private let lock = NSLock()
     private var verdicts: [String: VideoVerdict]
     private var inspected: [String] = []
@@ -72,7 +72,7 @@ private final class FakeInspector: VideoInspecting, @unchecked Sendable {
 }
 
 /// A preparer whose preparations end when the test says so.
-private actor FakePreparer: VideoPreparing {
+actor FakePreparer: VideoPreparing {
     private let directory: URL
     private var waiting: [(request: VideoPreparationRequest, resume: CheckedContinuation<Int, any Error>)] = []
     private(set) var requests: [VideoPreparationRequest] = []
@@ -120,7 +120,7 @@ private actor FakePreparer: VideoPreparing {
 }
 
 /// Holds a file back, or the start of the app, until the test lets it go.
-private actor Gate {
+actor Gate {
     private var isOpen = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
     /// How many came to it.
@@ -198,7 +198,7 @@ struct VideoModelTests {
 
     // MARK: Drafts
 
-    @Test("A video is prepared, and only then the message can go: once, as a named file")
+    @Test("A video that is ready before Send goes at once, as a named file")
     func prepareAndSend() async throws {
         let directory = try TemporaryDirectory()
         let preparer = FakePreparer(directory: directory.url)
@@ -257,21 +257,18 @@ struct VideoModelTests {
         model.setRemovesMediaMetadata(true)
         #expect(model.videoDraft(for: Self.peer)?.phase == .preparing)
         #expect(model.videoDraft(for: Self.peer)?.results.isEmpty == true)
-        // The composer still holds the earlier one, for example when Send was pressed just before.
-        #expect(await model.send("Look", attachments: stale, sendDirectly: false, to: Self.peer) == .refused)
         try await wait("the second preparation") { await preparer.requests.count == 2 }
         #expect(await preparer.requests.last?.removesMetadata == true)
-        await preparer.end(size: 222)
-        try await wait("it is ready again") { model.videoDraft(for: Self.peer)?.prepared != nil }
-        #expect(model.videoDraft(for: Self.peer)?.prepared?.facts.size == 222)
-        #expect(await model.send("Look", attachments: stale, sendDirectly: false, to: Self.peer) == .refused)
+        // The composer still holds the earlier one, for example when Send was pressed just before.
+        #expect(await model.send("Look", attachments: stale, sendDirectly: false, to: Self.peer) == .sent)
         #expect(sentFiles(engine).isEmpty)
-        let current = AttachmentDraft().with(video: model.videoDraft(for: Self.peer))
-        #expect(await model.send("Look", attachments: current, sendDirectly: false, to: Self.peer) == .sent)
+        await preparer.end(size: 222)
+        try await wait("it is sent") { !sentFiles(engine).isEmpty }
         #expect(sentFiles(engine) == [Data(repeating: 5, count: 222)])
+        #expect(await preparer.requests.count == 2)
     }
 
-    @Test("Turning Remove metadata on while a video is prepared drops that result; a cancelled one stays cancelled")
+    @Test("Turning Remove metadata on while a video is prepared drops that result")
     func metadataSettingMeanwhile() async throws {
         let directory = try TemporaryDirectory()
         let preparer = FakePreparer(directory: directory.url)
@@ -284,11 +281,8 @@ struct VideoModelTests {
         await preparer.end(size: 111)
         try await Task.sleep(for: .milliseconds(50))
         #expect(model.videoDraft(for: Self.peer)?.prepared == nil)
-        model.cancelVideoPreparation(for: Self.peer)
-        await preparer.end()
-        model.setRemovesMediaMetadata(false)
-        #expect(model.videoDraft(for: Self.peer)?.phase == .cancelled)
-        #expect(model.videoDraft(for: Self.peer)?.removesMetadata == false)
+        await preparer.end(size: 222)
+        try await wait("the second one counts") { model.videoDraft(for: Self.peer)?.prepared?.facts.size == 222 }
     }
 
     @Test("Details that cannot be removed block Send, also with Original; the other files stay")
@@ -351,20 +345,17 @@ struct VideoModelTests {
         #expect(store.messages(with: Self.peer).first?.video?.isFromFiles == true)
     }
 
-    @Test("Cancel keeps the draft; Prepare video starts again")
-    func cancelAndRestart() async throws {
+    @Test("A failure keeps the draft; Try again starts again")
+    func failAndRestart() async throws {
         let directory = try TemporaryDirectory()
         let preparer = FakePreparer(directory: directory.url)
         let (model, _, _) = try makeModel(directory, preparer: preparer)
         let file = try picked(directory)
         await model.addVideo(name: "Video", to: Self.peer) { file }
         try await wait("the first preparation") { await preparer.requests.count == 1 }
-        model.cancelVideoPreparation(for: Self.peer)
-        #expect(model.videoDraft(for: Self.peer)?.phase == .cancelled)
-        // The end of the cancelled work changes nothing.
-        await preparer.end()
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(model.videoDraft(for: Self.peer)?.phase == .cancelled)
+        await preparer.end(error: .failed)
+        try await wait("the first failure") { model.videoDraft(for: Self.peer)?.phase == .failed }
+        #expect(model.attachmentDraft(for: Self.peer).isBlocked)
 
         model.restartVideoPreparation(for: Self.peer)
         #expect(model.videoDraft(for: Self.peer)?.phase == .preparing)
@@ -450,7 +441,7 @@ struct VideoModelTests {
         text.discard()
     }
 
-    @Test("While a new video is loaded in place of a ready one, nothing is sent, least of all the old one")
+    @Test("While a new video is loaded in place of a ready one, the old one is never sent")
     func replaceThenSend() async throws {
         let directory = try TemporaryDirectory()
         let preparer = FakePreparer(directory: directory.url)
@@ -468,8 +459,7 @@ struct VideoModelTests {
         try await wait("the new file is loaded") { await gate.arrivals == 1 }
         #expect(model.videoDraft(for: Self.peer)?.name == "New.mov")
         #expect(!model.attachmentDraft(for: Self.peer).isReady)
-        // Neither what the screen shows now, nor what it showed a moment ago.
-        #expect(await model.send("Look", attachments: model.attachmentDraft(for: Self.peer), sendDirectly: false, to: Self.peer) == .refused)
+        // Not what the screen showed a moment ago.
         #expect(await model.send("Look", attachments: before, sendDirectly: false, to: Self.peer) == .refused)
 
         await gate.open()
@@ -762,8 +752,6 @@ struct VideoModelTests {
         #expect(VideoText.spokenPosition(7.2, of: 18) == "7 of 18 seconds")
         #expect(VideoText.spokenPosition(65, of: 120) == "1 minute 5 seconds of 2 minutes")
         #expect(VideoText.spokenPosition(.nan, of: 18) == "0 of 18 seconds")
-        #expect(VideoText.preparing(0.429) == "Preparing video · 42%")
-        #expect(VideoText.preparing(nil) == "Preparing video")
         #expect(VideoText.detail(duration: 18, size: 3_800_000) == "0:18 · 3.8 MB")
         #expect(VideoText.summary(duration: nil) == "Video")
     }

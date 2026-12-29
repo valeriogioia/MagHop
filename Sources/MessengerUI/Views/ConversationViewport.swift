@@ -4,10 +4,9 @@
 
 import SwiftUI
 
-/// What the conversation shows of its content on iPhone and iPad, measured between the header
-/// and the composer.
+/// What the conversation shows of its content, measured between the header and the composer.
 ///
-/// `ScrollGeometry.containerSize` already leaves out the content insets there, so the end is
+/// `ScrollGeometry.containerSize` already leaves out the content insets, so the end is
 /// measured from `visibleRect`, which spans the whole scroll view behind the bars.
 struct ConversationViewport: Equatable {
     /// How far from the end new arrivals are still followed.
@@ -17,32 +16,46 @@ struct ConversationViewport: Equatable {
     let contentHeight: CGFloat
     /// The scroll offset.
     let offset: CGFloat
+    /// The top of the visible part, below the header, in the content.
+    let top: CGFloat
     /// The height between the header and the composer (or the keyboard).
     let visibleHeight: CGFloat
     /// How much of the conversation is below the visible part; negative when it ends above.
     let distanceToEnd: CGFloat
+    /// How far the conversation is moved to the side; 0 where it belongs.
+    let sideways: CGFloat
 
     /// The viewport of a scroll view.
     init(_ geometry: ScrollGeometry) {
         self.init(
             contentHeight: geometry.contentSize.height, offset: geometry.contentOffset.y,
             insetTop: geometry.contentInsets.top, insetBottom: geometry.contentInsets.bottom,
-            visibleRect: geometry.visibleRect
+            visibleRect: geometry.visibleRect, sideways: geometry.contentOffset.x + geometry.contentInsets.leading
         )
     }
 
     /// The viewport for a content height, an offset, the insets of the header and the composer,
-    /// and the part of the content the whole scroll view spans.
-    init(contentHeight: CGFloat, offset: CGFloat, insetTop: CGFloat, insetBottom: CGFloat, visibleRect: CGRect) {
+    /// the part of the content the whole scroll view spans, and how far it is moved to the side.
+    init(contentHeight: CGFloat, offset: CGFloat, insetTop: CGFloat, insetBottom: CGFloat, visibleRect: CGRect, sideways: CGFloat = 0) {
         self.contentHeight = contentHeight
         self.offset = offset
+        top = visibleRect.minY + insetTop
         visibleHeight = visibleRect.height - insetTop - insetBottom
         distanceToEnd = contentHeight + insetBottom - visibleRect.maxY
+        self.sideways = sideways
     }
 
     /// Whether the whole conversation is visible without scrolling.
     var contentFits: Bool {
         contentHeight <= visibleHeight
+    }
+
+    /// Whether the conversation ends where it belongs, just above the composer, with nothing of
+    /// the latest message covered. A scroll to the end leaves the 12 pt of margin below it out of
+    /// sight. One that went past the end, as when rows turn out shorter than estimated, or to the
+    /// side is not there; a conversation that fits has no other place.
+    var isAtEnd: Bool {
+        contentFits || ((-2...14).contains(distanceToEnd) && abs(sideways) < 1)
     }
 
     /// Whether the reader is at the end, given the viewport before the change. A message that
@@ -67,10 +80,62 @@ struct ConversationViewport: Equatable {
     }
 }
 
-/// The rows at least half visible in the conversation. Not observed: scrolling never renders
-/// the conversation again.
+/// The rows at least half visible in the conversation, and the message of a jump. Not observed:
+/// scrolling never renders the conversation again.
 @MainActor
 final class ConversationVisibleRows {
-    /// The scroll ids of the rows.
+    /// The scroll ids of the rows at least half visible; empty on the Mac.
     var ids: Set<AnyHashable> = []
+    /// The message of the last jump and where its row is in the content; nil while the row is not
+    /// built.
+    var revealed: (message: UUID, frame: CGRect)?
+    /// The visible part last reported.
+    var viewport: ConversationViewport?
+    /// Until when the conversation counts as being at its end, because a scroll takes it there.
+    private var headsToEndUntil = Date.distantPast
+
+    /// Whether a scroll to the end is under way: messages that arrive meanwhile are followed.
+    var headsToEnd: Bool {
+        Date() < headsToEndUntil
+    }
+
+    /// Records a scroll to the end, which takes less than a second.
+    func startsToEnd() {
+        headsToEndUntil = Date().addingTimeInterval(1)
+    }
+
+    /// Records that the reader, or a jump to a message, takes the conversation elsewhere.
+    func leavesEnd() {
+        headsToEndUntil = .distantPast
+    }
+
+    /// Whether a message is whole between the header and the composer, or fills the space.
+    func shows(_ message: UUID) -> Bool {
+        guard let revealed, revealed.message == message, let viewport else { return false }
+        let frame = revealed.frame
+        let visible = min(frame.maxY, viewport.top + viewport.visibleHeight) - max(frame.minY, viewport.top)
+        return visible >= min(frame.height, viewport.visibleHeight) - 1
+    }
+}
+
+/// Measures the row of the message of a jump, from behind it, while the jump settles. One view for
+/// one row: SwiftUI works out the frame again for each scroll step, too much for every row.
+struct RevealProbe: View {
+    /// The message of the row.
+    let message: UUID
+    /// Where the frame is kept.
+    let rows: ConversationVisibleRows
+
+    /// An empty view with the size of the row.
+    var body: some View {
+        Color.clear
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ConversationReading.space)) } action: { frame in
+                rows.revealed = (message, frame)
+            }
+            .onDisappear {
+                if rows.revealed?.message == message {
+                    rows.revealed = nil
+                }
+            }
+    }
 }

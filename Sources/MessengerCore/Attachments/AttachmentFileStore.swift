@@ -25,14 +25,7 @@ public struct AttachmentFileStore: Sendable {
 
     /// Writes the bytes of one attachment, replacing an earlier copy.
     public func write(_ data: Data, messageID: UUID, attachmentID: UUID) throws {
-        let file = url(messageID: messageID, attachmentID: attachmentID)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        #if os(iOS)
-        // Readable after the first unlock, so that a send can resume in the background.
-        try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        #else
-        try data.write(to: file, options: .atomic)
-        #endif
+        try write(data, to: url(messageID: messageID, attachmentID: attachmentID))
     }
 
     /// The bytes of one attachment, or nil when they were removed or never stored.
@@ -56,6 +49,71 @@ public struct AttachmentFileStore: Sendable {
     public func posterURL(messageID: UUID, attachmentID: UUID) -> URL {
         url(messageID: messageID, attachmentID: attachmentID).deletingLastPathComponent()
             .appendingPathComponent(".\(attachmentID.uuidString).poster.jpg", isDirectory: false)
+    }
+
+    /// The private copy of what was chosen for an attachment that is still to be prepared, hidden
+    /// beside it. The attachment itself has no file until it may be sent: whatever finds it
+    /// missing sends nothing, also an earlier version of the app that opens this store.
+    func sourceURL(messageID: UUID, attachmentID: UUID) -> URL {
+        url(messageID: messageID, attachmentID: attachmentID).deletingLastPathComponent()
+            .appendingPathComponent(".\(attachmentID.uuidString).source", isDirectory: false)
+    }
+
+    /// The prepared file of an attachment whose message may not be sent yet, hidden like its source.
+    func preparedURL(messageID: UUID, attachmentID: UUID) -> URL {
+        url(messageID: messageID, attachmentID: attachmentID).deletingLastPathComponent()
+            .appendingPathComponent(".\(attachmentID.uuidString).prepared", isDirectory: false)
+    }
+
+    /// Copies a file into a message's folder as `file`, in one step, without reading it into memory.
+    func copy(_ source: URL, to file: URL) throws {
+        let folder = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Under another name first: a copy that was cut off is never taken for the file.
+        let part = folder.appendingPathComponent(".\(UUID().uuidString).part", isDirectory: false)
+        do {
+            try FileManager.default.copyItem(at: source, to: part)
+            #if os(iOS)
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: part.path)
+            #endif
+            try? FileManager.default.removeItem(at: file)
+            try FileManager.default.moveItem(at: part, to: file)
+        } catch {
+            try? FileManager.default.removeItem(at: part)
+            throw error
+        }
+    }
+
+    /// Writes bytes into a message's folder as `file`, readable after the first unlock, so that a
+    /// send can resume in the background.
+    func write(_ data: Data, to file: URL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #if os(iOS)
+        try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
+        try data.write(to: file, options: .atomic)
+        #endif
+    }
+
+    /// Gives a prepared file its own name, so that its message can be sent. One that has it
+    /// already, because the app ended in between, stays.
+    func release(messageID: UUID, attachmentID: UUID) throws {
+        let prepared = preparedURL(messageID: messageID, attachmentID: attachmentID)
+        let file = url(messageID: messageID, attachmentID: attachmentID)
+        guard FileManager.default.fileExists(atPath: prepared.path) else {
+            guard FileManager.default.fileExists(atPath: file.path) else { throw CocoaError(.fileNoSuchFile) }
+            return
+        }
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: prepared, to: file)
+    }
+
+    /// Takes back the own name of a file that was released but not sent, for the same reason as
+    /// `release`.
+    func withhold(messageID: UUID, attachmentID: UUID) {
+        let prepared = preparedURL(messageID: messageID, attachmentID: attachmentID)
+        guard !FileManager.default.fileExists(atPath: prepared.path) else { return }
+        try? FileManager.default.moveItem(at: url(messageID: messageID, attachmentID: attachmentID), to: prepared)
     }
 
     /// Writes the still picture of a video, protected as the video is.

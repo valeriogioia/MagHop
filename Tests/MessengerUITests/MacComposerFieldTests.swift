@@ -13,9 +13,16 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct MacComposerFieldTests {
+    /// The height of the composer on screen.
+    @MainActor
+    private final class Measure {
+        var height: CGFloat = 0
+    }
+
     /// The composer at the bottom of a conversation.
     private struct Host: View {
         let draft: ComposerDraft
+        let measure: Measure
         @FocusState private var focused: Bool
 
         /// The conversation's space above the composer.
@@ -23,6 +30,7 @@ struct MacComposerFieldTests {
             VStack(spacing: 0) {
                 Color.white
                 ComposerBar(composerDraft: draft, limit: 2_000, focused: $focused, send: {}, attach: {}, record: {})
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measure.height = $0 }
             }
             .environment(\.colorScheme, .light)
         }
@@ -32,6 +40,7 @@ struct MacComposerFieldTests {
     @MainActor
     private final class Composer {
         let draft = ComposerDraft(text: "") { _ in }
+        let measure = Measure()
         let host: NSHostingView<Host>
         let textView: ComposerNSTextView
         let scrollView: NSScrollView
@@ -41,7 +50,7 @@ struct MacComposerFieldTests {
 
         /// Opens an empty composer in a conversation of `width` points.
         init(width: CGFloat, scrollers: NSScroller.Style) async throws {
-            host = NSHostingView(rootView: Host(draft: draft))
+            host = NSHostingView(rootView: Host(draft: draft, measure: measure))
             window = NSWindow(
                 contentRect: CGRect(x: 0, y: 0, width: width, height: 600), styleMask: .borderless, backing: .buffered, defer: false
             )
@@ -137,6 +146,54 @@ struct MacComposerFieldTests {
             let expected = min(document.height, ceil(line * 5 + 8))
             #expect(abs(composer.scrollView.frame.height - expected) <= 1, "\(name): \(composer.scrollView.frame.height) for \(document.height)")
         }
+    }
+
+    /// A line break takes as much height as a line that wraps by itself: Send stays beside the text,
+    /// without a row of its own below it.
+    @Test(arguments: [2, 5, 8])
+    func lineBreaksTakeNoExtraRow(lines: Int) async throws {
+        let composer = try await Composer(width: 540, scrollers: .overlay)
+        defer { composer.close() }
+        let line = NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: 15))
+        _ = composer.replaceText(with: "one line")
+        let single = composer.measure.height
+        #expect(single > 0)
+
+        _ = composer.replaceText(with: (1...lines).map { "L\($0)" }.joined(separator: "\n"))
+        let broken = composer.measure.height
+        let document = composer.textView.frame.height
+        // The same number of lines from words that wrap.
+        _ = composer.replaceText(with: "")
+        for word in Self.words.split(separator: " ") where composer.textView.frame.height < document - 1 {
+            _ = composer.insert("\(word) ")
+        }
+        #expect(abs(composer.textView.frame.height - document) <= 1)
+        #expect(!composer.textView.string.contains("\n"))
+        #expect(abs(broken - composer.measure.height) <= 1, "\(broken) with line breaks, \(composer.measure.height) wrapped")
+        // Five lines at most, then the text scrolls.
+        #expect(broken <= single + line * CGFloat(min(lines, 5) - 1) + 1, "\(broken) for \(lines) lines, \(single) for one")
+
+        // Without the line breaks the field is as low as before.
+        _ = composer.replaceText(with: "one line")
+        #expect(composer.measure.height == single)
+    }
+
+    /// The length ring puts the controls below the text, and the text view, its insertion point and
+    /// the text stay as they are when it comes and goes.
+    @Test
+    func ringKeepsTheEditor() async throws {
+        let composer = try await Composer(width: 540, scrollers: .overlay)
+        defer { composer.close() }
+        _ = composer.replaceText(with: "first\n" + String(Self.words.prefix(1_500)))
+        let beside = composer.measure.height
+        _ = composer.insert(String(repeating: "a", count: 200))
+        #expect(composer.measure.height > beside + 20, "\(composer.measure.height) with the ring, \(beside) without")
+        #expect(composer.textView.window != nil)
+        try composer.expectEndShows()
+        _ = composer.replaceText(with: "first\nsecond")
+        #expect(composer.measure.height < beside)
+        #expect(composer.textView.window != nil)
+        try composer.expectEndShows()
     }
 
     /// A text of 10,000 characters can be scrolled to its last line, and the insertion point at its

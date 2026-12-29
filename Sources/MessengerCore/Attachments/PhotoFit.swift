@@ -146,4 +146,11 @@ extension StoredAttachment {
         guard let checked = PhotoGeometry.oriented(width: pixelWidth, height: pixelHeight, orientation: 1) else { return nil }
         return PhotoGeometry(pixelWidth: checked.pixelWidth, pixelHeight: checked.pixelHeight, orientation: orientation ?? 1)
     }
+
+    /// Keeps the upright geometry of what was stored for the record, or none when it is unknown.
+    mutating func setGeometry(_ geometry: PhotoGeometry?) {
+        pixelWidth = geometry?.pixelWidth
+        pixelHeight = geometry?.pixelHeight
+        orientation = geometry?.orientation
+    }
 }

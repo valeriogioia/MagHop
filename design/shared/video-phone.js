@@ -1,19 +1,25 @@
-/* MagHop 0.3.0. Extend the existing composer, photo fit, receipts and media library.
+/* MagHop video. Immediate sending applies after 1.0.0. Extend the existing composer, photo fit, receipts and media library.
    This is a local design preview. No capture, upload, real file write or autoplay. */
 const viPhone=(()=>{
  const boards=[
  ['mvp-video-compose','Video · Attach',[
   ['viAttach','Attach','Use the same paperclip and four actions. Photo library and Camera now include video.','VoiceOver|Attach. Photo library, photos and videos. Camera, take a photo or record a video. Files. Voice note.','viLibrary,viCamera,maFiles,maMic'],
-  ['viLibrary','Photo library','Choose one photo or video in the system picker. Cancel keeps the current draft. Files uses the same size checks and sends the selected video unchanged.','Selection|Use the system’s item labels. For this clip say “Video, 18 seconds”. Apply Remove metadata to the outgoing copy from Photo library or Camera.','viDraft,viReplace,viCamera,viFileDraft'],
-  ['viCamera','Camera','Use the system camera’s Photo and Video modes. Show the captured video for review before adding it.','Permissions|Ask for camera access on use and microphone access when recording with sound. On denial preserve the draft and offer Photo library. VoiceOver reads “Use video, 18 seconds”.','maCamera,viLibrary,viPreparing'],
-  ['viDraft','Preview','Start with Small. Show the final video size and length separately from the entire encoded message. Keep the original local source for edits. This example starts with Remove metadata off.','VoiceOver|“Preview video, Lake trail.mov, 18 seconds, 3.8 MB.” Shorten, Remove video and the three quality choices have individual targets. Read selected quality and the new total once.','viMixed,viTrim,viPreparing,viDirect,viPrivacyOff,viPrivateDraft'],
+  ['viLibrary','Photo library','Choose one photo or video in the system picker. Cancel keeps the current draft. Files uses the same size checks and sends the selected video unchanged.','Selection|Use the system’s item labels. For this clip say “Video, 18 seconds”. Apply Remove metadata to the outgoing copy from Photo library or Camera.','viPending,viDraft,viReplace,viCamera,viFileDraft'],
+  ['viCamera','Camera','Use the system camera’s Photo and Video modes. Show the captured video for review before adding it.','Permissions|Ask for camera access on use and microphone access when recording with sound. On denial preserve the draft and offer Photo library. VoiceOver reads “Use video, 18 seconds”.','maCamera,viLibrary,viPending'],
+  ['viDraft','Preview','Start with Small. Show the final video size and length separately from the entire encoded message. Keep the original local source for edits. This example starts with Remove metadata off.','VoiceOver|“Preview video, Lake trail.mov, 18 seconds, 3.8 MB.” Shorten, Remove video and the three quality choices have individual targets. Read the selected quality on request. Size appears silently when known.','viMixed,viTrim,viPending,viDirect,viPrivacyOff,viPrivateDraft'],
   ['viMixed','Video and file','One video, a caption and named files share a message. The total includes text, files, video and encoding overhead. Removing one item leaves the rest intact.','Selection|A second video, inline photo or voice note requires replacement. Never remove the original on cancellation. Read each file name and size with its own Remove action.','viReplace,viLimit,viDirect,viChat']]],
  ['mvp-video-prepare','Video · Prepare',[
-  ['viTrim','Shorten','Open the system trimming view on a copy. Done prepares the selected range. Cancel preserves the previous edit. With Remove metadata off, the copy keeps the original details.','VoiceOver|Adjustable Start and End controls state their times. Read the resulting duration. Respect the system’s trim gestures, Reduce Motion and selection feedback.','viPreparing,viDraft,viPrivateTrim'],
-  ['viPreparing','Preparing','Compress on this device. Keep the composer editable and disable Send until a complete output passes size checks. Cancel discards only temporary work.','VoiceOver|“Preparing video, 42 percent. Cancel.” Announce start, coarse progress and completion. Choose Finish preparing or Simulate failure below the screen to test the result.','viDraft,viCancelled,viFailed'],
-  ['viCancelled','Cancelled','Keep the source video, quality, selected range, files and caption. Offer Prepare video or Remove video.','VoiceOver|“Preparation cancelled. Draft kept.” Return focus to Prepare video. Never send the original as a fallback.','viPreparing,viDraft'],
-  ['viFailed','Preparation failed','Keep edits intact. Try again starts one fresh preparation. Offer Shorten or a different quality without changing the original.','VoiceOver|“Couldn’t prepare video. Your draft is safe. Try again.” Announce the failure once and keep focus near the recovery action.','viPreparing,viTrim,viDraft'],
+  ['viTrim','Shorten','Open the system trimming view on a copy. Done prepares the selected range. Cancel preserves the previous edit. With Remove metadata off, the copy keeps the original details.','VoiceOver|Adjustable Start and End controls state their times. Read the resulting duration. Respect the system’s trim gestures, Reduce Motion and selection feedback.','viPending,viDraft,viPrivateTrim'],
+  ['viPending','Send immediately','Prepare a copy silently in the background. Show only duration until the size is known. Send works immediately, including after an edit. If the copy is ready first, skip the preparation receipt.','VoiceOver|No announcement during draft preparation. Keep the text, quality and Send accessible. Photos follow the same rule. The preview controls below simulate completion and failure.','viPreparing,viDraft,viFailed,maPhoto'],
+  ['viPreparing','Preparing video','Show the poster, caption and outline clock only after Send and only while the copy is unfinished. Continue automatically after checks. Hold the bubble for Stop sending or Message info.','VoiceOver|Announce “Preparing video” once on entry. No percentage, progress bar or inline Cancel. Resume unfinished work on reopening without duplicating the message or announcement.','viLater,viWaiting,viSend,viStopped,viRelayDecision,viTooLarge,viPrepareFailed,viDetailsFailed'],
+  ['viLater','Independent messages','Send the next text immediately. Preserve the order of the user’s taps even if the second message is delivered first. Update the video receipt in place.','Recovery|Keep the message identifier, original time, attachment source and caption. Resume preparation when MagHop reopens. The next draft is independent.','viPreparing,viRelayDecision,viSend'],
+  ['viFailed','Draft failure','Keep edits intact. Try again prepares a fresh copy. Offer Use Original only if it can meet the size and privacy checks. Keep Shorten available.','VoiceOver|“Couldn’t prepare video. Your draft is safe. Try again.” Announce the failure once and keep focus near the recovery action.','viPending,viTrim,viMetadataFailed'],
   ['viReplace','Replace photo','Ask before exchanging an existing photo for the selected video. The caption and files stay in place.','VoiceOver|Read the confirmation as an alert. Cancel returns to the previous attachment. Apply the same rule to a second video.','viMixed,maPhoto']]],
+ ['mvp-video-recovery','Video · After Send',[
+  ['viTooLarge','Too large after Send','The complete message exceeds 25 MB. Keep the unsent video in its original place. Edit draft restores the caption, files and selected range. Choose Small or shorten the video and send again.','Recovery|Never send these bytes, even directly. If a new draft exists, keep it safe. Restore the original only after confirmation.','viLimit,viTrim,viPending'],
+  ['viPrepareFailed','Couldn’t prepare video','Keep the failed item in the thread with the original caption. Try again prepares the same source and retries in place without creating a duplicate.','VoiceOver|“Not sent. Couldn’t prepare video. Try again.” Keep any new draft intact.','viPreparing,viFailed,viStopped'],
+  ['viDetailsFailed','Metadata removal failed','Never send a copy that failed Remove metadata. Edit draft restores the original selection and caption with the privacy rule intact. Remove or replace the clip.','VoiceOver|Read the existing details error and Edit draft once. Never downgrade privacy or fall back to the source file.','viMetadataFailed,viPrivacyOn'],
+  ['viRelayDecision','Relay limit after Send','When the final size first becomes known after Send, ask on that message. Send directly keeps the current deadline and waits for a direct link. Edit draft returns the content for changes.','VoiceOver|Read the total and the actual relay limit, then “Send directly?” Wait for a choice. Leave the composer available.','viWaiting,viDirect,viDraft']]],
  ['mvp-video-limits','Video · Limits',[
   ['viLimit','Over 25 MB','Even Small exceeds the limit in this example. Keep the draft, disable Send and offer Shorten or Remove. Never bypass the 25 MB limit with direct delivery.','VoiceOver|“Message too large. 26.6 MB total. Limit 25 MB. Shorten video or remove an attachment.” Check the complete encoded bytes after every edit.','viTrim,viDraft,viDirect'],
   ['viDirect','Send directly?','This message fits the app’s limit but exceeds the selected relay’s announced limit. Use the existing confirmation. Only direct delivery is possible for this size.','VoiceOver|Read the total, relay limit and compatibility warning together. “Send directly” starts the normal retry window. “Keep editing” preserves all items. Never imply that a path guarantees receipt.','viWaiting,viSend,viStored'],
@@ -21,7 +27,7 @@ const viPhone=(()=>{
  ['mvp-video-privacy','Photos and videos · Privacy',[
   ['viPrivacyOff','Off by default','Settings → Privacy → Photos and videos. One switch covers photos and videos added from Photo library and Camera.','Scope|The switch starts off. Apply changes to unsent copies before sending. Keep originals and previously sent attachments unchanged.','viPrivacyOn,viDraft,viTrim,maPhoto'],
   ['viPrivacyOn','Remove metadata','Turn on Remove metadata to remove the date, location and camera details from outgoing copies at every quality.','VoiceOver|Read the switch name, value and note together. Scrolling must keep the explanation and the Files exception accessible at larger text sizes.','viPrivateDraft,viPrivateTrim,viMetadataFailed,viFileDraft,viPrivacyOff'],
-  ['viPrivateDraft','Original quality','This trimmed clip uses Original with Remove metadata on. Original preserves quality. It still removes the selected details.','Preparation|Apply the switch after trimming and compression. Verify the outgoing copy before enabling Send and calculate its final size.','viPrivateTrim,viMetadataFailed,viFileDraft,viPrivacyOn,viDraft'],
+  ['viPrivateDraft','Original quality','This trimmed clip uses Original with Remove metadata on. Original preserves quality. It still removes the selected details.','Preparation|Apply the switch after trimming and compression. Verify the outgoing copy before transmission and calculate its final size. A pending check does not delay Send.','viPrivateTrim,viMetadataFailed,viFileDraft,viPrivacyOn,viDraft'],
   ['viPrivateTrim','Shorten with privacy on','Only the copy changes. Show how the switch affects that copy under the trim controls, including at Original quality.','VoiceOver|Read the note after the time selectors. Cancel preserves the previous range and draft. Done prepares a new copy.','viPrivateDraft,viTrim,viMetadataFailed'],
   ['viMetadataFailed','Couldn’t remove details','Disable Send. Keep the caption and other files. Offer Remove video or select another clip through Attach. Never send the source as a fallback.','VoiceOver|Announce the filename and recovery once. Keep Remove video beside the error. Do not offer a shortcut through Original or a lower quality.','viPrivateDraft,viPrivacyOn,viFileDraft'],
   ['viFileDraft','Added from Files','A photo or video selected through Files on iPhone or iPad keeps its original bytes, even with Remove metadata on. Omit Shorten and quality choices.','Limits|Check the complete message size. For an oversized file, choose a smaller one. To change the video or remove its details, add it from Photo library instead.','viPrivacyOn,viPrivateDraft,viAttach']]],
@@ -64,12 +70,15 @@ const viPhone=(()=>{
  const qualities={Small:3800000,Medium:9600000,Original:28400000};
  const privacy=new Set(['viPrivacyOff','viPrivacyOn']);
  const privateDrafts=new Set(['viPrivateDraft','viPrivateTrim','viMetadataFailed','viFileDraft']);
- const isDraft=id=>privateDrafts.has(id)||boards.slice(0,3).some(b=>b[2].some(r=>r[0]===id));
+ const converting=id=>id==='viPreparing'||id==='viLater';
+ const isDraft=id=>privateDrafts.has(id)||!converting(id)&&boards.some(([key,,items])=>
+  ['mvp-video-compose','mvp-video-prepare','mvp-video-limits'].includes(key)&&items.some(r=>r[0]===id));
  const isTrim=id=>id==='viTrim'||id==='viPrivateTrim';
  const fileName='Lake.mp4',fileBytes=16000000;
  const displayName=v=>v.fromFiles||v.failedSample?fileName:name;
  const hidden=['viReceive','viInterrupted','viChecking','viInvalid'];
- const outgoing=['viWaiting','viSend','viPaused','viStopped','viStored'];
+ const late=['viTooLarge','viPrepareFailed','viDetailsFailed','viRelayDecision'];
+ const outgoing=['viPreparing','viLater',...late,'viWaiting','viSend','viPaused','viStopped','viStored'];
  const dialogFrames=['viAttach','viLibrary','viCamera','viDirect','viReplace','viDelete','viSave','viShare','viFiles','viDenied'];
  const glyphs={
   video:'<rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3z"/>',
@@ -87,19 +96,20 @@ const viPhone=(()=>{
  const sheet=(title,body)=>maSheet(title,body).replace('data-ma="close"','data-vi="close"');
  const dialog=(title,body,options)=>maDialog(title,body,[['close','Cancel'],...options],'vi');
  const messageSize=v=>maTotal({...v,items:v.items.filter(k=>k!=='video')})+(v.items.includes('video')?v.bytes+32:0);
- const staged=v=>!['viPreparing','viFailed','viCancelled','viMetadataFailed'].includes(v.frame);
- const blocked=v=>!staged(v)||messageSize(v)>25000000;
+ const staged=v=>!['viPending','viFailed','viMetadataFailed'].includes(v.frame);
+ const blocked=v=>v.items.includes('video')&&!staged(v)?v.frame!=='viPending':messageSize(v)>25000000;
  const dimensions={wide:[1080,720],portrait:[1080,1920],square:[1080,1080],trail:[2400,480]};
  const at=(v)=>v.end-v.start;
- let live,transition=false,timer,focusAfter,playerObserver;
+ let live,transition=false,timer,focusAfter,playerObserver,job;
  function base(frame,snapshot=false){
   const draft=isDraft(frame),limit=frame==='viLimit',trim=isTrim(frame)||frame==='viPrivateDraft';
-  const original=frame==='viPrivateDraft'||frame==='viPrivateTrim',fromFiles=frame==='viFileDraft';
+  const tooLarge=frame==='viTooLarge',original=frame==='viPrivateDraft'||frame==='viPrivateTrim'||tooLarge,fromFiles=frame==='viFileDraft';
   const empty=['viAttach','viCamera','viLibrary'].includes(frame);
   return {frame,videoDraft:true,peer:rhMaya,text:frame==='viLarge'?'The lake.':draft?caption:'',sentText:caption,
    items:empty||!draft?[]:frame==='viMixed'?['video','route']:['video'],
-   removeMetadata:privateDrafts.has(frame)||(!snapshot&&MediaPrivacy.enabled),fromFiles,failedSample:frame==='viMetadataFailed',
-   quality:original?'Original':'Small',bytes:fromFiles?fileBytes:original?Math.round(qualities.Original*12/18):limit?26600000:qualities.Small,relayLimit:frame==='viStored'?5000000:256000,
+   removeMetadata:frame==='viDetailsFailed'||privateDrafts.has(frame)||(!snapshot&&MediaPrivacy.enabled),fromFiles,failedSample:frame==='viMetadataFailed'||frame==='viDetailsFailed',
+   later:frame==='viLater'?['Take the north trail.']:[], pendingCopy:converting(frame),
+   quality:original?'Original':'Small',bytes:fromFiles?fileBytes:tooLarge?qualities.Original:original?Math.round(qualities.Original*12/18):limit?26600000:qualities.Small,relayLimit:frame==='viStored'||converting(frame)||frame==='viPending'||frame==='viPrepareFailed'?5000000:256000,
    sourceLength:limit?126:18,start:trim?2:0,end:limit?126:trim?14:18,
    position:['viInline','viSubtitles','viPlayer','viSave','viShare','viFiles','viDenied'].includes(frame)?7:0,
    muted:false,playing:false,cc:frame==='viSubtitles',shape:frame==='viPortrait'?'portrait':'wide',
@@ -108,8 +118,8 @@ const viPhone=(()=>{
  function prepare(frame){
   clearInterval(timer);playerObserver?.disconnect();
   if(privacy.has(frame))MediaPrivacy.enabled=frame==='viPrivacyOn';
-  if(!has(frame)||privacy.has(frame)){live=null;return}
-  if(!transition||!live)live=base(frame);
+  if(!has(frame)||privacy.has(frame)){clearTimeout(job);live=null;return}
+  if(!transition||!live){clearTimeout(job);live=base(frame)}
   live.frame=frame;live.playing=false;
   mvState.recipient=live.peer;
  }
@@ -153,14 +163,15 @@ const viPhone=(()=>{
  function budget(v){
   if(!v.items.length)return '';
   if(v.frame==='viMetadataFailed')return '';
-  if(!staged(v)){
-   if(v.frame==='viPreparing')return '<div class="vi-status">'+progress('Preparing video · 42%',42)+btn('cancel','Cancel preparation','Cancel')+'</div>';
-   const error=v.frame==='viFailed';
-   return '<div class="vi-status"><span class="'+(error?'bad':'')+'">'+(error?'Couldn’t prepare video. Your draft is safe.':'Preparation cancelled.')+'</span>'+btn('prepare',error?'Try again':'Prepare video')+'</div>';
+  if(v.frame==='viPending')return '';
+  if(v.frame==='viFailed'){
+   const fits=messageSize({...v,bytes:Math.round(qualities.Original*at(v)/18)})<=25000000;
+   return '<div class="vi-status"><span class="bad">Couldn’t prepare video. Your draft is safe.</span>'+btn('prepare','Try again')+
+    (fits&&!v.removeMetadata&&v.quality!=='Original'?btn('quality-Original','Use Original'):'')+'</div>';
   }
   const bytes=messageSize(v),large=bytes>1000000,over=bytes>25000000,relay=bytes>v.relayLimit;
   const title=over?'Message too large':relay?'Over the '+maSize(v.relayLimit)+' relay limit':'Large message';
-  const reason=over?(v.fromFiles?'Choose a smaller file or remove an attachment to stay within 25 MB.':'Shorten the video or remove a file to stay within 25 MB.'):
+  const reason=over?(v.quality!=='Small'?'Choose Small or shorten the video to stay within 25 MB.':v.fromFiles?'Choose a smaller file or remove an attachment to stay within 25 MB.':'Shorten the video or remove a file to stay within 25 MB.'):
    (large?'MagHop 0.1.0 accepts up to 1 MB. ':'')+(relay?(v.frame==='viLarge'?'Send directly.':'Send directly when a link is available.'):'');
   return '<div class="ma-total"><span>'+v.items.length+(v.items.length===1?' attachment':' attachments')+'</span><strong>'+maSize(bytes)+' total</strong></div>'+
    (over||relay||large?'<div class="ma-notice"><strong>'+ico('caution')+title+'</strong><p>'+reason+'</p></div>':'');
@@ -237,18 +248,37 @@ const viPhone=(()=>{
   return '<article class="ma-message ma-has-photo '+(own?'out':'in')+'" aria-label="'+h(own?'You':mvLabel(v.peer))+'"><div class="ma-bubble">'+quote+
    poster(v,shape,playing)+(own?v.files.map(k=>fileItem(k)).join(''):'')+captionLine+'</div>'+reaction+'</article>';
  }
+ const statuses={
+  viPreparing:['Preparing video…','time'],viLater:['Preparing video…','time'],
+  viWaiting:['Waiting for link','time'],viSend:['Sending','relayUp'],viPaused:['Waiting for link','time'],
+  viStopped:['Not delivered: Sending stopped.','stopCycle'],viStored:['Stored for delivery','relayTray'],
+  viTooLarge:['Not sent','caution'],viPrepareFailed:['Not sent','caution'],
+  viDetailsFailed:['Not sent','caution'],viRelayDecision:['Send directly?','time']
+ };
+ const pending=frame=>converting(frame)||['viSend','viWaiting','viPaused','viRelayDecision'].includes(frame);
+ /** Keep a late delivery decision attached to the original message and away from the editor. */
+ function recovery(v,frame){
+  if(frame==='viRelayDecision'){
+   const total=maSize(v.sentBytes||v.bytes);
+   return '<div class="vi-recovery"><p>'+total+' is over the '+maSize(v.relayLimit)+' relay limit. This message will wait for a direct link.</p>'+
+    '<div class="ma-actions">'+btn('editDraft','Edit draft')+btn('direct','Send directly')+'</div></div>';
+  }
+  const reason=frame==='viDetailsFailed'?MediaPrivacy.error(displayName(v)):frame==='viTooLarge'?
+   (v.quality==='Small'?'Video too large. Shorten it to stay within 25 MB.':'Video too large. Shorten it or choose Small.'):'Couldn’t prepare video.';
+  return '<div class="vi-recovery"><p>'+h(reason)+'</p><div class="ma-actions">'+
+   (frame==='viPrepareFailed'?btn('retryPrepare','Try again'):btn('editDraft','Edit draft'))+'</div></div>';
+ }
  function sent(v,frame){
-  const statuses={viWaiting:['Waiting for link','time'],viSend:['Sending','relayUp'],viPaused:['Waiting for link','time'],viStopped:['Not delivered: Sending stopped.','stopCycle'],viStored:['Stored for delivery','relayTray']};
-  const [label,glyph]=statuses[frame],terminal=frame==='viStopped',stored=frame==='viStored';
+  const [label,glyph]=statuses[frame],terminal=frame==='viStopped',decision=late.includes(frame);
   const bytes=v.sentBytes||3800000;
   const details=frame==='viSend'?progress('Sending '+maSize(Math.round(bytes*.37/100000)*100000)+' of '+maSize(bytes),37):
    frame==='viPaused'?'<div class="ma-progress">Transfer interrupted.</div>':'';
-  const actions=(terminal?btn('retry','Try again'):'')+
-   (terminal?btn('deleteMessage','Delete message',ico('idTrash'),'ma-flat ma-red'):stored?'':btn('stop','Stop sending'));
-  return '<article class="ma-message ma-has-photo out" aria-label="You"><div class="ma-bubble">'+poster(v,v.shape)+
+  const actions=terminal?'<div class="ma-actions">'+btn('retry','Try again')+btn('deleteMessage','Delete message',ico('idTrash'),'ma-flat ma-red')+'</div>':'';
+  const trigger=pending(frame)?' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10" aria-label="Video, '+at(v)+' seconds. Message actions"':'';
+  return '<article class="ma-message ma-has-photo out vi-outgoing'+(decision?' vi-decision':'')+(decision&&frame!=='viRelayDecision'?' vi-error':'')+'" aria-label="You"><div class="ma-bubble"'+trigger+'>'+poster(v,v.shape)+
    v.files.map(k=>fileItem(k)).join('')+(v.sentText?'<div class="ma-caption">'+h(v.sentText)+'</div>':'')+'</div>'+
    (frame==='viSend'?btn('info','Message info. Sending video, 37 percent.',details,'ma-receipt vi-progress-link'):receipt('info',label,glyph)+details)+
-   (actions?'<div class="ma-actions">'+actions+'</div>':'')+'</article>';
+   (decision?recovery(v,frame):actions)+'</article>';
  }
  function receive(v,frame){
   const details={
@@ -282,16 +312,17 @@ const viPhone=(()=>{
   }else if(frame==='viShapes')thread+=ready(v,frame,'square')+ready(v,frame,'trail',true);
   else if(frame==='viChat')thread+=ready(v,frame,'wide')+ready(v,frame,'wide',true);
   else thread+=mvMessage('How’s the north trail?','09:34','Delivered')+ready(v,frame,v.shape);
+  v.later.forEach((text,i)=>{thread+=mvMessage(text,ctxHourText(new Date(2026,11,28,9,42+i)),'Delivered')});
   return title+'<div class="mv-body mv-thread ma-chat">'+thread+'</div>'+mvComposer(frame,v.peer,snapshot,v);
  }
  function info(v){
   const removed=['viRemoved','viMissing'].includes(v.status),stored=v.status==='viStored',sending=outgoing.includes(v.status);
-  const status=stored?'Stored for delivery':({viWaiting:'Waiting for link',viPaused:'Waiting for link',viSend:'Sending',viStopped:'Sending stopped',delivered:'Delivered'}[v.status]||'Received');
-  const route=stored?'Offline delivery':['viWaiting','viStopped'].includes(v.status)?'Pending':'Direct link';
+  const status=statuses[v.status]?.[0]||(v.status==='delivered'?'Delivered':'Received');
+  const route=stored?'Offline delivery':converting(v.status)||late.includes(v.status)||['viWaiting','viStopped'].includes(v.status)?'Pending':'Direct link';
   const attachments=removed?mvRow('Video removed from this device','','maClip'):
-   mvRow(displayName(v),(v.status==='viUnsupported'?'':maTime(at(v))+' · ')+maSize(v.bytes),'maClip','',v.status==='viUnsupported'?'':figure())+v.files.map(k=>fileItem(k)).join('');
+   mvRow(displayName(v),v.pendingCopy||['viPrepareFailed','viDetailsFailed'].includes(v.status)?maTime(at(v)):(v.status==='viUnsupported'?'':maTime(at(v))+' · ')+maSize(v.bytes),'maClip','',v.status==='viUnsupported'?'':figure())+v.files.map(k=>fileItem(k)).join('');
   return '<div class="mv-nav">'+nav('close','Back to message','back')+'</div><div class="mv-body ma-info">'+mvTitle('Message info')+
-   (sending||status==='Delivered'?mvSection('Timing',mvCard(mvRow('Sent','Today at 09:41','time'))):arTiming(arTimes('09:37','09:37')))+
+   (sending||status==='Delivered'?mvSection('Timing',mvCard(mvRow(sending&&!stored?'Added to chat':'Sent','Today at 09:41','time'))):arTiming(arTimes('09:37','09:37')))+
    mvSection('Delivery',mvCard(mvRow('Status',status,stored?'relayTray':'time')+mvRow('Route',route,'nodes')+(stored?mvRow('Stored on relay','09:41 · North Ridge · 5 MB limit','relayTray'):'')))+
    mvSection('Attachments',mvCard(attachments))+
    (removed||sending&&!stored?'':mvHint('Saved in MagHop on this device.')+
@@ -302,6 +333,14 @@ const viPhone=(()=>{
   const file='<div class="ma-item">'+(v.status==='viUnsupported'?'<span class="ma-file">'+ico('video')+'</span>':figure())+mvText(displayName(v),maSize(v.bytes))+'</div>';
   const privacy='<p>The file keeps its metadata, including the date and location if recorded.</p>';
   switch(scene){
+   case 'messageMenu':{
+    const command=(id,title,icon)=>btn(id,title,'<span>'+title+'</span>'+ico(icon),'ctx-command','role="menuitem"');
+    return '<div class="ctx-layer vi-modal" role="dialog" aria-modal="true" aria-label="Video actions"><div class="ctx-scrim" data-vi="close"></div>'+
+     '<div class="ctx-stack out"><div class="ctx-preview"><div class="ctx-snippet">'+h(v.sentText||'Video')+'</div>'+
+     '<div class="ctx-meta">09:41 · '+ico(statuses[v.frame][1])+h(statuses[v.frame][0])+'</div></div>'+
+     '<div class="ctx-popup" role="menu" aria-label="Message actions">'+(v.sentText?command('copyCaption','Copy','copy'):'')+
+     command('stop','Stop sending','stopCycle')+command('info','Message info','info')+'</div></div></div>';
+   }
    case 'viAttach':return sheet('Attach',action('library','Photo library','maPhoto','Photo library, photos and videos')+
     action('camera','Camera','maCam','Camera, take a photo or record a video')+action('pickFiles','Files','bkFolder')+action('voice','Voice note','maMic'));
    case 'viLibrary':return picker(false);
@@ -396,14 +435,22 @@ const viPhone=(()=>{
    playerObserver=new IntersectionObserver(entries=>{if(live?.playing&&!entries[0].isIntersecting)play(false)},{root:thread});
    playerObserver.observe(player);
   }
-  const opts={viPreparing:[['finish','Finish preparing'],['fail','Simulate failure']],viWaiting:[['linked','Open link']],viPaused:[['linked','Resume automatically']],viSend:[['pauseTransfer','Interrupt transfer'],['deliver','Confirm delivery']],
+  const draftOptions=[['finish','Finish preparing'],['fail','Simulate failure']];
+  if(live.removeMetadata)draftOptions.push(['metadataFail','Simulate metadata error']);
+  const outcomes=[['finish','Finish preparing'],['relayFail','Lower relay limit'],['oversize','Over 25 MB'],['fail','Simulate failure'],['metadataFail','Simulate metadata error']];
+  const opts={viPending:draftOptions,viPreparing:outcomes,viLater:outcomes,viWaiting:[['linked','Open link']],viPaused:[['linked','Resume automatically']],viSend:[['pauseTransfer','Interrupt transfer'],['deliver','Confirm delivery']],
    viReceive:[['interrupt','Interrupt download'],['check','Finish download']],viChecking:[['pass','Pass checks'],['failCheck','Fail checks'],['unsupported','Unsupported format']]};
-  if(live.removeMetadata)opts.viPreparing.push(['metadataFail','Simulate metadata error']);
+
   if(demo&&opts[frame])demo.insertAdjacentHTML('beforebegin','<div class="routes">'+opts[frame].map(([a,label])=>btn(a,label,'','utility')).join('')+'</div>');
  }
  function close(){
   const v=live;
-  if(v.dialog){repaint({dialog:''},'attach');return}
+  if(v.dialog){
+   const menu=v.dialog==='messageMenu';
+   repaint({dialog:''},menu?'':'attach');
+   if(menu)$('#mock .vi-outgoing .ma-bubble')?.focus({preventScroll:true});
+   return;
+  }
   if(dialogFrames.includes(v.frame)&&!isDraft(v.frame)){go(v.frame==='viDelete'?'viInfo':'viPlayer');return}
   if(isTrim(v.frame)&&v.before)Object.assign(v,v.before);
   if(v.frame==='viReplace'){maView=v.previous||maExample('maPhoto');visit(mid(maView.frame),false);return}
@@ -414,10 +461,67 @@ const viPhone=(()=>{
   if(v.returnTo==='viMedia'&&v.library){returnToLibrary(v.library);return}
   go(v.returnTo||'viChat',{returnTo:'',preview:false},v.preview?'preview':'expand');
  }
+ // The screen library freezes examples. Transitions started by a user simulate a short job.
+ function runPreparation(){
+  clearTimeout(job);
+  const model=live,draft=live.frame==='viPending';
+  function finish(){
+   if(live!==model)return;
+   // A local preview or Message info may temporarily cover the job.
+   if((live.frame==='viInfo'&&converting(live.status))||
+    (['viPlayer','viInline','viTrim','viPrivateTrim'].includes(live.frame)&&(converting(live.returnTo)||live.returnTo==='viPending'))){
+    job=setTimeout(finish,300);return;
+   }
+   if(!(draft?live.frame==='viPending':converting(live.frame)))return;
+   if(live.dialog){job=setTimeout(finish,300);return}
+   invoke('finish');
+  }
+  job=setTimeout(finish,5000);
+ }
  function startPrep(v=live){
   if(!v.items.includes('video'))v.items.unshift('video');
-  go('viPreparing',{returnTo:'',position:0,bytes:Math.round(qualities[v.quality]*at(v)/18)},'cancel');
-  mvSay('Preparing video.');
+  go('viPending',{returnTo:'',position:0,bytes:Math.round(qualities[v.quality]*at(v)/18)});
+  runPreparation();
+ }
+ /** Background completion keeps the caret in the next message and leaves the draft silent. */
+ function advance(frame,patch={},announcement=''){
+  const field=$('#mock .vi-phone textarea'),editing=field&&field===document.activeElement;
+  const selection=editing&&[field.selectionStart,field.selectionEnd];
+  const old=$('#mock .vi-phone .ma-chat');
+  const top=old?.scrollTop||0,atBottom=old&&old.scrollHeight-old.clientHeight-top<5;
+  go(frame,patch);
+  const thread=$('#mock .vi-phone .ma-chat');
+  if(thread)thread.scrollTop=atBottom?thread.scrollHeight:top;
+  if(editing){
+   const next=$('#mock .vi-phone textarea');
+   next?.focus({preventScroll:true});next?.setSelectionRange(...selection);
+  }
+  if(announcement)mvSay(announcement);
+ }
+ /** Commit a distinct pending message before clearing the editor. */
+ function enqueue(v){
+  const waits=v.frame==='viPending';
+  const patch={sentText:v.text,sentBytes:messageSize(v),files:v.items.filter(k=>k!=='video'),pendingCopy:waits,text:'',items:[],returnTo:''};
+  advance(waits?'viPreparing':'viWaiting',patch,waits?'Preparing video.':'');
+  if(waits)runPreparation();
+ }
+ function finishCopy(v){
+  if(v.frame==='viPending'){
+   advance(messageSize(v)>25000000?'viLimit':v.items.length>1?'viMixed':v.removeMetadata?'viPrivateDraft':'viDraft');
+   return;
+  }
+  const bytes=v.sentBytes||v.bytes;
+  const next=bytes>25000000?'viTooLarge':bytes>v.relayLimit?'viRelayDecision':'viSend';
+  advance(next,{pendingCopy:false},next==='viTooLarge'?'Not sent. Video too large. Edit draft.':
+   next==='viRelayDecision'?maSize(bytes)+' is over the '+maSize(v.relayLimit)+' relay limit. Send directly?':'Sending video.');
+ }
+ function editDraft(v){
+  if(v.text||v.items.length){
+   const notice='Send or clear your current draft first.';
+   repaint({notice});mvSay(notice);return;
+  }
+  const frame=v.frame==='viDetailsFailed'?'viMetadataFailed':v.frame==='viTooLarge'?'viLimit':v.files.length?'viMixed':'viDraft';
+  go(frame,{items:['video',...v.files],text:v.sentText,files:[],sentBytes:0,returnTo:''},frame==='viMetadataFailed'?'remove-video':'preview');
  }
  // Files keeps its bytes. Only the normal picker and camera prepare a new copy.
  function selectVideo(fromFiles){
@@ -483,28 +587,46 @@ const viPhone=(()=>{
    case 'replace':selectVideo(!!v.pendingFile);break;
    case 'trim':go(v.removeMetadata?'viPrivateTrim':'viTrim',{returnTo:v.frame,before:{start:v.start,end:v.end}});break;
    case 'done':case 'prepare':startPrep();break;
-   case 'cancel':go('viCancelled',{},'prepare');mvSay('Preparation cancelled. Draft kept.');break;
-   case 'metadataFail':
-    go('viMetadataFailed',{},'remove-video');mvSay(MediaPrivacy.error(displayName(v)));break;
-   case 'fail':go('viFailed',{},'prepare');mvSay('Couldn’t prepare video. Your draft is safe.');break;
-   case 'finish':
-    go(blocked({...v,frame:'viDraft'})?'viLimit':v.items.length>1?'viMixed':v.removeMetadata?'viPrivateDraft':'viDraft',{},'preview');
-    mvSay('Video ready. '+maSize(messageSize(v))+' total.');break;
+   case 'metadataFail':{
+    const post=converting(v.frame);
+    advance(post?'viDetailsFailed':'viMetadataFailed',{removeMetadata:true,failedSample:true,pendingCopy:false},MediaPrivacy.error(fileName)+(post?' Edit draft.':''));break;
+   }
+   case 'oversize':Object.assign(v,{quality:'Original',bytes:qualities.Original,sentBytes:qualities.Original});finishCopy(v);break;
+   case 'relayFail':v.relayLimit=256000;finishCopy(v);break;
+   case 'fail':
+    if(converting(v.frame))advance('viPrepareFailed',{pendingCopy:false},'Not sent. Couldn’t prepare video. Try again.');
+    else advance('viFailed',{},'Couldn’t prepare video. Your draft is safe. Try again.');
+    break;
+   case 'retryPrepare':advance('viPreparing',{pendingCopy:true},'Preparing video.');runPreparation();break;
+   case 'editDraft':editDraft(v);break;
+   case 'direct':go('viWaiting');break;
+   case 'finish':finishCopy(v);break;
    case 'preview':go('viPlayer',{preview:true,returnTo:v.frame,position:0},'play');break;
    case 'send':
     if(blocked(v))break;
     if(!v.items.length){
-     const thread=$('#mock .ma-chat');thread?.insertAdjacentHTML('beforeend',mvMessage(v.text,'09:41','Queued'));
-     v.text='';const field=$('#mock [data-mv-field=draft]');field.value='';mvUpdateDraft(field);
-     if(thread)thread.scrollTop=thread.scrollHeight;break;
+     v.later.push(v.text);
+     repaint({text:''});
+     const thread=$('#mock .ma-chat');if(thread)thread.scrollTop=thread.scrollHeight;
+     break;
     }
     if(!v.items.includes('video')){bridgeToAttachments('file');maSend(maView);break}
-    if(messageSize(v)>v.relayLimit){openDialog('viDirect');break}
-    // Fall through when the complete message fits the selected relay.
-   case 'sendNow':
-    go('viWaiting',{sentBytes:messageSize(v),sentText:v.text,items:[],files:v.items.filter(k=>k!=='video'),text:''});break;
-   case 'stop':go('viStopped');break;
-   case 'retry':case 'linked':go('viSend');break;
+    if(staged(v)&&messageSize(v)>v.relayLimit){openDialog('viDirect');break}
+    enqueue(v);break;
+   case 'sendNow':enqueue(v);break;
+   case 'copyCaption':
+    close();
+    if(navigator.clipboard)navigator.clipboard.writeText(v.sentText).then(()=>mvSay('Copied.'),()=>mvSay('Couldn’t copy caption.'));
+    else mvSay('Couldn’t copy caption.');
+    break;
+   case 'stop':
+    clearTimeout(job);
+    go('viStopped',{stoppedFrom:v.frame});mvSay('Sending stopped.');break;
+   case 'retry':
+    if(v.pendingCopy){invoke('retryPrepare');break}
+    if(v.stoppedFrom==='viRelayDecision'){go('viRelayDecision');break}
+    go('viSend');break;
+   case 'linked':go('viSend');break;
    case 'pauseTransfer':go('viPaused');break;
    case 'deliver':go('viChat',{notice:'Delivered'});break;
    case 'interrupt':go('viInterrupted');break;
@@ -527,7 +649,7 @@ const viPhone=(()=>{
    case 'reaction':repaint({reaction:false},'info');break;
    case 'original':$('#mock .ma-message')?.querySelector('button')?.focus();break;
    case 'info':go('viInfo',{status:v.frame==='viChat'&&b.closest('.out')?'delivered':v.frame});break;
-   case 'delete':if(v.dialog==='deleteMessage'){go('viDraft',{items:[],text:'',notice:'Message deleted'});break}openDialog('viDelete');break;
+   case 'delete':if(v.dialog==='deleteMessage'){go('viDraft',{notice:'Message deleted'});break}openDialog('viDelete');break;
    case 'deleteMessage':openDialog('deleteMessage');break;
    case 'remove':go('viRemoved',{status:'viRemoved'});break;
    case 'save':openDialog('viSave');break;
@@ -543,6 +665,25 @@ const viPhone=(()=>{
    }
   }
  }
+ // The message menu owns Stop sending throughout the pending period.
+ let hold;
+ const target=e=>e.target.closest('#mock .vi-outgoing .ma-bubble[aria-haspopup]');
+ function endHold(){if(hold)clearTimeout(hold.timer);hold=null}
+ function openActions(node){
+  endHold();
+  if(node.isConnected&&live&&pending(live.frame))openDialog('messageMenu');
+ }
+ document.addEventListener('pointerdown',e=>{
+  endHold();const node=target(e);if(!node||!e.isPrimary||e.button!==0)return;
+  hold={x:e.clientX,y:e.clientY,timer:setTimeout(()=>openActions(node),490)};
+ });
+ document.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>9)endHold()});
+ for(const type of ['pointerup','pointercancel','scroll'])document.addEventListener(type,endHold,true);
+ document.addEventListener('contextmenu',e=>{const node=target(e);if(node){e.preventDefault();openActions(node)}});
+ document.addEventListener('keydown',e=>{
+  const node=target(e);
+  if(node&&(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')){e.preventDefault();openActions(node)}
+ });
  document.addEventListener('click',e=>{
   const photo=e.target.closest('#mock [data-ma=addPhoto]');
   if(photo&&maView)maView.photoKey=photo.dataset.viPhoto||'lake';

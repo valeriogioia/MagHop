@@ -125,11 +125,13 @@ struct VideoTranscoding: Sendable {
     var grace = 4.0
     /// Called before each read of a track; tests hold a reader here.
     var willRead: (@Sendable () -> Void)?
+    /// Called whenever a track is about to append, with its kind; tests hold it here.
+    var willAppend: (@Sendable (AVMediaType) -> Void)?
     /// Told why technical tracks are left out of the copy.
     var note: (@Sendable (VideoCheckFailure) -> Void)?
 
-    /// How long a job that ends early waits for the running reads.
-    private static let readLimit = 2.0
+    /// How long a job that ends early waits for the running reads and appends.
+    private static let callLimit = 2.0
 
     /// The kinds of tracks that belong to the metadata: captions, chapters, timed metadata and
     /// time codes. A copy without them would lose something the source says.
@@ -281,9 +283,11 @@ struct VideoTranscoding: Sendable {
             }
             trackIndexes.append(index)
             pumps.append(Pump(
-                provider: reader.outputProvider(for: output), receiver: writer.inputReceiver(for: input), step: step,
+                provider: reader.outputProvider(for: output), receiver: writer.inputReceiver(for: input), writer: writer,
+                kind: track.mediaType, step: step,
                 bounds: isMetadata ? CMTimeRange(start: start, end: end) : nil,
-                shortestFirst: shortestFirst, progress: isMain ? reportTime : nil, activity: activity, willRead: willRead
+                shortestFirst: shortestFirst, progress: isMain ? reportTime : nil, activity: activity,
+                willRead: willRead, willAppend: willAppend
             ))
         }
 
@@ -328,20 +332,19 @@ struct VideoTranscoding: Sendable {
                 // A track that waits for the reader blocks its thread, so each has its own.
                 for pump in pumps { group.addTask(executorPreference: MediaThread()) { try await pump.run() } }
                 // Throws as soon as the preparation is cancelled. A track that waits for the
-                // writer does not notice that itself.
+                // reader does not notice that itself.
                 group.addTask { while true { try await Task.sleep(for: .seconds(3600)) } }
                 do {
                     for _ in pumps { try await group.next() }
                 } catch {
                     // The reader is cancelled only between two reads: a read at that moment could
-                    // wait for ever. If one does not end, its track ends when it returns, and the
-                    // reader is cancelled below.
+                    // wait for ever. The writer is cancelled only between two appends: one at that
+                    // moment ends the app. If one does not end, its track ends when it returns, and
+                    // the two are cancelled below.
                     group.cancelAll()
-                    if await activity.closeReads(seconds: Self.readLimit) { reader.cancelReading() }
-                    // Wakes the tracks that wait for the writer, which nothing else does. It should
-                    // not meet an append either; none begins after the reads are closed, except for
-                    // a sample that was read just before.
-                    writer.cancelWriting()
+                    let isQuiet = await activity.close(seconds: Self.callLimit)
+                    if isQuiet.reader { reader.cancelReading() }
+                    if isQuiet.writer { writer.cancelWriting() }
                     throw error
                 }
                 group.cancelAll()
@@ -619,6 +622,10 @@ private struct Pump: @unchecked Sendable {
     let provider: AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>
     /// The end that writes.
     let receiver: AVAssetWriterInput.SampleBufferReceiver
+    /// The writer of all tracks.
+    let writer: AVAssetWriter
+    /// The kind of the track.
+    let kind: AVMediaType
     /// Of how many samples one is kept.
     let step: Int
     /// The part outside which samples are cut, for captions and timed values: the writer would
@@ -630,10 +637,16 @@ private struct Pump: @unchecked Sendable {
     let shortestFirst: Double
     /// Told the time in seconds of each sample.
     let progress: (@Sendable (Double) -> Void)?
-    /// Told each read.
+    /// Told each read and append.
     let activity: MediaActivity
     /// Called before each read.
     let willRead: (@Sendable () -> Void)?
+    /// Called whenever a sample is about to be appended.
+    let willAppend: (@Sendable (AVMediaType) -> Void)?
+
+    /// How long to wait before the writer is asked again whether it takes a sample. It has some in
+    /// store meanwhile.
+    private static let pause = Duration.milliseconds(2)
 
     /// The next sample, or nil at the end.
     private func next() async throws -> CMReadySampleBuffer<CMSampleBuffer.DynamicContent>? {
@@ -643,6 +656,24 @@ private struct Pump: @unchecked Sendable {
         let sample = try await provider.next()
         if progress != nil { activity.start() }
         return sample
+    }
+
+    /// Gives a sample to the writer, as soon as it takes one.
+    ///
+    /// `receiver.append(_:)` would wait by itself, but only `cancelWriting()` ends that wait, and
+    /// nobody could tell whether it waits or appends at that moment.
+    private func append(_ sample: CMReadySampleBuffer<CMSampleBuffer.DynamicContent>) async throws {
+        while true {
+            try Task.checkCancellation()
+            let isTaken = try activity.append {
+                willAppend?(kind)
+                return try receiver.appendImmediately(sample)
+            }
+            if isTaken { return }
+            // A writer that has failed never takes one.
+            guard writer.status == .writing else { throw writer.error ?? VideoPreparationError.failed }
+            try await Task.sleep(for: Self.pause)
+        }
     }
 
     /// Moves every sample.
@@ -658,7 +689,7 @@ private struct Pump: @unchecked Sendable {
                     return CMReadySampleBuffer(unsafeBuffer: copy)
                 }
             } else {
-                try await receiver.append(first)
+                try await append(first)
                 index = 1
                 following = second
             }
@@ -666,7 +697,7 @@ private struct Pump: @unchecked Sendable {
         while let sample = following {
             try Task.checkCancellation()
             if index % step == 0, let sample = try cut(sample) {
-                try await receiver.append(sample)
+                try await append(sample)
                 progress?(sample.outputPresentationTimeStamp.seconds)
             }
             index += 1
@@ -674,7 +705,7 @@ private struct Pump: @unchecked Sendable {
         }
         // A stopped reader ends like a finished one.
         try Task.checkCancellation()
-        receiver.finish()
+        try activity.append { receiver.finish() }
     }
 
     /// The part of a sample buffer inside `bounds`, or nil when nothing of it is. Samples outside

@@ -212,7 +212,7 @@ public struct SharedMonth: Identifiable, Equatable, Sendable {
 /// attachment. Messages hidden behind an invalid signature are left out, and so are quotes
 /// (a reply stores only a reference to its original, never a copy of its attachments) and
 /// automatic labels (`PhotoCaption`). Audio documents stay under Files; a video is listed under
-/// Media only, and a message whose attachment is still to be checked not at all.
+/// Media only, and a message whose attachment is still to be checked, or to be prepared before it is sent, not at all.
 public struct SharedCollection: Equatable, Sendable {
     /// Every item, newest first.
     public let items: [SharedItem]
@@ -314,7 +314,7 @@ public struct SharedCollection: Equatable, Sendable {
     /// The shared items of one message, in index order; none for a message hidden behind an
     /// invalid signature or while its attachment is still to be checked.
     static func items(of message: StoredMessage, isAvailable: (StoredMessage, StoredAttachment) -> Bool) -> [SharedItem] {
-        guard SignatureNotice(message) != .invalid, !message.isCheckingAttachment else { return [] }
+        guard SignatureNotice(message) != .invalid, !message.isCheckingAttachment, !message.isAwaitingPreparation else { return [] }
         // The name on a contact card is no link, whatever it looks like.
         let visible = message.sharedContact == nil ? PhotoCaption.visibleText(of: message) : message.sharedContactNote ?? ""
         let links = webLinks(in: visible)
