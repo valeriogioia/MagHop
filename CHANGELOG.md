@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A contact without a photo has the same avatar color everywhere, the one it has in Chats. Before, in the
+  Pop theme, Contacts, New chat, contact details, Connection and a few other screens used other colors,
+  and on iPad the color changed while the chat was open beside the list.
 - A line break in the message field no longer leaves an empty row below the text. Send stays beside the
   last line, as it does when a long text wraps by itself.
 - On iPhone and iPad, the fifth line in the message field is no longer cut at the bottom.

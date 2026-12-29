@@ -110,7 +110,7 @@ struct BlockedContactsView: View {
                 open(row.hasHistory ? .chat(row.destination) : .contact(row.destination))
             } label: {
                 HStack(spacing: 10) {
-                    PeerAvatar(peer: StoredPeer(destination: row.destination, displayName: row.alias ?? row.announcedName), size: 30, tones: .candidates)
+                    PeerAvatar(peer: StoredPeer(destination: row.destination, displayName: row.alias ?? row.announcedName), size: 30)
                     Text(name)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.primary)
@@ -205,7 +205,7 @@ private struct BlockedContactRowView: View {
         layout {
             Button(action: openRow) {
                 HStack(spacing: 14) {
-                    PeerAvatar(peer: StoredPeer(destination: row.destination, displayName: row.alias ?? row.announcedName), size: 40, tones: .candidates)
+                    PeerAvatar(peer: StoredPeer(destination: row.destination, displayName: row.alias ?? row.announcedName), size: 40)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name)
                             .font(.headline)

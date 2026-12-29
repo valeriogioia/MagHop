@@ -486,7 +486,7 @@ struct ChatsView: View {
         }) {
             // Not a Button: a Button would fire on touch-up after a horizontal swipe and open the
             // chat under the revealed actions. The row's tap is handled by SwipeActionsRow.
-            ChatRow(chat: chat, now: now, isLinkOpen: model.isDirectLinkOpen(destination), isMuted: muted)
+            ChatRow(chat: chat, now: now, isLinkOpen: model.isDirectLinkOpen(destination), isMuted: muted, toneScheme: scheme)
                 .duoTextColors(isSelected: selection == destination)
                 .padding(.vertical, rowSizes.margin)
                 // The chat beside Chats on iPad: light text on the selected filter's fill.
@@ -1057,7 +1057,7 @@ struct MessageSearchRow: View {
         let excerpt = hit.excerpt(for: query)
         let time = Formatting.listTime(hit.date, now: now)
         HStack(alignment: .center, spacing: 14) {
-            LinkedPeerAvatar(peer: peer, size: avatarSize, isLinkOpen: false, tones: .chats)
+            LinkedPeerAvatar(peer: peer, size: avatarSize, isLinkOpen: false, hasHeavyInitials: true)
             VStack(alignment: .leading, spacing: 4) {
                 let large = dynamicTypeSize.isAccessibilitySize
                 HStack(alignment: .firstTextBaseline) {
@@ -1120,6 +1120,8 @@ struct ChatRow: View {
     var isLinkOpen = false
     /// Whether notifications of the chat are muted: a bell with a slash beside the time.
     var isMuted = false
+    /// The scheme of the avatar's tone: the app's, also in a selected row with light text.
+    let toneScheme: ColorScheme
 
     @Environment(\.isDuo) private var isDuo
     @Environment(\.windowLayout) private var windowLayout
@@ -1130,7 +1132,9 @@ struct ChatRow: View {
     /// The avatar and the two lines of text.
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            LinkedPeerAvatar(peer: chat.peer, size: avatarSize, isLinkOpen: isLinkOpen, tones: .chats)
+            LinkedPeerAvatar(
+                peer: chat.peer, size: avatarSize, isLinkOpen: isLinkOpen, hasHeavyInitials: true, toneScheme: toneScheme
+            )
             VStack(alignment: .leading, spacing: isDuo ? 3 : 4) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(Formatting.peerName(chat.peer))

@@ -96,7 +96,7 @@ struct ActivePeerChoiceView: View {
             if let destination = peers.shown?.destination, !(isPhone && shownStep == .review) {
                 PeerAvatar(
                     peer: StoredPeer(destination: destination, displayName: peers.name),
-                    size: isMac ? 54 : 62, tones: .candidates
+                    size: isMac ? 54 : 62
                 )
                 .padding(.bottom, 6)
             }

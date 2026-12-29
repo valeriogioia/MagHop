@@ -299,7 +299,7 @@ struct CandidateRow: View {
             // A blocked contact shows no personal status or reachability (`bcContacts`).
             status: candidate.isBlocked ? nil : status
         ) {
-            PeerAvatar(peer: StoredPeer(destination: candidate.destination, displayName: candidate.name), size: theme.listAvatarSize, tones: .candidates)
+            PeerAvatar(peer: StoredPeer(destination: candidate.destination, displayName: candidate.name), size: theme.listAvatarSize)
         }
         .overlay(alignment: .trailing) {
             if candidate.isBlocked {

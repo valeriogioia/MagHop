@@ -4145,8 +4145,8 @@ private struct ChatHeader: View {
     let title: String
     let openContact: (() -> Void)?
     var accessibilityFocus: AccessibilityFocusState<ChatFocus?>.Binding
-    /// The scheme of the app for the avatar, which has the tones of its Chats row: Pop's bar is
-    /// dark in both schemes. Nil on the Mac, which keeps the original tones.
+    /// The scheme of the app for the avatar, which has the tone of its Chats row: Pop's bar is
+    /// dark in both schemes. Nil on the Mac, where the header has the scheme of the window.
     var avatarScheme: ColorScheme? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -4169,8 +4169,8 @@ private struct ChatHeader: View {
                     peer: peer,
                     size: windowLayout == nil ? 38 : 44,
                     isLinkOpen: isLinkOpen,
-                    tones: avatarScheme == nil ? nil : .chats,
-                    tonesScheme: avatarScheme
+                    hasHeavyInitials: true,
+                    toneScheme: avatarScheme
                 )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)

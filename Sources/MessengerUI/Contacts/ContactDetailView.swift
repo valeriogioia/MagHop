@@ -277,7 +277,7 @@ struct ContactDetailView: View {
     private func blockedContactContent(detail: ContactDetail) -> some View {
         ContactScreen(title: nil, barTitle: isPane ? SavedContactText.details : detail.title, isInContacts: isPane) {
             VStack(spacing: 10) {
-                PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: avatarSize, tones: .candidates)
+                PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: avatarSize)
                 Text(detail.title)
                     .font(nameFont)
                     .multilineTextAlignment(.center)
@@ -386,9 +386,9 @@ struct ContactDetailView: View {
         let status = detail.isBlocked ? nil : model.personalStatus(for: destination, at: now)
         return VStack(spacing: 8) {
             if detail.isBlocked {
-                PeerAvatar(peer: peer, size: 84, tones: .candidates)
+                PeerAvatar(peer: peer, size: 84)
             } else {
-                LinkedPeerAvatar(peer: peer, size: 84, isLinkOpen: model.isDirectLinkOpen(destination), tones: .candidates)
+                LinkedPeerAvatar(peer: peer, size: 84, isLinkOpen: model.isDirectLinkOpen(destination))
             }
             Text(detail.title)
                 .font(.title.weight(theme.titleWeight))
@@ -545,7 +545,7 @@ struct ContactDetailView: View {
     private func blockedContent(detail: ContactDetail) -> some View {
         ContactScreen(title: nil, barTitle: detail.title) {
             VStack(spacing: 10) {
-                PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: avatarSize, tones: .candidates)
+                PeerAvatar(peer: StoredPeer(destination: destination, displayName: detail.name), size: avatarSize)
                 Text(detail.title)
                     .font(nameFont)
                     .multilineTextAlignment(.center)
