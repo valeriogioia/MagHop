@@ -195,7 +195,20 @@
     input.style.height=Math.min(seated()?82:100,Math.max(input.scrollHeight+3,44))+'px';
   }
 
-  D.sendMessage=(text,kind='text')=>{
+  // Update only the original row, preserving composer focus, reading position and later messages.
+  D.refreshVideo=(item,notice)=>{
+    if(!active||!root||D.view().list)return;
+    const origin=el('[data-msg="'+item.id+'"]');
+    if(!origin||D.video.resolve(origin)!==item)return;
+    rememberPosition();
+    const focused=origin.contains(document.activeElement);
+    origin.outerHTML=D.video.bubble(item);
+    restorePosition();
+    if(focused)el('[data-msg="'+item.id+'"]').focus({preventScroll:true});
+    if(notice)el('.dt-notice').textContent=notice;
+  };
+  D.sentVideo=id=>active?.extra.find(item=>item.id===id&&item.kind==='video');
+  D.sendMessage=(text,kind='text',clip=null)=>{
     if(!active)return;
     if(kind==='text'&&D.video.isDraft())return D.video.confirm();
     const body=String(text||'').trim();
@@ -204,7 +217,7 @@
     const item=message('sent'+active.extra.length,kind==='photo'?body:label,'09:42',true,kind);
     item.pending=true;item.queued=D.peers.disconnected();
     if(active.reply){item.reply=active.reply;active.reply=null;el('.dt-reply')?.remove()}
-    if(kind==='video')item.clip=D.video.snapshot();
+    if(kind==='video'){item.clip=clip;item.text=body}
     active.extra.push(item);
     Object.assign(active.person,{preview:label,time:item.time,unread:0});
     active.anchor=null;active.lowerOffset=0;
@@ -213,6 +226,7 @@
     stopSearch();
     timeline();
     D.updateList();
+    if(kind==='video')return D.video.start(item);
     el('.dt-notice').textContent=item.queued?'Message queued.':'Message sent.';
   };
 
@@ -395,7 +409,9 @@
     return set.map(mark=>'<button data-mark="'+mark+'" aria-label="React with '+mark+'">'+mark+'</button>').join('');
   }
   D.messageMenu=row=>{
-    if(!row||!row.isConnected||!seated())return;
+    if(!row||!row.isConnected)return;
+    if(row.matches('.dv-outgoing'))return D.video.menu(row);
+    if(!seated())return;
     const m=[...active.history,...active.messages,...active.extra].find(item=>item.id===row.dataset.msg);
     if(!m)return;
     const audio=m.kind==='voice', asset=audio||m.kind==='file'||m.kind==='photo';
@@ -443,7 +459,7 @@
   function bindMessageMenus() {
     let press;
     const cancel=()=>{clearTimeout(press?.timer);press=null};
-    const target=e=>seated()&&!D.view().video&&e.target.closest('[data-msg]');
+    const target=e=>e.target.closest('.dv-outgoing')||seated()&&!D.view().video&&e.target.closest('[data-msg]');
     root.addEventListener('pointerdown',e=>{
       cancel();
       const row=target(e);
