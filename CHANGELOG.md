@@ -35,6 +35,9 @@
 - Typing with large files attached is quicker: the size of the message is counted without packing the
   files at every keystroke. Median time for that with 20 MB attached, over 60 characters (debug build on
   a Mac): 3.9 ms before, 0.11 ms after.
+- Long chats scroll more smoothly, above all with voice notes. Measured in the iPhone simulator, 300
+  messages at 3000 points a second, work for each frame: with voice notes only 9.8 to 5.8 ms on average,
+  and frames over 16.7 ms from 7.4 to 0.4 %; in a mixed chat 4.3 to 3.8 ms, and 1.1 to 0.3 %.
 
 ## 1.0.0 - 2026-12-28
 

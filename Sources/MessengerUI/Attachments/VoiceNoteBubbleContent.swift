@@ -364,6 +364,8 @@ struct VoiceWaveformSlider: View {
     let unplayed: Color
     /// Called with the new position.
     let seek: (TimeInterval) -> Void
+    /// The pixels in a point, to which the bars are aligned.
+    @Environment(\.displayScale) private var displayScale
     /// When the current touch began, to tell a hold from a tap or a drag.
     @State private var touchStart: Date?
 
@@ -377,15 +379,10 @@ struct VoiceWaveformSlider: View {
     var body: some View {
         let heard = VoiceWaveform.playedBars(count: bars.count, position: position, duration: duration)
         GeometryReader { geometry in
-            HStack(alignment: .center, spacing: 2) {
-                ForEach(Array(bars.enumerated()), id: \.offset) { index, height in
-                    Capsule()
-                        .fill(index < heard ? played : unplayed)
-                        .frame(height: max(3, geometry.size.height * CGFloat(height)))
-                        .frame(maxWidth: .infinity)
-                }
+            ZStack {
+                VoiceWaveformBars(bars: bars, shown: heard ..< bars.count, scale: displayScale).fill(unplayed)
+                VoiceWaveformBars(bars: bars, shown: 0 ..< heard, scale: displayScale).fill(played)
             }
-            .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -416,6 +413,42 @@ struct VoiceWaveformSlider: View {
             @unknown default: break
             }
         }
+    }
+}
+
+/// The bars of a waveform as one shape: a view for each bar made a voice note the slowest row of
+/// a scrolling conversation.
+struct VoiceWaveformBars: Shape {
+    /// Bar heights from 0 to 1.
+    let bars: [Float]
+    /// The bars to draw; the others keep their place.
+    let shown: Range<Int>
+    /// The pixels in a point.
+    let scale: CGFloat
+
+    /// The space between two bars.
+    static let spacing: CGFloat = 2
+    /// The height of the lowest bar.
+    static let minimumHeight: CGFloat = 3
+
+    /// The bars, equally wide, centered on the height of `rect`.
+    nonisolated func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for index in shown.clamped(to: 0 ..< bars.count) {
+            path.addPath(Capsule().path(in: Self.frame(of: index, in: bars, rect: rect, scale: scale)))
+        }
+        return path
+    }
+
+    /// The frame of a bar, with its edges on whole pixels, so that they stay sharp.
+    nonisolated static func frame(of index: Int, in bars: [Float], rect: CGRect, scale: CGFloat) -> CGRect {
+        let width = max(0, (rect.width - spacing * CGFloat(bars.count - 1)) / CGFloat(bars.count))
+        let height = max(minimumHeight, rect.height * CGFloat(bars[index]))
+        let left = rect.minX + CGFloat(index) * (width + spacing), top = rect.midY - height / 2
+        /// The nearest whole pixel.
+        func aligned(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+        let x = aligned(left), y = aligned(top)
+        return CGRect(x: x, y: y, width: aligned(left + width) - x, height: aligned(top + height) - y)
     }
 }
 
