@@ -13,7 +13,7 @@ import SwiftUI
 /// The chat column width and window height that photo sizes depend on, in points. The height is
 /// measured on the whole window, before keyboard and composer insets, so the keyboard never resizes
 /// a photo. The width leaves out what lies beside the chat, such as the buttons of the closed iPhone
-/// Duo or the camera of an iPhone on its side.
+/// Duo.
 struct PhotoFitBounds: Equatable {
     /// The width of the chat column.
     var columnWidth: CGFloat
