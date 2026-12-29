@@ -3262,14 +3262,15 @@ struct MessageRow: View {
     /// "Edit draft", below the bubble, in the menu and for VoiceOver.
     private static let editDraftTitle = "Edit draft"
 
-    /// One action of the line below our message, in words.
-    private func recoveryButton(_ title: String, action: @escaping () -> Void) -> some View {
+    /// One action of the line below our message, in words, at the top of its place to touch or, in
+    /// the card, in the middle beside Send directly.
+    private func recoveryButton(_ title: String, alignment: Alignment = .top, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(colors.accent)
                 .padding(.horizontal, 4)
-                .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: .top)
+                .frame(minWidth: MagHopStyle.minimumTarget, minHeight: MagHopStyle.minimumTarget, alignment: alignment)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -3298,8 +3299,7 @@ struct MessageRow: View {
                     .accessibilityHidden(true)
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
-                    recoveryButton(Self.editDraftTitle, action: editDraft)
-                        .frame(minHeight: MagHopStyle.minimumTarget, alignment: .center)
+                    recoveryButton(Self.editDraftTitle, alignment: .center, action: editDraft)
                     Button(action: sendDirectly) {
                         Text("Send directly")
                             .font(.subheadline.weight(.semibold))
