@@ -17,6 +17,12 @@ import Vision
 @MainActor
 @Suite("Mac chat jumps", .serialized)
 struct MacChatJumpTests {
+    /// A window that draws like one on a Retina display on every display: the tests read the
+    /// messages in a picture of it, and small text drawn for another display is misread.
+    private final class SharpWindow: NSWindow {
+        override var backingScaleFactor: CGFloat { 2 }
+    }
+
     /// A chat of 60 messages, with photos and long texts, in a window that is never shown.
     @MainActor private final class Chat {
         /// How many messages it has before the reply.
@@ -35,7 +41,7 @@ struct MacChatJumpTests {
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-chat-jump-\(UUID().uuidString)")
             let engine = MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16))
             model = MessengerModel(engine: engine, store: try MessengerStore(directory: directory))
-            window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
+            window = SharpWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             let photo = try PhotoEncoder.encode(DemoAttachments.photo(width: 1200, height: 900), quality: .small).data
             let start = Date().addingTimeInterval(-3_600)
@@ -223,6 +229,18 @@ struct MacChatJumpTests {
         _ = draft.addFile(name: "Trail notes.txt", data: DemoAttachments.trailNotes())
         chat.model.setAttachmentDraft(draft, for: chat.peer)
         try await chat.expectVisible("Message \(Chat.original + 1)")
+    }
+
+    @Test("The message of a search result stays in view while the draft grows and a message arrives")
+    func resultStays() async throws {
+        let chat = try Chat()
+        defer { chat.close() }
+        chat.show(at: 20)
+        try await chat.expectVisible("Message 20")
+        chat.model.setAttachmentDraft(DemoAttachments.draft(), for: chat.peer)
+        try await chat.expectVisible("Message 20")
+        chat.receive("One more.", number: Chat.count + 1, at: Date())
+        try await chat.expectVisible("Message 20")
     }
 
     @Test("A chat with unread messages opens at the first of them")

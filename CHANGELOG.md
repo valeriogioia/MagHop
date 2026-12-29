@@ -7,6 +7,8 @@
   contact's details. Messages, media and blocks stay, and the person can still write to you. They no
   longer get the profile photo and the status you share only with contacts. When the change cannot be
   saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
+- Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
+  behind and no longer followed new messages after the display woke up.
 
 ## 1.0.0 - 2026-12-28
 
