@@ -18,12 +18,15 @@ final class ContactsPlace {
     var saved: Data?
     /// Where the list puts the focus next, after the details closed or a contact was saved.
     var nextFocus: ActivePeerFocus?
+    /// What the list confirms for a moment, such as a removed contact.
+    var notice: ContactNotice?
 
     /// Starts a visit, with nothing typed and nobody chosen.
     func start(contacts: ContactsModel, isDuo: Bool) {
         book = SavedContactsModel(contacts: contacts, surface: ActivePeerSurface(isDuo: isDuo))
         saved = nil
         nextFocus = nil
+        notice = nil
     }
 
     /// Opens the details of a contact, or goes back to the list for nil. The focus then returns
@@ -35,6 +38,18 @@ final class ContactsPlace {
         } else {
             nextFocus = book.back()
         }
+    }
+
+    /// Removes a contact after the question, closes its details and moves the focus to the next row.
+    ///
+    /// - Returns: False when the change could not be saved; nothing moves then.
+    func remove(_ destination: Data) -> Bool {
+        guard let book else { return false }
+        let done = book.contacts.removalQuestion(for: destination)?.done
+        guard let focus = book.remove(destination) else { return false }
+        nextFocus = focus
+        notice = done.map { ContactNotice(text: $0) }
+        return true
     }
 
     /// Shows a contact that was just saved in the whole list.

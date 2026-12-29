@@ -83,12 +83,12 @@ struct MacContactsStart: Equatable {
 
 /// A control of the panel around the list, with the keyboard focus.
 enum MacContactsControl: Hashable {
-    case add, back, message, unblock, cancel, confirm
+    case add, back, message, unblock, remove, cancel, confirm
 
     /// The controls of the details in the order of Tab.
     static func details(isBlocked: Bool, isConfirming: Bool) -> [MacContactsControl] {
         if isConfirming { return [.back, .cancel, .confirm] }
-        return isBlocked ? [.back, .unblock] : [.back, .message]
+        return [.back, isBlocked ? .unblock : .message, .remove]
     }
 
     /// The control that Tab goes to from this one, around the ends.
@@ -126,6 +126,12 @@ struct MacContactsPanel: View {
     @ViewState private var isUnblocking = false
     /// Why the last Unblock did not apply.
     @ViewState private var failure: String?
+    /// The question about the contact to remove.
+    @ViewState private var removal: ContactRemovalQuestion?
+    /// Where the keyboard goes when that question has gone.
+    @ViewState private var afterRemoval: ActivePeerFocus?
+    /// What the panel confirms for a moment.
+    @ViewState private var notice: ContactNotice?
     /// Whether the focus of the controls shows: not after a click.
     @ViewState private var showsControlFocus = false
     /// Tells this field from the one of another screen for ⌘F.
@@ -144,6 +150,8 @@ struct MacContactsPanel: View {
             }
         }
         .background(MagHopSurface.background)
+        .contactRemoval($removal, remove: remove, closed: removalClosed)
+        .contactNotice($notice)
         .onChange(of: focus) { _, current in
             if current == .field { book.isEditing = true } else { book.endEditing() }
         }
@@ -300,7 +308,8 @@ struct MacContactsPanel: View {
                         ContactsRow(
                             row: row, isFirst: row.id == section.rows.first?.id, isLast: row.id == section.rows.last?.id,
                             model: model, surface: .wide, isChosen: false, keyboard: $focus,
-                            open: { open(row.id) }, press: { press($0, in: proxy) }
+                            open: { open(row.id) }, press: { press($0, in: proxy) },
+                            perform: { perform($0, on: row.id) }
                         )
                     }
                 }
@@ -349,6 +358,15 @@ struct MacContactsPanel: View {
                 .padding(.top, 20)
                 actions(contact)
                     .padding(.top, 24)
+                if !isConfirming {
+                    let ask = { perform(.remove, on: contact.destination) }
+                    RowGroup {
+                        RemoveContactRow(name: contact.title, ask: ask)
+                            .modifier(keyboard(.remove, action: ask))
+                    }
+                    .environment(\.isContactPane, true)
+                    .padding(.top, 24)
+                }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 22)
@@ -432,6 +450,43 @@ struct MacContactsPanel: View {
         }
         .buttonStyle(.macPanel(kind))
         .modifier(keyboard(place, action: action))
+    }
+
+    // MARK: - Menu and removal
+
+    /// Carries out a command of a row's menu or of the details.
+    private func perform(_ command: SavedContactCommand, on destination: Data) {
+        switch command {
+        case .message: openConversation(book.contacts.startConversation(with: destination))
+        case .copyAddress:
+            if Clipboard.copy(destination.hex) { notice = ContactNotice(text: SavedContactText.addressCopied) }
+        case .remove:
+            afterRemoval = book.selection == nil ? .row(destination) : nil
+            removal = book.contacts.removalQuestion(for: destination)
+        }
+    }
+
+    /// Removes a contact after the question and goes back to the list.
+    ///
+    /// - Returns: False when the change could not be saved; the question then stays open.
+    private func remove(_ destination: Data) -> Bool {
+        let done = removal?.done
+        guard let next = book.remove(destination) else { return false }
+        afterRemoval = next
+        focus = next
+        notice = done.map { ContactNotice(text: $0) }
+        return true
+    }
+
+    /// Gives the keyboard back when the question has gone: to the next row, or to the row or the
+    /// command that asked.
+    private func removalClosed() {
+        if let afterRemoval {
+            move(to: afterRemoval)
+        } else {
+            moveControl(to: .remove, showsFocus: showsControlFocus)
+        }
+        afterRemoval = nil
     }
 
     // MARK: - Unblock
@@ -601,7 +656,7 @@ struct MacContactsPanel: View {
 }
 
 /// The keyboard focus of a control of Contacts, with the ring of the focused commands.
-private struct MacContactsControlKeyboard: ViewModifier {
+struct MacContactsControlKeyboard: ViewModifier {
     let place: MacContactsControl
     let focus: FocusState<MacContactsControl?>.Binding
     /// Whether the ring shows; Tab turns it on.

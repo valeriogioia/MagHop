@@ -166,6 +166,27 @@ public final class SavedContactsModel {
         return results(now: now()).focus(keeping: .row(previous)) ?? .screen
     }
 
+    /// Remove from Contacts, after the question: forgets a saved contact and closes its details. The
+    /// words and the place in the list stay.
+    ///
+    /// - Returns: Where the focus goes: the next row, else the one before, else Clear search or Add
+    ///   contact. Nil when the change could not be saved: the contact and its details are then still
+    ///   there.
+    public func remove(_ destination: Data) -> ActivePeerFocus? {
+        let shown = results(now: now()).destinations
+        let neighbor = ActivePeerFocus.neighbor(of: destination, offset: 1, in: shown)
+            ?? ActivePeerFocus.neighbor(of: destination, offset: -1, in: shown)
+        guard contacts.remove(destination) else { return nil }
+        if selection == destination { selection = nil }
+        if topRow == destination { topRow = neighbor }
+        if contacts.contacts.isEmpty {
+            // Without the field nothing could take the words away.
+            clear()
+            cancelAnnouncement()
+        }
+        return results(now: now()).focus(keeping: neighbor.map { .row($0) } ?? .offer)
+    }
+
     /// Shows a contact that Add contact just saved in the whole list: takes the words away in
     /// silence and puts the row on screen.
     ///

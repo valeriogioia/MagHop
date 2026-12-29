@@ -1113,6 +1113,15 @@ struct HomeView: View {
         }
     }
 
+    /// Removes a contact from its details in Contacts and goes back to the list.
+    ///
+    /// - Returns: False when the change could not be saved; the details stay open then.
+    private func removeFromContacts(_ destination: Data) -> Bool {
+        guard let start = path.firstIndex(of: .contacts), contacts.remove(destination) else { return false }
+        path = Array(path.prefix(through: start))
+        return true
+    }
+
     /// Keeps the chosen contact on screen when iPhone Duo opens, closes or folds: beside the list
     /// it is a pane, in one column a pushed screen.
     private func settleContacts(from previous: [MainRoute]) {
@@ -1469,7 +1478,8 @@ struct HomeView: View {
                 onMessage: offersMessage ? { openConversation($0) } : nil,
                 openHistory: { if offersMessage { openConversation($0) } else { openHistory($0) } },
                 openBlockedContacts: { openBlockedContacts() },
-                isFromContacts: offersMessage && path.contains(.contacts)
+                isFromContacts: offersMessage && path.contains(.contacts),
+                removeFromList: offersMessage && path.contains(.contacts) ? { removeFromContacts($0) } : nil
             )
         case .findByName:
             FindByNameView(contacts: .shared(for: model))
