@@ -37,6 +37,27 @@ struct ConversationViewportTests {
         #expect(end.isNearEnd(after: end, wasNearEnd: false))
     }
 
+    @Test("A conversation past its end or moved to the side is not at its end")
+    func pastTheEnd() {
+        // Measured on an iPhone 17: the scroll went to the end for an estimated height of 18,588
+        // pt, then the rows on screen turned out shorter.
+        let past = viewport(height: 18_001, offset: 17_496)
+        #expect(past.distanceToEnd == -263)
+        #expect(!past.isAtEnd)
+        #expect(viewport(height: 18_001, offset: 17_233).isAtEnd)
+        #expect(viewport(height: 18_001, offset: 17_221).isAtEnd)
+        #expect(!viewport(height: 18_001, offset: 17_218).isAtEnd)
+        // 16 pt to the left, with the end in the right place.
+        let aside = ConversationViewport(
+            contentHeight: 18_001, offset: 17_233, insetTop: 116, insetBottom: 106,
+            visibleRect: CGRect(x: 16, y: 17_233, width: 402, height: 874), sideways: 16
+        )
+        #expect(aside.distanceToEnd == 0)
+        #expect(!aside.isAtEnd)
+        // What fits always has room below it.
+        #expect(viewport(height: 267, offset: -116).isAtEnd)
+    }
+
     @Test("Scrolled up by more than 44 pt, a new message is not followed")
     func scrolledUp() {
         // Ten messages dragged to the top: 82 pt of the conversation are below the composer.

@@ -10,6 +10,9 @@
   keyboard as they are. "2 new messages" still goes to the first new one, and no longer has an arrow.
 - Messages that arrive in quick succession are followed when the chat is at its end, also while it
   opens. Before, the chat could stop and count them as new messages below.
+- A chat that scrolls to its end, for a message you send or one that arrives, corrects itself when it lands
+  too far down, with empty space above the message field, or a little to the side. Before, it corrected
+  itself only when it stopped short of the end.
 - **Back to reply** and search results show the whole message when it is the first unread one. Before, the
   line "2 unread messages" took its place in the middle, and the end of a long message or of a photo
   stayed behind the message field.

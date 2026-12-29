@@ -1693,7 +1693,8 @@ struct ChatView: View {
         #endif
     }
 
-    /// Scrolls to the end of the conversation, below the latest message and transfer card.
+    /// Scrolls to the end of the conversation, below the latest message and transfer card, and with
+    /// `animated` makes sure it gets there, also when Reduce Motion leaves the motion out.
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
         endReveal()
         visibleRows.startsToEnd()
@@ -1704,6 +1705,9 @@ struct ChatView: View {
             settleAtEnd(proxy, after: 500_000_000)
         } else {
             scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
+            if animated {
+                settleAtEnd(proxy, after: 50_000_000)
+            }
         }
     }
 
@@ -1743,10 +1747,11 @@ struct ChatView: View {
         }
     }
 
-    /// Scrolls to the end again, never animated, if a scroll that went there did not reach it: the
-    /// rows on the way get their heights only then. Looks first after `delay` nanoseconds, when it
-    /// also calls `arrived`. Ends when the reader scrolls. With `glides`, on the Mac, it first goes
-    /// there itself, and a key ends it too; the way to a new message goes on while the reader types.
+    /// Scrolls to the end again, never animated, if a scroll that went there missed it, short of it
+    /// or past it: the rows on the way get their heights only then. Looks first after `delay`
+    /// nanoseconds, when it also calls `arrived`. Ends when the reader scrolls. With `glides`, on
+    /// the Mac, it first goes there itself, and a key ends it too; the way to a new message goes on
+    /// while the reader types.
     private func settleAtEnd(_ proxy: ScrollViewProxy, after delay: UInt64, glides: Bool = false, arrived: @escaping () -> Void = {}) {
         endReveal()
         revealTask = Task { @MainActor in

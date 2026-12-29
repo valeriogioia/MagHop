@@ -22,24 +22,27 @@ struct ConversationViewport: Equatable {
     let visibleHeight: CGFloat
     /// How much of the conversation is below the visible part; negative when it ends above.
     let distanceToEnd: CGFloat
+    /// How far the conversation is moved to the side; 0 where it belongs.
+    let sideways: CGFloat
 
     /// The viewport of a scroll view.
     init(_ geometry: ScrollGeometry) {
         self.init(
             contentHeight: geometry.contentSize.height, offset: geometry.contentOffset.y,
             insetTop: geometry.contentInsets.top, insetBottom: geometry.contentInsets.bottom,
-            visibleRect: geometry.visibleRect
+            visibleRect: geometry.visibleRect, sideways: geometry.contentOffset.x + geometry.contentInsets.leading
         )
     }
 
     /// The viewport for a content height, an offset, the insets of the header and the composer,
-    /// and the part of the content the whole scroll view spans.
-    init(contentHeight: CGFloat, offset: CGFloat, insetTop: CGFloat, insetBottom: CGFloat, visibleRect: CGRect) {
+    /// the part of the content the whole scroll view spans, and how far it is moved to the side.
+    init(contentHeight: CGFloat, offset: CGFloat, insetTop: CGFloat, insetBottom: CGFloat, visibleRect: CGRect, sideways: CGFloat = 0) {
         self.contentHeight = contentHeight
         self.offset = offset
         top = visibleRect.minY + insetTop
         visibleHeight = visibleRect.height - insetTop - insetBottom
         distanceToEnd = contentHeight + insetBottom - visibleRect.maxY
+        self.sideways = sideways
     }
 
     /// Whether the whole conversation is visible without scrolling.
@@ -47,10 +50,12 @@ struct ConversationViewport: Equatable {
         contentHeight <= visibleHeight
     }
 
-    /// Whether nothing of the latest message is covered. A scroll to the end leaves the 12 pt of
-    /// margin below it out of sight.
+    /// Whether the conversation ends where it belongs, just above the composer, with nothing of
+    /// the latest message covered. A scroll to the end leaves the 12 pt of margin below it out of
+    /// sight. One that went past the end, as when rows turn out shorter than estimated, or to the
+    /// side is not there; a conversation that fits has no other place.
     var isAtEnd: Bool {
-        distanceToEnd <= 14
+        contentFits || ((-2...14).contains(distanceToEnd) && abs(sideways) < 1)
     }
 
     /// Whether the reader is at the end, given the viewport before the change. A message that
