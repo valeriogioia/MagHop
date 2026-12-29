@@ -18,6 +18,8 @@
 - Jump to latest message: when you scroll up in a chat, a round button with a down arrow above Send
   takes you back to its end. It works also when no message has arrived, and leaves your draft and the
   keyboard as they are. "2 new messages" still goes to the first new one, and no longer has an arrow.
+- At large text sizes the words of **2 new messages** no longer touch the edge of the button when they take
+  two lines.
 - Messages that arrive in quick succession are followed when the chat is at its end, also while it
   opens. Before, the chat could stop and count them as new messages below.
 - A chat that scrolls to its end, for a message you send or one that arrives, corrects itself when it lands

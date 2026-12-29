@@ -2585,8 +2585,9 @@ private struct NewMessagesButton: View {
     let count: Int
     let action: () -> Void
     @Environment(\.conversationColors) private var colors
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// The capsule button.
+    /// The button.
     var body: some View {
         Button(action: action) {
             Text(ConversationUnread.newMessagesTitle(count))
@@ -2595,17 +2596,17 @@ private struct NewMessagesButton: View {
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(colors.isPop ? colors.actionText : colors.accent)
                 .padding(.horizontal, 18)
-                .padding(.vertical, 8)
+                .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 10 : 8)
                 .frame(minHeight: MagHopStyle.minimumTarget)
                 .background {
                     if colors.isPop {
-                        Capsule().fill(colors.action)
+                        JumpToLatest.labelShape.fill(colors.action)
                     } else {
-                        Capsule().fill(.regularMaterial)
-                            .overlay { Capsule().strokeBorder(colors.hairline, lineWidth: 1) }
+                        JumpToLatest.labelShape.fill(.regularMaterial)
+                            .overlay { JumpToLatest.labelShape.strokeBorder(colors.hairline, lineWidth: 1) }
                     }
                 }
-                .contentShape(Capsule())
+                .contentShape(JumpToLatest.labelShape)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(ConversationUnread.newMessagesTitle(count))
