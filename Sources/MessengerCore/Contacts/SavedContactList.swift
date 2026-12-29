@@ -208,8 +208,48 @@ public enum SavedContactText {
     public static let choose = "Choose a saved contact to see their address."
     /// Shown after Add contact returned to the list.
     public static let saved = "Contact saved."
+    /// The command that opens the question, in the menu of a row and at the end of the details.
+    public static let remove = "Remove from Contacts"
+    /// The menu command that copies the full address.
+    public static let copyAddress = "Copy address"
+    /// Shown after `copyAddress`.
+    public static let addressCopied = "Address copied to clipboard"
+    /// Shown when the contact is still saved because the change could not be written.
+    public static let removeFailed = "Couldn’t remove contact."
     /// The section of names that do not start with a letter, and of people without a name.
     public static let otherSection = "#"
+}
+
+/// The question before **Remove from Contacts**, and what is said once the contact is gone.
+public struct ContactRemovalQuestion: Equatable, Identifiable, Sendable {
+    /// The full address of the contact.
+    public let destination: Data
+    /// "Remove Eli Brooks from Contacts?", with the last four address digits of a namesake.
+    public let title: String
+    /// What stays and what ends.
+    public let message: String
+    /// "Eli Brooks removed from Contacts".
+    public let done: String
+
+    /// The address: there is one question about a contact.
+    public var id: Data { destination }
+
+    /// Writes the question.
+    ///
+    /// - Parameters:
+    ///   - name: The name shown; nil without one, where the address digits stand in.
+    ///   - isAmbiguous: Whether another contact has the same name.
+    init(destination: Data, name: String?, isAmbiguous: Bool, isBlocked: Bool) {
+        self.destination = destination
+        // The name is untrusted text, so its direction stays its own.
+        let shown = "\u{2068}\(name ?? ContactFormatting.unnamedLabel(destination))\u{2069}"
+        let ending = isAmbiguous ? " · \(destination.hex.suffix(4))" : ""
+        title = "Remove \(shown)\(ending) from Contacts?"
+        message = isBlocked
+            ? "Your messages will stay. This address will stay blocked."
+            : "Your messages will stay. This person can still write to you but won’t receive updates you share only with contacts."
+        done = "\(shown) removed from Contacts"
+    }
 }
 
 /// The order of the address book in one language: by name, then by address, and by letter.

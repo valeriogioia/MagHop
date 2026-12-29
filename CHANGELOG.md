@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Remove from Contacts** takes a person out of your address book, from the menu of a contact in
+  **Contacts** (touch and hold, or a secondary click or Shift-F10 on the Mac) and at the end of a saved
+  contact's details. Messages, media and blocks stay, and the person can still write to you. They no
+  longer get the profile photo and the status you share only with contacts. When the change cannot be
+  saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
+
 ## 1.0.0 - 2026-12-28
 
 - A search result and a tap on the quote of a reply now bring you to the message, however far it is. In a

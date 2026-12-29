@@ -36,12 +36,21 @@ struct ContactDetailView: View {
     /// Whether the details were opened from Contacts, where everybody is saved: no "Saved contact",
     /// and a blocked contact offers only Unblock (`mvp-contacts*`, `contacts-*`).
     var isFromContacts = false
+    /// Removes the contact and goes back to the list of Contacts; false when the change could not
+    /// be saved. Nil elsewhere, where the details stay open.
+    var removeFromList: ((Data) -> Bool)?
 
     private let contacts: ContactsModel
     /// The Block or Unblock confirmation (RM-064).
     @ViewState private var safetyRequest: SafetyRequest?
     /// The report being composed.
     @ViewState private var reportStart: ReportStart?
+    /// The question before the contact is removed.
+    @ViewState private var removal: ContactRemovalQuestion?
+    /// The confirmation of a removal after which the details stay open.
+    @ViewState private var notice: ContactNotice?
+    /// VoiceOver on the name, where it goes when the row that removed the contact has gone.
+    @AccessibilityFocusState private var isNameSpoken: Bool
     /// The cached path, read when the details appear, whenever the contact is heard again, and
     /// every 30 seconds; nil until read.
     @ViewState private var path: DeliveryPathLookup?
@@ -62,7 +71,8 @@ struct ContactDetailView: View {
         onMessage: ((Data) -> Void)? = nil,
         openHistory: ((Data) -> Void)? = nil,
         openBlockedContacts: (() -> Void)? = nil,
-        isFromContacts: Bool = false
+        isFromContacts: Bool = false,
+        removeFromList: ((Data) -> Bool)? = nil
     ) {
         self.model = model
         self.destination = destination
@@ -70,6 +80,7 @@ struct ContactDetailView: View {
         self.openHistory = openHistory
         self.openBlockedContacts = openBlockedContacts
         self.isFromContacts = isFromContacts
+        self.removeFromList = removeFromList
         contacts = ContactsModel.shared(for: model)
     }
 
@@ -88,6 +99,8 @@ struct ContactDetailView: View {
             }
         }
         .safetyPresentations(model: model, request: $safetyRequest, report: $reportStart)
+        .contactRemoval($removal, remove: remove)
+        .contactNotice($notice)
         .task(id: PathRefreshKey(
             destination: destination,
             evidence: model.lastPathEvidence(destination),
@@ -111,6 +124,30 @@ struct ContactDetailView: View {
         let lookup: DeliveryPathFinder.Lookup?
         /// The direct link opening or closing, for the hops of the Delivery path row.
         let isLinkOpen: Bool
+    }
+
+    /// Removes the contact. From Contacts the list comes back; elsewhere the details stay open and
+    /// show the public name or the address.
+    private func remove(_ destination: Data) -> Bool {
+        if let removeFromList { return removeFromList(destination) }
+        let done = contacts.removalQuestion(for: destination)?.done
+        guard contacts.remove(destination) else { return false }
+        notice = done.map { ContactNotice(text: $0) }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            isNameSpoken = true
+        }
+        return true
+    }
+
+    /// Remove from Contacts in its own group, for a saved contact.
+    @ViewBuilder
+    private func removeSection(_ detail: ContactDetail) -> some View {
+        if detail.isSaved {
+            RowGroup(style: isPane && !isFromContacts ? .muted : .standard) {
+                RemoveContactRow(name: detail.title) { removal = contacts.removalQuestion(for: destination) }
+            }
+        }
     }
 
     /// The screen for a detail at a given time.
@@ -189,6 +226,7 @@ struct ContactDetailView: View {
                 phoneNetwork(detail: detail)
                     .startsBelowFold()
             }
+            removeSection(detail)
             if isPane {
                 // The board's inspector has no Notifications section: Mute notifications stays
                 // in the conversation's More menu and in the Chats row's swipe and context menu.
@@ -281,6 +319,7 @@ struct ContactDetailView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Unblock \(detail.title)")
             }
+            removeSection(detail)
         }
     }
 
@@ -313,6 +352,8 @@ struct ContactDetailView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
+                        removeSection(detail)
+                            .padding(.top, 8)
                     }
                     .frame(maxWidth: isWide ? .infinity : 348)
                 }
@@ -531,16 +572,18 @@ struct ContactDetailView: View {
                 if let openBlockedContacts {
                     manageBlockedLink(action: openBlockedContacts)
                 }
+                removeSection(detail)
             } else {
-                blockedActions(name: detail.title)
+                blockedActions(detail)
                     .startsBelowFold()
             }
         }
     }
 
-    /// View chat history and Safety under a blocked contact's address, on full screens.
+    /// View chat history, Remove from Contacts and Safety under a blocked contact's address, on full
+    /// screens.
     @ViewBuilder
-    private func blockedActions(name: String) -> some View {
+    private func blockedActions(_ detail: ContactDetail) -> some View {
         if let openHistory, !model.messages(with: destination).isEmpty {
             ContactSection(title: "Conversation") {
                 RowGroup {
@@ -553,7 +596,8 @@ struct ContactDetailView: View {
                 }
             }
         }
-        safetySection(isBlocked: true, name: name)
+        removeSection(detail)
+        safetySection(isBlocked: true, name: detail.title)
     }
 
     /// Manage blocked contacts in the iPad pane (`.mh-btn.link` on the iPad boards): a leading
@@ -687,6 +731,7 @@ struct ContactDetailView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isNameSpoken)
                     .accessibilitySortPriority(3)
                 if let status {
                     // The contact's own words, inert and direction-isolated, with no time.
