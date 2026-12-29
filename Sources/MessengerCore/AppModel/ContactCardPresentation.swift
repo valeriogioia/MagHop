@@ -62,7 +62,7 @@ public enum ContactCardNotice: Equatable, Sendable {
 /// string: exactly 32 lowercase hexadecimal digits, with no prefix. The card holds public
 /// information only: no connection state, timestamps or local aliases.
 public struct ContactCardPresentation: Equatable, Sendable {
-    /// Number of address digits per line on the card and in the shared image.
+    /// Number of address digits per line on the card where all 32 don't fit on one line.
     public static let digitsPerLine = 16
     /// Number of digits per group in the spoken address.
     public static let digitsPerGroup = 4
@@ -110,7 +110,7 @@ public struct ContactCardPresentation: Equatable, Sendable {
         PeerPresentation.initials(name: name, destination: destination)
     }
 
-    /// The address in lines of 16 digits, as on the card and in the shared image.
+    /// The address in lines of 16 digits, for a card too narrow for one line.
     public var addressLines: [String] {
         let digits = Array(address)
         return stride(from: 0, to: digits.count, by: Self.digitsPerLine).map {

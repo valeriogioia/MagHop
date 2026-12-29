@@ -2,11 +2,16 @@
 
 ## Unreleased
 
+- **My contact card** and the picture you share show your full LXMF address on one line. Where the screen
+  is too narrow or the text large, the address takes two lines of 16 digits, or more, and never gets
+  smaller or cut. The line above the address no longer touches its label.
 - **Remove from Contacts** takes a person out of your address book, from the menu of a contact in
   **Contacts** (touch and hold, or a secondary click or Shift-F10 on the Mac) and at the end of a saved
   contact's details. Messages, media and blocks stay, and the person can still write to you. They no
   longer get the profile photo and the status you share only with contacts. When the change cannot be
   saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
+- Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
+  behind and no longer followed new messages after the display woke up.
 
 ## 1.0.0 - 2026-12-28
 
