@@ -309,6 +309,8 @@ struct ChatView: View {
                 .environment(\.searchMatchHighlight, focusMessageID.map { SearchMatchHighlight(messageID: $0, query: focusQuery) })
             }
             .scrollDismissesKeyboard(.interactively)
+            // One for the conversation: one in each row would cost time while it scrolls.
+            .sensoryFeedback(.impact(weight: .medium), trigger: menuOpenedAt)
             .modifier(ScrollBottomTracking(isNearBottom: $isNearBottom, isDragging: $isDragging, contentFits: $contentFits) { animated in
                 // The keyboard opened or the composer grew while the reader was at the end, or
                 // the conversation outgrew the screen: the latest message stays just above the
@@ -2726,7 +2728,6 @@ struct MessageRow: View {
             return .handled
         }
         #endif
-        .sensoryFeedback(.impact(weight: .medium), trigger: menuOpenCount)
         .onChange(of: requestsMenu) { _, requested in
             if requested { presentMenu() }
         }
@@ -2749,9 +2750,6 @@ struct MessageRow: View {
             }
         }
     }
-
-    /// How many times the menu opened, for its haptic.
-    @ViewState private var menuOpenCount = 0
 
     #if os(macOS)
     /// Whether the pointer is over the message's row, which shows Reply and More.
@@ -2834,7 +2832,6 @@ struct MessageRow: View {
         for file in audioFiles {
             AudioFileBubbleContent.pause(file)
         }
-        menuOpenCount += 1
         openMenu(MessageMenuRequest(
             id: message.id, frame: frameBox.frame, isOutgoing: message.direction == .outbound,
             preview: AnyView(menuPreview), items: menuItemList

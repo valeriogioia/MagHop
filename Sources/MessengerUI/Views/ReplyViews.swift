@@ -274,6 +274,9 @@ struct SwipeToReply: ViewModifier {
     @ViewState private var isHorizontal: Bool?
     /// Whether releasing now selects Reply.
     @ViewState private var isArmed = false
+    /// Whether the arrow is there: from the first swipe on. Before, a hidden arrow for each row
+    /// would cost time while the conversation scrolls.
+    @ViewState private var hasArrow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.conversationColors) private var colors
 
@@ -288,28 +291,34 @@ struct SwipeToReply: ViewModifier {
             content
                 .offset(x: offset)
                 .background(alignment: .leading) {
-                    Image(systemName: "arrowshape.turn.up.left.fill")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(isArmed ? colors.actionText : colors.accent)
-                        .frame(width: 34, height: 34)
-                        .background {
-                            Circle().fill(isArmed ? colors.action : colors.accentTile)
-                        }
-                        .opacity(Double(min(1, offset / Self.threshold)))
-                        .offset(x: min(offset, Self.threshold) - 44)
-                        .accessibilityHidden(true)
+                    if hasArrow { arrow }
                 }
                 .modifier(SwipeGestureAttachment(began: began, changed: changed, ended: ended))
-                .sensoryFeedback(.impact(weight: .light), trigger: isArmed) { _, armed in armed }
         } else {
             content
         }
+    }
+
+    /// The reply arrow, which shows and fills with the drag, and its haptic.
+    private var arrow: some View {
+        Image(systemName: "arrowshape.turn.up.left.fill")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(isArmed ? colors.actionText : colors.accent)
+            .frame(width: 34, height: 34)
+            .background {
+                Circle().fill(isArmed ? colors.action : colors.accentTile)
+            }
+            .opacity(Double(min(1, offset / Self.threshold)))
+            .offset(x: min(offset, Self.threshold) - 44)
+            .accessibilityHidden(true)
+            .sensoryFeedback(.impact(weight: .light), trigger: isArmed) { _, armed in armed }
     }
 
     /// Decides once per drag whether it is a swipe to reply: rightward, clearly horizontal, and
     /// away from the leading edge.
     private func began(start: CGFloat, dx: CGFloat, dy: CGFloat) {
         isHorizontal = start > Self.edgeWidth && dx > 0 && abs(dx) > abs(dy) * 1.4
+        if isHorizontal == true { hasArrow = true }
     }
 
     /// Moves the bubble with a horizontal drag of `translation` points.

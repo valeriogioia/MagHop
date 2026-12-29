@@ -91,7 +91,7 @@ public final class VoiceTranscriptionController {
     /// The size of a note's private copy, nil when missing.
     private func localByteCount(_ attachment: StoredAttachment, of message: StoredMessage) -> Int? {
         guard let url = model?.attachmentURL(attachment, of: message) else { return nil }
-        return (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue
+        return FileStatus(at: url)?.size
     }
 
     // MARK: Requests
