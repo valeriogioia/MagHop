@@ -155,19 +155,36 @@ extension MessengerModel {
 @MainActor
 @Observable
 public final class ContactShareModel {
+    /// How many recipients **Recent** lists at most.
+    public static let recentLimit = 3
+
     /// What the recipient gets. It stays as shown when the opened picker hears a new name.
     public let offer: ContactShareOffer
-    /// The words in the field, exactly as typed.
-    public var text = ""
+    /// The words in the field, exactly as typed. A recipient whom they hide is not chosen any more,
+    /// so that the card never goes to somebody out of sight.
+    public var text = "" {
+        didSet {
+            guard text != oldValue else { return }
+            if let selection, !results().destinations.contains(selection) { self.selection = nil }
+            announcer.schedule { [weak self] in
+                guard let self else { return nil }
+                return ContactShareText.spokenCount(results().destinations.count)
+            }
+        }
+    }
     /// Whether the card is being handed over, or was.
     public private(set) var isSending = false
 
     /// The address chosen, which may have become unavailable since (see `recipient`).
     private var selection: Data?
+    /// The people written with last when the picker opened, newest first. They do not change
+    /// places while somebody is choosing.
+    @ObservationIgnored private let recent: [Data]
     /// The last order worked out (see `SavedContactsModel`).
     @ObservationIgnored private var order: SavedContactOrder?
     @ObservationIgnored private let contacts: ContactsModel
     @ObservationIgnored private let locale: Locale
+    @ObservationIgnored private let announcer: SearchAnnouncer
 
     /// Opens the picker for a saved contact; nil when it cannot be shared.
     ///
@@ -175,36 +192,123 @@ public final class ContactShareModel {
     ///   - destination: The contact to share.
     ///   - contacts: The contacts of the app model.
     ///   - locale: The language whose alphabet orders the names; nil for that of the device.
-    public init?(sharing destination: Data, contacts: ContactsModel, locale: Locale? = nil) {
+    ///   - clock: The clock of the announcement, replaceable in tests.
+    public init?(
+        sharing destination: Data, contacts: ContactsModel, locale: Locale? = nil, clock: any Clock<Duration> = ContinuousClock()
+    ) {
         guard let offer = contacts.shareOffer(for: destination) else { return nil }
         self.offer = offer
         self.contacts = contacts
         self.locale = locale ?? SavedContactOrder.deviceLocale
+        announcer = SearchAnnouncer(clock: clock)
+        var written: [(destination: Data, date: Date)] = []
+        for contact in contacts.contacts where contacts.canShare(destination, with: contact.destination) {
+            guard let last = contacts.messenger.lastMessage(with: contact.destination) else { continue }
+            written.append((contact.destination, last.orderingTime))
+        }
+        written.sort { first, second in
+            first.date == second.date ? first.destination.hex < second.destination.hex : first.date > second.date
+        }
+        recent = written.prefix(Self.recentLimit).map(\.destination)
     }
 
-    /// The recipients to show at `now`, by letter: `.noContacts` when nobody can get the card,
-    /// `.noMatch` when the search finds nobody. A row shows the short address when another saved
-    /// contact has the same name, listed or not.
-    public func results(now: Date) -> SavedContactResults {
-        let messenger = contacts.messenger
-        let rows = currentOrder().places.filter { contacts.canShare(offer.card.destination, with: $0.entry.destination) }.map { place in
-            SavedContactRow(
-                destination: place.entry.destination, name: place.entry.name, section: place.section,
-                status: messenger.personalStatus(for: place.entry.destination, at: now)?.text, isAmbiguous: place.isAmbiguous
-            )
-        }
-        return SavedContactResults(rows: rows, query: PeerSearchQuery(text))
+    /// The app model, to show the people.
+    public var messenger: MessengerModel { contacts.messenger }
+
+    /// The recipients to show: **Recent**, then the others by letter; while searching all
+    /// matches by letter. `.noContacts` when nobody can get the card, `.noMatch` when the search
+    /// finds nobody. A row shows the short address when another saved contact has the same name,
+    /// listed or not.
+    public func results() -> SavedContactResults {
+        let query = PeerSearchQuery(text)
+        let places = currentOrder().places.filter { contacts.canShare(offer.card.destination, with: $0.entry.destination) }
+        let first = query.isBlank ? recent.compactMap { address in places.first { $0.entry.destination == address } } : []
+        let rows = first.map { row($0, section: ContactShareText.recent) }
+            + places.filter { place in !first.contains { $0.entry.destination == place.entry.destination } }
+            .map { row($0, section: $0.section) }
+        return SavedContactResults(rows: rows, query: query)
     }
+
+    /// The row of one recipient under `section`.
+    private func row(_ place: SavedContactOrder.Place, section: String) -> SavedContactRow {
+        SavedContactRow(destination: place.entry.destination, name: place.entry.name, section: section, isAmbiguous: place.isAmbiguous)
+    }
+
+    /// Whether the contact can still be shared: it is saved and not blocked.
+    public var canShareContact: Bool { contacts.shareOffer(for: offer.card.destination) != nil }
 
     /// The recipient chosen, while the card can still go to them; Send is disabled when nil.
     public var recipient: Data? {
         selection.flatMap { contacts.canShare(offer.card.destination, with: $0) ? $0 : nil }
     }
 
-    /// Chooses the recipient in place of an earlier one. The search does not take the choice away.
+    /// Chooses the recipient in place of an earlier one.
     public func select(_ destination: Data) {
         guard contacts.canShare(offer.card.destination, with: destination) else { return }
         selection = destination
+    }
+
+    /// A tap on a recipient's row: chooses them, or on iPad and Mac takes the choice back when they
+    /// had it.
+    public func choose(_ destination: Data, on surface: ActivePeerSurface) {
+        if surface == .wide, recipient == destination {
+            selection = nil
+        } else {
+            select(destination)
+        }
+    }
+
+    /// Answers a hardware key like the list of Contacts: the arrows move by row across the sections,
+    /// Return or Space on a row chooses it (`.open`), and Return in the field chooses the first match
+    /// on iPad and Mac and is Done on iPhone.
+    ///
+    /// - Parameters:
+    ///   - key: The key.
+    ///   - focus: Where the focus is; nil when nothing of the list has it.
+    ///   - surface: The device.
+    ///   - results: What the list shows.
+    public func press(
+        _ key: ActivePeerKey, focus: ActivePeerFocus?, on surface: ActivePeerSurface, in results: SavedContactResults
+    ) -> SavedContactKeyResult {
+        let rows = results.destinations
+        switch (key, focus) {
+        case (.escape, _): return .close
+        case (.find, _): return results.showsField ? .focus(.field) : .ignored
+        case (.down, .field?): return rows.first.map { .focus(.row($0)) } ?? (results.state == .noMatch ? .focus(.offer) : .handled)
+        case (.down, .row(let destination)?):
+            return ActivePeerFocus.neighbor(of: destination, offset: 1, in: rows).map { .focus(.row($0)) } ?? .handled
+        case (.up, .row(let destination)?):
+            return .focus(ActivePeerFocus.neighbor(of: destination, offset: -1, in: rows).map { .row($0) } ?? .field)
+        case (.up, .offer?): return .focus(.field)
+        case (.confirm, .row(let destination)?): return rows.contains(destination) ? .open(destination) : .ignored
+        case (.confirm, .offer?):
+            text = ""
+            return .focus(.field)
+        case (.confirm, .field?):
+            guard surface == .wide else { return .focus(.screen) }
+            return rows.first.map { .open($0) } ?? .handled
+        default: return .ignored
+        }
+    }
+
+    /// The words of the send button.
+    public func sendTitle(on surface: ActivePeerSurface) -> String {
+        guard let row = recipient.flatMap({ results().contact($0) }) else { return ContactShareText.send }
+        return ContactShareText.send(to: row, on: surface)
+    }
+
+    /// What VoiceOver reads for the send button: the whole name and the end of the address.
+    public var spokenSendTitle: String {
+        guard let row = recipient.flatMap({ results().contact($0) }) else { return ContactShareText.send }
+        return "Send to \(row.name ?? ActivePeerText.unnamed), address ending in \(ActivePeerText.spelled(row.destination.hex.suffix(4)))"
+    }
+
+    /// The count to speak after the search was edited.
+    public var announcement: SearchAnnouncement? { announcer.latest }
+
+    /// Drops a count that was not spoken yet, when the picker closes.
+    public func cancelAnnouncement() {
+        announcer.cancel()
     }
 
     /// Send: hands the card over once, however often it is pressed.
@@ -229,5 +333,95 @@ public final class ContactShareModel {
         let order = SavedContactOrder(entries, locale: locale)
         self.order = order
         return order
+    }
+}
+
+/// The words of **Share contact**, of its card in a chat and of **Review contact** for a card.
+///
+/// Names come from other people, so every sentence keeps their direction their own.
+public enum ContactShareText {
+    /// The command and the title of the picker.
+    public static let share = "Share contact"
+    /// The heading over the recipients.
+    public static let sendTo = "Send to"
+    /// The section of the people written with last.
+    public static let recent = "Recent"
+    /// The VoiceOver label of the field.
+    public static let fieldLabel = "Search recipients"
+    /// The send button while nobody is chosen.
+    public static let send = "Send"
+    /// The title in place of the recipients when nobody else is saved.
+    public static let nobody = "No other contacts"
+    /// The line under `nobody`.
+    public static func nobodyMessage(on surface: ActivePeerSurface) -> String {
+        surface == .phone ? "Save another MagHop contact to share this card." : "Save another contact to share this card."
+    }
+    /// The title of the review of a card.
+    public static let review = "Review contact"
+    /// The button of a card, and what the review does.
+    public static let add = "Add contact"
+    /// The button of a card whose address is saved or blocked.
+    public static let view = "View contact"
+    /// The button of the review.
+    public static let save = "Save contact"
+    /// The confirmation in the chat.
+    public static let saved = "Contact saved"
+    /// Shown when the contact could not be written; the button then says Try again.
+    public static let saveFailed = "Couldn’t save contact."
+    /// In place of the form for a blocked address.
+    public static let blocked = "This address is blocked."
+    /// Shown when the message of the card is gone, or stopped being trusted, before Save contact.
+    public static let unavailable = "This contact is no longer available."
+
+    /// The first word of a name, isolated; the whole name when it is one word.
+    static func firstName(_ name: String) -> String {
+        "\u{2068}\(name.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? name)\u{2069}"
+    }
+
+    /// What leaves the device, under the preview of the card.
+    public static func note(_ card: SharedContact, on surface: ActivePeerSurface) -> String {
+        guard let name = ActivePeerText.visibleName(card.name) else {
+            return surface == .phone ? "Only the LXMF address will be sent." : "Only the LXMF address is shared."
+        }
+        return surface == .phone
+            ? "Only \(firstName(name))’s public name and LXMF address will be sent."
+            : "Only \(firstName(name))’s public name and address are shared."
+    }
+
+    /// "Send to Maya"; a namesake keeps the whole name and an address that tells them apart.
+    static func send(to row: SavedContactRow, on surface: ActivePeerSurface) -> String {
+        guard let name = row.name else { return "Send to \(row.title)" }
+        guard let address = row.shortAddress else { return "Send to \(firstName(name))" }
+        return "Send to \u{2068}\(name)\u{2069} · \(surface == .phone ? String(row.destination.hex.suffix(4)) : address)"
+    }
+
+    /// What VoiceOver says after the search was edited.
+    static func spokenCount(_ count: Int) -> String {
+        count == 0 ? "No matching contacts." : count == 1 ? "1 recipient" : "\(count) recipients"
+    }
+
+    /// Who sent a card, on its review.
+    public static func sharedBy(_ sender: String?) -> String {
+        sender.map { "Shared by \u{2068}\($0)\u{2069}" } ?? "Shared by you"
+    }
+
+    /// The advice of the review: the sender cannot say who a third person is.
+    public static func advice(_ card: SharedContact) -> String {
+        let person = ActivePeerText.visibleName(card.name).map(firstName) ?? "this person"
+        return "Check the address with \(person) before sharing sensitive information."
+    }
+
+    /// What VoiceOver reads for a card in a chat, after its sender: the public name and the end of
+    /// the address.
+    public static func spokenCard(_ card: SharedContact) -> String {
+        "Contact card, \(card.title), address ending in \(ActivePeerText.spelled(card.destination.hex.suffix(4)))"
+    }
+
+    /// Why the card did not go out, over the send button.
+    public static func refusal(_ refusal: ContactShareRefusal) -> String {
+        switch refusal {
+        case .contactUnavailable: "This contact can’t be shared any more."
+        case .recipientUnavailable: "Choose another contact. This one is no longer available."
+        }
     }
 }

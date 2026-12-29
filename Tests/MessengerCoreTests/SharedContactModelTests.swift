@@ -165,10 +165,10 @@ struct SharedContactModelTests {
         #expect(ContactShareModel(sharing: blocked, contacts: contacts) == nil)
 
         let picker = try #require(ContactShareModel(sharing: Self.eli, contacts: contacts, locale: Locale(identifier: "en")))
-        #expect(picker.results(now: Self.now).destinations == [Self.twin, Self.maya])
+        #expect(picker.results().destinations == [Self.twin, Self.maya])
         // The namesake is the shared contact, which is not in the list.
-        #expect(picker.results(now: Self.now).contact(Self.maya)?.shortAddress == "ee1475…4670")
-        #expect(picker.results(now: Self.now).contact(Self.twin)?.shortAddress == nil)
+        #expect(picker.results().contact(Self.maya)?.shortAddress == "ee1475…4670")
+        #expect(picker.results().contact(Self.twin)?.shortAddress == nil)
         #expect(picker.recipient == nil)
         #expect(await picker.send() == .failure(.recipientUnavailable))
         picker.select(Self.eli)
@@ -176,9 +176,17 @@ struct SharedContactModelTests {
         #expect(picker.recipient == nil)
         picker.select(Self.maya)
         picker.text = "F20B8579"
-        #expect(picker.results(now: Self.now).destinations == [Self.twin] && picker.recipient == Self.maya)
+        // Out of sight is not chosen any more.
+        #expect(picker.results().destinations == [Self.twin] && picker.recipient == nil)
         picker.text = "nobody"
-        #expect(picker.results(now: Self.now).state == .noMatch)
+        #expect(picker.results().state == .noMatch)
+        picker.text = "chen"
+        picker.select(Self.maya)
+        picker.text = "maya"
+        #expect(picker.recipient == Self.maya)
+        #expect(picker.sendTitle(on: .phone) == "Send to \u{2068}Maya Chen\u{2069} · 4670")
+        #expect(picker.sendTitle(on: .wide) == "Send to \u{2068}Maya Chen\u{2069} · ee1475…4670")
+        #expect(picker.spokenSendTitle.hasSuffix("address ending in 4 6 7 0"))
         // The choice goes away with the contact, and comes back with it.
         contacts.remove(Self.maya)
         #expect(picker.recipient == nil)
@@ -195,7 +203,71 @@ struct SharedContactModelTests {
         contacts.remove(Self.maya)
         contacts.remove(Self.twin)
         picker.text = ""
-        #expect(picker.results(now: Self.now).state == .noContacts)
+        #expect(picker.results().state == .noContacts)
+    }
+
+    @Test("Recent lists the last three people written with, once, and stays as it was")
+    func recentRecipients() async throws {
+        let harness = try await Harness()
+        let contacts = harness.contacts
+        contacts.save(Self.eli, alias: "Eli Brooks")
+        let people = (1...5).map { Data(repeating: UInt8($0), count: 16) }
+        for (person, name) in zip(people, ["Ada", "Ben", "Cleo", "Dan", "Eve"]) { contacts.save(person, alias: name) }
+        let offer = try #require(contacts.shareOffer(for: Self.eli))
+        for person in people.dropLast() { _ = await contacts.share(offer, with: person) }
+        let picker = try #require(ContactShareModel(sharing: Self.eli, contacts: contacts, locale: Locale(identifier: "en")))
+        let results = picker.results()
+        #expect(results.sections.first?.letter == "Recent" && results.sections.first?.rows.count == 3)
+        #expect(results.destinations.count == 5 && Set(results.destinations) == Set(people))
+        let recent = results.sections[0].rows.map(\.destination)
+        _ = await contacts.share(offer, with: people[4])
+        #expect(picker.results().sections[0].rows.map(\.destination) == recent)
+        // A search has only letters, and somebody removed leaves.
+        picker.text = "e"
+        #expect(!picker.results().sections.contains { $0.letter == "Recent" })
+        picker.text = ""
+        contacts.remove(recent[0])
+        #expect(picker.results().sections[0].rows.map(\.destination) == Array(recent.dropFirst()))
+    }
+
+    @Test("A second tap takes the choice back on iPad and Mac, and the arrows walk the list")
+    func choiceAndKeys() async throws {
+        let harness = try await Harness()
+        let contacts = harness.contacts
+        for contact in [Self.eli, Self.maya, Self.twin] { contacts.save(contact) }
+        contacts.save(Self.twin, alias: "Alex Park")
+        let picker = try #require(ContactShareModel(sharing: Self.eli, contacts: contacts, locale: Locale(identifier: "en")))
+        picker.choose(Self.maya, on: .phone)
+        picker.choose(Self.maya, on: .phone)
+        #expect(picker.recipient == Self.maya)
+        picker.choose(Self.maya, on: .wide)
+        #expect(picker.recipient == nil && picker.sendTitle(on: .wide) == "Send")
+        let results = picker.results()
+        let (first, last) = (results.destinations[0], results.destinations[1])
+        #expect(picker.press(.down, focus: .field, on: .wide, in: results) == .focus(.row(first)))
+        #expect(picker.press(.down, focus: .row(first), on: .wide, in: results) == .focus(.row(last)))
+        #expect(picker.press(.down, focus: .row(last), on: .wide, in: results) == .handled)
+        #expect(picker.press(.up, focus: .row(first), on: .wide, in: results) == .focus(.field))
+        #expect(picker.press(.confirm, focus: .row(last), on: .wide, in: results) == .open(last))
+        #expect(picker.press(.confirm, focus: .field, on: .wide, in: results) == .open(first))
+        #expect(picker.press(.confirm, focus: .field, on: .phone, in: results) == .focus(.screen))
+        #expect(picker.press(.escape, focus: .field, on: .wide, in: results) == .close)
+        picker.text = "nobody"
+        let none = picker.results()
+        #expect(picker.press(.down, focus: .field, on: .wide, in: none) == .focus(.offer))
+        #expect(picker.press(.confirm, focus: .offer, on: .wide, in: none) == .focus(.field) && picker.text.isEmpty)
+    }
+
+    @Test("The words name the person only when the card does")
+    func words() {
+        let named = SharedContact(destination: Self.eli, name: "Eli Brooks")
+        let unnamed = SharedContact(destination: Self.eli)
+        #expect(ContactShareText.note(named, on: .phone) == "Only \u{2068}Eli\u{2069}’s public name and LXMF address will be sent.")
+        #expect(ContactShareText.note(named, on: .wide) == "Only \u{2068}Eli\u{2069}’s public name and address are shared.")
+        #expect(ContactShareText.note(unnamed, on: .phone) == "Only the LXMF address will be sent.")
+        #expect(ContactShareText.advice(unnamed) == "Check the address with this person before sharing sensitive information.")
+        #expect(ContactShareText.sharedBy(nil) == "Shared by you")
+        #expect(ContactShareText.spokenCard(unnamed) == "Contact card, LXMF contact, address ending in a 8 d c")
     }
 
     // MARK: - Receiving
@@ -365,5 +437,23 @@ struct SharedContactModelTests {
         // An earlier version, which does not know the key, reads the text with the address.
         let object = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(message)) as? [String: Any])
         #expect(object["sharedContact"] != nil && object["text"] as? String == Self.card.fallbackText)
+    }
+
+    // MARK: - Demo boards
+
+    @Test("Each demo board shows its card or its picker", arguments: SharedContactBoard.allCases)
+    func boards(_ board: SharedContactBoard) async throws {
+        #expect(SharedContactBoard(screen: board.rawValue) == board && SharedContactBoard(screen: "contact") == nil)
+        let directory = try TemporaryDirectory()
+        let store = try MessengerStore(directory: directory.url)
+        let own = Data(repeating: 0x0F, count: 16)
+        board.seed(store, own: own, now: Date())
+        guard let peer = board.peer else {
+            #expect(board.isPicker && store.peers.count == (board == .nobody ? 0 : 3))
+            return
+        }
+        let cards = store.messages(with: peer).filter { $0.sharedContact != nil }
+        #expect(cards.count == (board == .states ? 7 : 1))
+        #expect(cards.count { $0.direction == .outbound } == (board == .sent || board == .states ? 1 : 0))
     }
 }
