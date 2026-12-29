@@ -78,6 +78,19 @@ struct MacChatEndTests {
             }
         }
 
+        /// Moves the chat up by `points`, as the scroller does, and waits until it stands still.
+        /// Not with the wheel, which does nothing while the display sleeps. The first move after a
+        /// jump may only end the jump, so it is repeated until the chat has moved.
+        func scrollUp(_ points: CGFloat) async throws {
+            let view = try messages()
+            let start = view.contentView.bounds.minY
+            for _ in 0..<5 where view.contentView.bounds.minY > start - points / 2 {
+                view.contentView.scroll(to: CGPoint(x: 0, y: view.contentView.bounds.minY - points))
+                view.reflectScrolledClipView(view.contentView)
+                try await standStill()
+            }
+        }
+
         /// The scroll view of the messages, the tallest one.
         func messages() throws -> NSScrollView {
             func all(in view: NSView) -> [NSScrollView] {
@@ -117,13 +130,18 @@ struct MacChatEndTests {
         }
     }
 
-    @Test("A chat scrolled up does not move while the draft grows or a message arrives")
+    @Test("A chat scrolled up by hand does not move while the draft grows or a message arrives")
     func scrolledUp() async throws {
+        // A search result that nobody scrolled away from is kept in the middle instead (see
+        // `MacChatJumpTests`).
         let chat = try Chat(at: 12)
         defer { chat.close() }
         try await chat.standStill()
         let view = try chat.messages()
+        let opened = view.contentView.bounds.minY
+        try await chat.scrollUp(200)
         let offset = view.contentView.bounds.minY
+        #expect(offset < opened - 100, "opened at \(opened), scrolled to \(offset)")
         let distance = try chat.distanceToEnd()
         #expect(distance > 400, "offset \(offset), distance \(distance)")
         chat.attach(photo: true)

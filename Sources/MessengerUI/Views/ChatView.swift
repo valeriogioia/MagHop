@@ -1687,10 +1687,20 @@ struct ChatView: View {
         }
     }
 
+    /// Whether nothing on screen can move because the display sleeps, on the Mac: a scroll that is
+    /// animated then never runs, not even once the display wakes up.
+    private static var isDisplayAsleep: Bool {
+        #if os(macOS)
+        CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        #else
+        false
+        #endif
+    }
+
     /// Scrolls to the end of the conversation, below the latest message and transfer card.
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
         endReveal()
-        if animated && !reduceMotion {
+        if animated && !reduceMotion && !Self.isDisplayAsleep {
             withAnimation {
                 scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
             }
