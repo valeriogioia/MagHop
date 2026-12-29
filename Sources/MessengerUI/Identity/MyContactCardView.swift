@@ -29,6 +29,8 @@ struct MyContactCardView: View {
     /// The active theme: Pop draws the cobalt card (`mvp-identity-card`).
     @Environment(\.magHopTheme) private var theme
     @Environment(\.magHopSettingsPane) private var settingsPane
+    /// The text size of the address: 15 pt at the default size.
+    @ScaledMetric(relativeTo: .subheadline) private var addressSize: CGFloat = 15
 
     /// Whether the card is drawn in Pop's cobalt style.
     private var pop: Bool {
@@ -164,18 +166,16 @@ struct MyContactCardView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, pop ? 12 : 16)
                 .padding(.horizontal, 20)
+            if pop {
+                // Pop's rule above the address; Glass has none.
+                Rectangle()
+                    .fill(MagHopCardStyle.edge)
+                    .frame(height: 1)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
+                    .accessibilityHidden(true)
+            }
             addressButton
-                .overlay(alignment: .top) {
-                    // Pop's rule above the address; Glass has none.
-                    Rectangle()
-                        .fill(MagHopCardStyle.edge)
-                        .frame(height: 1)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 12)
-                        .opacity(pop ? 1 : 0)
-                        .accessibilityHidden(true)
-                }
-                .padding(.top, pop ? 12 : 0)
             Divider()
                 .overlay(MagHopCardStyle.edge)
             seal
@@ -210,30 +210,27 @@ struct MyContactCardView: View {
         }
     }
 
-    /// The address with its label and copy symbol; one tap copies all 32 digits.
+    /// The label and the copy symbol above the address, which has the whole row; one tap anywhere
+    /// copies all 32 digits.
     private var addressButton: some View {
         Button {
             copy()
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(copied ? "Address copied" : "LXMF address")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(copied ? MagHopCardStyle.copied : MagHopCardStyle.label)
-                    Spacer(minLength: 8)
-                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(copied ? MagHopCardStyle.copied : MagHopCardStyle.glyph)
+                // Both states take their space, so the address stays in place when one replaces
+                // the other.
+                ZStack {
+                    addressHeading("LXMF address", systemImage: "doc.on.doc", label: .label, symbol: .glyph)
+                        .opacity(copied ? 0 : 1)
+                    addressHeading("Address copied", systemImage: "checkmark", label: .copied, symbol: .copied)
+                        .opacity(copied ? 1 : 0)
                 }
-                Text(wrappableAddress)
-                    .font(.body.monospaced().weight(.semibold))
+                ContactCardAddress(card: card, size: addressSize, weight: pop ? .semibold : .medium)
                     .foregroundStyle(MagHopCardStyle.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .environment(\.layoutDirection, .leftToRight)
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 14)
+            .padding(.top, pop ? 10 : 16)
+            .padding(.bottom, 14)
             .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -245,10 +242,18 @@ struct MyContactCardView: View {
         .accessibilityActions { cardActions }
     }
 
-    /// The address in its two lines of 16 digits, with invisible break opportunities every four
-    /// digits so that large text wraps between groups.
-    private var wrappableAddress: String {
-        card.addressLines.map(AddressCard.wrappable).joined(separator: "\n")
+    /// The line above the address: what it is, or the confirmation, with its symbol at the end.
+    private func addressHeading(
+        _ title: LocalizedStringKey, systemImage: String, label: MagHopCardStyle, symbol: MagHopCardStyle
+    ) -> some View {
+        HStack {
+            Text(title)
+                .foregroundStyle(label)
+            Spacer(minLength: 8)
+            Image(systemName: systemImage)
+                .foregroundStyle(symbol)
+        }
+        .font(.footnote.weight(.semibold))
     }
 
     /// The app's mark and name (MagHop) at the bottom of the card; decorative.

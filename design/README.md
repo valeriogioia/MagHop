@@ -1134,9 +1134,11 @@ At [large text sizes](MagHop-iOS.html?screen=mvp-npLarge#library), wrap labels a
 
 **Show my code** opens the same card from Settings → Identity, the Add contact picker and empty Chats. Back returns to the point of entry. The in-app card uses the public name and the owner’s local photo when available. External exports always use initials. With no public name, show **No public name** and the first two hexadecimal digits in the avatar. Keep the complete address available with one tap. Confirm a successful pasteboard write with **Address copied** and a check for two seconds. [Interactive card](MagHop-iOS.html?screen=mvp-idCard#library)
 
+**Address layout.** On **My contact card**, place **LXMF address** and the copy icon above the value. Keep the whole address area tappable. Give all 32 hexadecimal characters the full width of the card on one continuous, left-to-right monospaced line by default. Keep the address in place when **Address copied** appears. The [share preview](MagHop-iOS.html?screen=mvp-ppShare#library) and [exported PNG](MagHop-iOS.html?screen=mvp-ppExport#library) also show one line, without the copy control.
+
 **QR payload.** Encode the current identity’s `lxmf.delivery` destination as exactly 32 lowercase hexadecimal characters. The card, pasteboard and both share attachments use that same string. The native contact parser accepts raw hex and additional address wrappers on input. Generate the native QR from the current destination at runtime. The HTML embeds one public example. Use dark modules on opaque white with a four-module quiet zone and integral module scaling. Leave screen brightness at the user’s setting in both appearances. [Native scanner](../Sources/MessengerCore/Contacts/ContactAddress.swift)
 
-**Share.** Present the iOS activity view with a lossless PNG and a plain-text item from the same public profile snapshot. The PNG includes the initials avatar, name, QR, full address and MagHop mark. Use a light, opaque canvas in both appearances so it also scans on paper. Use **LXMF contact** as the image title when the name is absent. The text has three lines, with the name line omitted when empty. Apple Vision decoded the same destination from all 14 card frames and from the 888 × 1136 px example attachment.
+**Share.** Present the iOS activity view with a lossless PNG and a plain-text item from the same public profile snapshot. The PNG includes the initials avatar, name, QR, full address and MagHop mark. Use a light, opaque canvas in both appearances so it also scans on paper. Use **LXMF contact** as the image title when the name is absent. Apple Vision decoded the same destination from all 44 unobscured card frames across both themes and appearances and from the 888 × 1081 px example attachment. The text has three lines, with the name line omitted when empty.
 
 ```text
 Add me on MagHop
@@ -1148,7 +1150,7 @@ Set the preview title to **Maya Chen’s contact card** or **MagHop contact card
 
 **Reachability and privacy.** Keep **Anyone with this address can message you.** beside the card. The attachments contain public contact information only. When offline, explain that the code can still be shown or shared. For a known first announce pending, show **People can save your address now. This device hasn’t announced it to the network yet.** Combine the two conditions into one note. Clear the note when the engine records the time of a successful outgoing announce for this identity on this device. A queued manual request leaves the note in place. The app’s peer `lastAnnounceAt` describes incoming network activity. For migrated data with unknown local history, omit the first-announce note. Keep connection status, timestamps and local aliases out of the attachments.
 
-**Accessibility.** Read the public name, the complete LTR address digit by digit in groups of four, the privacy/reachability text and Share. Hide decorative initials, QR and branding from VoiceOver. Expose **Copy address** and **Share** as named actions on the card, with the visible address button and Share button directly reachable. Announce **Address copied** once after success and retain focus. Let name and address wrap with Dynamic Type, scroll the card vertically and keep Share above the bottom safe area.
+**Accessibility.** Read the public name, the complete LTR address digit by digit in groups of four, the privacy/reachability text and Share. Hide decorative initials, QR and branding from VoiceOver. Expose **Copy address** and **Share** as named actions on the card, with the visible address button and Share button directly reachable. Announce **Address copied** once after success and retain focus. When a narrow card or larger Dynamic Type prevents a single line, wrap the address into two lines of 16 characters each. Allow further wrapping if needed. Never truncate the value or include visual breaks in copied or shared data. Let the name wrap, scroll the card vertically and keep Share above the bottom safe area.
 
 ### Chats in device backups · RM-089
 
@@ -1540,6 +1542,18 @@ These boards reuse the earlier screens in the HTML library. Use the current boar
 | [Unlock](MagHop-iOS.html?sheet=unlock) | [Light](mockups/earlier/pop/unlock-light.png) | [Dark](mockups/earlier/pop/unlock-dark.png) | [Light](mockups/earlier/glass/unlock-light.png) | [Dark](mockups/earlier/glass/unlock-dark.png) |
 | [Messaging](MagHop-iOS.html?sheet=messaging) | [Light](mockups/earlier/pop/messaging-light.png) | [Dark](mockups/earlier/pop/messaging-dark.png) | [Light](mockups/earlier/glass/messaging-light.png) | [Dark](mockups/earlier/glass/messaging-dark.png) |
 
+#### LoRa profiles
+
+For the radio concept, use the **Radio setup** and **Manual controls** boards above in [Pop](mockups/earlier/pop/) and [Glass](mockups/earlier/glass/). Show the name and spreading factor in the **LoRa profile** menu, its selected value and the **Profile** row in **Review your radio**.
+
+| Short | Medium | Long |
+| --- | --- | --- |
+| Short Turbo · SF7 | Medium Fast · SF9 (default) | Long Turbo · SF11 |
+| Short Fast · SF7 | Medium Slow · SF10 | Long Fast · SF11 |
+| Short Slow · SF8 | | Long Moderate · SF11 |
+
+Keep the raw preset name as the lookup and storage key. Several presets share an SF but use different bandwidths or coding rates. For **Custom**, show the current manual value, for example **Custom · SF12**. On review, show only bandwidth and coding rate in **Modem** so the SF appears once.
+
 ## Superseded and deferred files
 
 | Status | Files and intended use |
@@ -1562,5 +1576,6 @@ These boards reuse the earlier screens in the HTML library. Use the current boar
 | Replaced in place for offline delivery | The current Light and Dark exports for `mvp-link`, `mvp-inbox` and `mvp-messages` include the relay row, foreground sync flow and storage receipt respectively. The four `mvp-offline-*` board pairs provide the full flow. |
 | Superseded for the MVP | `mockups/messaging-light.png`, `messaging-dark.png`, `maghop-liquid-glass-v2.png` and `settings-dark.png` remain the earlier messaging, connection and settings proposals. Use the corresponding `mvp-*` boards above for implementation. |
 | Superseded security concepts | `maghop-03-import-key.png`, `identity-pin-setup.png`, `face-id-01-settings.png`, `face-id-02-unlock.png` and their older HTML studies. Use `mvp-lock-*`, `mvp-import-*` and `mvp-security-access-*`. The shared setup, Identity and Privacy exports now show the new entries. |
-| Separate future concepts | `maghop-01-create-identity.png`, `maghop-02-restore-identity.png`, `radio-01-discovery.png`, `radio-02-setup.png`, `radio-03-manual-controls.png`, `radio-04-status.png`. Corresponding identity and radio boards remain separately labeled in the HTML. Use the current notification-permission board for Settings. |
+| Separate future concepts | `maghop-01-create-identity.png`, `maghop-02-restore-identity.png`. Use the current notification-permission board for Settings. |
+| Earlier radio exports | `radio-01-discovery.png`, `radio-02-setup.png`, `radio-03-manual-controls.png`, `radio-04-status.png`. The setup and controls files mirror Glass Light. See [LoRa profiles](#lora-profiles) and the themed boards above. |
 | Historical style studies | `maghop-liquid-glass.png`, `maghop-ios-list.png`, `maghop-postcard.png`, `maghop-station.png`. These early connection studies use Reticulum only for the server. |

@@ -12,6 +12,9 @@
   composer, for example to shorten a video that is too large.
 - If a video turns out to be larger than your relay takes, MagHop asks **Send directly?** on the message
   and waits for your answer.
+- **My contact card** and the picture you share show your full LXMF address on one line. Where the screen
+  is too narrow or the text large, the address takes two lines of 16 digits, or more, and never gets
+  smaller or cut. The line above the address no longer touches its label.
 - **Remove from Contacts** takes a person out of your address book, from the menu of a contact in
   **Contacts** (touch and hold, or a secondary click or Shift-F10 on the Mac) and at the end of a saved
   contact's details. Messages, media and blocks stay, and the person can still write to you. They no
