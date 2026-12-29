@@ -12,6 +12,12 @@ This [proposal for a later version](../README.md#notifications) leaves 1.0.0 unc
 - **Identity and alerts.** Include the unlink sentence in the existing [deletion](../MagHop-iPhone-Duo.html?screen=instant-delete) or [replacement](../MagHop-iPhone-Duo.html?screen=instant-replace) confirmation only for a linked address. Queue cleanup for that address if offline. If the device cannot fetch the message, show the [private alert](../MagHop-iPhone-Duo.html?screen=instant-alert). If the system requires an alert for a muted or blocked sender, use the same generic text silently, without a name, attachment, avatar or identifying accessibility text.
 - **Access.** [Largest text](../MagHop-iPhone-Duo.html?screen=instant-large) uses wrapping rows and separate scrolling panes. Keep the whole row tappable. VoiceOver reads the switch label, value, disabled state if applicable and the current note. Read the link and button separately. Never convey private details through the alert label.
 
+## My contact card on the cover
+
+Open [My code](../MagHop-iPhone-Duo.html?screen=cover-card) from Settings or Add contact. Narrow the card insets from 18 to 14 pt on each side on the closed display. Keep the 16 pt monospaced address on one line and the copy icon beside **LXMF address** above it. Tapping the full area copies all 32 characters. Preserve the QR quiet zone and the space reserved for the side rail.
+
+At larger text sizes, wrap first at the midpoint. If even 16 characters no longer fit, allow further wrapping. Keep the value left to right, selectable and unabridged. VoiceOver reads the digits as part of the one copy control.
+
 ## Jump to latest message
 
 Tap the down chevron on [Cover](../MagHop-iPhone-Duo.html?screen=jump-latest). Scroll back up, open [Book](../MagHop-iPhone-Duo.html?screen=jump-book) or [Open](../MagHop-iPhone-Duo.html?screen=jump-open) and check that only the conversation moves. [Upright](../MagHop-iPhone-Duo.html?screen=jump-upright) uses the full column. Keep one 44 pt circle centered over Send or the voice control, 8 pt above the entire composer including reply and attachment previews. Respect the system rail and active fold margins.
@@ -97,11 +103,12 @@ Open the gear in [Seated Chats](../MagHop-iPhone-Duo.html?screen=seated-chats) o
 
 ## Board index
 
-The 97 views in four appearances give 388 flat boards. Choose a position above the device, then use the screen switch below it. The [gallery](Boards.html) links to the original PNGs and the matching interactive view. Append `&board` to a prototype URL to render the window without the device frame, then capture `#duo-screen` at 3×.
+The 98 views in four appearances give 392 flat boards. Choose a position above the device, then use the screen switch below it. The [gallery](Boards.html) links to the original PNGs and the matching interactive view. Append `&board` to a prototype URL to render the window without the device frame, then capture `#duo-screen` at 3×.
 
 | Interactive view | Logical size | Export at 3× | Pop Light | Pop Dark | Glass Light | Glass Dark |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Cover · Chats](../MagHop-iPhone-Duo.html?screen=chats) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/chats.png) | [PNG](boards/pop-dark/chats.png) | [PNG](boards/glass-light/chats.png) | [PNG](boards/glass-dark/chats.png) |
+| [Cover · My code](../MagHop-iPhone-Duo.html?screen=cover-card) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/cover-card.png) | [PNG](boards/pop-dark/cover-card.png) | [PNG](boards/glass-light/cover-card.png) | [PNG](boards/glass-dark/cover-card.png) |
 | [Cover · Chat](../MagHop-iPhone-Duo.html?screen=chat) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/chat.png) | [PNG](boards/pop-dark/chat.png) | [PNG](boards/glass-light/chat.png) | [PNG](boards/glass-dark/chat.png) |
 | [Cover · Receiving](../MagHop-iPhone-Duo.html?screen=relay-download) | 466 × 678 pt | 1398 × 2034 px | [PNG](boards/pop-light/relay-download.png) | [PNG](boards/pop-dark/relay-download.png) | [PNG](boards/glass-light/relay-download.png) | [PNG](boards/glass-dark/relay-download.png) |
 | [Open · Split view](../MagHop-iPhone-Duo.html?screen=open) | 951 × 669 pt | 2853 × 2007 px | [PNG](boards/pop-light/open.png) | [PNG](boards/pop-dark/open.png) | [PNG](boards/glass-light/open.png) | [PNG](boards/glass-dark/open.png) |

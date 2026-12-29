@@ -36,7 +36,7 @@
     cover.hidden=false;
     isolate(true);
     // Keep the external appearance and position controls usable for a menu board.
-    if(source)for(const node of document.querySelectorAll('#duo-reference,#duo-caption'))node.inert=false;
+    if(source||D.view().id==='cover-card')for(const node of document.querySelectorAll('#duo-reference,#duo-caption'))node.inert=false;
     sheet.scrollTop=0;
     (source?sheet:sheet.querySelector('button')).focus({preventScroll:true});
   }
@@ -131,7 +131,11 @@
         return present('Settings',choice('notifications','Notifications','bell')+choice('privacy','Privacy','lock')+choice('qr','Show my code','qr')+choice('connection','Connection','network')+
         '<p>Theme</p>'+choice('theme:pop','Pop',null,state.theme==='pop')+choice('theme:glass','Glass',null,state.theme==='glass')+
         '<p>Appearance</p>'+choice('mode:light','Light',null,state.scheme==='light')+choice('mode:dark','Dark',null,state.scheme==='dark'));
-      case 'qr':return present('My code',`<strong>Alex Morgan</strong>${qr}<button data-option="copy" aria-label="Copy LXMF address"><code>${selfAddress}</code></button><p>Anyone with this address can message you.</p>`);
+      case 'qr':return present('My contact card',`<strong>Alex Morgan</strong>${qr}
+        <button data-option="copy" aria-label="Copy LXMF address" aria-description="${selfAddress.split('').join(' ')}">
+          <span>LXMF address${icon('copy',18)}</span>
+          <code dir="ltr"><bdi>${selfAddress.slice(0,16)}</bdi><bdi>${selfAddress.slice(16)}</bdi></code>
+        </button><p>Anyone with this address can message you.</p>`);
       case 'connection':return D.peers.begin();
       case 'info':return present('Contact info',`<strong>${esc(person.name)}</strong><p style="text-align:center">${person.live?'Connected':'Last heard · '+esc(person.time)}</p>`+
         choice('search','Search in chat','search')+(D.video.readyClip()?choice('media','Shared in chat','grid'):'')+(person.id==='maya'?choice('photo','View shared photo','photo'):'')+

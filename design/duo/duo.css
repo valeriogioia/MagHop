@@ -165,3 +165,11 @@
 :root[data-board] #duo-device{position:relative;transform:none;width:var(--w);height:var(--h);padding:0;border-radius:0;background:none;box-shadow:none}
 :root[data-board] #duo-screen{border-radius:0}
 :root[data-board] *{animation:none!important;transition:none!important;caret-color:transparent!important;scrollbar-width:none!important}
+
+/* Recover 8 pt on the cover while retaining the safe area beside the controls. */
+#duo-screen[data-pose=Cover] #duo-sheet:has([data-option=copy]){padding-inline:14px}
+#duo-sheet button[data-option=copy]{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:8px 4px}
+#duo-sheet [data-option=copy]>span{display:flex;justify-content:space-between;align-items:center;color:var(--accent);font-size:.92em}
+#duo-sheet [data-option=copy] code{display:flex;flex-wrap:wrap;font:1em/1.35 ui-monospace,monospace;letter-spacing:0;user-select:all}
+#duo-sheet [data-option=copy] bdi{max-width:100%;overflow-wrap:anywhere}
+:root[data-board] #duo-sheet:has([data-option=copy]) :focus-visible{outline:none}

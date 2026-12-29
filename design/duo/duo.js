@@ -166,6 +166,7 @@
     Duo.updateList();
     Duo.updateThread();
     Duo.video.enter();
+    if(id==='cover-card')Duo.action('qr');
     if(id==='seated-menu')Duo.messageMenu($('#duo-thread [data-msg=directions]'));
   }
   function select(id){

@@ -10,6 +10,7 @@ const duoPeerSearch = [
 const duoViews = [
   ['chats', 'Cover', 'Chats', 'Choose a chat or pull down to check for messages.'],
   ['chat', 'Cover', 'Chat', 'Write a reply, then open the device to keep writing.'],
+  ['cover-card', 'Cover', 'My code', 'Tap the full LXMF address to copy it. Use one line when it fits, then wrap in two groups of 16.', 'chats'],
   ['relay-download', 'Cover', 'Receiving', 'The ring tracks the current download. The count advances when a whole message arrives.', 'chats'],
   ['open', 'Open', 'Split view', 'Keep the list in view as you read and reply on the flat display.'],
   ['book', 'Book', 'Split view', 'Select a chat on the left. The conversation stays on the right of the fold.'],
