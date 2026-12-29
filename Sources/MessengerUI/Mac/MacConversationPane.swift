@@ -76,6 +76,15 @@ struct MacConversationPane: View {
             .frame(width: 440, height: MacContactsSheet.fittingHeight)
             .magHopAppearance()
         }
+        #if DEBUG
+        .task {
+            // `--screen contact-card-review` and `contact-card-blocked`.
+            let options = MacAppState.shared.options
+            guard options.useMockEngine, SharedContactBoard(screen: options.screen)?.isReview == true,
+                  let card = model.messages(with: destination).last(where: { $0.sharedContact != nil }) else { return }
+            reviewing = SharedContactSource(peer: destination, message: card.id)
+        }
+        #endif
     }
 
     /// Add contact or View contact on the card of a message: the review of a new address, or the
