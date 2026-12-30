@@ -45,6 +45,12 @@ extension PeerPersonalStatus {
         "Personal status: \(isolatedText)"
     }
 
+    /// What VoiceOver reads for the note in a row of "Active peers", which leaves the source to the
+    /// sheet or popover of the person: "Status, …".
+    public var rowAccessibilityLabel: String {
+        "Status, \(isolatedText)"
+    }
+
     /// What VoiceOver reads for the secondary line: the source, then the reachability, for
     /// example "Shared privately, direct link open".
     ///

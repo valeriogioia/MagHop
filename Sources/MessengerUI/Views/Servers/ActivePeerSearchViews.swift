@@ -285,6 +285,12 @@ final class ActivePeerRowPlaces {
         rows = rows.filter { staying.contains($0.key) }
     }
 
+    /// Before a row changes its height, for a personal status that comes or goes, chooses the first
+    /// person in view as a new list does. Everybody stays.
+    func keepForNewHeight() {
+        keep(among: Array(rows.keys))
+    }
+
     /// Notes the place of a row, and scrolls by as much as the person kept in place moved.
     func report(_ frame: CGRect, of destination: Data) {
         rows[destination] = (frame.minY, frame.height)
