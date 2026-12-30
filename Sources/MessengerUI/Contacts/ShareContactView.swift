@@ -557,14 +557,17 @@ private struct RecipientRow: View {
         .accessibilityAction { choose() }
     }
 
-    /// The empty circle, or the check on the accent.
+    /// Whether the check has the accent in place of the color of Send: on iPhone in the dark Pop look.
+    private var isQuiet: Bool { surface == .phone && theme == .pop && scheme == .dark }
+
+    /// The empty circle, or the check on its color.
     private var check: some View {
         ZStack {
             if isChosen {
-                Circle().fill(MagHopThemedStyle.action)
+                Circle().fill(isQuiet ? MagHopThemedStyle.accent : .action)
                 Image(systemName: "checkmark")
                     .font(.system(size: checkSize * 0.5, weight: .bold))
-                    .foregroundStyle(MagHopThemedStyle.actionText)
+                    .foregroundStyle(isQuiet ? AnyShapeStyle(.black) : AnyShapeStyle(MagHopThemedStyle.actionText))
             } else {
                 Circle().strokeBorder(Color.secondary.opacity(0.55), lineWidth: 1.5)
             }

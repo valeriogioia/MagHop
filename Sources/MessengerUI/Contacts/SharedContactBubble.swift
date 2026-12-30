@@ -46,6 +46,7 @@ struct SharedContactBubble: View {
     @Environment(\.conversationColors) private var colors
     @Environment(\.windowLayout) private var windowLayout
     @Environment(\.isDuo) private var isDuo
+    @ScaledMetric(relativeTo: .callout) private var actionSpacing: CGFloat = 7
 
     /// The widest the bubble gets, which it fills: `.mv-message[data-contacts-card]` on iPhone, and
     /// the wide and Duo boards.
@@ -79,7 +80,7 @@ struct SharedContactBubble: View {
                     SharedContactRule(isOutgoing: isOutgoing)
                         // On iPhone Duo as wide as the words over it.
                         .padding(.horizontal, isDuo ? Self.insets.leading : 0)
-                    HStack(spacing: 7) {
+                    HStack(spacing: actionSpacing) {
                         if action == .add { Image(systemName: "person.badge.plus") }
                         Text(action.title)
                             .fixedSize(horizontal: false, vertical: true)
