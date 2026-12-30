@@ -131,7 +131,7 @@ function highlight(str){
 }
 const searchField=(key,hint,v='',label=hint)=>`<label class="mac-field">${icon('search',16)}<input type="search" id="${key}" placeholder="${hint}" aria-label="${label}" autocomplete="off" value="${esc(v)}"><button data-act="clear:${key}" aria-label="Clear search" ${v?'':'hidden'}>${icon('close',14)}</button></label>`;
 function row(p,hit){
- const m=hit||p.messages.at(-1),at=people.indexOf(p),status=prefs.isBlocked(p.address)?'Blocked':(live(p)?'Connected · ':'')+(m?.type==='photo'&&!m?.text?'Photo':m?.text||'Start a chat');
+ const m=hit||p.messages.at(-1),at=people.indexOf(p),status=prefs.isBlocked(p.address)?'Blocked':m?.card?SavedContacts.preview(m.card,!!m.delivery):(live(p)?'Connected · ':'')+(m?.type==='photo'&&!m?.text?'Photo':m?.text||'Start a chat');
  return `<button class="mac-row ${p===current&&!hit&&!blank?'active':''}" data-act="pick:${at}:${hit?p.messages.indexOf(hit):-1}">${avatar(p.name,s.theme==='pop'?40:36,live(p),p.address)}
  <span class="item-copy"><span class="item-top"><strong class="clip">${highlight(p.name)}</strong><time>${esc(hit?hit.time:p.last)}</time></span>
  <span class="snippet">${!live(p)&&m?.type==='file'?icon('file',14):!live(p)&&m?.delivery?(m.delivery==='Trying'?WideFiles.waves:icon(m.delivery==='Delivered'?'done':'clock',13)):''}<span class="clip">${highlight(hit?hit.text:status)}</span>${!hit&&p.unread?'<b>'+p.unread+'</b>':''}</span></span></button>`;
@@ -641,7 +641,7 @@ function sendCard(person,card){
  selectChat(p);
  const when=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
  const status=s.connected?(live(p)?'Sent':'Trying'):'Queued';
- appendMessages(p,when,[msg('Contact · '+(card.name||'LXMF contact'),when,status,'contact',{card})]);
+ appendMessages(p,when,[msg(SavedContacts.preview(card),when,status,'contact',{card})]);
 }
 window.M={copy,state,searchField,sendCard,renameContact,openKnown,icon,esc,traffic,frame,btn,avatar,go,render,toast,appearance,savePeer,openPeer};
 
