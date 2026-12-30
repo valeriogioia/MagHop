@@ -338,10 +338,10 @@ private struct ShareContactScreen: View {
         }
     }
 
-    /// Chooses a recipient; the software keyboard leaves, a hardware one stays in the list.
-    private func choose(_ destination: Data, byKey: Bool = false) {
+    /// Chooses a recipient; the software keyboard leaves.
+    private func choose(_ destination: Data) {
         share.choose(destination, on: surface)
-        if !byKey { keyboard = nil }
+        keyboard = nil
     }
 
     /// Goes back without sending; a Send under way opens no chat.
@@ -382,7 +382,8 @@ private struct ShareContactScreen: View {
             }
         case .focus(.screen): focus.move(to: nil)
         case .focus(let target): focus.move(to: target)
-        case .open(let destination): choose(destination, byKey: true)
+        // Only chooses: a key held or pressed again does not take the choice back.
+        case .open(let destination): share.select(destination)
         case .close: leave()
         case .handled, .cancelConfirmation, .addContact, .back: break
         }

@@ -463,7 +463,9 @@ struct ActivePeerRowKeyboard: ViewModifier {
                     self.press(press.key == .upArrow ? .up : .down) ? .handled : .ignored
                     #endif
                 }
-                .onKeyPress(keys: [.return, .space], phases: .down) { _ in
+                .onKeyPress(keys: [.return, .space], phases: .down) { press in
+                    // Command-Return belongs to the screen, as Send in Share contact.
+                    guard !press.modifiers.contains(.command) else { return .ignored }
                     open()
                     return .handled
                 }

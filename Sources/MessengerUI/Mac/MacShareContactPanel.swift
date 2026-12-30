@@ -219,7 +219,8 @@ private struct MacShareContactForm: View {
                 try? await Task.sleep(for: .milliseconds(40))
                 focus = target
             }
-        case .open(let destination): share.choose(destination, on: .wide)
+        // Only chooses: a key held or pressed again does not take the choice back.
+        case .open(let destination): share.select(destination)
         case .close: leave()
         case .handled, .cancelConfirmation, .addContact, .back: break
         }
