@@ -231,18 +231,22 @@ enum MessageMenuSide {
     /// The space between the menu and the edges of the window.
     static let margin: CGFloat = 16
 
-    /// How far the menu moves right (or left, when negative) from the margin at its side of the window.
+    /// How far the menu moves from the margin at its side of the window, for `offset(x:)`: that one goes
+    /// from the leading side to the trailing side, so a menu at the trailing side needs a negative one.
     ///
     /// - Parameters:
     ///   - bubble: The bubble; empty when it was not measured, which moves nothing.
     ///   - window: The space of the menu, in the same coordinates.
     ///   - width: The width of the menu, which stays in the window.
-    ///   - isOnRight: Whether the menu stands at the right side of its bubble.
-    static func offset(bubble: CGRect, window: CGRect, width: CGFloat, isOnRight: Bool) -> CGFloat {
+    ///   - isTrailing: Whether the menu stands at the trailing side, as for a message of ours.
+    ///   - direction: The direction of the layout; the bubble and the window are measured from the left in both.
+    static func offset(
+        bubble: CGRect, window: CGRect, width: CGFloat, isTrailing: Bool, direction: LayoutDirection
+    ) -> CGFloat {
         guard !bubble.isEmpty else { return 0 }
-        let distance = isOnRight ? window.maxX - bubble.maxX : bubble.minX - window.minX
+        let distance = isTrailing == (direction == .leftToRight) ? window.maxX - bubble.maxX : bubble.minX - window.minX
         let offset = max(0, min(distance, window.width - width - margin) - margin)
-        return isOnRight ? -offset : offset
+        return isTrailing ? -offset : offset
     }
 }
 
@@ -303,7 +307,7 @@ struct MessageMenuOverlay: View {
             let maxY = max(8, height - columnHeight - 8)
             let x = MessageMenuSide.offset(
                 bubble: request.frame, window: window, width: columnWidth,
-                isOnRight: request.isOutgoing == (layoutDirection == .leftToRight)
+                isTrailing: request.isOutgoing, direction: layoutDirection
             )
             let y = min(max(desired, 8), maxY)
             let fit = MessageMenuFit(height: height, bar: barHeight, preview: previewHeight, actions: menuHeight)
