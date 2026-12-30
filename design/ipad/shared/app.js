@@ -109,7 +109,8 @@ let audio=new Audio('ipad/shared/directions.m4a'),speed=1,hot=null,timer,toastTi
 let syncTimer,summaryTimer,syncSnapshot=false,firstBatch=true;
 const isPrefs=()=>s.screen in catalog.Settings;
 const isNet=()=>s.screen in catalog.Network||s.screen in catalog['First run'];
-const showApp=()=>!(s.screen in catalog['First run'])&&s.screen!=='locked'&&s.screen!=='instant-alert';
+const isLockScreen=()=>s.screen==='locked'||s.screen==='instant-erase';
+const showApp=()=>!(s.screen in catalog['First run'])&&!isLockScreen()&&s.screen!=='instant-alert';
 const live=p=>p===maya&&s.connected&&!prefs.isBlocked(p.address);
 const heard=p=>live(p)?'Connected':p.heard==='Connected'?'Active':p.heard;
 const sys=matchMedia('(prefers-color-scheme: dark)');
@@ -436,7 +437,7 @@ function render(initialScene){
  const layer=modal();
  setTheme();reference();$('#app').classList.toggle('compact',narrow);
  $('#app').innerHTML=(showApp()?`<div class="mh-window ${hideSide?'no-side':''} ${peekSide?'peek':''} ${aside?'detail':''}" ${layer?'inert':''}>${sidebar()}${thread()}</div>`:'')+
- (layer?`<div class="scrim ${showApp()?'dim':''} ${s.screen==='locked'?'opaque':''}">${layer}</div>`:'')+popup();
+ (layer?`<div class="scrim ${showApp()?'dim':''} ${isLockScreen()?'opaque':''}">${layer}</div>`:'')+popup();
  presentation?.decorate({s,current,aside,blank,hideSide,peekSide,panel,overlay,icon,ib});
  statusObserver.disconnect();
  const label=$('.pad-status-text');
@@ -532,7 +533,8 @@ function go(id,fixture=false){
  WideVideo.enter(id,fixture,current,sampleFile,previousScreen);
  if(id.startsWith('shared-')||id==='video-media'){aside=true;peekSide=false}
  render(fixture?id:undefined);
- if(isPrefs()&&$('.ni-sheet'))PadAlerts.focus();
+ if(isPrefs()&&($('.ni-sheet')||PadAlerts.inSettings()))PadAlerts.focus();
+ if(id==='instant-erase')$('.pref-panel [data-act="prefs:cancel"]')?.focus({preventScroll:true});
  if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,'videos');
  if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,id.slice(7));
  if(id==='search')$('#find')?.focus();
@@ -542,7 +544,7 @@ function dismiss(){
  if($('#guide').open){$('#guide').close();return}
  if(ChatLibrarySheet.active)return ChatLibrarySheet.back();
  if(isPrefs()&&prefs.dismiss?.())return;
- if(s.screen==='locked'){if(root.hasAttribute('data-full'))full();return}
+ if(isLockScreen()){if(root.hasAttribute('data-full'))full();return}
  if(panel&&panel!=='threadFind'){showMenu(panel);if(s.screen==='menu'){s.screen='chat';reference()}return}
  if(overlay==='file'&&WideFiles.key('Escape'))return;
  if(overlay){overlay='';render();return}

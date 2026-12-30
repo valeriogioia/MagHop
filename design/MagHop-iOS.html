@@ -3967,9 +3967,9 @@ mvpBoards.push(
   ["svRemove","Confirm removal","Confirm removal for the named server. Cancelling returns to its detail.","Scope|Remove only this entry. Chats and contacts stay on this device. Disable removal for the last saved server.","svList,svOK"]
  ]],
  ["mvp-notifications","Notification permission",[
-  ["nAsk","Permission not requested","This is the Settings path when the system has yet to ask. Enable notifications opens the same disclosure shown after setup.","iOS|The system supplies the permission dialog and button labels. Ask after Continue with either switch position.","niNotice,nDenied,nOn,settings"],
+  ["nAsk","Permission not requested","The notice was completed before the app closed. Enable notifications resumes the unanswered system question, preserving the existing choice.","iOS|The system supplies the permission dialog and button labels. Ask only if permission is still undecided.","nPrompt,nDenied,nOn,settings"],
   ["nPrompt","System request","iOS presents its own dialog after Continue, regardless of the instant notifications choice.","System UI|The browser models the two possible outcomes. Use the actual localized system prompt on the device.","nDenied,nOn"],
-  ["nDenied","Permission denied","Dim the switch without changing its value. Open Settings is the only permission recovery action.","Recovery|Re-read system authorization when returning to the foreground. Returning without a change keeps this state.","nOn,settings"],
+  ["nDenied","Permission denied","Dim the switch without changing its value. Open Settings is the only permission recovery action.","Recovery|Confirmed denial requests unlinking. An unknown result changes nothing. Recheck on return and link again only if allowed and enabled.","nOn,settings"],
   ["nSystem","System Settings","Open the app’s system notification settings and refresh authorization on return.","System UI|The browser models changing or leaving permission alone. Read the actual settings on foreground.","nDenied,nOn"],
   ["nOn","Permission enabled","Show the system permission and link to the same preview choice as Privacy.","Behavior|App-in-foreground messages update Chats. Use a private generic alert if the message is unavailable. Treat provisional delivery as quiet.","niNotice,niInfo,niOff,niRetry,niOther,niLate,npFull,nDenied,settings"]
  ]]);
@@ -4372,7 +4372,7 @@ const lkBoards=[
  ["mvp-lock-recovery","Forgotten PIN",[
   ["lkForgot","Face ID available","Explain that new backups restore the identity and blocked contacts. Offer a biometric unlock to back it up while possible.","Access|Face ID can unlock and open Back up identity. Changing or disabling the PIN still requires the current PIN.","bkStart,lkNoAccess,lkErase"],
   ["lkNoAccess","No access","Offer another PIN attempt or an explicitly destructive start over. Never promise recovery of local history.","No bypass|The backup password does not unlock existing data. Recovery takes place from setup after confirmed erasure.","lkUnlock,lkErase"],
-  ["lkErase","Confirm erasure","List what is lost, including the private identity if no backup exists. Cancel is the safe default.","Destructive action|No data is erased by this prototype. In the app, stop pending work first and return to setup only after removal succeeds.","lkErased,lkNoAccess"],
+  ["lkErase","Confirm erasure","List what is lost, including the private identity if no backup exists. Cancel is the safe default.","Destructive action|For a linked address, include the notification sentence. Cancel changes nothing. After successful local erasure, queue unlinking even offline. The prototype only simulates erasure.","lkErased,lkNoAccess"],
   ["lkErased","Start over","Clear the local identity, conversations, contacts, pending sends and lock. Leave external backups intact.","Next|Set up MagHop returns to Choose your name. Restore a saved encrypted backup there.","name,rFile"]]],
  ["mvp-import-identity","Import identity",[
   ["ikSource","Choose source","Open Import identity below Continue on Choose your name or from Settings → Identity. Prefer a file.","Privacy|The source is an unencrypted private key. The browser uses examples only and never reads the clipboard or personal files.","ikFiles,ikPaste,rFile"],
@@ -11165,7 +11165,7 @@ function lkScreen(f,snapshot){
  case 'lkForgot':case 'lkNoAccess':case 'lkLargeHelp':case 'lkErase':
   kind='lk-help';body=lkHelp(v);
   foot=lkCTA('Try again','unlock')+(v.face?lkCTA('Unlock with Face ID','recover',true):'')+lkLink('Erase local data…','erase',true);
-  if(f==='lkErase')overlay=lkDialog('Erase local data?','This permanently removes the identity, chats, contacts and pending messages from this device. Without a backup or private key, the identity is lost. This can’t be undone.','Cancel','Erase local data','erased');
+  if(f==='lkErase')overlay=lkDialog('Erase local data?',InstantNotifications.erasure(snapshot||phoneInstant.linked()),'Cancel','Erase local data','erased');
   break;
  case 'lkErased':
   nav='';body=lkHero('check','good')+mvTitle('Local data erased','Set up a new identity or restore one from a backup.');foot=lkCTA('Set up MagHop','setup');break;
@@ -11363,7 +11363,7 @@ document.addEventListener('click',e=>{
  case 'unlock':v.scan='unlock';lkGo(v.until>Date.now()?'lkWait':'lkUnlock');break;
  case 'expire':lkEndWait(f);break;
  case 'erase':lkGo('lkErase');break;
- case 'erased':brReset();lkState=lkExample('lkErased');historyIds.length=0;mvState.name='';lkGo('lkErased');break;
+ case 'erased':phoneInstant.changeIdentity();brReset();lkState=lkExample('lkErased');historyIds.length=0;mvState.name='';lkGo('lkErased');break;
  case 'setup':lkGo('name');break;
  case 'import':
   v.replacing=f!=='name';v.source='file';
@@ -11383,7 +11383,7 @@ document.addEventListener('click',e=>{
  case 'restore':if(!v.replacing)visit(mid('rFile'));break;
  case 'backUp':bkOrigin='ikBacked';bkLocation=bkLocations[0];v.source='';lkGo('bkStart');break;
  case 'replace':lkGo('ikConfirm');break;
- case 'install':phoneInstant.reset();brReset();historyIds.length=0;mvState.name='';v.replacing=false;lkGo('ikName');mvSay('Identity imported. Choose your name.');break;
+ case 'install':if(v.replacing)phoneInstant.changeIdentity(true);brReset();historyIds.length=0;mvState.name='';v.replacing=false;lkGo('ikName');mvSay('Identity imported. Choose your name.');break;
  }
 });
 
@@ -13368,7 +13368,7 @@ document.addEventListener('click',async e=>{
   if(screen!=='idConfirmDelete'||!b.closest('[role="alertdialog"]'))break;
   b.disabled=true;historyIds.length=0;s.connected=false;s.name='';s.editName=null;
   s.drafts.clear();s.sent.clear();s.contacts.clear();idCachedArt=null;
-  phoneInstant.reset();brReset();visit(mid('idDeleted'),false);break;
+  phoneInstant.changeIdentity();brReset();visit(mid('idDeleted'),false);break;
  }
  case 'idSetUp':historyIds.length=0;visit(mid('name'),false);break;
  case 'idCopy':await idCopyAddress(b,idProfile(screen));break;

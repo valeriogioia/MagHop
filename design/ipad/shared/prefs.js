@@ -143,6 +143,7 @@
   const titles={
     name:'Public name',status:'Personal status',photo:'Profile photo',crop:'Crop Photo',remove:'Remove photo?',
     consent:'Transcribe new voice notes?',unblock:'Unblock contact?',share:'Share contact card',forgot:'Forgot PIN?',
+    erase:'Erase local data?',erased:'Local data erased',
     create:'Create PIN',confirm:'Confirm PIN',verify:'Enter your PIN',enroll:'Use Face ID?',turnOff:'Turn off App Lock?',
     password:'Backup password',location:'Save backup',saved:'Backup saved',delete:'Delete this identity?',deleted:'Identity deleted'
   };
@@ -172,7 +173,10 @@
         note('Share an image and text with your public name and address. Your photo and status are left out.')+
         `<div class="pref-actions">${cancel()}${button('Share…','shareDemo','pref-main')}</div>`;
     case 'forgot':return note('Your PIN can’t be reset. If Face ID still works, unlock and back up your identity first. A backup can restore your address and blocked contacts. It can’t restore chats.')+
-      `<div class="pref-actions">${button('Back','cancel')}</div>`;
+      `<div class="pref-actions">${button('Back','cancel')}${button('Erase local data…','erase','pref-danger')}</div>`;
+    case 'erase':return note(PadAlerts.eraseWarning())+actions('Erase local data','erased','pref-danger');
+    case 'erased':return note('Set up MagHop to start again or restore an identity backup.')+
+      `<div class="pref-actions">${button('Set up MagHop','setup','pref-main')}</div>`;
     case 'create':case 'confirm':case 'verify':
       return note(id==='create'?'Choose six digits. This PIN can’t be reset.':id==='verify'?'Confirm your current PIN to continue.':'Enter the same six digits again.')+
         masked(6)+actions('Use sample PIN','pin');
@@ -200,10 +204,10 @@
   }
   function html(page){
     if(page!==p.page){
-      p.panel = page==='deleteIdentity'?'delete':'';
+      p.panel = page==='deleteIdentity'?'delete':page==='instant-erase'?'erase':'';
       p.page=page;
     }
-    if(page==='locked')return locked();
+    if(page==='locked'||page==='instant-erase')return locked();
     const [heading,parent]=sub[page]||[nav[page][0],page];
     const list=Object.entries(nav).map(([id,[label,symbol,tone]])=>
       `<button data-act="screen:${id}" ${id===parent?'aria-current="page"':''} aria-label="${label}" title="${label}">
@@ -235,7 +239,12 @@
     if(!p.panel||!document.querySelector('.pref-panel'))return false;
     const was=p.panel;
     p.panel='';
-    if(was==='deleted')M.go('onboarding');
+    if(was==='erase'){
+      show('forgot');
+      document.querySelector('[data-act="prefs:erase"]')?.focus({preventScroll:true});
+      return true;
+    }
+    if(was==='deleted'||was==='erased')M.go('onboarding');
     else if(p.page==='deleteIdentity')M.go('identity');
     else M.render();
     const previous=was==='delete'?'delete':was==='verify'?'change':was;
@@ -263,6 +272,7 @@
     case 'theme':return M.appearance(key,M.state.scheme);
     case 'scheme':return M.appearance(M.state.theme,key);
     case 'cancel':return dismiss();
+    case 'deleted':case 'erased':PadAlerts.changeIdentity();return show(id);
     case 'toggle':
       if(key==='metadata'){
         MediaPrivacy.enabled=!MediaPrivacy.enabled;

@@ -5,6 +5,23 @@ window.PadAlerts = (() => {
   const forms = ['instant-notice','instant-update','instant-large'];
   const action = key => 'data-act="prefs:instant:' + key + '"';
   let state = N.create(), panel = '', origin = '', returnFocus = '', big = false;
+  let pendingSetup = null;
+  function changeIdentity(replacing=false){
+    pendingSetup = N.changeIdentity(state,replacing);
+  }
+  function finishSetup(){
+    const next = pendingSetup;
+    pendingSetup = null;
+    if (next?.reviewed) {
+      state = next;
+      M.go('empty');
+    } else {
+      state = next || N.create('notice');
+      origin = 'empty';
+      big = false;
+      M.go('instant-notice');
+    }
+  }
   const heading = title => `<h2 tabindex="-1" id="ni-title">${title}</h2>`;
   const cta = (id,text) => `<button ${action(id)} class="pref-btn pref-main">${text}</button>`;
   const row = (id,text) => `<button ${action(id)} class="pref-row ni-link">${text}${M.icon('chevron',14)}</button>`;
@@ -12,7 +29,8 @@ window.PadAlerts = (() => {
   /** A fixture starts fresh. Inside a flow, keep the same draft through resize and disclosure. */
   function enter(id,fixture){
     panel = returnFocus = '';
-    if (fixture || id==='instant-notice') {
+    if (fixture) {
+      pendingSetup = null;
       const key = id.slice(8);
       state = N.create(id==='instant-large'?'notice':id==='instant-server'?'other':id.startsWith('instant-')?key:'on');
       big = id==='instant-large';
@@ -64,7 +82,15 @@ window.PadAlerts = (() => {
        <button class="pref-banner" ${action('open')}><img class="pref-mark" src="mockups/mvp-app-icon.png" alt="">
        <span><strong>${c.alertTitle}</strong>${c.alertBody}</span><small>now</small></button></section>`;
   }
+  /** The explanation inherits the current presentation, including its Back action. */
+  const inSettings = () => panel==='info' && !forms.includes(M.state.screen);
+  function details(heading, body) {
+    heading.innerHTML = `<button aria-label="Back to Notifications" ${action('back')}>${M.icon('back',20)}</button>` +
+      `<h2 tabindex="-1" id="ni-title">${c.link}</h2>`;
+    body.innerHTML = privacy();
+  }
   function sheet(page){
+    if (inSettings()) return '';
     if (page==='instant-alert') return alert();
     let body;
     if (panel==='info') body = `<header><button aria-label="Back" ${action('back')}>${M.icon('back',20)}</button>
@@ -131,6 +157,7 @@ window.PadAlerts = (() => {
     return forms.includes(M.state.screen) && !state.reviewed;
   }
   // The pending removal, if any, still belongs to the old address.
-  const linkNote = () => state.reviewed && (state.enabled || state.offline) ? ' '+c.delete : '';
-  return {enter,sheet,settings,click,dismiss,focus,linkNote};
+  const linkNote = () => N.linked(state) ? ' '+c.delete : '';
+  const eraseWarning = () => N.erasure(N.linked(state));
+  return {enter,sheet,settings,click,dismiss,focus,linkNote,eraseWarning,inSettings,details,changeIdentity,finishSetup};
 })();
