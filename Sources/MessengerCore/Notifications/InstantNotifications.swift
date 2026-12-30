@@ -149,15 +149,18 @@ public final class InstantNotifications {
     /// Continue in Get messages sooner: saves the choice, asks the system if nobody decided
     /// yet, and links the address when everything allows it.
     ///
-    /// - Parameter isEnabled: The switch as left in the notice.
-    public func completeNotice(isEnabled: Bool) async {
+    /// - Parameters:
+    ///   - isEnabled: The switch as left in the notice.
+    ///   - asks: Whether the system may be asked now. Only demo states say no: they show what is
+    ///     left when the app was closed before the question.
+    public func completeNotice(isEnabled: Bool, asks: Bool = true) async {
         guard isAvailable else { return }
         change {
             $0.isEnabled = isEnabled
             $0.isNoticeCompleted = true
         }
         await readPermission()
-        if permission == .undecided {
+        if permission == .undecided, asks {
             await askForPermission()
         } else {
             reconcile()

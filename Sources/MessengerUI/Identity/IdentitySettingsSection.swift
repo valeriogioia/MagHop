@@ -101,7 +101,10 @@ struct IdentitySettingsSection: View {
                 Task { await model.deleteIdentity() }
             }
         } message: {
-            Text(IdentityDeletionText.alertMessage(suffix: model.contactCard.addressSuffix))
+            Text(IdentityDeletionText.alertMessage(
+                suffix: model.contactCard.addressSuffix,
+                isLinked: model.instantNotifications?.isIdentityLinked == true
+            ))
         }
         .task {
             switch screenshot {
@@ -248,9 +251,10 @@ enum IdentityDeletionText {
     /// The warning of the confirmation alert.
     static let warning = "This removes the identity from this device. Without a backup of your private key, you cannot recover this identity or use its address again."
 
-    /// The alert message: the address suffix, then the warning.
-    static func alertMessage(suffix: String) -> String {
-        "Address ending in \(suffix)\n\n\(warning)"
+    /// The alert message: the address suffix, then the warning, which for an address linked by
+    /// Instant notifications also says that the link goes.
+    static func alertMessage(suffix: String, isLinked: Bool = false) -> String {
+        "Address ending in \(suffix)\n\n\(warning)" + (isLinked ? " \(InstantNotificationText.identityRemoval)" : "")
     }
 }
 

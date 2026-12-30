@@ -47,6 +47,11 @@ import RNSKit
 ///   `off-relay-pending` (an address not heard yet), `off-relay-quiet` (Home Relay not
 ///   responding), for the relay screens.
 /// - `--no-notification-prompt`: never asks for notification permission (screenshots).
+/// - `--instant-notifications STATE`: with `--mock-engine` on iPhone, iPad and iPhone Duo, turns
+///   Instant notifications on with a stand-in for the server: `demo` (nothing decided yet, with
+///   the system's own permission), or a fixed state for `--screen notifications`: `on`, `quiet`,
+///   `off`, `pending`, `removing`, `other`, `denied`, `ask`, and `notice` or `update` for Get
+///   messages sooner (see `InstantNotificationEnvironment`). Without it the feature does not exist.
 /// - `--attach-sample NAME`: with `--mock-engine`, puts a draft of the attachment boards in
 ///   Alice's composer: `photo` (the photo at Small), `mixed` (the photo and two files),
 ///   `medium` (the photo at Medium, over the relay limit), `original` (at Original, over 1 MB), or
@@ -117,7 +122,8 @@ import RNSKit
 ///   With `--mock-engine`, `notifications` (Settings → Notifications) and the Notification
 ///   previews picker `notification-previews`, `notification-previews-name` and
 ///   `notification-previews-hidden`, on a throwaway preview choice (see
-///   `NotificationPreviewEnvironment`).
+///   `NotificationPreviewEnvironment`). With `--instant-notifications`, also `instant-details`
+///   (What our server sees) and `instant-server` (Add MagHop server).
 ///   `launch-MS` (for example `launch-300`) holds the
 ///   launch canvas at that frame of the launch animation, in milliseconds, and loads nothing.
 ///
@@ -148,6 +154,9 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
     public var autoRetryAfter: TimeInterval?
     /// Events a second the mock records in a full activity log (`--activity-rate`).
     public var activityRate: Double?
+    /// The state of Instant notifications to play with the mock engine
+    /// (`--instant-notifications`); nil leaves the feature out.
+    var instantNotifications: String?
     /// The attachment draft sample to put in the composer (`--attach-sample`).
     public var attachSample: String?
     /// The window size the iPad layout is measured at, scaled to fit the screen
@@ -200,6 +209,7 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
         }
         if useMockEngine {
             attachSample = Self.value(after: "--attach-sample", in: arguments)
+            instantNotifications = Self.value(after: "--instant-notifications", in: arguments)
         }
         windowSize = Self.value(after: "--window-size", in: arguments).flatMap(Self.size)
         if useMockEngine {

@@ -46,8 +46,6 @@ public enum InstantNotificationText {
     ]
     /// The link after the explanation.
     public static let policy = "Privacy policy"
-    /// Where the privacy policy is.
-    public static let policyAddress = "https://maghop.app/privacy/"
     /// Under the switch while it is off.
     public static let off = "Our server removes the link between your address and this device. Messages may arrive later."
     /// Under the switch while the system does not allow notifications.
@@ -60,6 +58,8 @@ public enum InstantNotificationText {
     public static let otherServers = "Works for messages that pass through MagHop’s server."
     /// The action that adds MagHop's server.
     public static let addServer = "Add MagHop server"
+    /// The action that saves it, after the review.
+    public static let confirmServer = "Add server"
     /// Added to the final warning before a linked identity is deleted or replaced.
     public static let identityRemoval = "We’ll also remove the link between this address and this device."
 }

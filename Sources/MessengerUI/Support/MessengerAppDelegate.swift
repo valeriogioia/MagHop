@@ -100,11 +100,29 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
             },
             preview: { NotificationPreviewEnvironment.settings.preview },
             onMessageSent: {
+                // With Instant notifications only the notice and Enable notifications ask.
+                guard !InstantNotificationEnvironment.shared.isAvailable else { return }
                 // Automated mock runs (screenshots) never ask: the alert would cover the screen.
                 guard !MessengerLaunchOptions.current.createsMockIdentity else { return }
                 Task { await Self.requestNotificationPermissionIfUndetermined() }
             }
         )
+        attachInstantNotifications(to: model)
+    }
+
+    /// Lets Instant notifications follow the identity and the connection of a new model, also in
+    /// the background, where a removal that is still owed gets its chance. Without the feature
+    /// it does nothing.
+    private func attachInstantNotifications(to model: MessengerModel) {
+        let instant = InstantNotificationEnvironment.shared
+        guard instant.isAvailable else { return }
+        model.enableInstantNotifications(instant)
+        Task {
+            #if DEBUG
+            await InstantNotificationEnvironment.prepare(model, options: .current)
+            #endif
+            await instant.refresh()
+        }
     }
 
     /// The app moved to the background: notifications start, the next refresh is scheduled,
@@ -147,6 +165,8 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
     /// The app became active: no more notifications, and an engine suspended by a refresh
     /// starts again. Send on close, if any, ends by itself.
     @objc private func appDidBecomeActive() {
+        // The permission may have changed in the Settings app.
+        Task { await InstantNotificationEnvironment.shared.refresh() }
         guard let model = session.model else { return }
         Task {
             await model.appDidBecomeActive()
@@ -255,14 +275,10 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
     /// changes nothing else. Debug runs with `--no-notification-prompt` never ask, so that
     /// screenshots show no system alert.
     nonisolated static func requestNotificationPermissionIfUndetermined() async {
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--no-notification-prompt") { return }
-        #endif
+        guard !SystemNotificationPermission.isPromptSuppressed else { return }
         try? await Task.sleep(nanoseconds: UInt64(permissionPromptDelay * 1_000_000_000))
-        let center = UNUserNotificationCenter.current()
-        let status = await center.notificationSettings().authorizationStatus
-        guard status == .notDetermined else { return }
-        _ = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
+        guard await SystemNotificationPermission.status() == .notRequested else { return }
+        await SystemNotificationPermission.ask()
     }
 
     /// Shows nothing while the app is in the foreground: the chats show the message already.

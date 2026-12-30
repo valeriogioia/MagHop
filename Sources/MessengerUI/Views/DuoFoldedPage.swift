@@ -102,7 +102,8 @@ extension MainRoute {
         switch self {
         case .chat, .chatMessage, .contacts, .connection, .serverDetail:
             .own
-        case .settings, .contact, .licenses, .help, .myProfile, .offlineDelivery, .deliveryPath, .appLock, .importIdentity:
+        case .settings, .contact, .licenses, .help, .myProfile, .offlineDelivery, .deliveryPath, .appLock, .importIdentity,
+             .instantNotificationDetails:
             .split
         default:
             .above
