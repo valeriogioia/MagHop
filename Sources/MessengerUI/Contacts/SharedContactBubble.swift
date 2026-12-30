@@ -77,6 +77,8 @@ struct SharedContactBubble: View {
                 VStack(spacing: 0) {
                     content
                     SharedContactRule(isOutgoing: isOutgoing)
+                        // On iPhone Duo as wide as the words over it.
+                        .padding(.horizontal, isDuo ? Self.insets.leading : 0)
                     HStack(spacing: 7) {
                         if action == .add { Image(systemName: "person.badge.plus") }
                         Text(action.title)

@@ -129,21 +129,37 @@ private struct ShareContactScreen: View {
         VStack(spacing: 0) {
             ContactTaskHeader(title: ContactShareText.share, close: close)
                 .padding(.top, split.isSeated ? 6 : 24)
-            ScrollView {
-                VStack(spacing: 12) {
-                    DuoContactCard(card: share.offer.card, isStacked: !split.isSeated)
-                    note.multilineTextAlignment(.center)
+            if split.isSeated {
+                // Send right under the card, or at the fold where large text fills the space.
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 0) {
+                        offer(split)
+                        sendBar.frame(maxWidth: 420)
+                    }
+                    VStack(spacing: 0) {
+                        ScrollView { offer(split) }
+                        sendBar.frame(maxWidth: 420)
+                    }
                 }
-                .padding(.top, split.isSeated ? 10 : 36)
-                .padding(.bottom, 12)
-                .frame(maxWidth: split.isSeated ? 420 : 360)
-                .frame(maxWidth: .infinity)
+            } else {
+                ScrollView { offer(split) }
+                    .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            if split.isSeated { sendBar.frame(maxWidth: 420) }
         }
         .padding(.horizontal, split.isSeated ? 32 : 24)
         .duoTextColors()
+    }
+
+    /// The public card and what is sent, on the opened or half-folded iPhone Duo.
+    private func offer(_ split: ActivePeerSplit) -> some View {
+        VStack(spacing: 12) {
+            DuoContactCard(card: share.offer.card, isStacked: !split.isSeated)
+            note.multilineTextAlignment(.center)
+        }
+        .padding(.top, split.isSeated ? 10 : 36)
+        .padding(.bottom, 12)
+        .frame(maxWidth: split.isSeated ? 420 : 360)
+        .frame(maxWidth: .infinity)
     }
 
     /// The card over the list, with the title on iPhone.
