@@ -289,7 +289,8 @@ struct InstantNotificationNotice: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 24)
                 .padding(.top, 28)
-                .padding(.bottom, 6)
+                // The link ends above the fade when the page scrolls.
+                .padding(.bottom, typeSize.isAccessibilitySize ? 18 : 6)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
