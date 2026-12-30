@@ -96,6 +96,26 @@ window.SavedContacts = (() => {
     return filter(rows,query).filter(p=>!excluded.has(addressOf(p)) && card(p));
   }
 
+  // These labels describe the current card, never a private nickname.
+  const preview=(card,mine=false)=>(mine?'You: ':'')+(card.name?'Contact · '+card.name:'Contact');
+  const shareNote=card=>card.name?'Only the public name and LXMF address will be sent.':'Only the LXMF address will be sent.';
+  const trustNote=card=>'Check the address with '+(card.name?.trim().split(/\s+/)[0]||'this person')+' before sharing sensitive information.';
+  const unavailable=Object.freeze({
+    share:'You can no longer share this contact.',
+    recipient:'This recipient is unavailable. Choose someone else.',
+    open:'This contact is no longer available.'
+  });
+
+  // Receiving examples use Maya's address book. No sender data is exposed before verification.
+  function receivedCards(selfAddress) {
+    return [
+      {time:'09:38',waiting:true},
+      {time:'09:39',own:true,card:{addr:selfAddress,name:'Maya Chen'}},
+      {time:'09:41',caption:'Eli can give you a ride.',card:card(create().find(p=>p.id==='eli'))}
+    ];
+  }
+  const waiting=()=>'<span class="card-waiting">'+icon(22)+'<span>Contact card<small>Not verified yet</small></span></span>';
+
   function removeNote(p) {
     if (p?.blocked) return 'Your messages will stay. This address will stay blocked.';
     return 'Your messages will stay. This person can still write to you but won’t receive updates you share only with contacts.';
@@ -109,5 +129,5 @@ window.SavedContacts = (() => {
     check:'M4 13l5 5L20 6'
   };
   const actionIcon=(key,size=21)=>`<svg aria-hidden="true" focusable="false" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${key==='send'?'currentColor':'none'}" stroke="${key==='send'?'none':'currentColor'}" stroke-width="${key==='check'?2.6:1.85}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key] || ''}"/></svg>`;
-  return Object.freeze({create,filter,groups,short,secondary,count,icon,card,recipients,removeNote,actionIcon});
+  return Object.freeze({create,filter,groups,short,secondary,count,icon,card,recipients,removeNote,actionIcon,preview,shareNote,trustNote,unavailable,receivedCards,waiting});
 })();

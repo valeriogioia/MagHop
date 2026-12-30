@@ -2812,6 +2812,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv [data-sh-name]{margin-top:12px}
 </style>
 <link rel="stylesheet" href="shared/avatar-tone.css">
+<link rel="stylesheet" href="shared/shared-card.css">
 <script src="shared/avatar-tone.js"></script>
 <link rel="stylesheet" href="shared/chat/library.css">
 <link rel="stylesheet" href="shared/video-phone.css">
@@ -7133,6 +7134,8 @@ function mvInboxRows(snapshot,empty,frame='',missed=null){
  if(!snapshot)for(const [addr,messages] of mvState.sent){
   rows.set(addr,{...rows.get(addr),p:mvFindAddr(addr),preview:messages.at(-1),time:'Now',unread:0});
  }
+ const recentCard=!snapshot&&phoneContacts.latest();
+ if(recentCard)rows.set(recentCard.p.addr,recentCard);
  if(!snapshot)for(const addr of rows.keys())if(brBlocked(addr)||blIsDeleted(addr))rows.delete(addr);
  if(blFrames.has(frame)){
   if(frame==='blHidden'&&snapshot)rows.delete(brState.addr);

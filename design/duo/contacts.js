@@ -12,8 +12,9 @@
   const blocked=new Set();
   let flow=null,returnChat='';
   let people=book,chosen='',query='',editing=false,offset=0,offline=false,countTimer;
-  const selected=()=>people.find(p=>p.addr===chosen);
-  const filtered=()=>C.filter(people,query);
+  const selected=()=>displayed(people.find(p=>p.addr===chosen));
+  const displayed=p=>p&&!p.name?{...p,name:C.short(p)}:p;
+  const filtered=()=>C.filter(people,query).map(displayed);
   const keyboard=()=>editing&&(compact()||pose()==='Seated');
   const navButton=()=>compact()&&selected()
     ?button('back',icon('back',23)+'Contacts','dp-back','aria-label="Back to Contacts"')
@@ -288,7 +289,7 @@
   const saved=addr=>people.find(p=>p.addr===addr);
   const byChat=person=>people.find(p=>chatFor(p)===person);
   function openDetails(p,fromThread=true){
-    if(!p)return;
+    if(!p)return D.toast(C.unavailable.open);
     offline=D.peers.disconnected();
     flow=null;returnChat=fromThread?D.state.contact:'';
     chosen=p.addr;query='';editing=false;offset=0;
@@ -304,7 +305,7 @@
   }
   function startShare(p,recipient=''){
     const card=C.card(p);
-    if(!card)return;
+    if(!card)return D.toast(C.unavailable.share);
     editing=false;
     flow={kind:'share',card,recipient,search:''};
     draw();
@@ -313,7 +314,8 @@
     const p=saved(flow.card.addr);
     const card=p&&C.card(p);
     const target=eligible().find(p=>p.addr===flow.recipient);
-    if(!card||!target)return;
+    if(!card)return D.toast(C.unavailable.share);
+    if(!target){flow.recipient='';updateRecipients();return D.toast(C.unavailable.recipient)}
     const chat=ensureChat(target);
     if(offline)D.peers.goOffline();
     D.postContact(chat,card);
@@ -323,17 +325,17 @@
     const {card,name}=flow;
     if(!saved(card.addr)&&!blocked.has(card.addr)){
       const p=fixtures.find(p=>p.addr===card.addr);
-      const local=record({addr:card.addr,id:p?.id||'local-'+card.addr,name:name.trim()||card.name||'LXMF contact',publicName:card.name},people);
+      const local=record({addr:card.addr,id:p?.id||'local-'+card.addr,name:name.trim(),publicName:card.name},people);
       const chat=chatFor(local);
       if(chat){
-        chat.name=local.name;
-        if(chat.peer){chat.peer.saved=true;chat.peer.name=local.name}
+        chat.name=local.name||C.short(local);
+        if(chat.peer){chat.peer.saved=true;chat.peer.name=chat.name}
       }
       D.toast('Contact saved');
     }
     back();
   }
-  const eligible=(q='')=>C.recipients(people,flow.card,q,D.selfAddress);
+  const eligible=(q='')=>C.recipients(people,flow.card,q,D.selfAddress).map(displayed);
   const fieldSelector=()=>flow?.kind==='share'?'#dc-recipient':flow?'#dc-private-name':'#dc-search';
   function flowHeader(title){
     return `<header><h2 tabindex="-1">${title}</h2>${button('back',icon('close',21),'dc-close','aria-label="Cancel"')}</header>`;
@@ -345,9 +347,9 @@
   function drawFlow(keys){
     const {kind,card,sender}=flow;
     const sharing=kind==='share';
-    const name=card.name||'LXMF contact',first=card.name.split(' ')[0];
+    const name=card.name||'LXMF contact';
     const avatar=D.avatar({name:card.name||'?',addr:card.addr},compact()?50:72);
-    const hint=first?'Only '+first+'’s public name and address are shared.':'Only the LXMF address is shared.';
+    const hint=C.shareNote(card);
     const preview=`<div class="dc-preview">
       <div class="dc-public">${avatar}<span><b dir="auto">${esc(name)}</b>${sharing?'':'<small>Shared by '+esc(sender)+'</small>'}</span></div>
       ${address(card)}</div>`;
@@ -356,7 +358,7 @@
         <input id="dc-recipient" type="search" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Search recipients" placeholder="Name or address" value="${esc(flow.search)}">
         ${button('clear-recipient',icon('close',17),'dp-clear','aria-label="Clear recipient search"')}</div>${button('done','Done','dp-done')}</div>
       <div id="dc-destinations" role="group" aria-label="Choose one contact"></div></div>`;
-    const trust=`<p class="dc-trust">${icon('info',19)}<span>Check the address with ${esc(first||'the contact')} before sharing sensitive information.</span></p>`;
+    const trust=`<p class="dc-trust">${icon('info',19)}<span>${esc(C.trustNote(card))}</span></p>`;
     const trustAbove=pose()==='Seated'&&!sharing;
     const form=`<div class="dc-local">
       <label class="dp-entry">Contact name (optional)<input id="dc-private-name" autocomplete="off" dir="auto" placeholder="Contact name" value="${esc(flow.name)}"></label>

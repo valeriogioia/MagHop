@@ -90,4 +90,5 @@ button[aria-pressed=true] .dc-tick{background:var(--primary);color:var(--on-prim
 .dt-shared-contact code{font:14px/1.3 ui-monospace,monospace;letter-spacing:0;opacity:.9}
 .dt-shared-contact [data-dt=contact]{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;gap:7px;border-top:1px solid color-mix(in srgb,currentColor 22%,transparent);font-size:16px;font-weight:var(--weight)}
 .dt-shared-contact:not(.dt-out) [data-dt=contact]{color:var(--accent)}
-.dt-shared-contact.dt-out .duo-avatar{background:var(--surface);color:var(--accent)}
+.dt-shared-contact .dc-caption{padding-bottom:12px;line-height:1.35}
+.dt-shared-contact .dc-public:only-child{padding-bottom:3px}

@@ -220,7 +220,7 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | Saved contacts | Alphabetical list, namesakes, profile and blocked contact | [Light](mockups/mvp-contacts-light.png) | [Dark](mockups/mvp-contacts-dark.png) | [Light](mockups/glass/mvp-contacts-light.png) | [Dark](mockups/glass/mvp-contacts-dark.png) |
 | Contact list states | First contact, no matches and largest text | [Light](mockups/mvp-contacts-states-light.png) | [Dark](mockups/mvp-contacts-states-dark.png) | [Light](mockups/glass/mvp-contacts-states-light.png) | [Dark](mockups/glass/mvp-contacts-states-dark.png) |
 | Share contact | Row menu, profile actions, recipient picker and sent card | [Light](mockups/mvp-contact-share-light.png) | [Dark](mockups/mvp-contact-share-dark.png) | [Light](mockups/glass/mvp-contact-share-light.png) | [Dark](mockups/glass/mvp-contact-share-dark.png) |
-| Receive a contact | Incoming card, review and saved contact | [Light](mockups/mvp-contact-receive-light.png) | [Dark](mockups/mvp-contact-receive-dark.png) | [Light](mockups/glass/mvp-contact-receive-light.png) | [Dark](mockups/glass/mvp-contact-receive-dark.png) |
+| Receive a contact | Pending verification, your address, caption, review and saved contact | [Light](mockups/mvp-contact-receive-light.png) | [Dark](mockups/mvp-contact-receive-dark.png) | [Light](mockups/glass/mvp-contact-receive-light.png) | [Dark](mockups/glass/mvp-contact-receive-dark.png) |
 | Remove from Contacts | Confirmation, updated list and blocked address | [Light](mockups/mvp-contact-remove-light.png) | [Dark](mockups/mvp-contact-remove-dark.png) | [Light](mockups/glass/mvp-contact-remove-light.png) | [Dark](mockups/glass/mvp-contact-remove-dark.png) |
 | New chat · Peer limits | Active and earlier group footnotes, search beyond the limit by name and address | [Light](mockups/mvp-peer-limits-light.png) | [Dark](mockups/mvp-peer-limits-dark.png) | [Light](mockups/glass/mvp-peer-limits-light.png) | [Dark](mockups/glass/mvp-peer-limits-dark.png) |
 | Active peers | New, saved, blocked and unnamed peers | [Light](mockups/mvp-active-peers-light.png) | [Dark](mockups/mvp-active-peers-dark.png) | [Light](mockups/glass/mvp-active-peers-light.png) | [Dark](mockups/glass/mvp-active-peers-dark.png) |
@@ -991,6 +991,8 @@ From [Chats](MagHop-iOS.html?screen=mvp-chats#library), choose **Contacts** to b
 
 ### Sharing and removing saved contacts
 
+**MH-004 · After 1.0.0.** Use the same [card labels and examples](shared/saved-contacts.js) on all four devices. Compare the [sent card in Pop Dark](mockups/mvp-contact-share-dark.png) and the [three incoming states](mockups/mvp-contact-receive-light.png). The table links to every platform in Pop and Glass, Light and Dark.
+
 | Task | iPhone | iPad | Mac | iPhone Duo |
 | --- | --- | --- | --- | --- |
 | Open quick actions | [Hold a row](MagHop-iOS.html?screen=mvp-contactsMenu#library) | [Menu](MagHop-iPadOS.html?screen=contacts-menu) | [Secondary click](MagHop-macOS.html?screen=contacts-menu) | [Cover menu](MagHop-iPhone-Duo.html?screen=contacts-cover-menu) |
@@ -1009,11 +1011,34 @@ From [Chats](MagHop-iOS.html?screen=mvp-chats#library), choose **Contacts** to b
 
 **Choose one recipient.** Search the current identity’s saved contacts by name or address. Exclude yourself, Eli and blocked addresses. Keep offline contacts eligible. Distinguish namesakes by address, and disable Send until a recipient is selected. If there are no eligible contacts, explain why and allow dismissal. Only the explicit send action can create a message. Recheck both addresses and permissions at that point. Use the existing chat with Maya, delivery receipts, relay rules and 24-hour retry window. Leave drafts intact. Sending the card does not start a chat with Eli.
 
-**Receiving and trust.** In the incoming examples Maya receives the card from Alex. Show **Add contact** for a new address. Review the sender, name and full destination with a copy action. Let Maya choose an optional local label. **Save contact** returns to the same message and changes matching cards to **View contact**. Match by the whole normalized address. Never overwrite an existing label or unblock an address. Preserve blocked-address restrictions even after removing a contact. No automatic save, network lookup, verification or chat with Eli. Treat the shared name as a suggestion. The sender’s signature cannot establish the third party’s identity. Apply normal signature protections before displaying the card. Validate the destination before exposing actions. Confirm the card format with the messaging team before implementation.
+**Chats.** Use **Contact · Eli Brooks** for a received card and **You: Contact · Eli Brooks** for a sent card. Use the public name on the verified card. If absent, use **Contact** or **You: Contact**. Never insert a private label.
+
+**Appearance.** Preserve the address-based initials color inside sent bubbles, including [Pop Dark](mockups/mvp-contact-share-dark.png). Add a 1 pt inset stroke using the initials color at 60% opacity so the circle remains visible against the bubble. Show any accompanying message once, between the address and the action, with the same timestamp and receipt as the card.
+
+| Card in the conversation | Content and action |
+| --- | --- |
+| Signature pending | Show **Contact card** and **Not verified yet**. Withhold the name, address, accompanying text and actions. Apply the existing hidden-message rules if the signature is invalid. |
+| Verified message with the recipient’s own address | Show initials, **Your address** and the short address. |
+| Verified message with a new address | Show the public name or **LXMF contact**, short address and **Add contact**. |
+| Verified message with a saved address | Offer **View contact** for the exact saved destination. Preserve its name and any block. |
+
+Omit the divider and action row entirely when there is no action. Give these cards no button role or empty tap target. Keep hidden details out of VoiceOver. Verify the message and validate the full address before enabling any action. A valid sender signature does not establish the other person’s identity.
+
+**Notes on every device.** In the [recipient picker](MagHop-iOS.html?screen=mvp-contactsShare#library), use **Only the public name and LXMF address will be sent.** Without a public name use **Only the LXMF address will be sent.** In [Review contact](MagHop-iOS.html?screen=mvp-contactsReview#library), use **Check the address with Eli before sharing sensitive information.** Without a name, use **Check the address with this person before sharing sensitive information.**
+
+**Saving a shared contact.** Show who shared the card, all 32 hexadecimal digits and **Copy address**. Suggest the shared name once in **Contact name (optional)**. Clearing it or leaving only spaces saves an empty local name. Use the short address in the directory when a display label is needed. Keep the original card intact. Only **Save contact** writes to Contacts. Return to the same conversation and change matching cards to **View contact**. Match the entire normalized address. Never overwrite an existing label, unblock an address, verify a person automatically, start a chat or initiate a lookup on receipt or save.
+
+**Availability changes.** Recheck before sending or opening. Announce the same feedback once to VoiceOver.
+
+| What changed | Feedback | Recovery |
+| --- | --- | --- |
+| Sharing is no longer possible | **You can no longer share this contact.** | Stop the send. |
+| The selected recipient is no longer eligible | **This recipient is unavailable. Choose someone else.** | Clear the selection and keep the picker open. |
+| A saved entry disappeared before opening | **This contact is no longer available.** | Stay in the current view. |
 
 **Remove locally.** Confirm the name in **Remove [name] from Contacts?** and show **Cancel** first. Include the address ending in ambiguous cases. **Remove** forgets only the saved entry for the current identity. Keep the thread, drafts, shared cards, media, history and any existing block. For an unblocked person, explain that they can still write. Stop future contacts-only updates, including photo and status, without promising deletion on another device. Recompute the visible name from public data or the address. Refresh the count and restore the search, reading position and focus to the next available row or empty state. A chat deletion remains independent.
 
-**Feedback and access.** Persist before showing success. On failure keep the current state and offer **Try again** with **Couldn’t save contact.** or **Couldn’t remove contact.** Make both commands available as VoiceOver custom actions. Read each recipient’s name, address ending and selection. Label the card with its sender, public name if available and address ending. Announce a save or removal once. Support keyboard menus, Escape to cancel, text wrapping and safe default focus on Cancel. Avoid placing controls on the Duo fold.
+**Feedback and access.** Persist before showing success. On failure keep the current state and offer **Try again** with **Couldn’t save contact.** or **Couldn’t remove contact.** Make both commands available as VoiceOver custom actions. Read each recipient’s name, address ending and selection. For a verified card, read the sender, permitted name, address ending, accompanying text and available action in order. Announce a save or removal once. Support keyboard menus, Escape to cancel, text wrapping and safe default focus on Cancel. Avoid placing controls on the Duo fold.
 
 ### Chats sync on iPhone and iPad
 
@@ -1117,7 +1142,7 @@ In **Connection** and each server’s **Active peers**, tap anywhere on a row to
 
 **Recognize the person.** Give the [whole row](MagHop-iOS.html?screen=mvp-apServer#library) a trailing chevron, a [pressed fill](MagHop-iOS.html?screen=mvp-apPressed#library) and a separate [focus ring](MagHop-iOS.html?screen=mvp-apFocused#library). A checked person means **In contacts**. A slash and **Blocked** take priority. Add a short address for unnamed people or duplicate names. In the choice show the available photo or initials, name, **Last heard 5 min ago**, all 32 digits under **LXMF address** and **Names and photos aren’t verified. Check the address.** A recent announce gives no guarantee of a live link.
 
-**Save deliberately.** In [Review contact](MagHop-iOS.html?screen=mvp-apReview#library) prefill **Contact name** only if a name exists. Show **Saved on this device. They won’t be notified.** Enable **Save contact** after trimming leaves a nonempty name. Keep the announcement separate from local edits. Restore the original list, scroll position and focus. [Contact saved](MagHop-iOS.html?screen=mvp-apAdded#library) offers **Message**. On iPad and Mac, show this confirmation in the title area so it leaves the list and server controls visible. Send no request or message on save.
+**Save deliberately.** When adding an active peer from [Review contact](MagHop-iOS.html?screen=mvp-apReview#library), prefill **Contact name** only if a name exists. Show **Saved on this device. They won’t be notified.** Enable **Save contact** after trimming leaves a nonempty name. Keep the announcement separate from local edits. Restore the original list, scroll position and focus. [Contact saved](MagHop-iOS.html?screen=mvp-apAdded#library) offers **Message**. On iPad and Mac, show this confirmation in the title area so it leaves the list and server controls visible. Send no request or message on save.
 
 **Live changes.** Match by active identity and full destination. Combine duplicates in [Connection](MagHop-iOS.html?screen=mvp-apConnection#library) using the newest observation. After 30 minutes the row leaves the list. Keep the open choice, local edits and real last-heard time even if rows move, expire or disconnect. Detach a popover if its anchor disappears. Recheck saved and blocked state before acting. If [all connections drop](MagHop-iOS.html?screen=mvp-apAway#library), show **Messages will wait for a connection.** Keep both actions for a new peer. Only sending creates a **Queued** message. On Duo, preserve the selection across [Open](MagHop-iPhone-Duo.html?screen=peer-open) and [Seated](MagHop-iPhone-Duo.html?screen=peer-seated).
 

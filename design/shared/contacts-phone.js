@@ -11,10 +11,10 @@ const phoneContacts=(()=>{
    ['contactsMenu','Contact menu','Touch and hold a saved contact in Contacts or search results. Message opens the chat. Share contact opens a private MagHop picker. Copy address copies the full LXMF destination.','Accessibility|Offer the same actions through VoiceOver. Support a secondary click and Shift + F10. Separate Remove from Contacts in red and always confirm.','contacts,contactsActions,contactsShare,contactsRemove'],
    ['contactsActions','Contact actions','Place Share contact below Offline delivery near the end of a saved profile, followed by a separate Remove from Contacts button. Keep Message and Call in the footer.','Entry points|Use the same profile from a chat and Contacts. Do not offer these actions on unsaved peers. Blocked contacts can be removed without unblocking them.','contactsDetail,contactsShare,contactsRemove,contactsRestricted'],
    ['contactsShare','Share contact','Preview the exact public name and LXMF address. Search saved MagHop contacts by name or address and choose one. The example shows Maya selected. Only Send starts delivery.','Privacy|Start with no selection. Exclude yourself, the shared contact and blocked addresses. Omit a missing public name. Never substitute the sender’s private nickname. No profile photo, status, history, block or trust information travels with the card.','contactsMenu,contactsActions,contactsSent'],
-   ['contactsSent','Sent contact','Alex sent Eli’s contact to Maya. View contact opens Eli’s saved profile. Sending a card never starts a conversation with Eli.','Delivery|Use the normal message queue and receipts for the chat with Maya. Derive initials locally and keep the original public card intact if an alias changes.','contactsShare,contactsReceived,contactsActions']]],
+   ['contactsSent','Sent contact','Alex sent Eli’s contact to Maya. In Chats show You: Contact · Eli Brooks. View contact opens Eli’s saved profile. Sending a card never starts a conversation with Eli.','Delivery|Use the normal message queue and receipts for the chat with Maya. Derive initials locally and keep the original public card intact if an alias changes.','contactsShare,contactsReceived,contactsActions']]],
   ['mvp-contact-receive','Receive a contact',[
-   ['contactsReceived','Received contact','Maya receives a contact from Alex Morgan. Add contact opens a review step. Receiving the card does not save it or contact Eli.','Match by address|A matching saved address shows View contact. Keep the saved name and any existing restrictions. A matching name alone is insufficient.','contactsReview,contactsSaved,contactsSent'],
-   ['contactsReview','Review shared contact','Identify who shared the address. Show all 32 hexadecimal digits with Copy address. A local name is optional. Only Save contact adds it to the address book.','Trust|The sender cannot verify the identity of a third party. Ask the recipient to check the address independently. Recheck for a duplicate or restriction before saving.','contactsReceived,contactsSaved'],
+   ['contactsReceived','Received contact','Maya receives a contact from Alex Morgan. In Chats show Contact · Eli Brooks. Only verified cards for someone else have a button. Add contact opens a review step. Receiving the card does not save it or contact Eli.','Match by address|A matching saved address shows View contact. Keep the saved name and any existing restrictions. A matching name alone is insufficient.','contactsReview,contactsSaved,contactsSent'],
+   ['contactsReview','Review shared contact','Identify who shared the address. Show all 32 hexadecimal digits with Copy address. A local name is optional. Clearing it leaves the saved name empty. Only Save contact adds it to the address book.','Trust|The sender cannot verify the identity of a third party. Ask the recipient to check the address independently. Recheck for a duplicate or restriction before saving.','contactsReceived,contactsSaved'],
    ['contactsSaved','Contact saved','Return to the same conversation after saving. Offer View contact in place of Add contact for every card with the saved address.','Feedback|Announce the successful save once. Keep the original card content. A local nickname belongs to the recipient’s address book alone.','contactsReceived,contactsDetail,contactsRemove']]],
   ['mvp-contact-remove','Remove a contact',[
    ['contactsRemove','Remove from Contacts','Confirm the specific contact. Cancel is the safe default. Remove changes the current identity’s local address book only.','Scope|Preserve chats, messages, attachments and existing restrictions. Recompute contacts-only sharing immediately. Removal cannot recall a card already sent.','contactsActions,contactsRemoved,contactsRestricted'],
@@ -31,7 +31,7 @@ const phoneContacts=(()=>{
  const chat=frame=>['contactsSent','contactsReceived','contactsSaved'].includes(frame);
  const examples=new Set(boards.filter(b=>b[0].startsWith('mvp-contact-')).flatMap(b=>b[2].map(row=>row[0])));
  const removed=new Set();
- let savedCard=null,removedLabel='Eli Brooks',feedback='',picked='',recipientQuery='',shared=null,alias='',returnTo=null,toastTimer,press;
+ let lastCard=null,savedCard=null,removedLabel='Eli Brooks',feedback='',picked='',recipientQuery='',shared=null,alias='',returnTo=null,toastTimer,press;
  const act=key=>'data-contacts="'+key+'"';
  const root=()=>document.querySelector('#mock .directory');
  const field=()=>root()?.querySelector('[data-contacts-search]');
@@ -61,7 +61,7 @@ const phoneContacts=(()=>{
  /** Restore by full address so duplicate names remain independent through navigation. */
  function prepare(frame,remember){
   if(!frames.has(frame)){
-   if(blSingle){source=origin='';adding=false;removed.clear();savedCard=null}
+   if(blSingle){source=origin='';adding=false;removed.clear();savedCard=null;lastCard=null}
    return;
   }
   if(restore){restore=false;return}
@@ -128,7 +128,7 @@ const phoneContacts=(()=>{
   const suffix=C.secondary(rows,p)===C.short(p)&&p.name?' · '+p.addr.slice(-4):'';
   return maDialog('Remove '+mvLabel(p)+suffix+' from Contacts?',C.removeNote(p),[['cancelRemove','Cancel'],['confirmRemove','Remove',true]],'contacts');
  }
- const toast=text=>'<div class="directory-toast" role="status">'+C.actionIcon('check',18)+'<span>'+h(text)+'</span></div>';
+ const toast=text=>'<div class="directory-toast" role="status">'+(Object.values(C.unavailable).includes(text)?icon('info'):C.actionIcon('check',18))+'<span>'+h(text)+'</span></div>';
  const sender=()=>({name:'Alex Morgan',tone:'blue',addr:idDestination,signature:'Valid'});
  const publicLabel=card=>card.name||'LXMF contact';
  const initialAvatar=card=>mvAvatar({...card,tone:'blue'});
@@ -156,7 +156,7 @@ const phoneContacts=(()=>{
   const label=publicLabel(card),addr=card.addr;
   return mvTitle('Share contact')+mvCard('<div class="directory-preview">'+initialAvatar(card)+
    '<div class="mv-txt"><strong><bdi>'+h(label)+'</bdi></strong><span class="mv-code">'+addr.slice(0,16)+'<br>'+addr.slice(16)+'</span></div></div>')+
-   mvHint(card.name?'Only '+label.split(' ')[0]+'’s public name and LXMF address will be sent.':'Only the LXMF address will be sent.')+
+   mvHint(C.shareNote(card))+
    '<h3>Send to</h3><div class="inbox-search">'+icon('lookup')+
    '<input data-contacts-recipient-search type="search" aria-label="Search recipients" placeholder="Name or address" dir="auto" autocorrect="off" autocomplete="off" autocapitalize="none" spellcheck="false" value="'+h(q)+'">'+
    '<button type="button" aria-label="Clear search" '+act('clearRecipients')+'>'+icon('close')+'</button></div>'+
@@ -166,12 +166,19 @@ const phoneContacts=(()=>{
   return mvTitle('Review contact')+'<div class="mv-person">'+initialAvatar(card)+mvTitle(publicLabel(card))+
    '<div class="directory-by">Shared by '+h(sender().name)+'</div></div>'+mvSection('LXMF address',mvAddressCard(card.addr))+
    mvField('Contact name (optional)','cardAlias',value,'Name','dir="auto" data-contacts-alias')+mvHint('This name is only for your contact list.')+
-   mvCallout('info','Check the address with '+(card.name?card.name.split(' ')[0]:'this person')+' before sharing sensitive information.');
+   mvCallout('info',C.trustNote(card));
  }
  /** Render the public payload on both sides. A saved alias can only affect the local action. */
  function transcript(peer,card,out,known){
   let log='<div class="mv-day">Today</div>';
-  if(card.addr===C.create().find(p=>p.id==='eli').addr&&(!out||peer.id==='maya')){
+  let caption='';
+  if(!out){
+   const [pending,owner,item]=C.receivedCards(rhMaya.addr);
+   const staticCard=(time,content)=>'<div class="mv-message in" data-contacts-card><div class="mv-bub">'+content+'</div><div class="mv-receipt">'+time+'</div></div>';
+   log+=staticCard(pending.time,C.waiting());
+   log+=staticCard(owner.time,'<span class="directory-inside">'+initialAvatar(owner.card)+'<span><bdi>Your address</bdi><span class="mv-code">'+C.short(owner.card)+'</span></span></span>');
+   caption=item.caption;
+  }else if(card.addr===C.create().find(p=>p.id==='eli').addr&&peer.id==='maya'){
    for(const [text,time,mine] of [
     ['Are you joining us on Saturday?','09:31',true],
     ['Yes! I just need a ride to the trailhead.','09:34',false],
@@ -181,8 +188,9 @@ const phoneContacts=(()=>{
   }
   const action=known?'View contact':'Add contact';
   return log+'<div class="mv-message '+(out?'out':'in')+'" data-contacts-card>'+
-   '<button type="button" class="mv-bub" '+act(known?'view':'review')+' aria-label="'+h((out?'You':'From '+mvLabel(peer))+', contact card, '+publicLabel(card)+', address ending in '+card.addr.slice(-4).split('').join(' ')+', '+action)+'">'+
+   '<button type="button" class="mv-bub" '+act(known?'view':'review')+' aria-label="'+h((out?'You':'From '+mvLabel(peer))+', contact card, '+publicLabel(card)+', address ending in '+card.addr.slice(-4).split('').join(' ')+', '+ (caption?caption+', ':'')+action)+'">'+
    '<span class="directory-inside">'+initialAvatar(card)+'<span><bdi>'+h(publicLabel(card))+'</bdi><span class="mv-code">'+h(C.short(card))+'</span></span></span>'+
+   (caption?'<span class="directory-caption">'+h(caption)+'</span>':'')+
    '<span class="directory-cta">'+(known?'':C.actionIcon('add',20))+action+'</span></button>'+
    '<div class="mv-receipt">09:41'+(out?' · '+icon(mvReceipts.Delivered)+'Delivered':'')+'</div></div>';
  }
@@ -269,6 +277,7 @@ const phoneContacts=(()=>{
   if(layer)trap(layer,phone.querySelector('[data-contacts=pick][data-addr="'+address+'"],.directory-actions [data-contacts=remove]'));
   if(chat(frame)){
    mvState.recipient=frame==='contactsSent'?records(source).find(p=>p.addr===picked)||mvState.recipient:sender();
+   if(shared)lastCard={p:mvState.recipient,preview:C.preview(shared,frame==='contactsSent'),time:'Now',unread:0};
    return;
   }
   if(detail(frame)||frame==='contactsReview'||frame==='contactsShare'||layer)return;
@@ -396,7 +405,8 @@ const phoneContacts=(()=>{
   }
   if(key==='send'){
    const rows=records(source),subject=rows.find(p=>p.addr===shared.addr),peer=C.recipients(rows,shared,'',idDestination).find(p=>p.addr===picked);
-   if(!peer||!subject||!C.card(subject))return;
+   if(!subject||!C.card(subject))return showToast(phone,C.unavailable.share);
+   if(!peer){picked='';phone.querySelector('.mv-foot').innerHTML=sendButton(rows,shared,picked);return showToast(phone,C.unavailable.recipient)}
    mvState.recipient=peer;go('contactsSent',false);return;
   }
   if((key==='review'||key==='save')&&brBlocked(shared.addr)){
@@ -408,7 +418,7 @@ const phoneContacts=(()=>{
   if(key==='save'){
    const existing=records(source).find(p=>p.addr===shared.addr);
    if(!existing){
-    savedCard={...shared,announcedName:shared.name,name:alias.trim()||shared.name,saved:true,blocked:false,heard:null,tone:'blue'};
+    savedCard={...shared,announcedName:shared.name,name:alias.trim(),saved:true,blocked:false,heard:null,tone:'blue'};
     removed.delete(shared.addr);
    }
    if(historyIds.at(-1)===mid('contactsReceived'))historyIds.pop();
@@ -420,13 +430,14 @@ const phoneContacts=(()=>{
   if(button.dataset.addr)address=button.dataset.addr;
   if(!source)source='contacts';
   const p=records(source).find(item=>item.addr===address);
-  if(!p)return;
+  if(!p)return showToast(phone,C.unavailable.open);
   if(key==='pick'||key==='view'){
    if(key==='pick')offset=body().scrollTop;
    mvState.recipient=p;
    go(p.blocked?'contactsBlocked':'contactsDetail');return;
   }
-  if(key==='share'&&C.card(p)){
+  if(key==='share'&&!C.card(p))return showToast(phone,C.unavailable.share);
+  if(key==='share'){
    shared=C.card(p);recipientQuery='';picked='';
    go('contactsShare');return;
   }
@@ -482,5 +493,5 @@ const phoneContacts=(()=>{
    else root().querySelector('[data-mv=back]').click();
   }
  });
- return {boards,frames,prepare,entry,mount,screen,saved,lookup,known,actions,position};
+ return {boards,frames,prepare,entry,mount,screen,saved,lookup,known,actions,position,latest:()=>lastCard};
 })();
