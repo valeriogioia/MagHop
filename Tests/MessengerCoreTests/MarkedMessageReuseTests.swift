@@ -96,13 +96,16 @@ private struct ReuseHarness {
         #expect(await eventually { events.relaysHeard.count > heard })
     }
 
-    /// The relay, which confirms a deposit or closes the link without a word.
+    /// The relay, which confirms a deposit or closes the link without a word. The deposit of a contact
+    /// card is too long for one packet and comes as a resource.
     func relay(confirms: Bool) -> LinkAgent {
         let name = KnownAspect.lxmfPropagation.rawValue
         guard !confirms else { return LinkAgent(node: node, identity: RelayKeys.north, fullName: name) }
-        return LinkAgent(node: node, identity: RelayKeys.north, fullName: name, proveData: false) { linkID, _, responder in
+        let relay = LinkAgent(node: node, identity: RelayKeys.north, fullName: name, proveData: false) { linkID, _, responder in
             responder.close(linkID: linkID).packets
         }
+        relay.closesOnResource()
+        return relay
     }
 
     /// Hands a message to the engine, as new or tried again, or with `resuming` after a stop.
@@ -139,6 +142,11 @@ private struct ReuseHarness {
     }
 }
 
+/// The first deposit a relay got, as one packet or as a resource.
+private func firstDeposit(_ relay: LinkAgent) -> Data? {
+    relay.data.first ?? relay.resources.first?.data
+}
+
 /// The message inside a deposit, opened as the recipient would.
 private func openDeposit(_ container: Data) throws -> LXMFMessage.Unpacked {
     let stamped = try #require(LXMFPropagationDeposit.parseContainer(container).messages.first)
@@ -160,14 +168,14 @@ struct MarkedMessageReuseTests {
         await harness.send(content, id: id, sentAt: sentAt)
         #expect(await eventually { harness.events.outbound(id).last == .storageUnconfirmed(node: Self.north) })
         silent.stop()
-        let first = try #require(silent.data.first)
+        let first = try #require(firstDeposit(silent))
         let fields = try openDeposit(first).fields
         #expect(marker.matches(fields) && content.matches(fields))
 
         let confirming = harness.relay(confirms: true)
         await harness.send(content, id: id, sentAt: sentAt)
         #expect(await eventually { harness.events.outbound(id).contains(where: isStored) })
-        #expect(confirming.data.first == first)
+        #expect(firstDeposit(confirming) == first)
         #expect(harness.preparedDeposits == 1)
         #expect(Set(harness.builtHashes(id)).count == 1)
         await harness.finish()
@@ -182,7 +190,7 @@ struct MarkedMessageReuseTests {
         await harness.send(content, id: id, sentAt: sentAt)
         #expect(await eventually { harness.events.outbound(id).last == .storageUnconfirmed(node: Self.north) })
         silent.stop()
-        let first = try #require(silent.data.first)
+        let first = try #require(firstDeposit(silent))
         let direct = messagesToPeer(harness.node).count
 
         await harness.engine.stop()
@@ -191,7 +199,7 @@ struct MarkedMessageReuseTests {
         try await harness.announceRelay()
         await harness.send(content, id: id, sentAt: sentAt, resuming: true)
         #expect(await eventually(timeout: 15) { harness.events.outbound(id).contains(where: isStored) })
-        #expect(confirming.data.first == first)
+        #expect(firstDeposit(confirming) == first)
         #expect(harness.preparedDeposits == 1)
         #expect(messagesToPeer(harness.node).count == direct, "a message that may be on a relay is not sent directly as well")
         #expect(Set(harness.builtHashes(id)).count == 1)

@@ -113,6 +113,7 @@ final class LinkAgent: @unchecked Sendable {
         var oversize: Oversize
         var pause = Pause.off
         var losesParts = false
+        var closesOnResource = false
         var onData: (@Sendable (Data, Data, inout LinkResponder) -> [Data])?
     }
 
@@ -226,6 +227,12 @@ final class LinkAgent: @unchecked Sendable {
         state.withLock { $0.losesParts = true }
     }
 
+    /// Closes the link of every resource from now on once it is whole, without its proof: the sender
+    /// never learns that it arrived.
+    func closesOnResource() {
+        state.withLock { $0.closesOnResource = true }
+    }
+
     /// The links `events` report as established.
     private static func openLinks(_ events: [LinkResponder.Event]) -> Set<Data> {
         Set(events.compactMap { if case .established(let linkID, _) = $0 { return linkID } else { return nil } })
@@ -274,6 +281,11 @@ final class LinkAgent: @unchecked Sendable {
                 let output = state.responder.receive(packet)
                 state.seen.events += output.events
                 state.seen.transfers += output.transfers
+                let isWhole = output.transfers.contains { if case .resourceReceived = $0.event { return true } else { return false } }
+                if state.closesOnResource, isWhole {
+                    outgoing += state.responder.close(linkID: packet.destinationHash).packets
+                    continue
+                }
                 outgoing += output.packets
                 for event in output.events {
                     if case .data(let linkID, let plaintext, _, _) = event, let onData = state.onData {
