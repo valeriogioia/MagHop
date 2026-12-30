@@ -181,9 +181,13 @@ struct InstantNotificationExplanation: View {
                     Text(section.title)
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text(section.body)
-                        .font(.subheadline)
-                        .foregroundStyle(InstantNotificationTextStyle())
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(section.paragraphs, id: \.self) { paragraph in
+                            Text(paragraph)
+                                .font(.subheadline)
+                                .foregroundStyle(InstantNotificationTextStyle())
+                        }
+                    }
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }

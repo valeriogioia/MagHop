@@ -12,7 +12,7 @@ public enum InstantNotificationText {
         /// The heading.
         public let title: String
         /// The explanation under it.
-        public let body: String
+        public let paragraphs: [String]
     }
 
     /// The name of the switch.
@@ -29,19 +29,22 @@ public enum InstantNotificationText {
     public static let sections = [
         Section(
             title: "MagHop’s server",
-            body: "Our server links your MagHop address to a code from Apple that identifies MagHop on this device. It sees when a message arrives for you and how large it is. It can’t read your text or open your photos, videos, voice notes or files."
+            paragraphs: [
+                "Our server links your MagHop address to a code from Apple that identifies MagHop on this device. It sees when a message arrives for you and how large it is. It can’t read your text or open your photos, videos, voice notes or files.",
+                "The sender’s app tells our server which updates don’t need a “New message” alert. The server can’t tell who sent an update or whether it’s a receipt, reaction, profile photo or status update.",
+            ]
         ),
         Section(
             title: "Apple",
-            body: "Apple sees when MagHop sends an alert to this device. We send only “New message”. Apple sees neither the sender nor the message."
+            paragraphs: ["Apple sees when MagHop sends an alert to this device. We send only “New message”. Apple sees neither the sender nor the message."]
         ),
         Section(
             title: "Which messages arrive sooner?",
-            body: "Only messages that reach MagHop’s server. Alerts for other messages may arrive later."
+            paragraphs: ["Only messages that reach MagHop’s server. Alerts for other messages may arrive later."]
         ),
         Section(
             title: "If you turn this off",
-            body: "Our server removes the link between your address and this device. Messages may arrive later. Everything else still works."
+            paragraphs: ["Our server removes the link between your address and this device. Messages may arrive later. Everything else still works."]
         ),
     ]
     /// The link after the explanation.

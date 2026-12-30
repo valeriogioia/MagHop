@@ -46,7 +46,7 @@ struct InstantNotificationEnvironmentTests {
             Words.title, Words.noticeTitle, Words.summary, Words.next, Words.explanation, Words.policy, Words.off, Words.denied,
             Words.pending, Words.removing, Words.otherServers, Words.addServer, Words.identityRemoval,
             SupportContact.privacyPolicyURL.absoluteString, AppLockErasureText.warning,
-        ] + Words.sections.flatMap { [$0.title, $0.body] }
+        ] + Words.sections.flatMap { [$0.title] + $0.paragraphs }
         for text in texts {
             #expect(design.contains(text), "\(text)")
         }
