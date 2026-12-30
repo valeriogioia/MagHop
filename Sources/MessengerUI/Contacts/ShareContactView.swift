@@ -45,6 +45,8 @@ private struct ShareContactScreen: View {
     /// Why the last Send sent nothing.
     @ViewState private var problem: String?
     @ViewState private var marked: ActivePeerFocus?
+    /// The height the card and the people have together.
+    @ViewState private var listHeight: CGFloat = .infinity
     @FocusState private var keyboard: ActivePeerFocus?
     @AccessibilityFocusState private var spoken: ActivePeerFocus?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -71,6 +73,10 @@ private struct ShareContactScreen: View {
     /// Whether the card stays in place over the list; on iPhone and with the largest text they
     /// scroll together.
     private var pinsCard: Bool { surface != .phone && !dynamicTypeSize.isAccessibilitySize }
+
+    /// Whether the pinned card makes room for the people while iPad types with the keyboard on the
+    /// screen, which in landscape leaves little more than the card.
+    private var hidesCard: Bool { surface == .wide && pinsCard && isTyping && listHeight < 420 }
 
     /// The space at the sides.
     private var inset: CGFloat {
@@ -192,6 +198,7 @@ private struct ShareContactScreen: View {
                 .scrollDismissesKeyboard(.interactively)
                 .scrollBounceBehavior(.basedOnSize)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
             .onChange(of: share.text) {
                 marked = nil
                 proxy.scrollTo(pinsCard ? Self.top : Self.sendTo, anchor: .top)
@@ -214,7 +221,7 @@ private struct ShareContactScreen: View {
     /// The card where it is not in a pane, Send to and the field.
     private func heading(_ results: SavedContactResults, proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if split == nil {
+            if split == nil, !hidesCard {
                 card.padding(.bottom, surface == .phone ? 24 : 16)
             }
             Text(ContactShareText.sendTo)
