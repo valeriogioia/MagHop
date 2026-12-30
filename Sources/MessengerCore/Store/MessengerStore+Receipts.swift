@@ -93,10 +93,9 @@ extension MessengerStore {
         receiptLedger.introducedAt
     }
 
-    /// Records the LXMF hash the engine built for one of our messages, and whether it asked for
-    /// a receipt. The first marker choice recorded is kept. Returns the message when it changed.
-    @discardableResult
-    public func recordOutboundMessage(id: UUID, messageHash: Data, requestsReceipt: Bool) -> StoredMessage? {
+    /// Writes since when messages carry the markers with the next flush, unless it is saved already:
+    /// a relaunch must decide the same for a message as before.
+    func keepIntroductions() {
         if receiptsIntroductionUnsaved {
             receiptsDirty = true
         }
@@ -106,10 +105,18 @@ extension MessengerStore {
         if statusesIntroductionUnsaved {
             statusesDirty = true
         }
+    }
+
+    /// Records the LXMF hash the engine built for one of our messages, and whether it asked for
+    /// a receipt. The first choice the engine reports is kept, in place of the one stored before it was
+    /// built. Returns the message when it changed.
+    @discardableResult
+    public func recordOutboundMessage(id: UUID, messageHash: Data, requestsReceipt: Bool) -> StoredMessage? {
+        keepIntroductions()
         return mutateOutbound(id) { message in
             guard message.outboundHash != messageHash || message.requestsReceipt == nil else { return false }
+            if message.outboundHash == nil || message.requestsReceipt == nil { message.requestsReceipt = requestsReceipt }
             message.outboundHash = Data(messageHash)
-            message.requestsReceipt = message.requestsReceipt ?? requestsReceipt
             return true
         }
     }
@@ -220,7 +227,9 @@ extension MessengerStore {
             hashes.append(entry.messageHash)
             return true
         }
-        let pending = PendingReceipt(id: UUID(), peer: peer, messageHashes: hashes, issuedAt: now, retryUntil: now.addingTimeInterval(window))
+        let pending = PendingReceipt(
+            id: UUID(), peer: peer, messageHashes: hashes, issuedAt: now.asStored, retryUntil: now.addingTimeInterval(window)
+        )
         receiptLedger.pending.append(pending)
         receiptLedger.sentTimes.append(now)
         receiptsDirty = true

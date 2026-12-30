@@ -141,7 +141,9 @@ extension MessengerModel {
     /// checked both people.
     fileprivate func sendContactCard(_ card: SharedContact, to recipient: Data) async -> UUID {
         let id = UUID()
-        let stored = store.addOutbound(id: id, to: recipient, text: card.fallbackText, at: now(), sharedContact: card)
+        let stored = store.addOutbound(
+            id: id, to: recipient, text: card.fallbackText, at: now(), sharedContact: card, requestsReceipt: receiptChoiceOfNewMessages
+        )
         saveNow()
         reloadPeers()
         reloadConversation(recipient)

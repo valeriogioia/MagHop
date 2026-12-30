@@ -163,6 +163,12 @@ extension MessengerModel {
         settings.sendsDeliveryReceipts && engine is any DeliveryReceiptHandling
     }
 
+    /// Whether a new message asks for a delivery receipt, to store with it before the engine gets it;
+    /// nil when the engine does not handle receipts.
+    var receiptChoiceOfNewMessages: Bool? {
+        engine is any DeliveryReceiptHandling ? newMessagesCarryReceiptMarker : nil
+    }
+
     // MARK: Sending
 
     /// Why a message with attachments was not sent.
@@ -233,7 +239,7 @@ extension MessengerModel {
         }
         let stored = store.addOutbound(
             id: id, to: destination, text: body, at: sentAt, attachments: records, encodedSize: decision.total,
-            sendsDirectly: sendDirectly ? true : nil, reply: reference.reply
+            sendsDirectly: sendDirectly ? true : nil, reply: reference.reply, requestsReceipt: receiptChoiceOfNewMessages
         )
         finishReply(for: destination)
         attachmentDrafts[destination] = nil
