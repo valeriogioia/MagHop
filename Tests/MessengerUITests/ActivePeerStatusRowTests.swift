@@ -122,6 +122,26 @@ struct ActivePeerStatusRowTests {
         #expect(height(people, width: 300, size: .accessibility3, isPane: false) > short + 10)
     }
 
+    /// The card beside the list of an open or half-open iPhone Duo shows all of the status, until
+    /// it is withdrawn.
+    @Test("The card of iPhone Duo shows the whole status", arguments: [false, true])
+    func duoCard(isWide: Bool) throws {
+        let people = try People(1)
+        defer { people.remove() }
+        let contacts = ContactsModel.shared(for: people.model)
+        let peers = ActivePeerActionsModel(contacts: contacts)
+        peers.open(try #require(ActivePeerSearchModel(contacts: contacts).results(now: people.now).matches.first).row)
+        let height = {
+            let card = ActivePeerCard(peers: peers, isWide: isWide) { _, _ in }.frame(width: isWide ? 620 : 350)
+            return NSHostingView(rootView: card).fittingSize.height
+        }
+        let without = height()
+        people.note(Self.long, of: 0)
+        #expect(height() > without + 10)
+        people.note(nil, of: 0)
+        #expect(height() == without)
+    }
+
     /// 1,000 people, half of them with a status, while announces arrive: what each one costs, with
     /// the layout of the window, and what a new status costs.
     @Test func manyPeople() async throws {

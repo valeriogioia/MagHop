@@ -4,6 +4,7 @@
 [Radio transfer notes and boards](radio-send/README.md) cover the decision on Send, route checks and 24-hour retry window for the update after 1.0.0.
 
 [Add a radio over Wi-Fi · MH-012](radio/index.html) covers the Bluetooth LE and Wi-Fi choices in Connection on iPhone, iPad, Mac and iPhone Duo.
+[Transmit power adjusted](radio/index.html?screen=power) shows the confirmed power and a short explanation when the radio accepts a lower value. See [confirmation rules and examples](radio/README.md#confirmed-transmit-power).
 [Radio setup notes and boards](radio/README.md) define the bridge address, port, retry and route counts for the update after 1.0.0.
 
 **[Animated GIFs · MH-011](gifs/index.html)** · After 1.0.0, review the draft, playback, viewer, previews and limits on iPhone, iPad, Mac and iPhone Duo.
@@ -137,6 +138,7 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | Safety from Chats | Row menu, delete chat and filtered inbox | [Light](mockups/mvp-block-inbox-light.png) | [Dark](mockups/mvp-block-inbox-dark.png) | [Light](mockups/glass/mvp-block-inbox-light.png) | [Dark](mockups/glass/mvp-block-inbox-dark.png) |
 | Block and retained history | Confirm block, read-only chat and blocked detail | [Light](mockups/mvp-block-local-light.png) | [Dark](mockups/mvp-block-local-dark.png) | [Light](mockups/glass/mvp-block-local-light.png) | [Dark](mockups/glass/mvp-block-local-dark.png) |
 | Compose a report | Reason, message consent, selection and review | [Light](mockups/mvp-report-compose-light.png) | [Dark](mockups/mvp-report-compose-dark.png) | [Light](mockups/glass/mvp-report-compose-light.png) | [Dark](mockups/glass/mvp-report-compose-dark.png) |
+| Hidden messages in reports | Hidden card and a change to the selection before submission | [Light](mockups/mvp-report-hidden-light.png) | [Dark](mockups/mvp-report-hidden-dark.png) | [Light](mockups/glass/mvp-report-hidden-light.png) | [Dark](mockups/glass/mvp-report-hidden-dark.png) |
 | Submit a report | Blocked contact, submitting, service error, offline and confirmation | [Light](mockups/mvp-report-delivery-light.png) | [Dark](mockups/mvp-report-delivery-dark.png) | [Light](mockups/glass/mvp-report-delivery-light.png) | [Dark](mockups/glass/mvp-report-delivery-dark.png) |
 | Blocked contacts | List, unblock confirmation and empty list | [Light](mockups/mvp-blocked-list-light.png) | [Dark](mockups/mvp-blocked-list-dark.png) | [Light](mockups/glass/mvp-blocked-list-light.png) | [Dark](mockups/glass/mvp-blocked-list-dark.png) |
 | Block by address | Paste, validation and confirmation | [Light](mockups/mvp-blocked-address-light.png) | [Dark](mockups/mvp-blocked-address-dark.png) | [Light](mockups/glass/mvp-blocked-address-light.png) | [Dark](mockups/glass/mvp-blocked-address-dark.png) |
@@ -407,7 +409,9 @@ Open **Report** from the contact, the conversation menu or the stranger banner. 
 
 Choose Spam, Harassment, Illegal content or Other. A note is optional. Before the user chooses a reason, explain that moderators will see their MagHop address and can reply. The message selection screen accepts zero or more messages from the reported address.
 
-**Hidden contact cards.** A [shared card](#sharing-and-removing-saved-contacts) awaiting verification or missing verification data is ineligible as evidence. Show the same placeholder and reason in the message picker. Omit the checkbox and **Include this message**. From the held message, keep **Continue without message** available to report the sender and choose other eligible messages. Exclude the hidden card from review and submission, including the plain-text fallback. If it becomes verified, require an explicit new selection. If a selected card becomes hidden, remove it from the selection and require a fresh review.
+**Hidden contact cards.** A [shared card](#sharing-and-removing-saved-contacts) awaiting verification or missing verification data is ineligible as evidence. Under [Report this message?](MagHop-iOS.html?screen=mvp-rpHidden#library), say “This message can’t be included. You can still report Alex and choose other messages.” Use the sender’s display name in place of Alex, or “the sender” when unnamed. Show **Contact details hidden** and the current verification reason here and in the picker. Omit the checkbox and **Include this message**. Keep **Continue without message** available. Exclude the hidden details from accessibility labels, review and submission, including the plain-text fallback. If verification succeeds, require a new explicit selection.
+
+**Selection changed.** Recheck the selected messages before submitting or retrying. If one becomes hidden, stop submission, remove it only from this report and return to the [message picker](MagHop-iOS.html?screen=mvp-rpChanged#library). Show “A hidden message was removed from your report. Review the report before sending.” Announce this once. Preserve all remaining choices, the note, reason and block preference. Keep **Review report** available even with no messages selected. Require a new review and a separate **Submit report** action. Try **Simulate hidden message** in the [review example](MagHop-iOS.html?screen=mvp-rpReview#library). The same rules apply to the compact report panels on other devices.
 
 **Review report** shows who receives the report and everything shared. In the [standard review](MagHop-iOS.html?screen=mvp-rpReview#library), the [blocked contact review](MagHop-iOS.html?screen=mvp-rpBlocked#library) and the [submitting state](MagHop-iOS.html?screen=mvp-rpSubmitting#library), keep **Your MagHop address** and **Reported LXMF address** in separate, read-only rows. Use the active identity for the first and the selected destination for the second. Show both full addresses in monospaced text. Allow line wrapping at large sizes. Include the reason, optional note and only the exact text and time of selected messages. The block choice sits outside this summary.
 
@@ -1122,6 +1126,10 @@ Drag the list down at its top in [Chats](MagHop-iOS.html?screen=mvp-chats#librar
 
 **Configured servers.** MH-012 also supports a [radio setup with no saved servers](radio-send/index.html?screen=radio-only). Count saved TCP servers separately from connected ones. A disconnected server still makes **Wait for server** available in a radio warning. An [RNode bridge over Wi-Fi](radio/README.md) never counts as a server.
 
+**Radio send limit.** When the radio has used its available airtime, keep the RNode **Connected**. It can still receive, and TCP routes remain available. Show **Radio send limit reached. Sending resumes automatically at 10:15.** in [Connection](radio/index.html?screen=limit) and **Radio limit reached · Next try at 10:15** beneath each affected [message](radio-send/index.html?screen=limit). Use the engine’s next eligible local time and include the day across midnight. This time describes the next attempt. Delivery may take longer.
+
+When the radio reports only `isAtAirtimeLimit`, use [**Radio send limit reached. Sending resumes automatically.**](radio/index.html?screen=limit&resume=unknown) and [**Radio limit reached · Will retry automatically**](radio-send/index.html?screen=limit&resume=unknown). Omit fixed quotas and countdowns. Never infer the next attempt by adding an hour or rounding to the next clock hour. Retry automatically while the app is open within the original 24-hour window. Keep the 30-second attachment warning and **Wait for server** rules unchanged. Announce the pause once with VoiceOver, even when several messages wait. Let users read each receipt on focus and clear the pause when the radio can send again.
+
 On iPhone, iPad and iPhone Duo, place both routes in a single card below the overall status. **TCP servers** shows saved and connected counts, for example **3 saved** and **2 connected**. Open the list to add, reorder or manage individual servers. The radio has its own row below TCP. Keep **Offline delivery** and **Active peers** available in Connection. On Mac, keep individual servers visible for pointer and keyboard reordering, with the radio below the list.
 
 | Interactive mockup | Both connected | Add radio | Reconnect | Radio only |
@@ -1231,6 +1239,8 @@ Show **Get messages sooner** immediately after setup, or at the first launch aft
 Both switch positions lead to the system question if permission is undecided. Check the current authorization on Continue and on return to the foreground. With an existing decision, return directly to the app. If the flow was interrupted after Continue but before the system question, **Enable notifications** resumes that step. Before linking the address to this device, require a completed notice, an enabled switch and permission. Opening the notice, opening its explanation or adjusting the draft sends nothing for this feature.
 
 **What our server sees** explains the new link between a MagHop address and the code Apple assigns to MagHop on this device. The server sees arrival times and message sizes. It cannot read messages or open their attachments. Apple sees when MagHop sends this device an alert. The only message sent to Apple is **New message**. Sender and contents stay private. Any richer preview is assembled on the device. End the explanation with the effect of turning the switch off and a [Privacy policy](https://maghop.app/privacy/) link.
+
+**Silent updates.** Keep the short summary unchanged. Before **Continue** and from Settings, explain under **MagHop’s server** that the sender’s app flags individual waiting updates that need no alert. The flag identifies neither the sender nor the type of update. Never show **New message** for receipts, reactions, profile photos or personal status updates alone. When an ordinary message is also waiting, keep its usual notification behavior. Let the explanation scroll through **Privacy policy** at every text size.
 
 On iPad and Duo, the explanation stays in the presentation that opened it. In Settings, push it inside the Notifications pane. From the notice, preserve the draft and return to it with Back. On Duo, use a plain canvas for the notice. At accessibility sizes, drop the decorative bell and let the text scroll above **Continue**. Keep Book Settings in one scrollable column clear of the fold. Use a trailing chevron on **Add MagHop server** to signal a review before saving.
 
@@ -1710,6 +1720,8 @@ These boards reuse the earlier screens in the HTML library. Use the current boar
 #### LoRa profiles
 
 For the radio concept, use the **Radio setup** and **Manual controls** boards above in [Pop](mockups/earlier/pop/) and [Glass](mockups/earlier/glass/). Show the name and spreading factor in the **LoRa profile** menu, its selected value and the **Profile** row in **Review your radio**.
+
+Review shows the requested settings before connection. After a successful adjustment, [Radio settings](radio/index.html?screen=power) shows the power the radio confirmed. Apply the same [power feedback](radio/README.md#confirmed-transmit-power) to manual edits and profile changes.
 
 | Short | Medium | Long |
 | --- | --- | --- |

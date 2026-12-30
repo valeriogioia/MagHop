@@ -11,7 +11,8 @@
   const button = (key, text, cls = '') => `<button data-in="${key}" class="${cls}">${text}</button>`;
   const back = title => button('back',icon('back',19)+title,'dn-link dn-back');
   const heading = label => `<h1 tabindex="-1">${label}</h1>`;
-  const sections = items => items.map(s => `<section><h2>${s.title}</h2><p>${s.body}</p></section>`).join('');
+  const sections = items => items.map(({title,paragraphs}) =>
+    `<section><h2>${title}</h2>${paragraphs.map(text => `<p>${text}</p>`).join('')}</section>`).join('');
   const link = () => button('info',c.link + icon('right',16),'dn-link dn-more');
   const toggle = () => `<button class="dn-row" data-in="toggle" role="switch" aria-checked="${choice.enabled}" aria-describedby="dn-note"${N.disabled(choice)?' disabled':''}>${c.title}<i aria-hidden="true"></i></button>`;
   const explanation = () => `<p id="dn-note">${N.note(choice)}</p>`;

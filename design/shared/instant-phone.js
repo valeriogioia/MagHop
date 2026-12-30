@@ -4,7 +4,7 @@ const phoneInstant=(()=>{
  const boards=[
   ['mvp-instant-notifications','Instant notifications',[
    ['niNotice','First notification notice','After setup, explain the address and device link before sharing anything. Instant notifications starts on. The switch changes only the draft.','Continue|Both choices lead to the system question when permission is undecided. Prevent swipe dismissal. Closing the app before Continue sends nothing. Show this notice again at the next opening.','niInfo,nPrompt,niUpdate,nOn'],
-   ['niInfo',c.link,'Use one explanation in the first notice and Settings. Opening it or the privacy policy never commits the choice.','Return|Preserve the draft, current permission and reading position. Return focus to What our server sees.','niNotice,nOn,niOther'],
+   ['niInfo',c.link,'Explain how the sender’s app marks updates that should stay silent. The server learns which updates to skip without learning the sender or the kind of update.','Return|Offer the same details before Continue and in Settings. Opening this page or the privacy policy leaves the choice unchanged. Restore the reading position and focus on return.','niNotice,nOn,niOther'],
    ['niUpdate','After an update','At first opening after the update, show the same notice once. This person has granted permission. No address is linked until Continue.','Existing decision|Continue returns to Chats without another system question if permission was granted or denied. Register only with permission and the switch on.','niNotice,niInfo,nDenied,chats'],
    ['niLarge','Largest text','Wrap the switch label above its control. Scroll to read the note, open details and review notification previews.','VoiceOver|Read Instant notifications, its state and its current note together. Keep the link separate. Preserve focus and the selected value when the text size changes.','nOn,niInfo,npLarge']]],
   ['mvp-instant-states','Instant notification states',[
@@ -74,15 +74,16 @@ const phoneInstant=(()=>{
    (foot?'<div class="mv-foot">'+foot+'</div>':'')+'<span class="mv-a11y" data-mv-status role="status"></span></div>';
  }
  /** Keep all four disclosures together. The policy link opens separately and leaves the draft intact. */
- function disclosure(){
-  return page(mvTitle(c.link)+'<div class="ni-info">'+c.sections.map(({title,body})=>'<section><h3>'+h(title)+'</h3><p>'+h(body)+'</p></section>').join('')+
-   '<a href="'+h(c.url)+'" target="_blank" rel="noopener noreferrer" class="ni-link">'+h(c.policy)+icon('next')+'</a></div>','','niReturn');
+ function disclosure(large){
+  return page(mvTitle(c.link)+'<div class="ni-info">'+c.sections.map(({title,paragraphs})=>
+   '<section><h3>'+h(title)+'</h3>'+paragraphs.map(text=>'<p>'+h(text)+'</p>').join('')+'</section>').join('')+
+   '<a href="'+h(c.url)+'" target="_blank" rel="noopener noreferrer" class="ni-link">'+h(c.policy)+icon('next')+'</a></div>','','niReturn',large);
  }
  /** Use the same generic lock-screen example for both cases and all preview choices. */
  function screen(frame,snapshot){
   const v=snapshot?N.create(presets[frame]):state;
   if(notices.has(frame))return notice(frame,v);
-  if(frame==='niInfo')return disclosure();
+  if(frame==='niInfo')return disclosure(!snapshot&&origin==='niLarge');
   if(frame==='niLate'||frame==='niQuiet')return '<div class="phone mv"><div class="lk-wall">'+icon('lock')+'<span>Wednesday, December 16</span><time>9:41</time>'+npBanner('npHidden',!snapshot).replace('data-mv="npNotice"','data-mv="niAlert"')+'</div></div>';
   if(frame==='niServer')return page(mvHero('globe')+mvTitle(c.add,c.other)+mvCard(mvRow(onboardingServer.label,onboardingServer.endpoint,'globe'))+mvHint('Your other servers will stay connected.'),mvButton('Add server',mvAct('niSave')),'niCancel');
   const enabled=v.permission==='granted',denied=v.permission==='denied',large=frame==='niLarge';
