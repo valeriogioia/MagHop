@@ -418,12 +418,14 @@ public final class MessengerStore {
     /// Stores a message we are about to send, in the queued state, with a retry window of
     /// `StoredMessage.retryWindow` from `date`.
     ///
-    /// Send the message with the date of the returned one (`Date.asStored`), which is part of its
-    /// LXMF hash, so that a relaunch builds the same message again.
+    /// Everything that goes into its LXMF hash is in the store from now on, so that a relaunch builds
+    /// the same message again: send it with the date of the returned one (`Date.asStored`), and give
+    /// `requestsReceipt`, whether it will ask for a delivery receipt, unless it is still in preparation.
     @discardableResult
     public func addOutbound(
         id: UUID, to destination: Data, text: String, at date: Date, attachments: [StoredAttachment]? = nil,
-        encodedSize: Int? = nil, sendsDirectly: Bool? = nil, reply: OutgoingReply? = nil, preparation: PendingPreparation? = nil
+        encodedSize: Int? = nil, sendsDirectly: Bool? = nil, reply: OutgoingReply? = nil, preparation: PendingPreparation? = nil,
+        requestsReceipt: Bool? = nil
     ) -> StoredMessage {
         let date = date.asStored
         var message = StoredMessage(
@@ -440,11 +442,13 @@ public final class MessengerStore {
         message.encodedSize = encodedSize
         message.sendsDirectly = sendsDirectly
         message.preparation = preparation
+        message.requestsReceipt = requestsReceipt
         message.reply = reply.map { StoredReply(messageHash: $0.messageHash, quote: $0.quote) }
         // Never above a message already in the conversation, even if the clock went back.
         message.orderedAt = Self.notBefore(conversations[destination]?.last?.orderingTime, date)
         openBatches[destination] = nil
         outboundIndex[id] = destination
+        keepIntroductions()
         append(message, unread: false)
         return message
     }

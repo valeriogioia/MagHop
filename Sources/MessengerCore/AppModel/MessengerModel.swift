@@ -1199,7 +1199,9 @@ public final class MessengerModel {
         guard !reference.stop else { return false }
         let id = UUID()
         let sentAt = now()
-        let stored = store.addOutbound(id: id, to: destination, text: draft.text, at: sentAt, reply: reference.reply)
+        let stored = store.addOutbound(
+            id: id, to: destination, text: draft.text, at: sentAt, reply: reference.reply, requestsReceipt: receiptChoiceOfNewMessages
+        )
         finishReply(for: destination)
         saveNow()
         reloadPeers()

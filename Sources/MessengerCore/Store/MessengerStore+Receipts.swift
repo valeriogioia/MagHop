@@ -93,10 +93,9 @@ extension MessengerStore {
         receiptLedger.introducedAt
     }
 
-    /// Records the LXMF hash the engine built for one of our messages, and whether it asked for
-    /// a receipt. The first marker choice recorded is kept. Returns the message when it changed.
-    @discardableResult
-    public func recordOutboundMessage(id: UUID, messageHash: Data, requestsReceipt: Bool) -> StoredMessage? {
+    /// Writes since when messages carry the markers with the next flush, unless it is saved already:
+    /// a relaunch must decide the same for a message as before.
+    func keepIntroductions() {
         if receiptsIntroductionUnsaved {
             receiptsDirty = true
         }
@@ -106,6 +105,13 @@ extension MessengerStore {
         if statusesIntroductionUnsaved {
             statusesDirty = true
         }
+    }
+
+    /// Records the LXMF hash the engine built for one of our messages, and whether it asked for
+    /// a receipt. The first marker choice recorded is kept. Returns the message when it changed.
+    @discardableResult
+    public func recordOutboundMessage(id: UUID, messageHash: Data, requestsReceipt: Bool) -> StoredMessage? {
+        keepIntroductions()
         return mutateOutbound(id) { message in
             guard message.outboundHash != messageHash || message.requestsReceipt == nil else { return false }
             message.outboundHash = Data(messageHash)
