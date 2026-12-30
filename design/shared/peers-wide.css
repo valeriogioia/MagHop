@@ -13,6 +13,16 @@
 [data-device=pad] #app .net-window .ap-row{min-height:52px;padding-block:8px}
 [data-device=pad] #app .net-window .ap-row .net-aside{min-width:90px}
 [data-device=pad] .ap-tag{font-size:14px}
+/* Fit the optional note inside the normal row. Address and alias lines grow it as needed. */
+#app .net-window .ap-row:has(.ap-personal){padding-block:3px}
+[data-device=pad] #app .net-window .ap-row:has(.ap-personal){padding-block:4px}
+#app .net-window .ap-row:has(.ap-personal) :is(.net-aside,.ap-tag){align-self:flex-start;margin-top:1px}
+#app .ap-personal{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#app .ap-personal bdi{color:var(--ink)}
+#app[data-large] .ap-personal{white-space:normal;overflow-wrap:anywhere}
+.ap-full-note{max-width:100%;overflow-wrap:anywhere;line-height:1.32;font-size:15px}
+[data-device=pad] .ap-full-note{font-size:17px}
+.ap-full-note p{margin-top:5px}
 #app .net-window:has(.ap-rows,.ap-notice) .net-body{scroll-padding-bottom:16px}
 #app .net-body:has(.ap-region):has([data-act="net:announce"]) .net-label{margin-top:11px}
 #app .net-body:has(.ap-region):has([data-act="net:announce"]) .net-face{margin-bottom:4px}
@@ -99,7 +109,9 @@
 [data-device=pad] #app .net-window:has(#ap-search):has([data-act="net:announce"]){height:min(100%,840px)}
 [data-device=pad] #app .net-window:has(#ap-search):has([data-act="net:announce"]) .net-header{min-height:60px;padding-block:8px}
 [data-device=pad] #app .net-body:has(#ap-search):has([data-act="net:announce"]) .net-row{min-height:44px;padding-block:4px}
-[data-device=pad] #app .net-body:has(#ap-search):has([data-act="net:announce"]) .ap-rows{--ap-limit:186px}
+[data-device=pad] #app .net-body:has(#ap-search):has([data-act="net:announce"]) .ap-rows{--ap-limit:188px}
+[data-device=pad] #app .net-body:has([data-act="net:announce"]) .ap-row:has(.ap-personal){padding-block:3px;line-height:1.2}
+[data-device=pad] #app .net-body:has([data-act="net:announce"]) .ap-row .ap-personal{line-height:1.2;margin-top:1px}
 [data-device=pad] #app .net-body:has(#ap-search):has([data-act="net:announce"]) .ap-rows:has(>:nth-child(5)){max-height:176px}
 [data-device=pad] #app .ap-region .ap-empty{font-size:16px}
 [data-device=pad] #app .ap-region .ap-empty p{font-size:15px}

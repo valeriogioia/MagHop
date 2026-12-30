@@ -76,7 +76,7 @@ const duoViews = [
   ['radio-book', 'Book', 'Connection', 'Connection stays on the left of the fold. Search active peers on the right.', 'book'],
   ['radio-upright', 'Upright', 'Connection', 'The route summary and active peers share a single scroll surface.', 'upright'],
   ['radio-seated', 'Seated', 'Connection', 'Keep both routes above the fold and the active peer list below. Search moves the results above the keyboard.', 'seated-chats'],
-  ['peer-server', 'Cover', 'Active peers', 'Choose any peer on Prometheus One. Back leads to Connection, where the same rows have the same actions.', 'chats'],
+  ['peer-server', 'Cover', 'Active peers', 'Read a personal status under the name when available. Choose the person for the full text. The time shows when this server last heard them.', 'chats'],
   ['peer-pressed', 'Cover', 'Pressed row', 'Press highlights the whole row. Lift to see the person. A drag cancels the press.', 'chats'],
   ['peer-new', 'Cover', 'New peer', 'Check the address before sending a message or reviewing a new contact.', 'chats'],
   ['peer-saved', 'Cover', 'Saved contact', 'Message Maya or open the saved contact. A person with a check means saved on this device.', 'chats'],

@@ -35,6 +35,14 @@
 .dp-who{flex:1;display:grid;min-width:0;text-align:left;gap:2px}
 .dp-who b{font-weight:var(--weight);overflow-wrap:anywhere}
 .dp-who small{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dp-name{display:flex;align-items:baseline;gap:6px;justify-content:space-between;min-width:0}
+.dp-name small{flex:none}
+.dp-who .dp-personal{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dp-personal bdi{color:var(--ink)}
+.dp-full-note{display:block;overflow-wrap:anywhere;line-height:1.32;margin-top:4px}
+.dp-identity:has(.dp-full-note){padding-right:36px}
+.dp-identity:has(.dp-full-note)>div{overflow-wrap:anywhere}
+#duo-screen .duo-upper .dp-identity:has(.dp-full-note){padding-right:0}
 .dp-list{margin-top:25px}
 .dp-list h2{margin:0 0 12px 3px}
 .dp-list p{margin:10px 6px}
