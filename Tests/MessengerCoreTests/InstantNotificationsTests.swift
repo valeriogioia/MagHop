@@ -477,6 +477,48 @@ struct InstantNotificationsTests {
         #expect(!device.state.isNoticeDue)
     }
 
+    @Test("Erase local data behind the App Lock takes the link back once it succeeded, also later", arguments: [true, false])
+    func erasure(isConfirmed: Bool) async throws {
+        let device = try Device(permission: .allowed, isOnline: isConfirmed, record: completed())
+        let harness = try await IdentityDeletionModelTests.Harness()
+        let model = harness.model
+        model.enableInstantNotifications(device.state)
+        await device.state.refresh()
+        await device.settle()
+        // The server may know the address also while its answer is missing.
+        #expect(device.state.registration == (isConfirmed ? .active : .waiting))
+        #expect(device.state.isIdentityLinked)
+        await device.service.setOnline(false)
+        let saved = try device.storage.load()
+
+        let suite = "maghop.tests.erasure.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppLockStore(secrets: InMemoryKeychain(), account: "erasure", iterations: 1_000)
+        let lock = AppLockController(store: store, biometrics: nil, defaults: defaults)
+        #expect(await lock.enable(pin: "123456"))
+        lock.eraseLocalDataHandler = { false }
+        #expect(await lock.eraseLocalData() == false)
+        await device.settle()
+        #expect(try device.storage.load() == saved)
+        #expect(device.state.isIdentityLinked)
+
+        lock.eraseLocalDataHandler = { await model.deleteIdentity() }
+        #expect(await lock.eraseLocalData())
+        await device.settle()
+        #expect(!device.state.isIdentityLinked)
+        #expect(device.state.isNoticeDue && device.state.isEnabled)
+        #expect(try device.storage.load().entries.map(\.link) == saved.entries.map(\.link))
+
+        device.restart()
+        await device.service.setOnline(true)
+        device.state.useNoIdentity()
+        await device.settle()
+        #expect(await device.service.links.isEmpty)
+        #expect(await device.service.requests.last == .remove(try #require(saved.entries.first).link.address))
+        #expect(try device.storage.load().entries.isEmpty)
+    }
+
     // MARK: - The file
 
     @Test("A damaged file shows the notice again and links nothing")

@@ -31,7 +31,7 @@ struct AppLockScreen: View {
             case .locked: self = .biometric
             case .pin, .delayed: self = .pin(unavailable: false)
             case .unavailable: self = .pin(unavailable: true)
-            case .forgot: self = .forgot
+            case .forgot, .erase: self = .forgot
             default: return nil
             }
         }
@@ -782,6 +782,18 @@ struct AppLockKeypad: View {
     }
 }
 
+/// The texts of Erase local data.
+enum AppLockErasureText {
+    /// What is lost.
+    static let warning = "This permanently removes the identity, chats, contacts and pending messages from this device. Without a backup or private key, the identity is lost. This can’t be undone."
+
+    /// The alert message: what is lost and, for an address linked by Instant notifications, that
+    /// the link goes too. It never names the address, which the lock keeps hidden.
+    static func alertMessage(isLinked: Bool) -> String {
+        warning + (isLinked ? " \(InstantNotificationText.identityRemoval)" : "")
+    }
+}
+
 /// Forgot your PIN? (`lkForgot`, `lkNoAccess`, `lkErase`): no reset; with Face ID, unlock and
 /// back up the identity first. Only a saved identity backup recovers the same address; chats
 /// and contacts are not in it. Erase local data… asks for a separate confirmation.
@@ -811,6 +823,7 @@ struct AppLockForgotView: View {
     /// The explanation and the three actions.
     var body: some View {
         let faceID = lock.unlocksWithBiometrics
+        let isLinked = InstantNotificationEnvironment.shared.isIdentityLinked
         ScrollView {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                 AppLockBackButton(action: back)
@@ -868,8 +881,16 @@ struct AppLockForgotView: View {
             Button("Cancel", role: .cancel) {}
             Button("Erase local data", role: .destructive, action: erase)
         } message: {
-            Text("This permanently removes the identity, chats, contacts and pending messages from this device. Without a backup or private key, the identity is lost. This can’t be undone.")
+            Text(AppLockErasureText.alertMessage(isLinked: isLinked))
         }
+        #if DEBUG
+        .task {
+            guard AppLockEnvironment.screenshot(options: .current) == .erase else { return }
+            // An open alert keeps its text, so the demo state comes first.
+            try? await Task.sleep(for: .seconds(3))
+            confirmsErasure = true
+        }
+        #endif
     }
 
     #if os(macOS)

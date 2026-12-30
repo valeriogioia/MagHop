@@ -113,8 +113,8 @@ import RNSKit
 ///   (App Lock off), `app-lock-setup` (Create PIN), `app-lock-on` (PIN & Face ID),
 ///   `app-lock-verify` (Enter current PIN), `app-lock-delay` (Lock after), the lock screens
 ///   `app-lock-locked` (Face ID), `app-lock-pin`, `app-lock-unavailable` (Face ID can't run),
-///   `app-lock-delayed` (the wait after six wrong PINs), `app-lock-forgot` (Forgot your PIN?) and
-///   the app switcher cover `app-lock-cover` run on a throwaway in-memory lock with a simulated
+///   `app-lock-delayed` (the wait after six wrong PINs), `app-lock-forgot` (Forgot your PIN?),
+///   `app-lock-erase` (Erase local data?) and the app switcher cover `app-lock-cover` run on a throwaway in-memory lock with a simulated
 ///   Face ID (see `AppLockEnvironment`). With `--mock-engine`, the block, report, help and mute
 ///   states of `SafetyScreenshot` (`safety-chat`, `report-review`, `blocked-contacts`, `help`, …).
 ///   With `--mock-engine`, the reply and reaction states of `ReferenceScreenshot` in Maya Chen's

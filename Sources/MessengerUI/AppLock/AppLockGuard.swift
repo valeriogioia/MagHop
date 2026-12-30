@@ -44,6 +44,8 @@ enum AppLockEnvironment {
         case delayed = "app-lock-delayed"
         /// Forgot your PIN? with Face ID available (`lkForgot`).
         case forgot = "app-lock-forgot"
+        /// Erase local data? over Forgot your PIN? (`lkErase`).
+        case erase = "app-lock-erase"
         /// The app switcher cover (`lkCover`).
         case cover = "app-lock-cover"
 
@@ -52,7 +54,7 @@ enum AppLockEnvironment {
             switch self {
             case .privacy: return [.settings, .privacy]
             case .settings, .setup, .settingsOn, .verify, .delay: return [.settings, .privacy, .appLock]
-            case .locked, .pin, .unavailable, .delayed, .forgot, .cover: return nil
+            case .locked, .pin, .unavailable, .delayed, .forgot, .erase, .cover: return nil
             }
         }
 
