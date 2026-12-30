@@ -6984,7 +6984,7 @@ function bindReplies(phone){
 const mvReceipts={Queued:'time','Waiting for path':'hours',Sent:'tick','Stored for delivery':'relayTray',Delivered:'proved','Not delivered':'caution'};
 function mvMessage(text,time,state='',reason='',sender=''){
  const receipt=state+(reason?': '+reason:'');
- return '<div class="mv-message '+(state?'out':'in')+'" data-receipt="'+h(state)+'" data-message-time="'+h(time)+'" data-failure="'+h(reason)+'" role="group" aria-label="'+h((state?'You':'From '+(sender||'this contact'))+', '+text+', '+time+(state?', '+receipt:''))+'"><div aria-hidden="true" class="mv-bub">'+h(text)+'</div><div aria-hidden="true" class="mv-receipt '+(reason?'bad':'')+'">'+h(time)+(state?' · '+icon(mvReceipts[state])+h(receipt):'')+'</div>'+(state==='Not delivered'?ctxRecovery():'')+'</div>';
+ return '<div class="mv-message '+(state?'out':'in')+'" data-receipt="'+h(state)+'" data-message-time="'+h(time)+'" data-failure="'+h(reason)+'" role="group" aria-label="'+h((state?'You':'From '+(sender||'this contact'))+', '+text+', '+time+(state?', '+receipt:''))+'"><div aria-hidden="true" class="mv-bub">'+SavedContacts.addressText(text,h)+'</div><div aria-hidden="true" class="mv-receipt '+(reason?'bad':'')+'">'+h(time)+(state?' · '+icon(mvReceipts[state])+h(receipt):'')+'</div>'+(state==='Not delivered'?ctxRecovery():'')+'</div>';
 }
 function mvWarnings(snapshot,invalidOnly=false,author='Received.'){
  const show=!snapshot&&mvState.revealed;
@@ -12060,7 +12060,7 @@ function rpClose(destination) {
 function rpChoice(type, key, label, checked, detail = '') {
     const group = type === 'radio' ? ' name="rp-reason"' : '';
     return '<label class="mv-row rp-choice"><input type="' + type + '"' + group + ' data-rp-choice value="' + h(key) + '"' +
-        (checked ? ' checked' : '') + '><span class="rp-choice-text"><strong>' + h(label) + '</strong>' +
+        (checked ? ' checked' : '') + '><span class="rp-choice-text"><strong>' + SavedContacts.addressText(label,h) + '</strong>' +
         (detail ? '<small>' + h(detail) + '</small>' : '') + '</span></label>';
 }
 
@@ -12077,7 +12077,7 @@ function rpMessageBody(name, index, voice) {
     const message = voice || rpMessages[index];
     return mvTitle('Report this message?', 'Choose whether to include this message in your report.') +
         '<figure class="mv-card rp-excerpt"><figcaption>' + h(name) + ' · ' + message.time + '</figcaption><blockquote>' +
-        h(message.text || message.file || 'Voice note') + '</blockquote></figure>' + mvHint(voice?.documents?'Attachments stay out of the report.':voice?'The audio file stays out of the report.':'You can change your selection before sending.');
+        SavedContacts.addressText(message.text || message.file || 'Voice note',h) + '</blockquote></figure>' + mvHint(voice?.documents?'Attachments stay out of the report.':voice?'The audio file stays out of the report.':'You can change your selection before sending.');
 }
 
 /** Format the current selection size for visual text and spoken feedback. */
@@ -12104,7 +12104,7 @@ function rpPayload(d) {
     ];
     if (d.note.trim()) lines.push('<div class="rp-freeform"><dt>Your note</dt><dd><bdi dir="auto">' + h(d.note.trim()) + '</bdi></dd></div>');
     const messages = (d.voice?[d.voice]:rpMessages).filter((message, index) => d.selected.has(index));
-    const selected = messages.map(message => '<li><time>' + h(message.time) + '</time><span>' + h(message.text) + '</span></li>').join('');
+    const selected = messages.map(message => '<li><time>' + h(message.time) + '</time><span>' + SavedContacts.addressText(message.text,h) + '</span></li>').join('');
     return '<div class="mv-card rp-payload"><dl>' + lines.join('') + '</dl><div class="rp-evidence"><strong>Messages</strong>' +
         (selected ? '<ul>' + selected + '</ul>' : '<span>None included</span>') + '</div></div>';
 }

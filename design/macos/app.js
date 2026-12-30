@@ -131,7 +131,7 @@ function highlight(str){
 }
 const searchField=(key,hint,v='',label=hint)=>`<label class="mac-field">${icon('search',16)}<input type="search" id="${key}" placeholder="${hint}" aria-label="${label}" autocomplete="off" value="${esc(v)}"><button data-act="clear:${key}" aria-label="Clear search" ${v?'':'hidden'}>${icon('close',14)}</button></label>`;
 function row(p,hit){
- const m=hit||p.messages.at(-1),at=people.indexOf(p),status=prefs.isBlocked(p.address)?'Blocked':m?.card?SavedContacts.preview(m.card,!!m.delivery):(live(p)?'Connected · ':'')+(m?.type==='photo'&&!m?.text?'Photo':m?.text||'Start a chat');
+ const m=hit||p.messages.at(-1),at=people.indexOf(p),status=prefs.isBlocked(p.address)?'Blocked':m?.waiting?SavedContacts.hiddenPreview:m?.own?SavedContacts.ownAddress:m?.card?SavedContacts.preview(m.card,!!m.delivery):(live(p)?'Connected · ':'')+(m?.type==='photo'&&!m?.text?'Photo':m?.text||'Start a chat');
  return `<button class="mac-row ${p===current&&!hit&&!blank?'active':''}" data-act="pick:${at}:${hit?p.messages.indexOf(hit):-1}">${avatar(p.name,s.theme==='pop'?40:36,live(p),p.address)}
  <span class="item-copy"><span class="item-top"><strong class="clip">${highlight(p.name)}</strong><time>${esc(hit?hit.time:p.last)}</time></span>
  <span class="snippet">${!live(p)&&m?.type==='file'?icon('file',14):!live(p)&&m?.delivery?(m.delivery==='Trying'?WideFiles.waves:icon(m.delivery==='Delivered'?'done':'clock',13)):''}<span class="clip">${highlight(hit?hit.text:status)}</span>${!hit&&p.unread?'<b>'+p.unread+'</b>':''}</span></span></button>`;
@@ -228,7 +228,7 @@ function message(m,index){
  const voice=m.type==='voice',music=m.type==='music',photo=m.type==='photo',file=m.type==='file';
  const doc=`<button class="doc" data-act="${m.relayLimit?'info':'file'}"${m.relayLimit?'':' aria-description="Opens the file details"'}>${icon('file',25)}<span>${esc(m.text)}<small>${esc(m.size||'124 KB')}</small></span></button>`;
  const notice=MessageSignatures[m.type];
- const contents=m.card?WideContacts.bubble(m,current.name):m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mac-image"><img src="macos/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:esc(m.text);
+ const contents=m.card?WideContacts.bubble(m,current.name):m.parts?bundle(m):notice?signatureNotice(m):m.type==='invalid'?invalidMessage(m):voice||music?audioRow(m):photo?`<button data-act="screen:photo" class="mac-image"><img src="macos/lake.jpg" alt="A wooden cabin by an alpine lake"></button>${m.text?'<p>'+esc(m.text)+'</p>':''}`:file?doc:WideContacts.addressText(m.text);
  return `<article class="msg${m.delivery?' mine':''}" data-index="${index}" tabindex="0" aria-label="${esc((m.delivery?'You':current.name)+', '+m.time+', '+(notice?notice.title+'. '+notice.detail+'. ':photo?'Photo. ':'')+m.text+(m.delivery?', '+deliveryText(m):''))}" aria-haspopup="menu">
  <div class="bubble-anchor"><div class="bubble${m.parts?' bundle':photo?' picture':voice||music?' audio':''}">${m.quote?quoted(m.quote):''}${contents}${m.caption&&!m.parts&&!voice?'<p class="caption">'+esc(m.caption)+'</p>':''}${m.emoji?`<button class="react-badge" data-act="react:${m.emoji}" title="Remove reaction">${m.emoji}</button>`:''}</div>
   <div class="context-btns">${notice||m.type==='invalid'?'':ib('reply','reply','Reply',15)}${ib('actions','more','Message actions',16)}</div></div>
@@ -300,7 +300,7 @@ function messageInfo(m){
  const notice=MessageSignatures[m.type];
  if(notice)return frame('Message info','<p class="mini-heading">'+esc(side)+'</p>'+signatureNotice(m)+'<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature',notice.value)+'</div><p class="helper">'+notice.help+'</p>',btn('close','Done','main'));
  if(m.type==='invalid')return frame('Message info','<div class="ins-data">'+tuple('Arrived',m.time)+tuple('Signature','Invalid')+'</div><p class="helper">The sender could not be verified. Treat this content with caution.</p>',btn('close','Done','main'));
- return frame('Message info',`<p class="mini-heading">${esc(side)}</p><p class="sample-text">${esc(m.text)}</p>
+ return frame('Message info',`<p class="mini-heading">${esc(side)}</p><p class="sample-text">${WideContacts.addressText(m.text)}</p>
  <div class="ins-data">${tuple(m.delivery?'Sent':'Received',m.time)}${tuple('Status',esc(deliveryText(m)||'Received'))+(m.parts?m.parts.map(f=>tuple(esc(f.title),f.kb+' KB')).join(''):'')+(m.type==='music'||m.type==='file'?tuple('Attachment',m.type==='music'?'87 KB':esc(m.size||'124 KB')):'')}
  ${m.delivery==='Stored for delivery'?tuple('Relay',esc(m.relay||'North relay'))+tuple('Stored',m.time):['Sent','Queued'].includes(m.delivery)?tuple('Confirmation','Pending'):['Waiting for path','Trying'].includes(m.delivery)?tuple('Last attempt','09:43')+tuple('Attempts','3')+tuple('Trying until','Tomorrow at '+m.time):m.delivery==='Not delivered'?tuple('Reason',m.reason):tuple('Route','Direct link')+tuple(m.delivery?'Delivery confirmed':'Signature',m.delivery?m.time:'Verified')}
  </div><p class="helper">${m.delivery==='Stored for delivery'?'The relay has a copy. The recipient’s device has not confirmed delivery.':['Waiting for path','Trying'].includes(m.delivery)?'MagHop will try again while the app is running. Closing the window keeps the app running.':m.delivery==='Delivered'?'This time shows when delivery was confirmed. It does not indicate that the message was read.':m.reason?'Try again starts a new 24-hour window.':'The route describes this message only.'}</p>`,(['Waiting for path','Trying'].includes(m.delivery)?btn('stop','Stop sending','red'):m.reason?btn('again','Try again'):'')+btn('close','Done','main'));
@@ -363,7 +363,7 @@ function modal(){
  case 'safety':return frame('Report '+p.name,`<p>MagHop moderators will see your address and can reply to you. You can block this contact separately.</p><label class="stack-label">Reason<select class="mac-control" id="reason"><option>Spam</option><option>Harassment</option><option>Illegal content</option><option>Other</option></select></label>
  <div class="ins-data">${tuple('Reported address','…'+p.address.slice(-8))}${tuple('Your address','…83ecabeb')}</div>
  <label class="stack-label">Additional details (optional)<textarea class="mac-control" id="reasonText" placeholder="Describe the issue"></textarea></label>
- <p class="helper">The report includes both public addresses and your reason. Only the messages you select below will be included.</p><div class="report-rows">${p.messages.filter(m=>!m.delivery).map(m=>'<label><input type="checkbox" name="reported" value="'+p.messages.indexOf(m)+'"> '+esc(m.text||'Photo')+'</label>').join('')}</div>`,cancel+btn('report','Review report','main'));
+ <p class="helper">The report includes both public addresses and your reason. Only the messages you select below will be included.</p><div class="report-rows">${WideContacts.reportRows(p.messages)}</div>`,cancel+btn('report','Review report','main'));
  case 'checkReport':return frame('Review report',`<p>${report}</p><div class="mini-heading">Reported address</div><code class="destination">${p.address}</code><div class="mini-heading">Your address</div><code class="destination">beee2e9c5c91c097b3d2a9e283ecabeb</code><p class="helper">Your public key and signature let MagHop verify the source of the report. Moderators can reply to your address. This preview won’t send any data.</p>${prefs.isBlocked(p.address)?'<b>Already blocked</b>':'<label><input id="alsoBlock" type="checkbox" checked> Also block</label>'}`,cancel+btn('submit','Submit report','main'));
  case 'photo':return `<section class="photo-view" role="dialog" aria-label="Photo viewer"><div>${ib('close','close','Close photo')}<strong>${n} · 09:38</strong><button class="photo-save" data-act="sampleSave:photo">${icon('download',16)}Save…</button></div><img src="macos/lake.jpg" alt="Cabin below the mountains reflected in an alpine lake"></section>`;
  case 'delete':return frame('Delete message?',`<p>This removes the message from this device only. It can’t be undone.</p>`,cancel+btn('deleteYes','Delete message','destructive'));
@@ -382,6 +382,7 @@ function popup(){
  if(panel==='emoji'||panel==='actions')body=`<div class="emoji-list">${emojis.map(e=>`<button data-act="${panel==='emoji'?'insert':'react'}:${e}">${e}</button>`).join('')}</div>`;
  if(panel==='actions'){
  const m=focusMsg,d=m.delivery;
+ if(m.waiting)return '<div id="pop" role="group" aria-label="Actions">'+opt('info','info','Message info')+opt('reportMessage','shield','Report sender…')+'</div>';
  if(MessageSignatures[m.type])return '<div id="pop" role="group" aria-label="Actions">'+opt('copy','copy','Copy')+opt('info','info','Message info')+'</div>';
  if(m.type==='invalid')return '<div id="pop" role="group" aria-label="Actions">'+opt('reveal','eye',m.exposed?'Hide message':'Show message')+(m.exposed?opt('copy','copy','Copy'):'')+opt('info','info','Message info')+'</div>';
  const hasText=m.type==='text'||m.type==='bundle'||(m.type==='voice'&&m.caption);
@@ -814,7 +815,7 @@ function handle(button){
  case 'stopYes':focusMsg.delivery='Not delivered';focusMsg.reason='Sending stopped.';overlay='';break;
  case 'blockYes':ContactStatus.remove(current.address);WideContacts.revoke(current.address);prefs.block(current.name,current.address);audio.pause();overlay='';toast('Contact blocked.');break;
  case 'reportMessage':go('safety');{const ch=$('input[name=reported][value="'+current.messages.indexOf(focusMsg)+'"]');if(ch)ch.checked=true}return;
- case 'report':report=esc($('#reason').value)+' · '+esc($('#reasonText').value.trim()||'No additional details');report+=$$('input[name=reported]:checked').map(i=>'<br>“'+esc(current.messages[+i.value].text)+'”').join('')||'<br>No messages selected.';overlay='checkReport';break;
+ case 'report':report=esc($('#reason').value)+' · '+esc($('#reasonText').value.trim()||'No additional details');report+=$$('input[name=reported]:checked').map(i=>WideContacts.evidence(current.messages[+i.value])).filter(Boolean).map(text=>'<br>“'+text+'”').join('')||'<br>No messages selected.';overlay='checkReport';break;
  case 'submit':if($('#alsoBlock')?.checked){ContactStatus.remove(current.address);WideContacts.revoke(current.address);prefs.block(current.name,current.address)}go('chat');toast('Preview complete. No report was sent.');return;
  case 'scan':return pickContact(extraPeers[0]);
  case 'review':{

@@ -407,6 +407,8 @@ Open **Report** from the contact, the conversation menu or the stranger banner. 
 
 Choose Spam, Harassment, Illegal content or Other. A note is optional. Before the user chooses a reason, explain that moderators will see their MagHop address and can reply. The message selection screen accepts zero or more messages from the reported address.
 
+**Hidden contact cards.** A [shared card](#sharing-and-removing-saved-contacts) awaiting verification or missing verification data is ineligible as evidence. Show the same placeholder and reason in the message picker. Omit the checkbox and **Include this message**. From the held message, keep **Continue without message** available to report the sender and choose other eligible messages. Exclude the hidden card from review and submission, including the plain-text fallback. If it becomes verified, require an explicit new selection. If a selected card becomes hidden, remove it from the selection and require a fresh review.
+
 **Review report** shows who receives the report and everything shared. In the [standard review](MagHop-iOS.html?screen=mvp-rpReview#library), the [blocked contact review](MagHop-iOS.html?screen=mvp-rpBlocked#library) and the [submitting state](MagHop-iOS.html?screen=mvp-rpSubmitting#library), keep **Your MagHop address** and **Reported LXMF address** in separate, read-only rows. Use the active identity for the first and the selected destination for the second. Show both full addresses in monospaced text. Allow line wrapping at large sizes. Include the reason, optional note and only the exact text and time of selected messages. The block choice sits outside this summary.
 
 **Reporter identity.** Reports identify the current MagHop address. Include the identity’s public key and a signature for the report. Explain their purpose on the review screen before submission. The backend can verify the source and rate-limit reports per identity. Moderators can reply over LXMF to the displayed address. A new identity requires a new review. Never silently submit a previous draft under a different address.
@@ -994,7 +996,7 @@ From [Chats](MagHop-iOS.html?screen=mvp-chats#library), choose **Contacts** to b
 
 ### Sharing and removing saved contacts
 
-**MH-004 · After 1.0.0.** Use the same [card labels and examples](shared/saved-contacts.js) on all four devices. Compare the [sent card in Pop Dark](mockups/mvp-contact-share-dark.png) and the [three incoming states](mockups/mvp-contact-receive-light.png). The table links to every platform in Pop and Glass, Light and Dark.
+**MH-004 · After 1.0.0.** Use the same [card labels and examples](shared/saved-contacts.js) on all four devices. Compare the [sent card in Pop Dark](mockups/mvp-contact-share-dark.png) and the [incoming cards](mockups/mvp-contact-receive-light.png). The table links to every platform in Pop and Glass, Light and Dark.
 
 | Task | iPhone | iPad | Mac | iPhone Duo |
 | --- | --- | --- | --- | --- |
@@ -1014,16 +1016,25 @@ From [Chats](MagHop-iOS.html?screen=mvp-chats#library), choose **Contacts** to b
 
 **Choose one recipient.** Search the current identity’s saved contacts by name or address. Exclude yourself, Eli and blocked addresses. Keep offline contacts eligible. Distinguish namesakes by address, and disable Send until a recipient is selected. If there are no eligible contacts, explain why and allow dismissal. Only the explicit send action can create a message. Recheck both addresses and permissions at that point. Use the existing chat with Maya, delivery receipts, relay rules and 24-hour retry window. Leave drafts intact. Sending the card does not start a chat with Eli.
 
+**Picker controls.** On Mac, keep **Cancel** visible. Escape and a click outside dismiss the panel without sending or saving. Omit window controls from the panel itself. On Mac and iPad, the first Tab focuses recipient search. Return in search selects a match. Only **Send** or ⌘Return with one eligible selection confirms delivery. Ignore repeated shortcuts and recheck eligibility before sending. On iPad, collapse the card preview and privacy note only when the keyboard leaves little vertical space. Keep the search, selection, results and send action available. Bring the preview back on selection or keyboard dismissal.
+
+**Addresses in text.** Use the system monospaced font for an LXMF address even within ordinary chat text, Message info, report evidence and the review. Leave surrounding prose in the body font. Keep all 32 hexadecimal digits together when possible. Otherwise wrap after digit 16, then at smaller groups if needed for accessibility. Disable hyphenation for the address. Keep the order left to right and preserve the original characters through copy and submission. A line break is purely visual.
+
 **Chats.** Use **Contact · Eli Brooks** for a received card and **You: Contact · Eli Brooks** for a sent card. Use the public name on the verified card. If absent, use **Contact** or **You: Contact**. Never insert a private label.
 
 **Appearance.** Preserve the address-based initials color inside sent bubbles, including [Pop Dark](mockups/mvp-contact-share-dark.png). Add a 1 pt inset stroke using the initials color at 60% opacity so the circle remains visible against the bubble. Show any accompanying message once, between the address and the action, with the same timestamp and receipt as the card.
 
 | Card in the conversation | Content and action |
 | --- | --- |
-| Signature pending | Show **Contact card** and **Not verified yet**. Withhold the name, address, accompanying text and actions. Apply the existing hidden-message rules if the signature is invalid. |
-| Verified message with the recipient’s own address | Show initials, **Your address** and the short address. |
+| [Signature pending](MagHop-iOS.html?screen=mvp-contactsReceived#library) | **Contact details hidden** with **Message not verified yet**. Update in place if verification succeeds. |
+| [Verification unavailable](MagHop-iOS.html?screen=mvp-contactsReceived&cardCheck=ended#library) | **Contact details hidden** with **Couldn’t verify message**. Omit the clock and retry action. Keep the details hidden permanently. |
+| Verified message with the recipient’s own address | Show initials, **This is your address** and the short address. |
 | Verified message with a new address | Show the public name or **LXMF contact**, short address and **Add contact**. |
 | Verified message with a saved address | Offer **View contact** for the exact saved destination. Preserve its name and any block. |
+
+**Hidden details.** Withhold the shared person’s name, initials, address, note, fallback text and contact actions. Keep them out of previews, search, VoiceOver, Copy and [reports](#report-an-address-or-selected-messages). In **Message info**, pair **Contact details hidden** with the existing signature status and explanation. Keep **Not verified yet** and **Couldn’t verify** on the Signature row. A failed check follows the separate [Invalid signature](#incoming-signatures) flow. Revealing untrusted text never enables a contact action.
+
+**Late arrivals.** Only the [timing line](#arrival-order) beneath a delayed card opens **Message info** on tap or click. Keep the card’s own Add or View behavior and provide **Message info** as a separate accessible action.
 
 Omit the divider and action row entirely when there is no action. Give these cards no button role or empty tap target. Keep hidden details out of VoiceOver. Verify the message and validate the full address before enabling any action. A valid sender signature does not establish the other person’s identity.
 
@@ -1395,7 +1406,7 @@ Leave the Chats preview, sort order, unread divider, counts and badge alone. Del
 
 ### Incoming signatures
 
-[Compare the incoming states](MagHop-iOS.html?screen=mvp-signature#library) and [open Message info](MagHop-iOS.html?screen=mvp-signatureInfo#library). These states describe one received message. The contact inspector reflects the latest received message only.
+[Compare the incoming states](MagHop-iOS.html?screen=mvp-signature#library) and [open Message info](MagHop-iOS.html?screen=mvp-signatureInfo#library). These states describe one received message. The contact inspector reflects the latest received message only. For [shared contact cards](#sharing-and-removing-saved-contacts), replace the pending or unavailable body with a protected placeholder and withhold Copy.
 
 | Evidence | In the conversation | Signature in Message info |
 | --- | --- | --- |

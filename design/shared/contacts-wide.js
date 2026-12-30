@@ -8,9 +8,9 @@
     'contacts-blocked':['Blocked contact','Keep the saved name and address. Suppress the photo, personal status and Message. Unblocking requires confirmation.'],
     'contacts-menu':['Contact actions',pad?'Touch and hold a row or press Shift F10 to share or remove that contact.':'Secondary-click a row or press Shift F10 to share or remove that contact.'],
     'contacts-share':['Share contact','Check the public name and full address. Search saved recipients by name or address. Nothing leaves MagHop.'],
-    'contacts-recipient':['Choose a recipient','Choose one other saved contact. Check the recipient before sending the card into their conversation.'],
+    'contacts-recipient':['Choose a recipient','Tab moves to search. Select one saved recipient, then confirm with Send or ⌘Return. Escape cancels.'],
     'contacts-sent':['Contact sent','View contact opens the local entry. Send a public name and LXMF address only. Preserve existing drafts.'],
-    'contacts-received':['Contact received','Receive a contact from Alex Morgan. Add contact opens a review. Sharing a contact never saves or verifies it.'],
+    'contacts-received':['Contact received','Hide unverified details. Identify your own address. Add contact opens a review. For a late card, its timestamp opens Message info.'],
     'contacts-review':['Review shared contact','Check the full address with the person. Save a private name on this device or cancel.'],
     'contacts-remove':['Remove from Contacts','Cancel is the safe default. Keep the conversation and any existing block.'],
     'contacts-removed':['Contact removed','Return to the list with one fewer contact. Keep messages, the search and scroll position.'],
@@ -85,7 +85,7 @@
         shared=C.card(eli);
         if(received){
           const cards=C.receivedCards(maya.addr).map(({time,waiting,own,card,caption})=>
-            msg(waiting?'Contact card · Not verified yet':C.preview(card),time,'','contact',{card:card||{},waiting,own,contactText:caption}));
+            msg(waiting?C.hiddenTitle:own?C.ownAddress:C.preview(card),time,'',waiting?C.hiddenState:'contact',{card:card||{},waiting,own,contactText:caption}));
           lines.splice(0,lines.length,...cards);
         }else lines.push(msg(C.preview(shared),'09:41','Delivered','contact',{card:shared}));
         exampleChats=people.slice();originalName=M.state.name;
@@ -204,7 +204,7 @@
   const noticeMarkup=()=>`<div role="status" class="directory-notice">${glyph('check')}${esc(removalText(eli))}</div>`;
 
   function shell(title,body,foot,variant){
-    const chrome=M.traffic().replace('data-act="close"','data-people="cancel"');
+    const chrome=pad?M.traffic().replace('data-act="close"','data-people="cancel"'):'';
     return `<section class="${kind}-panel directory directory-${variant}" role="dialog" tabindex="-1" aria-modal="true" aria-label="${title}">
       <div class="panel-top"><div>${chrome}</div><strong>${title}</strong><div></div></div>
       <div class="${kind}-scroll">${body}</div>
@@ -247,12 +247,30 @@
   function bubble(m,sender){
     if(m.waiting)return '<div class="directory-bubble">'+C.waiting()+'</div>';
     const card=m.card,known=lookup(card.addr),add=!known&&!blocked(card.addr);
-    if(m.own)return `<div class="directory-bubble"><span>${face(card,pad?46:42)}<span><strong>Your address</strong><code dir="ltr">${C.short(card)}</code></span></span></div>`;
+    if(m.own)return `<div class="directory-bubble"><span>${face(card,pad?46:42)}<span><strong>${C.ownAddress}</strong><code dir="ltr">${C.short(card)}</code></span></span></div>`;
     const caption=m.contactText?'<small class="directory-caption" dir="auto">'+esc(m.contactText)+'</small>':'';
     const spoken=[m.delivery?'Shared by you':'Shared by '+sender,titleOf(card),'Address ending in '+card.addr.slice(-4).split('').join(' '),m.contactText,add?'Add contact':'View contact'].filter(Boolean).join(', ');
     const data=`aria-label="${esc(spoken)}" data-people="card" data-address="${card.addr}" data-card-name="${esc(card.name)}" data-source="${esc(sender)}"`;
     return `<button type="button" class="directory-bubble" ${data}><span>${face(card,pad?46:42)}<span><strong dir="auto">${esc(titleOf(card))}</strong><code dir="ltr">${C.short(card)}</code></span></span>${caption}<span>${add?glyph('add')+'Add contact':'View contact'+M.icon('chevron',14)}</span></button>`;
   }
+  const addressText=text=>C.addressText(text,esc);
+
+  /** Show exactly the eligible evidence on both the selection and review screens. */
+  function evidence(m){
+    if(m.waiting)return '';
+    if(!m.card)return addressText(m.text||'Photo');
+    const card=m.card;
+    return (card.name?'Contact: '+esc(card.name)+'<br>':'')+'LXMF address:<br>'+addressText(card.addr)+
+      (m.contactText?'<br>'+addressText(m.contactText):'');
+  }
+  function reportRows(messages){
+    return messages.map((m,i)=>{
+      if(m.delivery)return '';
+      if(m.waiting)return '<div class="helper">'+esc(C.hiddenPreview)+'</div>';
+      return '<label><input type="checkbox" name="reported" value="'+i+'"><span>'+evidence(m)+'</span></label>';
+    }).join('');
+  }
+
   function review(){
     const isBlocked=blocked(shared.addr);
     const content=`<div class="directory-detail">
@@ -374,10 +392,7 @@
   }
   function returnLayer(){
     const previousLayer=layer;
-    if(previousLayer==='share'&&query){
-      const input=$('#recipient-search');input.value='';
-      input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();return;
-    }
+    if(previousLayer==='share')query='';
     const selectedFromList=fromList;
     fromList=false;layer='';
     if(M.state.screen==='contacts-review')M.state.screen='contacts-received';
@@ -477,6 +492,16 @@
     if(anchor&&(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')){
       e.preventDefault();openMenu(anchor);return true;
     }
+    if(layer==='share'&&e.target.closest('.directory-picker')){
+      if(e.key==='Tab'&&!e.shiftKey&&e.target.matches('.directory-picker')){
+        e.preventDefault();$('#recipient-search').focus();return true;
+      }
+      if(e.key==='Enter'&&e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
+        e.preventDefault();
+        if(!e.repeat)$('[data-people=send]:enabled')?.click();
+        return true;
+      }
+    }
     if(layer==='remove'&&e.key==='Tab'){
       e.preventDefault();
       const next=e.target.dataset.people==='cancelRemoval'?'confirmRemoval':'cancelRemoval';
@@ -544,7 +569,7 @@
     if(handleKey(e))return;
     if(layer&&layer!=='share')return;
     const search=layer==='share'?$('#recipient-search'):field();
-    const rows=[...app.querySelectorAll('.directory-row')],i=rows.indexOf(e.target);
+    const rows=[...app.querySelectorAll(layer==='share'?'#recipient-list .directory-row':'#directory-list .directory-row')],i=rows.indexOf(e.target);
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'&&search){search.focus();search.select()}
     else if(e.target===search&&e.key==='ArrowDown')(rows[0]||control('clear'))?.focus();
     else if(i!==-1&&e.key==='ArrowDown')rows[i+1]?.focus();
@@ -554,5 +579,5 @@
     else return;
     e.preventDefault();
   });
-  window.WideContacts={entry,html,manage,bubble,mount,prepare,isDirectory,dismiss,savedContact,remember,blocked,revoke,adding:()=>adding};
+  window.WideContacts={entry,html,manage,bubble,addressText,evidence,reportRows,mount,prepare,isDirectory,dismiss,savedContact,remember,blocked,revoke,adding:()=>adding};
 })();
