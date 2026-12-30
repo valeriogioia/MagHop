@@ -47,7 +47,7 @@ public struct ReportDraft: Equatable, Sendable {
     }
 
     /// What the message selection says after a chosen message was hidden and taken out.
-    public static let hiddenMessageNotice = "A selected message is hidden now and was removed. Review your report again."
+    public static let hiddenMessageNotice = "A hidden message was removed from your report. Review the report before sending."
 
     /// Takes out the chosen messages that are hidden in `conversation`, as a contact card that is not
     /// verified. They do not come back by themselves once they can be shown.
