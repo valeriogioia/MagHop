@@ -4,6 +4,7 @@
 [Radio transfer notes and boards](radio-send/README.md) cover the decision on Send, route checks and 24-hour retry window for the update after 1.0.0.
 
 [Add a radio over Wi-Fi · MH-012](radio/index.html) covers the Bluetooth LE and Wi-Fi choices in Connection on iPhone, iPad, Mac and iPhone Duo.
+[Transmit power adjusted](radio/index.html?screen=power) shows the confirmed power and a short explanation when the radio accepts a lower value. See [confirmation rules and examples](radio/README.md#confirmed-transmit-power).
 [Radio setup notes and boards](radio/README.md) define the bridge address, port, retry and route counts for the update after 1.0.0.
 
 **[Animated GIFs · MH-011](gifs/index.html)** · After 1.0.0, review the draft, playback, viewer, previews and limits on iPhone, iPad, Mac and iPhone Duo.
@@ -1122,6 +1123,10 @@ Drag the list down at its top in [Chats](MagHop-iOS.html?screen=mvp-chats#librar
 
 **Configured servers.** MH-012 also supports a [radio setup with no saved servers](radio-send/index.html?screen=radio-only). Count saved TCP servers separately from connected ones. A disconnected server still makes **Wait for server** available in a radio warning. An [RNode bridge over Wi-Fi](radio/README.md) never counts as a server.
 
+**Radio send limit.** When the radio has used its available airtime, keep the RNode **Connected**. It can still receive, and TCP routes remain available. Show **Radio send limit reached. Sending resumes automatically at 10:15.** in [Connection](radio/index.html?screen=limit) and **Radio limit reached · Next try at 10:15** beneath each affected [message](radio-send/index.html?screen=limit). Use the engine’s next eligible local time and include the day across midnight. This time describes the next attempt. Delivery may take longer.
+
+When the radio reports only `isAtAirtimeLimit`, use [**Radio send limit reached. Sending resumes automatically.**](radio/index.html?screen=limit&resume=unknown) and [**Radio limit reached · Will retry automatically**](radio-send/index.html?screen=limit&resume=unknown). Omit fixed quotas and countdowns. Never infer the next attempt by adding an hour or rounding to the next clock hour. Retry automatically while the app is open within the original 24-hour window. Keep the 30-second attachment warning and **Wait for server** rules unchanged. Announce the pause once with VoiceOver, even when several messages wait. Let users read each receipt on focus and clear the pause when the radio can send again.
+
 On iPhone, iPad and iPhone Duo, place both routes in a single card below the overall status. **TCP servers** shows saved and connected counts, for example **3 saved** and **2 connected**. Open the list to add, reorder or manage individual servers. The radio has its own row below TCP. Keep **Offline delivery** and **Active peers** available in Connection. On Mac, keep individual servers visible for pointer and keyboard reordering, with the radio below the list.
 
 | Interactive mockup | Both connected | Add radio | Reconnect | Radio only |
@@ -1710,6 +1715,8 @@ These boards reuse the earlier screens in the HTML library. Use the current boar
 #### LoRa profiles
 
 For the radio concept, use the **Radio setup** and **Manual controls** boards above in [Pop](mockups/earlier/pop/) and [Glass](mockups/earlier/glass/). Show the name and spreading factor in the **LoRa profile** menu, its selected value and the **Profile** row in **Review your radio**.
+
+Review shows the requested settings before connection. After a successful adjustment, [Radio settings](radio/index.html?screen=power) shows the power the radio confirmed. Apply the same [power feedback](radio/README.md#confirmed-transmit-power) to manual edits and profile changes.
 
 | Short | Medium | Long |
 | --- | --- | --- |

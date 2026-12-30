@@ -8,10 +8,15 @@
     wifi:['Wi-Fi details','Use the address and port shown by your radio. Use example fills sample values locally.'],
     connected:['Connected via Wi-Fi','Open the radio to inspect its transport and change the LoRa profile.'],
     error:['Radio unavailable','Retry just the radio or edit its address. No TCP server is disconnected.'],
-    bluetooth:['Connected via Bluetooth LE','Bluetooth remains a separate choice. The SF value follows the active profile.']
+    bluetooth:['Connected via Bluetooth LE','Bluetooth remains a separate choice. The SF value follows the active profile.'],
+    limit:['Radio send limit','The radio can still receive. TCP remains available. The time indicates when the radio can next transmit.'],
+    power:['Transmit power adjusted','This example radio accepted 17 dBm when asked for 20 dBm. Change the power and choose Apply to simulate another confirmation.']
   };
   const names={wifi:'Wi-Fi',bt:'Bluetooth LE'};
-  const demo={host:'192.168.1.50',port:'7633'};
+  // Sample controls and simulated reply only. Actual capabilities come from the RNode.
+  const demo={host:'192.168.1.50',port:'7633',powerOptions:Array.from({length:23},(_,n)=>n),powerLimit:17};
+  let power, draftPower, reducedFrom;
+  let limited, resumeKnown;
   let view, saved, host, port, err, profile, connected, timer, announce, endpoint;
   const group=html=>'<div class="group">'+html+'</div>';
   const header=name=>'<h1 tabindex="-1">'+name+'</h1>';
@@ -23,12 +28,16 @@
 
   function load(scene){
     clearTimeout(timer);
-    saved=scene==='connected'?'wifi':scene==='bluetooth'?'bt':null;
+    limited=scene==='limit';
+    resumeKnown=new URLSearchParams(location.search).get('resume')!=='unknown';
+    saved=scene==='connected'?'wifi':['bluetooth','power','limit'].includes(scene)?'bt':null;
+    power=draftPower=demo.powerLimit;
+    reducedFrom=scene==='power'?20:null;
     connected=true;err='';profile='Medium Fast';
     host=scene==='error'||saved==='wifi'?demo.host:'';
     port=demo.port;endpoint={...demo};
     if(scene==='error')err='Can’t reach the radio. Check its address and port.';
-    announce='09:39';view=scene;
+    announce='09:39';view=scene==='power'?'detail':scene;
     paint();
   }
 
@@ -40,10 +49,18 @@
   const state=(text,ok=true)=>'<small class="state '+(ok?'good':'')+'">'+text+'</small>';
   const caption=(title,extra='')=>'<h3>'+title+'<span>'+extra+'</span></h3>';
 
+  /** One local transmission pause applies to all queued messages on this radio. */
+  function limitNote(){
+    if(!limited)return '';
+    const when=resumeKnown?' at <time>10:15</time>':'';
+    return '<p class="airtime-note" role="status">'+icon('clock',18)+
+      '<span>Radio send limit reached. Sending resumes automatically'+when+'.</span></p>';
+  }
+
   function overview(){
     const servers=row('server','TCP servers','2 saved',state(connected?'1 connected':'Disconnected',connected),'servers');
-    const radio=row(radioGlyph(),saved?'RNode Alba':'Add radio',kind(),saved?state('Connected'):'',saved?'detail':'choose');
-    const details=btn('announce','Announce now','outline',linked()?'':'disabled');
+    const radio=row(radioGlyph(),saved?'RNode Alba':'Add radio',kind(),saved?state('Connected'):'',saved?'detail':'choose')+limitNote();
+    const details=btn('announce','Announce now','outline',connected||(saved&&!limited)?'':'disabled');
     const summary=wide()?`<div class="summary"><i>${icon('network',24)}</i><div><h2>${linked()?'Connected':'Disconnected'}</h2><small>${mac()?(connected?'1':'0')+' of 2 TCP servers connected':'Last announce · '+announce}</small></div>${details}</div>`:
       '<div class="summary">'+state(linked()?'Connected':'Disconnected',!!linked())+'</div>';
     const routes=mac()?caption('TCP servers')+serverRows()+caption('Radio')+group(radio):group(servers+radio);
@@ -73,6 +90,15 @@
   function field(key,label,value,hint){
     return `<label>${label}<input name="${key}" value="${escape(value)}" placeholder="${hint}" autocomplete="off" autocapitalize="off" spellcheck="false" ${key==='port'?'inputmode="numeric"':'inputmode="url"'}></label>`;
   }
+  /** The radio summary reflects only confirmed values, even during an edit. */
+  function modemSettings(){
+    const options=demo.powerOptions.map(n=>'<option value="'+n+'" '+(n===draftPower?'selected':'')+'>'+n+' dBm</option>');
+    const note=reducedFrom===null?'':'<p class="power-note" id="power-note">'+icon('info',18)+
+      '<span>The radio reduced transmit power from '+reducedFrom+' to '+power+' dBm.</span></p>';
+    return group('<label>LoRa profile<select id="profile">'+Object.keys(profiles).map(p=>'<option value="'+p+'" '+(profile===p?'selected':'')+'>'+ConnectionRadio.profileLabel(p)+'</option>').join('')+'</select></label>'+
+      '<label>TX power<select id="tx" aria-label="Transmit power" '+(note?'aria-describedby="power-note"':'')+'>'+options.join('')+'</select></label>'+note)+
+      (power===draftPower?'':btn('apply','Apply','primary'));
+  }
   function body(){
     switch(view){
       case 'choose':return '<p class="lead">How does this device connect to your RNode?</p>'+
@@ -84,10 +110,10 @@
          <p class="note">The default port is 7633. Messages travel over LoRa once they reach the radio.</p>
          <div role="status" id="issue">${escape(err)}</div>
          <button class="primary" type="submit" ${view==='busy'?'disabled':''}>${view==='busy'?'Connecting…':view==='error'?'Try again':'Connect'}</button></form>`;
-      case 'detail':return group(row(saved,'RNode Alba',kind(),state('Connected')))+
+      case 'detail':return group(row(saved,'RNode Alba',kind()+' · '+power+' dBm',state('Connected')))+
         (saved==='wifi'?group(row('wifi',escape(endpoint.host),'Port '+escape(endpoint.port),'','wifi')):'')+
-        group('<label>LoRa profile<select id="profile">'+Object.keys(profiles).map(p=>'<option value="'+p+'" '+(profile===p?'selected':'')+'>'+ConnectionRadio.profileLabel(p)+'</option>').join('')+'</select></label>')+
-        '<a class="link" href="../MagHop-iOS.html?screen=settings#library">All radio settings ↗</a>'+btn('choose','Change connection method','link');
+        modemSettings()+
+        '<a class="link" href="../MagHop-iOS.html?screen=settings&theme='+document.documentElement.dataset.theme+'&scheme='+document.documentElement.dataset.mode+'#library">All radio settings ↗</a>'+btn('choose','Change connection method','link');
       case 'servers':return serverRows()+'<p class="note">Changing a server keeps the radio connection in place.</p>';
       case 'tcp':return group(row('server','North station','relay.north.example:4242',state(connected?'Connected':'Disconnected',connected)))+btn('tcpToggle',connected?'Disconnect':'Connect','primary');
       default:return overview();
@@ -104,12 +130,26 @@
     el.innerHTML=status()+`<section class="setup ${head?'subpage':''}"><header>${nav}${wide()?heading:''}${!head&&!mac()&&device()!=='duo'?close:''}</header>
       <div class="screen-body">${wide()?'':heading}${body()}</div><div class="announce" role="status"></div></section>`;
     if($('.peers'))$('.peers').innerHTML=peerRows();
-    $('#sample').disabled=!['wifi','error'].includes(view);
+    $('#sample').disabled=!['wifi','error','limit'].includes(view);
+    $('#sample').textContent=view==='limit'?(resumeKnown?'Hide time':'Show time'):'Use example';
+    $('#board').textContent=view==='limit'&&!resumeKnown?'Sample PNG ↗':'View PNG ↗';
+    $('#limit-chat').hidden=view!=='limit';
+    if(view==='limit'){
+      const {theme,mode}=document.documentElement.dataset;
+      const params=new URLSearchParams({device:device(),theme,scheme:mode,screen:'limit'});
+      if(!resumeKnown)params.set('resume','unknown');
+      $('#limit-chat').href='../radio-send/index.html?'+params;
+      const link=new URL(location.href);
+      if(resumeKnown)link.searchParams.delete('resume');
+      else link.searchParams.set('resume','unknown');
+      try{history.replaceState(null,'',link.href)}catch{}
+    }
     if(focus)($('[name="'+focus+'"]')||$('[data-act="'+focus+'"]')||el.querySelector('h1'))?.focus({preventScroll:true});
   }
-  const home=()=>saved==='bt'?'bluetooth':saved?'connected':'connection';
+  const home=()=>limited?'limit':saved==='bt'?'bluetooth':saved?'connected':'connection';
   function go(key,focus='title'){
     clearTimeout(timer);
+    if(view==='detail'){reducedFrom=null;draftPower=power}
     view=key;err=key==='error'?'Can’t reach the radio. Check its address and port.':'';
     paint(focus);
   }
@@ -124,6 +164,15 @@
     if(!action)return;
     switch(action){
       case 'back':return back();
+      case 'apply':{
+        // Simulate an explicit successful response from this example RNode only.
+        const confirmed=Math.min(draftPower,demo.powerLimit);
+        reducedFrom=confirmed<draftPower?draftPower:null;
+        power=draftPower=confirmed;
+        paint();
+        $('#tx').focus();
+        return;
+      }
       case 'announce':announce='09:42';paint(action);$('.announce').textContent='Announce sent';return;
       case 'tcpToggle':connected=!connected;return go(home(),mac()?'tcp':'servers');
       case 'wifi':if(view==='detail'){host=endpoint.host;port=endpoint.port}return go('wifi');
@@ -138,7 +187,14 @@
     if($('#issue'))$('#issue').textContent='';
   });
   el.addEventListener('change',e=>{
-    if(e.target.id==='profile'){profile=e.target.value;paint();$('#profile').focus()}
+    if(e.target.id==='profile'||e.target.id==='tx'){
+      const {id,value}=e.target;
+      reducedFrom=null;
+      if(id==='tx')draftPower=Number(value);
+      else profile=value;
+      paint();
+      $('#'+id).focus();
+    }
   });
   el.addEventListener('submit',e=>{
     e.preventDefault();
@@ -163,7 +219,10 @@
     go('busy');
     timer=setTimeout(()=>{if(host.endsWith('.invalid'))return go('error','host');endpoint={host,port};saved='wifi';go(home(),'detail');$('.announce').textContent='RNode Alba connected.'},450);
   });
-  function sample(){host=demo.host;port=demo.port;go('wifi','host')}
+  function sample(){
+    if(view==='limit'){resumeKnown=!resumeKnown;paint();return}
+    host=demo.host;port=demo.port;go('wifi','host');
+  }
   const gallery=start({scenes,initial:'connection',load,paint,sample});
   load(gallery.scene);
 })();

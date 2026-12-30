@@ -2944,6 +2944,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Attachments</h4><p>Preview a photo or video with files and text. Check the prepared message against 25 MB and the current relay limit. Keep video playback off until the complete file passes its checks and the user presses Play.</p><a href="#library" data-ds-screen="mvp-maPick">Open attachment menu →</a></div>
         <div><h4>Sending media after 1.0.0</h4><p>Prepare photos and videos silently. Allow Send immediately and omit unknown sizes. For unfinished work, show an outline clock beside Preparing video… or Preparing photo… only under the outgoing message. Announce the transition once. Keep Stop sending in the message menu. Late errors and direct delivery decisions belong to that message.</p><a href="#library" data-ds-screen="mvp-viPending">Send a video →</a></div>
         <div><h4>Send by radio</h4><p>Show the estimated radio time beside the attachment size. Ask before sending if the estimate exceeds 30 seconds or is unavailable. Offer Wait for server only with a saved TCP server.</p><a data-radio-send href="radio-send/index.html?device=iphone&amp;screen=draft">Preview a radio transfer →</a></div>
+        <div><h4>Radio send limit</h4><p>Keep the radio connected. Show the next automatic attempt only when its time is known.</p><a data-radio-limit href="radio/index.html?screen=limit">View Connection →</a> · <a data-radio-limit href="radio-send/index.html?screen=limit">View the waiting message →</a></div>
         <div><h4>Voice transcripts</h4><p>Keep recognition on this device. Omit automatic labels and empty caption rows. Place Transcribe beside the time. Show up to eight lines in the bubble before expansion. Keep previews audio-only.</p><a href="#library" data-ds-screen="mvp-maTxIdle">Try transcription →</a></div>
         <div><h4>Voice note playback</h4><p>Keep play, seek and speed independent. After consent, skip opening silence during playback and trim new recordings before encoding.</p><a href="#library" data-ds-screen="mvp-maRateIdle">Compare player states →</a></div>
         <div><h4>Export a voice note</h4><p>Keep playback in the bubble. Offer Save to Files and Share… in the message menu and Message info for complete audio, even when playback is unavailable.</p><a href="#library" data-ds-screen="mvp-maVIn">Open voice note menu →</a></div>
@@ -3073,8 +3074,10 @@ describe("found","Select a discovered radio","The checkmark identifies the selec
 describe("wifi","Use a Wi-Fi bridge","The phone reaches a radio control stream over TCP. The RNode still sends the messages over LoRa.",[
  ["Endpoint","Accept a host or host:port, optionally prefixed with tcp://. An IPv6 literal with a port uses brackets."],["Port","Default to 7633 if omitted. The preview shows an example bridge address."],["Network","Use a reachable trusted LAN, hotspot or VPN. Request local-network permission if iOS requires it."]],["settings","bt"]);
 describe("settings","Configure the radio","Set the common radio parameters for either Bluetooth or Wi-Fi. You can edit the example values directly in this preview.",[
+ ["After confirmation","If the RNode accepts a lower TX power, show its confirmed value in the field and summary. The Transmit power adjusted example shows the inline note after Apply."],
  ["Basics","Edit the radio name, region and center frequency in MHz. Selecting a region fills its example frequency; a manual frequency is preserved when changing only the modem profile."],["Profiles","Start with Medium Fast · SF9. Each option shows its spreading factor (SF). Selecting a profile also sets bandwidth, coding rate and TX power. Manual edits switch the label to Custom with the current SF."],["Custom settings","Open Modem settings or Airtime & routing to edit every exposed control. Review settings shows the resulting configuration before connecting."]],["modem","airtime","review"]);
 describe("modem","Tune the LoRa modem","Fine-tune the RF settings independently for an existing mesh.",[
+ ["Power adjustment","After a successful adjustment, keep the confirmed dBm value and explain the change below TX power. Clear the note on the next edit or when leaving the settings."],
  ["Signal","Edit bandwidth in kHz, spreading factor, coding rate and transmitter power in dBm. The on-air frequency is editable on Radio settings."],["Preamble","Proposed capability-dependent extension. Leave the firmware default unless the connected firmware exposes a writable preamble. The sample device in this preview supports an override."],["Validation","Use constraints reported for the actual radio. The offline preview validates numeric fields and uses example capability ranges. Saving manual changes marks the profile Custom."]],["settings","airtime","review"]);
 describe("airtime","Set airtime and routing","Control transmission airtime separately from the modem profile.",[
  ["Airtime caps","Both short- and long-window fields accept 0–100%. Empty means no cap is sent for that window. The Europe preset starts the long window at 1%."],["Routing","Choose Full, Gateway, Access point, Boundary or Roaming. Group interface mode with advanced radio settings."],["Scope","Regional values are software examples. Match actual hardware capabilities and the operating conditions of the network."]],["settings","modem","review"]);
@@ -13931,6 +13934,9 @@ function makeIndex(){
 function radioDraftURL(){
  return 'radio-send/index.html?device=iphone&screen=draft&theme='+designTheme+'&scheme='+document.documentElement.dataset.theme;
 }
+function radioPowerURL(){
+ return 'radio/index.html?device=iphone&screen=power&theme='+designTheme+'&scheme='+document.documentElement.dataset.theme;
+}
 /** Update the reference around the device without disturbing focus, playback or search. */
 function drawScreenNotes(){
  const b=tabb(),s=screens[active];$('#boardTitle').textContent=b[2];makeIndex();
@@ -13939,6 +13945,7 @@ function drawScreenNotes(){
  $('#details').setAttribute('aria-live',board==='mvp-voice-settings'||board.startsWith('mvp-offline-')||board.startsWith('mvp-profile-')||board.startsWith('mvp-calls-')||lkFrames.has(active.slice(4))?'off':'polite');
  $('#details').innerHTML='<p class="kicker">Screen specification</p><h3>'+h(s.title)+'</h3>'+screenTagLinks(active)+'<p class="introtext">'+h(s.description)+'</p><dl>'+s.specs.map(([k,v])=>'<div><dt>'+h(k)+'</dt><dd>'+h(v)+'</dd></div>').join('')+'</dl><p class="kicker">Follow the flow</p><div class="routes">'+s.links.map(id=>'<button data-screen="'+id+'">'+h(screens[id].title)+' →</button>').join('')+'</div>';
  if(board==='mvp-connection-radio')$('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" data-radio-send href="'+radioDraftURL()+'">Send by radio →</a>');
+ if(['settings','modem','review','mvp-rnBoth','mvp-rnOnly'].includes(active))$('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" data-radio-power href="'+radioPowerURL()+'">Transmit power adjusted →</a>');
  if(['import','security','pin','unlock'].includes(board))$('#details').insertAdjacentHTML('afterbegin','<div class="routes"><button data-screen="'+(board==='import'?'mvp-ikSource':'mvp-lkPrivacy')+'">Superseded · Open current design →</button></div>');
 }
 function draw(){
@@ -14159,6 +14166,8 @@ else {
  const rootStyle = getComputedStyle(document.documentElement);
  $('#ap-open').href='?sheet=mvp-theme-preview&theme='+designTheme+'&scheme='+appearance;
  for(const link of document.querySelectorAll('[data-radio-send]'))link.href=radioDraftURL();
+ for(const link of document.querySelectorAll('[data-radio-power]'))link.href=radioPowerURL();
+ for(const link of document.querySelectorAll('[data-radio-limit]'))link.search=new URLSearchParams({screen:'limit',device:'iphone',theme:designTheme,scheme:document.documentElement.dataset.theme});
  const pop=designTheme==='pop',dark=document.documentElement.dataset.theme==='dark';
  $('#ap-material').innerHTML='<span>Surface <b>'+(pop?'Solid':'165° gradient')+'</b></span><span>Title <b>'+(pop?'Heavy':'Bold')+'</b></span><span>Action <b>'+(pop&&dark?'Lime':'Blue')+' capsule</b></span>';
  $('#ds-colors').innerHTML = roles.map(([token,label]) => {
