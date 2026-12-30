@@ -34,7 +34,7 @@ expiry.
 | One line under the name, when available | `model.personalStatus(for: destination)?.text` |
 | Public notes marked **Public**; compact address and time last heard on their own line | `status.isPublic`; `ContactFormatting.candidateLine(_:lastHeard:now:)` |
 | Active peers: the text alone under the name, without its source; the time last heard beside the name | Each row reads `personalStatus(for:at:)` itself, so a note never changes the rows of `ActivePeerSearchModel.results(now:)`, their order or their count. VoiceOver: `status.rowAccessibilityLabel` |
-| Active peers, the open sheet or popover: the full note, then its source beside the time last heard | `ActivePeerActionsModel.personalStatus(at:)`, `status.secondaryLine(activity:)` |
+| Active peers, the open sheet or popover, and the card beside the list of iPhone Duo: the full note, then its source beside the time last heard | `ActivePeerActionsModel.personalStatus(at:)`, `status.secondaryLine(activity:)` |
 | Full note centered under the contact name, then the source and network activity | `status.sourceSymbol` (`lock` or `globe`), `ContactStatusLine(status:activity:now:).text`, for example "Shared privately · Active" |
 | No status time in the interface or VoiceOver | `status.updatedAt` and `status.age(at:)` stay internal: they only drive the 24-hour public expiry |
 | Hide at 24 hours, or on revocation, with no placeholder | `personalStatus(for:at:)` returns nil. Pass the time from a `TimelineView` so the row goes at 24 h. `model.publicStatuses` and `model.privateStatuses` are observable, and a revocation removes the entry. |

@@ -252,9 +252,12 @@ struct ActivePeerCard: View {
         }
     }
 
-    /// The photo or initials, the title of the step, and when the person was heard.
+    /// The photo or initials, the title of the step, the personal status in full, and when the
+    /// person was heard after the source of the status.
     private func person(now: Date) -> some View {
-        let heard = ActivePeerText.lastHeard(peers.lastHeard, now: now)
+        let status = peers.step == .choice ? peers.personalStatus(at: now) : nil
+        let lastHeard = ActivePeerText.lastHeard(peers.lastHeard, now: now)
+        let heard = status?.secondaryLine(activity: lastHeard) ?? lastHeard
         let state = peers.step == .choice ? peers.state.label : peers.title
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
@@ -268,6 +271,11 @@ struct ActivePeerCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($headingFocused)
+                if let status {
+                    Text(verbatim: status.isolatedText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(status.noteAccessibilityLabel)
+                }
                 Text(verbatim: [state, heard].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline)
                     .monospacedDigit()
