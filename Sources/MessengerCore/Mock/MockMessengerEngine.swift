@@ -58,6 +58,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         case setBlockedDestinations(Set<Data>)
         /// `send(id:to:content:attachments:directOnly:reply:sentAt:retryUntil:lastAttemptAt:)`.
         case sendReply(id: UUID, to: Data, content: String, reply: OutgoingReply)
+        /// `send(id:to:content:contact:sentAt:retryUntil:lastAttemptAt:)`.
+        case sendContact(id: UUID, to: Data, content: String, contact: SharedContact, resumed: Bool)
         /// `sendReaction(id:to:target:change:issuedAt:retryUntil:)`.
         case sendReaction(id: UUID, to: Data, target: Data, change: ReactionChange)
         /// `lookUpPath(for:)`.

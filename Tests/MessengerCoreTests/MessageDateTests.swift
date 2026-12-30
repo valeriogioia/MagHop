@@ -46,7 +46,7 @@ private final class StoppableClock: Sendable {
 /// An engine that records what decides the hash of every message the app model hands over, of every
 /// kind, and what was on disk at that moment.
 private final class DateRecordingEngine: MessengerEngine, AttachmentSending, MessageReferencing, DeliveryReceiptHandling,
-    ProfilePhotoHandling, PersonalStatusHandling, @unchecked Sendable {
+    ProfilePhotoHandling, PersonalStatusHandling, ContactSharing, @unchecked Sendable {
     /// What was handed over with one id.
     struct Entry: Equatable {
         let kind: String
@@ -175,6 +175,13 @@ private final class DateRecordingEngine: MessengerEngine, AttachmentSending, Mes
         record(id, "reply", sentAt, isMarked: true)
     }
 
+    /// Records a contact card.
+    func send(
+        id: UUID, to destination: Data, content: String, contact: SharedContact, sentAt: Date, retryUntil: Date?, lastAttemptAt: Date?
+    ) async {
+        record(id, "contact", sentAt, isMarked: true)
+    }
+
     /// Records a reaction.
     func sendReaction(id: UUID, to destination: Data, target: Data, change: ReactionChange, issuedAt: Date, retryUntil: Date) async {
         record(id, "reaction", issuedAt)
@@ -270,6 +277,10 @@ struct MessageDateTests {
         var draft = AttachmentDraft()
         draft.addFile(name: "Trail notes.txt", data: Data("notes".utf8))
         #expect(await model.send("The notes", attachments: draft, sendDirectly: false, to: Self.peer) == .sent)
+        let contacts = ContactsModel.shared(for: model), friend = Data(repeating: 0x33, count: 16)
+        contacts.save(friend)
+        let offer = try #require(contacts.shareOffer(for: friend))
+        _ = try await contacts.share(offer, with: Self.peer).get()
         model.handle(.received(InboundMessage(
             messageHash: Data(repeating: 7, count: 32), source: Self.peer, sentAt: time.addingTimeInterval(-60), receivedAt: time,
             title: "", content: "Hi", signature: .valid, route: .propagated, requestsDeliveryReceipt: true,
@@ -284,8 +295,8 @@ struct MessageDateTests {
         #expect(model.saveOwnStatus(text: "Available", audience: .contacts))
         await model.flushStatuses()
         let before = engine.messages, copies = engine.copies
-        #expect(Set(before.values.map(\.kind)) == ["text", "file", "reply", "reaction", "receipt", "profile", "status"])
-        #expect(before.values.filter { !$0.markers.isEmpty }.map(\.markers) == Array(repeating: [true, true, true], count: 3))
+        #expect(Set(before.values.map(\.kind)) == ["text", "file", "contact", "reply", "reaction", "receipt", "profile", "status"])
+        #expect(before.values.filter { !$0.markers.isEmpty }.map(\.markers) == Array(repeating: [true, true, true], count: 4))
 
         for (id, entry) in before {
             let copy = try #require(copies[id])

@@ -538,7 +538,7 @@ public enum MessageAction: String, Equatable, Sendable, CaseIterable {
     /// - sent, stored or delivered: Copy, Message info;
     /// - failed, expired, or stopped: Copy, Try again, Message info, Delete message;
     /// - with a photo or video that cannot be sent as it is: Copy, Message info, Delete message;
-    /// - received: Copy, Message info;
+    /// - received: Copy, Message info; without Copy for a contact card that is not verified;
     /// - invalid signature: Show message, Message info; once shown: Copy, Hide message, Message info.
     ///
     /// - Parameters:
@@ -546,7 +546,7 @@ public enum MessageAction: String, Equatable, Sendable, CaseIterable {
     ///   - isRevealed: Whether the body of an invalidly signed message is shown.
     public static func actions(for message: StoredMessage, isRevealed: Bool = false) -> [MessageAction] {
         if message.direction == .inbound {
-            guard SignatureNotice(message) == .invalid else { return [.copy, .info] }
+            guard SignatureNotice(message) == .invalid else { return message.withheldContactReason == nil ? [.copy, .info] : [.info] }
             return isRevealed ? [.copy, .hideMessage, .info] : [.showMessage, .info]
         }
         let state = message.delivery ?? .queued

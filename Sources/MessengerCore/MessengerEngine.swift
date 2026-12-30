@@ -200,6 +200,9 @@ public struct InboundMessage: Equatable, Sendable {
     /// The original this message answers, when it is a reply (`LXMFReply`). Untrusted: the app
     /// resolves it within the same conversation.
     public var reply: InboundReply?
+    /// The contact card the message carries, when it has one (`LXMFContactCard`). Untrusted: the
+    /// sender's signature proves nothing about the person.
+    public var sharedContact: SharedContact?
 
     /// Creates an inbound message.
     public init(
@@ -216,7 +219,8 @@ public struct InboundMessage: Equatable, Sendable {
         droppedAttachments: Int = 0,
         supportsProfilePhotos: Bool = false,
         supportsPersonalStatus: Bool = false,
-        reply: InboundReply? = nil
+        reply: InboundReply? = nil,
+        sharedContact: SharedContact? = nil
     ) {
         self.messageHash = messageHash
         self.source = source
@@ -232,6 +236,7 @@ public struct InboundMessage: Equatable, Sendable {
         self.supportsProfilePhotos = supportsProfilePhotos
         self.supportsPersonalStatus = supportsPersonalStatus
         self.reply = reply
+        self.sharedContact = sharedContact
     }
 }
 

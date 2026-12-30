@@ -195,7 +195,7 @@ struct ReportFlowView: View {
         return ReportScreen(title: "Report this message?", message: "Choose whether to include this message in your report.", titleFocus: $titleFocused) {
             if let message {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(name) · \(time(message))")
+                    Text(verbatim: Self.origin(of: message, name: name, time: time(message)))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text(verbatim: message.text)
@@ -268,7 +268,7 @@ struct ReportFlowView: View {
                         if index > 0 { ContactRowDivider() }
                         ChoiceRow(
                             title: message.text.isEmpty ? "Attachment" : message.text,
-                            detail: "\(name) · \(time(message))",
+                            detail: Self.origin(of: message, name: name, time: time(message)),
                             isSelected: draft.selectedMessageIDs.contains(message.id),
                             style: .checkbox
                         ) {
@@ -397,9 +397,16 @@ struct ReportFlowView: View {
                                 Text(time(message))
                                     .font(.subheadline.monospacedDigit())
                                     .foregroundStyle(.secondary)
-                                Text(verbatim: message.text.isEmpty ? "Attachment" : message.text)
-                                    .font(.body)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: message.text.isEmpty ? "Attachment" : message.text)
+                                        .font(.body)
+                                    if let reason = message.withheldContactReason {
+                                        Text(verbatim: reason)
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
                             }
                             .accessibilityElement(children: .combine)
                         }
@@ -524,6 +531,12 @@ struct ReportFlowView: View {
         if screenshot.submitsReport {
             submit()
         }
+    }
+
+    /// Who wrote `message` and when. A contact card shows its text here, because the text goes with the
+    /// report; when the card is not verified, the line says so.
+    static func origin(of message: StoredMessage, name: String, time: String) -> String {
+        [name, time, message.withheldContactReason].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The time of a message, as the conversation shows it.

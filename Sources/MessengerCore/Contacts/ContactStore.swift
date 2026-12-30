@@ -115,6 +115,11 @@ public final class ContactStore {
         dirty = false
     }
 
+    /// Forgets a contact in memory only, after the write that added it failed: the file never had it.
+    func takeBack(_ destination: Data) {
+        contactsByDestination[destination] = nil
+    }
+
     /// Whether some changes are not written yet.
     public var hasUnsavedChanges: Bool {
         dirty

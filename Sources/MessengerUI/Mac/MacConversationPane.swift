@@ -19,6 +19,13 @@ struct MacConversationPane: View {
     let isInspectorShown: Bool
     let toggleInspector: () -> Void
     let toggleSidebar: () -> Void
+    /// Opens Contacts at the details of a saved contact.
+    let showContact: (Data) -> Void
+
+    /// The card being reviewed, in its sheet.
+    @ViewState private var reviewing: SharedContactSource?
+    /// What the chat confirms after the contact of a card was saved.
+    @ViewState private var notice: ContactNotice?
 
     /// The reply or reaction state of `--screen` for Maya Chen's demo chat (debug builds with
     /// the mock engine only), so the Mac menu can be captured like the iPhone one.
@@ -47,6 +54,8 @@ struct MacConversationPane: View {
                 destination: destination,
                 openContact: toggleInspector,
                 openMessageInfo: { path.append(.messageInfo(destination, $0)) },
+                openSharedContact: openSharedContact,
+                contactNotice: $notice,
                 safetyScreenshot: safetyScreenshot,
                 referenceScreenshot: referenceScreenshot,
                 focusMessageID: focus?.messageID,
@@ -57,6 +66,40 @@ struct MacConversationPane: View {
         }
         // The header reaches the top of the window, under the title bar.
         .ignoresSafeArea(.container, edges: .top)
+        .sheet(item: $reviewing) { source in
+            MacSharedContactReviewPanel(source: source, contacts: .shared(for: model)) {
+                reviewing = nil
+                notice = ContactNotice(text: ContactShareText.saved)
+            } close: {
+                reviewing = nil
+            }
+            .frame(width: 440, height: MacContactsSheet.fittingHeight)
+            .magHopAppearance()
+        }
+        #if DEBUG
+        .task {
+            // `--screen contact-card-review` and `contact-card-blocked`.
+            let options = MacAppState.shared.options
+            guard options.useMockEngine, SharedContactBoard(screen: options.screen)?.isReview == true,
+                  let card = model.messages(with: destination).last(where: { $0.sharedContact != nil }) else { return }
+            reviewing = SharedContactSource(peer: destination, message: card.id)
+        }
+        #endif
+    }
+
+    /// Add contact or View contact on the card of a message: the review of a new address, or the
+    /// details of a saved contact. A blocked address that is not saved has only the review, which
+    /// says so. A contact removed since the card was drawn opens nothing.
+    private func openSharedContact(_ message: UUID, _ shown: SharedContactAction) {
+        let contacts = ContactsModel.shared(for: model)
+        guard let stored = model.message(message, with: destination), let card = stored.sharedContact,
+              let action = SharedContactAction(contacts.sharedContactState(of: stored)) else { return }
+        guard shown == .add || action == .view else { return notice = .unavailable }
+        if action == .view, contacts.isSaved(card.destination) {
+            showContact(card.destination)
+        } else {
+            reviewing = SharedContactSource(peer: destination, message: message)
+        }
     }
 }
 
@@ -72,6 +115,8 @@ struct MacInspector: View {
     @ViewState private var path: [MainRoute] = []
     /// Shared in chat, in its own sheet: the 282 pt inspector can't hold the collection.
     @ViewState private var collection: MacSharedCollection?
+    /// Share contact, in its own sheet for the same reason.
+    @ViewState private var sharing: MacSharedSubject?
     @Environment(\.magHopTheme) private var theme
 
     /// The title row and the details.
@@ -87,6 +132,16 @@ struct MacInspector: View {
             }
             .sheet(item: $collection) { collection in
                 MacSharedCollectionSheet(model: model, collection: collection) { self.collection = nil }
+            }
+            .sheet(item: $sharing) { subject in
+                MacShareContactPanel(contacts: .shared(for: model), destination: subject.id) { recipient in
+                    sharing = nil
+                    openHistory(recipient)
+                } close: {
+                    sharing = nil
+                }
+                .frame(width: 440, height: MacContactsSheet.fittingHeight)
+                .magHopAppearance()
             }
         #if DEBUG
             .task { openSharedScreenshot() }
@@ -123,7 +178,10 @@ struct MacInspector: View {
             .padding(.horizontal, 15)
             .frame(minHeight: 60)
             NavigationStack(path: $path) {
-                ContactDetailView(model: model, destination: destination, onMessage: nil, openHistory: openHistory)
+                ContactDetailView(
+                    model: model, destination: destination, onMessage: nil, openHistory: openHistory,
+                    share: { sharing = MacSharedSubject(id: $0) }
+                )
                     .macRouteDestinations(model: model, path: $path, openConversation: openHistory)
             }
             // Connection, from the delivery path: the details of its peers stay in the inspector.
@@ -136,6 +194,11 @@ struct MacInspector: View {
         .ignoresSafeArea(.container, edges: .top)
         .onChange(of: destination) { _, _ in path = [] }
     }
+}
+
+/// The contact whose card the inspector shares, by its address.
+struct MacSharedSubject: Identifiable {
+    let id: Data
 }
 
 /// Shared in chat of one contact, opened from the contact details.
@@ -254,6 +317,8 @@ struct MacSheetView: View {
 
     let sheet: MacSheet
     @Bindable var model: MessengerModel
+    /// The saved contact at whose details Contacts opens; nil for its list.
+    var contact: Data?
     let identityStore: IdentityStore?
     /// Opens a conversation and closes the sheet.
     let openConversation: (Data) -> Void
@@ -300,7 +365,7 @@ struct MacSheetView: View {
             .frame(width: sheet.width)
             .magHopAppearance()
         case .contacts:
-            MacContactsSheet(model: model, openConversation: openConversation, close: close)
+            MacContactsSheet(model: model, contact: contact, openConversation: openConversation, close: close)
         default:
             stack
         }

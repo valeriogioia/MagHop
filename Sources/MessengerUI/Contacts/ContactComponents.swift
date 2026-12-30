@@ -422,6 +422,70 @@ struct AddressCopyCard: View {
     }
 }
 
+/// "Contact name (optional)" with its explanation, before an address is saved.
+struct ContactNameField: View {
+    @Binding var text: String
+    /// What the empty field shows, such as the announced name.
+    let prompt: String
+
+    /// The label over the field.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Contact name (optional)")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+                .accessibilityHidden(true)
+            TextField("Contact name (optional)", text: $text, prompt: Text(prompt))
+                .font(.body)
+                .submitLabel(.done)
+                .padding(.horizontal, 16)
+                .frame(minHeight: MagHopStyle.fieldHeight)
+                .background(MagHopSurface.field, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(Color.secondary.opacity(0.18), lineWidth: 1)
+                }
+                .accessibilityLabel("Contact name, optional")
+                .accessibilityHint("This name is only for your contact list.")
+            Text("This name is only for your contact list.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+#if os(macOS)
+/// "Contact name (optional)" over the field of a Mac panel, with its explanation; Return saves.
+struct MacContactNameField: View {
+    @Binding var text: String
+    /// What the empty field shows, such as the announced name.
+    let prompt: String
+    let focused: FocusState<Bool>.Binding
+    let submit: () -> Void
+
+    /// The label over the field.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Contact name (optional)")
+                .font(.system(size: 13, weight: .semibold))
+                .accessibilityHidden(true)
+            MacPanelField(label: "Contact name, optional", prompt: prompt, text: $text, focused: focused, submit: submit)
+                .accessibilityHint("This name is only for your contact list.")
+            Text("This name is only for your contact list.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+        }
+        .padding(.top, 15)
+    }
+}
+#endif
+
 /// A notice in the accent tint with a leading symbol (`mvCallout` in the HTML).
 struct ContactCallout: View {
     let systemImage: String

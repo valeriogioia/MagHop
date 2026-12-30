@@ -29,6 +29,10 @@ struct ChatView: View {
     var openContact: (() -> Void)?
     /// Opens Message info for a late message.
     var openMessageInfo: ((UUID) -> Void)?
+    /// Carries out what the contact card of a message shows as its button.
+    var openSharedContact: ((UUID, SharedContactAction) -> Void)?
+    /// What the chat confirms for a moment after a card was saved.
+    var contactNotice: Binding<ContactNotice?> = .constant(nil)
     /// Opens Delete this message? for the first deletable message once it shows, for
     /// screenshots (`--screen delete-message`).
     var promptsDeletionAtLaunch = false
@@ -183,6 +187,8 @@ struct ChatView: View {
         destination: Data,
         openContact: (() -> Void)? = nil,
         openMessageInfo: ((UUID) -> Void)? = nil,
+        openSharedContact: ((UUID, SharedContactAction) -> Void)? = nil,
+        contactNotice: Binding<ContactNotice?> = .constant(nil),
         promptsDeletionAtLaunch: Bool = false,
         safetyScreenshot: SafetyScreenshot? = nil,
         referenceScreenshot: ReferenceScreenshot? = nil,
@@ -194,6 +200,8 @@ struct ChatView: View {
         self.destination = destination
         self.openContact = openContact
         self.openMessageInfo = openMessageInfo
+        self.openSharedContact = openSharedContact
+        self.contactNotice = contactNotice
         self.promptsDeletionAtLaunch = promptsDeletionAtLaunch
         self.safetyScreenshot = safetyScreenshot
         self.referenceScreenshot = referenceScreenshot
@@ -450,6 +458,7 @@ struct ChatView: View {
                     .transition(.opacity)
             }
         }
+        .contactNotice(contactNotice)
         .background(MagHopSurface.background.ignoresSafeArea())
         .overlay(alignment: .top) {
             // Pop's header: cobalt in Light, graphite in Dark, under the status and navigation
@@ -1117,6 +1126,7 @@ struct ChatView: View {
     /// The row of a message.
     private func messageRow(_ message: StoredMessage, in rows: RowContext) -> MessageRow {
         let quote = model.replyQuote(for: message)
+        let contactState = message.sharedContact == nil ? nil : ContactsModel.shared(for: model).sharedContactState(of: message)
         return MessageRow(
             message: message,
             senderName: Formatting.peerName(rows.peer),
@@ -1155,7 +1165,11 @@ struct ChatView: View {
             viewReactions: { reactionsTarget = MessageTarget(id: message.id) },
             retryReaction: rows.isReadOnly ? nil : { retryReaction(message.id) },
             dismissReactionFailure: { model.dismissReactionFailure(for: message) },
-            requestsMenu: menuTrigger == message.id
+            requestsMenu: menuTrigger == message.id,
+            sharedContactState: contactState,
+            openSharedContact: SharedContactAction(contactState).flatMap { action in
+                openSharedContact.flatMap { open in unlessMenuJustOpened { open(message.id, action) } }
+            }
         )
     }
 
@@ -2700,6 +2714,14 @@ struct MessageRow: View {
     var dismissReactionFailure: (() -> Void)?
     /// Whether the conversation asks this message to open its menu (Change reaction).
     var requestsMenu = false
+    /// What the contact card of the message offers now; nil for a message without a card.
+    var sharedContactState: SharedContactState?
+    /// Carries out what the card offers; nil when it offers nothing.
+    var openSharedContact: (() -> Void)?
+    /// The button of the card, if it has one.
+    private var sharedContactAction: SharedContactAction? {
+        openSharedContact == nil ? nil : SharedContactAction(sharedContactState)
+    }
 
     /// The bubble's frame in the window, kept without redrawing, so the menu lifts it in place.
     @ViewState private var frameBox = FrameBox()
@@ -2747,6 +2769,7 @@ struct MessageRow: View {
                     } else {
                         switch notice {
                         case .none: received
+                        case .pending where isWithheldCard, .unavailable where isWithheldCard: received
                         case .pending, .unavailable: pending.reportsFrame(to: frameBox)
                         case .invalid: invalid.reportsFrame(to: frameBox)
                         }
@@ -3086,7 +3109,7 @@ struct MessageRow: View {
 
     /// The quote for VoiceOver, read after the sender and before the answer.
     private var spokenQuote: String? {
-        replyQuote.map { ReplyQuoteView.spokenText($0, authorName: quoteAuthorName) }
+        isWithheldCard ? nil : replyQuote.map { ReplyQuoteView.spokenText($0, authorName: quoteAuthorName) }
     }
 
     /// The outline of the original after a jump from its reply; Reduce Motion keeps it fixed.
@@ -3159,7 +3182,13 @@ struct MessageRow: View {
                     if !files.isEmpty {
                         LiftedFilesPreview(files: files, isOutgoing: outgoing, lines: lines)
                     }
-                    if !message.visibleText.isEmpty {
+                    if let withheld = message.withheldContactReason {
+                        SharedContactPlaceholder(reason: withheld)
+                            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
+                    } else if let card = message.sharedContact {
+                        SharedContactIdentity(card: card, isOutgoing: outgoing, isOwn: sharedContactState == .ownAddress)
+                            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
+                    } else if !message.visibleText.isEmpty {
                         // At accessibility sizes the files leave no room for their caption.
                         if files.isEmpty || !dynamicTypeSize.isAccessibilitySize {
                             Text(message.visibleText)
@@ -3350,9 +3379,10 @@ struct MessageRow: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(["You", spokenQuote, attachmentSummary, message.visibleText.isEmpty ? nil : message.visibleText, time, receipt?.spokenText,
+            .accessibilityLabel(["You", spokenQuote, attachmentSummary, spokenBody, time, receipt?.spokenText,
                                  spokenReactions]
                 .compactMap { $0 }.joined(separator: ". "))
+            .modifier(SharedContactButtonRole(open: sharedContactAction == nil ? nil : openSharedContact))
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             if receipt?.kind == .directChoice {
@@ -3603,10 +3633,13 @@ struct MessageRow: View {
     /// The attachments, then the title and text when there are any.
     private func bubbleBody(outgoing: Bool, selectable: Bool = true) -> some View {
         let kind = bubbleKind
+        let card = message.sharedContact
+        // With the largest text a contact card takes the width of a long message.
+        let cardWidth = card == nil || dynamicTypeSize.isAccessibilitySize ? nil : SharedContactBubble.width(for: windowLayout)
         // As wide as its widest part, with a photo centered (RM-084); files and players take
         // their designed width on the Mac.
-        return BubbleColumn(maximumWidth: kind?.maximumWidth, fillsWidth: kind?.fillsWidth ?? false) {
-            if let replyQuote {
+        return BubbleColumn(maximumWidth: cardWidth ?? kind?.maximumWidth, fillsWidth: card != nil || kind?.fillsWidth ?? false) {
+            if let replyQuote, !isWithheldCard {
                 ReplyQuoteView(quote: replyQuote, authorName: quoteAuthorName, outgoing: outgoing, showOriginal: showOriginal, thumbnail: quoteThumbnail)
                     .padding(.horizontal, 6)
                     .padding(.top, 6)
@@ -3630,7 +3663,12 @@ struct MessageRow: View {
                 .environment(\.voiceBubbleAccessories, voiceFooter ? voiceAccessories(outgoing: outgoing, selectable: selectable) : nil)
                 .environment(\.attachmentBubbleKind, kind)
             }
-            if voiceFooter || showsPhotoBesideCaption {
+            if let card {
+                SharedContactBubble(
+                    card: card, isOutgoing: outgoing, state: sharedContactState, withheld: message.withheldContactReason,
+                    note: message.sharedContactNote, open: openSharedContact
+                )
+            } else if voiceFooter || showsPhotoBesideCaption {
                 // The caption and the timing live inside the player (`mvp-maVCompact`), or the
                 // caption beside the photo.
                 EmptyView()
@@ -3804,7 +3842,7 @@ struct MessageRow: View {
                 if voiceFooter {
                     // The time sits in the voice note's footer; no duplicate outside.
                     Color.clear.frame(width: 0, height: 0)
-                } else if Self.lateTimeOpensInfo, opensInfo, let showInfo {
+                } else if Self.lateTimeOpensInfo || message.sharedContact != nil, opensInfo, let showInfo {
                     // On the Mac only the timing line opens Message info: the text stays
                     // selectable, and links, attachments and playback work (audit 11).
                     Button(action: showInfo) {
@@ -3826,23 +3864,25 @@ struct MessageRow: View {
             }
             reactionFailureLine
         }
-        // A voice note's own timing button opens Message info, leaving playback independent.
-        if opensInfo, !voiceFooter, !Self.lateTimeOpensInfo, let showInfo {
+        // A voice note's own timing button opens Message info, leaving playback independent; so does
+        // the time of a contact card, whose bubble has its own action or none.
+        if opensInfo, !voiceFooter, !Self.lateTimeOpensInfo, message.sharedContact == nil, let showInfo {
             Button(action: showInfo) {
                 card.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([senderName, spokenQuote, message.visibleText, spokenTime, spokenReactions, "Message info"].compactMap { $0 }.joined(separator: ". "))
+            .accessibilityLabel([senderName, spokenQuote, spokenBody, spokenTime, spokenReactions, "Message info"].compactMap { $0 }.joined(separator: ". "))
             .accessibilityAddTraits(.isButton)
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
         } else {
             card
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(["From \(senderName)", spokenQuote, attachmentSummary, message.visibleText.isEmpty ? nil : message.visibleText,
+                .accessibilityLabel(["From \(senderName)", spokenQuote, attachmentSummary, spokenBody,
                                      ConversationLateness.spokenLabel(for: message, now: now) ?? MessageInfo.timeLabel(for: message, time: time),
                                      unreadAtOpen ? ConversationUnread.unreadAtOpen : nil, spokenReactions].compactMap { $0 }.joined(separator: ", "))
+                .modifier(SharedContactButtonRole(open: sharedContactAction == nil ? nil : openSharedContact))
                 .accessibilityActions { accessibilityActionButtons }
                 .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
         }
@@ -3886,10 +3926,10 @@ struct MessageRow: View {
                 if let replyQuote {
                     ReplyQuoteView(quote: replyQuote, authorName: quoteAuthorName, outgoing: false, showOriginal: showOriginal, thumbnail: quoteThumbnail)
                 }
-                BubbleText(message: message)
+                cardOrText
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(["From \(senderName)", notice.title, detail, spokenQuote, message.visibleText, MessageInfo.timeLabel(for: message, time: time)]
+            .accessibilityLabel(["From \(senderName)", notice.title, detail, spokenQuote, spokenBody, MessageInfo.timeLabel(for: message, time: time)]
                 .compactMap { $0 }.joined(separator: ". "))
             .accessibilityActions { accessibilityActionButtons }
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
@@ -3910,6 +3950,42 @@ struct MessageRow: View {
         }
     }
 
+    /// The body behind a signature notice: the text, or a contact card, which offers nothing there.
+    @ViewBuilder
+    private var cardOrText: some View {
+        if let withheld = message.withheldContactReason {
+            SharedContactPlaceholder(reason: withheld)
+                .padding(.vertical, 6)
+        } else if let card = message.sharedContact {
+            VStack(alignment: .leading, spacing: 8) {
+                SharedContactIdentity(card: card, isOutgoing: false)
+                    .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
+                if let note = message.sharedContactNote {
+                    Text(verbatim: note).font(ConversationType.body).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.vertical, 6)
+        } else {
+            BubbleText(message: message)
+        }
+    }
+
+    /// Whether the message is only a contact card that is not verified: it then shows as a card that
+    /// says so, and not behind a notice.
+    private var isWithheldCard: Bool { message.withheldContactReason != nil && !message.hasAttachments }
+
+    /// The body for VoiceOver: the text, or the name and the address of a contact card with the text
+    /// the sender added and what the card offers; nil without any. A card that is not verified says
+    /// only that.
+    private var spokenBody: String? {
+        guard let card = message.sharedContact else { return message.visibleText.isEmpty ? nil : message.visibleText }
+        if let withheld = message.withheldContactReason { return "\(SharedContact.withheldTitle). \(withheld)" }
+        return [
+            ContactShareText.spokenCard(card, isOwn: sharedContactState == .ownAddress), message.sharedContactNote,
+            sharedContactAction?.title,
+        ].compactMap { $0 }.joined(separator: ". ")
+    }
+
     /// A received message whose signature is invalid: the warning leads, the body stays hidden
     /// until the user shows it.
     private var invalid: some View {
@@ -3922,7 +3998,7 @@ struct MessageRow: View {
                 Text(notice.detail ?? "")
                     .fixedSize(horizontal: false, vertical: true)
                 if isRevealed {
-                    BubbleText(message: message)
+                    cardOrText
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -3962,7 +4038,7 @@ struct MessageRow: View {
     /// The warning first, then the body only when shown, then the time.
     private func invalidAccessibilityLabel(_ notice: SignatureNotice) -> String {
         var parts = ["From \(senderName). \(notice.title ?? ""). \(notice.detail ?? "")"]
-        parts.append(isRevealed ? "Message: \(message.visibleText)." : "Message hidden.")
+        parts.append(isRevealed ? "Message: \(spokenBody ?? "")." : "Message hidden.")
         parts.append(MessageInfo.timeLabel(for: message, time: time))
         return parts.joined(separator: " ")
     }
@@ -3971,6 +4047,9 @@ struct MessageRow: View {
     /// original message first when available.
     @ViewBuilder
     private var accessibilityActionButtons: some View {
+        if let sharedContactAction, let openSharedContact {
+            Button(sharedContactAction.title, action: openSharedContact)
+        }
         if let reply {
             Button("Reply", action: reply)
         }
@@ -4130,6 +4209,8 @@ extension MessageRow: Equatable {
                 && (lhs.delete == nil) == (rhs.delete == nil)
                 && (lhs.editMessage == nil) == (rhs.editMessage == nil)
                 && (lhs.openAttachment == nil) == (rhs.openAttachment == nil)
+                && lhs.sharedContactState == rhs.sharedContactState
+                && (lhs.openSharedContact == nil) == (rhs.openSharedContact == nil)
         }
     }
 }

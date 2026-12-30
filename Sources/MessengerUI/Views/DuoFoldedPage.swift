@@ -100,7 +100,7 @@ extension MainRoute {
     /// How the screen of the route uses a half-open iPhone Duo.
     var duoPagePlace: DuoPagePlace {
         switch self {
-        case .chat, .chatMessage, .contacts, .connection, .serverDetail:
+        case .chat, .chatMessage, .contacts, .connection, .serverDetail, .shareContact, .reviewSharedContact:
             .own
         case .settings, .contact, .licenses, .help, .myProfile, .offlineDelivery, .deliveryPath, .appLock, .importIdentity:
             .split

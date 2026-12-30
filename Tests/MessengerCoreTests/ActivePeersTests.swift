@@ -37,7 +37,7 @@ struct ActivePeersTests {
     func sentAnything(_ harness: Harness) -> Bool {
         harness.engine.calls.contains {
             switch $0 {
-            case .send, .sendAttachments, .sendReply, .sendProfile, .sendStatus, .sendReaction, .announce, .lookUpPath: true
+            case .send, .sendAttachments, .sendReply, .sendContact, .sendProfile, .sendStatus, .sendReaction, .announce, .lookUpPath: true
             default: false
             }
         }

@@ -78,9 +78,13 @@ struct ContactsModelTests {
         #expect(contacts.shownNameCount("Twin") == 2)
         #expect(contacts.shownNameCount("Peer 17") == 1)
         #expect(contacts.shownNameCount("Nobody") == 0)
+        // A name that only looks the same counts: zero width space, word joiner, soft hyphen.
+        for disguised in ["Twi\u{200B}n", "Twin\u{2060}", "T\u{AD}win"] {
+            #expect(contacts.shownNameCount(disguised) == 2)
+        }
 
         // An alias moves a peer to its new name.
-        contacts.save(destination(17), alias: "Twin")
+        contacts.save(destination(17), alias: "Tw\u{200B}in")
         #expect(contacts.shownNameCount("Twin") == 3)
         #expect(contacts.shownNameCount("Peer 17") == 0)
 

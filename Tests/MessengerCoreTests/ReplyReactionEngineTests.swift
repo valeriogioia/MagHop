@@ -9,7 +9,7 @@ import RNSKit
 import Testing
 
 /// Collects the engine's log lines.
-private final class ReferenceLogLines: Sendable {
+final class ReferenceLogLines: Sendable {
     private let lines = OSAllocatedUnfairLock(initialState: [String]())
 
     /// The closure to give the engine.
@@ -24,7 +24,7 @@ private final class ReferenceLogLines: Sendable {
 }
 
 /// An engine connected to a fake node that plays the peer, for replies and reactions.
-private struct ReferenceHarness {
+struct ReferenceHarness {
     let node: FakeNode
     let engine: LXMFMessengerEngine
     let events: EventLog
@@ -73,7 +73,7 @@ private struct ReferenceHarness {
 }
 
 /// An opportunistic message from the peer to the engine with `fields`, as a node delivers it.
-private func peerPacket(_ content: String, fields: [MsgPackPair], timestamp: Double = Date().timeIntervalSince1970) throws -> Data {
+func referencePacket(_ content: String, fields: [MsgPackPair], timestamp: Double = Date().timeIntervalSince1970) throws -> Data {
     let engineIdentity = TestKeys.engine
     let recipient = LXMFRecipient(
         destinationHash: engineIdentity.destinationHash(for: .lxmfDelivery), publicKey: engineIdentity.publicKey,
@@ -122,8 +122,8 @@ struct ReplyReactionEngineTests {
     @Test("A received reply reports its reference; a malformed one stays readable")
     func receivesReply() async throws {
         let harness = try await ReferenceHarness.start()
-        harness.node.send(try peerPacket("Sure", fields: try LXMFReply.fields(replyingTo: Self.original, quote: "Lunch?")))
-        harness.node.send(try peerPacket("Odd", fields: [MsgPackPair(key: .int(0x30), value: .binary(Data(count: 7)))]))
+        harness.node.send(try referencePacket("Sure", fields: try LXMFReply.fields(replyingTo: Self.original, quote: "Lunch?")))
+        harness.node.send(try referencePacket("Odd", fields: [MsgPackPair(key: .int(0x30), value: .binary(Data(count: 7)))]))
         #expect(await eventually { harness.events.received.count == 2 })
         let byText = Dictionary(harness.events.received.map { ($0.content, $0) }, uniquingKeysWith: { first, _ in first })
         #expect(byText["Sure"]?.reply == .reference(messageHash: Self.original, quote: "Lunch?"))
@@ -134,16 +134,16 @@ struct ReplyReactionEngineTests {
     @Test("Reactions and removals are reported, never as messages; malformed ones are hidden")
     func receivesReactions() async throws {
         let harness = try await ReferenceHarness.start()
-        let reaction = try peerPacket(
+        let reaction = try referencePacket(
             "Reacted ❤️ to a message.", fields: try LXMFReaction.reactionFields(target: Self.original, emoji: "❤️"),
             timestamp: 1_800_000_000
         )
         harness.node.send(reaction)
         harness.node.send(reaction)
-        harness.node.send(try peerPacket(
+        harness.node.send(try referencePacket(
             "Removed a reaction.", fields: try LXMFReaction.removalFields(target: Self.original), timestamp: 1_800_000_010
         ))
-        harness.node.send(try peerPacket("Plain", fields: []))
+        harness.node.send(try referencePacket("Plain", fields: []))
         #expect(await eventually { harness.reactions.count == 2 && harness.events.received.count == 1 })
         #expect(harness.reactions.map(\.emoji) == ["❤️", nil])
         #expect(harness.reactions.allSatisfy { $0.target == Self.original && $0.source == PeerFactory.destination })
@@ -151,7 +151,7 @@ struct ReplyReactionEngineTests {
         #expect(harness.reactions.first?.signature == .valid)
         #expect(harness.events.received.first?.content == "Plain")
         let broken = [MsgPackPair(key: .int(0x40), value: .map([MsgPackPair(key: .int(0), value: .binary(Self.original))]))]
-        harness.node.send(try peerPacket("Reacted ? to a message.", fields: broken))
+        harness.node.send(try referencePacket("Reacted ? to a message.", fields: broken))
         try await Task.sleep(for: .milliseconds(300))
         #expect(harness.events.received.count == 1 && harness.reactions.count == 2)
         await harness.finish()

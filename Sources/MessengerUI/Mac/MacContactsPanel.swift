@@ -20,17 +20,23 @@ struct MacContactsSheet: View {
 
     @ViewState private var book: SavedContactsModel
     @ViewState private var isAdding = false
+    /// The contact whose card is being shared, in place of the list.
+    @ViewState private var sharing: Data?
     /// Where the list starts when it takes the place of Add contact.
     @ViewState private var start: MacContactsStart?
     /// Who was saved when Add contact opened, to say "Contact saved." only for somebody new.
     @ViewState private var savedBefore: Set<Data> = []
 
-    /// Creates the sheet with nothing typed and nobody chosen.
-    init(model: MessengerModel, openConversation: @escaping (Data) -> Void, close: @escaping () -> Void) {
+    /// Creates the sheet with nothing typed, at the details of `contact` or with nobody chosen.
+    init(
+        model: MessengerModel, contact: Data? = nil, openConversation: @escaping (Data) -> Void, close: @escaping () -> Void
+    ) {
         self.model = model
         self.openConversation = openConversation
         self.close = close
-        _book = ViewState(initialValue: SavedContactsModel(contacts: .shared(for: model), surface: .wide))
+        let book = SavedContactsModel(contacts: .shared(for: model), surface: .wide)
+        if let contact { book.open(contact) }
+        _book = ViewState(initialValue: book)
     }
 
     /// The address book, or Add contact. A click outside closes only the address book, since Add
@@ -50,16 +56,24 @@ struct MacContactsSheet: View {
                     isAdding = false
                 })
             } else {
-                MacContactsPanel(book: book, start: start, openConversation: openConversation, add: add, close: close)
-                    .frame(height: MacSheetHeight.fitting(
-                        content: Self.height, current: nil, tallest: MacSheetHeight.tallest(for: nil)
-                    ))
+                Group {
+                    if let sharing {
+                        MacShareContactPanel(
+                            contacts: book.contacts, destination: sharing, sent: openConversation, close: stopSharing
+                        )
+                    } else {
+                        MacContactsPanel(
+                            book: book, start: start, openConversation: openConversation, add: add, share: share, close: close
+                        )
+                    }
+                }
+                .frame(height: Self.fittingHeight)
             }
         }
         .frame(width: 440)
-        .macClosesOnOutsideClick(!isAdding, action: close)
-        // Escape in Add contact presses its Cancel instead of closing the sheet.
-        .interactiveDismissDisabled(isAdding)
+        .macClosesOnOutsideClick(!isAdding && sharing == nil, action: close)
+        // Escape in Add contact and Share contact presses their Cancel instead of closing the sheet.
+        .interactiveDismissDisabled(isAdding || sharing != nil)
         .magHopAppearance()
     }
 
@@ -68,6 +82,22 @@ struct MacContactsSheet: View {
         start = MacContactsStart(row: book.topRow, focus: nil)
         savedBefore = Set(book.contacts.contacts.map(\.destination))
         isAdding = true
+    }
+
+    /// The height of the list and of the panels for a card, or less on a short display.
+    static var fittingHeight: CGFloat {
+        MacSheetHeight.fitting(content: height, current: nil, tallest: MacSheetHeight.tallest(for: nil))
+    }
+
+    /// Opens Share contact for a contact, from its row or its details.
+    private func share(_ destination: Data) {
+        start = MacContactsStart(row: book.topRow, focus: .row(destination))
+        sharing = destination
+    }
+
+    /// Cancel in Share contact: comes back to the row or the details it was opened from.
+    private func stopSharing() {
+        sharing = nil
     }
 }
 
@@ -83,12 +113,12 @@ struct MacContactsStart: Equatable {
 
 /// A control of the panel around the list, with the keyboard focus.
 enum MacContactsControl: Hashable {
-    case add, back, message, unblock, remove, cancel, confirm
+    case add, back, message, unblock, share, remove, cancel, confirm
 
     /// The controls of the details in the order of Tab.
     static func details(isBlocked: Bool, isConfirming: Bool) -> [MacContactsControl] {
         if isConfirming { return [.back, .cancel, .confirm] }
-        return [.back, isBlocked ? .unblock : .message, .remove]
+        return isBlocked ? [.back, .unblock, .remove] : [.back, .message, .share, .remove]
     }
 
     /// The control that Tab goes to from this one, around the ends.
@@ -116,6 +146,8 @@ struct MacContactsPanel: View {
     let openConversation: (Data) -> Void
     /// Opens Add contact.
     let add: () -> Void
+    /// Opens Share contact.
+    let share: (Data) -> Void
     let close: () -> Void
 
     /// The field, the row or the offer with the keyboard, or the panel itself.
@@ -218,6 +250,7 @@ struct MacContactsPanel: View {
         #if DEBUG
         .task {
             if await SavedContactBoard.play(book) { focus = .field }
+            if let person = await SharedContactBoard.sharedPerson(in: book.contacts) { share(person) }
         }
         #endif
     }
@@ -361,7 +394,13 @@ struct MacContactsPanel: View {
                 if !isConfirming {
                     let ask = { perform(.remove, on: contact.destination) }
                     RowGroup {
-                        RemoveContactRow(name: contact.title, ask: ask)
+                        if !contact.isBlocked {
+                            let share = { perform(.share, on: contact.destination) }
+                            SavedContactActionRow(command: .share, label: ContactShareText.share, action: share)
+                                .modifier(keyboard(.share, action: share))
+                            Divider()
+                        }
+                        SavedContactActionRow(command: .remove, label: "Remove \(contact.title) from Contacts", action: ask)
                             .modifier(keyboard(.remove, action: ask))
                     }
                     .environment(\.isContactPane, true)
@@ -458,6 +497,9 @@ struct MacContactsPanel: View {
     private func perform(_ command: SavedContactCommand, on destination: Data) {
         switch command {
         case .message: openConversation(book.contacts.startConversation(with: destination))
+        case .share:
+            guard book.contacts.shareOffer(for: destination) != nil else { return notice = .notShareable }
+            share(destination)
         case .copyAddress:
             if Clipboard.copy(destination.hex) { notice = ContactNotice(text: SavedContactText.addressCopied) }
         case .remove:
@@ -529,6 +571,11 @@ struct MacContactsPanel: View {
     /// Puts the list and the focus where they start: on the panel when Contacts opens, else on the
     /// contact just saved or on the plus, with the rows seen before.
     private func appear(in proxy: ScrollViewProxy) {
+        guard book.selection == nil else {
+            // The details, asked for by a card, or again after Share contact.
+            moveControl(to: start == nil ? .back : .share)
+            return
+        }
         guard let start else {
             focus = .screen
             return
@@ -602,6 +649,7 @@ struct MacContactsPanel: View {
 
     /// Opens the details over the list, with the focus on Back.
     private func open(_ destination: Data) {
+        guard book.contacts.isSaved(destination) else { return notice = .unavailable }
         book.open(destination)
         moveControl(to: .back)
     }

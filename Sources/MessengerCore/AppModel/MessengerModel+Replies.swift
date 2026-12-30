@@ -123,7 +123,7 @@ extension MessengerModel {
             replyNotices[destination] = .originalUnavailable
             return (nil, true)
         }
-        let visible = original.visibleText
+        let visible = original.previewText
         let quote = visible.isEmpty ? nil : LXMFReply.excerpt(of: visible)
         return (OutgoingReply(messageHash: hash, quote: quote), false)
     }
@@ -186,8 +186,8 @@ extension MessengerModel {
     // MARK: Sending
 
     /// Hands a stored outbound message to the engine: with its reply reference through
-    /// `MessageReferencing`, with attachments through `AttachmentSending`, else as text, resuming
-    /// its pacing when `resuming` (after a stop or a relaunch).
+    /// `MessageReferencing`, with its contact card through `ContactSharing`, with attachments
+    /// through `AttachmentSending`, else as text, resuming its pacing when `resuming` (after a stop or a relaunch).
     func dispatchOutbound(_ message: StoredMessage, resuming: Bool) async {
         if let reply = message.reply?.outgoing, let referencing = engine as? any MessageReferencing {
             var fields = LXMFAttachmentFields()
@@ -205,7 +205,14 @@ extension MessengerModel {
             )
             return
         }
-        // An engine without replies sends the text alone: it stays readable.
+        if let contact = message.sharedContact, let sharing = engine as? any ContactSharing {
+            await sharing.send(
+                id: message.id, to: message.peer, content: message.text, contact: contact, sentAt: message.date,
+                retryUntil: message.retryDeadline, lastAttemptAt: resuming ? (message.lastAttemptAt ?? message.date) : nil
+            )
+            return
+        }
+        // An engine without replies or contact cards sends the text alone: it stays readable.
         if message.hasAttachments {
             await sendWithAttachments(message, resumingFrom: resuming ? message.lastAttemptAt : nil)
             return

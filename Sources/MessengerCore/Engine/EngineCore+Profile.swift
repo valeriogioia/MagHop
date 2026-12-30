@@ -39,10 +39,10 @@ extension EngineCore {
     func withProfileMarker(_ message: LXMFMessage) -> LXMFMessage {
         let timestamp = message.timestamp
         if let since = profileState.statusMarkerSince, timestamp >= since.timeIntervalSince1970 {
-            return message.addingFields(LXMFPersonalStatus.markerFields())
+            return message.addingMeta(LXMFPersonalStatus.markerFields())
         }
         guard let since = profileState.markerSince, timestamp >= since.timeIntervalSince1970 else { return message }
-        return message.addingFields(LXMFProfilePhoto.markerFields())
+        return message.addingMeta(LXMFProfilePhoto.markerFields())
     }
 
     /// Starts sending a hidden profile message: the same pipeline as `send`, without the

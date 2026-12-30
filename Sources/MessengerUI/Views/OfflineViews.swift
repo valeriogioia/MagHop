@@ -156,7 +156,6 @@ struct MessageInfoView: View {
     @ViewBuilder
     private func details(_ message: StoredMessage, info: MessageInfo) -> some View {
         let peer = model.peerWithAlias(destination)
-        let excerpt = SignatureNotice(message) == .invalid ? SignatureNotice.invalidPreview : message.text
         VStack(alignment: .leading, spacing: 4) {
             Text(Formatting.peerName(peer))
                 .font(.body.weight(.semibold))
@@ -167,7 +166,7 @@ struct MessageInfoView: View {
                     .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(excerpt)
+            Text(verbatim: message.infoText)
                 .foregroundStyle(.secondary)
                 .lineLimit(6)
                 .fixedSize(horizontal: false, vertical: true)

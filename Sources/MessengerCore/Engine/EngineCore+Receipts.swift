@@ -44,8 +44,10 @@ extension EngineCore {
     /// Whether a message set aside carries exactly `attachments`, with or without the marker
     /// "accepts delivery receipts" that `withReceiptMarker` added: then a retry or a resume
     /// reuses it (its hash, stamps and relay deposits) instead of building a new one.
-    func hasSameFields(_ earlier: OutboundMessage, attachments: LXMFAttachmentFields, reply: OutgoingReply? = nil) -> Bool {
-        let pairs = Self.contentFields(attachments: attachments, reply: reply)
+    func hasSameFields(
+        _ earlier: OutboundMessage, attachments: LXMFAttachmentFields, reply: OutgoingReply? = nil, contact: SharedContact? = nil
+    ) -> Bool {
+        let pairs = Self.contentFields(attachments: attachments, reply: reply, contact: contact)
         return earlier.message.fields == pairs || earlier.message.fields == pairs + LXMFDeliveryReceipt.markerFields()
     }
 

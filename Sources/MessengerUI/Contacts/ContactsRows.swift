@@ -175,7 +175,7 @@ struct ContactsRow: View {
 
 /// The measures of a row beside the touch text styles: the denser list of the Mac panel
 /// (`.mac-panel .directory-row` in design/shared/contacts-wide.css), and iPad and iPhone Duo.
-private enum ContactsRowMetrics {
+enum ContactsRowMetrics {
     #if os(macOS)
     static let avatar: CGFloat = 34
     static let gap: CGFloat = 11
@@ -198,7 +198,7 @@ private enum ContactsRowMetrics {
 }
 
 /// The part of a section's card behind one row. The first and the last row have its corners.
-private struct ContactsCardPart: Shape {
+struct ContactsCardPart: Shape {
     let isFirst: Bool
     let isLast: Bool
     let radius: CGFloat
@@ -232,18 +232,20 @@ private struct ContactsCardOutline: Shape {
 }
 
 /// The part of the card under a row, its pressed tint and the ring of the keyboard focus.
-private struct ContactsRowStyle<Stroke: ShapeStyle>: ButtonStyle {
+struct ContactsRowStyle<Stroke: ShapeStyle>: ButtonStyle {
     let fill: AnyShapeStyle
     let stroke: Stroke
     let shape: ContactsCardPart
     let isFocused: Bool
+    /// Whether the row keeps the pressed tint, as the chosen recipient of a card.
+    var isTinted = false
 
     /// The row on its part of the card.
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background {
                 shape.fill(fill)
-                if configuration.isPressed { shape.fill(MagHopThemedStyle.infoFill) }
+                if configuration.isPressed || isTinted { shape.fill(MagHopThemedStyle.infoFill) }
             }
             .overlay { ContactsCardOutline(part: shape).fill(stroke) }
             .overlay {

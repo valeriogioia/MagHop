@@ -792,9 +792,11 @@ actor EngineCore {
     ///   - attachments: The photo, files and voice note sent with the text.
     ///   - directOnly: Never deposit the message on a relay (the user confirmed Send directly).
     ///   - reply: The original this message answers (`LXMFReply` fields), or nil.
+    ///   - contact: The contact card the message carries (`LXMFContactCard` fields), or nil.
     func send(
         id: UUID, to destination: Data, content: String, sentAt: Date, retryUntil: Date?, pacedFrom: Date? = nil,
-        attachments: LXMFAttachmentFields = LXMFAttachmentFields(), directOnly: Bool = false, reply: OutgoingReply? = nil
+        attachments: LXMFAttachmentFields = LXMFAttachmentFields(), directOnly: Bool = false, reply: OutgoingReply? = nil,
+        contact: SharedContact? = nil
     ) {
         guard outbound[id] == nil else {
             log("MESSAGE \(id) is already being sent; ignored")
@@ -819,7 +821,7 @@ actor EngineCore {
             emit(.outbound(id: id, status: .failed(reason: "The message is empty")))
             return
         }
-        guard replyAcceptable(id, reply: reply),
+        guard replyAcceptable(id, reply: reply), contactAcceptable(id, contact: contact, recipient: destination),
               attachmentsAcceptable(id, content: content, attachments: attachments, reply: reply) else { return }
         guard length <= maximumContentLength else {
             emit(.outbound(id: id, status: .failed(
@@ -832,7 +834,7 @@ actor EngineCore {
         let deadline = retryUntil ?? Date(timeIntervalSince1970: timestamp).addingTimeInterval(max(0, configuration.deliveryWindow))
         if var earlier = retired.removeValue(forKey: id), earlier.destination == destination,
            earlier.message.content == Data(content.utf8), earlier.message.timestamp == timestamp,
-           hasSameFields(earlier, attachments: attachments, reply: reply) {
+           hasSameFields(earlier, attachments: attachments, reply: reply, contact: contact) {
             retiredOrder.removeAll { $0 == id }
             // The earlier message keeps the marker choice it was built with (and its hash).
             receiptState.overrides[id] = nil
@@ -878,7 +880,7 @@ actor EngineCore {
             sourceHash: ownDestination,
             timestamp: timestamp,
             content: content,
-            fields: Self.contentFields(attachments: attachments, reply: reply)
+            fields: Self.contentFields(attachments: attachments, reply: reply, contact: contact)
         )), for: id)
         var entry = OutboundMessage(
             id: id, destination: Data(destination), message: message, windowStart: windowStart, deadline: deadline
@@ -897,7 +899,7 @@ actor EngineCore {
         }
         outbound[id] = entry
         outboundOrder.append(id)
-        log("MESSAGE \(id) queued for \(destination.hex) (\(length) B)" + (reply == nil ? "" : ", a reply")
+        log("MESSAGE \(id) queued for \(destination.hex) (\(length) B)" + (reply == nil ? "" : ", a reply") + (contact == nil ? "" : ", a contact card")
             + (entry.hasRetryWindow ? ", trying until \(clock.string(from: deadline))" : ""))
         advance(id)
     }
@@ -917,7 +919,8 @@ actor EngineCore {
     /// recipient's path, so that the answer ends it (`lookForRouteToResume`).
     func resume(
         id: UUID, to destination: Data, content: String, sentAt: Date, retryUntil: Date?, lastAttemptAt: Date?,
-        attachments: LXMFAttachmentFields = LXMFAttachmentFields(), directOnly: Bool = false, reply: OutgoingReply? = nil
+        attachments: LXMFAttachmentFields = LXMFAttachmentFields(), directOnly: Bool = false, reply: OutgoingReply? = nil,
+        contact: SharedContact? = nil
     ) {
         guard outbound[id] == nil else {
             log("MESSAGE \(id) is already being sent; ignored")
@@ -926,7 +929,7 @@ actor EngineCore {
         let timestamp = sentAt.timeIntervalSince1970.isFinite ? sentAt.timeIntervalSince1970 : now().timeIntervalSince1970
         guard var earlier = retired[id], earlier.storedOn == nil, earlier.destination == destination,
               earlier.message.content == Data(content.utf8), earlier.message.timestamp == timestamp,
-              hasSameFields(earlier, attachments: attachments, reply: reply) else {
+              hasSameFields(earlier, attachments: attachments, reply: reply, contact: contact) else {
             // A new launch: the message as `send` makes it, paced by its last attempt. A message
             // a relay already stored is reported as stored by `send`.
             if retired[id]?.storedOn == nil {
@@ -935,7 +938,7 @@ actor EngineCore {
             }
             send(
                 id: id, to: destination, content: content, sentAt: sentAt, retryUntil: retryUntil, pacedFrom: lastAttemptAt,
-                attachments: attachments, directOnly: directOnly, reply: reply
+                attachments: attachments, directOnly: directOnly, reply: reply, contact: contact
             )
             return
         }
@@ -2311,8 +2314,13 @@ actor EngineCore {
                 return reported
             }
             let title = message.titleText
-            let content = message.contentText
             let attachments = LXMFMessage.attachments(of: message)
+            let contact = Self.receivedContact(message, attachments: attachments.fields)
+            var content = message.contentText
+            if let card = contact.card, content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                // A card without its text gets one here, so that it is never an empty message.
+                content = card.fallbackText
+            }
             guard !(title.isEmpty && content.isEmpty && attachments.fields.isEmpty) else {
                 log("MESSAGE <  \(method): \(message.hash.hex) carries no text and no attachments; ignored")
                 return false
@@ -2324,7 +2332,7 @@ actor EngineCore {
             let signature = Self.signature(delivery.signature)
             let via = relay.map { " via \($0.hex)" } ?? ""
             log("MESSAGE <  \(method)\(via) from \(message.sourceHash.hex), \(content.utf8.count) B, signature \(signature),"
-                + " hash \(message.hash.hex)" + Self.attachmentSummary(attachments))
+                + " hash \(message.hash.hex)" + Self.attachmentSummary(attachments) + contact.summary)
             emit(.received(InboundMessage(
                 messageHash: message.hash,
                 source: message.sourceHash,
@@ -2339,7 +2347,8 @@ actor EngineCore {
                 droppedAttachments: attachments.droppedEntries,
                 supportsProfilePhotos: Self.supportsProfilePhotos(message),
                 supportsPersonalStatus: Self.supportsPersonalStatus(message),
-                reply: InboundReply(LXMFReply.parse(fields: message.fields))
+                reply: InboundReply(LXMFReply.parse(fields: message.fields)),
+                sharedContact: contact.card
             )))
             if route != .propagated, signature == .valid {
                 contactIsThere(message.sourceHash, at: time)

@@ -153,7 +153,7 @@ extension LXMFMessage {
     }
 
     /// A copy of `message` with other fields.
-    private init(copying message: LXMFMessage, fields: [MsgPackPair]) {
+    init(copying message: LXMFMessage, fields: [MsgPackPair]) {
         destinationHash = message.destinationHash
         sourceHash = message.sourceHash
         timestamp = message.timestamp
