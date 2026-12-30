@@ -390,6 +390,7 @@ struct InstantNotificationNotice: View {
                 VStack(spacing: 0) {
                     fitting(alignment: .bottom) {
                         introduction
+                            .frame(maxWidth: 480)
                             .padding(24)
                     }
                     Color.clear
@@ -397,11 +398,12 @@ struct InstantNotificationNotice: View {
                         .accessibilityHidden(true)
                     fitting(alignment: .top) {
                         card { choice }
+                            .frame(maxWidth: 528)
+                            // Room for the shadow in the scroll view.
+                            .padding(EdgeInsets(top: 6, leading: 24, bottom: 28, trailing: 24))
                     }
                     .frame(height: foldedPage.lower)
                 }
-                .frame(maxWidth: 528)
-                .frame(maxWidth: .infinity)
             } else if case .columns(let width, let gap)? = arrangement, gap > 0 {
                 cardPage
                     .frame(width: width)
