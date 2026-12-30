@@ -108,14 +108,15 @@ extension MessengerStore {
     }
 
     /// Records the LXMF hash the engine built for one of our messages, and whether it asked for
-    /// a receipt. The first marker choice recorded is kept. Returns the message when it changed.
+    /// a receipt. The first choice the engine reports is kept, in place of the one stored before it was
+    /// built. Returns the message when it changed.
     @discardableResult
     public func recordOutboundMessage(id: UUID, messageHash: Data, requestsReceipt: Bool) -> StoredMessage? {
         keepIntroductions()
         return mutateOutbound(id) { message in
             guard message.outboundHash != messageHash || message.requestsReceipt == nil else { return false }
+            if message.outboundHash == nil || message.requestsReceipt == nil { message.requestsReceipt = requestsReceipt }
             message.outboundHash = Data(messageHash)
-            message.requestsReceipt = message.requestsReceipt ?? requestsReceipt
             return true
         }
     }
