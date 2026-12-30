@@ -101,11 +101,11 @@ struct SharedContactReviewView: View {
     /// The device.
     private var surface: ActivePeerSurface { ActivePeerSurface(isDuo: isDuo) }
 
-    /// The card over the form, or on iPhone Duo beside it.
+    /// The card over the form, or on the opened iPhone Duo beside it.
     var body: some View {
         Group {
-            if let split, let card = review.card {
-                panes(card, split: split)
+            if surface == .duo, let card = review.card {
+                panes(card)
             } else {
                 page
             }
@@ -114,7 +114,7 @@ struct SharedContactReviewView: View {
         .modifier(ContactTaskBar(title: ContactShareText.review, surface: surface, hasOwnHeader: split != nil && review.card != nil, close: close))
     }
 
-    /// One scrolling page with Save contact at its end.
+    /// One scrolling page with Save contact at its end; on iPhone Duo only for a card that is gone.
     private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
@@ -125,13 +125,9 @@ struct SharedContactReviewView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 if let card = review.card {
-                    if surface == .duo {
-                        DuoContactCard(card: card, isStacked: false, detail: review.sharedBy)
-                    } else {
-                        person(card)
-                        ContactSection(title: "LXMF address") { AddressCopyCard(address: card.destination) }
-                            .environment(\.isContactPane, surface == .wide)
-                    }
+                    person(card)
+                    ContactSection(title: "LXMF address") { AddressCopyCard(address: card.destination) }
+                        .environment(\.isContactPane, surface == .wide)
                     form(card)
                     if review.canSave { advice(card) }
                 } else {
@@ -154,10 +150,10 @@ struct SharedContactReviewView: View {
         }
     }
 
-    /// The card and the form on the opened iPhone Duo, or on the two sides of the fold with the
-    /// advice above.
-    private func panes(_ card: SharedContact, split: ActivePeerSplit) -> some View {
-        ContactTaskPanes(split: split, isTyping: isTyping) {
+    /// The card and the form on iPhone Duo: on one page while it is closed, beside each other on the
+    /// opened display, or on the two sides of the fold with the advice above.
+    private func panes(_ card: SharedContact) -> some View {
+        ContactTaskPanes(split: split, isTyping: isTyping) { split in
             VStack(spacing: 0) {
                 ContactTaskHeader(title: ContactShareText.review, close: close)
                     .padding(.top, split.isSeated ? 6 : 24)
@@ -176,23 +172,39 @@ struct SharedContactReviewView: View {
             .padding(.horizontal, split.isSeated ? 32 : 24)
             .duoTextColors()
         } task: {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    form(card)
-                    if !split.isSeated, review.canSave { advice(card) }
+            duoForm(card)
+        }
+    }
+
+    /// The name with Save contact, on the closed iPhone Duo under the card. The button is right under
+    /// the name while seated, else at the lower edge. It keeps its own colors.
+    private func duoForm(_ card: SharedContact) -> some View {
+        let isSeated = split?.isSeated == true
+        return ScrollView {
+            VStack(alignment: .leading, spacing: split == nil ? MagHopStyle.groupGap : isSeated ? 18 : 22) {
+                if split == nil {
+                    DuoContactCard(card: card, isStacked: false, detail: review.sharedBy).duoTextColors()
                 }
-                .frame(maxWidth: 420)
-                .padding(.horizontal, split.isSeated ? 32 : 24)
-                .padding(.vertical, 18)
-                .frame(maxWidth: .infinity)
+                form(card).duoTextColors()
+                if isSeated {
+                    actions
+                } else if review.canSave {
+                    advice(card).duoTextColors()
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .defaultScrollAnchor(split.isSeated ? .top : .center, for: .alignment)
-            .duoTextColors()
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .frame(maxWidth: split == nil ? .infinity : 420)
+            .padding(.horizontal, split == nil ? MagHopStyle.screenInset : isSeated ? 32 : 24)
+            .padding(.vertical, split == nil ? 12 : 18)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .defaultScrollAnchor(split == nil || isSeated ? .top : .center, for: .alignment)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !isSeated {
                 actions
-                    .frame(maxWidth: 420)
-                    .padding(.horizontal, split.isSeated ? 32 : 24)
+                    .frame(maxWidth: split == nil ? .infinity : 420)
+                    .padding(.horizontal, split == nil ? MagHopStyle.screenInset : 24)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity)
                     .background(MagHopSurface.background.ignoresSafeArea(edges: .bottom))
