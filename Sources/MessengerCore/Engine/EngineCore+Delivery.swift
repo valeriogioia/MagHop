@@ -92,19 +92,13 @@ extension EngineCore {
             // A packet is sent once it is written. A resource is sent only once its last part
             // went out (`reportTransferProgress`): reporting Sent at the advertisement showed
             // "Sent" over a half-full transfer bar.
-            let report = !message.sentReported && sent.transfer.representation != .resource
-            if report {
-                message.sentReported = true
-            }
+            let reportsWrite = !message.sentReported && sent.transfer.representation != .resource
             outbound[id] = message
             log("\(outboundLogPrefix(id))\(id) over link \(linkID.hex) as a \(sent.transfer.representation), \(packed.bytes.count) B,"
                 + " message \(packed.hash.hex)")
             noteOutboundRoute(id, .direct)
-            if report {
-                emit(.outbound(id: id, status: .sent(at: time)))
-            }
             noteAttempt(id)
-            process(sent.output, linkID: linkID)
+            process(sent.output, linkID: linkID, carrying: reportsWrite ? id : nil)
             // The link is open, so the attempt to reach the recipient ended. The progress comes
             // first: the message goes from that attempt to Sending with nothing between them.
             reportTransferProgress()
@@ -112,6 +106,15 @@ extension EngineCore {
         } catch {
             directAttemptFailed(id, reason: "the message could not be sent on the link: \(error)")
         }
+    }
+
+    /// Reports a message Sent once its packet on a link was written. One that failed to be waits for
+    /// the end of the connection, which puts it back in the queue.
+    func linkMessageWritten(_ id: UUID, linkID: Data) {
+        guard let message = outbound[id], message.phase == .directSending(linkID: linkID), !message.sentReported else { return }
+        outbound[id]?.sentReported = true
+        emit(.outbound(id: id, status: .sent(at: now())))
+        reportAttemptState(id)
     }
 
     /// Applies the outcome of a direct delivery.

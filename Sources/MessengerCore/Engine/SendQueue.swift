@@ -58,6 +58,8 @@ final class SendQueue: Sendable {
         var rates: [Double] = []
         /// When the connection will have carried the large parts taken so far.
         var clear: ContinuousClock.Instant?
+        /// Whether the packets wait, whatever their lane.
+        var held = false
         /// Whether no more packets are accepted.
         var finished = false
         /// The reader, while it waits for a packet.
@@ -81,6 +83,19 @@ final class SendQueue: Sendable {
         }
         waiter?.resume()
         return added
+    }
+
+    /// Makes every packet wait while the connection can carry nothing, or lets them leave again.
+    /// Those of a finished queue never wait: its connection refuses them.
+    func hold(_ held: Bool) {
+        let waiter = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            guard state.held != held else { return nil }
+            state.held = held
+            guard !held else { return nil }
+            defer { state.waiter = nil }
+            return state.waiter
+        }
+        waiter?.resume()
     }
 
     /// Accepts no more packets. The reader still gets the ones already added.
@@ -161,7 +176,7 @@ final class SendQueue: Sendable {
                     let ready = state.withLock { state -> Bool in
                         // Something changed since the look above, or the task was cancelled.
                         let partReady = state.bulkTaken < state.bulk.count && Self.partDelay(state, at: .now) == nil
-                        if Task.isCancelled || state.finished || !state.urgent.isEmpty || partReady {
+                        if Task.isCancelled || state.finished || (!state.held && (!state.urgent.isEmpty || partReady)) {
                             return true
                         }
                         state.waiter = continuation
@@ -188,7 +203,7 @@ final class SendQueue: Sendable {
     /// How long the next part has to wait for the connection, or nil when it may go now or there
     /// is none. When the queue ends nothing waits.
     private static func partDelay(_ state: State, at now: ContinuousClock.Instant) -> Duration? {
-        guard !state.finished, !state.rates.isEmpty, state.bulkTaken < state.bulk.count, let clear = state.clear,
+        guard !state.finished, !state.held, !state.rates.isEmpty, state.bulkTaken < state.bulk.count, let clear = state.clear,
               state.bulk[state.bulkTaken].raw.count > LinkRequest.defaultMTU else { return nil }
         let ahead = clear - now
         return ahead > lead ? ahead - lead : nil
@@ -209,6 +224,7 @@ final class SendQueue: Sendable {
     /// Takes the packets of one write: the first lane, then the bulk lane while they fit and
     /// the connection is ready for them.
     private static func take(from state: inout State, at now: ContinuousClock.Instant) -> [OutgoingPacket] {
+        guard !state.held || state.finished else { return [] }
         var batch: [OutgoingPacket] = []
         var size = 0
         var urgentTaken = 0

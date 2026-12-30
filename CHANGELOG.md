@@ -62,6 +62,9 @@
   as it is reconnected. Before, an announce sent into the dead connection counted as sent, and the next one
   waited up to 15 minutes. The same goes for an announce lost while the network was out of reach.
 - Setting the clock of the device back no longer delays your next announce by as much.
+- Without a network, for example in airplane mode, a new message says **Queued** and goes out when the network
+  is back. Before, it could say **Sent** at once although nothing had left the device, and MagHop still
+  showed itself as connected.
 
 ## 1.0.0 - 2026-12-28
 

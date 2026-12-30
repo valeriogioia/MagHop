@@ -10,7 +10,7 @@ extension EngineCore {
     /// What the engine does next for a message, from its phase; nil when nothing happens by
     /// itself before the end of its retry window.
     func attemptState(of message: OutboundMessage) -> OutboundAttemptState? {
-        guard running, isConnected else { return .waitingForConnection }
+        guard running, canWrite else { return .waitingForConnection }
         switch message.phase {
         case .linking:
             return isOpeningLink(to: message.destination) ? .reachingRecipient : .waitingForLink
@@ -53,6 +53,7 @@ extension EngineCore {
         if state == .trying, message.reportedAttempt == .reachingRecipient {
             switch message.phase {
             case .sending: return
+            case .directSending where message.directTransfer?.representation == .packet && !message.sentReported: return
             case .depositPreparing where preparingReports[id] != nil: return
             default: break
             }
