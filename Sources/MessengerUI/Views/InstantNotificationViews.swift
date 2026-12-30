@@ -309,8 +309,11 @@ struct InstantNotificationNotice: View {
     private var introduction: some View {
         let isCentered = style == .duo
         return VStack(alignment: isCentered ? .center : .leading, spacing: 12) {
-            InstantNotificationSymbol()
-                .padding(.bottom, 4)
+            // On iPhone Duo the largest text needs the height for the switch and the link.
+            if style != .duo || !typeSize.isAccessibilitySize {
+                InstantNotificationSymbol()
+                    .padding(.bottom, 4)
+            }
             Text(InstantNotificationText.noticeTitle)
                 .font(.title2.weight(theme.titleWeight))
                 .fixedSize(horizontal: false, vertical: true)
