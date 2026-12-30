@@ -54,6 +54,9 @@
 - Long chats scroll more smoothly, above all with voice notes. Measured in the iPhone simulator, 300
   messages at 3000 points a second, work for each frame: with voice notes only 9.8 to 5.8 ms on average,
   and frames over 16.7 ms from 7.4 to 0.4 %; in a mixed chat 4.3 to 3.8 ms, and 1.1 to 0.3 %.
+- A message on its way to a relay goes on with the copy it already had after MagHop was in the
+  background, and with **Try again**. Before, it started from the beginning: it tried the recipient
+  directly once more, and the relay could keep the same message twice.
 
 ## 1.0.0 - 2026-12-28
 

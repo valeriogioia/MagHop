@@ -41,12 +41,17 @@ extension EngineCore {
         receiptState.overrides[id] ?? receiptState.marksNewMessages
     }
 
-    /// Whether a message set aside carries exactly `attachments`, with or without the marker
-    /// "accepts delivery receipts" that `withReceiptMarker` added: then a retry or a resume
-    /// reuses it (its hash, stamps and relay deposits) instead of building a new one.
+    /// Whether a message set aside carries exactly `attachments` and `reply`, with or without the
+    /// markers that `withProfileMarker` and `withReceiptMarker` added after them: then a retry or a
+    /// resume reuses it (its hash, stamps and relay deposits) instead of building a new one.
     func hasSameFields(_ earlier: OutboundMessage, attachments: LXMFAttachmentFields, reply: OutgoingReply? = nil) -> Bool {
         let pairs = Self.contentFields(attachments: attachments, reply: reply)
-        return earlier.message.fields == pairs || earlier.message.fields == pairs + LXMFDeliveryReceipt.markerFields()
+        let fields = earlier.message.fields
+        guard fields.starts(with: pairs) else { return false }
+        let markers = Array(fields.dropFirst(pairs.count))
+        return [[], LXMFProfilePhoto.markerFields(), LXMFPersonalStatus.markerFields()].contains { profile in
+            markers == profile || markers == profile + LXMFDeliveryReceipt.markerFields()
+        }
     }
 
     /// The message that `send` builds for `id`, with the marker when the message's choice (or,
