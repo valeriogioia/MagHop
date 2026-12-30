@@ -95,16 +95,23 @@ public enum SharedContactBoard: String, CaseIterable, Sendable {
             Self.send(card.fallbackText, card: card, to: peer, at: minutes(0.2), store: store)
             return
         }
+        let mine = SharedContact(destination: own, name: "Demo")
+        if self == .received || self == .review || self == .saved {
+            // The three incoming states of the board: not verified, our own address, and a new one.
+            Self.receive(card.fallbackText, card: card, from: peer, at: minutes(3), signature: .unknownSender, store: store)
+            Self.receive(mine.fallbackText, card: mine, from: peer, at: minutes(2), store: store)
+            Self.receive("Eli can give you a ride.", card: card, from: peer, at: minutes(0.2), store: store)
+            return
+        }
         Self.receive("Are you joining us on Saturday?", from: peer, at: minutes(10), store: store)
         Self.send("Yes! I just need a ride to the trailhead.", to: peer, at: minutes(7), store: store)
         Self.receive("Eli’s driving from town. He has two seats left.", from: peer, at: minutes(4), store: store)
         Self.send("Perfect! Can you share his contact?", to: peer, at: minutes(1), store: store)
         guard self == .states else {
-            let shared = self == .blocked ? SharedContact(destination: Self.stranger, name: "Robin Reyes") : card
+            let shared = SharedContact(destination: Self.stranger, name: "Robin Reyes")
             Self.receive(shared.fallbackText, card: shared, from: peer, at: minutes(0.2), store: store)
             return
         }
-        let mine = SharedContact(destination: own, name: "Demo")
         let blocked = SharedContact(destination: DemoNetwork.blockedSavedPerson, name: "Luca Rossi")
         let unnamed = SharedContact(destination: Self.stranger, name: nil)
         Self.receive(card.fallbackText, card: card, from: peer, at: minutes(0.9), store: store)

@@ -107,7 +107,13 @@ private struct ShareContactScreen: View {
             words.accessibilitySpeechAnnouncementPriority = .low
             AccessibilityNotification.Announcement(words).post()
         }
-        .onChange(of: share.recipient) { problem = nil }
+        .onChange(of: share.recipient) { _, recipient in
+            if recipient != nil {
+                problem = nil
+            } else if share.dropUnavailableRecipient() {
+                report(.recipientUnavailable)
+            }
+        }
         .onDisappear { share.cancelAnnouncement() }
         #if DEBUG
         .task {
@@ -163,7 +169,7 @@ private struct ShareContactScreen: View {
 
     /// What leaves the device.
     private var note: some View {
-        Text(ContactShareText.note(share.offer.card, on: surface))
+        Text(ContactShareText.note(share.offer.card))
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -309,12 +315,16 @@ private struct ShareContactScreen: View {
         Task { @MainActor in
             switch await share.send() {
             case .success?: sent(recipient)
-            case .failure(let refusal)?:
-                problem = ContactShareText.refusal(refusal)
-                AccessibilityNotification.Announcement(ContactShareText.refusal(refusal)).post()
+            case .failure(let refusal)?: report(refusal)
             case nil: break
             }
         }
+    }
+
+    /// Says over Send why the card cannot go out, also to VoiceOver.
+    private func report(_ refusal: ContactShareRefusal) {
+        problem = ContactShareText.refusal(refusal)
+        AccessibilityNotification.Announcement(ContactShareText.refusal(refusal)).post()
     }
 
     /// Answers a hardware key; false leaves it to the system.
@@ -345,11 +355,23 @@ private struct ShareContactScreen: View {
 struct SharedContactAvatar: View {
     let card: SharedContact
     let size: CGFloat
+    /// Whether a line in the color of the initials keeps the circle apart from our bubble, whose color
+    /// can be close to its own.
+    var isOutlined = false
+
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
 
     /// The initials.
     var body: some View {
         PeerAvatar(peer: StoredPeer(destination: card.destination, displayName: ActivePeerText.visibleName(card.name)), size: size)
             .environment(\.profilePhotoModel, nil)
+            .overlay {
+                if isOutlined {
+                    let tone = theme.avatarTone(for: card.destination, dark: scheme == .dark)
+                    Circle().strokeBorder(tone.text.opacity(0.6), lineWidth: 1)
+                }
+            }
     }
 }
 

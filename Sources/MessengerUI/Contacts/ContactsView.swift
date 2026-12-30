@@ -353,6 +353,7 @@ struct ContactsView: View {
     /// - Parameter byKey: Whether a hardware key chose the person, who then has the focus again
     ///   after the details.
     private func choose(_ destination: Data, byKey: Bool = false) {
+        guard book.contacts.isSaved(destination) else { return place.notice = .unavailable }
         marked = byKey ? .row(destination) : nil
         keyboard = nil
         if split != nil {
@@ -370,6 +371,7 @@ struct ContactsView: View {
             openChat(book.contacts.startConversation(with: destination))
         case .share:
             keyboard = nil
+            guard book.contacts.shareOffer(for: destination) != nil else { return place.notice = .notShareable }
             open(.shareContact(destination))
         case .copyAddress:
             if Clipboard.copy(destination.hex) { place.notice = ContactNotice(text: SavedContactText.addressCopied) }

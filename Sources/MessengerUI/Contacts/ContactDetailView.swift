@@ -151,7 +151,12 @@ struct ContactDetailView: View {
             let canShare = contacts.shareOffer(for: destination) != nil
             SavedContactActions(
                 name: detail.title, style: isPane && !isFromContacts ? .muted : .standard,
-                share: canShare ? share.map { share in { share(destination) } } : nil
+                share: canShare ? share.map { share in
+                    {
+                        guard contacts.shareOffer(for: destination) != nil else { return notice = .notShareable }
+                        share(destination)
+                    }
+                } : nil
             ) { removal = contacts.removalQuestion(for: destination) }
         }
     }

@@ -86,7 +86,13 @@ private struct MacShareContactForm: View {
         .onChange(of: results.focus(keeping: focus)) { _, kept in
             if focus != kept { focus = kept }
         }
-        .onChange(of: share.recipient) { problem = nil }
+        .onChange(of: share.recipient) { _, recipient in
+            if recipient != nil {
+                problem = nil
+            } else if share.dropUnavailableRecipient() {
+                report(.recipientUnavailable)
+            }
+        }
         .onChange(of: share.announcement) { _, announcement in
             guard let announcement else { return }
             var words = AttributedString(announcement.text)
@@ -105,7 +111,7 @@ private struct MacShareContactForm: View {
     private func heading(_ results: SavedContactResults, proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SharedContactPreview(card: share.offer.card, splitsAddress: false)
-            Text(ContactShareText.note(share.offer.card, on: .wide))
+            Text(ContactShareText.note(share.offer.card))
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -162,12 +168,16 @@ private struct MacShareContactForm: View {
         Task { @MainActor in
             switch await share.send() {
             case .success?: sent(recipient)
-            case .failure(let refusal)?:
-                problem = ContactShareText.refusal(refusal)
-                AccessibilityNotification.Announcement(ContactShareText.refusal(refusal)).post()
+            case .failure(let refusal)?: report(refusal)
             case nil: break
             }
         }
+    }
+
+    /// Says beside Send why the card cannot go out, also to VoiceOver.
+    private func report(_ refusal: ContactShareRefusal) {
+        problem = ContactShareText.refusal(refusal)
+        AccessibilityNotification.Announcement(ContactShareText.refusal(refusal)).post()
     }
 
     /// Carries out a key with the people listed now; false leaves it to the system.

@@ -1206,12 +1206,15 @@ struct HomeView: View {
 
     /// Add contact or View contact, on a card in the conversation with `peer`. A new address opens
     /// its review; a saved contact opens in Contacts, on iPhone over the conversation. A blocked
-    /// address that is not saved has only the review, which says so.
-    private func openSharedContact(_ peer: Data, _ message: UUID) {
+    /// address that is not saved has only the review, which says so. A contact removed since the card
+    /// was drawn opens nothing.
+    private func openSharedContact(_ peer: Data, _ message: UUID, _ shown: SharedContactAction) {
         let book = ContactsModel.shared(for: model)
         guard let stored = model.message(message, with: peer), let card = stored.sharedContact else { return }
         let conversation = Array(path.prefix(through: path.lastIndex { $0.conversationDestination == peer } ?? path.count - 1))
-        switch SharedContactAction(book.sharedContactState(of: stored)) {
+        let action = SharedContactAction(book.sharedContactState(of: stored))
+        guard shown == .add || action != .add else { return sharedContactNotice = .unavailable }
+        switch action {
         case .view? where book.isSaved(card.destination):
             guard Self.isPad || isOnDuo else {
                 push(.contact(card.destination, offersMessage: true))
@@ -1496,7 +1499,7 @@ struct HomeView: View {
                 destination: destination,
                 openContact: { openContact(destination) },
                 openMessageInfo: { openMessageInfo(destination, $0) },
-                openSharedContact: { openSharedContact(destination, $0) },
+                openSharedContact: { openSharedContact(destination, $0, $1) },
                 contactNotice: $sharedContactNotice,
                 promptsDeletionAtLaunch: options.screen == "delete-message" && destination == options.openChat,
                 safetyScreenshot: safetyScreenshot(for: destination),
@@ -1508,7 +1511,7 @@ struct HomeView: View {
                 destination: destination,
                 openContact: { openContact(destination) },
                 openMessageInfo: { openMessageInfo(destination, $0) },
-                openSharedContact: { openSharedContact(destination, $0) },
+                openSharedContact: { openSharedContact(destination, $0, $1) },
                 contactNotice: $sharedContactNotice,
                 focusMessageID: messageID,
                 focusQuery: query

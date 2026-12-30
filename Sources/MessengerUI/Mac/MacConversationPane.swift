@@ -89,11 +89,12 @@ struct MacConversationPane: View {
 
     /// Add contact or View contact on the card of a message: the review of a new address, or the
     /// details of a saved contact. A blocked address that is not saved has only the review, which
-    /// says so.
-    private func openSharedContact(_ message: UUID) {
+    /// says so. A contact removed since the card was drawn opens nothing.
+    private func openSharedContact(_ message: UUID, _ shown: SharedContactAction) {
         let contacts = ContactsModel.shared(for: model)
         guard let stored = model.message(message, with: destination), let card = stored.sharedContact,
               let action = SharedContactAction(contacts.sharedContactState(of: stored)) else { return }
+        guard shown == .add || action == .view else { return notice = .unavailable }
         if action == .view, contacts.isSaved(card.destination) {
             showContact(card.destination)
         } else {

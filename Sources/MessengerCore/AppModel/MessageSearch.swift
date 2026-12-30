@@ -69,6 +69,8 @@ public final class MessageSearchIndex: @unchecked Sendable {
         let sharedContact: SharedContact?
         let isInbound: Bool
         let isInvalid: Bool
+        /// Whether a contact card says nothing yet (see `StoredMessage.withheldContactReason`).
+        let isWithheld: Bool
         /// The text of a message shows only once its attachment was checked.
         let isChecking: Bool
 
@@ -80,6 +82,7 @@ public final class MessageSearchIndex: @unchecked Sendable {
             sharedContact = message.sharedContact
             isInbound = message.direction == .inbound
             isInvalid = SignatureNotice(message) == .invalid
+            isWithheld = message.withheldContactReason != nil
             isChecking = message.isCheckingAttachment
         }
     }

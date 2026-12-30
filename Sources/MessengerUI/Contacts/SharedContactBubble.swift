@@ -27,15 +27,21 @@ enum SharedContactAction: Equatable {
 }
 
 /// A contact card in a bubble (`mvp-contact-share`, `mvp-contact-receive`, `contacts-sent`,
-/// `contacts-received`): initials, the public name and the short address, and under a line what it
-/// offers. All of it is one button. The name is always the one in the card, never a local label.
+/// `contacts-received`): initials, the public name and the short address, the text the sender added,
+/// and under a line what it offers. All of it is one button. The name is always the one in the card,
+/// never a local label. A card that offers nothing is no button and ends after its text; one that is
+/// not verified says only that.
 struct SharedContactBubble: View {
     let card: SharedContact
     let isOutgoing: Bool
-    /// What the card offers; nil leaves the line out.
-    let action: SharedContactAction?
-    /// Carries the action out.
-    let open: () -> Void
+    /// What the card offers now, by its address.
+    let state: SharedContactState?
+    /// Why the card says nothing yet; nil shows it.
+    let withheld: String?
+    /// The text the sender added.
+    let note: String?
+    /// Carries the action out; nil where the chat offers none.
+    let open: (() -> Void)?
 
     @Environment(\.conversationColors) private var colors
     @Environment(\.windowLayout) private var windowLayout
@@ -61,16 +67,16 @@ struct SharedContactBubble: View {
     private static var showsChevron: Bool { !MagHopDevice.isPhone }
     #endif
 
-    /// The card, pressed as a whole.
+    /// The card, pressed as a whole when it offers something.
     var body: some View {
-        if let action {
+        if let withheld {
+            SharedContactPlaceholder(reason: withheld)
+                .padding(EdgeInsets(top: 14, leading: 15, bottom: 14, trailing: 15))
+        } else if let action = SharedContactAction(state), let open {
             Button(action: open) {
                 VStack(spacing: 0) {
-                    SharedContactIdentity(card: card, isOutgoing: isOutgoing)
-                        .padding(Self.insets)
+                    content
                     SharedContactRule(isOutgoing: isOutgoing)
-                        // On iPhone Duo as wide as the words over it.
-                        .padding(.horizontal, isDuo ? Self.insets.leading : 0)
                     HStack(spacing: 7) {
                         if action == .add { Image(systemName: "person.badge.plus") }
                         Text(action.title)
@@ -89,13 +95,74 @@ struct SharedContactBubble: View {
             }
             .buttonStyle(.plain)
         } else {
-            SharedContactIdentity(card: card, isOutgoing: isOutgoing)
-                .padding(Self.insets)
+            content
         }
+    }
+
+    /// The person, and the text the sender added.
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SharedContactIdentity(card: card, isOutgoing: isOutgoing, isOwn: state == .ownAddress)
+                .padding(Self.insets)
+            if let note {
+                Text(verbatim: note)
+                    .font(ConversationType.body)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(EdgeInsets(top: 0, leading: 15, bottom: 13, trailing: 15))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The space around the name and the address.
     static let insets = EdgeInsets(top: 15, leading: 15, bottom: 14, trailing: 15)
+}
+
+/// Makes a message with a card that offers something a button for VoiceOver, and leaves every other
+/// message as it is.
+struct SharedContactButtonRole: ViewModifier {
+    /// What the card does; nil for no button.
+    let open: (() -> Void)?
+
+    /// The message, with the action when there is one.
+    func body(content: Content) -> some View {
+        if let open {
+            content
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { open() }
+        } else {
+            content
+        }
+    }
+}
+
+/// In place of a card whose signature is not verified: what it is and why it says no more.
+struct SharedContactPlaceholder: View {
+    /// "Not verified yet", or that no check can follow.
+    let reason: String
+
+    #if os(macOS)
+    private static let titleFont = Font.system(size: 14, weight: .semibold)
+    private static let reasonFont = Font.system(size: 13)
+    #else
+    private static let titleFont = Font.callout.weight(.semibold)
+    private static let reasonFont = Font.subheadline
+    #endif
+
+    /// The symbol of Contacts beside the words.
+    var body: some View {
+        HStack(spacing: 12) {
+            ContactsSymbol(size: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(SharedContact.withheldTitle).font(Self.titleFont)
+                Text(reason).font(Self.reasonFont)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 /// The line between the parts of a card in a bubble.
@@ -117,10 +184,11 @@ struct SharedContactRule: View {
 struct SharedContactIdentity: View {
     let card: SharedContact
     let isOutgoing: Bool
+    /// Whether the address is ours: it then stands under "Your address".
+    var isOwn = false
 
     @Environment(\.conversationColors) private var colors
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.isDuo) private var isDuo
 
     #if os(macOS)
     private static let avatar: CGFloat = 42
@@ -137,9 +205,9 @@ struct SharedContactIdentity: View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            avatar
+            SharedContactAvatar(card: card, size: Self.avatar, isOutlined: isOutgoing)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: card.title)
+                Text(verbatim: isOwn ? ContactShareText.ownAddress : card.title)
                     .font(Self.nameFont)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: ActivePeerText.shortAddress(card.destination))
@@ -151,30 +219,5 @@ struct SharedContactIdentity: View {
             .multilineTextAlignment(.leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Whether the initials on our bubble have colours of their own: on iPhone and iPhone Duo.
-    private var hasOutgoingAvatar: Bool {
-        #if os(macOS)
-        false
-        #else
-        isOutgoing && (MagHopDevice.isPhone || isDuo)
-        #endif
-    }
-
-    /// The initials: on our bubble white on cobalt, and on iPhone Duo in the accent on the surface.
-    @ViewBuilder
-    private var avatar: some View {
-        if hasOutgoingAvatar {
-            Text(Formatting.initials(StoredPeer(destination: card.destination, displayName: ActivePeerText.visibleName(card.name))))
-                .font(.system(size: Self.avatar * 0.36, weight: .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .foregroundStyle(isDuo ? AnyShapeStyle(MagHopThemedStyle.accent) : AnyShapeStyle(.white))
-                .frame(width: Self.avatar, height: Self.avatar)
-                .background(isDuo ? AnyShapeStyle(MagHopSurface.group) : AnyShapeStyle(MagHopPalette.color(0x0D34E5)), in: Circle())
-        } else {
-            SharedContactAvatar(card: card, size: Self.avatar)
-        }
     }
 }

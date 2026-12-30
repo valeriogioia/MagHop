@@ -497,7 +497,9 @@ struct MacContactsPanel: View {
     private func perform(_ command: SavedContactCommand, on destination: Data) {
         switch command {
         case .message: openConversation(book.contacts.startConversation(with: destination))
-        case .share: share(destination)
+        case .share:
+            guard book.contacts.shareOffer(for: destination) != nil else { return notice = .notShareable }
+            share(destination)
         case .copyAddress:
             if Clipboard.copy(destination.hex) { notice = ContactNotice(text: SavedContactText.addressCopied) }
         case .remove:
@@ -647,6 +649,7 @@ struct MacContactsPanel: View {
 
     /// Opens the details over the list, with the focus on Back.
     private func open(_ destination: Data) {
+        guard book.contacts.isSaved(destination) else { return notice = .unavailable }
         book.open(destination)
         moveControl(to: .back)
     }

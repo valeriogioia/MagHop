@@ -50,7 +50,9 @@
   about a block. You choose one recipient among your contacts, with those you wrote to last on top.
 - A card you get shows the name and the address with **Add contact**, or **View contact** when you have
   that person already. Nothing is saved before you review the address and press **Save contact**; a label
-  you chose and a block stay as they are. Other LXMF apps show the card as a text with the address.
+  you chose and a block stay as they are. Until the signature of a card is verified you see only
+  **Contact card** and **Not verified yet**. Chats shows **Contact ·** with the name. Other LXMF apps show
+  the card as a text with the address.
 - Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
   behind and no longer followed new messages after the display woke up.
 - iPhone Duo, closed: a video in a chat stays inside its bubble. It was wider and ran under the buttons

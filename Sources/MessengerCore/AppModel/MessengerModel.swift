@@ -71,7 +71,7 @@ public struct ChatSummary: Equatable, Identifiable, Sendable {
     /// The body of a message with an invalid signature is never shown here: it is replaced by
     /// "Message with invalid signature". A received photo shows its visible text, without an
     /// automatic file name label; an attachment without text shows a short label ("Photo"), and a
-    /// contact card "Contact: " with the public name.
+    /// contact card "Contact · " with the public name.
     public var preview: String {
         guard let lastMessage else { return "No messages yet" }
         if SignatureNotice(lastMessage) == .invalid {

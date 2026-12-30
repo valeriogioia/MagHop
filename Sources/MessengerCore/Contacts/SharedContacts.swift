@@ -39,8 +39,9 @@ public enum SharedContactState: Equatable, Sendable {
     case ownAddress
     /// Blocked on this device, saved or not: say so, and never offer Add contact.
     case blocked
-    /// The signature of the message is not verified, or is invalid: offer nothing. The card itself
-    /// follows `SignatureNotice`, like any body: hidden while the signature is invalid.
+    /// The signature of the message is not verified, or is invalid: offer nothing. While it is not
+    /// verified the card says only that (see `StoredMessage.withheldContactReason`); while it is invalid
+    /// the card is hidden like any body.
     case unverified
 }
 
@@ -234,9 +235,6 @@ public final class ContactShareModel {
         SavedContactRow(destination: place.entry.destination, name: place.entry.name, section: section, isAmbiguous: place.isAmbiguous)
     }
 
-    /// Whether the contact can still be shared: it is saved and not blocked.
-    public var canShareContact: Bool { contacts.shareOffer(for: offer.card.destination) != nil }
-
     /// The recipient chosen, while the card can still go to them; Send is disabled when nil.
     public var recipient: Data? {
         selection.flatMap { contacts.canShare(offer.card.destination, with: $0) ? $0 : nil }
@@ -291,6 +289,16 @@ public final class ContactShareModel {
         }
     }
 
+    /// Takes the choice back when the card can no longer go to the person chosen, who was removed or
+    /// blocked while the picker was open.
+    ///
+    /// - Returns: Whether somebody was chosen: then say so once (`ContactShareText.refusal`).
+    public func dropUnavailableRecipient() -> Bool {
+        guard selection != nil, recipient == nil else { return false }
+        selection = nil
+        return true
+    }
+
     /// The words of the send button.
     public func sendTitle(on surface: ActivePeerSurface) -> String {
         guard let row = recipient.flatMap({ results().contact($0) }) else { return ContactShareText.send }
@@ -311,7 +319,8 @@ public final class ContactShareModel {
         announcer.cancel()
     }
 
-    /// Send: hands the card over once, however often it is pressed.
+    /// Send: hands the card over once, however often it is pressed. A recipient who is unavailable
+    /// is not chosen any more afterwards, and the picker stays usable.
     ///
     /// - Returns: The id of the message, or why nothing was sent; nil when the card is already on its
     ///   way.
@@ -322,7 +331,10 @@ public final class ContactShareModel {
         isSending = true
         let result = await contacts.share(offer, with: selection)
         // Sent once: only a refusal leaves the picker usable.
-        if case .failure = result { isSending = false }
+        if case .failure(let refusal) = result {
+            isSending = false
+            if refusal == .recipientUnavailable { self.selection = nil }
+        }
         return result
     }
 
@@ -370,7 +382,10 @@ public enum ContactShareText {
     public static let saveFailed = "Couldn’t save contact."
     /// In place of the form for a blocked address.
     public static let blocked = "This address is blocked."
-    /// Shown when the message of the card is gone, or stopped being trusted, before Save contact.
+    /// The title of a card with our own address, which offers nothing.
+    public static let ownAddress = "Your address"
+    /// Shown when a saved contact is gone before it opens, or when the message of a card is gone, or
+    /// stopped being trusted, before Save contact.
     public static let unavailable = "This contact is no longer available."
 
     /// The first word of a name, isolated; the whole name when it is one word.
@@ -379,13 +394,9 @@ public enum ContactShareText {
     }
 
     /// What leaves the device, under the preview of the card.
-    public static func note(_ card: SharedContact, on surface: ActivePeerSurface) -> String {
-        guard let name = ActivePeerText.visibleName(card.name) else {
-            return surface == .phone ? "Only the LXMF address will be sent." : "Only the LXMF address is shared."
-        }
-        return surface == .phone
-            ? "Only \(firstName(name))’s public name and LXMF address will be sent."
-            : "Only \(firstName(name))’s public name and address are shared."
+    public static func note(_ card: SharedContact) -> String {
+        ActivePeerText.visibleName(card.name) == nil
+            ? "Only the LXMF address will be sent." : "Only the public name and LXMF address will be sent."
     }
 
     /// "Send to Maya"; a namesake keeps the whole name and an address that tells them apart.
@@ -411,17 +422,17 @@ public enum ContactShareText {
         return "Check the address with \(person) before sharing sensitive information."
     }
 
-    /// What VoiceOver reads for a card in a chat, after its sender: the public name and the end of
-    /// the address.
-    public static func spokenCard(_ card: SharedContact) -> String {
-        "Contact card, \(card.title), address ending in \(ActivePeerText.spelled(card.destination.hex.suffix(4)))"
+    /// What VoiceOver reads for a verified card in a chat, after its sender: the public name, or that
+    /// the address is ours, and the end of the address.
+    public static func spokenCard(_ card: SharedContact, isOwn: Bool = false) -> String {
+        "Contact card, \(isOwn ? ownAddress : card.title), address ending in \(ActivePeerText.spelled(card.destination.hex.suffix(4)))"
     }
 
-    /// Why the card did not go out, over the send button.
+    /// Why the card did not go out: over the send button, or where Share contact was chosen.
     public static func refusal(_ refusal: ContactShareRefusal) -> String {
         switch refusal {
-        case .contactUnavailable: "This contact can’t be shared any more."
-        case .recipientUnavailable: "Choose another contact. This one is no longer available."
+        case .contactUnavailable: "You can no longer share this contact."
+        case .recipientUnavailable: "This recipient is unavailable. Choose someone else."
         }
     }
 }

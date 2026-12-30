@@ -187,12 +187,20 @@ struct SharedContactModelTests {
         #expect(picker.sendTitle(on: .phone) == "Send to \u{2068}Maya Chen\u{2069} · 4670")
         #expect(picker.sendTitle(on: .wide) == "Send to \u{2068}Maya Chen\u{2069} · ee1475…4670")
         #expect(picker.spokenSendTitle.hasSuffix("address ending in 4 6 7 0"))
-        // The choice goes away with the contact, and comes back with it.
+        // The choice goes away with the contact, is reported once, and does not come back by itself.
+        #expect(!picker.dropUnavailableRecipient() && picker.recipient == Self.maya)
         contacts.remove(Self.maya)
         #expect(picker.recipient == nil)
-        #expect(await picker.send() == .failure(.recipientUnavailable))
-        #expect(!picker.isSending)
+        #expect(picker.dropUnavailableRecipient() && !picker.dropUnavailableRecipient())
         contacts.save(Self.maya)
+        #expect(picker.recipient == nil)
+        picker.select(Self.maya)
+        contacts.remove(Self.maya)
+        #expect(await picker.send() == .failure(.recipientUnavailable))
+        #expect(!picker.isSending && !picker.dropUnavailableRecipient())
+        contacts.save(Self.maya)
+        #expect(picker.recipient == nil)
+        picker.select(Self.maya)
         guard case .success? = await picker.send() else {
             Issue.record("not sent")
             return
@@ -262,12 +270,15 @@ struct SharedContactModelTests {
     func words() {
         let named = SharedContact(destination: Self.eli, name: "Eli Brooks")
         let unnamed = SharedContact(destination: Self.eli)
-        #expect(ContactShareText.note(named, on: .phone) == "Only \u{2068}Eli\u{2069}’s public name and LXMF address will be sent.")
-        #expect(ContactShareText.note(named, on: .wide) == "Only \u{2068}Eli\u{2069}’s public name and address are shared.")
-        #expect(ContactShareText.note(unnamed, on: .phone) == "Only the LXMF address will be sent.")
+        #expect(ContactShareText.note(named) == "Only the public name and LXMF address will be sent.")
+        #expect(ContactShareText.note(unnamed) == "Only the LXMF address will be sent.")
+        #expect(ContactShareText.advice(named) == "Check the address with \u{2068}Eli\u{2069} before sharing sensitive information.")
         #expect(ContactShareText.advice(unnamed) == "Check the address with this person before sharing sensitive information.")
         #expect(ContactShareText.sharedBy(nil) == "Shared by you")
         #expect(ContactShareText.spokenCard(unnamed) == "Contact card, LXMF contact, address ending in a 8 d c")
+        #expect(ContactShareText.spokenCard(named, isOwn: true) == "Contact card, Your address, address ending in a 8 d c")
+        #expect(ContactShareText.refusal(.contactUnavailable) == "You can no longer share this contact.")
+        #expect(ContactShareText.refusal(.recipientUnavailable) == "This recipient is unavailable. Choose someone else.")
     }
 
     // MARK: - Receiving
@@ -354,9 +365,22 @@ struct SharedContactModelTests {
         #expect(ChatSummary(peer: StoredPeer(destination: Self.maya), lastMessage: forged).preview == SignatureNotice.invalidPreview)
         #expect(MessageNotification(message: forged, senderName: "Maya", badge: 1).body == MessageNotification.unverifiedBody)
         #expect(ChatSearch.matches("Eli", in: [forged]) { _ in nil }.isEmpty)
+        // Until the check, the card says nothing about the person or the text, anywhere.
+        #expect(pending.withheldContactReason == "Not verified yet" && pending.sharedContactNote == nil)
+        #expect(forged.withheldContactReason == nil, "hidden like any message with an invalid signature")
+        #expect(ChatSummary(peer: StoredPeer(destination: Self.maya), lastMessage: pending).preview == "Contact card · Not verified yet")
+        #expect(MessageNotification(message: pending, senderName: "Maya", badge: 1).body == "Contact card · Not verified yet")
+        #expect(MessageAction.actions(for: pending) == [.info])
+        #expect(ChatSearch.matches("Eli", in: [pending]) { _ in nil }.isEmpty)
+        let index = MessageSearchIndex()
+        index.update(Self.maya, messages: harness.model.messages(with: Self.maya))
+        #expect(index.search("Eli").isEmpty)
         // The stored verdict counts, not the one the screen still has.
         harness.model.handle(.signatureUpdated(messageHash: Data(repeating: 1, count: 32), signature: .valid))
         let verified = try #require(harness.model.message(pending.id, with: Self.maya))
+        #expect(verified.withheldContactReason == nil)
+        index.update(Self.maya, messages: harness.model.messages(with: Self.maya))
+        #expect(index.search("Eli").map(\.messageID) == [verified.id])
         #expect(contacts.sharedContactState(of: verified) == .new)
         guard case .saved = contacts.saveSharedContact(from: pending) else {
             Issue.record("not saved once verified")
@@ -374,18 +398,18 @@ struct SharedContactModelTests {
         mine.direction = .outbound
         let peer = StoredPeer(destination: Self.maya)
         #expect(message.visibleText == Self.card.fallbackText && message.sharedContactNote == nil)
-        #expect(ChatSummary(peer: peer, lastMessage: message).preview == "Contact: Eli Brooks")
-        #expect(ChatSummary(peer: peer, lastMessage: mine).preview == "You: Contact: Eli Brooks")
-        #expect(MessengerModel.excerpt(of: message) == "Contact: Eli Brooks")
-        #expect(MessageNotification(message: message, senderName: "Maya", badge: 1).body == "Contact: Eli Brooks")
+        #expect(ChatSummary(peer: peer, lastMessage: message).preview == "Contact · Eli Brooks")
+        #expect(ChatSummary(peer: peer, lastMessage: mine).preview == "You: Contact · Eli Brooks")
+        #expect(MessengerModel.excerpt(of: message) == "Contact · Eli Brooks")
+        #expect(MessageNotification(message: message, senderName: "Maya", badge: 1).body == "Contact · Eli Brooks")
         #expect(MessageNotification(message: message, senderName: "Maya", badge: 1, preview: .nameOnly).body == "New message")
         let unnamed = try receive(SharedContact(destination: Self.eli), hash: 2, in: harness)
-        #expect(ChatSummary(peer: peer, lastMessage: unnamed).preview == "LXMF contact")
+        #expect(ChatSummary(peer: peer, lastMessage: unnamed).preview == "Contact")
         // A reply quotes the short form.
         #expect(harness.model.setReplyTarget(message.id, in: Self.maya))
         #expect(await harness.model.send("Thanks", to: Self.maya))
         #expect(harness.engine.calls.contains {
-            if case .sendReply(_, _, _, let reply) = $0 { reply.quote == "Contact: Eli Brooks" } else { false }
+            if case .sendReply(_, _, _, let reply) = $0 { reply.quote == "Contact · Eli Brooks" } else { false }
         })
     }
 
@@ -394,8 +418,8 @@ struct SharedContactModelTests {
         let harness = try await Harness()
         let message = try receive(Self.card, text: "Ask him about the seats", in: harness)
         #expect(message.sharedContactNote == "Ask him about the seats")
-        #expect(ChatSummary(peer: StoredPeer(destination: Self.maya), lastMessage: message).preview == "Ask him about the seats")
-        #expect(MessageNotification(message: message, senderName: "Maya", badge: 1).body == "Ask him about the seats")
+        #expect(ChatSummary(peer: StoredPeer(destination: Self.maya), lastMessage: message).preview == "Contact · Eli Brooks")
+        #expect(MessageNotification(message: message, senderName: "Maya", badge: 1).body == "Contact · Eli Brooks")
         // A text for another address than the card's is shown too.
         let swapped = try receive(Self.card, text: SharedContact(destination: Self.twin, name: "Eli Brooks").fallbackText, hash: 2, in: harness)
         #expect(swapped.sharedContactNote == swapped.text)
@@ -453,7 +477,7 @@ struct SharedContactModelTests {
             return
         }
         let cards = store.messages(with: peer).filter { $0.sharedContact != nil }
-        #expect(cards.count == (board == .states ? 7 : 1))
+        #expect(cards.count == (board == .states ? 7 : [.received, .review, .saved].contains(board) ? 3 : 1))
         #expect(cards.count { $0.direction == .outbound } == (board == .sent || board == .states ? 1 : 0))
     }
 }

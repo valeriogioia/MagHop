@@ -125,8 +125,17 @@ struct SavedContactActionRow: View {
 struct ContactNotice: Equatable, Identifiable {
     /// Tells two notices with the same words apart.
     let id = UUID()
+    /// Whether it says that something was not possible: an info symbol in place of the check mark.
+    var isProblem = false
     /// The words shown and spoken.
     let text: String
+}
+
+extension ContactNotice {
+    /// A saved contact is gone before it opens.
+    static var unavailable: ContactNotice { ContactNotice(isProblem: true, text: ContactShareText.unavailable) }
+    /// A contact can no longer be shared.
+    static var notShareable: ContactNotice { ContactNotice(isProblem: true, text: ContactShareText.refusal(.contactUnavailable)) }
 }
 
 extension View {
@@ -225,7 +234,7 @@ private struct ContactNoticeModifier: ViewModifier {
             .overlay(alignment: .bottom) {
                 ZStack {
                     if let notice {
-                        capsule(notice.text)
+                        capsule(notice)
                             .transition(.opacity)
                     }
                 }
@@ -247,12 +256,12 @@ private struct ContactNoticeModifier: ViewModifier {
             }
     }
 
-    /// The check mark and the words, in the ink of the theme.
-    private func capsule(_ text: String) -> some View {
+    /// The symbol and the words, in the ink of the theme.
+    private func capsule(_ notice: ContactNotice) -> some View {
         let palette = theme.palette(for: scheme)
         return HStack(spacing: 8) {
-            Image(systemName: "checkmark").fontWeight(.semibold)
-            Text(text)
+            Image(systemName: notice.isProblem ? "info.circle" : "checkmark").fontWeight(.semibold)
+            Text(notice.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(Self.font)

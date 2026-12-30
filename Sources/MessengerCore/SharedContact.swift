@@ -47,22 +47,35 @@ public struct SharedContact: Codable, Equatable, Hashable, Sendable {
         ActivePeerText.visibleName(name) ?? Self.unnamedTitle
     }
 
-    /// The card in one line, for the chat list, notifications and quotes: "Contact: Eli Brooks", or
-    /// "LXMF contact" without a name.
+    /// The card in one line, for the chat list, notifications and quotes: "Contact · Eli Brooks", or
+    /// "Contact" without a name.
     public var summary: String {
-        ActivePeerText.visibleName(name).map { "Contact: \($0)" } ?? Self.unnamedTitle
+        ActivePeerText.visibleName(name).map { "Contact · \($0)" } ?? "Contact"
     }
 
     /// The title of a card without a public name.
     public static let unnamedTitle = "LXMF contact"
+
+    /// What stands in place of a card whose signature is not verified, over the reason.
+    public static let withheldTitle = "Contact card"
 }
 
 extension StoredMessage {
+    /// Why the card of this message says nothing yet: "Not verified yet" while its signature waits for
+    /// a check, or "Couldn’t verify message" when no check can follow. Its name, address and text then
+    /// show nowhere, neither in the chat nor in previews and search. Nil for a verified card, for one of
+    /// ours and for a message without a card. A card with an invalid signature follows the rules of any
+    /// such message.
+    public var withheldContactReason: String? {
+        let notice = SignatureNotice(self)
+        return sharedContact != nil && (notice == .pending || notice == .unavailable) ? notice.title : nil
+    }
+
     /// The text the sender added to a contact card: the message text when it says something else
-    /// than the card. Nil for a card alone and for a message without a card. Show it with the card,
-    /// so that nothing the sender wrote is hidden.
+    /// than the card. Nil for a card alone, for one that is not verified, and for a message without a
+    /// card. Show it with the card, so that nothing the sender wrote is hidden.
     public var sharedContactNote: String? {
-        guard let sharedContact, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        guard let sharedContact, withheldContactReason == nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !LXMFContactCard.isFallbackText(text, destination: sharedContact.destination, name: sharedContact.name) else {
             return nil
         }
@@ -70,17 +83,18 @@ extension StoredMessage {
     }
 
     /// The text of the message in one line of the chat list, a notification or a quote: for a
-    /// contact card the sender's own text, else the card's summary; for any other message its
-    /// visible text.
+    /// contact card its summary, with the public name only once it is verified; for any other message
+    /// its visible text.
     var previewText: String {
         guard let sharedContact else { return visibleText }
-        return sharedContactNote ?? sharedContact.summary
+        return withheldContactReason.map { "\(SharedContact.withheldTitle) · \($0)" } ?? sharedContact.summary
     }
 
-    /// The text a search looks through: the visible text, and for a contact card always its public
+    /// The text a search looks through: the visible text, and for a verified contact card its public
     /// name and complete address.
     var searchText: String {
         guard let sharedContact else { return visibleText }
+        guard withheldContactReason == nil else { return "" }
         return [sharedContactNote, sharedContact.fallbackText].compactMap { $0 }.joined(separator: "\n")
     }
 }
