@@ -172,6 +172,10 @@ private final class Coverage {
     func reconnect(closedByServer: Bool) async {
         let number = await connection
         if closedByServer {
+            // A node can only drop a connection it has taken, which on a loaded machine is later than
+            // the engine is connected.
+            let last = await engine.core.sendLast(), nodes = nodes
+            #expect(await eventually { nodes.allSatisfy { $0.packets.contains { $0.raw == last } } })
             nodes.forEach { $0.dropClient() }
         } else {
             await engine.core.loseConnections()
