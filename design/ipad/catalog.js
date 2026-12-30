@@ -34,5 +34,5 @@
  source.Settings.deviceBackups=['Device backups','The device backup preference is independent of the encrypted identity export. Review what each backup includes.'];
  source.Settings.excludeChats=['Exclude chats','Confirm before disabling future inclusion. Cancel preserves the previous choice.'];
  window.PadScenes={Messages:{...layouts,...messages},'First run':source['First run'],Network:source.Network,Settings:source.Settings};
- window.PadFormats={'jump-compact':'compact',portrait:'portrait',sheet:'portrait',compact:'compact',list:'compact',scan:'portrait',type:'portrait'};
+ window.PadFormats={'instant-large':'portrait','instant-update':'compact','jump-compact':'compact',portrait:'portrait',sheet:'portrait',compact:'compact',list:'compact',scan:'portrait',type:'portrait'};
 })();

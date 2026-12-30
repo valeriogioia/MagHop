@@ -1,8 +1,17 @@
 # MagHop design
 
+[Sending attachments over radio · MH-012](radio-send/index.html) offers **Wait for server**, **Send by radio** and **Cancel** for photos, videos and files on all four devices.
+[Radio transfer notes and boards](radio-send/README.md) cover the pending receipt, route checks and 24-hour retry window for the update after 1.0.0.
+
+[Add a radio over Wi-Fi · MH-012](radio/index.html) covers the Bluetooth LE and Wi-Fi choices in Connection on iPhone, iPad, Mac and iPhone Duo.
+[Radio setup notes and boards](radio/README.md) define the bridge address, port, retry and route counts for the update after 1.0.0.
+
+**[Animated GIFs · MH-011](gifs/index.html)** · After 1.0.0, review the draft, playback, viewer, previews and limits on iPhone, iPad, Mac and iPhone Duo.
+[GIF design notes and all 128 boards](gifs/README.md) cover three silent loops, manual playback, sharing and privacy in Pop and Glass, Light and Dark.
+
 [Jump to latest message](#jump-to-latest-message) returns to the end of a conversation on [iPhone](MagHop-iOS.html?screen=mvp-jlHistory#library), [iPad](MagHop-iPadOS.html?screen=jump-latest), [Mac](MagHop-macOS.html?screen=jump-latest) and [iPhone Duo](MagHop-iPhone-Duo.html?screen=jump-latest), even when no new messages have arrived.
 
-[Connection with TCP and Bluetooth](#tcp-servers-and-a-bluetooth-radio) shows the proposed iOS layout for using an [RNode alongside servers](MagHop-iOS.html?screen=mvp-rnBoth#library).
+[Connection with TCP and Bluetooth](#tcp-servers-and-a-bluetooth-radio) shows an RNode alongside TCP servers on [iPhone](MagHop-iOS.html?screen=mvp-rnBoth#library), [iPad](MagHop-iPadOS.html?screen=connection-radio), [Mac](MagHop-macOS.html?screen=connection-radio) and [iPhone Duo](MagHop-iPhone-Duo.html?screen=connection-radio).
 
 [Send without waiting · first update after 1.0.0](Video-0.3.0.md#send-without-waiting) covers silent drafts, [preparation in chat](MagHop-iOS.html?screen=mvp-viPreparing#library), [late errors](MagHop-iOS.html?screen=mvp-viTooLarge#library) and [direct delivery consent](MagHop-iOS.html?screen=mvp-viRelayDecision#library). Leave 1.0.0 unchanged.
 
@@ -28,7 +37,7 @@
 
 [Mac UI review](macos/UI-review.html) · [Developer findings](macos/UI-review-2026-12-21.md) · [Mac components](macos/README.md#approved-mac-components) · [Attach files](macos/README.md#attaching-files-on-mac) · [Save attachments](macos/README.md#saving-attachments) · [Mac backups](macos/README.md#mac-backups) · [App icon](macos/README.md#mac-app-icon)
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 144 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse all 148 screens](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -46,11 +55,11 @@ Use **this device** or **your device** in app-authored English UI and accessibil
 
 ## iPhone Duo
 
-Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 304 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
+Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=pop&scheme=light), [browse all 392 PNGs](duo/Boards.html) or inspect the [Duo design system](duo/Boards.html#system). The [handoff](duo/README.md) includes the cover display, flat landscape, book, upright and seated views in Pop and Glass, Light and Dark. In [seated typing](MagHop-iPhone-Duo.html?screen=seated), keep the composer above the fold. [Close the keyboard](MagHop-iPhone-Duo.html?screen=seated-chat) to return the latest message and composer below it. Keep the same chat, draft and reading position across layouts. Duo combines connection and inbox activity on one line. Its Pop Light outgoing bubbles use cobalt with white text. The iOS palette below stays unchanged on other phones.
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 152 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 168 screens](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -97,6 +106,12 @@ Open [Settings](MagHop-iOS.html?screen=mvp-settings#library) with **Profile** fi
 | Incoming / edge | White / `#17171B` | `#2B2C33` / `#33343B` | White / `#D5DFE9` | `#1B2534` / `#36465A` |
 
 Pop uses a heavy 43 pt Chats heading, 52 pt row avatars, a cobalt selected filter and a lime **+** and unread count with dark foregrounds. In Light, use a cobalt conversation header and personal card. In Dark, keep the header charcoal and use cobalt for the card’s name strip. The three strokes accent the Chats heading. The **Hey!** example is illustrative. Never inspect the text of a real message to decide whether to add artwork. Glass keeps the 31 pt heading, 44 pt avatars and blue controls. Both use the same SF Pro body text, screen order, copy, tap targets and receipt semantics.
+
+**Initials colors across devices.** Use the [shared palette](shared/avatar-tone.css) and the [address rule](shared/avatar-tone.js) from Chats for every initials circle. Read the first byte of the LXMF destination and take its remainder modulo the number of tones in the chosen theme. Keep Pop’s current three slots in order (lavender, light blue, lime) and Glass’s four (blue, sage, plum, sand). Light and Dark use their own fills and lettering for the same slot. Matching colors are expected. Adding a slot now would reassign existing people.
+
+A rename, a row selection, a chip, a change in message direction or a missing photo must preserve that slot. Keep available photos and link indicators. If a photo cannot be shared, reveal the initials in the same color as elsewhere. The reference uses fixed sample IDs only for old mock records with a placeholder address. Never hash the contact’s name.
+
+For current color examples compare [iPhone](MagHop-iOS.html?screen=mvp-contacts#library), [Duo](MagHop-iPhone-Duo.html?screen=contacts-cover), [iPad](MagHop-iPadOS.html?screen=contacts) and [Mac](MagHop-macOS.html?screen=contacts). Earlier exports outside the [refresh list](tools/render-avatar-boards.cjs) remain historical for initials tints. Use the live prototypes for those colors. On the remote Mac with Playwright and Chromium, run `node design/tools/render-avatar-boards.cjs .build-docs/avatars` to recreate the comparison set in all four appearances. Append individual board IDs such as `iphone/mvp-inbox ipad/contacts macos/chat duo/chats` to export just those views. The tool writes to a review directory.
 
 Use the same triangular network for the app icon and [launch motion](#launch-motion). The in-app card follows the chosen theme. The [external card](mockups/identity-card-share.png) stays white, uses initials and excludes private photos. Keep the QR payload and quiet zone unchanged. System-owned permission, sharing and call screens follow iOS. The themes do not change the release scope of deferred features.
 
@@ -188,6 +203,9 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | Server backoff & details | First attempt, sole route on hold, partial availability, server list and two details | [Light](mockups/mvp-server-status-light.png) | [Dark](mockups/mvp-server-status-dark.png) | [Light](mockups/glass/mvp-server-status-light.png) | [Dark](mockups/glass/mvp-server-status-dark.png) |
 | Manage servers | Drag to reorder, second healthy route, add, edit, confirm removal | [Light](mockups/mvp-server-management-light.png) | [Dark](mockups/mvp-server-management-dark.png) | [Light](mockups/glass/mvp-server-management-light.png) | [Dark](mockups/glass/mvp-server-management-dark.png) |
 | Notification permission | Before permission, system prompt, denial, system Settings, enabled | [Light](mockups/mvp-notifications-light.png) | [Dark](mockups/mvp-notifications-dark.png) | [Light](mockups/glass/mvp-notifications-light.png) | [Dark](mockups/glass/mvp-notifications-dark.png) |
+| Instant notifications | First use, update, server disclosure and largest text | [Light](mockups/mvp-instant-notifications-light.png) | [Dark](mockups/mvp-instant-notifications-dark.png) | [Light](mockups/glass/mvp-instant-notifications-light.png) | [Dark](mockups/glass/mvp-instant-notifications-dark.png) |
+| Instant notification states | Off, retry, offline removal, other servers and server review | [Light](mockups/mvp-instant-states-light.png) | [Dark](mockups/mvp-instant-states-dark.png) | [Light](mockups/glass/mvp-instant-states-light.png) | [Dark](mockups/glass/mvp-instant-states-dark.png) |
+| Private alerts | Unavailable content and the silent fallback | [Light](mockups/mvp-instant-alerts-light.png) | [Dark](mockups/mvp-instant-alerts-dark.png) | [Light](mockups/glass/mvp-instant-alerts-light.png) | [Dark](mockups/glass/mvp-instant-alerts-dark.png) |
 | Notification previews | Name and message, Name only, No preview, large text and sample alert | [Light](mockups/mvp-notification-previews-light.png) | [Dark](mockups/mvp-notification-previews-dark.png) | [Light](mockups/glass/mvp-notification-previews-light.png) | [Dark](mockups/glass/mvp-notification-previews-dark.png) |
 | Launch variants | With name and Symbol only, in that order | [Light](mockups/mvp-launch-variants-light.png) | [Dark](mockups/mvp-launch-variants-dark.png) | [Light](mockups/glass/mvp-launch-variants-light.png) | [Dark](mockups/glass/mvp-launch-variants-dark.png) |
 | First launch | Launch end frame, public name, server choice and custom server | [Light](mockups/mvp-start-light.png) | [Dark](mockups/mvp-start-dark.png) | [Light](mockups/glass/mvp-start-light.png) | [Dark](mockups/glass/mvp-start-dark.png) |
@@ -202,7 +220,7 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | Saved contacts | Alphabetical list, namesakes, profile and blocked contact | [Light](mockups/mvp-contacts-light.png) | [Dark](mockups/mvp-contacts-dark.png) | [Light](mockups/glass/mvp-contacts-light.png) | [Dark](mockups/glass/mvp-contacts-dark.png) |
 | Contact list states | First contact, no matches and largest text | [Light](mockups/mvp-contacts-states-light.png) | [Dark](mockups/mvp-contacts-states-dark.png) | [Light](mockups/glass/mvp-contacts-states-light.png) | [Dark](mockups/glass/mvp-contacts-states-dark.png) |
 | Share contact | Row menu, profile actions, recipient picker and sent card | [Light](mockups/mvp-contact-share-light.png) | [Dark](mockups/mvp-contact-share-dark.png) | [Light](mockups/glass/mvp-contact-share-light.png) | [Dark](mockups/glass/mvp-contact-share-dark.png) |
-| Receive a contact | Incoming card, review and saved contact | [Light](mockups/mvp-contact-receive-light.png) | [Dark](mockups/mvp-contact-receive-dark.png) | [Light](mockups/glass/mvp-contact-receive-light.png) | [Dark](mockups/glass/mvp-contact-receive-dark.png) |
+| Receive a contact | Pending verification, your address, caption, review and saved contact | [Light](mockups/mvp-contact-receive-light.png) | [Dark](mockups/mvp-contact-receive-dark.png) | [Light](mockups/glass/mvp-contact-receive-light.png) | [Dark](mockups/glass/mvp-contact-receive-dark.png) |
 | Remove from Contacts | Confirmation, updated list and blocked address | [Light](mockups/mvp-contact-remove-light.png) | [Dark](mockups/mvp-contact-remove-dark.png) | [Light](mockups/glass/mvp-contact-remove-light.png) | [Dark](mockups/glass/mvp-contact-remove-dark.png) |
 | New chat · Peer limits | Active and earlier group footnotes, search beyond the limit by name and address | [Light](mockups/mvp-peer-limits-light.png) | [Dark](mockups/mvp-peer-limits-dark.png) | [Light](mockups/glass/mvp-peer-limits-light.png) | [Dark](mockups/glass/mvp-peer-limits-dark.png) |
 | Active peers | New, saved, blocked and unnamed peers | [Light](mockups/mvp-active-peers-light.png) | [Dark](mockups/mvp-active-peers-dark.png) | [Light](mockups/glass/mvp-active-peers-light.png) | [Dark](mockups/glass/mvp-active-peers-dark.png) |
@@ -364,7 +382,7 @@ A block applies to one full LXMF destination for the current identity. A name ca
 
 **Confirmation and history.** Block takes effect on confirmation and stays local. The sender receives no notice. Existing history becomes read only and the conversation disappears from Chats. The contact remains in Contacts with a Blocked label. View chat history opens the retained transcript. Settings → Privacy → Blocked contacts also provides a route to retained history for an unsaved address. The footer replaces the composer and offers Unblock. Private photos and status disappear from the blocked contact’s detail. Delete chat has a separate confirmation and erases only this conversation’s local messages and attachments. It preserves the saved contact and the block preference.
 
-**Delivery and privacy.** Drop incoming messages, attachments, voice notes, calls and private profile updates from the blocked address. Suppress incoming notifications, unread counts and the Chats row. Stop sending delivery receipts or sharing private profile photos and status with this address. Blocking alone never opens or transmits a report.
+**Delivery and privacy.** Drop incoming messages, attachments, voice notes, calls and private profile updates from the blocked address. Suppress incoming notifications, unread counts and the Chats row. For an unavoidable system alert after 1.0.0, follow [Private alerts](#private-alerts). Stop sending delivery receipts or sharing private profile photos and status with this address. Blocking alone never opens or transmits a report.
 
 **Report evidence.** A header, inline or contact action starts at `rpReason` with no selected messages. Reporting a held message opens `rpMessage` with a preview of that message. Require an explicit choice to include it. The examples use Luca’s messages at 14:02, 14:04 and 14:06. The user can change the selection before preparing a report.
 
@@ -973,6 +991,8 @@ From [Chats](MagHop-iOS.html?screen=mvp-chats#library), choose **Contacts** to b
 
 ### Sharing and removing saved contacts
 
+**MH-004 · After 1.0.0.** Use the same [card labels and examples](shared/saved-contacts.js) on all four devices. Compare the [sent card in Pop Dark](mockups/mvp-contact-share-dark.png) and the [three incoming states](mockups/mvp-contact-receive-light.png). The table links to every platform in Pop and Glass, Light and Dark.
+
 | Task | iPhone | iPad | Mac | iPhone Duo |
 | --- | --- | --- | --- | --- |
 | Open quick actions | [Hold a row](MagHop-iOS.html?screen=mvp-contactsMenu#library) | [Menu](MagHop-iPadOS.html?screen=contacts-menu) | [Secondary click](MagHop-macOS.html?screen=contacts-menu) | [Cover menu](MagHop-iPhone-Duo.html?screen=contacts-cover-menu) |
@@ -991,11 +1011,34 @@ From [Chats](MagHop-iOS.html?screen=mvp-chats#library), choose **Contacts** to b
 
 **Choose one recipient.** Search the current identity’s saved contacts by name or address. Exclude yourself, Eli and blocked addresses. Keep offline contacts eligible. Distinguish namesakes by address, and disable Send until a recipient is selected. If there are no eligible contacts, explain why and allow dismissal. Only the explicit send action can create a message. Recheck both addresses and permissions at that point. Use the existing chat with Maya, delivery receipts, relay rules and 24-hour retry window. Leave drafts intact. Sending the card does not start a chat with Eli.
 
-**Receiving and trust.** In the incoming examples Maya receives the card from Alex. Show **Add contact** for a new address. Review the sender, name and full destination with a copy action. Let Maya choose an optional local label. **Save contact** returns to the same message and changes matching cards to **View contact**. Match by the whole normalized address. Never overwrite an existing label or unblock an address. Preserve blocked-address restrictions even after removing a contact. No automatic save, network lookup, verification or chat with Eli. Treat the shared name as a suggestion. The sender’s signature cannot establish the third party’s identity. Apply normal signature protections before displaying the card. Validate the destination before exposing actions. Confirm the card format with the messaging team before implementation.
+**Chats.** Use **Contact · Eli Brooks** for a received card and **You: Contact · Eli Brooks** for a sent card. Use the public name on the verified card. If absent, use **Contact** or **You: Contact**. Never insert a private label.
+
+**Appearance.** Preserve the address-based initials color inside sent bubbles, including [Pop Dark](mockups/mvp-contact-share-dark.png). Add a 1 pt inset stroke using the initials color at 60% opacity so the circle remains visible against the bubble. Show any accompanying message once, between the address and the action, with the same timestamp and receipt as the card.
+
+| Card in the conversation | Content and action |
+| --- | --- |
+| Signature pending | Show **Contact card** and **Not verified yet**. Withhold the name, address, accompanying text and actions. Apply the existing hidden-message rules if the signature is invalid. |
+| Verified message with the recipient’s own address | Show initials, **Your address** and the short address. |
+| Verified message with a new address | Show the public name or **LXMF contact**, short address and **Add contact**. |
+| Verified message with a saved address | Offer **View contact** for the exact saved destination. Preserve its name and any block. |
+
+Omit the divider and action row entirely when there is no action. Give these cards no button role or empty tap target. Keep hidden details out of VoiceOver. Verify the message and validate the full address before enabling any action. A valid sender signature does not establish the other person’s identity.
+
+**Notes on every device.** In the [recipient picker](MagHop-iOS.html?screen=mvp-contactsShare#library), use **Only the public name and LXMF address will be sent.** Without a public name use **Only the LXMF address will be sent.** In [Review contact](MagHop-iOS.html?screen=mvp-contactsReview#library), use **Check the address with Eli before sharing sensitive information.** Without a name, use **Check the address with this person before sharing sensitive information.**
+
+**Saving a shared contact.** Show who shared the card, all 32 hexadecimal digits and **Copy address**. Suggest the shared name once in **Contact name (optional)**. Clearing it or leaving only spaces saves an empty local name. Use the short address in the directory when a display label is needed. Keep the original card intact. Only **Save contact** writes to Contacts. Return to the same conversation and change matching cards to **View contact**. Match the entire normalized address. Never overwrite an existing label, unblock an address, verify a person automatically, start a chat or initiate a lookup on receipt or save.
+
+**Availability changes.** Recheck before sending or opening. Announce the same feedback once to VoiceOver.
+
+| What changed | Feedback | Recovery |
+| --- | --- | --- |
+| Sharing is no longer possible | **You can no longer share this contact.** | Stop the send. |
+| The selected recipient is no longer eligible | **This recipient is unavailable. Choose someone else.** | Clear the selection and keep the picker open. |
+| A saved entry disappeared before opening | **This contact is no longer available.** | Stay in the current view. |
 
 **Remove locally.** Confirm the name in **Remove [name] from Contacts?** and show **Cancel** first. Include the address ending in ambiguous cases. **Remove** forgets only the saved entry for the current identity. Keep the thread, drafts, shared cards, media, history and any existing block. For an unblocked person, explain that they can still write. Stop future contacts-only updates, including photo and status, without promising deletion on another device. Recompute the visible name from public data or the address. Refresh the count and restore the search, reading position and focus to the next available row or empty state. A chat deletion remains independent.
 
-**Feedback and access.** Persist before showing success. On failure keep the current state and offer **Try again** with **Couldn’t save contact.** or **Couldn’t remove contact.** Make both commands available as VoiceOver custom actions. Read each recipient’s name, address ending and selection. Label the card with its sender, public name if available and address ending. Announce a save or removal once. Support keyboard menus, Escape to cancel, text wrapping and safe default focus on Cancel. Avoid placing controls on the Duo fold.
+**Feedback and access.** Persist before showing success. On failure keep the current state and offer **Try again** with **Couldn’t save contact.** or **Couldn’t remove contact.** Make both commands available as VoiceOver custom actions. Read each recipient’s name, address ending and selection. For a verified card, read the sender, permitted name, address ending, accompanying text and available action in order. Announce a save or removal once. Support keyboard menus, Escape to cancel, text wrapping and safe default focus on Cancel. Avoid placing controls on the Duo fold.
 
 ### Chats sync on iPhone and iPad
 
@@ -1057,20 +1100,28 @@ Drag the list down at its top in [Chats](MagHop-iOS.html?screen=mvp-chats#librar
 
 **Repeated closes.** After three consecutive short closes meeting the engine’s criteria, display **The server keeps closing the connection.** The server row reads **Waiting to retry**. In detail, show **Next attempt at 09:49.** Use the engine’s actual deadline in local time and include the day if it crosses midnight. On a sole route, put the reason and **Retry now** in Connection too. In a mixed list, open the affected detail from its row. Maintain the backoff across view changes and foregrounding. Speak a phase change once. A transport accept that immediately closes is insufficient evidence of usable service. [Interactive backoff](MagHop-iOS.html?screen=mvp-netWait#library) · [Mixed routes](MagHop-iOS.html?screen=mvp-netMixed#library)
 
-**Management review.** On iPhone and iPad keep Settings → Connection → **Servers**. On Mac manage and reorder servers directly in [Connection](macos/README.md#server-order). Each grouped list shows the name, endpoint, text status, a disclosure and peer counts for connected routes. Keep **Add server** at the end of each server list. The [combined iOS proposal](#tcp-servers-and-a-bluetooth-radio) opens this list from a single **TCP servers** row. Omit the **Manage servers** row from earlier boards. In detail show the full endpoint, last incoming announce, active peers, **Edit server**, **Connect** or **Disconnect**, and confirmed **Remove server…**. Use “this device” in the removal alert. The last saved server can be disconnected. The app keeps one saved server. Combine each row for VoiceOver and let the endpoint wrap in detail at accessibility sizes. [Server list](MagHop-iOS.html?screen=mvp-svList#library) · [Native list](../Sources/MessengerUI/Views/Servers/ServerListView.swift) · [Native detail](../Sources/MessengerUI/Views/Servers/ServerDetailView.swift)
+**Management review.** In the [combined proposal](#tcp-servers-and-a-bluetooth-radio), open Settings → Connection → **TCP servers** on iPhone, iPad and iPhone Duo. On Mac manage and reorder servers directly in [Connection](macos/README.md#server-order). Each grouped list shows the name, endpoint, text status, a disclosure and peer counts for connected routes. Keep **Add server** at the end of each server list. Omit the **Manage servers** row from earlier boards. In detail show the full endpoint, last incoming announce, active peers, **Edit server**, **Connect** or **Disconnect**, and confirmed **Remove server…**. Use “this device” in the removal alert. The last saved server can be disconnected. The app keeps one saved server. Combine each row for VoiceOver and let the endpoint wrap in detail at accessibility sizes. [Server list](MagHop-iOS.html?screen=mvp-svList#library) · [Native list](../Sources/MessengerUI/Views/Servers/ServerListView.swift) · [Native detail](../Sources/MessengerUI/Views/Servers/ServerDetailView.swift)
 
 #### TCP servers and a Bluetooth radio
 
-**iOS proposal.** Open **Connection** from the status in Chats or Settings. The [combined board](MagHop-iOS.html?sheet=mvp-connection-radio) shows an external RNode that connects to this device over Bluetooth Low Energy (BLE) and carries traffic over LoRa. The [TCP board](MagHop-iOS.html?sheet=mvp-link) remains the reference for the current app. The prototype simulates radio states.
+**Design proposal.** Open **Connection** from the status in Chats or Settings. The [combined board](MagHop-iOS.html?sheet=mvp-connection-radio) shows an external RNode that connects to this device over Bluetooth Low Energy (BLE) and carries traffic over LoRa. The [TCP board](MagHop-iOS.html?sheet=mvp-link) remains the reference for the current app. All four prototypes simulate the radio locally.
 
-Place a single card for both routes directly below the overall status. **TCP servers** shows how many servers are saved and how many are connected, for example **3 saved** and **2 connected**. Open [Servers](MagHop-iOS.html?screen=mvp-svList#library) to add, reorder or manage individual servers. The radio has its own row below TCP. Keep **Offline delivery**, **Active peers** and **Last announce** below the card.
+On iPhone, iPad and iPhone Duo, place both routes in a single card below the overall status. **TCP servers** shows saved and connected counts, for example **3 saved** and **2 connected**. Open the list to add, reorder or manage individual servers. The radio has its own row below TCP. Keep **Offline delivery** and **Active peers** available in Connection. On Mac, keep individual servers visible for pointer and keyboard reordering, with the radio below the list.
+
+| Interactive mockup | Both connected | Add radio | Reconnect | Radio only |
+| --- | --- | --- | --- | --- |
+| [iPad](ipad/README.md#tcp-servers-and-a-bluetooth-radio) | [Connection](MagHop-iPadOS.html?screen=connection-radio) | [Setup](MagHop-iPadOS.html?screen=radio-add) | [Radio disconnected](MagHop-iPadOS.html?screen=radio-down) | [TCP disconnected](MagHop-iPadOS.html?screen=radio-only) |
+| [Mac](macos/README.md#tcp-servers-and-a-bluetooth-radio) | [Connection](MagHop-macOS.html?screen=connection-radio) | [Setup](MagHop-macOS.html?screen=radio-add) | [Radio disconnected](MagHop-macOS.html?screen=radio-down) | [TCP disconnected](MagHop-macOS.html?screen=radio-only) |
+| [iPhone Duo](duo/README.md#tcp-servers-and-a-bluetooth-radio) | [Cover](MagHop-iPhone-Duo.html?screen=connection-radio) | [Setup](MagHop-iPhone-Duo.html?screen=radio-add) | [Radio disconnected](MagHop-iPhone-Duo.html?screen=radio-down) | [TCP disconnected](MagHop-iPhone-Duo.html?screen=radio-only) |
+
+Review Duo in [Open](MagHop-iPhone-Duo.html?screen=radio-open), [Book](MagHop-iPhone-Duo.html?screen=radio-book), [Upright](MagHop-iPhone-Duo.html?screen=radio-upright) and [Seated](MagHop-iPhone-Duo.html?screen=radio-seated). Keep controls clear of the fold. Each platform gallery includes Pop and Glass, Light and Dark.
 
 | Connection | Behavior |
 | --- | --- |
 | [Both connected](MagHop-iOS.html?screen=mvp-rnBoth#library) | Show **RNode Alba** with **Bluetooth LE · SF9** and **Connected**. Tap the radio to open [Radio settings](MagHop-iOS.html?screen=settings#library). Use the actual [spreading factor](#lora-profiles). |
 | [No radio configured](MagHop-iOS.html?screen=mvp-rnAdd#library) | After first server setup, keep the initial TCP summary. From Chats, tap **Connected** to see the saved server count and **Add radio**. Ask for Bluetooth access only during [setup](MagHop-iOS.html?screen=bt#library). Return to Connection with TCP sessions intact. |
 | [Radio disconnected](MagHop-iOS.html?screen=mvp-rnDown#library) | Keep **Connected** while a TCP server works. **Reconnect** retries just the radio. Show **Connecting** during the attempt and offer **Reconnect** again on failure. Preserve TCP retry timers. |
-| [Radio only](MagHop-iOS.html?screen=mvp-rnOnly#library) | Keep **Connected** while the RNode is ready, even with zero peers. Open **TCP servers**, choose a saved server and tap **Connect**. Leave the radio connected. |
+| [Radio only](MagHop-iOS.html?screen=mvp-rnOnly#library) | Keep **Connected** while the RNode is ready, even with zero peers. Choose a saved server under **TCP servers** and select **Connect**. Leave the radio connected. |
 
 **Status.** Count the RNode once the radio interface is ready. Pairing alone is insufficient. Use the existing [connection states](#server-status-and-management) when no route works. **Offline delivery** follows the selected relay and its own availability. A ready interface gives no guarantee that a relay or contact can be reached.
 
@@ -1091,7 +1142,7 @@ In **Connection** and each server’s **Active peers**, tap anywhere on a row to
 
 **Recognize the person.** Give the [whole row](MagHop-iOS.html?screen=mvp-apServer#library) a trailing chevron, a [pressed fill](MagHop-iOS.html?screen=mvp-apPressed#library) and a separate [focus ring](MagHop-iOS.html?screen=mvp-apFocused#library). A checked person means **In contacts**. A slash and **Blocked** take priority. Add a short address for unnamed people or duplicate names. In the choice show the available photo or initials, name, **Last heard 5 min ago**, all 32 digits under **LXMF address** and **Names and photos aren’t verified. Check the address.** A recent announce gives no guarantee of a live link.
 
-**Save deliberately.** In [Review contact](MagHop-iOS.html?screen=mvp-apReview#library) prefill **Contact name** only if a name exists. Show **Saved on this device. They won’t be notified.** Enable **Save contact** after trimming leaves a nonempty name. Keep the announcement separate from local edits. Restore the original list, scroll position and focus. [Contact saved](MagHop-iOS.html?screen=mvp-apAdded#library) offers **Message**. On iPad and Mac, show this confirmation in the title area so it leaves the list and server controls visible. Send no request or message on save.
+**Save deliberately.** When adding an active peer from [Review contact](MagHop-iOS.html?screen=mvp-apReview#library), prefill **Contact name** only if a name exists. Show **Saved on this device. They won’t be notified.** Enable **Save contact** after trimming leaves a nonempty name. Keep the announcement separate from local edits. Restore the original list, scroll position and focus. [Contact saved](MagHop-iOS.html?screen=mvp-apAdded#library) offers **Message**. On iPad and Mac, show this confirmation in the title area so it leaves the list and server controls visible. Send no request or message on save.
 
 **Live changes.** Match by active identity and full destination. Combine duplicates in [Connection](MagHop-iOS.html?screen=mvp-apConnection#library) using the newest observation. After 30 minutes the row leaves the list. Keep the open choice, local edits and real last-heard time even if rows move, expire or disconnect. Detach a popover if its anchor disappears. Recheck saved and blocked state before acting. If [all connections drop](MagHop-iOS.html?screen=mvp-apAway#library), show **Messages will wait for a connection.** Keep both actions for a new peer. Only sending creates a **Queued** message. On Duo, preserve the selection across [Open](MagHop-iPhone-Duo.html?screen=peer-open) and [Seated](MagHop-iPhone-Duo.html?screen=peer-seated).
 
@@ -1112,7 +1163,7 @@ In **Connection** and each server’s **Active peers**, tap anywhere on a row to
 | No active peers | [Phone](MagHop-iOS.html?screen=mvp-apSearchZero#library) | [iPad](MagHop-iPadOS.html?screen=peer-search-zero) | [Mac](MagHop-macOS.html?screen=peer-search-zero) | [Cover](MagHop-iPhone-Duo.html?screen=peer-search-cover-zero) | [Open](MagHop-iPhone-Duo.html?screen=peer-search-open-zero) | [Seated](MagHop-iPhone-Duo.html?screen=peer-search-seated-zero) |
 | Offline | [Phone](MagHop-iOS.html?screen=mvp-apSearchOffline#library) | [iPad](MagHop-iPadOS.html?screen=peer-search-offline) | [Mac](MagHop-macOS.html?screen=peer-search-offline) | [Cover](MagHop-iPhone-Duo.html?screen=peer-search-cover-offline) | [Open](MagHop-iPhone-Duo.html?screen=peer-search-open-offline) | [Seated](MagHop-iPhone-Duo.html?screen=peer-search-seated-offline) |
 
-**Which people appear.** Use the current identity’s local observations from the last 30 minutes, including the boundary. Connection combines connected servers and, in the [iOS radio proposal](#tcp-servers-and-a-bluetooth-radio), the ready RNode. Server details includes only that server. Group by full LXMF destination and use the latest observation. Preserve list order and the **Last 30 min** label. With an empty query show **Active peers · 34**. While typing show **Active peers · 2 of 34**. Filtering never changes the connection summary or server counts.
+**Which people appear.** Use the current identity’s local observations from the last 30 minutes, including the boundary. Connection combines connected servers and, in the [combined radio proposal](#tcp-servers-and-a-bluetooth-radio), the ready RNode. Server details includes only that server. Group by full LXMF destination and use the latest observation. Preserve list order and the **Last 30 min** label. With an empty query show **Active peers · 34**. While typing show **Active peers · 2 of 34**. Filtering never changes the connection summary or server counts.
 
 **Matching.** Filter on device as the user types. Ignore case, extra spaces and accents when matching part of a name. Search both the saved and announced names. Keep the saved name first and explain a match such as **Announced as Juniper**. Match any part of the full address, ignoring case and whitespace. Always show the short address for unnamed people and for names shared by several people in the original list, even after an address narrows the results to one. The name and photo are unverified. Keep blocked and saved markers. Searching sends no request or announce.
 
@@ -1147,7 +1198,47 @@ In **Connection** and each server’s **Active peers**, tap anywhere on a row to
 
 ### Notifications
 
-**Settings → Notifications** shows the current authorization. From the unrequested state, **Enable notifications** presents the system prompt. Ask once in context. After denial, show **Off in Settings** and **Open Settings**. After authorization show **On** and **Manage in Settings**. Map provisional authorization to **Delivered quietly**. Read the OS state on foreground, including when someone returns without changing it. Keep foreground chats quiet. A local alert can only follow a message the app receives while running in the background. The browser’s system screens are illustrative. [Permission flow](MagHop-iOS.html?screen=mvp-nAsk#library) · [Denied permission](MagHop-iOS.html?screen=mvp-nDenied#library)
+**MH-001 · Proposed after 1.0.0.** [iPhone](MagHop-iOS.html?screen=mvp-niNotice#library) · [iPad](MagHop-iPadOS.html?screen=instant-notice) · [iPhone Duo](MagHop-iPhone-Duo.html?screen=instant-notice) · [Shared English copy and sample states](shared/instant-notifications.js)
+
+Keep 1.0.0 unchanged. In that version, the app must receive a message in the background to show a local alert. This proposal adds an earlier alert for messages that reach MagHop’s server. Other messages may arrive later. Mac keeps its existing connection and notification behavior. All system screens and choices in the prototypes are simulations.
+
+#### Before the first alert
+
+Show **Get messages sooner** once after setup, or at the first launch after updating. Use the same switch as Settings, initially on. The choice lives on this device until **Continue**. Show the privacy summary in full. Keep **What our server sees** available without committing the choice. Back returns to the same switch setting and restores focus to the link. **Continue** is the only way forward. Dismissing by swipe, tapping outside and Escape cannot bypass this step. If the app closes first, show the notice again on return.
+
+Both switch positions lead to the system question if permission is undecided. Check the current authorization on Continue and on return to the foreground. With an existing decision, return directly to the app. If the flow was interrupted after Continue but before the system question, **Enable notifications** resumes that step. Before linking the address to this device, require a completed notice, an enabled switch and permission. Opening the notice, opening its explanation or adjusting the draft sends nothing for this feature.
+
+**What our server sees** explains the new link between a MagHop address and the code Apple assigns to MagHop on this device. The server sees arrival times and message sizes. It cannot read messages or open their attachments. Apple sees when MagHop sends this device an alert. The only message sent to Apple is **New message**. Sender and contents stay private. Any richer preview is assembled on the device. End the explanation with the effect of turning the switch off and a [Privacy policy](https://maghop.app/privacy/) link.
+
+| Review | iPhone | iPad | iPhone Duo |
+| --- | --- | --- | --- |
+| First use | [Setup](MagHop-iOS.html?screen=mvp-niNotice#library) | [Sheet](MagHop-iPadOS.html?screen=instant-notice) | [Cover](MagHop-iPhone-Duo.html?screen=instant-notice) |
+| Permission already granted | [Update](MagHop-iOS.html?screen=mvp-niUpdate#library) | [Compact](MagHop-iPadOS.html?screen=instant-update) | [Seated](MagHop-iPhone-Duo.html?screen=instant-update) |
+| What our server sees | [Details](MagHop-iOS.html?screen=mvp-niInfo#library) | [Details](MagHop-iPadOS.html?screen=instant-info) | [Open](MagHop-iPhone-Duo.html?screen=instant-info) |
+| Largest text | [Settings](MagHop-iOS.html?screen=mvp-niLarge#library) | [Portrait](MagHop-iPadOS.html?screen=instant-large) | [Book](MagHop-iPhone-Duo.html?screen=instant-large) |
+
+#### Settings and recovery
+
+Open **Settings → Notifications**. Place **Instant notifications** directly under **Message notifications**, followed by its note and **What our server sees**. Keep the system permission and the [preview choice](#notification-previews) independent. Leave quiet authorization as **Delivered quietly** and use **Manage in Settings** when authorized.
+
+| Situation | Behavior |
+| --- | --- |
+| [On and working](MagHop-iOS.html?screen=mvp-nOn#library) | Show only the standard note and disclosure. Skip success badges, speed estimates and banners. |
+| [Permission denied](MagHop-iOS.html?screen=mvp-nDenied#library) | Preserve the switch value and dim the control. Show **Notifications are off in Settings.** and **Open Settings**. Recheck on return even if nothing changed. |
+| [Waiting to register](MagHop-iOS.html?screen=mvp-niRetry#library) | Keep the switch on. Show **Not active yet. MagHop will try again.** Retry quietly. |
+| [Off](MagHop-iOS.html?screen=mvp-niOff#library) or [turned off while offline](MagHop-iOS.html?screen=mvp-niOffline#library) | Turn off immediately. Remove only this device’s link to the address. If offline, persist the removal across restarts, show the pending note and retry when online. Preserve normal messaging, system permission and previews. |
+| [Other servers only](MagHop-iOS.html?screen=mvp-niOther#library) | Leave the preference on. Explain which messages qualify. [Review Prometheus One](MagHop-iOS.html?screen=mvp-niServer#library) before adding it. Preserve all existing servers and their order. |
+| [Delete](MagHop-iOS.html?screen=mvp-idConfirmDelete#library) or [replace](MagHop-iOS.html?screen=mvp-ikConfirm#library) | Add one sentence to the existing final warning for a linked identity. Keep the backup warning and cancel action. Remove the old link only on confirmation. When offline, retain the removal request for the old address until it succeeds. A later identity gets a separate link only if eligible. |
+
+#### Private alerts
+
+Follow **Notification previews** after a permitted, verified message arrives. Keep the foreground conversation quiet. If the download runs out of time or the device remains locked after restarting, show [MagHop · New message](MagHop-iOS.html?screen=mvp-niLate#library). Avoid a second alert if the download finishes later. Hide sender details, images, filenames and identifiers from both the visual alert and VoiceOver.
+
+For a muted or blocked sender, suppress the alert wherever the system permits. If an alert is required, use [the same generic copy](MagHop-iOS.html?screen=mvp-niQuiet#library) without sound or vibration. Never reveal the restriction. Keep mute and block lists on the device. A blocked message still produces no thread, message, unread count or badge. Opening the generic alert must respect App Lock and must never reopen a blocked conversation.
+
+**Accessibility.** VoiceOver reads the switch name, its current on/off value, availability and the same note shown below it. Read the disclosure link separately. Announce a changed status once. At the largest Dynamic Type size, wrap the whole label and note, allow vertical scrolling and reserve room for **Continue** above the safe area. Keep each action at least 44 pt high. Preserve the choice through window changes and folding.
+
+For implementation, see Apple’s [permission guidance](https://developer.apple.com/design/human-interface-guidelines/privacy) and [notification filtering entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.usernotifications.filtering). Verify the system question, silent delivery, suppression and VoiceOver on hardware.
 
 #### Notification previews
 
@@ -1177,7 +1268,7 @@ At [large text sizes](MagHop-iOS.html?screen=mvp-npLarge#library), wrap labels a
 
 **Show my code** opens the same card from Settings → Identity, the Add contact picker and empty Chats. Back returns to the point of entry. The in-app card uses the public name and the owner’s local photo when available. External exports always use initials. With no public name, show **No public name** and the first two hexadecimal digits in the avatar. Keep the complete address available with one tap. Confirm a successful pasteboard write with **Address copied** and a check for two seconds. [Interactive card](MagHop-iOS.html?screen=mvp-idCard#library)
 
-**Address layout.** On **My contact card**, place **LXMF address** and the copy icon above the value. Keep the whole address area tappable. Give all 32 hexadecimal characters the full width of the card on one continuous, left-to-right monospaced line by default. Keep the address in place when **Address copied** appears. The [share preview](MagHop-iOS.html?screen=mvp-ppShare#library) and [exported PNG](MagHop-iOS.html?screen=mvp-ppExport#library) also show one line, without the copy control.
+**Address layout.** On the [closed Duo](MagHop-iPhone-Duo.html?screen=cover-card), reduce both card insets by 4 pt. Preserve a single line by default and fall back to 16 + 16 when larger text needs it. On **My contact card**, place **LXMF address** and the copy icon above the value. Keep the whole address area tappable. Give all 32 hexadecimal characters the full width of the card on one continuous, left-to-right monospaced line by default. Keep the address in place when **Address copied** appears. The [share preview](MagHop-iOS.html?screen=mvp-ppShare#library) and [exported PNG](MagHop-iOS.html?screen=mvp-ppExport#library) also show one line, without the copy control.
 
 **QR payload.** Encode the current identity’s `lxmf.delivery` destination as exactly 32 lowercase hexadecimal characters. The card, pasteboard and both share attachments use that same string. The native contact parser accepts raw hex and additional address wrappers on input. Generate the native QR from the current destination at runtime. The HTML embeds one public example. Use dark modules on opaque white with a four-module quiet zone and integral module scaling. Leave screen brightness at the user’s setting in both appearances. [Native scanner](../Sources/MessengerCore/Contacts/ContactAddress.swift)
 
@@ -1428,7 +1519,7 @@ The design uses a **provisional limit of 16,000 UTF-8 bytes** for a text message
 | Exactly 16,000 bytes | The amber ring closes around the exclamation mark. | Enabled |
 | From 16,001 bytes | A closed red ring with a cross. Show **Remove 1 character** or **Remove N characters**. | Disabled until the full draft fits |
 
-**Placement and touch.** In both appearances, place the 24 pt ring immediately before the 44 pt Send button, with a 2.4 pt stroke. Use secondary text, warning and error colors from the active appearance. The shape and center mark distinguish the states in monochrome. Keep the editor full width above the controls as the draft grows. The ring is informational. A tap leaves the keyboard, caret and selection in place. Sighted users can gauge fullness from the arc. VoiceOver users can inspect its current percentage.
+**Placement and touch.** In both appearances, place the 24 pt ring immediately before the 44 pt Send button, with a 2.4 pt stroke. Use secondary text, warning and error colors from the active appearance. The shape and center mark distinguish the states in monochrome. Keep Send at the bottom right beside the last visible line of text, whether it wraps or follows a manual line break. Use a separate row below the full-width editor only when the length ring or “Remove N characters” is visible. Move Send back beside the text as soon as the draft drops below 80%. The ring is informational. A tap leaves the keyboard, caret and selection in place. Sighted users can gauge fullness from the arc. VoiceOver users can inspect its current percentage.
 
 **Exact repair.** Find the longest prefix ending at an extended grapheme-cluster boundary whose encoded bytes fit. The removal count is the number of whole characters in the remaining suffix. In Swift, iterate the original `String` by `Character` and measure its UTF-8 bytes. The HTML uses `Intl.Segmenter`. With 15,999 ASCII bytes followed by 👩🏽‍🚀, the instruction is **Remove 1 character**. With the same draft followed by 👩🏽‍🚀?, it is **Remove 2 characters**. A flag, a decomposed accent or a joined family emoji can each be one character. Keep the suffix in the normal text style to preserve selection, spelling marks and input-method composition. The writer may edit anywhere. Never trim pasted text or discard a draft when navigating.
 

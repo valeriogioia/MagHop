@@ -41,7 +41,11 @@ window.MacScenes={
  import:['Import identity','Review the raw key warning and resulting address. Never accept real keys in this prototype.']
  },
  'Network':{
- connection:['Connection','Open from Chats. Keep one line under the status for the connected server count, Connect or the retry time and action. Keep search in place.'],
+ 'connection-radio':['Connection · TCP and radio','Open from Chats. Select RNode Alba to change its LoRa profile. Drag only TCP servers to reorder.'],
+ 'radio-add':['Connection · Add radio','Choose Add radio to set up a nearby RNode over Bluetooth LE. Existing servers stay connected.'],
+ 'radio-down':['Connection · Radio disconnected','Reconnect retries Bluetooth LE alone. Server connections and retry times stay in place.'],
+ 'radio-only':['Connection · Radio only','The radio keeps MagHop connected. Open a TCP server and choose Connect, or reconnect all servers at once.'],
+ connection:['Connection · TCP only','Keep one line under the status for the connected server count, Connect or the retry time and action. Keep search in place.'],
  'connection-retry':['Connection · Waiting to retry','Keep the query visible when the last connection drops. Retry now and the next attempt share the line under the status. Select a server for the reason.'],
  'server-order':['Reorder servers','Press and hold a server for 350 ms, drag, then release to save. A quick click opens details. Option + ↑ or ↓ and Move up or Move down provide alternatives. Enabled servers still connect in parallel.'],
  retry:['Server backoff','Show a server refusing repeated connections without marking the whole app offline while another server is working.'],

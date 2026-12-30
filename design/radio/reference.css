@@ -1,0 +1,36 @@
+/* Shared board controls. The app itself inherits MagHop color and type roles. */
+.library,.library strong,.library [role=group],.status,.status span,.rail{display:flex;align-items:center}
+.library{background:var(--surface);justify-content:space-between;padding:11px 22px;gap:12px;flex-wrap:wrap;font-size:13px;font-weight:580}
+.library strong{gap:9px;font-size:18px;letter-spacing:-.6px}
+.library img{width:34px;border-radius:9px}
+.library [role=group]{padding:3px;background:var(--muted-fill);border-radius:13px;gap:1px}
+.library button,.library select,.library a{border:0;border-radius:10px;padding:8px 11px;text-align:center;min-height:32px}
+.library [aria-pressed=true],.library select{background:var(--surface);box-shadow:0 1px 5px #07102819,0 0 0 1px var(--divider);color:var(--accent);font-weight:690}
+.library a,.library button:hover{color:var(--accent);text-decoration:none}
+.library p{color:var(--muted);max-width:620px;flex:1}
+#canvas{display:grid;place-items:center;position:relative;min-height:0;flex:1;overflow:hidden;background:radial-gradient(ellipse at 50% 25%,var(--surface),var(--group))}
+#preview{position:absolute;overflow:hidden;isolation:isolate;border-radius:24px;box-shadow:var(--shadow);background:var(--bg);font-size:17px;--rail:0px;--size:44px;--radius:21px;--inset:20px;letter-spacing:-.28px;line-height:1.32}
+[data-device=mac] #preview{--size:30px;--radius:15px;font-size:14px;letter-spacing:-.12px}
+[data-device=iphone] #preview{border-radius:43px;box-shadow:0 0 0 7px #141518,var(--shadow)}
+[data-device=duo] #preview{--rail:84px;border-radius:11px 59px 59px 11px;box-shadow:0 0 0 7px #141518,var(--shadow)}
+[data-device=ipad] #preview{box-shadow:0 0 0 8px #141518,var(--shadow)}
+#preview button{min-height:var(--size)}
+#preview button:focus-visible{outline-offset:-3px}
+#preview h1{font-size:1.95em;line-height:1.11;font-weight:var(--heavy);letter-spacing:-.04em;outline:none}
+#preview h2{font-size:1.21em;line-height:1.14;letter-spacing:-.03em;font-weight:var(--weight)}
+#preview .note{font-size:.902em;color:var(--muted);letter-spacing:-.12px;line-height:1.38;margin:10px 6px 16px}
+#preview .link{color:var(--accent);font-weight:570;display:flex;gap:4px;align-items:center;justify-content:center;text-decoration:none}
+#preview .primary{display:flex;align-items:center;justify-content:center;font-weight:var(--weight);color:var(--on-primary);background:var(--primary);border-radius:30px;min-height:calc(var(--size) + 7px);padding:10px 16px;width:100%;margin-top:20px}
+[data-device=mac] #preview .primary{min-height:32px;padding:6px 14px;width:auto;margin-left:auto}
+.status{position:absolute;inset:0 0 auto;z-index:5;height:45px;padding:0 28px 0 36px;justify-content:space-between;font-size:15px;font-weight:650;pointer-events:none}
+.status span{gap:4px}
+[data-device=ipad] .status{height:27px;font-size:13px;padding:0 18px}
+.rail{position:absolute;inset:0 0 0 auto;z-index:5;width:var(--rail);border-left:1px solid var(--divider);flex-direction:column;gap:12px;padding-top:29px}
+.rail i{width:37px;height:37px;border-radius:50%;background:radial-gradient(circle,#4270ad 0 4%,#14213b 7%,#080b18 13%,#1d2027 15%,#010205 25%,black 68%,#242528)}
+:root:not([data-device=mac]) #preview:after{position:absolute;content:"";bottom:6px;left:50%;transform:translateX(-50%);width:125px;height:4px;border-radius:9px;background:var(--ink);z-index:9;pointer-events:none}
+[data-device=ipad] #preview:after{width:240px}
+:root[data-board] .library{display:none}
+:root[data-board] #preview{border-radius:0;box-shadow:none}
+:root[data-board] *{scrollbar-width:none!important;animation:none!important;transition:none!important;caret-color:transparent!important}
+@media(max-width:850px){.library p{display:none}.library{justify-content:center;padding:8px;gap:6px}.library strong{display:none}.library button,.library a{padding:6px 9px}}
+@media(max-width:560px){body{overflow:auto}#canvas{min-height:410px}}

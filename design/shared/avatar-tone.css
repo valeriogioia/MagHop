@@ -1,0 +1,17 @@
+/* Tone order, fills and initials match MagHopThemeRoles.swift. Keep photo masks and live rings unchanged. */
+[data-avatar-pop="0"]{--pop-face:#e5dafa;--pop-text:#403765}
+[data-avatar-pop="1"]{--pop-face:#bddfff;--pop-text:#0b4085}
+[data-avatar-pop="2"]{--pop-face:#ddff29;--pop-text:#101114}
+[data-avatar-glass="0"]{--glass-face:#e3ecfc;--glass-text:#0b5bd3}
+[data-avatar-glass="1"]{--glass-face:#e0f0e7;--glass-text:#2d6b4d}
+[data-avatar-glass="2"]{--glass-face:#f3e2ee;--glass-text:#7a3b69}
+[data-avatar-glass="3"]{--glass-face:#f6ead9;--glass-text:#8a5a1e}
+:is([data-theme=dark],[data-mode=dark]) :not(.avatar-export)[data-avatar-pop="0"]{--pop-face:#29616a;--pop-text:#fff}
+:is([data-theme=dark],[data-mode=dark]) :not(.avatar-export)[data-avatar-pop="1"]{--pop-face:#50667d;--pop-text:#fff}
+:is([data-theme=dark],[data-mode=dark]) :not(.avatar-export)[data-avatar-glass="0"]{--glass-face:#22345a;--glass-text:#a9c5ff}
+:is([data-theme=dark],[data-mode=dark]) :not(.avatar-export)[data-avatar-glass="1"]{--glass-face:#203a2d;--glass-text:#a6d9bc}
+:is([data-theme=dark],[data-mode=dark]) :not(.avatar-export)[data-avatar-glass="2"]{--glass-face:#3a2537;--glass-text:#e7b6d9}
+:is([data-theme=dark],[data-mode=dark]) :not(.avatar-export)[data-avatar-glass="3"]{--glass-face:#3c3024;--glass-text:#ebcb9b}
+/* Selected rows and bubbles may recolor their labels, but never a contact’s initials. */
+:is([data-theme=pop],[data-design=pop]) [data-avatar-pop]{background:var(--pop-face)!important;color:var(--pop-text)!important}
+:is([data-theme=glass],[data-design=glass]) [data-avatar-glass]{background:var(--glass-face)!important;color:var(--glass-text)!important}

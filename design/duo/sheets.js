@@ -36,7 +36,7 @@
     cover.hidden=false;
     isolate(true);
     // Keep the external appearance and position controls usable for a menu board.
-    if(source)for(const node of document.querySelectorAll('#duo-reference,#duo-caption'))node.inert=false;
+    if(source||D.view().id==='cover-card')for(const node of document.querySelectorAll('#duo-reference,#duo-caption'))node.inert=false;
     sheet.scrollTop=0;
     (source?sheet:sheet.querySelector('button')).focus({preventScroll:true});
   }
@@ -63,13 +63,14 @@
   function enter(id){
     settings.hidden=id!=='seated-settings';
     if(settings.hidden)return false;
-    const person=D.avatar({name:'Alex Morgan',tone:'sky'},58);
+    const person=D.avatar({name:'Alex Morgan',addr:selfAddress},58);
     const status=D.peers.disconnected()?'Disconnected':'Connected';
     settings.innerHTML=`
       <div class="ds-top"><div class="ds-scroll">
         <header><h1 tabindex="-1">Settings</h1><button data-option="done">Done</button></header>
         <button data-option="qr" class="ds-account">${person}<span><b>Alex Morgan</b><small>Show my code</small></span>${icon('qr',28)}</button>
         <div class="ds-group">
+          <button data-option="notifications">${icon('bell')}Notifications${icon('right',17)}</button>
           <button data-option="privacy">${icon('lock')}Privacy${icon('right',17)}</button>
           <button data-option="connection">${icon('network')}Connection<small>${status}</small>${icon('right',17)}</button>
         </div>
@@ -124,12 +125,17 @@
       case 'privacy':return present('Privacy','<p>'+MediaPrivacy.section+'</p>'+
         '<button role="switch" aria-checked="'+MediaPrivacy.enabled+'" aria-describedby="d-media-note" data-option="mediaDetails">'+MediaPrivacy.label+
         '<span class="duo-picked">'+(MediaPrivacy.enabled?'On':'Off')+'</span></button><p id="d-media-note">'+MediaPrivacy.note(true)+'</p>');
+      case 'notifications':return D.instant.begin();
       case 'settings':
         if(D.view().pose==='Seated')return D.show('seated-settings');
-        return present('Settings',choice('privacy','Privacy','lock')+choice('qr','Show my code','qr')+choice('connection','Connection','network')+
+        return present('Settings',choice('notifications','Notifications','bell')+choice('privacy','Privacy','lock')+choice('qr','Show my code','qr')+choice('connection','Connection','network')+
         '<p>Theme</p>'+choice('theme:pop','Pop',null,state.theme==='pop')+choice('theme:glass','Glass',null,state.theme==='glass')+
         '<p>Appearance</p>'+choice('mode:light','Light',null,state.scheme==='light')+choice('mode:dark','Dark',null,state.scheme==='dark'));
-      case 'qr':return present('My code',`<strong>Alex Morgan</strong>${qr}<button data-option="copy" aria-label="Copy LXMF address"><code>${selfAddress}</code></button><p>Anyone with this address can message you.</p>`);
+      case 'qr':return present('My contact card',`<strong>Alex Morgan</strong>${qr}
+        <button data-option="copy" aria-label="Copy LXMF address" aria-description="${selfAddress.split('').join(' ')}">
+          <span>LXMF address${icon('copy',18)}</span>
+          <code dir="ltr"><bdi>${selfAddress.slice(0,16)}</bdi><bdi>${selfAddress.slice(16)}</bdi></code>
+        </button><p>Anyone with this address can message you.</p>`);
       case 'connection':return D.peers.begin();
       case 'info':return present('Contact info',`<strong>${esc(person.name)}</strong><p style="text-align:center">${person.live?'Connected':'Last heard · '+esc(person.time)}</p>`+
         choice('search','Search in chat','search')+(D.video.readyClip()?choice('media','Shared in chat','grid'):'')+(person.id==='maya'?choice('photo','View shared photo','photo'):'')+

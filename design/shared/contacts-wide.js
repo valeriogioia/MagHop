@@ -33,7 +33,7 @@
   const samples=C.create(),luca=samples.find(p=>p.id==='luca');
   const normal=samples.map(p=>p.id==='luca'?{...p,blocked:false,heard:11,status:'At the lake 🎣'}:p);
   const eli=normal.find(p=>p.id==='eli'),maya=normal.find(p=>p.id==='maya');
-  const alex='ef7c8bca9a6fd204e665704348aa7819';
+  const alex='beee2e9c5c91c097b3d2a9e283ecabeb';
   const saved=new Map(normal.map(p=>[p.addr,p]));
   let example,exampleChats,originalName;
   let layer='',subject='',recipient='',query='',shared,source='',draft='',fromList=false;
@@ -46,7 +46,7 @@
   /** Project the current identity only. Fixture overrides stay in their own examples. */
   function contacts(){
     const items=[...book().values()];
-    return C.filter(items.map(p=>({...p,blocked:blocked(p.addr)})),'');
+    return C.filter(items.map(p=>({...p,blocked:blocked(p.addr)})),'').map(p=>p.name?p:{...p,name:C.short(p)});
   }
   const blocked=addr=>sampleBlock&&addr===luca.addr||prefs.isBlocked(addr);
   const current=()=>contacts().find(p=>p.addr===selected);
@@ -83,7 +83,11 @@
           'Eli’s driving from town. He has two seats left.','Perfect! Can you share his contact?'];
         const lines=text.map((t,i)=>msg(t,['09:31','09:34','09:37','09:40'][i],i%2===Number(received)?'Delivered':''));
         shared=C.card(eli);
-        lines.push(msg('Contact · '+shared.name,'09:41',received?'':'Delivered','contact',{card:shared}));
+        if(received){
+          const cards=C.receivedCards(maya.addr).map(({time,waiting,own,card,caption})=>
+            msg(waiting?'Contact card · Not verified yet':C.preview(card),time,'','contact',{card:card||{},waiting,own,contactText:caption}));
+          lines.splice(0,lines.length,...cards);
+        }else lines.push(msg(C.preview(shared),'09:41','Delivered','contact',{card:shared}));
         exampleChats=people.slice();originalName=M.state.name;
         if(received){
           example.delete(eli.addr);example.delete(maya.addr);
@@ -94,7 +98,7 @@
         const chat=person(target.name,target.addr,'09:41',0,'Active','1 min ago',...lines);
         people.splice(0,people.length,chat,...people.filter(p=>![maya.addr,eli.addr].includes(p.address)));
         if(id==='contacts-review'){
-          source=target.name;draft=shared.name;layer='review';focus='panel';originIndex=4;
+          source=target.name;draft=shared.name;layer='review';focus='panel';originIndex=lines.length-1;
         }
         return chat;
       }
@@ -124,7 +128,7 @@
     if(p){p.status='';p.heard=null;p.revoked=true}
   }
   /** Use initials only while a contact is blocked. */
-  const avatar=(p,size)=>M.avatar(p.name,size,false,p.blocked||p.revoked?'blocked':p.addr);
+  const avatar=(p,size)=>M.avatar(p.name,size,false,p.addr,p.blocked||p.revoked);
   const action=(id,label,style='')=>`<button type="button" class="${kind}-btn ${style}" data-directory="${id}">${label}</button>`;
   const address=p=>`<button class="${kind}-address" data-directory="copy" aria-label="Copy LXMF address, ${esc(p.addr.split('').join(' '))}"><code dir="ltr">${esc(p.addr.slice(0,16))}<wbr>${esc(p.addr.slice(16))}</code>${M.icon('copy',17)}</button>`;
 
@@ -164,7 +168,7 @@
 
   const glyph=key=>C.actionIcon(key,pad?21:17);
   const titleOf=card=>card.name||'LXMF contact';
-  const face=(card,size)=>M.avatar(card.name||'?',size,false,'initials');
+  const face=(card,size)=>M.avatar(card.name||'?',size,false,card.addr,true);
   const first=name=>String(name).trim().split(/\s+/)[0];
   const liveBook=()=>C.recipients(contacts(),lookup(subject),query);
   const safeCard=p=>p&&!p.blocked?C.card(p):null;
@@ -230,7 +234,7 @@
   }
   function picker(){
     const card=safeCard(lookup(subject));
-    const note=card.name?'Only '+first(card.name)+'’s public name and address are shared.':'Only the LXMF address is shared.';
+    const note=C.shareNote(card);
     const content=`<div class="share-intro"><div class="share-summary">${face(card,pad?54:46)}<div>
       <strong dir="auto">${esc(titleOf(card))}</strong><code dir="ltr">${esc(card.addr)}</code></div></div>
       <p>${esc(note)}</p><h3>Send to</h3></div>
@@ -241,10 +245,13 @@
 
   /** Render only the two card fields. Never resolve a local photo or personal status. */
   function bubble(m,sender){
+    if(m.waiting)return '<div class="directory-bubble">'+C.waiting()+'</div>';
     const card=m.card,known=lookup(card.addr),add=!known&&!blocked(card.addr);
-    const spoken=[m.delivery?'Shared by you':'Shared by '+sender,titleOf(card),'Address ending in '+card.addr.slice(-4).split('').join(' '),add?'Add contact':'View contact'].join(', ');
+    if(m.own)return `<div class="directory-bubble"><span>${face(card,pad?46:42)}<span><strong>Your address</strong><code dir="ltr">${C.short(card)}</code></span></span></div>`;
+    const caption=m.contactText?'<small class="directory-caption" dir="auto">'+esc(m.contactText)+'</small>':'';
+    const spoken=[m.delivery?'Shared by you':'Shared by '+sender,titleOf(card),'Address ending in '+card.addr.slice(-4).split('').join(' '),m.contactText,add?'Add contact':'View contact'].filter(Boolean).join(', ');
     const data=`aria-label="${esc(spoken)}" data-people="card" data-address="${card.addr}" data-card-name="${esc(card.name)}" data-source="${esc(sender)}"`;
-    return `<button type="button" class="directory-bubble" ${data}><span>${face(card,pad?46:42)}<span><strong dir="auto">${esc(titleOf(card))}</strong><code dir="ltr">${C.short(card)}</code></span></span><span>${add?glyph('add')+'Add contact':'View contact'+M.icon('chevron',14)}</span></button>`;
+    return `<button type="button" class="directory-bubble" ${data}><span>${face(card,pad?46:42)}<span><strong dir="auto">${esc(titleOf(card))}</strong><code dir="ltr">${C.short(card)}</code></span></span>${caption}<span>${add?glyph('add')+'Add contact':'View contact'+M.icon('chevron',14)}</span></button>`;
   }
   function review(){
     const isBlocked=blocked(shared.addr);
@@ -255,7 +262,7 @@
       ${isBlocked?'<p>This address is blocked.</p>':`<label class="stack-label" for="shared-name">Contact name <span>(optional)</span></label>
         <input id="shared-name" class="${kind}-control" dir="auto" autocomplete="off" value="${esc(draft)}" placeholder="Contact name">
         <p>This name is only for your contact list.</p>
-        <div class="share-note">${M.icon('info',18)}<span>Check the address with ${shared.name?esc(first(shared.name)):'this person'} before sharing sensitive information.</span></div>`}
+        <div class="share-note">${M.icon('info',18)}<span>${esc(C.trustNote(shared))}</span></div>`}
     </div>`;
     return shell('Review contact',content,isBlocked?item('cancel','Done','main'):item('save','Save contact','main'),'review');
   }
@@ -412,7 +419,8 @@
     switch(id){
       case 'share':
       case 'remove':
-        if(!p||id==='share'&&!safeCard(p))return;
+        if(!p)return M.toast(C.unavailable.open);
+        if(id==='share'&&!safeCard(p))return M.toast(C.unavailable.share);
         if(!layer){
           fromList=false;detailScroll=$('.directory-detail')?.scrollTop||0;
           inspectorScroll=$('.mac-inspect,.mh-inspect')?.scrollTop||0;
@@ -433,7 +441,9 @@
       case 'reset':$('#recipient-search').value='';$('#recipient-search').dispatchEvent(new Event('input',{bubbles:true}));$('#recipient-search').focus();return;
       case 'send':{
         const card=safeCard(p),to=liveBook().find(other=>other.addr===recipient);
-        if(!card||!to||layer!=='share')return;
+        if(layer!=='share')return;
+        if(!card){returnLayer();return M.toast(C.unavailable.share)}
+        if(!to){recipient='';refreshRecipients();return M.toast(C.unavailable.recipient)}
         layer='';M.sendCard(to,card);return;
       }
       case 'card':
@@ -448,9 +458,9 @@
         draft=shared.name;layer='review';fromList=false;focus='panel';return M.render();
       case 'save':{
         if(layer!=='review'||blocked(shared.addr)||lookup(shared.addr))return;
-        const name=draft.trim()||shared.name||C.short(shared);
+        const name=draft.trim();
         remember({addr:shared.addr,name,publicName:shared.name,heard:null});
-        M.renameContact(shared.addr,name);returnLayer();M.toast('Contact saved.');return;
+        M.renameContact(shared.addr,name||C.short(shared));returnLayer();M.toast('Contact saved.');return;
       }
     }
   }

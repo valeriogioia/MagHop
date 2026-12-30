@@ -85,8 +85,15 @@
         message('ask','Perfect! Can you share his contact?','09:41',!mine),
         item
       ];
-      // Frame the received card with the last exchange on the short cover.
-      if(!mine)chat.messages.shift();
+      if(!mine){
+        const owner=SavedContacts.create().find(p=>p.id==='maya');
+        chat.messages=SavedContacts.receivedCards(owner.addr).map(sample=>{
+          const {time,waiting,own,caption,card}=sample;
+          if(!waiting&&!own)return {...item,id:'sample-card',time,caption};
+          return {...message('sample-'+(own?'self':'pending'),own?'Your address':'Contact card · Not verified yet',time,false,'shared-contact'),card,waiting,own};
+        });
+        item.time=chat.messages.at(-1).time;
+      }
       chat.extra=[];
       item.id='sample-card';
     }else{
@@ -96,14 +103,17 @@
     }
     chat.anchor=null;
     chat.lowerOffset=0;
-    Object.assign(person,{preview:(mine?'You: ':'')+'Contact · '+item.text,time:item.time,unread:0});
+    Object.assign(person,{preview:SavedContacts.preview(card,mine),time:item.time,unread:0});
     state.contact=person.id;
   };
   function contactBubble(m){
+    if(m.waiting)return SavedContacts.waiting();
     const C=SavedContacts,known=D.directory.saved(m.card.addr);
     const label=known?'View contact':'Add contact';
-    const avatar=D.avatar({name:m.card.name||'?',tone:'sky'},45);
-    return `<div class="dc-public">${avatar}<span><b dir="auto">${esc(m.text)}</b><code dir="ltr">${C.short(m.card)}</code></span></div>`+
+    const avatar=D.avatar({name:m.card.name||'?',addr:m.card.addr},45);
+    const face=`<div class="dc-public">${avatar}<span><b dir="auto">${esc(m.text)}</b><code dir="ltr">${C.short(m.card)}</code></span></div>`;
+    if(m.own)return face;
+    return face+(m.caption?'<div class="dc-caption" dir="auto">'+esc(m.caption)+'</div>':'')+
       `<button type="button" data-dt="contact" aria-label="${label}, ${esc(m.text)}, address ending in ${m.card.addr.slice(-4).split('').join(' ')}">${known?'':C.actionIcon('add',19)}${label}</button>`;
   }
   // Keep the original message in the same conversation as the device changes shape.

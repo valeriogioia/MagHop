@@ -221,3 +221,8 @@ mark{color:#15151a;background:#ffe077;border-radius:3px}.empty{display:flex;flex
 @keyframes sent{from{transform:translateY(7px) scale(.98);opacity:.4}}
 @keyframes details{from{transform:translateX(10px);opacity:.4}}
 @keyframes popup{from{opacity:.55;transform:scale(.98)}}
+
+/* Keep Send beside wrapped lines. A visible length indicator alone reserves the second row. */
+.mac-entry:has(.limit-ring){flex-wrap:wrap;row-gap:2px}
+.mac-entry:has(.limit-ring) #draft{flex:1 0 100%}
+.mac-entry #limit:has(.limit-ring){margin-left:auto}

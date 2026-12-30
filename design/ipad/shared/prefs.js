@@ -86,7 +86,7 @@
       note('Automatic uses your device language. Transcripts stay on this device.');
   }
   function notifications(){
-    return group(row('Notifications','<span class="pref-ok">On</span>'),row('Open Settings…',icon('arrow'),'prefs:system'))+
+    return PadAlerts.settings()+
       title('Notification previews')+
       group(...options.preview.map((item,k)=>`<button class="pref-row" aria-pressed="${p.preview===k}" data-act="prefs:notice:${k}">${item}<i class="pref-radio"></i></button>`))+
       note('Also applies when App Lock is on. iPadOS may hide more.')+
@@ -116,7 +116,7 @@
   }
   function blocked(){
     return note('You won’t receive messages from blocked contacts. Unblocking won’t recover messages they sent while blocked.')+
-      (p.blocked.length?group(...p.blocked.map(({name},i)=>row(`${M.avatar(name,30,false,'blocked')} ${esc(name)}`,button('Unblock…','unblock:'+i)))):hero(glyph('shield',25),'No blocked contacts','Block someone from their contact details.'));
+      (p.blocked.length?group(...p.blocked.map(({name,address},i)=>row(`${M.avatar(name,30,false,address,true)} ${esc(name)}`,button('Unblock…','unblock:'+i)))):hero(glyph('shield',25),'No blocked contacts','Block someone from their contact details.'));
   }
   function identity(){
     return hero(M.avatar(M.state.name,54),esc(M.state.name),address())+
@@ -168,7 +168,7 @@
     case 'consent':return note('Transcription happens on this device. No audio or text is sent. Only new voice notes you receive will be transcribed automatically.')+actions('Turn On','allow');
     case 'unblock':return note(`Allow new messages from ${esc(p.blocked[p.unblock].name)}?`)+actions('Unblock','allowContact');
     case 'share':
-      return `<div class="pref-export"><b>${esc(M.state.name.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||'').join('').toUpperCase())}</b><strong>${esc(M.state.name)}</strong>${qr}<bdi dir="ltr">${selfAddress}</bdi></div>`+
+      return `<div class="pref-export"><b ${AvatarTone.attrs(selfAddress)}>${esc(M.state.name.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||'').join('').toUpperCase())}</b><strong>${esc(M.state.name)}</strong>${qr}<bdi dir="ltr">${selfAddress}</bdi></div>`+
         note('Share an image and text with your public name and address. Your photo and status are left out.')+
         `<div class="pref-actions">${cancel()}${button('Share…','shareDemo','pref-main')}</div>`;
     case 'forgot':return note('Your PIN can’t be reset. If Face ID still works, unlock and back up your identity first. A backup can restore your address and blocked contacts. It can’t restore chats.')+
@@ -184,7 +184,7 @@
     case 'location':return group(row('Save as','<bdi>MagHop identity.reticulumbackup</bdi>'),row('Where','Documents'))+note('This preview doesn’t create a file.')+actions('Save','saved');
     case 'saved':return note('MagHop identity.reticulumbackup in Documents')+
       `<div class="pref-actions">${button('Done','identity','pref-main')}</div>`;
-    case 'delete':return note(`Remove ${esc(M.state.name)} (…${selfAddress.slice(-8)}) from this device? Without a backup of your private key, you can’t recover this identity or use its address again.`)+
+    case 'delete':return note(`Remove ${esc(M.state.name)} (…${selfAddress.slice(-8)}) from this device? Without a backup of your private key, you can’t recover this identity or use its address again.${PadAlerts.linkNote()}`)+
       `<div class="pref-actions">${cancel()}${button('Back up first','backup')}${button('Delete identity','deleted','pref-danger')}</div>`;
     case 'deleted':return note('This identity has been removed from the demo device.')+
       `<div class="pref-actions">${button('Set up MagHop','setup','pref-main')}</div>`;

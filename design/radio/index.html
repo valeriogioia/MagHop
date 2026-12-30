@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="pop" data-mode="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>MagHop · Add a radio</title>
+  <link rel="icon" href="../mockups/mvp-app-icon.png">
+  <link rel="stylesheet" href="../ipad/shared/base.css">
+  <link rel="stylesheet" href="../shared/avatar-tone.css">
+  <link rel="stylesheet" href="reference.css">
+  <link rel="stylesheet" href="setup.css">
+  <script defer src="../shared/connection-radio.js"></script>
+  <script defer src="../shared/avatar-tone.js"></script>
+  <script defer src="reference.js"></script>
+  <script defer src="setup.js"></script>
+</head>
+<body>
+  <header class="library">
+    <strong><img src="../mockups/mvp-app-icon.png" alt="">Add a radio</strong>
+    <div role="group" aria-label="Device" id="devices"></div>
+    <div role="group" aria-label="Theme"><button data-theme="pop">Pop</button><button data-theme="glass">Glass</button></div>
+    <div role="group" aria-label="Appearance"><button data-mode="light">Light</button><button data-mode="dark">Dark</button></div>
+  </header>
+  <main id="canvas"><div id="preview"></div></main>
+  <footer class="library">
+    <select aria-label="Example" id="example"></select>
+    <p id="caption"></p>
+    <button id="sample">Use example</button><button id="reset">Reset</button><a id="board">View PNG ↗</a>
+  </footer>
+</body>
+</html>

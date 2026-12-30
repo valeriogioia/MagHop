@@ -107,6 +107,34 @@ html[data-theme=pop] .net-server-options{--n-selection:var(--primary);--n-tick:v
 .net-window .net-badge{display:grid;place-items:center;width:47px;height:47px;background:var(--n-tone);border-radius:15px;color:var(--accent)}
 .net-window .net-face .net-meta strong{font-size:20px;font-weight:var(--n-weight);letter-spacing:-.035em;line-height:1.15}
 .net-window .net-face .net-meta small{font-size:13px;margin-top:4px}
+/* The combined sheet keeps server reorder and radio setup in separate groups. */
+#app .net-window.net-combined:has(#ap-search):has([data-act="net:announce"]){height:min(100%,var(--combined-height,796px))}
+.net-window.net-radio-only{--combined-height:656px}
+/* Short windows scroll the peer list first, then the whole sheet if required. */
+@media(max-height:935px){
+  #app .net-combined .ap-region .ap-rows{max-height:clamp(92px,calc(92dvh - 714px),188px)}
+  #app .net-combined .net-body{scroll-padding-bottom:72px}
+  #app .net-combined .net-footer{
+    position:sticky;bottom:-12px;z-index:1;background:var(--bg);
+    margin-bottom:-12px;padding-block:10px 12px;
+  }
+}
+@media(min-width:660px) and (max-height:870px){
+  #app .scrim:has(.net-combined){padding-block:8px}
+  #app .net-combined .net-header{min-height:40px;padding-block:5px}
+  #app .net-combined .net-stack:has([data-act="screen:activity"]){display:grid;grid-template-columns:1fr 1fr}
+  #app .net-combined [data-act="screen:activity"]{border:0;border-left:1px solid var(--line)}
+  #app .net-combined .net-face{margin-block:0}
+  #app .net-combined .net-body{padding-top:0}
+  #app .net-combined .net-body:has(#ap-search):has([data-act="net:announce"]) .net-label{margin-block:6px 5px}
+}
+.net-window .net-radio-row .net-leading{width:18px}
+.net-window .net-radio-row .net-reconnect{color:var(--accent);font-weight:620;font-size:13px}
+.net-window.net-radio-settings{width:min(430px,100%)}
+.net-radio-settings .net-field{margin-top:16px}
+.net-radio-settings .net-field[hidden]{display:none}
+.net-radio-settings .net-field select{font-weight:450}
+.net-radio-settings .net-retention{margin-top:10px}
 /* Keep the same space below every connection status, including while searching. */
 .net-window.net-connection .net-face{margin-bottom:6px}
 .net-window.net-connection .net-face .net-meta small{
