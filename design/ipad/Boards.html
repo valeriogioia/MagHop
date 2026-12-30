@@ -249,6 +249,7 @@ dialog::backdrop{background:#050a1a91}
 <div><h3><a href="../MagHop-iPadOS.html?screen=connection-radio">Connection</a></h3><p>Open TCP servers to manage the list. Tap RNode Alba to check the LoRa profile and spreading factor.</p></div>
 <div><h3><a href="../MagHop-iPadOS.html?screen=radio-add">Add radio</a></h3><p>Ask for Bluetooth access only when adding a radio. Preserve the active TCP sessions.</p></div>
 <div><h3><a href="../MagHop-iPadOS.html?screen=radio-down">Reconnect</a></h3><p>Retry the radio independently. Keep Connected with <a href="../MagHop-iPadOS.html?screen=radio-only">radio only</a> even with zero active peers.</p></div>
+<div><h3><a data-radio-send>Send by radio</a></h3><p>Preview radio time beside the size. Ask in the conversation pane above 30 seconds or when timing is uncertain. Offer Wait for server only with a saved TCP server.</p></div>
 </div>
 <h2>Connection</h2>
 <div class="rules">
@@ -414,6 +415,7 @@ dialog::backdrop{background:#050a1a91}
       b.setAttribute('aria-pressed',themeChoice===dataset.theme||modeChoice===dataset.mode||Number(section)===filter);
     });
     if(system){
+      $('[data-radio-send]').href='../radio-send/index.html?device=ipad&screen=draft&theme='+dataset.theme+'&scheme='+dataset.mode;
       all('[data-status-example]').forEach(a=>a.href=href(a.dataset.statusExample));
       layout(); colors();
       $('footer').textContent='MagHop · iPadOS 26 design reference';

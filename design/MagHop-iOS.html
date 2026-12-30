@@ -2943,6 +2943,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Offline delivery</h4><p>Automatic starts with Prefer MagHop inboxes on. It selects MagHop inbox (68ad…128c) when available, then falls back to another compatible relay. Manual keeps the confirmed choice. Off lets direct messages continue.</p><a href="#library" data-ds-screen="mvp-rlAuto">Open Offline delivery →</a></div>
         <div><h4>Attachments</h4><p>Preview a photo or video with files and text. Check the prepared message against 25 MB and the current relay limit. Keep video playback off until the complete file passes its checks and the user presses Play.</p><a href="#library" data-ds-screen="mvp-maPick">Open attachment menu →</a></div>
         <div><h4>Sending media after 1.0.0</h4><p>Prepare photos and videos silently. Allow Send immediately and omit unknown sizes. For unfinished work, show an outline clock beside Preparing video… or Preparing photo… only under the outgoing message. Announce the transition once. Keep Stop sending in the message menu. Late errors and direct delivery decisions belong to that message.</p><a href="#library" data-ds-screen="mvp-viPending">Send a video →</a></div>
+        <div><h4>Send by radio</h4><p>Show the estimated radio time beside the attachment size. Ask before sending if the estimate exceeds 30 seconds or is unavailable. Offer Wait for server only with a saved TCP server.</p><a data-radio-send href="radio-send/index.html?device=iphone&amp;screen=draft">Preview a radio transfer →</a></div>
         <div><h4>Voice transcripts</h4><p>Keep recognition on this device. Omit automatic labels and empty caption rows. Place Transcribe beside the time. Show up to eight lines in the bubble before expansion. Keep previews audio-only.</p><a href="#library" data-ds-screen="mvp-maTxIdle">Try transcription →</a></div>
         <div><h4>Voice note playback</h4><p>Keep play, seek and speed independent. After consent, skip opening silence during playback and trim new recordings before encoding.</p><a href="#library" data-ds-screen="mvp-maRateIdle">Compare player states →</a></div>
         <div><h4>Export a voice note</h4><p>Keep playback in the bubble. Offer Save to Files and Share… in the message menu and Message info for complete audio, even when playback is unavailable.</p><a href="#library" data-ds-screen="mvp-maVIn">Open voice note menu →</a></div>
@@ -13925,6 +13926,10 @@ function makeIndex(){
  let last='';let nav='';for(const b of boards){if(b[1]!==last){last=b[1];nav+='<h3 class="kicker">'+groupTitle(last)+'</h3>'}nav+='<button type="button" data-board="'+b[0]+'" aria-current="'+(b[0]===board)+'">'+h(navLabels[b[0]]||b[2])+'</button>'}$('#boardnav').innerHTML=nav;
  $('#boardselect').innerHTML=[...new Set(boards.map(b=>b[1]))].map(g=>'<optgroup label="'+groupTitle(g)+'">'+boards.filter(b=>b[1]===g).map(b=>'<option value="'+b[0]+'"'+(b[0]===board?' selected':'')+'>'+h(b[2])+'</option>').join('')+'</optgroup>').join('');
 }
+/** Keep the standalone radio preview in the current theme and resolved color scheme. */
+function radioDraftURL(){
+ return 'radio-send/index.html?device=iphone&screen=draft&theme='+designTheme+'&scheme='+document.documentElement.dataset.theme;
+}
 /** Update the reference around the device without disturbing focus, playback or search. */
 function drawScreenNotes(){
  const b=tabb(),s=screens[active];$('#boardTitle').textContent=b[2];makeIndex();
@@ -13932,6 +13937,7 @@ function drawScreenNotes(){
  $('#position').textContent='Screen '+(b[4].indexOf(active)+1)+' of '+b[4].length;
  $('#details').setAttribute('aria-live',board==='mvp-voice-settings'||board.startsWith('mvp-offline-')||board.startsWith('mvp-profile-')||board.startsWith('mvp-calls-')||lkFrames.has(active.slice(4))?'off':'polite');
  $('#details').innerHTML='<p class="kicker">Screen specification</p><h3>'+h(s.title)+'</h3>'+screenTagLinks(active)+'<p class="introtext">'+h(s.description)+'</p><dl>'+s.specs.map(([k,v])=>'<div><dt>'+h(k)+'</dt><dd>'+h(v)+'</dd></div>').join('')+'</dl><p class="kicker">Follow the flow</p><div class="routes">'+s.links.map(id=>'<button data-screen="'+id+'">'+h(screens[id].title)+' →</button>').join('')+'</div>';
+ if(board==='mvp-connection-radio')$('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" data-radio-send href="'+radioDraftURL()+'">Send by radio →</a>');
  if(['import','security','pin','unlock'].includes(board))$('#details').insertAdjacentHTML('afterbegin','<div class="routes"><button data-screen="'+(board==='import'?'mvp-ikSource':'mvp-lkPrivacy')+'">Superseded · Open current design →</button></div>');
 }
 function draw(){
@@ -14151,6 +14157,7 @@ else {
  function renderColors(){
  const rootStyle = getComputedStyle(document.documentElement);
  $('#ap-open').href='?sheet=mvp-theme-preview&theme='+designTheme+'&scheme='+appearance;
+ for(const link of document.querySelectorAll('[data-radio-send]'))link.href=radioDraftURL();
  const pop=designTheme==='pop',dark=document.documentElement.dataset.theme==='dark';
  $('#ap-material').innerHTML='<span>Surface <b>'+(pop?'Solid':'165° gradient')+'</b></span><span>Title <b>'+(pop?'Heavy':'Bold')+'</b></span><span>Action <b>'+(pop&&dark?'Lime':'Blue')+' capsule</b></span>';
  $('#ds-colors').innerHTML = roles.map(([token,label]) => {
