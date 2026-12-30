@@ -3,7 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
-import MessengerCore
+@testable import MessengerCore
 import Network
 import RNSKit
 import os
@@ -95,6 +95,21 @@ final class ManualClock: Sendable {
             lost += max(0, Date().timeIntervalSince(started) - 1)
         }
         return await eventually(timeout: 5, condition)
+    }
+}
+
+extension EngineCore {
+    /// Sends a path request for nobody through every connected server, and returns the packet. The
+    /// packets of a connection arrive in order: once a node has this one, it has taken the connection
+    /// and read all that was sent before.
+    func sendLast() -> Data? {
+        let tag = Data((0 ..< RNSHash.truncatedLength).map { _ in UInt8.random(in: .min ... .max) })
+        guard let packet = PathRequest.packet(
+            destinationHash: Data(repeating: 0, count: RNSHash.truncatedLength), transportID: transportID, tag: tag,
+            stamp: Data(repeating: 0, count: Stamp.length)
+        ) else { return nil }
+        enqueue(packet, purpose: .link("LAST PACKET"), on: Array(connections.keys))
+        return packet
     }
 }
 

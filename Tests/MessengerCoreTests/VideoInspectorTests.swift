@@ -5,6 +5,7 @@
 import AVFoundation
 import Foundation
 import ImageIO
+import os
 import Testing
 @testable import MessengerCore
 
@@ -240,30 +241,80 @@ struct VideoInspectorTests {
 
     @Test("Work that takes too long, or whose task is cancelled, gives nothing in time")
     func timeLimit() async {
-        #expect(await withTimeLimit(seconds: 5) { 7 } == 7)
-        let clock = ContinuousClock()
-        let slow = await clock.measure {
-            let result: Int? = await withTimeLimit(seconds: 0.1) {
-                // Ignores its cancellation, as a system framework may.
-                await withCheckedContinuation { done in
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 3) { done.resume(returning: 1) }
-                }
-            }
-            #expect(result == nil)
-        }
-        #expect(slow < .seconds(2))
+        #expect(await withTimeLimit(seconds: 60) { 7 } == 7)
+        // Each work goes on until the test opens its gate, after the result is there: whoever waited
+        // for the work would find the gate given up. No time is measured, so a loaded machine changes
+        // nothing.
+        let ignoring = WorkGate()
+        // Ignores its cancellation, as a system framework may.
+        #expect(await withTimeLimit(seconds: 0.1) { await ignoring.waitAside(); return 1 } == nil)
+        #expect(ignoring.open(), "the result came before the end of the work")
         // Work that blocks its thread, more of it than there are cores, leaves the others running.
-        let blocked = await clock.measure {
-            await withTaskGroup(of: Int?.self) { group in
-                for _ in 0 ..< 3 * ProcessInfo.processInfo.activeProcessorCount {
-                    group.addTask { await withTimeLimit(seconds: 0.1) { usleep(10_000_000); return 1 } }
-                }
-                for await result in group { #expect(result == nil) }
+        let blocking = WorkGate()
+        await withTaskGroup(of: Int?.self) { group in
+            for _ in 0 ..< 3 * ProcessInfo.processInfo.activeProcessorCount {
+                group.addTask { await withTimeLimit(seconds: 0.1) { blocking.wait(); return 1 } }
+            }
+            for await result in group { #expect(result == nil) }
+        }
+        #expect(blocking.open(), "the results came before the end of the work")
+        // The end of the task counts at once, long before the limit.
+        let cancelled = WorkGate()
+        let job = Task { await withTimeLimit(seconds: 3600) { await cancelled.waitAside(); return 1 } }
+        #expect(await eventually { cancelled.isReached })
+        job.cancel()
+        #expect(await job.value == nil)
+        #expect(cancelled.open(), "the result came before the end of the work")
+    }
+}
+
+/// Holds the work of a test until the test lets it go on.
+private final class WorkGate: Sendable {
+    /// What happened at the gate.
+    private struct State {
+        var isReached = false
+        var isOpen = false
+        var isGivenUp = false
+    }
+
+    private let condition = NSCondition()
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    /// Whether work waits, or waited, at the gate.
+    var isReached: Bool { state.withLock { $0.isReached } }
+
+    /// Blocks the thread until the gate opens. Gives up after two minutes, for all work at the gate
+    /// at once, so that work nobody releases ends too.
+    func wait() {
+        let giveUp = Date().addingTimeInterval(120)
+        condition.lock()
+        defer { condition.unlock() }
+        state.withLock { $0.isReached = true }
+        while !state.withLock({ $0.isOpen || $0.isGivenUp }) {
+            guard condition.wait(until: giveUp) else {
+                state.withLock { $0.isGivenUp = true }
+                condition.broadcast()
+                return
             }
         }
-        #expect(blocked < .seconds(8))
-        let job = Task { await withTimeLimit(seconds: 60) { try? await Task.sleep(for: .seconds(60)); return 1 } }
-        job.cancel()
-        #expect(await clock.measure { _ = await job.value } < .seconds(2))
+    }
+
+    /// Waits as `wait()` does, on a thread of its own.
+    func waitAside() async {
+        await withCheckedContinuation { done in
+            Thread.detachNewThread {
+                self.wait()
+                done.resume()
+            }
+        }
+    }
+
+    /// Lets the work go on. Returns false when some of it gave up before.
+    func open() -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        state.withLock { $0.isOpen = true }
+        condition.broadcast()
+        return !state.withLock { $0.isGivenUp }
     }
 }
