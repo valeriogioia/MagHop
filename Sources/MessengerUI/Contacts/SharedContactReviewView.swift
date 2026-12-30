@@ -176,8 +176,8 @@ struct SharedContactReviewView: View {
         }
     }
 
-    /// The name with Save contact, on the closed iPhone Duo under the card. The button is right under
-    /// the name while seated, else at the lower edge. It keeps its own colors.
+    /// The name with Save contact, which keeps its own colors. On the closed iPhone Duo the card is
+    /// above it and the button at the lower edge; elsewhere the button follows the form.
     private func duoForm(_ card: SharedContact) -> some View {
         let isSeated = split?.isSeated == true
         return ScrollView {
@@ -186,11 +186,8 @@ struct SharedContactReviewView: View {
                     DuoContactCard(card: card, isStacked: false, detail: review.sharedBy).duoTextColors()
                 }
                 form(card).duoTextColors()
-                if isSeated {
-                    actions
-                } else if review.canSave {
-                    advice(card).duoTextColors()
-                }
+                if !isSeated, review.canSave { advice(card).duoTextColors() }
+                if split != nil { actions }
             }
             .frame(maxWidth: split == nil ? .infinity : 420)
             .padding(.horizontal, split == nil ? MagHopStyle.screenInset : isSeated ? 32 : 24)
@@ -201,12 +198,10 @@ struct SharedContactReviewView: View {
         .scrollDismissesKeyboard(.interactively)
         .defaultScrollAnchor(split == nil || isSeated ? .top : .center, for: .alignment)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isSeated {
+            if split == nil {
                 actions
-                    .frame(maxWidth: split == nil ? .infinity : 420)
-                    .padding(.horizontal, split == nil ? MagHopStyle.screenInset : 24)
+                    .padding(.horizontal, MagHopStyle.screenInset)
                     .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
                     .background(MagHopSurface.background.ignoresSafeArea(edges: .bottom))
             }
         }
