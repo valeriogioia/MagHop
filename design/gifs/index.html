@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-theme="pop" data-mode="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MagHop · Animated GIFs</title>
+  <link rel="icon" href="../mockups/mvp-app-icon.png">
+  <link rel="stylesheet" href="../ipad/shared/base.css">
+  <link rel="stylesheet" href="../shared/avatar-tone.css">
+  <link rel="stylesheet" href="gifs.css">
+</head>
+<body>
+  <header id="tools">
+    <strong>MagHop <span>/</span> Animated GIFs</strong>
+    <div id="devices" aria-label="Device"></div>
+    <div id="themes" aria-label="Theme"></div>
+    <div id="modes" aria-label="Appearance"></div>
+  </header>
+  <main>
+    <div id="demo"><div id="artboard"><div id="screen"></div></div></div>
+    <aside id="guidePanel">
+      <small>MH-011 · After 1.0.0</small>
+      <h1>Animated GIFs</h1>
+      <label for="scene">Screen</label>
+      <select id="scene"></select>
+      <p id="description"></p>
+      <label for="behavior">Playback</label>
+      <select id="behavior">
+        <option value="auto">Automatic</option>
+        <option value="reduce">Reduce Motion</option>
+        <option value="power">Low Power Mode</option>
+      </select>
+      <p id="behaviorNote"></p>
+      <div id="links"><a id="board" target="_blank" rel="noopener">View PNG ↗</a><a href="airmail.gif" download>Save sample GIF ↓</a></div>
+      <a href="README.md">Design notes ↗</a>
+    </aside>
+  </main>
+  <script src="../shared/saved-contacts.js"></script>
+  <script src="../shared/avatar-tone.js"></script>
+  <script src="gifs.js"></script>
+</body></html>

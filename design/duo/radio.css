@@ -1,0 +1,38 @@
+/* Reuse the peer list’s card and the same compact two-line rows in every posture. */
+.dr-summary{width:100%;min-width:0}
+.dr-summary header{margin-bottom:18px}
+.dr-summary .dp-back{min-height:44px}
+#duo-peers .dr-summary h2{margin:20px 2px 10px}
+.dr-row{display:flex;align-items:center;gap:8px;min-height:62px;padding:10px 12px;width:100%;text-align:left}
+.dr-row+.dr-row{border-top:1px solid var(--divider)}
+.dr-row>svg:first-child{color:var(--accent)}
+.dr-row>svg:last-child{color:var(--muted)}
+.dr-row:focus-visible{outline-offset:-3px;border-radius:14px}
+.dr-state,.dr-retry{font-size:14px;font-weight:550;display:flex;align-items:center;gap:6px;color:var(--muted)}
+.dr-state:before{content:'';display:block;width:8px;height:8px;background:currentColor;border-radius:50%}
+.dr-ready{color:var(--ink)}
+.dr-ready:before{background:var(--ok)}
+.dr-retry{color:var(--accent);font-weight:var(--weight)}
+#duo-peers .dr-last{display:flex;align-items:center;gap:6px;margin:12px 4px 0;font-size:14px}
+.dr-last span{margin-left:auto}
+.dr-sheet label:not([hidden]){margin:14px 8px;display:grid;gap:6px;font-size:15px}
+.dr-sheet select{border-radius:12px;background:var(--group);border:1px solid var(--divider);min-height:44px;padding:6px}
+#duo-sheet .dr-sheet :is([data-route=connect],[data-route=save],[data-route=sync]){color:var(--accent);font-weight:var(--weight);justify-content:center;background:var(--soft)}
+#duo-sheet .dr-sheet button{gap:7px}
+#duo-screen[data-content=split] .dr-wide .dp-layer{align-items:start;min-width:0;min-height:0;padding:10px 19px var(--safe-bottom);overflow:auto}
+#duo-screen[data-content=split] .dr-wide .dp-choice{align-self:center}
+#duo-screen[data-content=split] .dr-wide .dp-source{border-right:none;padding-top:30px}
+#duo-screen[data-pose=Open] .dr-wide .dp-layer{border-right:1px solid var(--divider)}
+#duo-peers.dr-wide .dp-list{margin-top:0}
+#duo-peers.dp-editing .dp-source .dr-summary{display:none}
+#duo-peers .duo-upper .dr-summary header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+#duo-peers .duo-upper .dr-summary h1{font-size:26px}
+#duo-peers .duo-upper .dr-summary .dp-status{margin:0 0 0 auto}
+#duo-peers .duo-upper .dr-summary h2{margin:14px 2px 8px}
+@media(hover:hover){.dr-row:hover:enabled{background:var(--soft)}}
+
+
+/* Leave the home indicator clear when a scrolling row reaches the bottom edge. */
+#duo-screen[data-pose=Cover] #duo-peers:not(.dp-editing) .dp-source:has(.dr-summary){mask-image:linear-gradient(to top,transparent 16px,black var(--safe-bottom))}
+#duo-screen[data-pose=Upright] .dp-source:has(.dr-summary){padding-top:10px}
+#duo-screen[data-pose=Seated] .dr-wide:before{content:'';position:absolute;inset:calc(var(--seam) - var(--fold-margin)) 0 auto;height:calc(2 * var(--fold-margin));pointer-events:none;background:linear-gradient(transparent,#0001 44%,#fff1 60%,transparent)}

@@ -78,7 +78,6 @@ window.SavedContacts = (() => {
   // Fixtures model the last publicly announced names separately from editable local names.
   const announced = new Map(fixtures.filter(([, , ,heard])=>heard!=null)
     .map(([id,name,addr])=>[addr,id==='maya'?'Juniper':name]));
-  announced.set('ed07a51f6e5f4513ac92c9442d908122','Juniper');
   const owner='beee2e9c5c91c097b3d2a9e283ecabeb';
   const addressOf = p => hex(String(typeof p==='string' ? p : p?.addr || ''));
 

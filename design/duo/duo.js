@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const paths = {
+    bell:'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 3 4 0M12 2v1',
     reply:'M10 5 2 12l8 7v-4c5 0 9 1 12 5-1-8-4-11-12-11z',
     copy:'M8 8h13v13H8zM15 5V3H3v12h2',
     folder:'M2 5h8l2 2h10v13H2zM2 10h20',
@@ -121,9 +122,17 @@
     if(view().video&&!Duo.video.isDraft())state.contact='maya';
     Duo.video.setup(id);
     const {width,height,pose,title,note,list,split}=view();
-    const options=inPose(pose).filter(item=>!item.peer&&!item.directory&&!item.video&&!item.id.startsWith('jump-'));
+    const options=inPose(pose).filter(item=>!item.instant&&!item.radio&&!item.peer&&!item.directory&&!item.video&&!item.id.startsWith('jump-'));
     $('#duo-views').innerHTML=options.length<2?'':options.map(item=>
       `<button data-view="${item.id}" aria-pressed="${item.id===id}">${item.title}</button>`).join('');
+    $('#duo-views').insertAdjacentHTML('beforeend',
+      '<select aria-label="Notification examples"><option value="">Alerts</option>'+duoViews.filter(item=>item.instant).map(item=>
+      '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
+    const routes=inPose(pose).filter(item=>item.radio);
+    $('#duo-views').insertAdjacentHTML('beforeend',routes.length===1
+      ? '<button data-view="'+routes[0].id+'" aria-pressed="'+(id===routes[0].id)+'">Connection</button>'
+      : '<select aria-label="Connection examples"><option value="">Connection</option>'+routes.map(item=>
+        '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
     const jumps=inPose(pose).filter(item=>item.id.startsWith('jump-'));
     $('#duo-views').insertAdjacentHTML('beforeend',jumps.length===1
       ? '<button data-view="'+jumps[0].id+'" aria-pressed="'+(id===jumps[0].id)+'">Jump</button>'
@@ -152,10 +161,12 @@
     fit();
     const directory=Duo.directory.enter(id,keepDirectory);
     const settings=Duo.settings.enter(id);
-    if(Duo.peers.enter(id,keepPeers)||directory||settings)return;
+    const alerts=Duo.instant.enter(id);
+    if(Duo.peers.enter(id,keepPeers)||directory||settings||alerts)return;
     Duo.updateList();
     Duo.updateThread();
     Duo.video.enter();
+    if(id==='cover-card')Duo.action('qr');
     if(id==='seated-menu')Duo.messageMenu($('#duo-thread [data-msg=directions]'));
   }
   function select(id){
@@ -185,6 +196,7 @@
       const {pose,themeChoice,scheme}=button.dataset;
       if(pose){
         if(pose===view().pose)return;
+        if(Duo.instant.visible())return Duo.instant.fold(pose);
         if(Duo.directory.visible())return Duo.directory.fold(pose);
         if(Duo.peers.visible())return Duo.peers.fold(pose);
         const choices=inPose(pose);

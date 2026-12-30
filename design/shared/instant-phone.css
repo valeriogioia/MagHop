@@ -1,0 +1,32 @@
+/* MH-001 · reuse Settings rows, the platform switch and the native permission controls. */
+.mv .ni-veil{position:absolute;inset:0;display:flex;align-items:flex-end;background:#0d19265c;backdrop-filter:blur(4px);z-index:16}
+.mv .ni-sheet{width:100%;max-height:92%;display:flex;flex-direction:column;border-radius:32px 32px 0 0;background:var(--rt-canvas);box-shadow:0 -4px 30px #00132418;color:var(--rt-ink)}
+[data-design=glass] .mv .ni-sheet{background:color-mix(in srgb,var(--rt-canvas) 91%,transparent);backdrop-filter:blur(20px) saturate(145%);border:1px solid var(--rt-edge)}
+.mv .ni-read{padding:27px 24px 12px;min-height:0;overflow:auto}
+:root .mv .ni-read .mv-title{font-size:1.78em;line-height:1.12;letter-spacing:-.034em;font-weight:var(--rt-title-weight,740);color:var(--rt-ink)}
+:root[data-design=pop] .mv .ni-read .mv-title::after{content:none}
+.mv.ni-phone .mv-title+.mv-card{margin-top:22px}
+.mv .ni-permission>span:last-child{font-size:.92em;color:var(--sub)}
+.mv.ni-phone.ax .ni-permission>span:last-child{font-size:.86em}
+.mv .ni-note{font-size:.88em;color:var(--sub);margin:0;line-height:1.35}
+.mv .ni-read .ni-note{font-size:1em;margin:12px 0 21px}
+.mv.ni-phone .mv-card+.mv-card{margin-top:16px}
+.mv .ni-switch{padding-top:14px;padding-bottom:14px}
+.mv .ni-switch[aria-disabled=true]{cursor:default;color:var(--sub)}
+.mv .ni-switch[aria-disabled=true] .review-switch{opacity:.54}
+.mv .ni-copy{padding:0 14px 5px}
+.mv .ni-link{border:none;background:none;display:inline-flex;gap:4px;align-items:center;color:var(--link);font-size:.95em;font-weight:600;min-height:44px;text-align:left;padding:5px 0;text-decoration:none}
+.mv .ni-link .glyph{width:14px;height:14px;flex-shrink:0;stroke-width:2}
+.mv .ni-read .ni-link{margin-top:6px}
+.mv .ni-info{margin-top:23px}
+.mv .ni-info section+section{margin-top:18px}
+.mv .ni-info h3{margin:0 0 4px;line-height:1.22;font-size:1.03em;letter-spacing:-.02em}
+.mv .ni-info p{margin:0;font-size:.95em;line-height:1.32;color:var(--sub)}
+.mv .ni-info .ni-link{margin-top:9px}
+.mv.ni-phone.ax{font-size:36px}
+.mv.ni-phone.ax .mv-title{font-size:1.17em}
+.mv.ni-phone.ax .mv-row{flex-wrap:wrap;gap:6px;padding-block:16px}
+.mv.ni-phone.ax .mv-txt{flex-basis:100%}
+.mv.ni-phone.ax .mv-row>.glyph,.mv.ni-phone.ax .mv-tail{display:none}
+.mv.ni-phone.ax .mv-foot button{font-size:.86em;line-height:1.16}
+.mv.ni-phone.ax .mv-body{mask-image:linear-gradient(black calc(100% - 24px),transparent);padding-bottom:38px}

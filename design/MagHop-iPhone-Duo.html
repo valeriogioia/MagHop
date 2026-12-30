@@ -9,11 +9,15 @@
 <link rel="stylesheet" href="duo/duo.css">
 <link rel="stylesheet" href="duo/list.css">
 <link rel="stylesheet" href="duo/thread.css">
+<link rel="stylesheet" href="shared/avatar-tone.css">
+<script src="shared/avatar-tone.js"></script>
 <link rel="stylesheet" href="shared/chat/jump-latest.css">
 <link rel="stylesheet" href="duo/video.css">
 <link rel="stylesheet" href="duo/peers.css">
+<link rel="stylesheet" href="duo/radio.css">
 <link rel="stylesheet" href="duo/contacts.css">
 <link rel="stylesheet" href="duo/contact-actions.css">
+<link rel="stylesheet" href="duo/instant.css">
 </head>
 <body>
 <header id="duo-reference">
@@ -42,6 +46,7 @@
       <section id="duo-thread" aria-label="Conversation"></section>
       <section id="duo-contacts" aria-label="Contacts" hidden></section>
       <section id="duo-settings" aria-label="Settings" hidden></section>
+      <section id="duo-instant" aria-label="Notifications" hidden></section>
       <section id="duo-peers" aria-label="Active peers" hidden></section>
       <div id="duo-system" aria-hidden="true">
         <i></i><time>9:42</time>
@@ -72,8 +77,12 @@
 <script src="shared/media-privacy.js"></script>
 <script src="duo/video.js"></script>
 <script src="shared/active-peers.js"></script>
+<script src="shared/connection-radio.js"></script>
+<script src="duo/radio.js"></script>
 <script src="duo/peers.js"></script>
 <script src="shared/saved-contacts.js"></script>
 <script src="duo/contacts.js"></script>
+<script src="shared/instant-notifications.js"></script>
+<script src="duo/instant.js"></script>
 <script>Duo.start()</script>
 </body></html>

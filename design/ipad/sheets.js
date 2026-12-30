@@ -53,6 +53,9 @@
   </div>`;
 
   prefs.html = function (page) {
+    const overlay = PadAlerts.sheet(page);
+    if (overlay) return overlay;
+    if (page.startsWith('instant-')) page = 'notifications';
     const help = page === 'deviceBackups';
     const confirm = page === 'excludeChats';
     const source = help || confirm ? 'privacy' : page;
@@ -95,6 +98,7 @@
     control?.scrollIntoView({block:'nearest'});
   }
   prefs.click = function(action, button) {
+    if (action.startsWith('instant:')) return PadAlerts.click(action.slice(8));
     switch (action) {
       case 'root': {
         const sheet = button.closest('.pref-window');
@@ -110,6 +114,7 @@
     }
   };
   prefs.dismiss = function() {
+    if (PadAlerts.dismiss()) return true;
     if (!document.querySelector('.pad-confirm')) return dismiss();
     updateBackup(true);
     return true;

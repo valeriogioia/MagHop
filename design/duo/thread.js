@@ -102,7 +102,7 @@
   function contactBubble(m){
     const C=SavedContacts,known=D.directory.saved(m.card.addr);
     const label=known?'View contact':'Add contact';
-    const avatar=D.avatar({name:m.card.name||'?',tone:'sky'},45);
+    const avatar=D.avatar({name:m.card.name||'?',addr:m.card.addr},45);
     return `<div class="dc-public">${avatar}<span><b dir="auto">${esc(m.text)}</b><code dir="ltr">${C.short(m.card)}</code></span></div>`+
       `<button type="button" data-dt="contact" aria-label="${label}, ${esc(m.text)}, address ending in ${m.card.addr.slice(-4).split('').join(' ')}">${known?'':C.actionIcon('add',19)}${label}</button>`;
   }

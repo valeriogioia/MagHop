@@ -1,24 +1,24 @@
 /* Local sample chats. Keep this panel mounted when the device changes shape. */
 (() => {
   const {icon, esc} = Duo;
-  const person = (id,name,preview,time,tone,unread=0) => ({id,name,preview,time,tone,unread,live:id==='maya'});
+  const person = (id,name,preview,time,unread=0) => ({id,name,preview,time,unread,live:id==='maya'});
   Duo.people = [
-    person('maya','Maya Chen','Voice note','09:42','sky'),
-    person('luca','Luca Rossi','See you by the lake.','09:31','peach',2),
-    person('noor','Noor Ali','Sounds good!','09:16','lilac'),
-    person('eli','Eli Brooks','Trail map.pdf','08:54','sky'),
-    person('sofia','Sofia García','Have a great trip!','Yesterday','peach'),
-    person('kai','Kai Nakamura','I’ll bring coffee','Yesterday','mint'),
-    person('ava','Ava Patel','I saved you a seat.','Yesterday','rose',1),
-    person('ren','Ren Tanaka','See you Saturday!','Monday','mint'),
-    person('alex','Alex Silva','Which platform?','Sunday','lilac'),
-    person('ines','Inés Costa','On my way.','Friday','peach')
+    person('maya','Maya Chen','Voice note','09:42'),
+    person('luca','Luca Rossi','See you by the lake.','09:31',2),
+    person('noor','Noor Ali','Sounds good!','09:16'),
+    person('eli','Eli Brooks','Trail map.pdf','08:54'),
+    person('sofia','Sofia García','Have a great trip!','Yesterday'),
+    person('kai','Kai Nakamura','I’ll bring coffee','Yesterday'),
+    person('ava','Ava Patel','I saved you a seat.','Yesterday',1),
+    person('ren','Ren Tanaka','See you Saturday!','Monday'),
+    person('alex','Alex Silva','Which platform?','Sunday'),
+    person('ines','Inés Costa','On my way.','Friday')
   ];
   Duo.avatar = (p,size=50) => {
     const initials = p.name.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase();
     const photo = p.id==='maya'||p.id==='luca';
     const portrait = photo?'<img alt="" src="ipad/shared/portrait.jpg" style="object-position:'+(p.id==='maya'?'left':'right')+' center">':esc(initials);
-    return '<span class="duo-avatar" aria-hidden="true" data-tone="'+(p.tone||'sky')+'" style="--av-size:'+size+'px">'+portrait+(p.live?'<i></i>':'')+'</span>';
+    return '<span class="duo-avatar" aria-hidden="true" '+(photo?'':AvatarTone.attrs(p.addr||p.peer?.addr,p.id))+' style="--av-size:'+size+'px">'+portrait+(p.live?'<i></i>':'')+'</span>';
   };
 
   const rays = '<svg class="duo-list-rays" aria-hidden="true" viewBox="0 0 24 23" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M3 13 6 3M9 15l8-10m-3 15 8-5"/></svg>';

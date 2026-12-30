@@ -311,13 +311,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
     font-weight: 640;
     letter-spacing: -.035em;
 }
-.cl-avatar[data-cl-tone="sage"] { --cl-tint: #246851; --cl-fill: #e0eee8; }
-.cl-avatar[data-cl-tone="plum"] { --cl-tint: #77456d; --cl-fill: #f0e2ee; }
-.cl-avatar[data-cl-tone="sand"] { --cl-tint: #855629; --cl-fill: #f4e8d7; }
 [data-theme="dark"] .cl-avatar { --cl-tint: #bed4ff; --cl-fill: #243855; }
-[data-theme="dark"] .cl-avatar[data-cl-tone="sage"] { --cl-tint: #afe0c8; --cl-fill: #263d35; }
-[data-theme="dark"] .cl-avatar[data-cl-tone="plum"] { --cl-tint: #e7c1df; --cl-fill: #423044; }
-[data-theme="dark"] .cl-avatar[data-cl-tone="sand"] { --cl-tint: #edcc9d; --cl-fill: #453b2f; }
 .cl-row-copy {
     display: flex;
     min-width: 0;
@@ -677,8 +671,6 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv .mv-empty h3 {font-size:1.28em;letter-spacing:-.035em;margin:0 0 7px}
 .mv .mv-empty p {font-size:.94em;margin:0;color:var(--sub)}
 .mv-ava {display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;font-weight:620;font-size:.94em;color:var(--avatar-ink);background:var(--avatar)}
-.mv-ava.blue {color:var(--link);background:var(--tint)}
-.mv-ava.sand {color:var(--warn);background:var(--warn-bg)}
 .mv-person {text-align:center;padding:7px 0 4px}
 .mv-person .mv-ava {margin:0 auto 12px;width:74px;height:74px;font-size:1.55em}
 .mv-person .mv-title {font-size:1.65em;line-height:1.15}
@@ -1265,7 +1257,6 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .inbox [data-mv-inbox] .mv-row+.mv-row::before{content:'';position:absolute;inset-inline:55px 2px;top:0;height:1px;background:var(--inbox-edge);opacity:.72}
 .inbox .mv-ava{width:40px;height:40px}
 .inbox .inbox-avatar{font-size:19px;color:white;font-weight:600;background:#667991}
-.inbox-avatar.teal{background:#46878e}.inbox-avatar.iris{background:#657fd2}.inbox-avatar.clay{background:#af6550}
 .inbox .mv-txt small{margin-top:1px}
 .inbox .off-trailing{font-variant-numeric:tabular-nums;align-content:start;line-height:1.2;padding-top:2px;font-size:.8em}
 .inbox .off-trailing b{background:#1158ce;min-width:20px}
@@ -2243,9 +2234,6 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 :root[data-design=pop] .inbox .mv-txt strong{font-size:1.12em;font-weight:800;letter-spacing:-.025em}
 :root[data-design=pop] .inbox .mv-txt small{font-size:.92em;color:var(--rt-body)}
 :root[data-design=pop] .inbox .inbox-avatar{font-weight:780;background:var(--avatar);color:var(--avatar-ink)}
-:root[data-design=pop] .inbox .inbox-avatar.iris{background:#bddfff;color:#0b4085}
-:root[data-design=pop] .inbox .inbox-avatar.clay{background:var(--lime);color:#101114}
-:root[data-design=pop][data-theme=dark] .inbox .inbox-avatar.iris{background:#50667d;color:#fff}
 :root[data-design=pop] .mv:has(.mv-headcontact) .mv-status,:root[data-design=pop] .mv-nav:has(.mv-headcontact){
  background:var(--appbar);color:#fff;--sub:#edf0ff;--rh-ring:var(--appbar)
 }
@@ -2823,6 +2811,8 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .sh-phone::after{content:'';flex:none;width:134px;height:5px;margin:7px auto 6px;border-radius:4px;background:var(--rt-ink)}
 .mv [data-sh-name]{margin-top:12px}
 </style>
+<link rel="stylesheet" href="shared/avatar-tone.css">
+<script src="shared/avatar-tone.js"></script>
 <link rel="stylesheet" href="shared/chat/library.css">
 <link rel="stylesheet" href="shared/video-phone.css">
 <link rel="stylesheet" href="shared/server-order.css">
@@ -2843,6 +2833,9 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 <script src="shared/files-phone.js"></script>
 <link rel="stylesheet" href="shared/file-menu.css">
 <script src="shared/file-menu.js"></script>
+<link rel="stylesheet" href="shared/instant-phone.css">
+<script src="shared/instant-notifications.js"></script>
+<script src="shared/instant-phone.js"></script>
 </head>
 <body>
 <header class="topbar"><a href="#top" class="brand"><span id="wordmark-art" aria-hidden="true"></span>MagHop</a><nav aria-label="Document"><a href="MagHop-iPhone-Duo.html">iPhone Duo</a><a href="#library">Screen library</a><a href="#design-system">Design system</a></nav></header>
@@ -3329,7 +3322,7 @@ const errorBox='<p class="formerror" role="alert"></p>';
 const chatExamples = [
     {
         id: 'maya', name: 'Maya Chen', initials: 'MC', tone: 'blue', time: '9:41', day: 'Today', unread: 2,
-        address: '5df1a27e78104348a67cfed72ab73d09',
+        address: 'ee1475a82264881531d6b3ecfe264670',
         messages: [
             {side: 'out', text: 'Which entrance are we meeting at?', time: '9:32'},
             {side: 'in', text: 'The west gate is open. Let’s meet there.', time: '9:34'},
@@ -3340,7 +3333,7 @@ const chatExamples = [
     },
     {
         id: 'eli', name: 'Eli Brooks', initials: 'EB', tone: 'sage', time: '9:18', day: 'Today', unread: 0,
-        address: '9efad1481c61450fab6492170daf192e',
+        address: '21c45d3883d3cc96d2102278c1ffa8dc',
         messages: [
             {side: 'in', text: 'Could you bring the spare cable?', time: '9:12'},
             {side: 'out', text: 'Already packed it.', time: '9:18'}
@@ -3348,7 +3341,7 @@ const chatExamples = [
     },
     {
         id: 'noor', name: 'Noor Ali', initials: 'NA', tone: 'plum', time: '8:55', day: 'Today', unread: 1,
-        address: 'ca74e148c5984e91a605911bd3022634',
+        address: '95e368c2b85653cf7eb787bf8cddf00e',
         messages: [
             {side: 'out', text: 'How does the trail look?', time: '8:50'},
             {side: 'in', text: 'The bridge is clear this morning.', time: '8:55'}
@@ -3397,7 +3390,7 @@ const chatListState = { query: '', filter: 'all' };
 
 /** Builds the shared initials avatar for a conversation list row or thread header. */
 function chatAvatar(thread) {
-    return '<span class="cl-avatar" aria-hidden="true" data-cl-tone="' + h(thread.tone) + '">' +
+    return '<span class="cl-avatar" aria-hidden="true" ' + AvatarTone.attrs(thread.address,thread.id) + '>' +
         h(thread.initials) + '</span>';
 }
 
@@ -3798,7 +3791,7 @@ const mvpBoards = [
     ['signature','Incoming signatures','Tap a message to see its signature. Keep the text visible while waiting for the sender’s identity and when verification is no longer possible. Hide only a message with an invalid signature.','Reading order|Read the verification notice before the body. Pending checks can resolve for up to 7 days after arrival. When the data is unavailable, remove the clock and waiting text.','signatureInfo,menuPending,menuHidden,menuValid,contact,chats'],
     ['signatureInfo','Couldn’t verify message','Use Couldn’t verify for a message that can no longer be checked. The signature did not fail a check.','Message info|Older versions may lack the verification data. For new messages, checks end after 7 days. Keep Copy available. Omit Retry, Reply and reactions.','signature,menuPending,menuHidden']]],
   ['mvp-draft','Composer limits',[
-    ['shortDraft','Everyday draft','Most messages fit comfortably. Keep the composer quiet below 80% of the configured UTF-8 limit.','Placement|The editor grows with the draft. Reserve the trailing controls for the length ring and Send when the editor expands.','near,thread'],
+    ['shortDraft','Everyday draft','Most messages fit comfortably. Keep the composer quiet below 80% of the configured UTF-8 limit.','Placement|The editor grows with the draft. Keep Send beside the last visible line on the right, even after a manual line break. Use a separate control row only while the length ring or repair text is visible.','near,thread'],
     ['near','Ring appears','At 80%, reveal a thin neutral arc just to the left of Send. The arc fills clockwise from twelve o’clock.','Size and touch|Use a 24 pt diameter and a 2.4 pt stroke. The ring is a read-only meter. Tapping it leaves the keyboard and selection in place. VoiceOver can read its percentage on demand.','warnDraft,exact'],
     ['warnDraft','Near the limit','At 95%, add an exclamation mark inside the ring and use the warning color. Keep Send enabled.','VoiceOver|On entering this band from below, announce “Approaching the message limit.” once. Continue updating the accessible percentage silently.','exact,over'],
     ['exact','At the limit','A completely filled ring with an exclamation mark marks the last valid size. Send stays enabled for a nonblank draft.','Boundary|Compare the exact encoded size with the configured limit. A rounded percentage never changes the state.','over,warnDraft'],
@@ -3898,7 +3891,7 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-person')+1,0,
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-identity-states')+1,0,
  ['mvp-identity-removal','Delete identity',[
   ['idManage','Identity settings','Place Back up identity and Import identity below the public address and above Delete identity… in Settings.','Entry|The first tap opens the native confirmation. The phone on this board is scrolled to Identity.','idConfirmDelete,bkStart,idCard'],
-  ['idConfirmDelete','Confirm deletion','Identify the current address and explain the need for a private-key backup before removing anything.','Actions|Cancel is the safe default. Back up first exits the destructive flow. Only Delete identity authorizes removal from this device. Return focus to the initiating row on cancellation.','idManage,bkStart,idDeleted,idDeleteError'],
+  ['idConfirmDelete','Confirm deletion','Identify the current address and explain the need for a private-key backup before removing anything.','Actions|Cancel is the safe default. Back up first exits the destructive flow. Only Delete identity authorizes removal from this device. Remove the old address link after success, retrying when online if needed. Return focus to the initiating row on cancellation.','idManage,bkStart,idDeleted,idDeleteError'],
   ['idDeleted','Identity deleted','Confirm local removal after it succeeds. Offer Set up MagHop and start first launch without the old identity.','Scope|The public address card cannot restore the private key. Never reuse the previous identity’s data for a new identity.','name,idManage'],
   ['idDeleteError','Removal failed','Explain that the identity could not be removed from this device. Return to Settings to review and confirm any later attempt.','Recovery|Keep the user on the current identity after a failed key removal. Report success only after durable deletion.','idManage,idConfirmDelete']]]);
 
@@ -3972,11 +3965,11 @@ mvpBoards.push(
   ["svRemove","Confirm removal","Confirm removal for the named server. Cancelling returns to its detail.","Scope|Remove only this entry. Chats and contacts stay on this device. Disable removal for the last saved server.","svList,svOK"]
  ]],
  ["mvp-notifications","Notification permission",[
-  ["nAsk","Permission not requested","Settings opens this detail. Explain when the app can post local alerts and request permission after an intentional tap.","iOS|The system supplies the permission dialog and button labels. A denial leads to the denied state.","nDenied,nOn,settings"],
-  ["nPrompt","System request","iOS presents the permission dialog after Enable notifications.","System UI|The browser models the two possible outcomes. Use the actual localized system prompt on the device.","nDenied,nOn"],
-  ["nDenied","Permission denied","Use a quiet status and one route to the app’s system notification settings.","Recovery|Re-read system authorization when returning to the foreground. Returning without a change keeps this state.","nOn,settings"],
+  ["nAsk","Permission not requested","This is the Settings path when the system has yet to ask. Enable notifications opens the same disclosure shown after setup.","iOS|The system supplies the permission dialog and button labels. Ask after Continue with either switch position.","niNotice,nDenied,nOn,settings"],
+  ["nPrompt","System request","iOS presents its own dialog after Continue, regardless of the instant notifications choice.","System UI|The browser models the two possible outcomes. Use the actual localized system prompt on the device.","nDenied,nOn"],
+  ["nDenied","Permission denied","Dim the switch without changing its value. Open Settings is the only permission recovery action.","Recovery|Re-read system authorization when returning to the foreground. Returning without a change keeps this state.","nOn,settings"],
   ["nSystem","System Settings","Open the app’s system notification settings and refresh authorization on return.","System UI|The browser models changing or leaving permission alone. Read the actual settings on foreground.","nDenied,nOn"],
-  ["nOn","Permission enabled","Show the system permission and link to the same preview choice as Privacy.","Behavior|App-in-foreground messages update Chats. Notifications depend on the app receiving a message in the background. Treat provisional delivery as quiet.","settings,npFull,nDenied"]
+  ["nOn","Permission enabled","Show the system permission and link to the same preview choice as Privacy.","Behavior|App-in-foreground messages update Chats. Use a private generic alert if the message is unavailable. Treat provisional delivery as quiet.","niNotice,niInfo,niOff,niRetry,niOther,niLate,npFull,nDenied,settings"]
  ]]);
 
 mvpBoards.push(
@@ -4346,7 +4339,7 @@ const npBoard=['mvp-notification-previews','Notification previews',[
  ['npLarge','Large text','Let labels and the sample wrap. Each full row selects one option. The checkmark and spoken selection work without color.','VoiceOver|Announce the selected row and read only the visible sample. Avoid exposing hidden names or content in accessibility labels.','npFull,npName,npHidden'],
  ['lkNotice','Sample alert','Preview the selected format on the Lock Screen. This example assumes notifications are allowed and iOS permits previews.','Opening|A tap follows the normal identity and App Lock checks. Open the intended conversation only after any required unlock.','npFull,npName,npHidden,lkUnlock']
 ]];
-mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-notifications')+1,0,npBoard);
+mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-notifications')+1,0,...phoneInstant.boards,npBoard);
 const npFrames=new Set(npBoard[2].map(entry=>entry[0]));
 const lkBoards=[
  ["mvp-lock-setup","App Lock setup",[
@@ -4391,7 +4384,7 @@ const lkBoards=[
   ["ikVerify","Verify PIN","Verify the current app PIN before handling the replacement.","Authorization|Use 246810 in the preview. Unlocking with Face ID alone does not authorize replacement.","ikSource,lkWait"],
   ["ikReplace","Compare identities","Show both full addresses and explain the local data loss. The primary action exports the current identity.","Backup|Discard the pending raw key before leaving. After saving a backup, reselect the incoming key and review both addresses again.","bkStart,ikBacked,ikConfirm"],
   ["ikBacked","After backup","Saving a backup never authorizes replacement. Ask for the new key again.","Data|The identity key and blocked destinations were backed up. Messages, contacts and pending sends cannot be recovered from that file.","ikSource,ikSettings"],
-  ["ikConfirm","Confirm replacement","Identify both destinations by suffix. Only the final red action commits replacement.","Atomic change|Preserve the old key and data until installation can succeed. Never merge histories or send pending messages under the new identity.","ikName,ikFailed"]]],
+  ["ikConfirm","Confirm replacement","Identify both destinations by suffix. Only the final red action commits replacement. Remove the old address link after success. Never transfer it to the new identity.","Atomic change|Preserve the old key and data until installation can succeed. Never merge histories or send pending messages under the new identity.","ikName,ikFailed"]]],
  ["mvp-import-errors","Import errors",[
   ["ikInvalid","Invalid file","Reject unrelated formats, wrong lengths and ordinary public addresses without showing any of the contents.","Recovery|Offer another file. Leave the existing identity untouched.","ikFiles,ikSource"],
   ["ikBroken","Unreadable key","Use only for an observable decoding or validation error. Do not claim that every damaged raw key can be detected.","Recovery|Discard the failed input. Offer a clean paste or file selection.","ikPaste,ikFiles"],
@@ -4635,7 +4628,7 @@ function mvInitials(p){
  if(!parts.length)return p.addr.slice(0,2).toUpperCase();
  return parts.map(part=>[...mvGraphemes.segment(part)][0].segment.toLocaleUpperCase()).join('');
 }
-function mvAvatar(p){if(p.profilePhoto)return ppFace(p,p.profilePhoto);return '<span aria-hidden="true" class="mv-ava '+(p.tone||'')+'">'+h(mvInitials(p))+'</span>'}
+function mvAvatar(p){if(p.profilePhoto)return ppFace(p,p.profilePhoto);return '<span aria-hidden="true" class="mv-ava" '+AvatarTone.attrs(p.addr,p.id)+'>'+h(mvInitials(p))+'</span>'}
 const mvSvgStatus='<svg viewBox="0 0 56 16" aria-hidden="true"><path d="M1 12h3v3H1zm5-3h3v6H6zm5-3h3v9h-3zm5-3h3v12h-3z"/><path d="M22 6q6-7 13 0l-2 2q-4-4-9 0zm4 4q3-3 6 0l-3 3z"/><rect x="38" y="4" width="15" height="9" rx="2"/><path d="M54 6h2v5h-2z"/></svg>';
 const mvNavButton=(symbol,label,attr)=>'<button type="button" class="mv-circle" aria-label="'+h(label)+'" '+attr+'>'+icon(symbol)+'</button>';
 const mvGo=id=>'data-go="'+mid(id)+'"';
@@ -4728,8 +4721,16 @@ async function idRenderArt(p){
  canvas.height=sealY+108;
  const bg=ctx.createLinearGradient(0,0,canvas.width,canvas.height);bg.addColorStop(0,'#eaf2fe');bg.addColorStop(.59,'#ffffff');
  ctx.fillStyle=bg;ctx.fillRect(0,0,canvas.width,canvas.height);
- ctx.fillStyle='#d5e5fb';ctx.beginPath();ctx.arc(103,header/2+4,53,0,Math.PI*2);ctx.fill();
- ctx.fillStyle='#154c94';ctx.font='650 38px -apple-system, BlinkMacSystemFont, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(mvInitials(p),103,header/2+5,95);
+ // The shared image always has a light canvas. Sample the owner's initials without a photo.
+ const sample=document.createElement('span');
+ sample.hidden=true;
+ sample.innerHTML='<span class="avatar-export" '+AvatarTone.attrs(p.addr,'self')+'></span>';
+ document.body.appendChild(sample);
+ const style=getComputedStyle(sample.firstElementChild);
+ const fill=style.backgroundColor,ink=style.color;
+ sample.remove();
+ ctx.fillStyle=fill;ctx.beginPath();ctx.arc(103,header/2+4,53,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=ink;ctx.font='650 38px -apple-system, BlinkMacSystemFont, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(mvInitials(p),103,header/2+5,95);
  ctx.font=font;ctx.textAlign='left';ctx.fillStyle='#162435';const firstY=header/2+4-(lines.length-1)*30;
  lines.forEach((v,i)=>ctx.fillText(v,181,firstY+i*60));
  const qrX=Math.floor((canvas.width-qrSide)/2);
@@ -4744,7 +4745,7 @@ async function idRenderArt(p){
  return {blob,url:canvas.toDataURL('image/png')};
 }
 function idArtwork(p){
- const key=JSON.stringify([p.addr,p.name]);
+ const key=JSON.stringify([p.addr,p.name,document.documentElement.dataset.design]);
  if(idCachedArt?.key!==key)idCachedArt={key,ready:idRenderArt(p).catch(error=>{if(idCachedArt?.key===key)idCachedArt=null;throw error})};
  return idCachedArt.ready;
 }
@@ -4829,8 +4830,9 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('focusout',event=>{if(event.target.matches('#mock [data-bk=confirm]'))bkValidate(true)});
 
-function idDeleteDialog(){
- return '<div class="id-delete-veil"><section class="id-alert" role="alertdialog" aria-modal="true" aria-label="Delete this identity?" aria-description="This removes the identity from this device. Without a backup of your private key, you cannot recover this identity or use its address again."><h3>Delete this identity?</h3><p class="id-target">Address ending in '+mvSelf.slice(-8)+'</p><p>This removes the identity from this device. Without a backup of your private key, you cannot recover this identity or use its address again.</p><div class="id-alert-actions"><button type="button" data-mv="idKeep">Cancel</button><button type="button" data-mv="bkOpen">Back up first</button><button type="button" class="id-delete-confirm" data-mv="idDestroy">Delete identity</button></div></section></div>';
+function idDeleteDialog(snapshot){
+ const note=snapshot||phoneInstant.linked()?' '+h(InstantNotifications.copy.delete):'';
+ return '<div class="id-delete-veil"><section class="id-alert" role="alertdialog" aria-modal="true" aria-label="Delete this identity?" aria-description="This removes the identity from this device. Without a backup of your private key, you cannot recover this identity or use its address again.'+note+'"><h3>Delete this identity?</h3><p class="id-target">Address ending in '+mvSelf.slice(-8)+'</p><p>This removes the identity from this device. Without a backup of your private key, you cannot recover this identity or use its address again.'+note+'</p><div class="id-alert-actions"><button type="button" data-mv="idKeep">Cancel</button><button type="button" data-mv="bkOpen">Back up first</button><button type="button" class="id-delete-confirm" data-mv="idDestroy">Delete identity</button></div></section></div>';
 }
 let idRemovalOrigin='settings';
 function idPlaceRemoval(root){
@@ -5035,7 +5037,7 @@ const mvMallory={name:'Mallory',addr:'d4f6182a3b4c5d6e7f8091a2b3c4d5e6',heard:12
 mvPeers.push(mvMallory);
 const inboxExamples=[
  {p:mvPeers[0],preview:'Good signal here too.',time:'15:48',tone:'teal'},
- {p:{name:'Maya Chen',addr:'ed07a51f6e5f4513ac92c9442d908122',signature:'Valid',heard:65,hops:1},preview:'I’ll send the coordinates.',time:'15:32',tone:'iris',unread:2},
+ {p:{name:'Maya Chen',addr:'ee1475a82264881531d6b3ecfe264670',signature:'Valid',heard:65,hops:1},preview:'I’ll send the coordinates.',time:'15:32',tone:'iris',unread:2},
  {p:{name:'Luca',addr:'aa3c019c09144e539445e8027a3a8217',signature:'Valid',heard:110,hops:1},preview:'See you at the cabin.',time:'14:06',tone:'clay'},
  {p:{name:'North Ridge',addr:'802115fe88614a62a4fe16333a161b0a',signature:'Valid',heard:1440,hops:2},preview:'The link is back.',time:'Yesterday',tone:'slate'},
  {p:mvMallory,preview:'Message with invalid signature',time:'Yesterday',tone:'slate'}
@@ -5349,7 +5351,7 @@ function mvReport(bytes){
 }
 const mvFullReport=mvReport(mvMessageByteLimit);
 const mvSeedDraft={
- shortDraft:'I’ll send my notes from the ridge.',
+ shortDraft:'I’ll send my notes from the ridge.\nSee you at six!',
  near:mvReport(Math.ceil(mvMessageByteLimit*.80)),warnDraft:mvReport(Math.ceil(mvMessageByteLimit*.95)),
  exact:mvFullReport,over:mvFullReport+' I’ll send the last photo from the cabin 🏕️',largeDraft:mvFullReport+'👩🏽‍🚀'
 };
@@ -5803,9 +5805,8 @@ function mvFitDraft(field){
  const entry=field.closest('.mv-entry');
  if(!field.value){entry.classList.remove('expanded');field.style.height='';return}
  const priorScroll=field.scrollTop;
- entry.classList.toggle('expanded',field.dataset.band!=='quiet'||field.value.includes('\n'));
+ entry.classList.toggle('expanded',field.dataset.band!=='quiet');
  field.style.height='0px';
- if(field.scrollHeight>field.clientHeight+1)entry.classList.add('expanded');
  const style=getComputedStyle(field);
  const lines=field.closest('.ax')?3:5;
  const cap=Math.ceil(lines*parseFloat(style.lineHeight)+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom));
@@ -6318,7 +6319,7 @@ function rxPanel(m,view){
  function person(name,value,own){
   const remove=own&&rxCan(m),tag=remove?'button':'div';
   return '<'+tag+' class="rx-person"'+(remove?' type="button" data-rx="remove" aria-label="'+h('You. Remove '+rxName(value)+' reaction')+'"':'')+'>'+
-   mvAvatar({name,addr:own?'me':'peer',tone:own?'blue':'teal'})+mvText(name,remove?'Tap to remove':'')+'<span aria-label="'+h(rxName(value))+'" role="img">'+h(value)+'</span></'+tag+'>';
+   mvAvatar({name,addr:own?mvSelf:rhMaya.addr})+mvText(name,remove?'Tap to remove':'')+'<span aria-label="'+h(rxName(value))+'" role="img">'+h(value)+'</span></'+tag+'>';
  }
  const body=view==='people'?'<div class="rx-context"><strong>'+h(author)+'</strong><span>'+h(m.text)+'</span></div>'+
   (mine?person('You',mine,true):'')+(r.other?person(m.sender,r.other,false):'')+
@@ -7081,7 +7082,7 @@ function csResults(q,rows,chatRows,snapshot){
  const msgs=hits.map(({row,m},i)=>{
   const name=mvLabel(row.p),time=m.day==='Today'?m.time:m.day;
   const excerpt=(m.state?'You: ':'')+csExcerpt(m.text,q);
-  const avatar='<span class="mv-ava inbox-avatar '+(row.tone||'slate')+'" aria-hidden="true">'+h(mvInitials(row.p))+'</span>';
+  const avatar='<span class="mv-ava inbox-avatar" '+AvatarTone.attrs(row.p.addr,row.p.id)+' aria-hidden="true">'+h(mvInitials(row.p))+'</span>';
   const face=ppFace(row.p,ppHasPhoto(row.p,'chats',snapshot)?ppImage('luca'):null,avatar);
   return '<button class="mv-row off-chat cs-hit" type="button" data-mv="csOpen" data-hit="'+i+'" aria-label="'+h([name,time,excerpt].join(', '))+'" aria-description="Show this message in the conversation">'+
    '<span class="rh-avatar rh-row" aria-hidden="true">'+face+'</span><span class="mv-txt"><strong><bdi>'+h(name)+'</bdi></strong><small>'+csMark(excerpt,q)+'</small></span><span class="off-trailing"><time>'+h(time)+'</time></span></button>';
@@ -7149,7 +7150,7 @@ function mvInboxRows(snapshot,empty,frame='',missed=null){
  mvEmpty('lookup','No matching chats','Try another search or show all chats.')+mvButton('Show all chats',mvAct('resetInbox'),true);
  const chatRows=found.map(r=>{
   const initial=mvInitials(r.p);
-  const avatar='<span class="mv-ava inbox-avatar '+(r.tone||'slate')+'" aria-hidden="true">'+h(initial)+'</span>';
+  const avatar='<span class="mv-ava inbox-avatar" '+AvatarTone.attrs(r.p.addr,r.p.id)+' aria-hidden="true">'+h(initial)+'</span>';
   if(missed&&r.p.addr===missed.addr)return rhInboxRow(r.p,rhObservation(0),mvAvatar(r.p),r.preview,r.time,r.unread,acAction('missed'));
   if(blFrames.has(frame)&&r.p.addr===brState.addr)
    return '<div class="bl-inbox-row">'+rhInboxRow(r.p,rhEvidence(r.p,frame,snapshot),avatar,r.preview,r.time,0,mvAct('blOpenChat')+' data-bl-luca')+blMore('blRowMore','Chat actions for '+brState.name)+'</div>';
@@ -10477,7 +10478,7 @@ function ppRemote(available){
  const frame=active.slice(4);
  const face=$('#mock [data-rh-addr="'+ppLuca.addr+'"] .mv-ava')||$('#mock [data-mv=ppThread] .mv-ava');
  if(face){
-  const fallback=ppChatFrames.has(frame)?'<span aria-hidden="true" class="mv-ava inbox-avatar clay">'+h(mvInitials(ppLuca))+'</span>':mvAvatar(ppLuca);
+  const fallback=ppChatFrames.has(frame)?'<span aria-hidden="true" class="mv-ava inbox-avatar" '+AvatarTone.attrs(ppLuca.addr)+'>'+h(mvInitials(ppLuca))+'</span>':mvAvatar(ppLuca);
   const template=document.createElement('template');
   template.innerHTML=ppFace(ppLuca,available?ppImage('luca'):null,fallback);
   const replacement=template.content.firstElementChild;
@@ -11184,7 +11185,7 @@ function lkScreen(f,snapshot){
   body=lkReview(false);foot=lkCTA('Import identity','install')+lkCTA('Cancel','leave',true);break;
  case 'ikReplace':case 'ikConfirm':case 'ikLargeReplace':
   body=lkReview(true,ax);foot=lkCTA('Back up first','backUp')+lkLink('Replace identity…','replace',true)+lkCTA('Cancel','leave',true);
-  if(f==='ikConfirm')overlay=lkDialog('Replace identity?','Replace …'+mvSelf.slice(-8)+' with …'+lkIncoming.slice(-8)+' and erase the current chats, contacts and pending messages? This can’t be undone.','Cancel','Replace identity','install');
+  if(f==='ikConfirm')overlay=lkDialog('Replace identity?','Replace …'+mvSelf.slice(-8)+' with …'+lkIncoming.slice(-8)+' and erase the current chats, contacts and pending messages? This can’t be undone.'+(snapshot||phoneInstant.linked()?' '+InstantNotifications.copy.replace:''),'Cancel','Replace identity','install');
   break;
  case 'ikBacked':
   body=lkHero('bkFile','good')+mvTitle('Identity backed up','Your identity is still active. Select the new private key again to review both addresses.')+
@@ -11377,7 +11378,7 @@ document.addEventListener('click',e=>{
  case 'restore':if(!v.replacing)visit(mid('rFile'));break;
  case 'backUp':bkOrigin='ikBacked';bkLocation=bkLocations[0];v.source='';lkGo('bkStart');break;
  case 'replace':lkGo('ikConfirm');break;
- case 'install':brReset();historyIds.length=0;mvState.name='';v.replacing=false;lkGo('ikName');mvSay('Identity imported. Choose your name.');break;
+ case 'install':phoneInstant.reset();brReset();historyIds.length=0;mvState.name='';v.replacing=false;lkGo('ikName');mvSay('Identity imported. Choose your name.');break;
  }
 });
 
@@ -12490,6 +12491,7 @@ function bcAfter(f,demo){
 }
 
 function mvScreen(id,snapshot=false,missed=null,safety=''){
+ if(phoneInstant.frames.has(id.slice(4))&&id!==mid('nPrompt'))return phoneInstant.screen(id.slice(4),snapshot);
  if(phoneContacts.frames.has(id.slice(4)))return phoneContacts.screen(id.slice(4),snapshot);
  if(Object.hasOwn(shViews,id.slice(4)))return shScreen(id.slice(4),snapshot);
  if(viPhone.has(id.slice(4))&&!viPhone.privacy.has(id.slice(4)))return viPhone.render(id.slice(4),snapshot);
@@ -12638,19 +12640,14 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
    if(screen==='svRemove')result='<div class="ctx-local-alert"><section role="alertdialog" aria-modal="true" aria-label="Remove server?" class="id-alert"><h3>Remove server?</h3><p>MagHop will stop using '+h(row.name)+'. Your chats and contacts stay on this device.</p><div class="id-alert-actions">'+mvButton('Cancel',mvAct('back'),true)+mvButton('Remove server',mvAct('svRemove'),true)+'</div></section></div>';
   }break;
  }
- case 'nAsk':case 'nOn':case 'nDenied':case 'nSystem':case 'nPrompt':{
-  const denied=screen==='nDenied',enabled=screen==='nOn';
-  if(screen==='nSystem'){
+ case 'nSystem':{
    back=false;nav=mvNavButton('back','Return to MagHop',mvAct('nReturn'));
    body=mvTitle('Notifications','MagHop')+mvCard('<button type="button" class="mv-row" role="switch" aria-checked="'+(!snapshot&&permissionDemo==='nOn')+'" data-mv="nToggle">'+mvText('Allow Notifications')+'<span aria-hidden="true" class="review-switch"></span></button>');break;
-  }
-  body=mvHero('notifyBell')+mvTitle('Notifications')+
-   mvStateLabel(enabled?'good':'neutral',enabled?'On':denied?'Off in Settings':'Not requested')+
-   mvCard(mvRow('Message notifications',denied?'Turn on notifications in Settings to get alerts for new messages.':'Get an alert when a message arrives while the app is in the background.','chatLine')+npRow(snapshot))+
-   mvHint('Changing previews won’t turn notifications on or off.');
-  foot=mvButton(enabled?'Manage in Settings':denied?'Open Settings':'Enable notifications',(screen==='nAsk'||screen==='nPrompt')?mvGo('nPrompt'):mvGo('nSystem'));
-  if(screen==='nPrompt')body+='<div class="ctx-local-alert"><section class="id-alert" role="alertdialog" aria-modal="true" aria-label="Notification permission"><h3>“MagHop” Would Like to Send You Notifications</h3><p>Notifications may include alerts, sounds and icon badges.</p><div class="id-alert-actions">'+mvButton('Don’t Allow',mvAct('nDeny'),true)+mvButton('Allow',mvAct('nAllow'),true)+'</div></section></div>';
-  break;
+ }
+ case 'nPrompt':{
+  const sheet=phoneInstant.promptBackground(snapshot);
+  const prompt='<div class="ctx-local-alert"><section class="id-alert" role="alertdialog" aria-modal="true" aria-label="Notification permission"><h3>“MagHop” Would Like to Send You Notifications</h3><p>Notifications may include alerts, sounds and icon badges.</p><div class="id-alert-actions">'+mvButton('Don’t Allow',mvAct('nDeny'),true)+mvButton('Allow',mvAct('nAllow'),true)+'</div></section></div>';
+  return sheet.slice(0,-6)+prompt+'</div>';
  }
  case 'rName':case 'name':{
   back=false;const name=snapshot?'':s.name??'';
@@ -12696,7 +12693,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   if(screen==='retry')foot=mvButton('Retry now',mvAct('retry'))+mvButton('Open chats',mvGo('chats'),true);
   else if(screen==='unreachable')foot=mvButton('Try again',mvAct('retry'))+mvButton('Edit server',mvGo('server'),true);
   else if(screen==='denied')foot=mvButton('Open Settings',mvAct('osSettings'))+mvButton('Choose another server',mvGo('server'),true);
-  else foot=mvButton(off?'Connect':'Open chats',off?mvAct('retry'):mvGo(screen==='offNoRoute'?'offSyncNone':screen==='offRoute'?'offCheck':screen==='zero'?'empty':'chats'));
+  else foot=mvButton(off?'Connect':'Open chats',off?mvAct('retry'):screen==='online'&&phoneInstant.noticeDue()?mvGo('niNotice'):mvGo(screen==='offNoRoute'?'offSyncNone':screen==='offRoute'?'offCheck':screen==='zero'?'empty':'chats'));
   break;
  }
  case 'rlInbox':case 'offCheck':case 'largeSync':case 'offDownload':case 'offBatch':case 'offDone':case 'offUpdated':case 'offSyncNone':case 'offSyncFail':case 'offRelayWait':case 'offRetry':case 'chats':case 'empty':{
@@ -12799,7 +12796,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  }
  const large=phonePeers.large(frame)||screen.startsWith('large')||frame==='csLarge'||frame==='rhLarge'||frame==='vpLarge';
  const sample=contextSample?ctxSample(screen,snapshot):null;
- let contextOverlay=screen==='idConfirmDelete'?idDeleteDialog():screen==='idShare'?idSheet(idProfile(screen,snapshot)):result;
+ let contextOverlay=screen==='idConfirmDelete'?idDeleteDialog(snapshot):screen==='idShare'?idSheet(idProfile(screen,snapshot)):result;
  if(screen==='cbConfirm')contextOverlay=cbSheet();
  if(!snapshot&&vpPages.has(screen)&&vpStage==='prompt')
   contextOverlay=maDialog(vpSpeech.title,vpSpeech.purpose,[['vpDeny','Don’t Allow'],['vpAllow','Allow']],'mv');
@@ -12853,6 +12850,7 @@ function mvCheckServerForm(settings){
 }
 /** Only an explicit first connection can add a server. Selecting an option never mutates the list. */
 function finishServerSetup(server){
+ phoneInstant.reset(server);
  mvState.server={...server};
  mvState.connected=true;
  mvState.statusView='online';
@@ -12890,6 +12888,7 @@ function mvAfterDraw(){
   thread.scrollTop=thread.scrollHeight;
   jlBind(thread);
  }
+ phoneInstant.mount(stage,demo);
  phoneContacts.mount(stage);
  phonePeers.mount(stage,demo);
  if(stage==='serverChoice'){
@@ -12938,7 +12937,7 @@ function mvAfterDraw(){
   for(const item of phone.querySelectorAll('button,input'))if(!alert.contains(item))item.inert=true;
   const options=[...alert.querySelectorAll('button')];options[0].focus({preventScroll:true});
   alert.onkeydown=e=>{
-   if(e.key==='Escape'){e.preventDefault();visit(historyIds.pop()||mid(mvDefaultBack[stage]),false)}
+   if(e.key==='Escape'){e.preventDefault();if(stage!=='nPrompt')visit(historyIds.pop()||mid(mvDefaultBack[stage]),false)}
    if(e.key==='Tab'){e.preventDefault();options[1-options.indexOf(document.activeElement)]?.focus()}
   };
  }
@@ -12966,6 +12965,7 @@ function mvAfterDraw(){
 }
 const mvDefaultBack={contactsMenu:'contacts',contactsActions:'contacts',contactsShare:'contactsActions',contactsRemove:'contacts',contactsReview:'contactsReceived',contactsRestricted:'contacts',contactsDetail:'contacts',contactsBlocked:'contacts',...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,phonePeers.host(frame)==='svOK'?'svList':'chats'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
+ phoneInstant.prepare(id.slice(4),from?.slice(4),remember);
  phoneContacts.prepare(id.slice(4),remember);
  phonePeers.prepare(id.slice(4),remember);
  viPhone.prepare(id.slice(4));
@@ -13081,6 +13081,7 @@ document.addEventListener('click',async e=>{
  if(/^bl[A-Z]/.test(act)){blAction(act,b);return}
  if(/^rp[A-Z]/.test(act)){rpAction(act,b);return}
  if(/^bc[A-Z]/.test(act)){bcAction(act,b);return}
+ if(/^ni[A-Z]/.test(act)){phoneInstant.action(act,screen);return}
  if(act.startsWith('dp')){dpAction(act,b,screen);return}
  if(act.startsWith('ps')){psAction(act,b);return}
  switch(act){
@@ -13143,8 +13144,7 @@ document.addEventListener('click',async e=>{
   else visit(mid('thread'),false);
   break;
  case 'nAllow':case 'nDeny':
-  permissionDemo=act==='nAllow'?'nOn':'nDenied';if(historyIds.at(-1)===mid('nAsk'))historyIds.pop();
-  visit(mid(permissionDemo),false);break;
+  phoneInstant.authorize(act==='nAllow');break;
  case 'vpOpen':
   visit(mid(vnSkip()?'vpOn':'vpOff'));
   $('#mock [data-mv=vpToggle]')?.focus({preventScroll:true});break;
@@ -13208,8 +13208,8 @@ document.addEventListener('click',async e=>{
  case 'drConfirm':drConfirm(screen);break;
  case 'nToggle':permissionDemo=permissionDemo==='nOn'?'nDenied':'nOn';draw();$('#mock [data-mv=nToggle]').focus();break;
  case 'nReturn':
-  if(['mvp-nOn','mvp-nDenied'].includes(historyIds.at(-1)))historyIds.pop();
-  visit(mid(permissionDemo==='nOn'?'nOn':'nDenied'),false);break;
+  if(phoneInstant.frames.has(historyIds.at(-1)?.slice(4)))historyIds.pop();
+  phoneInstant.authorize(permissionDemo==='nOn');break;
  case 'rhToggle':{
   const facts=rhEvidence(rhMaya);
   facts.open=!facts.open;rhLive.set(rhMaya.addr,facts);
@@ -13363,7 +13363,7 @@ document.addEventListener('click',async e=>{
   if(screen!=='idConfirmDelete'||!b.closest('[role="alertdialog"]'))break;
   b.disabled=true;historyIds.length=0;s.connected=false;s.name='';s.editName=null;
   s.drafts.clear();s.sent.clear();s.contacts.clear();idCachedArt=null;
-  brReset();visit(mid('idDeleted'),false);break;
+  phoneInstant.reset();brReset();visit(mid('idDeleted'),false);break;
  }
  case 'idSetUp':historyIds.length=0;visit(mid('name'),false);break;
  case 'idCopy':await idCopyAddress(b,idProfile(screen));break;
@@ -13613,6 +13613,9 @@ const libraryBoardTags={
  'calls-entry':'calls audio','calls-outgoing':'calls audio outgoing','calls-failures':'calls audio error',
  'calls-incoming':'calls audio incoming','calls-audio':'calls audio connection',
  'calls-history':'calls history chats','calls-privacy':'calls privacy',
+ 'instant-notifications':'mh-001 notifications instant notice privacy settings permission onboarding update server apple',
+ 'instant-states':'mh-001 notifications instant privacy settings server offline retry',
+ 'instant-alerts':'mh-001 notifications instant alerts muted blocked fallback privacy lock',
  'notification-previews':'privacy notifications alerts name message previews',
  'lock-setup':'app-lock pin security','lock-settings':'app-lock pin settings',
  'lock-face':'app-lock face-id security','lock-access':'app-lock pin privacy',

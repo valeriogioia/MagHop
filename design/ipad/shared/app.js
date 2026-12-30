@@ -54,14 +54,14 @@ const traffic=(main=false)=>`<div class="traffic">${main?'<i></i>':'<button aria
 const btn=(a,t,c='')=>`<button class="mh-btn ${c}" data-act="${a}">${t}</button>`;
 const opt=(a,k,t,detail='',cls='')=>`<button class="mh-choice ${cls}" data-act="${a}">${icon(k,17)}<span>${t}</span>${detail?'<small>'+detail+'</small>':''}</button>`;
 const mark=`<svg class="rays" aria-hidden="true" viewBox="0 0 24 23" width="18" height="19"><path d="M3 13 6 3M9 15l8-10m-3 15 8-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>`;
-const avatarColors=[['#dce4ff','#203785'],['#e6dcfc','#433360'],['#bde6fe','#094084'],['#ffe1cd','#963f16'],['#ddff29','#101114'],['#ffe1ef','#7a2c54'],['#d4f1de','#226445']];
-function avatar(name,size=38,live=false,address){
+/** Use the current identity only for profile rows. Initials and photos follow the destination. */
+function avatar(name,size=38,live=false,address,initialsOnly=false){
  const text=String(name||'?'),initials=text.split(/\s+/).slice(0,2).map(p=>Array.from(p)[0]||'').join('').toUpperCase();
- const [bg,ink]=avatarColors[text===state.name?4:Math.abs([...text].reduce((n,c)=>n+c.charCodeAt(0),0))%7];
- // Never give an unrelated peer a portrait because of a matching name.
- const left=address?address===maya.address:text==='Maya Chen';
- const right=address?address===luca.address&&!state.photo:text===state.name&&state.photo||text==='Luca Rossi'&&!state.photo;
- return `<span class="av" aria-hidden="true" style="--av:${size}px;--avbg:${bg};--avink:${ink}">${left||right?'<img alt="" src="ipad/shared/portrait.jpg" style="object-position:'+(left?'left':'right')+' center;clip-path:circle(50%);scale:'+(text===s.name?s.photoScale||1:1)+'">':esc(initials)}${live?'<i class="live"></i>':''}</span>`;
+ const self=address===undefined;
+ const left=!initialsOnly&&address===maya.address;
+ const right=!initialsOnly&&(self?state.photo:address===luca.address&&!state.photo);
+ const tone=left||right?'':AvatarTone.attrs(address,self?'self':undefined);
+ return `<span class="av" aria-hidden="true" ${tone} style="--av:${size}px">${left||right?'<img alt="" src="ipad/shared/portrait.jpg" style="object-position:'+(left?'left':'right')+' center;clip-path:circle(50%);scale:'+(self?s.photoScale||1:1)+'">':esc(initials)}${live?'<i class="live"></i>':''}</span>`;
 }
 
 
@@ -109,7 +109,7 @@ let audio=new Audio('ipad/shared/directions.m4a'),speed=1,hot=null,timer,toastTi
 let syncTimer,summaryTimer,syncSnapshot=false,firstBatch=true;
 const isPrefs=()=>s.screen in catalog.Settings;
 const isNet=()=>s.screen in catalog.Network||s.screen in catalog['First run'];
-const showApp=()=>!(s.screen in catalog['First run'])&&s.screen!=='locked';
+const showApp=()=>!(s.screen in catalog['First run'])&&s.screen!=='locked'&&s.screen!=='instant-alert';
 const live=p=>p===maya&&s.connected&&!prefs.isBlocked(p.address);
 const heard=p=>live(p)?'Connected':p.heard==='Connected'?'Active':p.heard;
 const sys=matchMedia('(prefers-color-scheme: dark)');
@@ -470,6 +470,7 @@ function selectChat(p,m=null){
 }
 function go(id,fixture=false){
  ChatLibrarySheet.close();
+ if(!fixture&&id==='connection'&&(!isNet()||s.screen.startsWith('relay')))id=network.connectionPage();
  if(!ids.includes(id))id='chat';
  syncSnapshot=fixture&&['checking','offline'].includes(id)&&(!s.connected||!network.relayEnabled());
  if(id!=='record'&&id!=='appearance'&&!isPrefs())recording=0;
@@ -482,7 +483,8 @@ function go(id,fixture=false){
  // Other fixtures retain their own transcript and search scope.
  maya.messages=maya.messages.filter(m=>!m.scrollback);
  if(id==='chat'||id.startsWith('jump-'))maya.messages.unshift(...JumpLatest.history().map(m=>({...m,scrollback:true})));
- WidePeers.prepare(id);
+ WidePeers.prepare(ConnectionRadio.screens.includes(id)?'connection':id);
+ network.previewRadio(id);
  network.previewRelay(id);
  resetSync();
  WideFiles.clear(people);
@@ -499,11 +501,12 @@ function go(id,fixture=false){
  if(contactExample){current=contactExample;focusMsg=current.messages.at(-1)}
  panel=overlay='';s.screen=id;
  presentation?.open(id,fixture,current);
+ PadAlerts.enter(id,fixture);
  if(id==='chat'){aside=false;recording=0;peekSide=false}
  if(id==='list'){peekSide=true}
  if(id==='contact-public')current=people.find(p=>p.address===ContactStatus.publicExample);
  if(id==='contact'||id==='sheet'||id==='contact-public'){aside=true;peekSide=false}
- if(id==='empty'){blank=true;hideSide=false;peekSide=small()}
+ if(['empty','instant-notice','instant-large'].includes(id)){blank=true;hideSide=false;peekSide=small()}
  if(id==='unread'){current=people.find(p=>p.name==='Luca Rossi')||people[1];reading={person:current,index:1};current.unread=0}
  if(id==='relay-sending'){
   // Keep the example in flight so Message info and Stop sending can be inspected.
@@ -528,6 +531,7 @@ function go(id,fixture=false){
  WideVideo.enter(id,fixture,current,sampleFile,previousScreen);
  if(id.startsWith('shared-')||id==='video-media'){aside=true;peekSide=false}
  render(fixture?id:undefined);
+ if(isPrefs()&&$('.ni-sheet'))PadAlerts.focus();
  if(id==='video-media')ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,'videos');
  if(id.startsWith('shared-'))ChatLibrarySheet.open(current.name,current===maya||!!current.outsideFiles,id.slice(7));
  if(id==='search')$('#find')?.focus();
@@ -543,6 +547,7 @@ function dismiss(){
  if(overlay){overlay='';render();return}
  if(WideContacts.dismiss())return;
  if($('.scrim')){
+ if(network.radioBack())return;
  if(s.screen==='server-order')return go('connection');
  if($('.scrim [data-act="net:relayBack"]'))return network.click('relayBack');
  if(['server-choice','setup'].includes(s.screen))return $('.net-intro .net-footer .net-quiet').click();

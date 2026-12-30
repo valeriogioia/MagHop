@@ -53,14 +53,14 @@ const traffic=(main=false)=>`<div class="traffic">${main?'<i></i>':'<button aria
 const btn=(a,t,c='')=>`<button class="mac-btn ${c}" data-act="${a}">${t}</button>`;
 const opt=(a,k,t,detail='',cls='')=>`<button class="mac-choice ${cls}" data-act="${a}">${icon(k,17)}<span>${t}</span>${detail?'<small>'+detail+'</small>':''}</button>`;
 const mark=`<svg class="rays" aria-hidden="true" viewBox="0 0 24 23" width="18" height="19"><path d="M3 13 6 3M9 15l8-10m-3 15 8-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>`;
-const avatarColors=[['#dce4ff','#203785'],['#e6dcfc','#433360'],['#bde6fe','#094084'],['#ffe1cd','#963f16'],['#ddff29','#101114'],['#ffe1ef','#7a2c54'],['#d4f1de','#226445']];
-function avatar(name,size=38,live=false,address){
+/** Use the current identity only for profile rows. Initials and photos follow the destination. */
+function avatar(name,size=38,live=false,address,initialsOnly=false){
  const text=String(name||'?'),initials=text.split(/\s+/).slice(0,2).map(p=>Array.from(p)[0]||'').join('').toUpperCase();
- const [bg,ink]=avatarColors[text===state.name?4:Math.abs([...text].reduce((n,c)=>n+c.charCodeAt(0),0))%7];
- // Never give an unrelated peer a portrait because of a matching name.
- const left=address?address===maya.address:text==='Maya Chen';
- const right=address?address===luca.address&&!state.photo:text===state.name&&state.photo||text==='Luca Rossi'&&!state.photo;
- return `<span class="av" aria-hidden="true" style="--av:${size}px;--avbg:${bg};--avink:${ink}">${left||right?'<img alt="" src="macos/portrait.jpg" style="object-position:'+(left?'left':'right')+' center;clip-path:circle(50%);scale:'+(text===s.name?s.photoScale||1:1)+'">':esc(initials)}${live?'<i class="live"></i>':''}</span>`;
+ const self=address===undefined;
+ const left=!initialsOnly&&address===maya.address;
+ const right=!initialsOnly&&(self?state.photo:address===luca.address&&!state.photo);
+ const tone=left||right?'':AvatarTone.attrs(address,self?'self':undefined);
+ return `<span class="av" aria-hidden="true" ${tone} style="--av:${size}px">${left||right?'<img alt="" src="macos/portrait.jpg" style="object-position:'+(left?'left':'right')+' center;clip-path:circle(50%);scale:'+(self?s.photoScale||1:1)+'">':esc(initials)}${live?'<i class="live"></i>':''}</span>`;
 }
 
 
@@ -499,6 +499,7 @@ function returnToPeerSearch(){
  field.setSelectionRange(origin.start,origin.end);
 }
 function go(id,fixture=false){
+ if(!fixture&&id==='connection')id=network.connectionPage(isNet());
  ChatLibrarySheet.close();
  if(!ids.includes(id))id='chat';
  if(fixture&&id==='new-from-peers'){
@@ -592,6 +593,7 @@ function dismiss(){
  if(WideContacts.dismiss())return;
  if(peerSearchOrigin)return returnToPeerSearch();
  if($('.scrim')){
+ if($('.net-radio-settings'))return network.click('overview');
  if(s.screen==='server-order')return go('connection');
  if($('.scrim [data-act="net:relayBack"]'))return network.click('relayBack');
  if(['server-choice','setup','lan'].includes(s.screen))return $('.net-intro .net-footer .net-quiet').click();
