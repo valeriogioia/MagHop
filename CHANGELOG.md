@@ -76,6 +76,9 @@
 - Without a network, for example in airplane mode, a new message says **Queued** and goes out when the network
   is back. Before, it could say **Sent** at once although nothing had left the device, and MagHop still
   showed itself as connected.
+- A message on its way to a relay goes on with the copy it already had after MagHop was in the
+  background, and with **Try again**. Before, it started from the beginning: it tried the recipient
+  directly once more, and the relay could keep the same message twice.
 
 ## 1.0.0 - 2026-12-28
 
