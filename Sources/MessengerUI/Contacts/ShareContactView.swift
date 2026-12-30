@@ -85,13 +85,13 @@ private struct ShareContactScreen: View {
     var body: some View {
         let results = share.results()
         Group {
-            if let split {
-                ContactTaskPanes(split: split, isTyping: isTyping) {
+            if surface == .duo {
+                ContactTaskPanes(split: split, isTyping: isTyping) { split in
                     overview(split)
                 } task: {
                     list(results)
                         .safeAreaInset(edge: .bottom, spacing: 0) {
-                            if !split.isSeated || split.raisesList(whileTyping: isTyping) { sendBar }
+                            if split?.isSeated != true || split?.raisesList(whileTyping: isTyping) == true { sendBar }
                         }
                 }
             } else {
@@ -151,7 +151,7 @@ private struct ShareContactScreen: View {
                     .padding(.bottom, 16)
             }
             if surface == .duo {
-                DuoContactCard(card: share.offer.card, isStacked: false)
+                DuoCompactContactCard(card: share.offer.card)
             } else {
                 SharedContactPreview(card: share.offer.card, splitsAddress: surface == .phone)
             }
@@ -559,22 +559,26 @@ struct RecipientsEmptyView: View {
 
 /// The two parts of Share contact and Review contact on iPhone Duo: beside each other on the opened
 /// display, or on the two sides of the fold. While the system keyboard fills the lower half the task
-/// has the upper one.
+/// has the upper one. The task stays the same view in every pose, with its keyboard focus and scroll
+/// position.
 struct ContactTaskPanes<Overview: View, Task: View>: View {
-    let split: ActivePeerSplit
+    /// The split of the display; nil on the closed device, where the task has all of it.
+    let split: ActivePeerSplit?
     let isTyping: Bool
-    @ViewBuilder let overview: () -> Overview
+    @ViewBuilder let overview: (ActivePeerSplit) -> Overview
     @ViewBuilder let task: () -> Task
 
     /// The card first and the task after it.
     var body: some View {
-        let hidesOverview = split.raisesList(whileTyping: isTyping)
+        let hidesOverview = split?.raisesList(whileTyping: isTyping) == true
         ContactTaskLayout(split: split, isTyping: isTyping) {
-            overview()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .opacity(hidesOverview ? 0 : 1)
-                .accessibilityHidden(hidesOverview)
-                .accessibilityElement(children: .contain)
+            ZStack(alignment: .top) {
+                if let split { overview(split) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .opacity(hidesOverview ? 0 : 1)
+            .accessibilityHidden(hidesOverview || split == nil)
+            .accessibilityElement(children: .contain)
             task()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .leading) {
@@ -585,9 +589,10 @@ struct ContactTaskPanes<Overview: View, Task: View>: View {
     }
 }
 
-/// Places the card where Chats is or above the fold, and the task in the rest.
+/// Places the card where Chats is or above the fold, and the task in the rest or, without a split,
+/// everywhere.
 private struct ContactTaskLayout: Layout {
-    let split: ActivePeerSplit
+    let split: ActivePeerSplit?
     let isTyping: Bool
 
     /// The whole space offered.
@@ -597,8 +602,8 @@ private struct ContactTaskLayout: Layout {
 
     /// Places the card and the task.
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let frames = split.frames(in: bounds.size, isTyping: isTyping)
-        let places = split.isSeated ? [frames.pane, frames.list] : [frames.list, frames.pane]
+        let frames = split?.frames(in: bounds.size, isTyping: isTyping) ?? (list: .zero, pane: CGRect(origin: .zero, size: bounds.size))
+        let places = split?.isSeated == true ? [frames.pane, frames.list] : [frames.list, frames.pane]
         for (subview, place) in zip(subviews, places) {
             subview.place(at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY), proposal: ProposedViewSize(place.size))
         }
@@ -692,6 +697,33 @@ struct DuoContactCard: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, isStacked ? 22 : 14)
+        }
+    }
+}
+
+/// The public card on the closed iPhone Duo (`contacts-cover-share`): the whole address with its copy
+/// button right under the name, so that the recipients have the rest of the screen.
+struct DuoCompactContactCard: View {
+    let card: SharedContact
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// The initials beside the words, or over them with the largest text.
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+        RowGroup {
+            layout {
+                SharedContactAvatar(card: card, size: 50)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: card.title)
+                        .font(.body.weight(.bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    SplitAddressRow(destination: card.destination, showsLabel: false)
+                }
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 12)
         }
     }
 }

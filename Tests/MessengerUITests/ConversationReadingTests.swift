@@ -147,6 +147,10 @@ struct ConversationReadingTests {
         #expect(MessengerLaunchOptions(arguments: ["--duo-poses", "open"]).duoPoses == nil)
         #expect(DuoPose.closed.arrangement(isAccessibilitySize: false) == .single)
         #expect(DuoPose.open.arrangement(isAccessibilitySize: false).windowLayout == .columns)
+        guard case .columns(_, let gap) = DuoPose.book.arrangement(isAccessibilitySize: false), gap > 0 else {
+            Issue.record("The book pose has no gap at the fold")
+            return
+        }
         guard case .seated = DuoPose.seated.arrangement(isAccessibilitySize: false) else {
             Issue.record("The seated pose is not seated")
             return
