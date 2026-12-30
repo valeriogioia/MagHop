@@ -110,14 +110,17 @@ struct RNodeSessionTests {
 
     @Test("A setting the radio does not take over ends the session, with the radio off")
     func rejectedSettings() {
-        var settings = Self.settings
-        settings.txPower = 30
-        var bench = Bench(settings: settings)
-        bench.start()
-        #expect(bench.failure == .settingsRejected([.txPower]))
-        #expect(!bench.radio.isOn)
+        for power: UInt8 in [15, 0xFF] {
+            var bench = Bench()
+            bench.radio.behavior.reportedPower = power
+            bench.start()
+            #expect(bench.failure == .settingsRejected([.txPower]))
+            #expect(bench.session.reportedSettings?.txPower == power)
+            #expect(bench.session.powerReduction == nil)
+            #expect(!bench.radio.isOn)
+        }
 
-        bench = Bench()
+        var bench = Bench()
         bench.radio.behavior.frequencyOffset = 101
         bench.start()
         #expect(bench.failure == .settingsRejected([.frequency]))
@@ -126,6 +129,44 @@ struct RNodeSessionTests {
         bench.radio.behavior.frequencyOffset = -100
         bench.start()
         #expect(bench.failure == nil)
+    }
+
+    @Test("A lower transmit power that the radio confirms is taken over, and told once")
+    func reducedPower() {
+        var settings = Self.settings
+        settings.txPower = 20
+        var bench = Bench(settings: settings)
+        bench.radio.behavior.maximumPower = 17
+        bench.start()
+        var confirmed = settings
+        confirmed.txPower = 17
+        let reduction = RNodeSession.PowerReduction(requested: 20, confirmed: 17)
+        #expect(bench.session.state == .ready(confirmed))
+        #expect(bench.events.suffix(2) == [.ready(confirmed), .powerReduced(reduction)])
+        #expect(bench.session.powerReduction == reduction)
+        #expect(bench.session.settings.txPower == 20)
+
+        // The same value again changes nothing, any other one is an unexpected change.
+        let count = bench.events.count
+        bench.hear(0x03, [17])
+        #expect(bench.events.count == count)
+        for power: UInt8 in [16, 20] {
+            var changed = bench
+            changed.hear(0x03, [power])
+            #expect(changed.failure == .settingsChanged([.txPower]))
+            #expect(changed.session.powerReduction == nil)
+        }
+    }
+
+    @Test("A transmit power without an answer is not taken for a reduction")
+    func missingPower() {
+        var bench = Bench()
+        bench.radio.behavior.unanswered = [0x03]
+        bench.start()
+        bench.wait(7)
+        #expect(bench.failure == .settingsNotConfirmed)
+        #expect(bench.session.powerReduction == nil)
+        #expect(!bench.radio.isOn)
     }
 
     @Test("Every airtime limit of the firmware's fractions is accepted, but never a missing one")
@@ -195,7 +236,7 @@ struct RNodeSessionTests {
     func failuresWhenReady() {
         let cases: [(UInt8, [UInt8], RNodeSession.Failure)] = [
             (0x55, [0xF8], .restarted), (0x06, [0], .radioOff), (0x90, [2], .hardware(2)),
-            (0x04, [9], .settingsRejected([.spreadingFactor])),
+            (0x04, [9], .settingsChanged([.spreadingFactor])),
         ]
         for (command, value, failure) in cases {
             var bench = Bench()
@@ -341,6 +382,8 @@ struct RNodeSessionTests {
         #expect(statistics.batteryState == .charging)
         #expect(statistics.batteryPercent == 100)
         #expect(statistics.temperature == 35)
+        bench.hear(0x26, [8, 0, 1, 0xE8, 0xFF, 0xFF, 0, 37, 0, 24, 0, 48])
+        #expect(bench.session.statistics.preambleSymbols == nil)
     }
 
     // MARK: - Airtime

@@ -47,6 +47,10 @@ enum RNodeCommand: UInt8 {
 /// Turning it off first matters on boards with a power amplifier: while such a radio is on, it
 /// answers a small transmit power with the lowest one of its amplifier table.
 ///
+/// A radio that cannot reach the transmit power asked for takes over a lower one and reports it.
+/// That is no failure: the session goes on with the lower one and says so (`PowerReduction`).
+/// More power than asked for is refused, as is any other setting that differs.
+///
 /// Every byte from the radio is untrusted: a value of the wrong length is ignored.
 public struct RNodeSession: Sendable {
     // MARK: - Types
@@ -100,8 +104,12 @@ public struct RNodeSession: Sendable {
         case notDetected
         /// The firmware is older than `minimumFirmware`.
         case firmwareTooOld(FirmwareVersion)
-        /// The radio reported other values for these settings than the ones asked for.
+        /// The radio did not take these settings over: it reported other values, which are in
+        /// `reportedSettings`. A lower transmit power is none of them.
         case settingsRejected([RNodeSettings.Field])
+        /// The radio reported other values for these settings than those it had confirmed, without
+        /// being asked: something else changed them.
+        case settingsChanged([RNodeSettings.Field])
         /// The radio did not report every setting, or that it is on, in time.
         case settingsNotConfirmed
         /// The radio did not turn on, or turned off.
@@ -112,6 +120,12 @@ public struct RNodeSession: Sendable {
         case hardware(UInt8)
         /// Nothing arrived for too long.
         case silent
+    }
+
+    /// A transmit power that the radio took over lower than asked for, in dBm.
+    public struct PowerReduction: Sendable, Equatable {
+        public let requested: UInt8
+        public let confirmed: UInt8
     }
 
     /// How a packet was heard.
@@ -128,6 +142,8 @@ public struct RNodeSession: Sendable {
         case detected(Device)
         /// The radio is on with these settings, as it reported them.
         case ready(RNodeSettings)
+        /// The radio is on, with less power than asked for. Comes once, right after `ready`.
+        case powerReduced(PowerReduction)
         /// A packet arrived by radio.
         case packet(Data, Reception)
         /// The radio reported a problem and goes on. Carries its code.
@@ -240,6 +256,9 @@ public struct RNodeSession: Sendable {
     /// Most Hz between the frequency asked for and the one reported, as in the reference: the
     /// chip counts in steps of its own.
     private static let frequencyTolerance: UInt32 = 100
+    /// Preambles that are believed, in symbols: the firmware needs 375 at most (24 ms at SF5 and
+    /// 500 kHz). A damaged report must not make every packet count as minutes of airtime.
+    private static let preambleRange = 6 ... 400
     private static let queueFullError: UInt8 = 0x04
     /// Errors the radio does not recover from: it could not start, or could not transmit.
     private static let fatalErrors: Set<UInt8> = [0x01, 0x02]
@@ -254,6 +273,13 @@ public struct RNodeSession: Sendable {
     public private(set) var state = State.idle
     /// The radio, once it was detected.
     public private(set) var device: Device?
+    /// The lower transmit power that the radio confirmed, or nil when it took over the one asked for
+    /// or is not ready.
+    public var powerReduction: PowerReduction? {
+        guard case .ready(let confirmed) = state, confirmed.txPower < settings.txPower else { return nil }
+        return PowerReduction(requested: settings.txPower, confirmed: confirmed.txPower)
+    }
+
     /// Counters and the latest reports.
     public private(set) var statistics = Statistics()
 
@@ -578,12 +604,13 @@ public struct RNodeSession: Sendable {
         case .configuring where step == .turningOff && !isOn:
             begin(.settings, &output, at: now)
         case .configuring where step == .turningOn:
-            guard isOn, let confirmed = confirmedSettings else {
+            guard isOn, let confirmed = reportedSettings else {
                 fail(.radioOff, &output)
                 return
             }
             state = .ready(confirmed)
             output.events.append(.ready(confirmed))
+            if let powerReduction { output.events.append(.powerReduced(powerReduction)) }
         case .ready where !isOn:
             fail(.radioOff, &output)
         default:
@@ -605,8 +632,9 @@ public struct RNodeSession: Sendable {
         }
     }
 
-    /// The settings as the radio reported them, or nil while one is missing.
-    private var confirmedSettings: RNodeSettings? {
+    /// The settings as the radio last reported them, or nil while one is missing. In a session that
+    /// failed, they show what the radio answered.
+    public var reportedSettings: RNodeSettings? {
         guard let frequency = reports.frequency, let bandwidth = reports.bandwidth, let txPower = reports.txPower,
               let spreadingFactor = reports.spreadingFactor, let codingRate = reports.codingRate,
               let short = reports.shortAirtimeLimit, let long = reports.longAirtimeLimit else { return nil }
@@ -616,11 +644,18 @@ public struct RNodeSession: Sendable {
         )
     }
 
-    /// Compares the reported settings with the ones asked for. Turns the radio on when all are
-    /// right, and ends the session when one is wrong, also later: somebody else changed it.
+    /// Compares the reported settings with the ones asked for, and turns the radio on when it took
+    /// all of them over. Once it is ready, they must stay what it had confirmed.
     private mutating func checkSettings(_ output: inout Output, at now: Date) {
         if state == .detecting || (state == .configuring && step == .turningOff) { return }
-        guard let reported = confirmedSettings else { return }
+        guard let reported = reportedSettings else { return }
+        if case .ready(let confirmed) = state {
+            let changed = RNodeSettings.Field.allCases.filter {
+                !Self.matches($0, reported, confirmed) || ($0 == .txPower && reported.txPower != confirmed.txPower)
+            }
+            if !changed.isEmpty { fail(.settingsChanged(changed), &output) }
+            return
+        }
         let wrong = RNodeSettings.Field.allCases.filter { !Self.matches($0, reported, settings) }
         guard wrong.isEmpty else {
             fail(.settingsRejected(wrong), &output)
@@ -631,7 +666,7 @@ public struct RNodeSession: Sendable {
         }
     }
 
-    /// Whether the radio took one setting over.
+    /// Whether the radio took one setting over. It may reduce the transmit power, never raise it.
     private static func matches(
         _ field: RNodeSettings.Field, _ reported: RNodeSettings, _ wanted: RNodeSettings
     ) -> Bool {
@@ -639,7 +674,7 @@ public struct RNodeSession: Sendable {
         case .frequency:
             max(reported.frequency, wanted.frequency) - min(reported.frequency, wanted.frequency) <= frequencyTolerance
         case .bandwidth: reported.bandwidth == wanted.bandwidth
-        case .txPower: reported.txPower == wanted.txPower
+        case .txPower: reported.txPower <= wanted.txPower && RNodeSettings.txPowerRange.contains(reported.txPower)
         case .spreadingFactor: reported.spreadingFactor == wanted.spreadingFactor
         case .codingRate: reported.codingRate == wanted.codingRate
         case .shortAirtimeLimit: matchesLimit(reported.shortAirtimeLimit, wanted.shortAirtimeLimit)
@@ -683,7 +718,7 @@ public struct RNodeSession: Sendable {
         case .physicalParameters:
             guard value.count >= 6 else { return }
             let symbols = Int(Self.integer(value[4 ..< 6]))
-            statistics.preambleSymbols = symbols > 0 ? symbols : nil
+            statistics.preambleSymbols = Self.preambleRange.contains(symbols) ? symbols : nil
         case .battery:
             guard value.count == 2 else { return }
             statistics.batteryState = BatteryState(rawValue: value[0]) ?? .unknown

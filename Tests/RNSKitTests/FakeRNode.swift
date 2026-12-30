@@ -15,6 +15,8 @@ struct FakeRNode {
         var unanswered: Set<UInt8> = []
         /// The highest power the radio reaches; it reports this one instead of a higher one.
         var maximumPower: UInt8 = 28
+        /// Reported instead of the power, whatever was asked for.
+        var reportedPower: UInt8?
         /// The power reported, while the radio is on, for any lower one: the start of the
         /// amplifier table of the board.
         var lowestAmplifiedPower: UInt8 = 11
@@ -113,7 +115,7 @@ struct FakeRNode {
         case 0x03:
             power = min(value[0], behavior.maximumPower)
             if isOn { power = max(power, behavior.lowestAmplifiedPower) }
-            return Self.frame(command, [power])
+            return Self.frame(command, [behavior.reportedPower ?? power])
         case 0x04:
             spreadingFactor = value[0]
             return Self.frame(command, [spreadingFactor])

@@ -70,6 +70,19 @@ struct KISSTests {
         }
     }
 
+    @Test("Every byte and every length comes back whole, also from a slice")
+    func roundTrip() {
+        for length in [1, 2, 254, 255, 500, 508] {
+            for first: UInt8 in [0, 0xBF, 0xC0, 0xDB, 0xDC] {
+                let value = Data((0 ..< length).map { first &+ UInt8(truncatingIfNeeded: $0) })
+                let framed = KISS.frame(command: 0, value: offsetSlice(value))
+                #expect(framed.dropFirst().dropLast().allSatisfy { $0 != 0xC0 })
+                #expect(deframe([framed]) == [KISS.Frame(command: 0, value: value)])
+            }
+        }
+        #expect(KISS.frame(command: 0, value: Data([0xC0, 1, 0xDB])).hex == "c000dbdc01dbddc0")
+    }
+
     @Test("The size of the chunks does not matter")
     func chunks() {
         let stream = KISS.frame(command: 0, value: Data([0xC0, 1, 0xDB])) + KISS.frame(command: 0x23, value: Data([7]))
