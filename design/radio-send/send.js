@@ -3,17 +3,26 @@
   'use strict';
   const {start,$,el,device,mac,wide,icon,escape,btn,traffic,status}=RadioReference;
   const scenes={
-    draft:['Attachment draft','Send opens a route choice when the only eligible path uses a radio.'],
-    warning:['Send by radio?','Wait for server is the default. Cancel returns to the intact draft.'],
+    draft:['Attachment draft','The draft shows the size and estimated time to send by radio. Try another sample or change the server setup.'],
+    quick:['Short transfer','Send starts the transfer immediately when the upper estimate is 30 seconds or less.'],
+    warning:['Send by radio?','Over 30 seconds, ask first. Wait for server is available because a TCP server is configured.'],
+    'radio-only':['No TCP servers','Without a configured server, send by radio or cancel to keep the draft.'],
+    unknown:['Time unavailable','Ask before sending if the radio transfer time is uncertain.'],
     waiting:['Waiting for server','Choose Server available below to simulate a usable server path. Inspect the receipt for details.'],
     info:['Message info','The deadline stays fixed. Stop sending keeps the message and its attachment.'],
-    sending:['Sending by radio','Only confirmed bytes move progress. Show no estimate or completion promise.'],
-    expired:['Window expired','Try again offers a new route choice. Delete removes only this local message after confirmation.']
+    sending:['Sending by radio','Progress counts confirmed bytes. The preview estimate covers local radio use only.'],
+    expired:['Window expired','Try again checks the route and estimate again. Delete removes only this local message after confirmation.']
   };
+  // Simulated local transfer bounds in seconds, including radio overhead and pauses.
+  const threshold=30;
   const assets={
-    file:{name:'Trail map.pdf',size:'680 KB',part:'48 KB'},
-    photo:{name:'Photo',size:'480 KB',part:'36 KB'},
-    video:{name:'Video',size:'3.8 MB',part:'284 KB'}
+    file:{name:'Trail map.pdf',size:'680 KB',part:'48 KB',range:[1800,2700]},
+    photo:{name:'Photo',size:'480 KB',part:'36 KB',range:[1200,1800]},
+    video:{name:'Video',size:'3.8 MB',part:'284 KB',range:[10800,14400]},
+    short:{name:'Notes.txt',size:'4 KB',part:'300 B',range:[10,15]},
+    quick:{name:'Waypoints.gpx',size:'8 KB',part:'600 B',range:[20,30]},
+    edge:{name:'Trail.gpx',size:'8.5 KB',part:'620 B',range:[25,31]},
+    unknown:{name:'Trail map.pdf',size:'680 KB',part:'48 KB',range:null}
   };
   const contacts=[
     ['Maya Chen','ee1475a82264881531d6b3ecfe264670','Did you save it?','09:31'],
@@ -23,8 +32,15 @@
     ['Sofia García','b8d5c660c870a602d49651f68540c62b','Have a good trip!','Yesterday'],
     ['Ada Wilson','4aed60d8955a6bf470424240b6f4f641','Back in range now.','Monday']
   ];
-  let phase,modal,kind,caption,origin,retry;
+  let phase,modal,kind,caption,retry,hasServer;
   const item=()=>assets[kind];
+  const needsConfirmation=()=>!item().range || item().range[1]>threshold;
+  /** Format only for display. The decision always uses the unrounded upper bound. */
+  function duration(full=false){
+    const [low,high]=item().range;
+    const [scale,unit,expanded]=low>=3600?[3600,'hr','hours']:low>=60?[60,'min','minutes']:[1,'sec','seconds'];
+    return Math.floor(low/scale)+'–'+Math.ceil(high/scale)+' '+(full?expanded:unit);
+  }
   const failed=()=>['expired','stopped'].includes(phase);
   const title=text=>'<h2 id="prompt-title">'+text+'</h2>';
   const pic=(i=0)=>`<span class="av" aria-hidden="true" ${i?AvatarTone.attrs(contacts[i][1]):''}>${i?contacts[i][0].split(' ').map(w=>w[0]).join(''):'<img src="../ipad/shared/portrait.jpg" alt="">'}</span>`;
@@ -37,11 +53,15 @@
     expired:'Not delivered: No server route within 24 hours.'
   })[phase];
 
+  const presetAttachment=scene=>({draft:'video',quick:'quick',unknown:'unknown','radio-only':'photo',sending:'photo'})[scene]||'file';
+  /** Each gallery preset is independent. Changing device or appearance retains the current draft. */
   function load(scene){
-    phase=scene==='warning'?'draft':scene==='info'?'waiting':scene;
-    modal=['warning','info'].includes(scene)?scene:'';
-    kind=scene==='draft'?'video':scene==='sending'?'photo':'file';
-    caption='Here it is.';origin=phase;retry=false;
+    const warn=['warning','radio-only','unknown'].includes(scene);
+    phase=warn||scene==='quick'?'draft':scene==='info'?'waiting':scene;
+    modal=warn?'warning':scene==='info'?'info':'';
+    kind=presetAttachment(scene);
+    hasServer=scene!=='radio-only';
+    caption='Here it is.';retry=false;
     paint();
   }
 
@@ -59,18 +79,21 @@
   }
 
   function media(){
-    return kind==='file'?'<i>'+icon('file',24)+'</i>':
+    return !['photo','video'].includes(kind)?'<i>'+icon('file',24)+'</i>':
       '<i class="thumb"><img src="../shared/chat/cabin.jpg" alt="">'+(kind==='video'?'<em>0:18</em>':'')+'</i>';
   }
-  function file(){
-    return `<div class="file">${media()}<div><b>${item().name}</b><small>${item().size}</small></div></div>`;
+  /** Only the draft shows an estimate. Receipts show confirmed progress. */
+  function file(preview=false){
+    const estimate=preview?'<span class="estimate">'+icon('radio',16)+
+      (item().range?duration()+' by radio':'Radio time unavailable')+'</span>':'';
+    return `<div class="file">${media()}<div><b>${item().name}</b><small${preview?' id="estimate"':''}>${item().size}${estimate}</small></div></div>`;
   }
 
   function composer(){
-    return `<footer class="draft">${phase==='draft'?file():''}
+    return `<footer class="draft">${phase==='draft'?file(true):''}
       <div class="compose">${icon('clip',22)}
         <input aria-label="Message" value="${phase==='draft'?escape(caption):''}" placeholder="Message" ${phase==='draft'?'':'readonly'}>
-        ${phase==='draft'?btn('send',icon('send',24),'send','aria-label="Send"'):'<span class="muted">'+icon('send',21)+'</span>'}
+        ${phase==='draft'?btn('send',icon('send',24),'send','aria-label="Send" aria-describedby="estimate"'):'<span class="muted">'+icon('send',21)+'</span>'}
       </div></footer>`;
   }
 
@@ -99,10 +122,15 @@
   function prompt(){
     const cancel=btn('cancel','Cancel','link cancel');
     if(modal==='warning'){
+      const type=['photo','video'].includes(kind)?kind:'file';
+      const description='this '+type+' ('+item().size+')';
+      const timing=item().range?'Sending '+description+' could take <strong>'+duration(true)+'</strong>.':
+        'MagHop can’t estimate how long it will take to send '+description+'.';
+      const context=hasServer?'You can wait up to 24 hours for a server instead.':'Your radio may be busy during the transfer.';
+      const wait=hasServer?btn('wait','Wait for server','primary'):'';
       return '<div class="symbol">'+icon('radio',27)+'</div>'+title('Send by radio?')+
-        '<p>Only a radio route is available. Sending '+item().size+' may take minutes or hours.</p>'+
-        '<p>You can wait up to 24 hours for a server instead.</p>'+
-        '<div class="choices">'+btn('wait','Wait for server','primary')+btn('radio','Send by radio','link')+cancel+'</div>';
+        '<div id="warning-copy"><p>'+timing+'</p><p>'+context+'</p></div>'+
+        '<div class="choices">'+wait+btn('radio','Send by radio',hasServer?'link':'primary')+cancel+'</div>';
     }
     if(modal==='delete')return title('Delete this message?')+'<p>This removes the message from this device.</p>'+btn('remove','Delete for me','danger')+cancel;
     const route={waiting:'Waiting for server',sending:'Radio · RNode Alba',server:'TCP server',expired:'No server route',stopped:'Stopped'}[phase];
@@ -115,14 +143,37 @@
       btn('cancel','Done','link');
   }
 
-  function paint(focus){
-    gallery.sync(modal==='warning'?'warning':modal==='info'?'info':phase==='server'?'sending':phase==='stopped'?'expired':phase);
+  /** Map interactive variants to the nearest canonical board and label sample images accordingly. */
+  function syncControls(){
+    let scene=phase;
+    if(modal==='warning')scene=!hasServer?'radio-only':item().range?'warning':'unknown';
+    else if(modal==='info')scene='info';
+    else if(phase==='draft')scene=needsConfirmation()?'draft':'quick';
+    else if(phase==='server')scene='sending';
+    else if(phase==='stopped')scene='expired';
+    else if(phase==='removed')scene='draft';
+    gallery.sync(scene);
     $('#attachment').value=kind;
+    $('#attachment').disabled=phase!=='draft';
+    $('#servers').value=hasServer?'saved':'none';
+    $('#servers').disabled=phase!=='draft'&&!failed();
+    $('#sample').hidden=!hasServer;
     $('#sample').disabled=phase!=='waiting'||!!modal;
+    const sample=phase==='server'||phase==='removed'||phase==='stopped'||modal==='delete'||
+      (modal==='info'&&phase!=='waiting')||kind!==presetAttachment(scene);
+    $('#board').textContent=sample?'Sample PNG ↗':'View PNG ↗';
+    if(phase==='server')$('#caption').textContent='The message now uses the server route you waited for.';
+    else if(phase==='removed')$('#caption').textContent='Message deleted on this device. Choose Reset to start again.';
+    else if(phase==='stopped'&&!modal)$('#caption').textContent='Sending stopped. Try again checks the route before starting a new 24-hour window.';
+  }
+
+  function paint(focus){
+    syncControls();
+    const description=modal==='warning'?' aria-describedby="warning-copy"':'';
     el.innerHTML=status()+`<div class="columns" ${modal?'inert':''}>${wide()?sidebar():''}${thread()}</div>
-      ${modal?'<div class="veil"><section class="prompt" role="dialog" aria-modal="true" aria-labelledby="prompt-title">'+prompt()+'</section></div>':''}`;
+      ${modal?'<div class="veil"><section class="prompt" role="dialog" aria-modal="true" aria-labelledby="prompt-title"'+description+'>'+prompt()+'</section></div>':''}`;
     const history=el.querySelector('.history');history.scrollTop=history.scrollHeight;
-    if(!focus&&modal&&!document.documentElement.hasAttribute('data-board'))focus=modal==='warning'?'wait':'cancel';
+    if(!focus&&modal&&!document.documentElement.hasAttribute('data-board'))focus=modal==='warning'&&hasServer?'wait':'cancel';
     if(focus)el.querySelector('[data-act="'+focus+'"]')?.focus({preventScroll:true});
   }
   el.addEventListener('input',e=>{if(e.target.matches('.compose input'))caption=e.target.value});
@@ -139,9 +190,14 @@
     const action=e.target.closest('button')?.dataset.act;
     if(!action)return;
     switch(action){
-      case 'send':case 'retry':origin=phase;modal='warning';return paint('wait');
-      case 'cancel':modal='';return paint(chat()?'send':'info');
-      case 'wait':case 'radio':retry=origin!=='draft';phase=action==='wait'?'waiting':'sending';break;
+      case 'send':case 'retry':
+        if(needsConfirmation()){modal='warning';return paint()}
+        retry=failed();phase='sending';break;
+      case 'cancel':
+        modal='';return paint(chat()?'send':failed()?'retry':'info');
+      case 'wait':case 'radio':
+        if(action==='wait'&&!hasServer)return;
+        retry=failed();phase=action==='wait'?'waiting':'sending';break;
       case 'stop':phase='stopped';break;
       case 'delete':modal='delete';return paint('cancel');
       case 'remove':phase='removed';break;
@@ -149,7 +205,13 @@
     }
     modal='';paint(failed()?'retry':'info');
   });
-  $('#attachment').onchange=e=>{kind=e.target.value;paint()};
+  $('#attachment').onchange=e=>{
+    kind=e.target.value;
+    // Choosing a fast sample is not consent to send it. Return to the draft for an explicit tap.
+    if(modal==='warning'&&!needsConfirmation())modal='';
+    paint();
+  };
+  $('#servers').onchange=e=>{hasServer=e.target.value==='saved';paint()};
   const gallery=start({scenes,initial:'warning',load,paint,desktop:[1240,756],sample(){phase='server';paint('info')}});
   load(gallery.scene);
 })();

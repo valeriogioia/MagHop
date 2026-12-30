@@ -1,36 +1,104 @@
 # Sending attachments over radio · MH-012
 
-Design proposal for an update after 1.0.0. [Try the decision](index.html) on iPhone, iPad, Mac or iPhone Duo. Choose a file, photo or video in the gallery controls. The examples simulate route changes and use local assets. No transmission, server lookup or radio is involved.
+[Try the draft on iPhone](index.html?device=iphone&screen=draft) · [iPad](index.html?device=ipad&screen=draft) · [Mac](index.html?device=mac&screen=draft) · [iPhone Duo](index.html?device=duo&screen=draft)
+
+Design for the update after 1.0.0. The gallery simulates a local radio route. Its durations illustrate the interface. No hardware measurements, server lookups or transmissions take place.
 
 ## Before transmission
 
-- When the only viable path for a photo, video or file uses the radio, interrupt once for that outgoing message. Check the actual route, including its first hop. A Bluetooth or [Wi-Fi connection to an RNode](../radio/README.md) is a radio route. The system Wi-Fi icon and the presence of a TCP connection cannot establish a faster route. When the path is unknown, queue under the usual rules and check again before putting attachment bytes on air.
-- Keep ordinary text, direct server traffic and existing hard size limits unchanged. Check the 25 MB app limit, privacy protections, the actual relay limit and direct-only choices independently. A radio choice cannot override any of them. A server may carry a direct transfer or reach an eligible relay. **Wait for server** never selects an inbox or changes settings.
-- [Send by radio?](index.html?screen=warning) opens from [the draft](index.html?screen=draft). Show the full measured total when known. Use **Only a radio route is available. Sending this attachment may take minutes or hours.** if preparation is incomplete. Follow with **You can wait up to 24 hours for a server instead.** Avoid forecasts, rates, thresholds or radio models until measured behavior is available.
-- **Wait for server** is the primary action and keyboard default. Queue the original message once, restricted to an eligible server path. [Waiting for server](index.html?screen=waiting) appears in the receipt in secondary text with a clock. Keep chat usable. Never silently switch to radio. The reference control **Server available** simulates a usable path.
-- **Send by radio** allows the slow route for this message only. Start work with the same privacy and transport checks. An interruption retains the route choice and deadline. Show [byte progress](index.html?screen=sending) only for confirmed parts. Never present preparation as network progress, and never call a transfer delivered without delivery evidence.
-- **Cancel** or Escape leaves the entire unsent draft and its attachments in place. If the route changes after Send or during [silent preparation](../Video-0.3.0.md#send-without-waiting), keep the pending item in its original position. Hold transmission and surface the same decision on that message before any unapproved radio attempt. Avoid interrupting another conversation. In that case dismissal leaves the pending item waiting for a server. A new decision does not extend an existing deadline.
+**Check the first hop.** Apply this decision to photos, videos and files leaving this device over an RNode, whether connected by Bluetooth LE or [Wi-Fi](../radio/README.md). A TCP server route skips the radio estimate and warning, even if a remote node later uses radio. Leave ordinary text unchanged. If the route is unknown, queue normally and check again when it becomes known.
+
+**Preview the time.** On a known local radio route, show the estimate beside the prepared size, for example **480 KB · 20–30 min by radio**. Keep the video’s playback duration on its thumbnail. Recalculate after a change to quality, attachments, profile or route. Remove the radio hint if a server will carry the message. Keep [silent preparation](../Video-0.3.0.md#send-without-waiting) and allow Send while processing. Omit an unknown size and avoid showing a stale duration.
+
+**Estimate local transmission only.** Use the prepared message size after compression and privacy processing, including text and overhead. Use the actual outgoing RNode’s confirmed bandwidth, spreading factor and coding rate, including [custom settings](../README.md#lora-profiles). A preset name or SF alone is insufficient. Calibrate with recent measured outgoing transfers under comparable conditions, allowing for setup, retries and airtime restrictions. The nominal bitrate gives an optimistic lower bound on time. Validate the range on hardware before using it to skip a warning. A missing or unreliable estimate never implies a short transfer.
+
+| Local radio estimate at Send | Result |
+| --- | --- |
+| [Upper bound at most 30 seconds](index.html?screen=quick) | Send immediately on the user’s tap, including exactly 30 seconds. No confirmation. |
+| [Upper bound over 30 seconds](index.html?screen=warning) | Ask **Send by radio?** once. Repeat the size and rounded range, for example **Sending this file (680 KB) could take 30–45 minutes.** |
+| [No reliable duration](index.html?screen=unknown) | Show **Radio time unavailable** in the draft. Ask **Send by radio?** with **MagHop can’t estimate how long it will take to send this file (680 KB).** Omit the size if unknown. |
+
+Use the unrounded upper bound for the decision. Round the range outwards for display. A range of 25–31 seconds crosses the threshold, so it requires confirmation. The estimate describes sending over the local radio only. Never promise an arrival time or use a fixed attachment size threshold.
+
+## Available actions
+
+- **[At least one TCP server configured](index.html?screen=warning).** A saved but disconnected server counts. Show **You can wait up to 24 hours for a server instead.** Offer **Wait for server** as the primary action and keyboard default, then **Send by radio** and **Cancel**. Use the remaining window if the message is already pending.
+- **[No TCP servers configured](index.html?screen=radio-only).** Show **Your radio may be busy during the transfer.** Offer only **Send by radio** and **Cancel**. Keep initial keyboard focus on Cancel. Omit the wait action and its explanation completely, including for uncertain transfers. A local Wi-Fi bridge to an RNode does not count as a TCP server.
+- **Wait for server** queues one copy restricted to an eligible server path. Show [Waiting for server](index.html?screen=waiting) with a clock beside the receipt. Preserve this choice if the radio becomes faster, the app restarts or the last server is removed. Never switch to radio automatically. The server may reach the recipient or an eligible relay. This choice leaves inbox settings alone.
+- **Send by radio** allows the radio for this message only. Keep the existing 25 MB app limit, privacy protections, relay limits and direct-only choices. Show [byte progress](index.html?screen=sending) for confirmed parts only. Keep the estimate out of the receipt. Require delivery evidence before showing Delivered.
+- **Cancel** or Escape preserves the draft, caption and attachments. A dismissed confirmation sends nothing.
 
 ## Retry window
 
-- Recheck eligibility just before every transfer. If the engine cannot prove or enforce the selected server path, keep waiting. Treat route selection and persistence as an implementation prerequisite. Never infer them from the number of connected interfaces. Test both direct and relay paths on hardware.
-- Persist the route permission with the outgoing identity, selected message, transfer state and original 24-hour deadline. Retry only while the app is open. Reopening does not restart the clock. [Message info](index.html?screen=info) shows the route, send time, exact deadline and actual last attempt or **No attempts yet**. After one elapsed hour show the deadline under the receipt too.
+- Recheck the selected route immediately before transfer. If it changes after Send or during preparation, apply the same decision before transmitting attachment bytes. Preserve the message’s position. If confirmation is needed, keep the prompt with that message until the user returns to the conversation. Never interrupt another chat. An explicit server-only choice always takes precedence. If the engine cannot enforce it, keep waiting.
+- Persist the route permission with the outgoing identity, selected message, transfer state and original 24-hour deadline. Reuse an explicit choice on automatic retries. Retry only while the app is open. Reopening or reviewing a pending decision leaves the deadline unchanged. [Message info](index.html?screen=info) shows the route, send time, exact deadline and actual last attempt or **No attempts yet**. After one elapsed hour show the deadline under the receipt too.
 - **Stop sending** in Message info, the menu or VoiceOver actions cancels future attempts without deleting the message. Keep the existing stopped wording. If the full window elapsed waiting only for a server, show [Not delivered: No server route within 24 hours.](index.html?screen=expired) If a transfer failed, use the actual terminal reason. Keep **Try again** and **Delete message** beside the receipt.
-- **Try again** rechecks the route. If radio is still the only option, ask again before starting a fresh 24-hour cycle for the same outgoing item. A cancelled retry leaves its prior failure in place. Use [the existing retry rules](../README.md#failed-message-actions) for acknowledgments, cancellation and confirmed local deletion.
+- **Try again** rechecks the route, estimate and saved servers. Apply the same 30-second rule before opening a fresh 24-hour window for the same outgoing item. A cancelled retry leaves its prior failure in place. Follow the [existing retry rules](../README.md#failed-message-actions) for acknowledgments, cancellation and confirmed local deletion.
 
 ## Devices and access
 
-Use a native confirmation in the active conversation. On iPad and Mac keep the dialog over the reading pane and retain the sidebar selection. Mac uses keyboard navigation and a trailing default action. Keep the full task inside the cover’s safe column on Duo. In Book or Seated stay on the originating side of the fold. A fold never accepts the warning. Preserve the draft, pending decision and focus.
+Use a native confirmation in the active conversation. On iPad and Mac keep the dialog over the reading pane and retain the sidebar selection. Keep the full task inside the cover’s safe column on Duo. In Book or Seated stay on the originating side of the fold. A fold never accepts the warning. Preserve the draft, pending decision and focus.
 
-VoiceOver reads the title, attachment size if known, warning, actions and selected route. Announce a change of state once. Keep byte progress available on focus and avoid announcing each part. Return focus to the draft after cancellation and the receipt after a choice. At larger text sizes wrap the explanation and action labels, stack actions and scroll the confirmation as one unit. Reduce Motion uses static state transitions.
+With VoiceOver, describe Send with the size and estimated range in full units, or read **Radio time unavailable**. Read the dialog title, explanation and available actions once. Announce state changes once. Keep byte progress available on focus and avoid announcing each part. Return focus to the draft after cancellation and the receipt after a choice. At larger text sizes wrap the estimate and action labels, stack actions and scroll the confirmation as one unit. Reduce Motion uses static state transitions.
 
 ## Boards
 
-Open any scene in [the gallery](index.html), change device, theme or appearance and choose **View PNG**. The six scenes per device are draft, warning, waiting, info, sending and expired. The file, photo and video picker changes the interactive sample. PNGs preserve the original illustrative item for each scene.
+The gallery contains 144 PNGs across nine scenes, four devices, two themes and two appearances. Select a screen below to open its interactive example. **View PNG** opens the corresponding board. **Sample PNG** shows a representative board when the interactive state differs.
 
-| Device | Pop Light | Pop Dark | Glass Light | Glass Dark |
+To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec** and **File · Up to 31 sec** on a draft and press Send. Only the third should ask. Compare **TCP configured** and **No TCP servers** with **File · No estimate**. After **Wait for server**, select **Server available** to simulate a usable server path. These controls belong to the reference only.
+
+### iPhone
+
+| Screen | Pop Light | Pop Dark | Glass Light | Glass Dark |
 | --- | --- | --- | --- | --- |
-| iPhone | [Warning](boards/pop-light/iphone-warning.png) | [Warning](boards/pop-dark/iphone-warning.png) | [Warning](boards/glass-light/iphone-warning.png) | [Warning](boards/glass-dark/iphone-warning.png) |
-| iPad | [Warning](boards/pop-light/ipad-warning.png) | [Warning](boards/pop-dark/ipad-warning.png) | [Warning](boards/glass-light/ipad-warning.png) | [Warning](boards/glass-dark/ipad-warning.png) |
-| Mac | [Warning](boards/pop-light/mac-warning.png) | [Warning](boards/pop-dark/mac-warning.png) | [Warning](boards/glass-light/mac-warning.png) | [Warning](boards/glass-dark/mac-warning.png) |
-| iPhone Duo | [Warning](boards/pop-light/duo-warning.png) | [Warning](boards/pop-dark/duo-warning.png) | [Warning](boards/glass-light/duo-warning.png) | [Warning](boards/glass-dark/duo-warning.png) |
+| [Attachment draft](index.html?device=iphone&screen=draft) | [Light](boards/pop-light/iphone-draft.png) | [Dark](boards/pop-dark/iphone-draft.png) | [Light](boards/glass-light/iphone-draft.png) | [Dark](boards/glass-dark/iphone-draft.png) |
+| [Short transfer](index.html?device=iphone&screen=quick) | [Light](boards/pop-light/iphone-quick.png) | [Dark](boards/pop-dark/iphone-quick.png) | [Light](boards/glass-light/iphone-quick.png) | [Dark](boards/glass-dark/iphone-quick.png) |
+| [Send by radio?](index.html?device=iphone&screen=warning) | [Light](boards/pop-light/iphone-warning.png) | [Dark](boards/pop-dark/iphone-warning.png) | [Light](boards/glass-light/iphone-warning.png) | [Dark](boards/glass-dark/iphone-warning.png) |
+| [No TCP servers](index.html?device=iphone&screen=radio-only) | [Light](boards/pop-light/iphone-radio-only.png) | [Dark](boards/pop-dark/iphone-radio-only.png) | [Light](boards/glass-light/iphone-radio-only.png) | [Dark](boards/glass-dark/iphone-radio-only.png) |
+| [Time unavailable](index.html?device=iphone&screen=unknown) | [Light](boards/pop-light/iphone-unknown.png) | [Dark](boards/pop-dark/iphone-unknown.png) | [Light](boards/glass-light/iphone-unknown.png) | [Dark](boards/glass-dark/iphone-unknown.png) |
+| [Waiting for server](index.html?device=iphone&screen=waiting) | [Light](boards/pop-light/iphone-waiting.png) | [Dark](boards/pop-dark/iphone-waiting.png) | [Light](boards/glass-light/iphone-waiting.png) | [Dark](boards/glass-dark/iphone-waiting.png) |
+| [Message info](index.html?device=iphone&screen=info) | [Light](boards/pop-light/iphone-info.png) | [Dark](boards/pop-dark/iphone-info.png) | [Light](boards/glass-light/iphone-info.png) | [Dark](boards/glass-dark/iphone-info.png) |
+| [Sending by radio](index.html?device=iphone&screen=sending) | [Light](boards/pop-light/iphone-sending.png) | [Dark](boards/pop-dark/iphone-sending.png) | [Light](boards/glass-light/iphone-sending.png) | [Dark](boards/glass-dark/iphone-sending.png) |
+| [Window expired](index.html?device=iphone&screen=expired) | [Light](boards/pop-light/iphone-expired.png) | [Dark](boards/pop-dark/iphone-expired.png) | [Light](boards/glass-light/iphone-expired.png) | [Dark](boards/glass-dark/iphone-expired.png) |
+
+### iPad
+
+| Screen | Pop Light | Pop Dark | Glass Light | Glass Dark |
+| --- | --- | --- | --- | --- |
+| [Attachment draft](index.html?device=ipad&screen=draft) | [Light](boards/pop-light/ipad-draft.png) | [Dark](boards/pop-dark/ipad-draft.png) | [Light](boards/glass-light/ipad-draft.png) | [Dark](boards/glass-dark/ipad-draft.png) |
+| [Short transfer](index.html?device=ipad&screen=quick) | [Light](boards/pop-light/ipad-quick.png) | [Dark](boards/pop-dark/ipad-quick.png) | [Light](boards/glass-light/ipad-quick.png) | [Dark](boards/glass-dark/ipad-quick.png) |
+| [Send by radio?](index.html?device=ipad&screen=warning) | [Light](boards/pop-light/ipad-warning.png) | [Dark](boards/pop-dark/ipad-warning.png) | [Light](boards/glass-light/ipad-warning.png) | [Dark](boards/glass-dark/ipad-warning.png) |
+| [No TCP servers](index.html?device=ipad&screen=radio-only) | [Light](boards/pop-light/ipad-radio-only.png) | [Dark](boards/pop-dark/ipad-radio-only.png) | [Light](boards/glass-light/ipad-radio-only.png) | [Dark](boards/glass-dark/ipad-radio-only.png) |
+| [Time unavailable](index.html?device=ipad&screen=unknown) | [Light](boards/pop-light/ipad-unknown.png) | [Dark](boards/pop-dark/ipad-unknown.png) | [Light](boards/glass-light/ipad-unknown.png) | [Dark](boards/glass-dark/ipad-unknown.png) |
+| [Waiting for server](index.html?device=ipad&screen=waiting) | [Light](boards/pop-light/ipad-waiting.png) | [Dark](boards/pop-dark/ipad-waiting.png) | [Light](boards/glass-light/ipad-waiting.png) | [Dark](boards/glass-dark/ipad-waiting.png) |
+| [Message info](index.html?device=ipad&screen=info) | [Light](boards/pop-light/ipad-info.png) | [Dark](boards/pop-dark/ipad-info.png) | [Light](boards/glass-light/ipad-info.png) | [Dark](boards/glass-dark/ipad-info.png) |
+| [Sending by radio](index.html?device=ipad&screen=sending) | [Light](boards/pop-light/ipad-sending.png) | [Dark](boards/pop-dark/ipad-sending.png) | [Light](boards/glass-light/ipad-sending.png) | [Dark](boards/glass-dark/ipad-sending.png) |
+| [Window expired](index.html?device=ipad&screen=expired) | [Light](boards/pop-light/ipad-expired.png) | [Dark](boards/pop-dark/ipad-expired.png) | [Light](boards/glass-light/ipad-expired.png) | [Dark](boards/glass-dark/ipad-expired.png) |
+
+### Mac
+
+| Screen | Pop Light | Pop Dark | Glass Light | Glass Dark |
+| --- | --- | --- | --- | --- |
+| [Attachment draft](index.html?device=mac&screen=draft) | [Light](boards/pop-light/mac-draft.png) | [Dark](boards/pop-dark/mac-draft.png) | [Light](boards/glass-light/mac-draft.png) | [Dark](boards/glass-dark/mac-draft.png) |
+| [Short transfer](index.html?device=mac&screen=quick) | [Light](boards/pop-light/mac-quick.png) | [Dark](boards/pop-dark/mac-quick.png) | [Light](boards/glass-light/mac-quick.png) | [Dark](boards/glass-dark/mac-quick.png) |
+| [Send by radio?](index.html?device=mac&screen=warning) | [Light](boards/pop-light/mac-warning.png) | [Dark](boards/pop-dark/mac-warning.png) | [Light](boards/glass-light/mac-warning.png) | [Dark](boards/glass-dark/mac-warning.png) |
+| [No TCP servers](index.html?device=mac&screen=radio-only) | [Light](boards/pop-light/mac-radio-only.png) | [Dark](boards/pop-dark/mac-radio-only.png) | [Light](boards/glass-light/mac-radio-only.png) | [Dark](boards/glass-dark/mac-radio-only.png) |
+| [Time unavailable](index.html?device=mac&screen=unknown) | [Light](boards/pop-light/mac-unknown.png) | [Dark](boards/pop-dark/mac-unknown.png) | [Light](boards/glass-light/mac-unknown.png) | [Dark](boards/glass-dark/mac-unknown.png) |
+| [Waiting for server](index.html?device=mac&screen=waiting) | [Light](boards/pop-light/mac-waiting.png) | [Dark](boards/pop-dark/mac-waiting.png) | [Light](boards/glass-light/mac-waiting.png) | [Dark](boards/glass-dark/mac-waiting.png) |
+| [Message info](index.html?device=mac&screen=info) | [Light](boards/pop-light/mac-info.png) | [Dark](boards/pop-dark/mac-info.png) | [Light](boards/glass-light/mac-info.png) | [Dark](boards/glass-dark/mac-info.png) |
+| [Sending by radio](index.html?device=mac&screen=sending) | [Light](boards/pop-light/mac-sending.png) | [Dark](boards/pop-dark/mac-sending.png) | [Light](boards/glass-light/mac-sending.png) | [Dark](boards/glass-dark/mac-sending.png) |
+| [Window expired](index.html?device=mac&screen=expired) | [Light](boards/pop-light/mac-expired.png) | [Dark](boards/pop-dark/mac-expired.png) | [Light](boards/glass-light/mac-expired.png) | [Dark](boards/glass-dark/mac-expired.png) |
+
+### iPhone Duo
+
+| Screen | Pop Light | Pop Dark | Glass Light | Glass Dark |
+| --- | --- | --- | --- | --- |
+| [Attachment draft](index.html?device=duo&screen=draft) | [Light](boards/pop-light/duo-draft.png) | [Dark](boards/pop-dark/duo-draft.png) | [Light](boards/glass-light/duo-draft.png) | [Dark](boards/glass-dark/duo-draft.png) |
+| [Short transfer](index.html?device=duo&screen=quick) | [Light](boards/pop-light/duo-quick.png) | [Dark](boards/pop-dark/duo-quick.png) | [Light](boards/glass-light/duo-quick.png) | [Dark](boards/glass-dark/duo-quick.png) |
+| [Send by radio?](index.html?device=duo&screen=warning) | [Light](boards/pop-light/duo-warning.png) | [Dark](boards/pop-dark/duo-warning.png) | [Light](boards/glass-light/duo-warning.png) | [Dark](boards/glass-dark/duo-warning.png) |
+| [No TCP servers](index.html?device=duo&screen=radio-only) | [Light](boards/pop-light/duo-radio-only.png) | [Dark](boards/pop-dark/duo-radio-only.png) | [Light](boards/glass-light/duo-radio-only.png) | [Dark](boards/glass-dark/duo-radio-only.png) |
+| [Time unavailable](index.html?device=duo&screen=unknown) | [Light](boards/pop-light/duo-unknown.png) | [Dark](boards/pop-dark/duo-unknown.png) | [Light](boards/glass-light/duo-unknown.png) | [Dark](boards/glass-dark/duo-unknown.png) |
+| [Waiting for server](index.html?device=duo&screen=waiting) | [Light](boards/pop-light/duo-waiting.png) | [Dark](boards/pop-dark/duo-waiting.png) | [Light](boards/glass-light/duo-waiting.png) | [Dark](boards/glass-dark/duo-waiting.png) |
+| [Message info](index.html?device=duo&screen=info) | [Light](boards/pop-light/duo-info.png) | [Dark](boards/pop-dark/duo-info.png) | [Light](boards/glass-light/duo-info.png) | [Dark](boards/glass-dark/duo-info.png) |
+| [Sending by radio](index.html?device=duo&screen=sending) | [Light](boards/pop-light/duo-sending.png) | [Dark](boards/pop-dark/duo-sending.png) | [Light](boards/glass-light/duo-sending.png) | [Dark](boards/glass-dark/duo-sending.png) |
+| [Window expired](index.html?device=duo&screen=expired) | [Light](boards/pop-light/duo-expired.png) | [Dark](boards/pop-dark/duo-expired.png) | [Light](boards/glass-light/duo-expired.png) | [Dark](boards/glass-dark/duo-expired.png) |
