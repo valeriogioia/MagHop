@@ -58,6 +58,10 @@
   MagHop was closed and opened again before the next attempt. In that case it happened to about one
   message in fifty, and to any message if MagHop was ended within two seconds after Send. The
   correction applies to messages written from this version on.
+- When MagHop comes back after a pause and its connection turns out to be dead, it announces you again as soon
+  as it is reconnected. Before, an announce sent into the dead connection counted as sent, and the next one
+  waited up to 15 minutes. The same goes for an announce lost while the network was out of reach.
+- Setting the clock of the device back no longer delays your next announce by as much.
 
 ## 1.0.0 - 2026-12-28
 

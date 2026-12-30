@@ -64,11 +64,11 @@ actor EngineCore {
         /// When the announce was queued.
         let time: Date
         /// Our announce time on the server before it.
-        let previousTime: Date?
+        var previousTime: Date?
         /// `latestAnnounceEmission` before it.
         let previousEmission: Date?
         /// The rate records before it, by interface: the server's and the one shared by all.
-        let previousRecords: [InterfaceID: AnnounceRateRecord]
+        var previousRecords: [InterfaceID: AnnounceRateRecord]
     }
 
     /// Stands for "no link" in `LinkLXMFReceiver`, for messages that arrived as
@@ -392,6 +392,12 @@ actor EngineCore {
     var announceBookings: [InterfaceID: AnnounceBooking] = [:]
     /// The booking time of the latest announce that a server took.
     var announcesWrittenAt: Date?
+    /// The latest announce written on each connection (see `EngineCore+UnheardAnnounces`).
+    var writtenAnnounces: [InterfaceID: WrittenAnnounce] = [:]
+    /// The time of the latest announce that counts as arrived although its connection ended.
+    var announcesKeptAt: Date?
+    /// When a server last gave back an announce that was lost with its connection, by server key.
+    var announceReturns: [String: Date] = [:]
     /// The pacing state last reported with `MessengerEvent.pacing`.
     var reportedPacing: EnginePacing?
     /// The announce sent last, when, with which name, and on which servers: a server that
@@ -643,6 +649,7 @@ actor EngineCore {
             current.interface.stop()
             noteConnectionEnded(current, closedByServer: false)
             announceWritten(on: interface, connection: current.number, failed: true)
+            settleWrittenAnnounce(of: current, lost: false)
             dropLinks(onConnection: current.number, lost: false)
             requeueAfterConnectionLoss(current.number)
         }
@@ -1480,6 +1487,7 @@ actor EngineCore {
         announceSchedules[id] = nil
         announceWanted.remove(id)
         announceWritten(on: id, connection: number, failed: true)
+        settleWrittenAnnounce(of: current, lost: !closedByServer)
         dropLinks(onConnection: number, lost: endedOnPackets)
         requeueAfterConnectionLoss(number)
     }
@@ -1538,6 +1546,7 @@ actor EngineCore {
             current.interface.stop()
             router.interfaceDisconnected(id)
             announceWritten(on: id, connection: current.number, failed: true)
+            settleWrittenAnnounce(of: current, lost: false)
         }
         if !closing.isEmpty {
             dropLinks(onConnection: nil, lost: false)
@@ -1902,13 +1911,22 @@ actor EngineCore {
         announceBookings[id] = nil
         guard failed else {
             announcesWrittenAt = booking.time
+            keepWritten(booking, on: id)
             return
         }
+        let othersHaveIt = announcesWrittenAt == booking.time
+            || announceBookings.values.contains { $0.time == booking.time }
+        giveBack(booking, on: id, shared: !othersHaveIt)
+    }
+
+    /// Gives back what an announce that reached nobody on the server `id` took from the pacing: the
+    /// server's announce time and its rate record, and with `shared` the record of all servers.
+    func giveBack(_ booking: AnnounceBooking, on id: InterfaceID, shared: Bool) {
         if ownAnnounceTimes[booking.key] == booking.time {
             ownAnnounceTimes[booking.key] = booking.previousTime
         }
         var returned = [id]
-        if announcesWrittenAt != booking.time, !announceBookings.values.contains(where: { $0.time == booking.time }) {
+        if shared {
             returned.append(InterfaceRouter.sharedAnnounceInterface)
             // Nobody has this announce: the time other nodes know is that of the one before.
             latestAnnounceEmission = booking.previousEmission

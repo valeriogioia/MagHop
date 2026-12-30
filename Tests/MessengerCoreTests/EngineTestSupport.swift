@@ -225,6 +225,9 @@ final class FakeNode: @unchecked Sendable {
     /// Whether the node reads what its clients send.
     private let reading = OSAllocatedUnfairLock(initialState: true)
 
+    /// Whether what clients send is lost on the way, although their writes succeed.
+    private let losing = OSAllocatedUnfairLock(initialState: false)
+
     // Queue-confined state.
     private var connection: NWConnection?
     /// What was sent before the first client was accepted.
@@ -265,6 +268,13 @@ final class FakeNode: @unchecked Sendable {
     var isReading: Bool {
         get { reading.withLock { $0 } }
         set { reading.withLock { $0 = newValue } }
+    }
+
+    /// Whether what clients send is lost on the way, as when this end is gone without a word: their
+    /// connections stay open and take every write.
+    var losesPackets: Bool {
+        get { losing.withLock { $0 } }
+        set { losing.withLock { $0 = newValue } }
     }
 
     /// Seconds after which new clients are closed, or nil to keep them; applies to clients
@@ -415,7 +425,7 @@ final class FakeNode: @unchecked Sendable {
                 }
             }
             guard client === self.connection else { return }
-            if let data, !data.isEmpty {
+            if let data, !data.isEmpty, !self.losesPackets {
                 let frames = self.deframer.feed(data).filter { !$0.isEmpty }
                 self.recorded.withLock { recorded in
                     recorded.packets += frames.map { Received(connection: number, raw: $0) }

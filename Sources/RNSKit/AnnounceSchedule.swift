@@ -61,6 +61,8 @@ public struct AnnounceSchedule: Sendable, Equatable {
     public private(set) var periodicCount = 0
     /// Whether the first announce was handed out.
     public private(set) var initialSent = false
+    /// The longest time, in seconds, that a due announce can be ahead.
+    private let longestWait: TimeInterval
 
     /// Checks an interval given by the user.
     ///
@@ -84,6 +86,7 @@ public struct AnnounceSchedule: Sendable, Equatable {
     ///   - initialDelay: Seconds between connecting and the first announce.
     public init(interval: TimeInterval?, start: Date, initialDelay: TimeInterval) {
         self.interval = interval
+        longestWait = max(interval ?? 0, initialDelay, 0)
         nextDue = start.addingTimeInterval(max(0, initialDelay))
     }
 
@@ -92,7 +95,10 @@ public struct AnnounceSchedule: Sendable, Equatable {
     /// At most one announce is handed out per call, even when the clock jumped
     /// over several intervals: the next one is then due `interval` seconds
     /// after `now`, so announces never come in a burst.
+    ///
+    /// When the clock was set back, the next announce comes at most one wait after `now`.
     public mutating func takeDue(at now: Date) -> Due? {
+        nextDue = nextDue.map { min($0, now.addingTimeInterval(longestWait)) }
         guard let due = nextDue, now >= due else { return nil }
         let result: Due
         if !initialSent {
