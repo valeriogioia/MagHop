@@ -1240,6 +1240,8 @@ Both switch positions lead to the system question if permission is undecided. Ch
 
 **What our server sees** explains the new link between a MagHop address and the code Apple assigns to MagHop on this device. The server sees arrival times and message sizes. It cannot read messages or open their attachments. Apple sees when MagHop sends this device an alert. The only message sent to Apple is **New message**. Sender and contents stay private. Any richer preview is assembled on the device. End the explanation with the effect of turning the switch off and a [Privacy policy](https://maghop.app/privacy/) link.
 
+**Silent updates.** Keep the short summary unchanged. Before **Continue** and from Settings, explain under **MagHop’s server** that the sender’s app flags individual waiting updates that need no alert. The flag identifies neither the sender nor the type of update. Never show **New message** for receipts, reactions, profile photos or personal status updates alone. When an ordinary message is also waiting, keep its usual notification behavior. Let the explanation scroll through **Privacy policy** at every text size.
+
 On iPad and Duo, the explanation stays in the presentation that opened it. In Settings, push it inside the Notifications pane. From the notice, preserve the draft and return to it with Back. On Duo, use a plain canvas for the notice. At accessibility sizes, drop the decorative bell and let the text scroll above **Continue**. Keep Book Settings in one scrollable column clear of the fold. Use a trailing chevron on **Add MagHop server** to signal a review before saving.
 
 | Review | iPhone | iPad | iPhone Duo |
