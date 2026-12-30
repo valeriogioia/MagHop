@@ -415,16 +415,34 @@ struct InstantNotificationNotice: View {
         .background(MagHopSurface.background.ignoresSafeArea())
     }
 
-    /// The whole notice in one card.
+    /// The whole notice in one card. At accessibility text sizes it does not fit: the page scrolls
+    /// and Continue stays at the lower edge.
+    @ViewBuilder
     private var cardPage: some View {
-        fitting(alignment: .bottom) {
-            card {
-                introduction
-                choice
+        if typeSize.isAccessibilitySize {
+            ScrollView {
+                VStack(spacing: 20) {
+                    introduction
+                    choice
+                }
+                .padding(20)
             }
-            .frame(maxWidth: typeSize.isAccessibilitySize ? nil : 400)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 20)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                next
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .modifier(InstantNotificationFooter())
+            }
+        } else {
+            fitting(alignment: .bottom) {
+                card {
+                    introduction
+                    choice
+                }
+                .frame(maxWidth: 400)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 20)
+            }
         }
     }
 
@@ -666,9 +684,9 @@ struct AddMagHopServerView: View {
         if style == .duo {
             CardRow(systemImage: Self.networkSymbol, title: DefaultServer.name)
             Divider().magHopGroupDividerInsets(leading: 16)
-            CardRow(systemImage: nil, title: "Server", value: DefaultServer.endpoint.host)
+            detail("Server", DefaultServer.endpoint.host)
             Divider().magHopGroupDividerInsets(leading: 16)
-            CardRow(systemImage: nil, title: "Port", value: String(DefaultServer.endpoint.port))
+            detail("Port", String(DefaultServer.endpoint.port))
         } else {
             let isOneLine = style == .sheet && !typeSize.isAccessibilitySize
             CardRow(
@@ -676,6 +694,12 @@ struct AddMagHopServerView: View {
                 subtitle: isOneLine ? nil : DefaultServer.address, value: isOneLine ? DefaultServer.address : nil
             )
         }
+    }
+
+    /// A detail of the server, under its name at accessibility text sizes.
+    private func detail(_ title: String, _ value: String) -> some View {
+        let isStacked = typeSize.isAccessibilitySize
+        return CardRow(systemImage: nil, title: title, subtitle: isStacked ? value : nil, value: isStacked ? nil : value)
     }
 
     /// Cancel and Add server, side by side in the sheet and one under the other on a page.
