@@ -45,6 +45,8 @@ private struct MacShareContactForm: View {
 
     /// Why the last Send sent nothing.
     @ViewState private var problem: String?
+    /// The width of the list with its scroll bar; nil before it is laid out.
+    @ViewState private var listWidth: CGFloat?
     @FocusState private var focus: ActivePeerFocus?
 
     /// The panel.
@@ -161,9 +163,15 @@ private struct MacShareContactForm: View {
                     results: results, share: share, surface: .wide, keyboard: $focus, marked: focus,
                     choose: { share.choose($0, on: .wide) }, press: { press($0, in: proxy) }
                 )
-                .padding(.horizontal, 18)
+                // As wide as the card and the field, also beside a scroll bar that always shows (with a
+                // mouse): the bar takes the space at the side.
+                .frame(width: listWidth.map { max(0, $0 - 36) })
+                .padding(.leading, 18)
+                .padding(.trailing, listWidth == nil ? 18 : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 15)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
             .onChange(of: share.text) {
                 if let first = share.results().destinations.first { proxy.scrollTo(first, anchor: .bottom) }
             }
