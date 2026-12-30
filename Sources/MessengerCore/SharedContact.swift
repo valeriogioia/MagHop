@@ -57,19 +57,27 @@ public struct SharedContact: Codable, Equatable, Hashable, Sendable {
     public static let unnamedTitle = "LXMF contact"
 
     /// What stands in place of a card whose signature is not verified, over the reason.
-    public static let withheldTitle = "Contact card"
+    public static let withheldTitle = "Contact details hidden"
 }
 
 extension StoredMessage {
-    /// Why the card of this message says nothing yet: "Not verified yet" while its signature waits for
-    /// a check, or "Couldn’t verify message" when no check can follow. Its name, address and text then
+    /// Why the card of this message says nothing: "Message not verified yet" while its signature waits
+    /// for a check, or "Couldn’t verify message" when no check can follow. Its name, address and text then
     /// show nowhere, neither in the chat nor in previews and search. Nil for a verified card, for one of
     /// ours and for a message without a card. A card with an invalid signature follows the rules of any
     /// such message.
     public var withheldContactReason: String? {
-        let notice = SignatureNotice(self)
-        return sharedContact != nil && (notice == .pending || notice == .unavailable) ? notice.title : nil
+        guard sharedContact != nil else { return nil }
+        switch SignatureNotice(self) {
+        case .pending: return "Message not verified yet"
+        case .unavailable: return "Couldn’t verify message"
+        case .none, .invalid: return nil
+        }
     }
+
+    /// Whether a report can include this message. A card that is not verified says nothing here, so its
+    /// text, which has the same name and address, never leaves the device either.
+    public var canBeEvidence: Bool { withheldContactReason == nil }
 
     /// The text the sender added to a contact card: the title of the message, and its text when that
     /// says something else than the card. Nil for a card alone, for one that is not verified, and for a
@@ -81,8 +89,8 @@ extension StoredMessage {
         return words.isEmpty ? nil : words.joined(separator: "\n")
     }
 
-    /// The text of the message on Message info: for a card that is not verified only "Contact card",
-    /// next to the reason; for an invalid signature what its previews say.
+    /// The text of the message on Message info: for a card that is not verified only "Contact details
+    /// hidden", next to the state of its signature; for an invalid signature what its previews say.
     public var infoText: String {
         if SignatureNotice(self) == .invalid { return SignatureNotice.invalidPreview }
         return withheldContactReason == nil ? text : SharedContact.withheldTitle

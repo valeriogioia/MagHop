@@ -7,11 +7,11 @@ import Foundation
 @testable import MessengerUI
 import Testing
 
-/// A report includes the text of a contact card, so its screens say when the card is not verified.
+/// A report includes the text of a contact card only once the card is verified (`StoredMessage.canBeEvidence`).
 @Suite("Contact cards in a report")
 @MainActor
 struct SharedContactReportTests {
-    @Test("The line over a card says that it is not verified, and only then")
+    @Test("The line over a message says who wrote it and when, for a hidden card too")
     func origin() {
         let card = SharedContact(destination: Data(repeating: 1, count: 16), name: "Eli Brooks")
         var message = StoredMessage(
@@ -19,8 +19,8 @@ struct SharedContactReportTests {
             signature: .unknownSender
         )
         message.sharedContact = card
-        #expect(ReportFlowView.origin(of: message, name: "Maya", time: "9:41") == "Maya · 9:41 · Not verified yet")
+        #expect(ReportFlowView.origin(of: message, name: "Maya", time: "9:41") == "Maya · 9:41" && !message.canBeEvidence)
         message.signature = .valid
-        #expect(ReportFlowView.origin(of: message, name: "Maya", time: "9:41") == "Maya · 9:41")
+        #expect(ReportFlowView.origin(of: message, name: "Maya", time: "9:41") == "Maya · 9:41" && message.canBeEvidence)
     }
 }

@@ -178,7 +178,10 @@ enum SearchHighlight {
             let end = text.index(start, offsetByCharacters: length)
             text[start ..< end].backgroundColor = Color(red: 1, green: 0.87, blue: 0.4)
             text[start ..< end].foregroundColor = Color.black
-            text[start ..< end].inlinePresentationIntent = .stronglyEmphasized
+            // An address keeps its monospaced digits.
+            for run in text[start ..< end].runs {
+                text[run.range].inlinePresentationIntent = (run.inlinePresentationIntent ?? []).union(.stronglyEmphasized)
+            }
         }
         return text
     }

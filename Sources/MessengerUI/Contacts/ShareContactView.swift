@@ -233,6 +233,13 @@ private struct ShareContactScreen: View {
                     .frame(width: 0, height: 0)
                     .opacity(0)
                     .accessibilityHidden(true)
+                // The first Tab on iPad goes to the search; then the system moves the focus.
+                Button(ContactShareText.fieldLabel) { _ = press(.find, in: proxy) }
+                    .keyboardShortcut(.tab, modifiers: [])
+                    .disabled(surface != .wide || !results.showsField || focus.current != nil)
+                    .frame(width: 0, height: 0)
+                    .opacity(0)
+                    .accessibilityHidden(true)
             }
         }
         .duoTextColors()
@@ -317,6 +324,8 @@ private struct ShareContactScreen: View {
             // Interpolated, so that a name is never read as Markdown.
             MagHopPrimaryButton(title: "\(share.sendTitle(on: surface))", systemImage: "paperplane.fill", action: send)
                 .disabled(share.recipient == nil || share.isSending)
+                // Return chooses the recipient, so Send takes Command-Return.
+                .keyboardShortcut(.return, modifiers: .command)
                 .accessibilityLabel(share.spokenSendTitle)
         }
         .padding(.horizontal, split?.isSeated == true ? 0 : inset)

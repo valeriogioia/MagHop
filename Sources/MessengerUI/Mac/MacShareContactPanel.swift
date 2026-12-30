@@ -87,8 +87,8 @@ private struct MacShareContactForm: View {
         .focusEffectDisabled()
         .focused($focus, equals: .screen)
         .onKeyPress(.tab) {
-            // As in Contacts, while the Mac moves the focus only between text fields.
-            guard !NSApp.isFullKeyboardAccessEnabled, focus == .screen else { return .ignored }
+            // The first Tab goes to the search, also while Tab moves between all controls.
+            guard focus == .screen else { return .ignored }
             focus = results.showsField ? .field : .offer
             return .handled
         }

@@ -46,6 +46,21 @@ public struct ReportDraft: Equatable, Sendable {
         }
     }
 
+    /// What the message selection says after a chosen message was hidden and taken out.
+    public static let hiddenMessageNotice = "A selected message is hidden now and was removed. Review your report again."
+
+    /// Takes out the chosen messages that are hidden in `conversation`, as a contact card that is not
+    /// verified. They do not come back by themselves once they can be shown.
+    ///
+    /// - Returns: Whether one was chosen: the report then needs a new review.
+    @discardableResult
+    public mutating func removeHiddenMessages(in conversation: [StoredMessage]) -> Bool {
+        let hidden = conversation.filter { !$0.canBeEvidence && selectedMessageIDs.contains($0.id) }.map(\.id)
+        guard !hidden.isEmpty else { return false }
+        selectedMessageIDs.subtract(hidden)
+        return true
+    }
+
     /// Whether the review can be prepared: a reason is chosen and the note fits.
     public var canReview: Bool {
         reason != nil && note.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count <= AbuseReport.maximumNoteLength
@@ -86,10 +101,18 @@ extension MessengerModel {
         return draft
     }
 
-    /// Keeps the user's changes to a draft. Ignored while that report is being submitted.
-    public func updateReportDraft(_ draft: ReportDraft) {
-        guard reportStates[draft.destination] != .submitting else { return }
-        reportDrafts[draft.destination] = draft
+    /// Keeps the user's changes to a draft, without the chosen messages that are hidden. Ignored
+    /// while that report is being submitted.
+    ///
+    /// - Returns: false when a hidden message was taken out: show the selection again, and submit only
+    ///   after a new review.
+    @discardableResult
+    public func updateReportDraft(_ draft: ReportDraft) -> Bool {
+        guard reportStates[draft.destination] != .submitting else { return true }
+        var kept = draft
+        let isChanged = kept.removeHiddenMessages(in: messages(with: draft.destination))
+        reportDrafts[draft.destination] = kept
+        return !isChanged
     }
 
     /// Cancel: forgets the draft about `destination`. The block state is unchanged.
@@ -100,7 +123,8 @@ extension MessengerModel {
     }
 
     /// The messages that can be selected for a report about `destination`: those received from
-    /// it, oldest first.
+    /// it, oldest first. Those that cannot be evidence (`StoredMessage.canBeEvidence`) are among them, to
+    /// be shown as hidden and without a choice.
     public func reportableMessages(about destination: Data) -> [StoredMessage] {
         messages(with: destination).filter { $0.direction == .inbound }
     }
@@ -136,6 +160,11 @@ extension MessengerModel {
         switch reviewReport(about: destination) {
         case .success(let built):
             report = built
+        case .failure(.hiddenMessage):
+            // It was hidden after the review: nothing goes out until the user reviewed the rest.
+            reportDrafts[destination]?.removeHiddenMessages(in: messages(with: destination))
+            reportStates[destination] = nil
+            return .idle
         case .failure(let error):
             let submissionError: ReportSubmissionError
             if case .tooLarge = error {
