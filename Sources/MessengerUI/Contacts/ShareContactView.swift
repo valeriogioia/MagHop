@@ -106,7 +106,7 @@ private struct ShareContactScreen: View {
             }
         }
         .background(MagHopSurface.background.ignoresSafeArea())
-        .modifier(ContactTaskBar(title: ContactShareText.share, surface: surface, hasOwnHeader: split != nil, close: close))
+        .modifier(ContactTaskBar(title: ContactShareText.share, surface: surface, hasOwnHeader: split != nil, close: leave))
         .onChange(of: share.announcement) { _, announcement in
             guard let announcement else { return }
             var words = AttributedString(announcement.text)
@@ -120,7 +120,11 @@ private struct ShareContactScreen: View {
                 report(.recipientUnavailable)
             }
         }
-        .onDisappear { share.cancelAnnouncement() }
+        .onChange(of: results.destinations) {
+            if share.dropUnavailableRecipient() { report(.recipientUnavailable) }
+        }
+        .onAppear { share.open() }
+        .onDisappear { share.close() }
         #if DEBUG
         .task {
             if await SharedContactBoard.play(share) { keyboard = .field }
@@ -133,7 +137,7 @@ private struct ShareContactScreen: View {
     /// The card and its note beside the list on the opened iPhone Duo, or above the fold with Send.
     private func overview(_ split: ActivePeerSplit) -> some View {
         VStack(spacing: 0) {
-            ContactTaskHeader(title: ContactShareText.share, close: close)
+            ContactTaskHeader(title: ContactShareText.share, close: leave)
                 .padding(.top, split.isSeated ? 6 : 24)
             if split.isSeated {
                 // Send right under the card, or at the fold where large text fills the space.
@@ -331,6 +335,12 @@ private struct ShareContactScreen: View {
         if !byKey { keyboard = nil }
     }
 
+    /// Goes back without sending; a Send under way opens no chat.
+    private func leave() {
+        share.close()
+        close()
+    }
+
     /// Hands the card over and opens the chat with the recipient, or says why it could not.
     private func send() {
         guard let recipient = share.recipient else { return }
@@ -364,7 +374,7 @@ private struct ShareContactScreen: View {
         case .focus(.screen): focus.move(to: nil)
         case .focus(let target): focus.move(to: target)
         case .open(let destination): choose(destination, byKey: true)
-        case .close: close()
+        case .close: leave()
         case .handled, .cancelConfirmation, .addContact, .back: break
         }
         return true

@@ -175,6 +175,8 @@ public final class ContactShareModel {
     }
     /// Whether the card is being handed over, or was.
     public private(set) var isSending = false
+    /// Whether the picker was closed: what Send says afterwards has nobody to hear it.
+    @ObservationIgnored private var isClosed = false
 
     /// The address chosen, which may have become unavailable since (see `recipient`).
     private var selection: Data?
@@ -290,12 +292,12 @@ public final class ContactShareModel {
     }
 
     /// Takes the choice back when the card can no longer go to the person chosen, who was removed or
-    /// blocked while the picker was open.
+    /// blocked while the picker was open, or whom a new name took out of the search result.
     ///
     /// - Returns: Whether somebody was chosen: then say so once (`ContactShareText.refusal`).
     public func dropUnavailableRecipient() -> Bool {
-        guard selection != nil, recipient == nil else { return false }
-        selection = nil
+        guard let selection, !results().destinations.contains(selection) else { return false }
+        self.selection = nil
         return true
     }
 
@@ -314,8 +316,15 @@ public final class ContactShareModel {
     /// The count to speak after the search was edited.
     public var announcement: SearchAnnouncement? { announcer.latest }
 
-    /// Drops a count that was not spoken yet, when the picker closes.
-    public func cancelAnnouncement() {
+    /// The picker is on screen, again after something covered it.
+    public func open() {
+        isClosed = false
+    }
+
+    /// The picker closes: a count that was not spoken yet is dropped, and a Send under way opens no
+    /// chat any more.
+    public func close() {
+        isClosed = true
         announcer.cancel()
     }
 
@@ -323,11 +332,14 @@ public final class ContactShareModel {
     /// is not chosen any more afterwards, and the picker stays usable.
     ///
     /// - Returns: The id of the message, or why nothing was sent; nil when the card is already on its
-    ///   way.
+    ///   way, or when the picker was closed in the meantime.
     @discardableResult
     public func send() async -> Result<UUID, ContactShareRefusal>? {
         guard !isSending else { return nil }
-        guard let selection else { return .failure(.recipientUnavailable) }
+        guard let selection, results().destinations.contains(selection) else {
+            self.selection = nil
+            return .failure(.recipientUnavailable)
+        }
         isSending = true
         let result = await contacts.share(offer, with: selection)
         // Sent once: only a refusal leaves the picker usable.
@@ -335,7 +347,7 @@ public final class ContactShareModel {
             isSending = false
             if refusal == .recipientUnavailable { self.selection = nil }
         }
-        return result
+        return isClosed ? nil : result
     }
 
     /// Everybody saved in order, worked out again only when somebody or a name changed.

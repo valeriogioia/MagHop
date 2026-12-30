@@ -53,6 +53,8 @@
   you chose and a block stay as they are. Until the signature of a card is verified you see only
   **Contact card** and **Not verified yet**. Chats shows **Contact ·** with the name. Other LXMF apps show
   the card as a text with the address.
+- Two people whose names look the same also show the end of their address in Chats when the names differ
+  only in invisible characters, case or accents. Before, such a name could pass for somebody else's.
 - Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
   behind and no longer followed new messages after the display woke up.
 - iPhone Duo, closed: a video in a chat stays inside its bubble. It was wider and ran under the buttons

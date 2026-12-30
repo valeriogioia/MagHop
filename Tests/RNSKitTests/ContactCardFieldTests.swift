@@ -143,6 +143,12 @@ struct ContactCardFieldTests {
         #expect(Self.parse(meta: [entry, binEntry]) == .malformed)
         let field = MsgPackPair(key: .int(0xFD), value: .map([entry]))
         #expect(LXMFContactCard.parse(fields: .map([field, field])) == .malformed)
+        // The field twice, with the card in only one of them.
+        for other in [MsgPackValue.map([]), .int(1)] {
+            let repeated = MsgPackPair(key: .int(0xFD), value: other)
+            #expect(LXMFContactCard.parse(fields: .map([field, repeated])) == .malformed)
+            #expect(LXMFContactCard.parse(fields: .map([repeated, field])) == .malformed)
+        }
     }
 
     @Test("Other fields are not cards")

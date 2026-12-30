@@ -66,7 +66,7 @@ private struct MacShareContactForm: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Button("Cancel", action: close)
+            Button("Cancel", action: leave)
                 .buttonStyle(.macPanel(.plain))
                 .keyboardShortcut(.cancelAction)
             Button(action: send) {
@@ -90,7 +90,10 @@ private struct MacShareContactForm: View {
             focus = results.showsField ? .field : .offer
             return .handled
         }
-        .onAppear { focus = .screen }
+        .onAppear {
+            share.open()
+            focus = .screen
+        }
         .onChange(of: results.focus(keeping: focus)) { _, kept in
             if focus != kept { focus = kept }
         }
@@ -107,7 +110,10 @@ private struct MacShareContactForm: View {
             words.accessibilitySpeechAnnouncementPriority = .low
             AccessibilityNotification.Announcement(words).post()
         }
-        .onDisappear { share.cancelAnnouncement() }
+        .onChange(of: results.destinations) {
+            if share.dropUnavailableRecipient() { report(.recipientUnavailable) }
+        }
+        .onDisappear { share.close() }
         #if DEBUG
         .task {
             if await SharedContactBoard.play(share) { focus = .field }
@@ -170,6 +176,12 @@ private struct MacShareContactForm: View {
         }
     }
 
+    /// Goes back without sending; a Send under way opens no chat.
+    private func leave() {
+        share.close()
+        close()
+    }
+
     /// Hands the card over and opens the chat with the recipient, or says why it could not.
     private func send() {
         guard let recipient = share.recipient else { return }
@@ -200,7 +212,7 @@ private struct MacShareContactForm: View {
                 focus = target
             }
         case .open(let destination): share.choose(destination, on: .wide)
-        case .close: close()
+        case .close: leave()
         case .handled, .cancelConfirmation, .addContact, .back: break
         }
         return true

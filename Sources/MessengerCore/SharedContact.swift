@@ -71,15 +71,21 @@ extension StoredMessage {
         return sharedContact != nil && (notice == .pending || notice == .unavailable) ? notice.title : nil
     }
 
-    /// The text the sender added to a contact card: the message text when it says something else
-    /// than the card. Nil for a card alone, for one that is not verified, and for a message without a
-    /// card. Show it with the card, so that nothing the sender wrote is hidden.
+    /// The text the sender added to a contact card: the title of the message, and its text when that
+    /// says something else than the card. Nil for a card alone, for one that is not verified, and for a
+    /// message without a card. Show it with the card, so that nothing the sender wrote is hidden.
     public var sharedContactNote: String? {
-        guard let sharedContact, withheldContactReason == nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !LXMFContactCard.isFallbackText(text, destination: sharedContact.destination, name: sharedContact.name) else {
-            return nil
-        }
-        return text
+        guard let sharedContact, withheldContactReason == nil else { return nil }
+        let isFallback = LXMFContactCard.isFallbackText(text, destination: sharedContact.destination, name: sharedContact.name)
+        let words = [title, isFallback ? "" : text].filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return words.isEmpty ? nil : words.joined(separator: "\n")
+    }
+
+    /// The text of the message on Message info: for a card that is not verified only "Contact card",
+    /// next to the reason; for an invalid signature what its previews say.
+    public var infoText: String {
+        if SignatureNotice(self) == .invalid { return SignatureNotice.invalidPreview }
+        return withheldContactReason == nil ? text : SharedContact.withheldTitle
     }
 
     /// The text of the message in one line of the chat list, a notification or a quote: for a

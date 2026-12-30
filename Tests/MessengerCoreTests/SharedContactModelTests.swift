@@ -30,11 +30,12 @@ struct SharedContactModelTests {
     /// A message from Maya with a card, stored and returned.
     @discardableResult
     func receive(
-        _ card: SharedContact?, text: String? = nil, hash: UInt8 = 1, signature: MessageSignature = .valid, in harness: Harness
+        _ card: SharedContact?, title: String = "", text: String? = nil, hash: UInt8 = 1, signature: MessageSignature = .valid,
+        in harness: Harness
     ) throws -> StoredMessage {
         let messageHash = Data(repeating: hash, count: 32)
         harness.model.handle(.received(InboundMessage(
-            messageHash: messageHash, source: Self.maya, sentAt: Self.now, receivedAt: Self.now, title: "",
+            messageHash: messageHash, source: Self.maya, sentAt: Self.now, receivedAt: Self.now, title: title,
             content: text ?? card?.fallbackText ?? "", signature: signature, route: .direct, sharedContact: card
         )))
         return try #require(harness.model.messages(with: Self.maya).last { $0.messageHash == messageHash })
@@ -214,6 +215,55 @@ struct SharedContactModelTests {
         #expect(picker.results().state == .noContacts)
     }
 
+    @Test("A chosen person whom a new name takes out of the search result is not chosen any more")
+    func renamedWhileChosen() async throws {
+        let harness = try await Harness()
+        harness.contacts.save(Self.eli)
+        harness.contacts.save(Self.maya)
+        hear(Self.maya, "Maya Chen", in: harness)
+        let picker = try #require(ContactShareModel(sharing: Self.eli, contacts: harness.contacts))
+        picker.text = "maya"
+        picker.select(Self.maya)
+        #expect(!picker.dropUnavailableRecipient() && picker.recipient == Self.maya)
+        hear(Self.maya, "Somebody else", in: harness)
+        #expect(picker.results().state == .noMatch)
+        // Send refuses by itself, also before the screen noticed.
+        #expect(await picker.send() == .failure(.recipientUnavailable))
+        #expect(picker.recipient == nil && !picker.isSending && sentCards(harness).isEmpty)
+        // The new name is no reason while the person is still listed.
+        picker.text = ""
+        picker.select(Self.maya)
+        hear(Self.maya, "Maya Chen", in: harness)
+        #expect(!picker.dropUnavailableRecipient() && picker.recipient == Self.maya)
+        picker.text = "maya"
+        hear(Self.maya, "Somebody else", in: harness)
+        #expect(picker.dropUnavailableRecipient() && !picker.dropUnavailableRecipient() && picker.recipient == nil)
+    }
+
+    @Test("A Send whose picker was closed in the meantime opens no chat")
+    func closedWhileSending() async throws {
+        let harness = try await Harness()
+        harness.contacts.save(Self.eli)
+        harness.contacts.save(Self.maya)
+        let picker = try #require(ContactShareModel(sharing: Self.eli, contacts: harness.contacts))
+        picker.select(Self.maya)
+        // Cancel comes while Send hands the card over.
+        withObservationTracking { _ = picker.isSending } onChange: {
+            MainActor.assumeIsolated { picker.close() }
+        }
+        #expect(await picker.send() == nil)
+        #expect(sentCards(harness).count == 1)
+        // A picker that comes back on screen, after a swipe back that was not finished, works as before.
+        let covered = try #require(ContactShareModel(sharing: Self.eli, contacts: harness.contacts))
+        covered.select(Self.maya)
+        covered.close()
+        covered.open()
+        guard case .success? = await covered.send() else {
+            Issue.record("not sent")
+            return
+        }
+    }
+
     @Test("Recent lists the last three people written with, once, and stays as it was")
     func recentRecipients() async throws {
         let harness = try await Harness()
@@ -357,7 +407,7 @@ struct SharedContactModelTests {
     func signatures() async throws {
         let harness = try await Harness()
         let contacts = harness.contacts
-        let pending = try receive(Self.card, hash: 1, signature: .unknownSender, in: harness)
+        let pending = try receive(Self.card, title: "Driver", hash: 1, signature: .unknownSender, in: harness)
         let forged = try receive(Self.card, hash: 2, signature: .invalid, in: harness)
         #expect(contacts.sharedContactState(of: pending) == .unverified && contacts.sharedContactState(of: forged) == .unverified)
         #expect(contacts.saveSharedContact(from: pending) == .refused && contacts.saveSharedContact(from: forged) == .refused)
@@ -371,16 +421,20 @@ struct SharedContactModelTests {
         #expect(ChatSummary(peer: StoredPeer(destination: Self.maya), lastMessage: pending).preview == "Contact card · Not verified yet")
         #expect(MessageNotification(message: pending, senderName: "Maya", badge: 1).body == "Contact card · Not verified yet")
         #expect(MessageAction.actions(for: pending) == [.info])
+        #expect(pending.infoText == "Contact card" && forged.infoText == SignatureNotice.invalidPreview)
         #expect(ChatSearch.matches("Eli", in: [pending]) { _ in nil }.isEmpty)
+        #expect(ChatSearch.matches("Driver", in: [pending]) { _ in nil }.isEmpty)
         let index = MessageSearchIndex()
         index.update(Self.maya, messages: harness.model.messages(with: Self.maya))
-        #expect(index.search("Eli").isEmpty)
+        #expect(index.search("Eli").isEmpty && index.search("Driver").isEmpty)
         // The stored verdict counts, not the one the screen still has.
         harness.model.handle(.signatureUpdated(messageHash: Data(repeating: 1, count: 32), signature: .valid))
         let verified = try #require(harness.model.message(pending.id, with: Self.maya))
         #expect(verified.withheldContactReason == nil)
         index.update(Self.maya, messages: harness.model.messages(with: Self.maya))
         #expect(index.search("Eli").map(\.messageID) == [verified.id])
+        #expect(index.search("Driver").map(\.messageID) == [verified.id])
+        #expect(verified.sharedContactNote == "Driver" && verified.infoText == Self.card.fallbackText)
         #expect(contacts.sharedContactState(of: verified) == .new)
         guard case .saved = contacts.saveSharedContact(from: pending) else {
             Issue.record("not saved once verified")
@@ -423,6 +477,9 @@ struct SharedContactModelTests {
         // A text for another address than the card's is shown too.
         let swapped = try receive(Self.card, text: SharedContact(destination: Self.twin, name: "Eli Brooks").fallbackText, hash: 2, in: harness)
         #expect(swapped.sharedContactNote == swapped.text)
+        // So is the title of the message, over the text.
+        let titled = try receive(Self.card, title: "Saturday", text: "Ask him about the seats", hash: 3, in: harness)
+        #expect(titled.sharedContactNote == "Saturday\nAsk him about the seats")
     }
 
     @Test("Search finds a card by its name and its full address")

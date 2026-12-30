@@ -88,10 +88,10 @@ public enum LXMFContactCard {
     /// Reads the card, if any, of a message's fields (`LXMFMessage.Unpacked.fields`).
     public static func parse(fields: MsgPackValue) -> Content {
         guard let pairs = fields.mapValue else { return .none }
-        let maps = pairs.filter { $0.key == .int(LXMFProfilePhoto.customMetaField) }.compactMap(\.value.mapValue)
-        let entries = maps.joined().filter { $0.key.bytesValue == Data(metaKey.utf8) }
+        let metas = pairs.filter { $0.key == .int(LXMFProfilePhoto.customMetaField) }
+        let entries = metas.compactMap(\.value.mapValue).joined().filter { $0.key.bytesValue == Data(metaKey.utf8) }
         guard let entry = entries.first else { return .none }
-        guard entries.count == 1, let items = entry.value.arrayValue, (1...maximumElements).contains(items.count),
+        guard metas.count == 1, entries.count == 1, let items = entry.value.arrayValue, (1...maximumElements).contains(items.count),
               let address = items[0].binaryValue, address.count == addressLength else { return .malformed }
         guard items.count > 1 else { return .card(Card(destination: address)) }
         guard let name = items[1].stringValue, name.utf8.count <= maximumNameLength else { return .malformed }

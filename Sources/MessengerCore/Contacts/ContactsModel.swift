@@ -99,8 +99,8 @@ public final class ContactsModel {
         return list[position]
     }
 
-    /// How many known peers show `name` (already trimmed): their alias when saved, else their
-    /// announced name. Counted once per change of the peers or the contacts, so conversation
+    /// How many known peers show `name`, or one that looks the same (`ActivePeerText.nameKey(_:)`):
+    /// their alias when saved, else their announced name. Counted once per change of the peers or the contacts, so conversation
     /// titles can tell same-named peers apart without scanning every peer on each render.
     public func shownNameCount(_ name: String) -> Int {
         // Read both lists so a screen that asks is updated when either changes.
@@ -108,7 +108,7 @@ public final class ContactsModel {
         _ = contacts
         let revisions = (peers: messenger.peersRevision, contacts: contactsRevision)
         if let cache = shownNameCache, cache.peers == revisions.peers, cache.contacts == revisions.contacts {
-            return cache.counts[name] ?? 0
+            return cache.counts[ActivePeerText.nameKey(name)] ?? 0
         }
         var counts: [String: Int] = [:]
         for peer in peers {
@@ -117,11 +117,11 @@ public final class ContactsModel {
                 shown.displayName = alias
             }
             if let trimmed = shown.trimmedName {
-                counts[trimmed, default: 0] += 1
+                counts[ActivePeerText.nameKey(trimmed), default: 0] += 1
             }
         }
         shownNameCache = (revisions.peers, revisions.contacts, counts)
-        return counts[name] ?? 0
+        return counts[ActivePeerText.nameKey(name)] ?? 0
     }
 
     /// Whether a destination is a saved contact.

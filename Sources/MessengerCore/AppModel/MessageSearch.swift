@@ -293,9 +293,10 @@ public final class MessageSearchIndex: @unchecked Sendable {
 
     /// The text Chats search reads for `message`: the visible title and body, without photo
     /// file name labels, joined by a line break when both have text. A contact card is found by its
-    /// public name and its complete address.
+    /// public name, its complete address and what the sender added, and by nothing before it is verified.
     public static func searchableText(of message: StoredMessage) -> String {
-        [PhotoCaption.visibleTitle(of: message), message.sharedContact == nil ? PhotoCaption.visibleBody(of: message) : message.searchText]
+        guard message.sharedContact == nil else { return message.searchText }
+        return [PhotoCaption.visibleTitle(of: message), PhotoCaption.visibleBody(of: message)]
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .joined(separator: "\n")
     }
