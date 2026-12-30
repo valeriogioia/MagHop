@@ -54,6 +54,8 @@ private final class Coverage {
     private(set) var arrivals: [[Double]]
     /// Announces written to a node that was gone.
     private(set) var lost = 0
+    /// The nodes whose connection is dead: what is written to them is lost.
+    var dead: Set<Int> = []
     private var marks: [String: Date] = [:]
 
     /// The times of the app, without the packets other suites look at.
@@ -122,7 +124,7 @@ private final class Coverage {
             marks[key] = time
             // An older time is one that was given back.
             guard isLater else { continue }
-            if nodes[index].losesPackets {
+            if dead.contains(index) {
                 lost += 1
                 continue
             }
@@ -131,6 +133,13 @@ private final class Coverage {
             #expect(await eventually(timeout: 10) { node.parsed(.announce).count >= count })
             arrivals[index].append(minute)
         }
+    }
+
+    /// Lets the connections to the nodes at `indices` die without a word: they take every write, and
+    /// nothing arrives.
+    func die(_ indices: [Int]) {
+        indices.forEach { nodes[$0].loseClient() }
+        dead.formUnion(indices)
     }
 
     /// Lets the app run for a while, with a tick every `step` seconds.
@@ -173,13 +182,16 @@ private final class Coverage {
         let number = await connection
         if closedByServer {
             // A node can only drop a connection it has taken, which on a loaded machine is later than
-            // the engine is connected.
-            let last = await engine.core.sendLast(), nodes = nodes
-            #expect(await eventually { nodes.allSatisfy { $0.packets.contains { $0.raw == last } } })
+            // the engine is connected. A dead one was taken: it carried the first announce.
+            if dead.isEmpty {
+                let last = await engine.core.sendLast(), nodes = nodes
+                #expect(await eventually { nodes.allSatisfy { $0.packets.contains { $0.raw == last } } })
+            }
             nodes.forEach { $0.dropClient() }
         } else {
             await engine.core.loseConnections()
         }
+        dead = []
         await connected(after: number)
     }
 
@@ -257,10 +269,9 @@ struct AnnounceCoverageTests {
                 await app.tick()
                 await app.connected(after: number)
             case .endsAfterWrite, .timesOutAfterWrite:
-                app.nodes.forEach { $0.losesPackets = true }
+                app.die(Array(0 ..< servers))
                 await app.pass(seconds: fate == .endsAfterWrite ? 3 : 32)
                 #expect(app.lost == (ready > 15.1 ? servers : 0))
-                app.nodes.forEach { $0.losesPackets = false }
                 await app.reconnect(closedByServer: fate == .endsAfterWrite)
                 ready = app.minute
             }
@@ -273,11 +284,11 @@ struct AnnounceCoverageTests {
         let app = try await Coverage(servers: 2)
         await app.pass(until: 5)
         app.clock.advance(by: 20 * 60)
-        app.nodes[0].losesPackets = true
+        app.die([0])
         await app.pass(seconds: 4)
         #expect(app.lost == 1)
         #expect(app.arrivals.map(\.count) == [1, 2])
-        app.nodes[0].losesPackets = false
+        app.dead = []
         app.nodes[0].dropClient()
         for _ in 0 ..< 500 where await app.connection < 3 { try await Task.sleep(for: .milliseconds(10)) }
         await app.connected(after: 1)
@@ -335,10 +346,10 @@ struct AnnounceCoverageTests {
         let app = try await Coverage(servers: servers)
         await app.engine.networkPathChanged(signature: "satisfied wifi")
         await app.pass(until: 14.9)
-        app.nodes.forEach { $0.losesPackets = true }
+        app.die(Array(0 ..< servers))
         await app.pass(seconds: 30)
         #expect(app.lost == servers)
-        app.nodes.forEach { $0.losesPackets = false }
+        app.dead = []
         await app.engine.networkPathChanged(signature: "satisfied cellular")
         await app.reconnect(closedByServer: false)
         await app.expectSecond(ready: app.minute)

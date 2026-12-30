@@ -61,6 +61,13 @@ struct RouteHarness {
         await engine.start(servers: servers, displayName: "Route", knownPeers: [])
         let accepted = nodes
         #expect(await eventually { accepted.allSatisfy { $0.connections == 1 } })
+        // The engine learns of a connection on its own: a clock that moves before it does would leave
+        // the announce of that server waiting for good.
+        let giveUp = Date().addingTimeInterval(60)
+        while await engine.core.connections.count < count, Date() < giveUp {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(await engine.core.connections.count == count)
         return RouteHarness(clock: clock, nodes: nodes, servers: servers, engine: engine, events: events)
     }
 

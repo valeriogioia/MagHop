@@ -245,6 +245,8 @@ final class FakeNode: @unchecked Sendable {
 
     // Queue-confined state.
     private var connection: NWConnection?
+    /// The client whose packets are lost from some moment on.
+    private var lostClient: NWConnection?
     /// What was sent before the first client was accepted.
     private var waiting: [Data] = []
     private var deframer = HDLC.Deframer()
@@ -360,6 +362,12 @@ final class FakeNode: @unchecked Sendable {
         }
     }
 
+    /// Loses all that the current client sends from now on, also what arrives after the next client
+    /// came: its connection stays open and takes every write. The next clients are heard again.
+    func loseClient() {
+        queue.sync { lostClient = connection }
+    }
+
     /// Sends one packet, framed, to the current client.
     func send(_ packet: Data) {
         write(HDLC.frame(packet))
@@ -440,7 +448,7 @@ final class FakeNode: @unchecked Sendable {
                 }
             }
             guard client === self.connection else { return }
-            if let data, !data.isEmpty, !self.losesPackets {
+            if let data, !data.isEmpty, !self.losesPackets, client !== self.lostClient {
                 let frames = self.deframer.feed(data).filter { !$0.isEmpty }
                 self.recorded.withLock { recorded in
                     recorded.packets += frames.map { Received(connection: number, raw: $0) }
