@@ -676,7 +676,10 @@ struct ActivePeerSearchFieldKeys: ViewModifier {
             .onKeyPress(.downArrow) { answer(.down) }
             .onKeyPress(.upArrow) { isOnRow ? answer(.up) : .ignored }
             .onKeyPress(.escape) { answer(.escape) }
-            .onKeyPress(.return) { opensFirstMatch || isOnRow ? answer(.confirm) : .ignored }
+            .onKeyPress(keys: [.return]) { press in
+                // Command-Return belongs to the screen, as Send in Share contact.
+                (opensFirstMatch || isOnRow) && !press.modifiers.contains(.command) ? answer(.confirm) : .ignored
+            }
             .onKeyPress(.space) { isOnRow ? answer(.confirm) : .ignored }
     }
 

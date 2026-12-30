@@ -233,6 +233,13 @@ private struct ShareContactScreen: View {
                     .frame(width: 0, height: 0)
                     .opacity(0)
                     .accessibilityHidden(true)
+                // The first Tab on iPad goes to the search; then the system moves the focus.
+                Button(ContactShareText.fieldLabel) { _ = press(.find, in: proxy) }
+                    .keyboardShortcut(.tab, modifiers: [])
+                    .disabled(surface != .wide || !results.showsField || focus.current != nil)
+                    .frame(width: 0, height: 0)
+                    .opacity(0)
+                    .accessibilityHidden(true)
             }
         }
         .duoTextColors()
@@ -317,6 +324,8 @@ private struct ShareContactScreen: View {
             // Interpolated, so that a name is never read as Markdown.
             MagHopPrimaryButton(title: "\(share.sendTitle(on: surface))", systemImage: "paperplane.fill", action: send)
                 .disabled(share.recipient == nil || share.isSending)
+                // Return chooses the recipient, so Send takes Command-Return.
+                .keyboardShortcut(.return, modifiers: .command)
                 .accessibilityLabel(share.spokenSendTitle)
         }
         .padding(.horizontal, split?.isSeated == true ? 0 : inset)
@@ -329,10 +338,10 @@ private struct ShareContactScreen: View {
         }
     }
 
-    /// Chooses a recipient; the software keyboard leaves, a hardware one stays in the list.
-    private func choose(_ destination: Data, byKey: Bool = false) {
+    /// Chooses a recipient; the software keyboard leaves.
+    private func choose(_ destination: Data) {
         share.choose(destination, on: surface)
-        if !byKey { keyboard = nil }
+        keyboard = nil
     }
 
     /// Goes back without sending; a Send under way opens no chat.
@@ -373,7 +382,8 @@ private struct ShareContactScreen: View {
             }
         case .focus(.screen): focus.move(to: nil)
         case .focus(let target): focus.move(to: target)
-        case .open(let destination): choose(destination, byKey: true)
+        // Only chooses: a key held or pressed again does not take the choice back.
+        case .open(let destination): share.select(destination)
         case .close: leave()
         case .handled, .cancelConfirmation, .addContact, .back: break
         }

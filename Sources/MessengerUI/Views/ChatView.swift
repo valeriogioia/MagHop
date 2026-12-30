@@ -3205,7 +3205,7 @@ struct MessageRow: View {
                     } else if !message.visibleText.isEmpty {
                         // At accessibility sizes the files leave no room for their caption.
                         if files.isEmpty || !dynamicTypeSize.isAccessibilitySize {
-                            Text(message.visibleText)
+                            ProseWithAddresses(message.visibleText)
                                 .lineLimit(lines)
                                 .truncationMode(.tail)
                         }
@@ -3975,7 +3975,7 @@ struct MessageRow: View {
                 SharedContactIdentity(card: card, isOutgoing: false)
                     .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
                 if let note = message.sharedContactNote {
-                    Text(verbatim: note).font(ConversationType.body).fixedSize(horizontal: false, vertical: true)
+                    ProseWithAddresses(note).font(ConversationType.body).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.vertical, 6)

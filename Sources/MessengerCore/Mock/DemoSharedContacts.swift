@@ -119,7 +119,10 @@ public enum SharedContactBoard: String, CaseIterable, Sendable {
         Self.receive(mine.fallbackText, card: mine, from: peer, at: minutes(0.7), store: store)
         Self.receive(unnamed.fallbackText, card: unnamed, from: peer, at: minutes(0.6), store: store)
         Self.receive("This is the driver I told you about.", card: card, from: peer, at: minutes(0.5), store: store)
-        Self.receive(card.fallbackText, card: card, from: peer, at: minutes(0.4), signature: .unknownSender, store: store)
+        Self.receive(card.fallbackText, card: card, from: peer, at: minutes(0.45), signature: .unknownSender, store: store)
+        Self.receive(card.fallbackText, card: card, from: peer, at: minutes(0.4), signature: .unknownSender, checkEnded: true, store: store)
+        // An address in ordinary text.
+        Self.receive("Eli’s address is \(Self.eli.destination.hex), just in case.", from: peer, at: minutes(0.35), store: store)
         Self.send(card.fallbackText, card: card, to: peer, at: minutes(0.3), fails: true, store: store)
     }
 
@@ -175,10 +178,10 @@ public enum SharedContactBoard: String, CaseIterable, Sendable {
         return !share.text.isEmpty
     }
 
-    /// Stores a received message, read.
+    /// Stores a received message, read. With `checkEnded`, one whose signature can no longer be checked.
     private static func receive(
         _ text: String, card: SharedContact? = nil, from peer: Data, at date: Date, signature: MessageSignature = .valid,
-        store: MessengerStore
+        checkEnded: Bool = false, store: MessengerStore
     ) {
         let hash = Data("card-\(Int(date.timeIntervalSince1970 * 10))".utf8) + peer
         _ = store.addInbound(InboundMessage(
@@ -187,6 +190,10 @@ public enum SharedContactBoard: String, CaseIterable, Sendable {
             sharedContact: card
         ), read: true)
         guard signature == .unknownSender else { return }
+        if checkEnded {
+            store.endSignatureChecks(from: [peer], messageHashes: [hash])
+            return
+        }
         // Its bytes wait for the sender's key, so the check has not ended.
         store.applyAwaitingKeyChange(MessagesAwaitingKeyChange(added: [MessageAwaitingKey(
             messageHash: hash, source: peer, receivedAt: date.addingTimeInterval(2), route: .direct,

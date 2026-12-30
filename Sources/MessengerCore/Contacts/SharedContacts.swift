@@ -397,7 +397,7 @@ public enum ContactShareText {
     /// In place of the form for a blocked address.
     public static let blocked = "This address is blocked."
     /// The title of a card with our own address, which offers nothing.
-    public static let ownAddress = "Your address"
+    public static let ownAddress = "This is your address"
     /// Shown when a saved contact is gone before it opens, or when the message of a card is gone, or
     /// stopped being trusted, before Save contact.
     public static let unavailable = "This contact is no longer available."

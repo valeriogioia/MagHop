@@ -53,8 +53,11 @@
 - A card you get shows the name and the address with **Add contact**, or **View contact** when you have
   that person already. Nothing is saved before you review the address and press **Save contact**; a label
   you chose and a block stay as they are. Until the signature of a card is verified you see only
-  **Contact card** and **Not verified yet**. Chats shows **Contact ·** with the name. Other LXMF apps show
-  the card as a text with the address.
+  **Contact details hidden**, also in Message info, and a report can never include it. Chats shows
+  **Contact ·** with the name. Other LXMF apps show the card as a text with the address.
+- An LXMF address inside a message has digits of the same width, also in Message info and in a report. It
+  stays on one line, or takes two lines of 16 digits where the bubble is narrower, and more with the
+  largest text. Before, iPhone broke it anywhere and added a hyphen that is not a part of it.
 - Two people whose names look the same also show the end of their address in Chats when the names differ
   only in invisible characters, case or accents. Before, such a name could pass for somebody else's.
 - **Active peers**, in **Connection**, in a server's details and while you search, shows a person's status

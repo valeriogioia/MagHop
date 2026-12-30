@@ -36,6 +36,8 @@ struct ReportFlowView: View {
     @ViewState private var draft: ReportDraft
     /// Whether the outcome of the last submission is on screen.
     @ViewState private var showsResult = false
+    /// Whether a chosen message was hidden and taken out since the last review.
+    @ViewState private var lostMessage = false
     /// Block now, after a failure.
     @ViewState private var blockRequest: SafetyRequest?
     /// Whether the local block retry after acceptance is running.
@@ -70,7 +72,10 @@ struct ReportFlowView: View {
                 applyScreenshot()
             }
             .onChange(of: draft) { _, updated in
-                model.updateReportDraft(updated)
+                if !model.updateReportDraft(updated) { reviewAgain() }
+            }
+            .onChange(of: hasHiddenChoice) { _, isHidden in
+                if isHidden { reviewAgain() }
             }
             .sheet(item: $blockRequest) { request in
                 SafetyConfirmationSheet(model: model, request: request) { _ in }
@@ -166,6 +171,24 @@ struct ReportFlowView: View {
         titleFocused = true
     }
 
+    /// Whether a chosen message is hidden now, as a contact card that is not verified.
+    private var hasHiddenChoice: Bool {
+        var kept = draft
+        return kept.removeHiddenMessages(in: model.messages(with: destination))
+    }
+
+    /// Takes the hidden messages out of the choice, and goes back to the selection from the review: only
+    /// what the user has seen there is sent. A report on its way went out as it was reviewed.
+    private func reviewAgain() {
+        guard !isSubmitting, draft.removeHiddenMessages(in: model.messages(with: destination)) else { return }
+        lostMessage = true
+        AccessibilityNotification.Announcement(ReportDraft.hiddenMessageNotice).post()
+        if showsResult || step == .review {
+            showsResult = false
+            go(.select)
+        }
+    }
+
     private var hasReportableMessages: Bool {
         !model.reportableMessages(about: destination).isEmpty
     }
@@ -192,35 +215,50 @@ struct ReportFlowView: View {
     /// Report this message? with the held message, before it is included.
     private var messageScreen: some View {
         let message = model.reportableMessages(about: destination).first { $0.id == draft.highlightedMessageID }
-        return ReportScreen(title: "Report this message?", message: "Choose whether to include this message in your report.", titleFocus: $titleFocused) {
+        let canInclude = message?.canBeEvidence ?? true
+        let helper = canInclude ? "Choose whether to include this message in your report."
+            : "This message can’t be included. You can still report \(name) and choose other messages."
+        let without = ScreenAction(title: "Continue without message") {
+            if let id = draft.highlightedMessageID {
+                draft.selectedMessageIDs.remove(id)
+            }
+            go(.reason)
+        }
+        return ReportScreen(title: "Report this message?", message: helper, titleFocus: $titleFocused) {
             if let message {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: Self.origin(of: message, name: name, time: time(message)))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    Text(verbatim: message.text)
-                        .font(.body)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let reason = message.withheldContactReason {
+                        SharedContactPlaceholder(reason: reason)
+                            .padding(.top, 4)
+                    } else {
+                        ProseWithAddresses(message.text)
+                            .font(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .reportCard()
                 .accessibilityElement(children: .combine)
             }
-            ReportHint("You can change your selection before sending.")
+            if canInclude {
+                ReportHint("You can change your selection before sending.")
+            }
         } footer: {
-            ScreenActions(
-                primary: ScreenAction(title: "Include this message") {
-                    draft.includeHighlightedMessage()
-                    go(.reason)
-                },
-                secondary: ScreenAction(title: "Continue without message") {
-                    if let id = draft.highlightedMessageID {
-                        draft.selectedMessageIDs.remove(id)
-                    }
-                    go(.reason)
-                }
-            )
+            if canInclude {
+                ScreenActions(
+                    primary: ScreenAction(title: "Include this message") {
+                        draft.includeHighlightedMessage()
+                        go(.reason)
+                    },
+                    secondary: without
+                )
+            } else {
+                ScreenActions(primary: without)
+            }
         }
     }
 
@@ -266,28 +304,50 @@ struct ReportFlowView: View {
                 RowGroup {
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         if index > 0 { ContactRowDivider() }
-                        ChoiceRow(
-                            title: message.text.isEmpty ? "Attachment" : message.text,
-                            detail: Self.origin(of: message, name: name, time: time(message)),
-                            isSelected: draft.selectedMessageIDs.contains(message.id),
-                            style: .checkbox
-                        ) {
-                            if draft.selectedMessageIDs.contains(message.id) {
-                                draft.selectedMessageIDs.remove(message.id)
-                            } else {
-                                draft.selectedMessageIDs.insert(message.id)
+                        if let reason = message.withheldContactReason {
+                            hiddenMessage(message, reason: reason)
+                        } else {
+                            ChoiceRow(
+                                title: message.text.isEmpty ? "Attachment" : message.text,
+                                detail: Self.origin(of: message, name: name, time: time(message)),
+                                isSelected: draft.selectedMessageIDs.contains(message.id),
+                                style: .checkbox
+                            ) {
+                                if draft.selectedMessageIDs.contains(message.id) {
+                                    draft.selectedMessageIDs.remove(message.id)
+                                } else {
+                                    draft.selectedMessageIDs.insert(message.id)
+                                }
+                                AccessibilityNotification.Announcement(Self.countText(draft.selectedMessageIDs.count)).post()
                             }
-                            AccessibilityNotification.Announcement(Self.countText(draft.selectedMessageIDs.count)).post()
                         }
                     }
                 }
             }
             ReportHint(Self.countText(count))
+            if lostMessage {
+                ReportError(ReportDraft.hiddenMessageNotice)
+            }
         } footer: {
             ScreenActions(primary: ScreenAction(title: "Review report") {
+                lostMessage = false
                 go(.review)
             })
         }
+    }
+
+    /// A message that cannot be chosen, with the reason in place of its text and no checkbox.
+    private func hiddenMessage(_ message: StoredMessage, reason: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SharedContactPlaceholder(reason: reason)
+            Text(verbatim: Self.origin(of: message, name: name, time: time(message)))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget + 12, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     /// "No messages selected", "1 message selected", "3 messages selected".
@@ -358,7 +418,8 @@ struct ReportFlowView: View {
 
     /// The fields that are sent, exactly as reviewed.
     private var payload: some View {
-        let selected = model.reportableMessages(about: destination).filter { draft.selectedMessageIDs.contains($0.id) }
+        let selected = model.reportableMessages(about: destination)
+            .filter { draft.selectedMessageIDs.contains($0.id) && $0.canBeEvidence }
         let note = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: 0) {
             PayloadLine(label: "To", value: "MagHop moderators")
@@ -379,7 +440,7 @@ struct ReportFlowView: View {
             if !note.isEmpty {
                 ContactRowDivider()
                 PayloadBlock(label: "Your note") {
-                    Text(verbatim: note)
+                    ProseWithAddresses(note)
                         .font(.body)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -397,16 +458,9 @@ struct ReportFlowView: View {
                                 Text(time(message))
                                     .font(.subheadline.monospacedDigit())
                                     .foregroundStyle(.secondary)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: message.text.isEmpty ? "Attachment" : message.text)
-                                        .font(.body)
-                                    if let reason = message.withheldContactReason {
-                                        Text(verbatim: reason)
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .fixedSize(horizontal: false, vertical: true)
+                                ProseWithAddresses(message.text.isEmpty ? "Attachment" : message.text)
+                                    .font(.body)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             .accessibilityElement(children: .combine)
                         }
@@ -420,10 +474,12 @@ struct ReportFlowView: View {
     /// Submit report (or Try again): one submission, never repeated by itself.
     private func submit() {
         guard !isSubmitting else { return }
-        model.updateReportDraft(draft)
+        guard model.updateReportDraft(draft) else { return reviewAgain() }
         Task {
             AccessibilityNotification.Announcement("Submitting report.").post()
             let result = await model.submitReport(about: destination)
+            // Nothing went out: a chosen message was hidden in the last moment.
+            guard result != .idle else { return reviewAgain() }
             showsResult = true
             switch result {
             case .submitted(_, let block):
@@ -534,9 +590,9 @@ struct ReportFlowView: View {
     }
 
     /// Who wrote `message` and when. A contact card shows its text here, because the text goes with the
-    /// report; when the card is not verified, the line says so.
+    /// report; one that is not verified shows only that, and cannot be chosen.
     static func origin(of message: StoredMessage, name: String, time: String) -> String {
-        [name, time, message.withheldContactReason].compactMap { $0 }.joined(separator: " · ")
+        "\(name) · \(time)"
     }
 
     /// The time of a message, as the conversation shows it.
@@ -695,7 +751,7 @@ struct ChoiceRow: View {
                     .frame(width: 26)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: title)
+                    ProseWithAddresses(title)
                         .font(.headline)
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)

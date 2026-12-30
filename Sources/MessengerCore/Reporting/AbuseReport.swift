@@ -146,6 +146,8 @@ public enum ReportBuildError: Error, Equatable, Sendable {
     case tooManyMessages(count: Int)
     /// The body is larger than `AbuseReport.maximumBodySize`: select fewer messages.
     case tooLarge(bytes: Int)
+    /// A selected message is hidden, as a contact card that is not verified: it cannot be sent.
+    case hiddenMessage
     /// The destination is not a 16-byte address.
     case invalidDestination
     /// The report could not be encoded.
@@ -158,6 +160,7 @@ public enum ReportBuildError: Error, Equatable, Sendable {
         case .noteTooLong: return "Shorten the note to \(AbuseReport.maximumNoteLength) characters."
         case .tooManyMessages: return "Select up to \(AbuseReport.maximumMessages) messages."
         case .tooLarge: return "The selected messages are too long to send. Select fewer messages."
+        case .hiddenMessage: return ReportDraft.hiddenMessageNotice
         case .invalidDestination: return "This address can’t be reported."
         case .encodingFailed: return "The report couldn’t be prepared. Try again."
         }
@@ -168,7 +171,7 @@ public enum ReportBuildError: Error, Equatable, Sendable {
 public enum ReportBuilder {
     /// Builds the report of `draft`: the reason, the note (trimmed; empty is left out) and the
     /// selected messages among `conversation`, oldest first. Messages of `conversation` that are
-    /// not selected are never included.
+    /// not selected are never included. A hidden one among those selected refuses the report.
     ///
     /// - Parameters:
     ///   - draft: The user's choices.
@@ -186,6 +189,7 @@ public enum ReportBuilder {
         let selected = conversation
             .filter { draft.selectedMessageIDs.contains($0.id) && $0.peer == draft.destination }
             .sorted { $0.date < $1.date }
+        guard selected.allSatisfy(\.canBeEvidence) else { throw .hiddenMessage }
         guard selected.count <= AbuseReport.maximumMessages else { throw .tooManyMessages(count: selected.count) }
         let report = AbuseReport(
             id: draft.submissionID.uuidString.lowercased(),
