@@ -306,10 +306,17 @@ struct InstantNotificationNotice: View {
         }
     }
 
+    /// Whether the notice is centered, as on the card of iPhone Duo. The largest text reads from
+    /// the leading edge there too.
+    private var isCentered: Bool { style == .duo && !typeSize.isAccessibilitySize }
+
+    /// Whether the switch stands on a card: always on iPhone Duo, but not on the page that the
+    /// largest text gets instead, away from a fold across it.
+    private var isOnCard: Bool { !typeSize.isAccessibilitySize || foldedPage?.holdsSections == true }
+
     /// The symbol, the title and the privacy summary, always in full.
     private var introduction: some View {
-        let isCentered = style == .duo
-        return VStack(alignment: isCentered ? .center : .leading, spacing: 12) {
+        VStack(alignment: isCentered ? .center : .leading, spacing: 12) {
             // On iPhone Duo the largest text needs the height for the switch and the link.
             if style != .duo || !typeSize.isAccessibilitySize {
                 InstantNotificationSymbol()
@@ -334,7 +341,7 @@ struct InstantNotificationNotice: View {
     private var choice: some View {
         let isOn = Binding(get: { draft.isEnabled ?? instant.isEnabled }, set: { draft.isEnabled = $0 })
         let row = InstantNotificationSwitch(isOn: isOn, note: InstantNotificationText.summary)
-        VStack(alignment: style == .duo ? .center : .leading, spacing: 6) {
+        VStack(alignment: isCentered ? .center : .leading, spacing: 6) {
             if style == .pad {
                 RowGroup {
                     row
@@ -342,11 +349,11 @@ struct InstantNotificationNotice: View {
                     explanationLink
                 }
             } else if style == .duo {
-                // On the card the group is the canvas.
+                // On the card the group is the canvas, on the page it is a group as elsewhere.
                 row
                     .background {
                         RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
-                            .fill(MagHopThemedStyle.canvas)
+                            .fill(isOnCard ? AnyShapeStyle(MagHopThemedStyle.canvas) : AnyShapeStyle(MagHopSurface.group))
                             .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
                     }
                 explanationLink
@@ -384,6 +391,9 @@ struct InstantNotificationNotice: View {
     }
 
     // MARK: iPhone Duo
+
+    /// The widest column of the largest text.
+    private static let largeTextWidth: CGFloat = 520
 
     /// The notice on iPhone Duo: a card near the lower edge, in the first column of a folded
     /// book, or the introduction above the fold and the choice below it.
@@ -429,12 +439,16 @@ struct InstantNotificationNotice: View {
                     introduction
                     choice
                 }
+                .frame(maxWidth: Self.largeTextWidth)
                 .padding(20)
+                .frame(maxWidth: .infinity)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 next
+                    .frame(maxWidth: Self.largeTextWidth)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity)
                     .modifier(InstantNotificationFooter())
             }
         } else {
@@ -562,9 +576,9 @@ private struct InstantNoticeDuoPage<Content: View>: View {
     var body: some View {
         Group {
             if pose == nil, #available(iOS 27.1, macOS 27.1, *) {
-                DuoReader { _ in content() }
+                DuoReader { _ in content().staysOnFirstSide() }
             } else {
-                content()
+                content().staysOnFirstSide()
             }
         }
         .environment(\.isDuo, true)

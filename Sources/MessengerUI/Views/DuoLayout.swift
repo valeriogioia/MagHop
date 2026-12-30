@@ -152,6 +152,15 @@ enum DuoArrangement: Equatable, Sendable {
         return .columns(listWidth: list, gap: fold.width)
     }
 
+    /// The width of the first side of a display folded like a book, for a page at an accessibility
+    /// text size: such a page is one column and must not run across the fold. Nil where the page
+    /// has the whole width, or where the chats stand in columns.
+    static func firstSide(_ measured: DuoMeasurements, isAccessibilitySize: Bool) -> CGFloat? {
+        guard isAccessibilitySize, let fold = measured.fold, fold.isActive, !fold.frame.isNull, !fold.isHorizontal,
+              case .columns(let width, _)? = columns(measured.available, fold: fold.frame) else { return nil }
+        return width
+    }
+
     /// The seated halves with the space free in `measured`; nil in every other arrangement.
     func seating(in measured: DuoMeasurements) -> DuoSeating? {
         guard case .seated(let seats) = self else { return nil }

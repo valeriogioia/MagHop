@@ -101,6 +101,7 @@ struct DuoPoseCycle<Content: View>: View {
         content(arrangement)
             .environment(\.duoArrangement, arrangement)
             .environment(\.duoSeating, arrangement.seating(in: pose.measurements))
+            .environment(\.duoFirstSide, DuoArrangement.firstSide(pose.measurements, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize))
             .environment(\.isDuoCover, pose.measurements.fold == nil)
             .environment(\.isDuo, true)
             .environment(\.testedDuoPose, pose)

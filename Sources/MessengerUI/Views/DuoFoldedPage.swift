@@ -79,6 +79,11 @@ extension View {
         modifier(DuoFoldMeter())
     }
 
+    /// Keeps a page on the first side of a display folded like a book, at accessibility text sizes.
+    func staysOnFirstSide() -> some View {
+        modifier(DuoFirstSideModifier())
+    }
+
     /// Keeps the view above the fold found by the page around it.
     func standsAboveFold() -> some View {
         modifier(DuoAboveFoldModifier())
@@ -124,12 +129,33 @@ private struct DuoPageModifier: ViewModifier {
         case .own:
             content
         case .split:
-            content.environment(\.duoFoldedPage, page)
+            content
+                .environment(\.duoFoldedPage, page)
+                .modifier(DuoFirstSideModifier(isActive: fillsDisplay))
         case .above:
             content
                 .standsAboveFold()
                 .environment(\.duoFoldedPage, page)
+                .modifier(DuoFirstSideModifier(isActive: fillsDisplay))
         }
+    }
+}
+
+/// Applies `staysOnFirstSide()`.
+private struct DuoFirstSideModifier: ViewModifier {
+    /// Whether the page has the main display, not a sheet on it.
+    var isActive = true
+    @Environment(\.duoFirstSide) private var firstSide
+
+    /// The page, ending at the fold, with the canvas beside it.
+    func body(content: Content) -> some View {
+        let width = isActive ? firstSide : nil
+        content
+            .frame(maxWidth: width)
+            .frame(maxWidth: width == nil ? nil : .infinity, alignment: .leading)
+            .background {
+                if width != nil { MagHopSurface.background.ignoresSafeArea() }
+            }
     }
 }
 

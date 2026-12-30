@@ -44,6 +44,21 @@ struct DuoLayoutTests {
         #expect(DuoArrangement.resolve(measured(951, 669, fold: fold), isAccessibilitySize: false) == .columns(listWidth: 455, gap: 41))
     }
 
+    /// At accessibility text sizes a page is one column on the first side of a book, and has the
+    /// whole width in every other pose.
+    @Test func largestTextStaysBesideTheFold() {
+        let frame = CGRect(x: 455, y: 0, width: 41, height: 669)
+        let book = measured(951, 669, fold: .init(frame: frame, isActive: true))
+        #expect(DuoArrangement.resolve(book, isAccessibilitySize: true) == .single)
+        #expect(DuoArrangement.firstSide(book, isAccessibilitySize: true) == 455)
+        #expect(DuoArrangement.firstSide(book, isAccessibilitySize: false) == nil)
+        let flat = measured(951, 669, fold: .init(frame: frame, isActive: false))
+        #expect(DuoArrangement.firstSide(flat, isAccessibilitySize: true) == nil)
+        #expect(DuoArrangement.firstSide(measured(466, 678), isAccessibilitySize: true) == nil)
+        let across = CGRect(x: 0, y: 455, width: 669, height: 41)
+        #expect(DuoArrangement.firstSide(measured(669, 951, fold: .init(frame: across, isActive: true)), isAccessibilitySize: true) == nil)
+    }
+
     /// Partly folded on a surface, the halves lie above and below the fold and never touch it.
     @Test func seatedKeepsClearOfTheFold() {
         let fold = DuoMeasurements.Fold(frame: CGRect(x: 0, y: 455, width: 669, height: 41), isActive: true)
