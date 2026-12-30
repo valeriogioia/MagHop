@@ -48,7 +48,7 @@ window.PadAlerts = (() => {
   }
   function privacy(){
     return `<section class="ni-info">
-      ${c.sections.map(({title,body})=>`<h3>${title}</h3><p>${body}</p>`).join('')}
+      ${c.sections.map(({title,paragraphs})=>`<h3>${title}</h3>${paragraphs.map(text=>`<p>${text}</p>`).join('')}`).join('')}
       <a href="${c.url}" target="_blank" rel="noopener noreferrer">${c.policy} ${M.icon('arrow',15)}</a>
     </section>`;
   }

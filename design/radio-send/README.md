@@ -6,7 +6,7 @@ Design for the update after 1.0.0. The gallery simulates a local radio route. It
 
 ## Before transmission
 
-**Check the first hop.** Apply this decision to photos, videos and files leaving this device over an RNode, whether connected by Bluetooth LE or [Wi-Fi](../radio/README.md). A TCP server route skips the radio estimate and warning, even if a remote node later uses radio. Leave ordinary text unchanged. If the route is unknown, queue normally and check again when it becomes known.
+**Check the first hop.** Apply this decision to photos, videos and files leaving this device over an RNode, whether connected by Bluetooth LE or [Wi-Fi](../radio/README.md). A TCP server route skips the radio estimate and warning, even if a remote node later uses radio. Plain text skips the attachment warning but still observes the [radio send limit](#radio-send-limit). If the route is unknown, queue normally and check again when it becomes known.
 
 **Preview the time.** On a known local radio route, show the estimate beside the prepared size, for example **480 KB · 20–30 min by radio**. Keep the video’s playback duration on its thumbnail. Recalculate after a change to quality, attachments, profile or route. Remove the radio hint if a server will carry the message. Keep [silent preparation](../Video-0.3.0.md#send-without-waiting) and allow Send while processing. Omit an unknown size and avoid showing a stale duration.
 
@@ -28,6 +28,17 @@ Use the unrounded upper bound for the decision. Round the range outwards for dis
 - **Send by radio** allows the radio for this message only. Keep the existing 25 MB app limit, privacy protections, relay limits and direct-only choices. Show [byte progress](index.html?screen=sending) for confirmed parts only. Keep the estimate out of the receipt. Require delivery evidence before showing Delivered.
 - **Cancel** or Escape preserves the draft, caption and attachments. A dismissed confirmation sends nothing.
 
+## Radio send limit
+
+When the outgoing radio reports that it has used its available airtime, keep the message in its original place with a static clock and a secondary receipt. Apply this to [attachments](index.html?screen=limit) and [plain text](index.html?screen=limit&message=text) on this radio only. The radio remains connected. Leave TCP and **Waiting for server** messages alone.
+
+- **Time unknown.** With only the driver's limit flag, use [Radio limit reached · Will retry automatically](index.html?screen=limit&resume=unknown). In **Message info**, explain “Radio limit reached. MagHop will try again automatically when airtime is available and the app is open.” Omit the next-try row. Never calculate the time from the attachment estimate or assume the limit resets on the hour.
+- **Known next attempt.** Use [Radio limit reached · Next try at 10:15](index.html?screen=limit) only with a reliable next opportunity for this message. The gallery uses a sample local time. Repeat it as **Next try** in **Message info**. Include the day if it changes. Update or omit a stale time. Keep it consistent with [Connection](../radio/index.html?screen=limit) when this message is next. A next try does not promise delivery.
+- **Automatic recovery.** Keep the original deadline, the route choice and any confirmed transfer progress. Avoid red, progress animations, retry prompts and a second warning. When the radio can send again, resume eligible messages while the app is open. If the window has elapsed, follow the normal expiry rule. Keep **Stop sending** available. A manual retry after stopping still respects the limit.
+- **Accessibility.** Let the receipt wrap. Announce the pause and resumption once with VoiceOver. Read the next try only when known, with no ticking countdown. Keep the clock decorative and the receipt accessible as **Message info**.
+
+Use the gallery controls to switch between the four file and text variants. Open the receipt to inspect the details. Choose **Airtime available** to simulate automatic resumption. The control is outside the app.
+
 ## Retry window
 
 - Recheck the selected route immediately before transfer. If it changes after Send or during preparation, apply the same decision before transmitting attachment bytes. Preserve the message’s position. If confirmation is needed, keep the prompt with that message until the user returns to the conversation. Never interrupt another chat. An explicit server-only choice always takes precedence. If the engine cannot enforce it, keep waiting.
@@ -43,7 +54,7 @@ With VoiceOver, describe Send with the size and estimated range in full units, o
 
 ## Boards
 
-The gallery contains 144 PNGs across nine scenes, four devices, two themes and two appearances. Select a screen below to open its interactive example. **View PNG** opens the corresponding board. **Sample PNG** shows a representative board when the interactive state differs.
+The gallery contains 160 PNGs across ten scenes, four devices, two themes and two appearances. Select a screen below to open its interactive example. **View PNG** opens the corresponding board. **Sample PNG** shows a representative board when the interactive state differs.
 
 To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec** and **File · Up to 31 sec** on a draft and press Send. Only the third should ask. Compare **TCP configured** and **No TCP servers** with **File · No estimate**. After **Wait for server**, select **Server available** to simulate a usable server path. These controls belong to the reference only.
 
@@ -57,6 +68,7 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [No TCP servers](index.html?device=iphone&screen=radio-only) | [Light](boards/pop-light/iphone-radio-only.png) | [Dark](boards/pop-dark/iphone-radio-only.png) | [Light](boards/glass-light/iphone-radio-only.png) | [Dark](boards/glass-dark/iphone-radio-only.png) |
 | [Time unavailable](index.html?device=iphone&screen=unknown) | [Light](boards/pop-light/iphone-unknown.png) | [Dark](boards/pop-dark/iphone-unknown.png) | [Light](boards/glass-light/iphone-unknown.png) | [Dark](boards/glass-dark/iphone-unknown.png) |
 | [Waiting for server](index.html?device=iphone&screen=waiting) | [Light](boards/pop-light/iphone-waiting.png) | [Dark](boards/pop-dark/iphone-waiting.png) | [Light](boards/glass-light/iphone-waiting.png) | [Dark](boards/glass-dark/iphone-waiting.png) |
+| [Radio limit reached](index.html?device=iphone&screen=limit) | [Light](boards/pop-light/iphone-limit.png) | [Dark](boards/pop-dark/iphone-limit.png) | [Light](boards/glass-light/iphone-limit.png) | [Dark](boards/glass-dark/iphone-limit.png) |
 | [Message info](index.html?device=iphone&screen=info) | [Light](boards/pop-light/iphone-info.png) | [Dark](boards/pop-dark/iphone-info.png) | [Light](boards/glass-light/iphone-info.png) | [Dark](boards/glass-dark/iphone-info.png) |
 | [Sending by radio](index.html?device=iphone&screen=sending) | [Light](boards/pop-light/iphone-sending.png) | [Dark](boards/pop-dark/iphone-sending.png) | [Light](boards/glass-light/iphone-sending.png) | [Dark](boards/glass-dark/iphone-sending.png) |
 | [Window expired](index.html?device=iphone&screen=expired) | [Light](boards/pop-light/iphone-expired.png) | [Dark](boards/pop-dark/iphone-expired.png) | [Light](boards/glass-light/iphone-expired.png) | [Dark](boards/glass-dark/iphone-expired.png) |
@@ -71,6 +83,7 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [No TCP servers](index.html?device=ipad&screen=radio-only) | [Light](boards/pop-light/ipad-radio-only.png) | [Dark](boards/pop-dark/ipad-radio-only.png) | [Light](boards/glass-light/ipad-radio-only.png) | [Dark](boards/glass-dark/ipad-radio-only.png) |
 | [Time unavailable](index.html?device=ipad&screen=unknown) | [Light](boards/pop-light/ipad-unknown.png) | [Dark](boards/pop-dark/ipad-unknown.png) | [Light](boards/glass-light/ipad-unknown.png) | [Dark](boards/glass-dark/ipad-unknown.png) |
 | [Waiting for server](index.html?device=ipad&screen=waiting) | [Light](boards/pop-light/ipad-waiting.png) | [Dark](boards/pop-dark/ipad-waiting.png) | [Light](boards/glass-light/ipad-waiting.png) | [Dark](boards/glass-dark/ipad-waiting.png) |
+| [Radio limit reached](index.html?device=ipad&screen=limit) | [Light](boards/pop-light/ipad-limit.png) | [Dark](boards/pop-dark/ipad-limit.png) | [Light](boards/glass-light/ipad-limit.png) | [Dark](boards/glass-dark/ipad-limit.png) |
 | [Message info](index.html?device=ipad&screen=info) | [Light](boards/pop-light/ipad-info.png) | [Dark](boards/pop-dark/ipad-info.png) | [Light](boards/glass-light/ipad-info.png) | [Dark](boards/glass-dark/ipad-info.png) |
 | [Sending by radio](index.html?device=ipad&screen=sending) | [Light](boards/pop-light/ipad-sending.png) | [Dark](boards/pop-dark/ipad-sending.png) | [Light](boards/glass-light/ipad-sending.png) | [Dark](boards/glass-dark/ipad-sending.png) |
 | [Window expired](index.html?device=ipad&screen=expired) | [Light](boards/pop-light/ipad-expired.png) | [Dark](boards/pop-dark/ipad-expired.png) | [Light](boards/glass-light/ipad-expired.png) | [Dark](boards/glass-dark/ipad-expired.png) |
@@ -85,6 +98,7 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [No TCP servers](index.html?device=mac&screen=radio-only) | [Light](boards/pop-light/mac-radio-only.png) | [Dark](boards/pop-dark/mac-radio-only.png) | [Light](boards/glass-light/mac-radio-only.png) | [Dark](boards/glass-dark/mac-radio-only.png) |
 | [Time unavailable](index.html?device=mac&screen=unknown) | [Light](boards/pop-light/mac-unknown.png) | [Dark](boards/pop-dark/mac-unknown.png) | [Light](boards/glass-light/mac-unknown.png) | [Dark](boards/glass-dark/mac-unknown.png) |
 | [Waiting for server](index.html?device=mac&screen=waiting) | [Light](boards/pop-light/mac-waiting.png) | [Dark](boards/pop-dark/mac-waiting.png) | [Light](boards/glass-light/mac-waiting.png) | [Dark](boards/glass-dark/mac-waiting.png) |
+| [Radio limit reached](index.html?device=mac&screen=limit) | [Light](boards/pop-light/mac-limit.png) | [Dark](boards/pop-dark/mac-limit.png) | [Light](boards/glass-light/mac-limit.png) | [Dark](boards/glass-dark/mac-limit.png) |
 | [Message info](index.html?device=mac&screen=info) | [Light](boards/pop-light/mac-info.png) | [Dark](boards/pop-dark/mac-info.png) | [Light](boards/glass-light/mac-info.png) | [Dark](boards/glass-dark/mac-info.png) |
 | [Sending by radio](index.html?device=mac&screen=sending) | [Light](boards/pop-light/mac-sending.png) | [Dark](boards/pop-dark/mac-sending.png) | [Light](boards/glass-light/mac-sending.png) | [Dark](boards/glass-dark/mac-sending.png) |
 | [Window expired](index.html?device=mac&screen=expired) | [Light](boards/pop-light/mac-expired.png) | [Dark](boards/pop-dark/mac-expired.png) | [Light](boards/glass-light/mac-expired.png) | [Dark](boards/glass-dark/mac-expired.png) |
@@ -99,6 +113,7 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [No TCP servers](index.html?device=duo&screen=radio-only) | [Light](boards/pop-light/duo-radio-only.png) | [Dark](boards/pop-dark/duo-radio-only.png) | [Light](boards/glass-light/duo-radio-only.png) | [Dark](boards/glass-dark/duo-radio-only.png) |
 | [Time unavailable](index.html?device=duo&screen=unknown) | [Light](boards/pop-light/duo-unknown.png) | [Dark](boards/pop-dark/duo-unknown.png) | [Light](boards/glass-light/duo-unknown.png) | [Dark](boards/glass-dark/duo-unknown.png) |
 | [Waiting for server](index.html?device=duo&screen=waiting) | [Light](boards/pop-light/duo-waiting.png) | [Dark](boards/pop-dark/duo-waiting.png) | [Light](boards/glass-light/duo-waiting.png) | [Dark](boards/glass-dark/duo-waiting.png) |
+| [Radio limit reached](index.html?device=duo&screen=limit) | [Light](boards/pop-light/duo-limit.png) | [Dark](boards/pop-dark/duo-limit.png) | [Light](boards/glass-light/duo-limit.png) | [Dark](boards/glass-dark/duo-limit.png) |
 | [Message info](index.html?device=duo&screen=info) | [Light](boards/pop-light/duo-info.png) | [Dark](boards/pop-dark/duo-info.png) | [Light](boards/glass-light/duo-info.png) | [Dark](boards/glass-dark/duo-info.png) |
 | [Sending by radio](index.html?device=duo&screen=sending) | [Light](boards/pop-light/duo-sending.png) | [Dark](boards/pop-dark/duo-sending.png) | [Light](boards/glass-light/duo-sending.png) | [Dark](boards/glass-dark/duo-sending.png) |
 | [Window expired](index.html?device=duo&screen=expired) | [Light](boards/pop-light/duo-expired.png) | [Dark](boards/pop-dark/duo-expired.png) | [Light](boards/glass-light/duo-expired.png) | [Dark](boards/glass-dark/duo-expired.png) |
