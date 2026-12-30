@@ -24,7 +24,19 @@
   <main id="canvas"><div id="preview"></div></main>
   <footer class="library">
     <select aria-label="Example" id="example"></select>
-    <select aria-label="Attachment" id="attachment"><option value="file">File</option><option value="photo">Photo</option><option value="video">Video</option></select>
+    <select aria-label="Attachment" id="attachment">
+      <option value="file">File · 680 KB</option>
+      <option value="photo">Photo · 480 KB</option>
+      <option value="video">Video · 3.8 MB</option>
+      <option value="short">File · Up to 15 sec</option>
+      <option value="quick">File · Up to 30 sec</option>
+      <option value="edge">File · Up to 31 sec</option>
+      <option value="unknown">File · No estimate</option>
+    </select>
+    <select aria-label="TCP servers" id="servers">
+      <option value="saved">TCP configured</option>
+      <option value="none">No TCP servers</option>
+    </select>
     <p id="caption"></p>
     <button id="sample">Server available</button><button id="reset">Reset</button><a id="board">View PNG ↗</a>
   </footer>
