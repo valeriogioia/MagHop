@@ -57,7 +57,7 @@ public enum ChatSearch {
         var found: [ChatSearchMatch] = []
         for message in messages.sorted(by: { $0.orderingTime > $1.orderingTime }) {
             // An invalidly signed body is never searched, as in the chat list.
-            if SignatureNotice(message) != .invalid, let excerpt = excerpt(of: message.visibleText, matching: needle) {
+            if SignatureNotice(message) != .invalid, let excerpt = excerpt(of: message.searchText, matching: needle) {
                 found.append(ChatSearchMatch(
                     messageID: message.id, isOutgoing: message.direction == .outbound, date: message.date, source: .text,
                     excerpt: excerpt.text, highlight: excerpt.highlight

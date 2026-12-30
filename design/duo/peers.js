@@ -29,22 +29,29 @@
     draft=selected().name;
     panel='choice';example=result='';draw();
   }
+  /** Show only the note in the row. Its source belongs in the expanded view. */
+  const statusLine=note=>note?`<small class="dp-personal"><bdi dir="auto">${esc(note.text)}</bdi></small>`:'';
   /** An ordinary, pressed, selected or focused instance of the same peer button. */
   function peerRow(p){
     const status=p.blocked?'Blocked':p.saved?'In contacts':'';
     const hint='Show actions';
     const repeated=S.ambiguous(recent(),p);
     const announced=S.matchedAlias(p,query)?'Announced as '+p.announcedName:'';
-    const spoken=[A.label(p),announced,status,A.last(p),'Address ending in '+p.addr.slice(-4).split('').join(' ')].filter(Boolean).join(', ');
-    const sub=[p.name&&!repeated?'':A.short(p),p.blocked?'Blocked':'',p.heard?p.heard+' min ago':'Just now'].filter(Boolean).join(' · ');
+    const note=A.personal(p);
+    const spoken=[A.label(p),note?.spoken,announced,status,A.last(p),'Address ending in '+p.addr.slice(-4).split('').join(' ')].filter(Boolean).join(', ');
+    const time=p.heard?p.heard+' min ago':'Just now';
+    const sub=[p.name&&!repeated?'':A.short(p),p.blocked?'Blocked':'',note?'':time].filter(Boolean).join(' · ');
+    const name='<b dir="auto">'+esc(A.label(p))+'</b>';
+    const heading=note?'<span class="dp-name">'+name+'<small>'+time+'</small></span>':name;
     const state=p.id==='new'&&example==='peer-pressed'?' dp-pressed':p.id==='new'&&example==='peer-focus'?' dp-focus':address===p.addr&&panel?' dp-current':'';
     return `<button type="button" class="dp-row${state}" data-peer="${p.id}" data-address="${p.addr}"
       aria-label="${esc(spoken)}" aria-description="${hint}" aria-haspopup="dialog" aria-keyshortcuts="Shift+F10">
-      ${portrait(p,42)}<span class="dp-who"><b>${esc(A.label(p))}</b>${announced?'<small>'+esc(announced)+'</small>':''}<small>${esc(sub)}</small></span>
+      ${portrait(p,42)}<span class="dp-who">${heading}${statusLine(note)}${announced?'<small>'+esc(announced)+'</small>':''}${sub?'<small>'+esc(sub)+'</small>':''}</span>
       ${p.blocked?'<span class="dp-block">'+blocked+'</span>':p.saved?'<span class="dp-saved">'+saved+'</span>':''}${icon('right',18)}</button>`;
   }
   // A local filter, distinct from the broader New chat history.
   const S=PeerSearch;
+  const revoked=new Set();
   let query='',editing=false,resultsTop=0,searchExample='',pinned=null;
   const recent=()=>offline?[]:S.scope(combined?D.radio.scope(peers,page):peers);
   const filtered=()=>S.filter(recent(),query);
@@ -156,7 +163,7 @@
       const addr=S.complete(field.value);
       if(hits.length){
         body.innerHTML='<p>Everyone you’ve heard</p>'+hits.map(p=>`<button data-history="${p.addr}">${portrait(p,38)}
-          <span class="dp-who"><b>${esc(A.label(p))}</b><small>${A.short(p)}${p.blocked?' · Blocked':''}</small></span>${icon('right',18)}</button>`).join('');
+          <span class="dp-who"><b>${esc(A.label(p))}</b>${statusLine(A.personal(p))}<small>${A.short(p)}${p.blocked?' · Blocked':''}</small></span>${icon('right',18)}</button>`).join('');
       }else if(addr){
         body.innerHTML=`<p>Check the LXMF address before you start a chat.</p><code>${addr}</code>
           <button data-open="${addr}">${icon('chat')}Open chat</button>`;
@@ -179,10 +186,15 @@
   function identity(p){
     const heading=panel==='review'?'Review contact':panel==='details'?'Contact details':panel==='confirm'?'Unblock '+A.label(p)+'?':A.label(p);
     const subtitle=!Number.isFinite(p.heard)?'Not heard yet':p.blocked?'Blocked · '+A.last(p):A.last(p);
+    const personal=panel==='choice'||panel==='details'?A.personal(p):null;
+    const source=personal?(personal.source==='public'?'Public':'Shared privately')+' · ':'';
+    const fullNote=personal?'<bdi class="dp-full-note" dir="auto">'+esc(personal.text)+'</bdi>':'';
+    const name=panel==='details'?esc(A.label(p)):'';
     const content=panel==='review'?
       `<label class="dp-entry" for="dp-name">Contact name<input id="dp-name" type="text" autocomplete="off" placeholder="Enter a name" value="${esc(draft)}"></label>`:'';
     const facts=`<div class="dp-id"><div class="dp-identity">${portrait(p,60)}<div>
-      <h2 tabindex="-1" id="dp-title">${esc(heading)}</h2><p>${panel==='details'?esc(A.label(p))+' · ':''}${esc(subtitle)}</p></div></div>
+      <h2 tabindex="-1" id="dp-title">${esc(heading)}</h2>
+      ${personal&&name?'<b>'+name+'</b>':''}${fullNote}<p>${!personal&&name?name+' · ':''}${source}${esc(subtitle)}</p></div></div>
       <div class="dp-address"><div><span>LXMF address</span><code dir="ltr" aria-label="${p.addr.match(/.{4}/g).join(' ')}">${p.addr}</code></div>
       ${button('copy',icon('copy',19),'dp-copy','aria-label="Copy LXMF address"')}</div></div>`;
     const note=panel==='review'?A.privacy:panel==='confirm'?'You’ll be able to exchange messages and calls again.':
@@ -283,7 +295,7 @@
         panel='details';break;
       case 'message':return message();
       case 'unblock':panel='confirm';break;
-      case 'confirm':p.blocked=false;panel='choice';D.toast('Contact unblocked');break;
+      case 'confirm':revoked.add(p.addr);p.statusRevoked=true;p.blocked=false;panel='choice';D.toast('Contact unblocked');break;
     }
     draw();
   }
@@ -386,6 +398,7 @@
     if(!active){root.replaceChildren();return false}
     D.pauseVoice();
     if(!keep){
+      revoked.clear();
       searchExample=id.startsWith('peer-search-')?id.split('-').pop():'';
       query=searchExample?S.query(searchExample):'';
       editing=!!query;
@@ -415,7 +428,13 @@
   document.addEventListener('peer-search-update',event=>{
     if(!visible()||!Array.isArray(event.detail?.rows))return;
     const hadField=!!find('#dp-search');
-    peers=event.detail.rows;
+    for(const p of event.detail.rows)if(p.blocked||p.statusRevoked)revoked.add(p.addr);
+    peers=event.detail.rows.map(p=>revoked.has(p.addr)?{...p,statusRevoked:true}:p);
+    // Keep the latest accepted state if an open sheet subsequently outlives its row.
+    if(panel){
+      pinned=selected();
+      if(pinned?.blocked&&['review','details'].includes(panel)||!pinned?.blocked&&panel==='confirm')panel='choice';
+    }
     if(typeof event.detail.offline==='boolean'&&offline!==event.detail.offline){
       offline=event.detail.offline;
       const status=find('.dp-status');
@@ -425,14 +444,16 @@
       const sync=find('[data-peer-action=sync]');
       if(sync)sync.disabled=offline;
     }
-    if(!editing&&(hadField!==!!(recent().length||query)||panel))return draw();
+    if(!editing&&hadField!==!!(recent().length||query))return draw();
     if(panel&&selected()){
       // Refresh actions by address without replacing the filter or keyboard.
       const current=find('.dp-choice');
-      if(current&&panel==='choice'){
+      if(current&&(panel==='choice'||panel==='details')){
         const action=current.contains(document.activeElement)?document.activeElement.dataset.peerAction:null;
         const focused=current.contains(document.activeElement);
+        const top=current.scrollTop;
         current.outerHTML=identity(selected());
+        find('.dp-choice').scrollTop=top;
         if(focused)(find('.dp-choice [data-peer-action="'+action+'"]')||find('#dp-title')).focus({preventScroll:true});
       }
     }

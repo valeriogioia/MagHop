@@ -15,9 +15,9 @@ import Testing
 @MainActor
 @Suite("The menu of a contact and what follows a removal")
 struct ContactRemovalPlaceTests {
-    /// A blocked contact offers no message; the red command is always last.
+    /// A blocked contact offers no message and is not shared; the red command is always last.
     @Test func commands() {
-        #expect(SavedContactCommand.menu(isBlocked: false) == [.message, .copyAddress, .remove])
+        #expect(SavedContactCommand.menu(isBlocked: false) == [.message, .share, .copyAddress, .remove])
         #expect(SavedContactCommand.menu(isBlocked: true) == [.copyAddress, .remove])
         #expect(SavedContactCommand.allCases.filter(\.isDestructive) == [.remove])
     }
@@ -61,9 +61,9 @@ struct ContactRemovalPlaceTests {
         #expect(!MacContactMenu.opens(characters: "f", modifiers: [.shift]))
         var chosen: [SavedContactCommand] = []
         let menu = MacContactMenu.make(SavedContactCommand.menu(isBlocked: false)) { chosen.append($0) }
-        #expect(menu.items.map(\.title) == ["Message", "Copy address", "", "Remove from Contacts"])
-        #expect(menu.items[2].isSeparatorItem)
-        let item = menu.items[3]
+        #expect(menu.items.map(\.title) == ["Message", "Share contact", "Copy address", "", "Remove from Contacts"])
+        #expect(menu.items[3].isSeparatorItem)
+        let item = menu.items[4]
         // The words stay on the highlight, in its own color, and turn red again after it.
         func color() -> NSColor? {
             item.attributedTitle?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor

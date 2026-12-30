@@ -152,9 +152,11 @@ struct VideoPreparerTests {
             if count.withLock({ $0 += 1; return $0 }) > free { gate.wait() }
         }
 
-        /// Waits until a read is held, for 30 seconds at most.
+        /// Waits until a read is held. The preparation first waits in the queue for those of other
+        /// tests, which takes long on a loaded machine; the five minutes only end a test that hangs.
         func waitUntilHeld() async throws {
-            for _ in 0 ..< 6000 where held == 0 { try await Task.sleep(for: .milliseconds(5)) }
+            let giveUp = Date().addingTimeInterval(300)
+            while held == 0, Date() < giveUp { try await Task.sleep(for: .milliseconds(5)) }
             try #require(held > 0)
         }
 

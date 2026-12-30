@@ -36,6 +36,8 @@ struct MacHomeView: View {
     /// Whether the user asked for the list while the window is too narrow for it.
     @ViewState private var revealsNarrowSidebar = false
     @ViewState private var sheet: MacSheet?
+    /// The saved contact of a card, at whose details the Contacts sheet opens.
+    @ViewState private var shownContact: Data?
     @ViewState private var chatsQuery = ""
     @ViewState private var announcedPhase: ConnectionPhase = .off
     @FocusState private var searchFocused: Bool
@@ -130,8 +132,8 @@ struct MacHomeView: View {
                 AccessibilityNotification.Announcement(announcement.text).post()
             }
         }
-        .sheet(item: $sheet) { sheet in
-            MacSheetView(sheet: sheet, model: model, identityStore: identityStore) { destination in
+        .sheet(item: $sheet, onDismiss: { shownContact = nil }) { sheet in
+            MacSheetView(sheet: sheet, model: model, contact: shownContact, identityStore: identityStore) { destination in
                 self.sheet = nil
                 select(destination)
             } replace: { next in
@@ -238,6 +240,10 @@ struct MacHomeView: View {
         if options.useMockEngine, SavedContactBoard(screen: options.screen) != nil {
             sheet = .contacts
         }
+        // `--screen contact-share*`: Contacts with Share contact for Eli Brooks.
+        if options.useMockEngine, SharedContactBoard(screen: options.screen)?.isPicker == true {
+            sheet = .contacts
+        }
         // `--screen mac-review-contact`: Add contact with Review contact open on a heard peer.
         if options.useMockEngine, options.screen == "mac-review-contact" {
             sheet = .addContact
@@ -259,6 +265,9 @@ struct MacHomeView: View {
            case .chat(let destination)? = shared.path(model: model).first {
             inspecting.insert(destination)
             return destination
+        }
+        if options.useMockEngine, let peer = SharedContactBoard(screen: options.screen)?.peer {
+            return peer
         }
         if options.useMockEngine, ReferenceScreenshot(screen: options.screen) != nil {
             return DemoReferences.maya
@@ -355,7 +364,11 @@ struct MacHomeView: View {
                     path: $detailPath,
                     isInspectorShown: showsInspector,
                     toggleInspector: { toggleInspector(for: destination) },
-                    toggleSidebar: toggleSidebar
+                    toggleSidebar: toggleSidebar,
+                    showContact: { contact in
+                        shownContact = contact
+                        sheet = .contacts
+                    }
                 )
                 // One identity per destination: its scroll anchor, draft and focus stay its own.
                 .id(destination)

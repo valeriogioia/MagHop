@@ -31,6 +31,8 @@
 - A chat that scrolls to its end, for a message you send or one that arrives, corrects itself when it lands
   too far down, with empty space above the message field, or a little to the side. Before, it corrected
   itself only when it stopped short of the end.
+- On a very busy device a chat could reach its end without noticing. **Jump to latest message** then stayed
+  on screen, and the next message was not followed until you scrolled. The chat now checks again.
 - A chat no longer opens with its last message behind the message field or the panel of a blocked contact.
   It could happen when the app started slowly, above all with large text.
 - **Back to reply** and search results show the whole message when it is the first unread one. Before, the
@@ -44,6 +46,17 @@
   contact's details. Messages, media and blocks stay, and the person can still write to you. They no
   longer get the profile photo and the status you share only with contacts. When the change cannot be
   saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
+- **Share contact** sends the card of a saved contact to another one. It is in the menu of a contact in
+  **Contacts** and at the end of a saved contact's details. You see the card first: only the name the
+  person announces and the LXMF address go out, never your own label, the photo, the status or a note
+  about a block. You choose one recipient among your contacts, with those you wrote to last on top.
+- A card you get shows the name and the address with **Add contact**, or **View contact** when you have
+  that person already. Nothing is saved before you review the address and press **Save contact**; a label
+  you chose and a block stay as they are. Until the signature of a card is verified you see only
+  **Contact card** and **Not verified yet**. Chats shows **Contact ·** with the name. Other LXMF apps show
+  the card as a text with the address.
+- Two people whose names look the same also show the end of their address in Chats when the names differ
+  only in invisible characters, case or accents. Before, such a name could pass for somebody else's.
 - Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
   behind and no longer followed new messages after the display woke up.
 - iPhone Duo, closed: a video in a chat stays inside its bubble. It was wider and ran under the buttons
@@ -54,6 +67,20 @@
 - Long chats scroll more smoothly, above all with voice notes. Measured in the iPhone simulator, 300
   messages at 3000 points a second, work for each frame: with voice notes only 9.8 to 5.8 ms on average,
   and frames over 16.7 ms from 7.4 to 0.4 %; in a mixed chat 4.3 to 3.8 ms, and 1.1 to 0.3 %.
+- A message is no longer shown twice to the recipient when it arrived, its confirmation got lost, and
+  MagHop was closed and opened again before the next attempt. In that case it happened to about one
+  message in fifty, and to any message if MagHop was ended within two seconds after Send. The
+  correction applies to messages written from this version on.
+- When MagHop comes back after a pause and its connection turns out to be dead, it announces you again as soon
+  as it is reconnected. Before, an announce sent into the dead connection counted as sent, and the next one
+  waited up to 15 minutes. The same goes for an announce lost while the network was out of reach.
+- Setting the clock of the device back no longer delays your next announce by as much.
+- Without a network, for example in airplane mode, a new message says **Queued** and goes out when the network
+  is back. Before, it could say **Sent** at once although nothing had left the device, and MagHop still
+  showed itself as connected.
+- A message on its way to a relay goes on with the copy it already had after MagHop was in the
+  background, and with **Try again**. Before, it started from the beginning: it tried the recipient
+  directly once more, and the relay could keep the same message twice.
 
 ## 1.0.0 - 2026-12-28
 

@@ -3,7 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 import Foundation
-import MessengerCore
+@testable import MessengerCore
 import Network
 import RNSKit
 import os
@@ -95,6 +95,21 @@ final class ManualClock: Sendable {
             lost += max(0, Date().timeIntervalSince(started) - 1)
         }
         return await eventually(timeout: 5, condition)
+    }
+}
+
+extension EngineCore {
+    /// Sends a path request for nobody through every connected server, and returns the packet. The
+    /// packets of a connection arrive in order: once a node has this one, it has taken the connection
+    /// and read all that was sent before.
+    func sendLast() -> Data? {
+        let tag = Data((0 ..< RNSHash.truncatedLength).map { _ in UInt8.random(in: .min ... .max) })
+        guard let packet = PathRequest.packet(
+            destinationHash: Data(repeating: 0, count: RNSHash.truncatedLength), transportID: transportID, tag: tag,
+            stamp: Data(repeating: 0, count: Stamp.length)
+        ) else { return nil }
+        enqueue(packet, purpose: .link("LAST PACKET"), on: Array(connections.keys))
+        return packet
     }
 }
 
@@ -225,8 +240,13 @@ final class FakeNode: @unchecked Sendable {
     /// Whether the node reads what its clients send.
     private let reading = OSAllocatedUnfairLock(initialState: true)
 
+    /// Whether what clients send is lost on the way, although their writes succeed.
+    private let losing = OSAllocatedUnfairLock(initialState: false)
+
     // Queue-confined state.
     private var connection: NWConnection?
+    /// The client whose packets are lost from some moment on.
+    private var lostClient: NWConnection?
     /// What was sent before the first client was accepted.
     private var waiting: [Data] = []
     private var deframer = HDLC.Deframer()
@@ -265,6 +285,13 @@ final class FakeNode: @unchecked Sendable {
     var isReading: Bool {
         get { reading.withLock { $0 } }
         set { reading.withLock { $0 = newValue } }
+    }
+
+    /// Whether what clients send is lost on the way, as when this end is gone without a word: their
+    /// connections stay open and take every write.
+    var losesPackets: Bool {
+        get { losing.withLock { $0 } }
+        set { losing.withLock { $0 = newValue } }
     }
 
     /// Seconds after which new clients are closed, or nil to keep them; applies to clients
@@ -333,6 +360,12 @@ final class FakeNode: @unchecked Sendable {
             self.connection?.cancel()
             self.connection = nil
         }
+    }
+
+    /// Loses all that the current client sends from now on, also what arrives after the next client
+    /// came: its connection stays open and takes every write. The next clients are heard again.
+    func loseClient() {
+        queue.sync { lostClient = connection }
     }
 
     /// Sends one packet, framed, to the current client.
@@ -415,7 +448,7 @@ final class FakeNode: @unchecked Sendable {
                 }
             }
             guard client === self.connection else { return }
-            if let data, !data.isEmpty {
+            if let data, !data.isEmpty, !self.losesPackets, client !== self.lostClient {
                 let frames = self.deframer.feed(data).filter { !$0.isEmpty }
                 self.recorded.withLock { recorded in
                     recorded.packets += frames.map { Received(connection: number, raw: $0) }

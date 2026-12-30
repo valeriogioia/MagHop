@@ -55,6 +55,7 @@
   prefs.html = function (page) {
     const overlay = PadAlerts.sheet(page);
     if (overlay) return overlay;
+    if (page==='instant-erase') return html(page);
     if (page.startsWith('instant-')) page = 'notifications';
     const help = page === 'deviceBackups';
     const confirm = page === 'excludeChats';
@@ -70,6 +71,10 @@
     sheet.querySelector('.pref-caption').remove();
     sheet.querySelector('.pref-settings-title').insertAdjacentHTML('beforeend', done);
     heading.querySelector('.pref-x').outerHTML = done;
+    if (PadAlerts.inSettings()) {
+      PadAlerts.details(heading, body);
+      return template.innerHTML;
+    }
     if (help) {
       heading.querySelector('h2').textContent = 'How backups work';
       heading.insertAdjacentHTML('afterbegin',

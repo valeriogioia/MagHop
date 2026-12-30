@@ -23,8 +23,8 @@ struct MacChatEndTests {
         private let directory: URL
 
         /// Opens the chat, with every message read, at its end, or for a search result that is
-        /// far above it.
-        init(at number: Int? = nil) throws {
+        /// far above it. `takesReport` can lose reports of what is on screen.
+        init(at number: Int? = nil, takesReport: (@MainActor (ConversationViewport) -> Bool)? = nil) throws {
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-chat-end-\(UUID().uuidString)")
             let engine = MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16))
             model = MessengerModel(engine: engine, store: try MessengerStore(directory: directory))
@@ -33,7 +33,9 @@ struct MacChatEndTests {
             for number in 0..<30 { receive(number) }
             model.openConversation(with: peer)
             let focus = number.map { model.messages(with: peer)[$0].id }
-            window.contentView = NSHostingView(rootView: ChatView(model: model, destination: peer, focusMessageID: focus))
+            window.contentView = NSHostingView(
+                rootView: ChatView(model: model, destination: peer, focusMessageID: focus).environment(\.takesViewportReport, takesReport)
+            )
         }
 
         /// A message arrives.
@@ -253,6 +255,31 @@ struct MacChatEndTests {
         #expect(try await chat.button("Jump to latest message", tries: 1) == nil)
         #expect(chat.model.draft(for: chat.peer) == (withDraft ? "I can see the dock." : ""))
         // The next message is followed again.
+        chat.receive(30)
+        try await chat.standStill()
+        #expect(try chat.distanceToEnd() <= 14)
+    }
+
+    @Test("Jump to latest message leaves also when the report of the end is lost")
+    func jumpWithLostReport() async throws {
+        // The reports near the end are lost, up to and including the first one at the end: the
+        // chat stands there and is told an older place, as seen on a busy Mac.
+        var isLosing = false, lost = 0
+        let chat = try Chat(at: 3) { viewport in
+            guard isLosing, viewport.distanceToEnd <= JumpToLatest.showDistance else { return true }
+            lost += 1
+            isLosing = viewport.distanceToEnd > 12.5
+            return false
+        }
+        defer { chat.close() }
+        try await chat.standStill()
+        let button = try #require(try await chat.button("Jump to latest message"))
+        isLosing = true
+        _ = button.accessibilityPerformPress?()
+        try await chat.standStill()
+        #expect(lost > 0 && !isLosing)
+        #expect(try chat.distanceToEnd() <= 12.5)
+        #expect(try await chat.button("Jump to latest message", tries: 1) == nil)
         chat.receive(30)
         try await chat.standStill()
         #expect(try chat.distanceToEnd() <= 14)

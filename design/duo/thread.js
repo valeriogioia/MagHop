@@ -90,7 +90,7 @@
         chat.messages=SavedContacts.receivedCards(owner.addr).map(sample=>{
           const {time,waiting,own,caption,card}=sample;
           if(!waiting&&!own)return {...item,id:'sample-card',time,caption};
-          return {...message('sample-'+(own?'self':'pending'),own?'Your address':'Contact card · Not verified yet',time,false,'shared-contact'),card,waiting,own};
+          return {...message('sample-'+(own?'self':'pending'),own?SavedContacts.ownAddress:SavedContacts.hiddenPreview,time,false,'shared-contact'),card,waiting,own};
         });
         item.time=chat.messages.at(-1).time;
       }
@@ -164,7 +164,7 @@
     const sender=m.mine?'You':active.person.name;
     const heart = m.heart===undefined?'':'<button type="button" data-dt="reaction" aria-label="Heart reaction" aria-pressed="'+m.heart+'"><span>'+icon('heart',18)+'</span></button>';
     const stamp = m.queued?icon('clock',15)+'Queued':m.mine ? icon(m.pending?'check':'doubleCheck',18) : '';
-    const caption = m.kind==='voice'?'':esc(m.text);
+    const caption = m.kind==='voice'?'':m.kind==='text'?SavedContacts.addressText(m.text,esc):esc(m.text);
     const contents = m.kind==='shared-contact'?contactBubble(m):m.kind==='photo' ?
       '<button type="button" class="dt-photo" data-dt="photo" aria-label="Open photo, '+photoAlt+'"><img src="'+photo+'" alt="'+photoAlt+'"></button>'+
       (caption?'<p>'+caption+'</p>':'')+heart :
@@ -463,13 +463,13 @@
     const name=audio?'Voice note · 0:18':m.text||'Photo';
     const preview=audio?icon('play',22)+'<span class="dt-sound-preview">'+wave.map(h=>'<i style="height:'+h+'px"></i>').join('')+'</span>0:18':
       (m.kind==='photo'?'<img src="'+photo+'" alt="">':'')+'<span>'+esc(name)+'</span>';
-    const actions=action('reply','Reply','reply')+
+    const actions=(m.waiting?'':action('reply','Reply','reply'))+
       (m.kind==='text'?action('copy','Copy','copy'):'')+
       (asset?action('save','Save to Files','folder')+action('share','Share…','share'):'')+
       action('info','Message info','info');
     const who=m.mine?'You':active.person.name;
-    const contents='<div class="dt-reactions" role="group" aria-label="Reactions">'+reactionButtons(reactions)+
-      '<button data-message-action="more" aria-label="More reactions">'+icon('plus',22)+'</button></div>'+
+    const contents=(m.waiting?'':'<div class="dt-reactions" role="group" aria-label="Reactions">'+reactionButtons(reactions)+
+      '<button data-message-action="more" aria-label="More reactions">'+icon('plus',22)+'</button></div>')+
       '<div aria-hidden="true" class="dt-preview'+(m.mine?' mine':'')+'">'+preview+'</div>'+
       '<div class="dt-actions">'+actions+'</div>';
     D.present(who+', '+m.time+', '+name,contents,row);

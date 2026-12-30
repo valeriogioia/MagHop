@@ -118,6 +118,10 @@ struct FileRouteTests {
         let record = try #require(await two.engine.core.record(two.servers[1]))
         #expect(record.sent != nil && record.triedOn != nil)
         #expect(await two.engine.currentPacing().transferRates.first?.sent != nil)
+        // A loaded machine measures a slow route here, which the next file would rightly leave; so it
+        // counts as fast, whatever this machine took.
+        await two.engine.core.forgetRates()
+        await two.engine.core.know(two.servers[1], sent: 1_000_000)
         // The next file goes there at once.
         #expect(await two.delivered(two.sendFile(61_000)))
         #expect(peers[1].resources.count == 2 && two.requests(on: 0) == 1 && two.requests(on: 1) == 1)

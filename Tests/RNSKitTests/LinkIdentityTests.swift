@@ -299,6 +299,16 @@ struct AnnounceScheduleTests {
         #expect(schedule.nextDue == late.addingTimeInterval(900))
     }
 
+    @Test("After the clock was set back, the next announce comes at most one interval later")
+    func clockSetBack() {
+        var schedule = AnnounceSchedule(interval: 900, start: start, initialDelay: 2)
+        #expect(schedule.takeDue(at: start.addingTimeInterval(2)) == .initial)
+        let early = start.addingTimeInterval(-3600)
+        #expect(schedule.takeDue(at: early) == nil)
+        #expect(schedule.nextDue == early.addingTimeInterval(900))
+        #expect(schedule.takeDue(at: early.addingTimeInterval(900)) == .periodic(1))
+    }
+
     @Test("With no interval the announce is sent once")
     func once() {
         var schedule = AnnounceSchedule(interval: nil, start: start, initialDelay: 2)

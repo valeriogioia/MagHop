@@ -2,6 +2,8 @@
 :is(.out .directory-inside,.mine .directory-bubble,.dt-out .dc-public) [data-avatar-pop]{
  outline:1px solid color-mix(in srgb,currentColor 60%,transparent);outline-offset:-1px
 }
+.directory-lxmf{font:1em/1.35 ui-monospace,monospace;-webkit-hyphens:none;hyphens:none;overflow-wrap:anywhere;white-space:normal}
 .card-waiting{display:flex;align-items:center;text-align:start;gap:12px;padding:14px 15px;font-weight:600}
+.card-waiting svg{flex:none}
 .card-waiting small{display:block;font-size:.88em;font-weight:400;margin-top:3px}
 .dt-shared-contact .card-waiting{padding:0 0 14px}

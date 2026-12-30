@@ -420,6 +420,8 @@ struct SplitAddressRow: View {
     let destination: Data
     /// Whether the row is as wide as its content, beside something else.
     var isWide = false
+    /// Whether **LXMF address** stands over the digits.
+    var showsLabel = true
 
     /// Whether the address was just copied.
     @ViewState private var copied = false
@@ -430,9 +432,11 @@ struct SplitAddressRow: View {
         let full = PeerPresentation.fullAddress(destination)
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("LXMF address")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                if showsLabel {
+                    Text("LXMF address")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
                 Group {
                     if dynamicTypeSize.isAccessibilitySize {
                         Text(AddressCard.wrappable(full))

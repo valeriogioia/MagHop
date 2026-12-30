@@ -58,7 +58,7 @@ import RNSKit
 ///   `none` (no draft and nothing sent at launch).
 /// - `--draft TEXT`: with `--open-chat`, puts `TEXT` in the composer.
 /// - `--duo-poses LIST`: with `--mock-engine`, goes through these poses of iPhone Duo on an
-///   iPhone, each at its size in the design scaled to fit the screen: `closed`, `open`, `seated`,
+///   iPhone, each at its size in the design scaled to fit the screen: `closed`, `open`, `book`, `seated`,
 ///   `typing` (seated, with the room an open keyboard leaves).
 /// - `--duo-interval SECONDS`: with `--duo-poses`, the time in each pose (5 s).
 /// - `--draft-sample NAME`: puts a draft of the composer boards in the composer: `everyday`,
@@ -83,7 +83,8 @@ import RNSKit
 ///   `peers-offline` (see `ActivePeerScreenshot`), the search boards `peer-search-…`,
 ///   `connection-retry` and `new-from-peers` (see
 ///   `PeerSearchBoard`), the Contacts boards `contacts` and `contacts-…` (see
-///   `SavedContactBoard`), `settings`, `licenses`, `license-gpl`,
+///   `SavedContactBoard`), Share contact and the contact cards `contact-share…` and
+///   `contact-card…` (see `SharedContactBoard`), `settings`, `licenses`, `license-gpl`,
 ///   `license-exception`, `license-notice`, `appearance`, the relay choice
 ///   `offline-delivery`, `choose-relay`, `relay-address`, `relay-detail` (a heard relay other than
 ///   the current one), `relay-confirm` (Use this relay? for it), `relay-automatic` (Use
@@ -252,7 +253,7 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
             if let board = PeerSearchBoard(screen: screen) {
                 mockScenario = board.scenario
             }
-            if SavedContactBoard(screen: screen) != nil {
+            if SavedContactBoard(screen: screen) != nil || SharedContactBoard(screen: screen) != nil {
                 mockScenario = .savedContacts
             }
         }

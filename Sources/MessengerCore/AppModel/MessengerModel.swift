@@ -70,13 +70,14 @@ public struct ChatSummary: Equatable, Identifiable, Sendable {
     /// The text shown under the name: the latest message, prefixed with "You: " when we sent it.
     /// The body of a message with an invalid signature is never shown here: it is replaced by
     /// "Message with invalid signature". A received photo shows its visible text, without an
-    /// automatic file name label; an attachment without text shows a short label ("Photo").
+    /// automatic file name label; an attachment without text shows a short label ("Photo"), and a
+    /// contact card "Contact · " with the public name.
     public var preview: String {
         guard let lastMessage else { return "No messages yet" }
         if SignatureNotice(lastMessage) == .invalid {
             return SignatureNotice.invalidPreview
         }
-        var text = lastMessage.visibleText
+        var text = lastMessage.previewText
         if lastMessage.hasAttachments && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             text = PhotoCaption.previewSummary(of: lastMessage)
         }
@@ -1202,7 +1203,9 @@ public final class MessengerModel {
         guard !reference.stop else { return false }
         let id = UUID()
         let sentAt = now()
-        let stored = store.addOutbound(id: id, to: destination, text: draft.text, at: sentAt, reply: reference.reply)
+        let stored = store.addOutbound(
+            id: id, to: destination, text: draft.text, at: sentAt, reply: reference.reply, requestsReceipt: receiptChoiceOfNewMessages
+        )
         finishReply(for: destination)
         saveNow()
         reloadPeers()
@@ -1916,7 +1919,7 @@ public final class MessengerModel {
                 }
                 continue
             }
-            if message.hasAttachments || message.reply != nil {
+            if message.hasAttachments || message.reply != nil || message.sharedContact != nil {
                 await dispatchOutbound(message, resuming: true)
                 continue
             }

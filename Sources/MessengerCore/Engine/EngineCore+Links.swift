@@ -470,13 +470,16 @@ extension EngineCore {
     /// A link that closed leaves `links` before its events are handled: a message that fails
     /// with it then never picks it again. Every event is handled even when an earlier one
     /// closed the link, since each may settle another message.
-    func process(_ output: LinkInitiator.Output, linkID: Data) {
+    ///
+    /// - Parameter message: The message that the packets carry, when it is Sent once they are written.
+    func process(_ output: LinkInitiator.Output, linkID: Data, carrying message: UUID? = nil) {
         guard let link = links[linkID] else { return }
         let purpose = link.purpose
         noteFileParts(output.packets, on: linkID)
         defer { watchIncomingParts() }
         for packet in output.packets {
-            enqueue(packet, purpose: .link(Self.label(ofLinkPacket: packet)), on: [link.interface])
+            let purpose = message.map { OutgoingPurpose.linkMessage($0, linkID: linkID) } ?? .link(Self.label(ofLinkPacket: packet))
+            enqueue(packet, purpose: purpose, on: [link.interface])
         }
         if let transfers = link.initiator.transfers, transfers.largePacketsProven, (link.initiator.mtu ?? 0) > LinkRequest.defaultMTU {
             noteLargePacketsCrossed(link.interface)

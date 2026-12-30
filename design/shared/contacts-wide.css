@@ -114,6 +114,11 @@
 .share-intro p,#app .directory-review .directory-detail>p{margin:7px 3px 14px;font-size:13px;color:var(--muted);line-height:1.4}
 .share-intro h3{margin-inline:2px;font-size:15px;letter-spacing:-.18px}
 #app .directory-picker :is(.mac-field,.mh-field){margin-block:5px 0}
+/* With little space above the keyboard, keep the target row still through pointer-down. */
+#app .mh-panel.directory-picker{container:share-picker / size}
+@container share-picker (height < 600px){
+ .mh-scroll:has(#recipient-search:focus,#recipient-list [data-people=recipient]:focus:not([aria-pressed=true])) .share-intro :is(.share-summary,p){display:none}
+}
 #recipient-list{overflow:auto;min-height:3em;flex:1;scrollbar-width:thin;padding:0 var(--dir-pad) 15px;overscroll-behavior:contain}
 #app .directory-picker .directory-row[aria-pressed=true]{background:var(--soft)}
 .recipient-check{margin-inline-start:auto;background:var(--surface);border:1.5px solid var(--muted);border-radius:50%;width:20px;height:20px;display:grid;place-items:center;flex:none}
@@ -131,6 +136,8 @@
 
 /* Keep ordinary bubbles, receipts, timestamps and message actions. */
 .bubble:has(.directory-bubble){width:220px;max-width:100%;white-space:normal;padding:0;overflow-wrap:anywhere}
+.msg:not(.mine) .bubble:has(.directory-bubble){width:258px}
+[data-device=pad] .msg:not(.mine) .bubble:has(.directory-bubble){width:277px}
 .directory-bubble{display:grid;text-align:start;width:100%;color:inherit;grid-template-columns:minmax(0,1fr)}
 .directory-bubble>span{display:flex;align-items:center;gap:11px;padding:13px 15px}
 .directory-bubble strong{font-size:1.05em;line-height:1.3}

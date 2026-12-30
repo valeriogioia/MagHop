@@ -11,7 +11,8 @@ import Testing
 /// of what it sends, and delivers reaction changes.
 @Suite("Demo replies and reactions")
 struct DemoReferenceTests {
-    /// Collects the engine's events until `count` arrived or two seconds passed.
+    /// Collects the engine's events until `count` arrived. The minute only ends a test that hangs: the
+    /// steps of the demo take longer than their pauses on a loaded machine.
     private func events(of engine: MockMessengerEngine, count: Int) async -> [MessengerEvent] {
         let stream = engine.events()
         let task = Task {
@@ -23,7 +24,7 @@ struct DemoReferenceTests {
             return collected
         }
         let timeout = Task {
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            try? await Task.sleep(for: .seconds(60))
             task.cancel()
         }
         let result = await task.value

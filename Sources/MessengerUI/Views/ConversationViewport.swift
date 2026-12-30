@@ -80,6 +80,12 @@ struct ConversationViewport: Equatable {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether the conversation takes a report of its viewport; nil in the app, where it takes
+    /// all. A test loses one here, as SwiftUI does on a busy device.
+    @Entry var takesViewportReport: (@MainActor (ConversationViewport) -> Bool)?
+}
+
 /// The rows at least half visible in the conversation, and the message of a jump. Not observed:
 /// scrolling never renders the conversation again.
 @MainActor

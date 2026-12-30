@@ -8,10 +8,10 @@ const phonePeers=(()=>{
    ['apBlocked','Blocked','Keep the address visible and explain the block. Only Unblock… is available here.','Safety|Recheck the block immediately before every action. Omit Message and Add contact from the sheet, shortcuts and VoiceOver actions while blocked.','apUnblock,apNew'],
    ['apUnnamed','Unnamed','Show a neutral avatar and Unnamed. The shortened address distinguishes rows. Display the complete address in the sheet.','Add contact|Start with an empty Contact name. Never store the fallback label as a personal name. Messaging does not require saving a contact.','apName,apReview,apServer']]],
   ['mvp-peer-rows','Active peer rows',[
-   ['apServer','Server','Use a full-width button with an avatar, name, last heard time and chevron. A person with a checkmark means saved. A blocked row also says Blocked.','Safe area|Keep Remove server… in the scroll view. Reserve the actual footer height and bottom safe area for Disconnect. Keep the last row fully reachable even as text grows.','apPressed,apFocused,apConnection,apNew,apLargeList'],
+   ['apServer','Server','Show a personal status under the name when available. Put last heard at the trailing edge of the name. Keep the original row when no note is available.','Safe area|Keep Remove server… in the scroll view. Reserve the actual footer height and bottom safe area for Disconnect. Keep the last row fully reachable even as text grows.','apPressed,apFocused,apConnection,apNew,apLargeList'],
    ['apPressed','Pressed','Use a soft fill while the finger is down. Let vertical scrolling cancel the press.','Shortcut|A hold or secondary click reveals the same choices. It cannot open a chat or save a contact by itself.','apNew,apFocused'],
-   ['apFocused','Focused','Keep the peer in view and use a visible inset focus ring around the full row.','Keyboard|Tab between rows. Return, Space or Shift+F10 opens the sheet. Escape dismisses it and returns focus by address. VoiceOver reads the name, contact or block state, address suffix and last heard time.','apServer,apConnection'],
-   ['apConnection','Connection','Use the same active peer row across all connected servers. Deduplicate by address and show the latest observation.','Live updates|Keep the selected destination through list moves and expiry. Search in New chat still opens a conversation directly.','apServer,apNew,online']]],
+   ['apFocused','Focused','Keep the peer in view and use a visible inset focus ring around the full row.','Keyboard|Tab between rows. Return, Space or Shift+F10 opens the sheet. Escape restores focus by address. VoiceOver reads the name, full note if present, contact or block state, last heard and address suffix.','apServer,apConnection'],
+   ['apConnection','Connection','Use the same active peer row across all connected routes. Show just the status text under the name. Tap for the full text and its source.','Live updates|Resolve by full address. Hide absent, blocked, expired and withdrawn notes without a gap. The time describes network activity only. Keep the same position when the note changes.','apServer,apNew,apSaved,apSearchMatches,online']]],
   ['mvp-peer-actions','Peer actions',[
    ['apReview','Review contact','Edit the local name and check the full destination before saving. Close returns to the choices.','Privacy|Saving is local. No request, message or notification goes to the peer. Keep the original announce separate.','apName,apAdded,apNew'],
    ['apName','Choose a name','Ask for a name when none was announced. Disable Save contact while the field is empty or contains only spaces.','Accessibility|Label the text field Contact name. Return submits a valid name. Keep the field and button reachable with the keyboard up.','apUnnamed,apAdded'],
@@ -19,7 +19,7 @@ const phonePeers=(()=>{
    ['apUnblock','Confirm unblock','Show the name and full address again. Cancel is the default action.','Result|Unblock changes only the block state. Return to this person’s choices without opening a chat or sending anything.','apBlocked,apNew'],
    ['apAway','Connection lost','Keep the original address when the peer ages out or the last connected server drops. Allow saving and opening the chat while offline.','Delivery|If all connections are down, keep a sent message Queued until an attempt starts. If only one server disconnects, any other working route stays available.','offQueued,apNew,apServer']]],
   ['mvp-peer-access','Active peers · largest text',[
-   ['apLargeList','Largest rows','Use the largest accessibility category. Let the title, address, name and last heard time wrap. Scroll the content independently of Disconnect.','Focus|The sample scrolls to the first peer. Keep the scroll anchor on the same destination when peers move.','apLarge,apServer'],
+   ['apLargeList','Largest rows','Use the largest accessibility category. Wrap the name, status and address. Move last heard onto a separate line. Scroll the content independently of Disconnect.','Focus|The sample scrolls to the first peer. Keep the scroll anchor on the same destination when peers move.','apLarge,apServer'],
    ['apLarge','Largest text','Expand the sheet and stack the identity above the address. Reflow the 32 hexadecimal characters into short lines.','Reading order|Name, saved or blocked status, last heard, address, warning and actions. Offer the same actions directly with VoiceOver.','apLargeActions,apName'],
    ['apLargeActions','Actions at AX5','The same expanded sheet, scrolled to its actions. Keep full labels and touch targets.','Layout|Scroll within the safe area. Keep Close pinned and never place a fixed action over a partially visible row.','apLarge,apLargeList,apNew']]]
  ];
@@ -31,7 +31,7 @@ const phonePeers=(()=>{
  boards.push(
   ['mvp-peer-search','Search active peers',[
    ['apSearchEmpty','Search field','Filter people heard across all connected servers in the last 30 minutes. Use the same Name or address field as New chat. Nothing is sent to the network.','Placement|Show this field above Active peers from the first result. Each address counts once. Keep the connection summary, server order, per-server counts and relay unchanged.','apSearchMatches,apSearchServer,apSearchZero,apSearchOffline'],
-   ['apSearchMatches','Several matches','Focus brings the same field up below the navigation bar. Keep the keyboard in place and the two addresses visible. Tap either person for their usual choices.','Results|Filter before drawing rows. Update only matching results in place. Keep the first visible address anchored during arrivals and restore the same query, scroll position and selection after dismissal. Done hides the keyboard and keeps the filter.','apSearchOne,apSearchNone,apSearchAddress,apSearchLarge'],
+   ['apSearchMatches','Several matches','Two people share the name Nina Vale. Only the first has a status. Keep both short addresses visible. Match names and addresses only.','Results|Filter before drawing rows. Update only matching results in place. Keep the first visible address anchored during arrivals and restore the same query, scroll position and selection after dismissal. Done hides the keyboard and keeps the filter.','apSearchOne,apSearchNone,apSearchAddress,apSearchLarge'],
    ['apSearchOne','Announced name','Juniper is the name Maya Chen announces. Match either name, lead with the saved name and explain the match underneath.','Identity|Match names without case or accent sensitivity. Check for duplicate names across the whole active scope, even when only one person matches by address. Keep the short address for unnamed people too.','apSearchServer,apSearchMatches,apSaved'],
    ['apSearchServer','One server','On a server, filter only the people it heard. Use the same actions, field and time window. Done reveals the server controls again.','Keyboard|Keep the system keyboard below the results. Down enters the list, Up from its first row returns to the field. Return on a row opens its actions. Escape dismisses those actions first, then clears text, then leaves search.','apServer,apSearchMatches,apSearchNone']]],
   ['mvp-peer-search-states','Peer search states',[
@@ -122,13 +122,17 @@ const phonePeers=(()=>{
    '<input type="search" data-ap-search placeholder="Name or address" value="'+h(state.query)+'" aria-label="Search active peers" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" dir="auto" enterkeyhint="done">'+
    '<button type="button" class="cs-clear" data-ap="clear" aria-label="Clear search"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0a10 10 0 1 1 0 20 10 10 0 1 1 0-20M6 4.9 4.9 6l4 4-4 4L6 15.1l4-4 4 4 1.1-1.1-4-4 4-4L14 4.9l-4 4z"/></svg></button></div>';
   return '<div class="ap-browser'+(state.editing?' ap-editing':'')+'" data-ap-ids="'+available.map(p=>p.addr).join(',')+'">'+
-   (showField?input:'')+'<section class="mv-section ap-results">'+results(available,state.query,frame,!snapshot&&away)+'</section></div>';
+   (showField?input:'')+'<section class="mv-section ap-results">'+results(available,state.query,frame,!snapshot&&away,snapshot)+'</section></div>';
  }
  function cold(title,text){
   return '<section class="mv-section ap-results"><h3><span>Active peers · 0</span><span>Last 30 min</span></h3>'+
    mvCard(mvRow(title,text,'nodes'))+'</section>';
  }
- function results(items,query,frame,lost){
+ /** Keep the live block list and withdrawn notes out of immutable board examples. */
+ function personal(p,snapshot){
+  return !snapshot&&(brBlocked(p.addr)||psHidden.has(p.addr))?null:A.personal(p);
+ }
+ function results(items,query,frame,lost,snapshot=false){
   const all=S.scope(items),matches=S.match(all,query);
   const [label,count]=S.heading(matches.length,all.length,all.length?query:'').split(' · ');
   const title='<h3><span>'+h(label)+'</span><span class="ap-total"><span> · </span>'+h(count)+'</span><span>Last 30 min</span></h3>';
@@ -143,12 +147,16 @@ const phonePeers=(()=>{
    const focus=p.id==='new'&&(frame==='apPressed'?'pressed':frame==='apFocused'?'focused':'');
    const name=A.label(p),state=p.blocked?'Blocked':p.saved?'In contacts':'';
    const alias=S.matchedAlias(p,query)?'Announced as '+p.announcedName:'';
-   const detail=[S.ambiguous(all,p)?A.short(p):'',p.blocked?'Blocked':'',mvTime(p)].filter(Boolean);
-   const meta=large(frame)?detail.map(text=>'<small>'+h(text)+'</small>').join(''):'<small>'+h(detail.join(' · '))+'</small>';
-   const label=[name,alias,state,A.last(p),'Address ending in '+p.addr.slice(-4).split('').join(' ')].filter(Boolean).join(', ');
+   const note=personal(p,snapshot),trailing=note&&!large(frame),heard=p.heard===0?'Just now':mvTime(p);
+   const title='<strong><bdi>'+h(name)+'</bdi></strong>';
+   const heading=trailing?'<span class="ap-heading">'+title+'<small>'+h(heard)+'</small></span>':title;
+   const line=note?'<small class="ap-note"><bdi dir="auto">'+h(note.text)+'</bdi></small>':'';
+   const detail=[S.ambiguous(all,p)?A.short(p):'',p.blocked?'Blocked':'',trailing?'':heard].filter(Boolean);
+   const meta=(large(frame)?detail:detail.length?[detail.join(' · ')]:[]).map(text=>'<small>'+h(text)+'</small>').join('');
+   const label=[name,note?.spoken,alias,state,A.last(p),'Address ending in '+p.addr.slice(-4).split('').join(' ')].filter(Boolean).join(', ');
    const badge=p.blocked?blIcon('block'):p.saved?'<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3.6"/><path d="M2 20v-1a7 7 0 0 1 11.6-5.3M14 17l2.4 2.4 5.2-6"/></svg>':'';
    return '<button type="button" class="mv-row ap-row '+focus+'" data-ap="choose" data-addr="'+p.addr+'" data-peer="'+p.id+'" aria-label="'+h(label)+'" aria-description="Show actions" aria-haspopup="dialog" aria-keyshortcuts="Shift+F10">'+
-    mvAvatar(p)+'<span class="mv-txt"><strong><bdi>'+h(name)+'</bdi></strong>'+(alias?'<small>'+h(alias)+'</small>':'')+meta+'</span>'+
+    mvAvatar(p)+'<span class="mv-txt">'+heading+line+(alias?'<small>'+h(alias)+'</small>':'')+meta+'</span>'+
     (badge?'<span class="ap-marker">'+badge+'</span>':'')+'<span class="mv-tail" aria-hidden="true">'+icon('next')+'</span></button>';
   }).join(''));
  }
@@ -191,14 +199,42 @@ const phonePeers=(()=>{
   if(!announce)return;
   S.announce(document.querySelector('#mock [data-mv-status]'),list.querySelectorAll('.ap-row').length,S.scope(all).length);
  }
+ /** Keep the selection by address even if the peer has left the recent list. */
+ function updateOpenPeer(person){
+  if(!picked||!mode)return;
+  const cover=document.querySelector('#mock .ap-cover');
+  const blocked=!!(person?.blocked??picked.blocked)||brBlocked(picked.addr);
+  const changed=blocked!==!!picked.blocked;
+  picked={...picked,blocked,heard:person?.heard??picked.heard};
+  if(selected())selected().blocked=blocked;
+  if(mode==='success'&&blocked){clearTimeout(noticeTimer);return repaint('')}
+  if(!cover)return;
+  if(changed)mode='choice';
+  if(mode!=='choice')return;
+  // Leave the search field, keyboard and scroll anchor intact when actions change.
+  const markup=layer(picked,mode,away);
+  const replacement=document.createElement('template');
+  replacement.innerHTML=markup;
+  const sheet=replacement.content.firstElementChild;
+  if(cover.isEqualNode(sheet))return;
+  const focused=cover.contains(document.activeElement)?document.activeElement:null;
+  const top=cover.querySelector('.ap-scroll')?.scrollTop||0;
+  cover.replaceWith(sheet);
+  sheet.querySelector('.ap-scroll').scrollTop=top;
+  if(focused)(sheet.querySelector('[data-ap="'+focused.dataset.ap+'"]')||sheet.querySelector('[data-ap="close"]')).focus({preventScroll:true});
+ }
  /** A simulated announcement on the reference page does not refocus or speak. */
  function update(rows,offline=false){
   const field=searchField();
-  if(!field||!Array.isArray(rows)||!source)return;
+  if(!Array.isArray(rows)||!source||(!field&&!document.querySelector('#mock .ap-cover')))return;
   away=offline;
   const recent=away?[]:S.scope(rows),keys=new Set(recent.map(p=>p.addr));
-  peers=[...recent,...peers.filter(p=>!keys.has(p.addr))];
+  peers=[...recent.map(p=>({...p})),...peers.filter(p=>!keys.has(p.addr))];
+  // A later observation without a status update cannot restore a withdrawn note.
+  for(const p of rows)if(p.blocked||p.statusRevoked)psHidden.add(p.addr);
   updates=[...keys];
+  if(picked)updateOpenPeer(keys.has(picked.addr)?selected():rows.find(p=>p.addr===picked.addr));
+  if(!field?.isConnected)return;
   field.closest('.ap-browser').dataset.apIds=updates.join(',');
   refreshSearch(field,false);
  }
@@ -236,7 +272,7 @@ const phonePeers=(()=>{
  const act=key=>'data-ap="'+key+'"';
  const address=p=>'<div class="ap-address" dir="ltr"><span>LXMF address</span><strong class="mv-code">'+p.addr.match(/.{8}/g).join('<wbr>')+'</strong></div>';
  /** Reuse one bottom sheet for review and choices. Both actions belong to a single destination. */
- function layer(p,step,lost){
+ function layer(p,step,lost,snapshot=false){
   if(!p||!step)return '';
   if(step==='success')return '<div class="ap-success"><strong>Contact saved</strong>'+mvButton('Message',act('message'),true)+'</div>';
   if(step==='confirm')return '<div class="ap-cover ap-confirm"><section class="id-alert" role="alertdialog" aria-modal="true" aria-label="Unblock '+h(A.label(p))+'?"><h3>Unblock '+h(A.label(p))+'?</h3>'+
@@ -245,9 +281,12 @@ const phonePeers=(()=>{
   const header='<div class="ap-top"><div class="id-grip" aria-hidden="true"></div>'+
    mvNavButton(review?'back':'cardClose',review?'Back to peer actions':'Close',act(review?'cancel':'close'))+'</div>';
   const title=review?'Review contact':A.label(p);
+  const note=personal(p,snapshot);
+  const source=note?'<span class="ap-source">'+(note.source==='public'?'Public':'Shared privately')+' · </span>':'';
   const identity=review?'<h3>'+title+'</h3>':'<div class="ap-identity">'+mvAvatar(p)+'<h3><bdi>'+h(title)+'</bdi></h3>'+
+   (note?psText(note.text):'')+
    (p.blocked?'<span class="ap-block">'+blIcon('block')+'Blocked</span>':p.saved?'<span class="ap-local">In contacts</span>':'')+
-   '<p>'+h(A.last(p))+'</p></div>';
+   '<p>'+source+h(A.last(p))+'</p></div>';
   const form='<label class="mv-field"><span>Contact name</span><input type="text" data-ap-name value="'+h(p.name)+'" placeholder="Enter a name" dir="auto" autocomplete="off"></label>';
   const why=review?A.privacy:A.notice;
   const actions=review?mvButton('Save contact',act('save'),false,!p.name.trim()):
@@ -263,7 +302,7 @@ const phonePeers=(()=>{
  function overlay(frame,snapshot){
   if(snapshot){
    const example=makeChoice(frame,create());
-   return example?layer(example.person,example.step,frame==='apAway'):'';
+   return example?layer(example.person,example.step,frame==='apAway',true):'';
   }
   return source===frame?layer(picked,mode,away):'';
  }
@@ -376,6 +415,7 @@ const phonePeers=(()=>{
    case 'cancel':return repaint(source==='thread'?'':'choice');
    case 'unblock':return repaint('confirm');
    case 'confirm':
+    psHidden.add(picked.addr);
     selected().blocked=picked.blocked=false;return repaint('choice','Unblocked.');
    case 'message':case 'details':return leave(action);
    case 'add':

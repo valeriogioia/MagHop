@@ -23,6 +23,9 @@
 .line:is(button):hover{background:var(--muted-fill)}
 .setup .av{--av:34px;font-style:normal}
 #preview .peers .line{padding-block:7px;min-height:50px}
+#preview .peers .personal{margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#preview .peers .personal bdi{color:var(--ink)}
+#preview .peers .line:has(.personal)>small{align-self:flex-start;white-space:nowrap;margin-top:1px}
 .setup .mh-field{font-size:.93em;border-radius:16px;min-height:44px}
 .setup .lead{margin:18px 4px 23px;color:var(--muted);line-height:1.45}
 .setup .group :is(input,select){border:none;padding:7px 4px;background:none;min-width:0;text-align:right;font-size:1em;font-weight:420;flex:1}

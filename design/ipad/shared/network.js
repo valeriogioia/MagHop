@@ -468,7 +468,7 @@
     M.state.connected=true;N.radio=R.create('radio-add');
     N.servers=[{...server,label:server.label||server.host,peers:0,status:'Connected'}];
     N.selected=0;
-    M.go('instant-notice');
+    PadAlerts.finishSetup();
   }
   /** Preserve every saved endpoint and its order on explicit confirmation in Notifications. */
   function addMagHopServer(){
@@ -510,6 +510,7 @@
         return;
       case 'back':show('');return;
       case 'accept':
+        if(M.state.replaceIdentity)PadAlerts.changeIdentity(true);
         N.chosen=N.page==='import'?'Identity imported.':'Identity restored with 3 blocked contacts.';
         N.name='';discard();M.go('onboarding');return;
       case 'backup':case 'cancelReplace':discard();M.go(a==='backup'?'backup':'identity');return;

@@ -38,7 +38,7 @@ actor EngineCore {
         let wallConnectedAt: Date
         /// The address of this device it uses; nil when the device did not list that address
         /// (see `EngineCore+LostAddress`).
-        let localAddress: String?
+        var localAddress: String?
         /// The interface hash of the tunnel synthesis sent on this connection.
         let tunnelInterfaceHash: Data
         /// What the server said about itself in its tunnel synthesis, once it answered.
@@ -64,11 +64,11 @@ actor EngineCore {
         /// When the announce was queued.
         let time: Date
         /// Our announce time on the server before it.
-        let previousTime: Date?
+        var previousTime: Date?
         /// `latestAnnounceEmission` before it.
         let previousEmission: Date?
         /// The rate records before it, by interface: the server's and the one shared by all.
-        let previousRecords: [InterfaceID: AnnounceRateRecord]
+        var previousRecords: [InterfaceID: AnnounceRateRecord]
     }
 
     /// Stands for "no link" in `LinkLXMFReceiver`, for messages that arrived as
@@ -180,6 +180,8 @@ actor EngineCore {
     var addressWatch = AddressWatch()
     /// Reads the IP addresses of this device. Only tests change it.
     var deviceAddresses: @Sendable () -> Set<String> = { NetworkPathSignature.deviceAddresses() }
+    /// Reads those of them that belong to a Wi-Fi or Ethernet interface. Only tests change it.
+    var localNetworkAddresses: @Sendable () -> Set<String> = { NetworkPathSignature.localNetworkAddresses() }
     /// Every interface of this engine that may still be open: a closed one lingers until it is
     /// `minimumSessionDuration` old. `connectionsHeldUntil()` reads and prunes it.
     var recentInterfaces: [TCPClientInterface] = []
@@ -392,6 +394,12 @@ actor EngineCore {
     var announceBookings: [InterfaceID: AnnounceBooking] = [:]
     /// The booking time of the latest announce that a server took.
     var announcesWrittenAt: Date?
+    /// The latest announce written on each connection (see `EngineCore+UnheardAnnounces`).
+    var writtenAnnounces: [InterfaceID: WrittenAnnounce] = [:]
+    /// The time of the latest announce that counts as arrived although its connection ended.
+    var announcesKeptAt: Date?
+    /// When a server last gave back an announce that was lost with its connection, by server key.
+    var announceReturns: [String: Date] = [:]
     /// The pacing state last reported with `MessengerEvent.pacing`.
     var reportedPacing: EnginePacing?
     /// The announce sent last, when, with which name, and on which servers: a server that
@@ -643,6 +651,7 @@ actor EngineCore {
             current.interface.stop()
             noteConnectionEnded(current, closedByServer: false)
             announceWritten(on: interface, connection: current.number, failed: true)
+            settleWrittenAnnounce(of: current, lost: false)
             dropLinks(onConnection: current.number, lost: false)
             requeueAfterConnectionLoss(current.number)
         }
@@ -783,9 +792,11 @@ actor EngineCore {
     ///   - attachments: The photo, files and voice note sent with the text.
     ///   - directOnly: Never deposit the message on a relay (the user confirmed Send directly).
     ///   - reply: The original this message answers (`LXMFReply` fields), or nil.
+    ///   - contact: The contact card the message carries (`LXMFContactCard` fields), or nil.
     func send(
         id: UUID, to destination: Data, content: String, sentAt: Date, retryUntil: Date?, pacedFrom: Date? = nil,
-        attachments: LXMFAttachmentFields = LXMFAttachmentFields(), directOnly: Bool = false, reply: OutgoingReply? = nil
+        attachments: LXMFAttachmentFields = LXMFAttachmentFields(), directOnly: Bool = false, reply: OutgoingReply? = nil,
+        contact: SharedContact? = nil
     ) {
         guard outbound[id] == nil else {
             log("MESSAGE \(id) is already being sent; ignored")
@@ -810,7 +821,7 @@ actor EngineCore {
             emit(.outbound(id: id, status: .failed(reason: "The message is empty")))
             return
         }
-        guard replyAcceptable(id, reply: reply),
+        guard replyAcceptable(id, reply: reply), contactAcceptable(id, contact: contact, recipient: destination),
               attachmentsAcceptable(id, content: content, attachments: attachments, reply: reply) else { return }
         guard length <= maximumContentLength else {
             emit(.outbound(id: id, status: .failed(
@@ -823,7 +834,7 @@ actor EngineCore {
         let deadline = retryUntil ?? Date(timeIntervalSince1970: timestamp).addingTimeInterval(max(0, configuration.deliveryWindow))
         if var earlier = retired.removeValue(forKey: id), earlier.destination == destination,
            earlier.message.content == Data(content.utf8), earlier.message.timestamp == timestamp,
-           hasSameFields(earlier, attachments: attachments, reply: reply) {
+           hasSameFields(earlier, attachments: attachments, reply: reply, contact: contact) {
             retiredOrder.removeAll { $0 == id }
             // The earlier message keeps the marker choice it was built with (and its hash).
             receiptState.overrides[id] = nil
@@ -869,7 +880,7 @@ actor EngineCore {
             sourceHash: ownDestination,
             timestamp: timestamp,
             content: content,
-            fields: Self.contentFields(attachments: attachments, reply: reply)
+            fields: Self.contentFields(attachments: attachments, reply: reply, contact: contact)
         )), for: id)
         var entry = OutboundMessage(
             id: id, destination: Data(destination), message: message, windowStart: windowStart, deadline: deadline
@@ -888,7 +899,7 @@ actor EngineCore {
         }
         outbound[id] = entry
         outboundOrder.append(id)
-        log("MESSAGE \(id) queued for \(destination.hex) (\(length) B)" + (reply == nil ? "" : ", a reply")
+        log("MESSAGE \(id) queued for \(destination.hex) (\(length) B)" + (reply == nil ? "" : ", a reply") + (contact == nil ? "" : ", a contact card")
             + (entry.hasRetryWindow ? ", trying until \(clock.string(from: deadline))" : ""))
         advance(id)
     }
@@ -908,7 +919,8 @@ actor EngineCore {
     /// recipient's path, so that the answer ends it (`lookForRouteToResume`).
     func resume(
         id: UUID, to destination: Data, content: String, sentAt: Date, retryUntil: Date?, lastAttemptAt: Date?,
-        attachments: LXMFAttachmentFields = LXMFAttachmentFields(), directOnly: Bool = false, reply: OutgoingReply? = nil
+        attachments: LXMFAttachmentFields = LXMFAttachmentFields(), directOnly: Bool = false, reply: OutgoingReply? = nil,
+        contact: SharedContact? = nil
     ) {
         guard outbound[id] == nil else {
             log("MESSAGE \(id) is already being sent; ignored")
@@ -917,7 +929,7 @@ actor EngineCore {
         let timestamp = sentAt.timeIntervalSince1970.isFinite ? sentAt.timeIntervalSince1970 : now().timeIntervalSince1970
         guard var earlier = retired[id], earlier.storedOn == nil, earlier.destination == destination,
               earlier.message.content == Data(content.utf8), earlier.message.timestamp == timestamp,
-              hasSameFields(earlier, attachments: attachments, reply: reply) else {
+              hasSameFields(earlier, attachments: attachments, reply: reply, contact: contact) else {
             // A new launch: the message as `send` makes it, paced by its last attempt. A message
             // a relay already stored is reported as stored by `send`.
             if retired[id]?.storedOn == nil {
@@ -926,7 +938,7 @@ actor EngineCore {
             }
             send(
                 id: id, to: destination, content: content, sentAt: sentAt, retryUntil: retryUntil, pacedFrom: lastAttemptAt,
-                attachments: attachments, directOnly: directOnly, reply: reply
+                attachments: attachments, directOnly: directOnly, reply: reply, contact: contact
             )
             return
         }
@@ -1480,6 +1492,7 @@ actor EngineCore {
         announceSchedules[id] = nil
         announceWanted.remove(id)
         announceWritten(on: id, connection: number, failed: true)
+        settleWrittenAnnounce(of: current, lost: !closedByServer)
         dropLinks(onConnection: number, lost: endedOnPackets)
         requeueAfterConnectionLoss(number)
     }
@@ -1538,6 +1551,7 @@ actor EngineCore {
             current.interface.stop()
             router.interfaceDisconnected(id)
             announceWritten(on: id, connection: current.number, failed: true)
+            settleWrittenAnnounce(of: current, lost: false)
         }
         if !closing.isEmpty {
             dropLinks(onConnection: nil, lost: false)
@@ -1593,6 +1607,12 @@ actor EngineCore {
             log(error.map { "PROOF NOT SENT: \($0)" } ?? "SENT >  DELIVERY PROOF  \(packet.raw.count) B")
         case .link(let label):
             log(error.map { "\(label) NOT SENT: \($0)" } ?? "SENT >  \(label)  \(packet.raw.count) B")
+        case .linkMessage(let id, let linkID):
+            let label = Self.label(ofLinkPacket: packet.raw)
+            log(error.map { "\(label) NOT SENT: \($0)" } ?? "SENT >  \(label)  \(packet.raw.count) B")
+            if error == nil {
+                linkMessageWritten(id, linkID: linkID)
+            }
         case .message(let id, let copy):
             if let copy {
                 messageWritten(id, copy: copy, connection: number, error: error)
@@ -1902,13 +1922,22 @@ actor EngineCore {
         announceBookings[id] = nil
         guard failed else {
             announcesWrittenAt = booking.time
+            keepWritten(booking, on: id)
             return
         }
+        let othersHaveIt = announcesWrittenAt == booking.time
+            || announceBookings.values.contains { $0.time == booking.time }
+        giveBack(booking, on: id, shared: !othersHaveIt)
+    }
+
+    /// Gives back what an announce that reached nobody on the server `id` took from the pacing: the
+    /// server's announce time and its rate record, and with `shared` the record of all servers.
+    func giveBack(_ booking: AnnounceBooking, on id: InterfaceID, shared: Bool) {
         if ownAnnounceTimes[booking.key] == booking.time {
             ownAnnounceTimes[booking.key] = booking.previousTime
         }
         var returned = [id]
-        if announcesWrittenAt != booking.time, !announceBookings.values.contains(where: { $0.time == booking.time }) {
+        if shared {
             returned.append(InterfaceRouter.sharedAnnounceInterface)
             // Nobody has this announce: the time other nodes know is that of the one before.
             latestAnnounceEmission = booking.previousEmission
@@ -2285,8 +2314,13 @@ actor EngineCore {
                 return reported
             }
             let title = message.titleText
-            let content = message.contentText
             let attachments = LXMFMessage.attachments(of: message)
+            let contact = Self.receivedContact(message, attachments: attachments.fields)
+            var content = message.contentText
+            if let card = contact.card, content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                // A card without its text gets one here, so that it is never an empty message.
+                content = card.fallbackText
+            }
             guard !(title.isEmpty && content.isEmpty && attachments.fields.isEmpty) else {
                 log("MESSAGE <  \(method): \(message.hash.hex) carries no text and no attachments; ignored")
                 return false
@@ -2298,7 +2332,7 @@ actor EngineCore {
             let signature = Self.signature(delivery.signature)
             let via = relay.map { " via \($0.hex)" } ?? ""
             log("MESSAGE <  \(method)\(via) from \(message.sourceHash.hex), \(content.utf8.count) B, signature \(signature),"
-                + " hash \(message.hash.hex)" + Self.attachmentSummary(attachments))
+                + " hash \(message.hash.hex)" + Self.attachmentSummary(attachments) + contact.summary)
             emit(.received(InboundMessage(
                 messageHash: message.hash,
                 source: message.sourceHash,
@@ -2313,7 +2347,8 @@ actor EngineCore {
                 droppedAttachments: attachments.droppedEntries,
                 supportsProfilePhotos: Self.supportsProfilePhotos(message),
                 supportsPersonalStatus: Self.supportsPersonalStatus(message),
-                reply: InboundReply(LXMFReply.parse(fields: message.fields))
+                reply: InboundReply(LXMFReply.parse(fields: message.fields)),
+                sharedContact: contact.card
             )))
             if route != .propagated, signature == .valid {
                 contactIsThere(message.sourceHash, at: time)
@@ -2434,7 +2469,7 @@ actor EngineCore {
     /// engine stops: closing its links then leaves their messages queued.
     func advance(_ id: UUID) {
         defer { reportAttemptState(id) }
-        guard let message = outbound[id], isConnected, running else { return }
+        guard let message = outbound[id], canWrite, running else { return }
         switch message.phase {
         case .preparing, .sending, .awaitingProof, .waitingForPath, .linking, .directSending, .depositPreparing, .depositing,
              .retryWait:
@@ -2771,8 +2806,9 @@ actor EngineCore {
                 fail(id, reason: "The message packet was refused: \(error)")
                 return
             case .failed?, nil:
-                // The node may have received it: wait for a proof as if it had.
-                log("\(outboundLogPrefix(id))\(id) write failed (\(error)); counted as sent")
+                // The node may have received it: wait for a proof as if it had, without calling it
+                // Sent. The connection ends with this error, and the message goes again.
+                log("\(outboundLogPrefix(id))\(id) write failed (\(error)); waiting for the connection")
             }
         }
         let wait = proofWait(for: message)
@@ -2784,7 +2820,7 @@ actor EngineCore {
         }
         noteTextSent(id, at: time)
         noteOutboundRoute(id, .opportunistic)
-        if !message.sentReported {
+        if !message.sentReported, error == nil {
             outbound[id]?.sentReported = true
             emit(.outbound(id: id, status: .sent(at: time)))
         }

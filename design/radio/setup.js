@@ -58,15 +58,16 @@
       row('server','Community hub','hub.community.example:4242',state('Waiting to retry',false)));
   }
 
+  /** Use the same address-based note and search rules as the full Connection list. */
   function peerRows(term=''){
-    const people=[
-      ['Nina Vale','f781cb3e604792d88043e5cb3bbaea30','5 min ago'],
-      ['Maya Chen','ee1475a82264881531d6b3ecfe264670','11 min ago'],
-      ['Kai Nakamura','b21600c2380982ae61f18882d54f3b26','18 min ago']
-    ].slice(0,connected?3:saved?1:0);
-    return people.filter(([n,a])=>(n+a).toLowerCase().includes(term.toLowerCase())).map(([name,addr,time])=>
-      `<div class="line"><i class="av" ${AvatarTone.attrs(addr)}>${name==='Maya Chen'?'<img src="../ipad/shared/portrait.jpg" alt="">':name.split(' ').map(w=>w[0]).join('')}</i><span>${name}</span><small>${time}</small></div>`
-    ).join('')||'<p class="note">'+(term?'No results':'No recent peers')+'</p>';
+    const people=[...ActivePeers.samples.slice(0,2),{name:'Kai Nakamura',addr:'b21600c2380982ae61f18882d54f3b26',heard:18}].slice(0,connected?3:saved?1:0);
+    return PeerSearch.match(people,term).map(p=>{
+      const note=ActivePeers.personal(p);
+      const status=note?`<small class="personal"><bdi dir="auto">${escape(note.text)}</bdi></small>`:'';
+      const spoken=[p.name,note?.spoken,ActivePeers.last(p)].filter(Boolean).join(', ');
+      const portrait=p.id==='saved'?'<img src="../ipad/shared/portrait.jpg" alt="">':escape(p.name.split(' ').map(w=>w[0]).join(''));
+      return `<div class="line" role="group" aria-label="${escape(spoken)}"><i class="av" aria-hidden="true" ${AvatarTone.attrs(p.addr)}>${portrait}</i><span>${escape(p.name)}${status}</span><small>${p.heard} min ago</small></div>`;
+    }).join('')||'<p class="note">'+(term?'No results':'No recent peers')+'</p>';
   }
 
   function field(key,label,value,hint){

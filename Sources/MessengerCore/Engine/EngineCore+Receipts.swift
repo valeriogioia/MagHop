@@ -41,12 +41,23 @@ extension EngineCore {
         receiptState.overrides[id] ?? receiptState.marksNewMessages
     }
 
-    /// Whether a message set aside carries exactly `attachments`, with or without the marker
-    /// "accepts delivery receipts" that `withReceiptMarker` added: then a retry or a resume
-    /// reuses it (its hash, stamps and relay deposits) instead of building a new one.
-    func hasSameFields(_ earlier: OutboundMessage, attachments: LXMFAttachmentFields, reply: OutgoingReply? = nil) -> Bool {
-        let pairs = Self.contentFields(attachments: attachments, reply: reply)
-        return earlier.message.fields == pairs || earlier.message.fields == pairs + LXMFDeliveryReceipt.markerFields()
+    /// Whether a message set aside carries exactly `attachments`, `reply` and `contact`, with or without
+    /// the markers that `withProfileMarker` and `withReceiptMarker` added: then a retry or a resume
+    /// reuses it (its hash, stamps and relay deposits) instead of building a new one. The markers are
+    /// added here as they are there, since the profile marker joins the map of a contact card.
+    func hasSameFields(
+        _ earlier: OutboundMessage, attachments: LXMFAttachmentFields, reply: OutgoingReply? = nil, contact: SharedContact? = nil
+    ) -> Bool {
+        let fields = earlier.message.fields
+        let plain = LXMFMessage(
+            destinationHash: earlier.message.destinationHash, sourceHash: earlier.message.sourceHash,
+            timestamp: earlier.message.timestamp, content: "",
+            fields: Self.contentFields(attachments: attachments, reply: reply, contact: contact)
+        )
+        let profiles = [plain, plain.addingMeta(LXMFProfilePhoto.markerFields()), plain.addingMeta(LXMFPersonalStatus.markerFields())]
+        return profiles.contains { marked in
+            fields == marked.fields || fields == marked.addingFields(LXMFDeliveryReceipt.markerFields()).fields
+        }
     }
 
     /// The message that `send` builds for `id`, with the marker when the message's choice (or,

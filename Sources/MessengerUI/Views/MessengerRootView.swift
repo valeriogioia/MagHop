@@ -307,6 +307,11 @@ enum MainRoute: Hashable {
     /// The details of a contact. `offersMessage` adds Message, where they were not opened from
     /// the conversation: from an active peer or a contact just saved.
     case contact(Data, offersMessage: Bool = false)
+    /// Share contact, for a saved contact. `inOwnSheet` opens it over the window instead of the
+    /// narrow inspector of iPad, from which it was chosen.
+    case shareContact(Data, inOwnSheet: Bool = false)
+    /// Review contact for the contact card of a message.
+    case reviewSharedContact(SharedContactSource)
     /// Back up identity, from the settings or from Back up first in the deletion alert.
     case backup
     /// Import identity, from the settings: replaces the identity with a private key.
@@ -431,6 +436,8 @@ struct HomeView: View {
     /// The search and the chosen person of Contacts, kept while its screen moves between the
     /// layouts of iPad and the poses of iPhone Duo.
     @ViewState private var contacts = ContactsPlace()
+    /// What the chat confirms after the contact of a card was saved.
+    @ViewState private var sharedContactNotice: ContactNotice?
     /// Whether Contacts shows the details beside its list or above the fold, on iPhone Duo.
     @ViewState private var hasContactPanes = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -504,6 +511,11 @@ struct HomeView: View {
             .onAppear {
                 guard path.isEmpty else { return }
                 path = initialPath()
+                #if DEBUG
+                if options.useMockEngine, SharedContactBoard(screen: options.screen) == .saved {
+                    sharedContactNotice = ContactNotice(text: ContactShareText.saved)
+                }
+                #endif
             }
             .onChange(of: model.requestedConversation, initial: true) { _, destination in
                 // A tapped notification opens its chat on top of the chats.
@@ -957,7 +969,7 @@ struct HomeView: View {
                             .accessibilityLabel("Close")
                             .keyboardShortcut(.cancelAction)
                         }
-                    } else {
+                    } else if !root.hasOwnClose {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") {
                                 closeSheet()
@@ -1197,6 +1209,49 @@ struct HomeView: View {
         }
     }
 
+    /// Share contact: pushed over the list or the details it was chosen from. The inspector beside a
+    /// conversation is too narrow for it, so there it opens in a sheet.
+    private func shareContact(_ destination: Data) {
+        push(.shareContact(destination, inOwnSheet: windowLayout == .inspector && !path.contains(.contacts)))
+    }
+
+    /// Leaves Share contact or Review contact for the screen it was opened from.
+    private func closeContactTask() {
+        guard let index = path.lastIndex(where: \.hasOwnClose) else { return }
+        path.removeSubrange(index...)
+    }
+
+    /// Add contact or View contact, on a card in the conversation with `peer`. A new address opens
+    /// its review; a saved contact opens in Contacts, on iPhone over the conversation. A blocked
+    /// address that is not saved has only the review, which says so. A contact removed since the card
+    /// was drawn opens nothing.
+    private func openSharedContact(_ peer: Data, _ message: UUID, _ shown: SharedContactAction) {
+        let book = ContactsModel.shared(for: model)
+        guard let stored = model.message(message, with: peer), let card = stored.sharedContact else { return }
+        let conversation = Array(path.prefix(through: path.lastIndex { $0.conversationDestination == peer } ?? path.count - 1))
+        let action = SharedContactAction(book.sharedContactState(of: stored))
+        guard shown == .add || action != .add else { return sharedContactNotice = .unavailable }
+        switch action {
+        case .view? where book.isSaved(card.destination):
+            guard Self.isPad || isOnDuo else {
+                push(.contact(card.destination, offersMessage: true))
+                return
+            }
+            contacts.start(contacts: book, isDuo: isOnDuo)
+            path = conversation + [.contacts, .contact(card.destination, offersMessage: true)]
+        case .add?, .view?:
+            path = conversation + [.reviewSharedContact(SharedContactSource(peer: peer, message: message))]
+        case nil:
+            break
+        }
+    }
+
+    /// Goes back to the conversation after Save contact, which the chat confirms.
+    private func finishReview() {
+        closeContactTask()
+        sharedContactNotice = ContactNotice(text: ContactShareText.saved)
+    }
+
     /// Message info from the conversation: pushed over it, in its own column beside Chats.
     private func openMessageInfo(_ destination: Data, _ id: UUID?) {
         guard windowLayout?.isSplit == true,
@@ -1260,6 +1315,10 @@ struct HomeView: View {
             guard PeerSearchBoard(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
         case let screen? where options.useMockEngine && SavedContactBoard(screen: screen) != nil: return [.contacts]
+        case let screen? where options.useMockEngine && SharedContactBoard(screen: screen) != nil:
+            guard let board = SharedContactBoard(screen: screen), let peer = board.peer else { return [.contacts] }
+            let card = board.isReview ? model.messages(with: peer).last { $0.sharedContact != nil } : nil
+            return [.chat(peer)] + (card.map { [.reviewSharedContact(SharedContactSource(peer: peer, message: $0.id))] } ?? [])
         #endif
         case "servers", "server-order": return [.settings, .servers]
         case "settings": return [.settings]
@@ -1459,6 +1518,8 @@ struct HomeView: View {
                 destination: destination,
                 openContact: { openContact(destination) },
                 openMessageInfo: { openMessageInfo(destination, $0) },
+                openSharedContact: { openSharedContact(destination, $0, $1) },
+                contactNotice: $sharedContactNotice,
                 promptsDeletionAtLaunch: options.screen == "delete-message" && destination == options.openChat,
                 safetyScreenshot: safetyScreenshot(for: destination),
                 referenceScreenshot: referenceScreenshot(for: destination)
@@ -1469,6 +1530,8 @@ struct HomeView: View {
                 destination: destination,
                 openContact: { openContact(destination) },
                 openMessageInfo: { openMessageInfo(destination, $0) },
+                openSharedContact: { openSharedContact(destination, $0, $1) },
+                contactNotice: $sharedContactNotice,
                 focusMessageID: messageID,
                 focusQuery: query
             )
@@ -1498,7 +1561,16 @@ struct HomeView: View {
                 openHistory: { if offersMessage { openConversation($0) } else { openHistory($0) } },
                 openBlockedContacts: { openBlockedContacts() },
                 isFromContacts: offersMessage && path.contains(.contacts),
-                removeFromList: offersMessage && path.contains(.contacts) ? { removeFromContacts($0) } : nil
+                removeFromList: offersMessage && path.contains(.contacts) ? { removeFromContacts($0) } : nil,
+                share: shareContact
+            )
+        case .shareContact(let destination, _):
+            ShareContactView(
+                contacts: .shared(for: model), destination: destination, sent: openConversation, close: closeContactTask
+            )
+        case .reviewSharedContact(let source):
+            SharedContactReviewView(
+                source: source, contacts: .shared(for: model), saved: finishReview, close: closeContactTask
             )
         case .findByName:
             FindByNameView(contacts: .shared(for: model))

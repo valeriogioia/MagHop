@@ -61,6 +61,13 @@ struct RouteHarness {
         await engine.start(servers: servers, displayName: "Route", knownPeers: [])
         let accepted = nodes
         #expect(await eventually { accepted.allSatisfy { $0.connections == 1 } })
+        // The engine learns of a connection on its own: a clock that moves before it does would leave
+        // the announce of that server waiting for good.
+        let giveUp = Date().addingTimeInterval(60)
+        while await engine.core.connections.count < count, Date() < giveUp {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(await engine.core.connections.count == count)
         return RouteHarness(clock: clock, nodes: nodes, servers: servers, engine: engine, events: events)
     }
 
@@ -353,6 +360,11 @@ struct LostRouteTests {
         // The announce arrived; its write is reported right after.
         try await Task.sleep(for: .milliseconds(200))
         #expect(await harness.engine.core.announceBookings.isEmpty)
+        // The node is still there after it: without a sign of that, the end of the connection would
+        // give this announce back too.
+        try await Task.sleep(for: .seconds(EngineCore.announceProofDelay))
+        node.sendKeepalive()
+        try await Task.sleep(for: .milliseconds(200))
         let pacing = await harness.engine.currentPacing()
         await harness.clock.step(by: 4)
         return (harness, pacing)

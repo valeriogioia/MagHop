@@ -9,6 +9,8 @@ import SwiftUI
 enum DuoPose: String, Equatable, Sendable {
     case closed
     case open
+    /// Half open as a book, with a gap at the fold.
+    case book
     case seated
     /// Seated with the space that an open keyboard leaves; the keyboard itself does not show.
     case typing
@@ -22,6 +24,10 @@ enum DuoPose: String, Equatable, Sendable {
         case .open:
             let bounds = CGRect(x: 0, y: 0, width: 951, height: 669)
             let fold = DuoMeasurements.Fold(frame: CGRect(x: 475.5, y: 0, width: 0, height: 669), isActive: false)
+            return DuoMeasurements(bounds: bounds, available: bounds, fold: fold)
+        case .book:
+            let bounds = CGRect(x: 0, y: 0, width: 951, height: 669)
+            let fold = DuoMeasurements.Fold(frame: CGRect(x: 465.5, y: 0, width: 20, height: 669), isActive: true)
             return DuoMeasurements(bounds: bounds, available: bounds, fold: fold)
         case .seated:
             let bounds = CGRect(x: 0, y: 0, width: 669, height: 951)

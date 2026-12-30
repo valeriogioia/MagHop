@@ -9,20 +9,23 @@ import SwiftUI
 enum SavedContactCommand: CaseIterable {
     /// Opens the chat.
     case message
+    /// Opens Share contact.
+    case share
     /// Copies the full address.
     case copyAddress
     /// Asks before the contact is removed.
     case remove
 
-    /// The commands of a contact, in order. A blocked one offers no message.
+    /// The commands of a contact, in order. A blocked one offers no message and is not shared.
     static func menu(isBlocked: Bool) -> [SavedContactCommand] {
-        allCases.filter { !isBlocked || $0 != .message }
+        allCases.filter { !isBlocked || ($0 != .message && $0 != .share) }
     }
 
     /// The words of the command.
     var title: String {
         switch self {
         case .message: "Message"
+        case .share: ContactShareText.share
         case .copyAddress: SavedContactText.copyAddress
         case .remove: SavedContactText.remove
         }
@@ -32,6 +35,7 @@ enum SavedContactCommand: CaseIterable {
     var systemImage: String {
         switch self {
         case .message: "text.bubble"
+        case .share: "arrowshape.turn.up.right"
         case .copyAddress: "doc.on.doc"
         case .remove: "person.badge.minus"
         }
@@ -41,37 +45,79 @@ enum SavedContactCommand: CaseIterable {
     var isDestructive: Bool { self == .remove }
 }
 
-/// The red row that ends the actions of a saved contact's details.
-struct RemoveContactRow: View {
+/// Share contact and Remove from Contacts, which end a saved contact's details: in groups of their
+/// own on iPhone and iPhone Duo, and as two rows of one group on iPad and Mac.
+struct SavedContactActions: View {
     /// The name of the contact, for VoiceOver.
     let name: String
-    /// Opens the question.
-    let ask: () -> Void
+    /// The fill of the groups.
+    let style: RowGroupStyle
+    /// Opens Share contact; nil for a contact that cannot be shared, such as a blocked one.
+    let share: (() -> Void)?
+    /// Opens the question before the contact is removed.
+    let remove: () -> Void
+
+    @Environment(\.isContactPane) private var isPane
+    @Environment(\.isMacInspector) private var isMacInspector
+
+    /// The rows.
+    var body: some View {
+        if isPane || isMacInspector {
+            RowGroup(style: style) {
+                if let share {
+                    SavedContactActionRow(command: .share, label: ContactShareText.share, action: share)
+                    ContactRowDivider()
+                }
+                SavedContactActionRow(command: .remove, label: "Remove \(name) from Contacts", action: remove)
+            }
+        } else {
+            VStack(spacing: 14) {
+                if let share {
+                    RowGroup(style: style) { SavedContactActionRow(command: .share, label: ContactShareText.share, action: share) }
+                }
+                RowGroup(style: style) { SavedContactActionRow(command: .remove, label: "Remove \(name) from Contacts", action: remove) }
+            }
+        }
+    }
+}
+
+/// One command of `SavedContactActions`: the symbol and the words, with a chevron when it opens a
+/// screen, in red when it removes.
+struct SavedContactActionRow: View {
+    let command: SavedContactCommand
+    /// What VoiceOver says.
+    let label: String
+    let action: () -> Void
 
     @Environment(\.isContactPane) private var isPane
 
-    /// The symbol and the words.
+    /// The row as one button.
     var body: some View {
-        Button(action: ask) {
+        Button(action: action) {
             HStack(spacing: isPane ? 10 : 14) {
-                Image(systemName: SavedContactCommand.remove.systemImage)
+                Image(systemName: command.systemImage)
                     .font(isPane ? .body : .title3)
                     .frame(width: isPane ? 22 : 28)
                     .accessibilityHidden(true)
-                Text(SavedContactText.remove)
+                Text(command.title)
                     .font(.headline)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                if command == .share {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
             }
-            .foregroundStyle(MagHopTone.badText)
+            .foregroundStyle(command.isDestructive ? AnyShapeStyle(MagHopTone.badText) : AnyShapeStyle(MagHopThemedStyle.accent))
             .padding(.horizontal, isPane ? 12 : 16)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget + (isPane ? 2 : 12), alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Remove \(name) from Contacts")
+        .accessibilityLabel(label)
     }
 }
 
@@ -79,8 +125,17 @@ struct RemoveContactRow: View {
 struct ContactNotice: Equatable, Identifiable {
     /// Tells two notices with the same words apart.
     let id = UUID()
+    /// Whether it says that something was not possible: an info symbol in place of the check mark.
+    var isProblem = false
     /// The words shown and spoken.
     let text: String
+}
+
+extension ContactNotice {
+    /// A saved contact is gone before it opens.
+    static var unavailable: ContactNotice { ContactNotice(isProblem: true, text: ContactShareText.unavailable) }
+    /// A contact can no longer be shared.
+    static var notShareable: ContactNotice { ContactNotice(isProblem: true, text: ContactShareText.refusal(.contactUnavailable)) }
 }
 
 extension View {
@@ -179,7 +234,7 @@ private struct ContactNoticeModifier: ViewModifier {
             .overlay(alignment: .bottom) {
                 ZStack {
                     if let notice {
-                        capsule(notice.text)
+                        capsule(notice)
                             .transition(.opacity)
                     }
                 }
@@ -201,12 +256,12 @@ private struct ContactNoticeModifier: ViewModifier {
             }
     }
 
-    /// The check mark and the words, in the ink of the theme.
-    private func capsule(_ text: String) -> some View {
+    /// The symbol and the words, in the ink of the theme.
+    private func capsule(_ notice: ContactNotice) -> some View {
         let palette = theme.palette(for: scheme)
         return HStack(spacing: 8) {
-            Image(systemName: "checkmark").fontWeight(.semibold)
-            Text(text)
+            Image(systemName: notice.isProblem ? "info.circle" : "checkmark").fontWeight(.semibold)
+            Text(notice.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(Self.font)

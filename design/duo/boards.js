@@ -45,6 +45,7 @@
   function applyAppearance() {
     root.dataset.theme = theme
     root.dataset.scheme = scheme
+    $('[data-radio-send]').href = '../radio-send/index.html?device=duo&screen=draft&theme=' + theme + '&scheme=' + scheme
     document.querySelectorAll('.filters button').forEach(button => {
       const match = button.dataset.theme === theme || button.dataset.scheme === scheme
       button.setAttribute('aria-pressed', match)

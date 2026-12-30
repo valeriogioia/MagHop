@@ -315,7 +315,8 @@ public struct SharedCollection: Equatable, Sendable {
     /// invalid signature or while its attachment is still to be checked.
     static func items(of message: StoredMessage, isAvailable: (StoredMessage, StoredAttachment) -> Bool) -> [SharedItem] {
         guard SignatureNotice(message) != .invalid, !message.isCheckingAttachment, !message.isAwaitingPreparation else { return [] }
-        let visible = PhotoCaption.visibleText(of: message)
+        // The name on a contact card is no link, whatever it looks like.
+        let visible = message.sharedContact == nil ? PhotoCaption.visibleText(of: message) : message.sharedContactNote ?? ""
         let links = webLinks(in: visible)
         let caption = excerpt(of: visible, without: links.map(\.range))
         let attachments = message.attachments ?? []

@@ -133,9 +133,9 @@ public struct MessageNotification: Equatable, Sendable {
 
     /// The text a notification may show for `message`: its visible text (without the automatic
     /// file name label of a received photo), or a short label ("Photo") for an attachment
-    /// without text.
+    /// without text and for a contact card ("Contact · Eli Brooks").
     static func shownText(of message: StoredMessage) -> String {
-        let text = message.visibleText
+        let text = message.previewText
         guard message.hasAttachments, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return text }
         return PhotoCaption.previewSummary(of: message)
     }
