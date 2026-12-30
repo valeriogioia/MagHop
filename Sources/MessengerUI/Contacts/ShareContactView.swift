@@ -753,7 +753,8 @@ struct DuoContactCard: View {
                 Divider()
                 SplitAddressRow(destination: card.destination)
             }
-            .padding(.horizontal, 18)
+            // The largest text needs the width for eight digits in a line on the closed device.
+            .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 15 : 18)
             .padding(.vertical, isStacked ? 22 : 14)
         }
     }

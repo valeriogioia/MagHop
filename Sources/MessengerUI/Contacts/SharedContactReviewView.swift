@@ -190,7 +190,7 @@ struct SharedContactReviewView: View {
                 if split != nil { actions }
             }
             .frame(maxWidth: split == nil ? .infinity : 420)
-            .padding(.horizontal, split == nil ? MagHopStyle.screenInset : isSeated ? 32 : 24)
+            .padding(.horizontal, split == nil ? 18 : isSeated ? 32 : 24)
             .padding(.vertical, split == nil ? 12 : 18)
             .frame(maxWidth: .infinity)
         }
@@ -200,7 +200,7 @@ struct SharedContactReviewView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if split == nil {
                 actions
-                    .padding(.horizontal, MagHopStyle.screenInset)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 8)
                     .background(MagHopSurface.background.ignoresSafeArea(edges: .bottom))
             }
