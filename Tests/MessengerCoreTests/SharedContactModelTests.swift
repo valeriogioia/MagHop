@@ -326,7 +326,7 @@ struct SharedContactModelTests {
         #expect(ContactShareText.advice(unnamed) == "Check the address with this person before sharing sensitive information.")
         #expect(ContactShareText.sharedBy(nil) == "Shared by you")
         #expect(ContactShareText.spokenCard(unnamed) == "Contact card, LXMF contact, address ending in a 8 d c")
-        #expect(ContactShareText.spokenCard(named, isOwn: true) == "Contact card, Your address, address ending in a 8 d c")
+        #expect(ContactShareText.spokenCard(named, isOwn: true) == "Contact card, This is your address, address ending in a 8 d c")
         #expect(ContactShareText.refusal(.contactUnavailable) == "You can no longer share this contact.")
         #expect(ContactShareText.refusal(.recipientUnavailable) == "This recipient is unavailable. Choose someone else.")
     }
@@ -416,12 +416,12 @@ struct SharedContactModelTests {
         #expect(MessageNotification(message: forged, senderName: "Maya", badge: 1).body == MessageNotification.unverifiedBody)
         #expect(ChatSearch.matches("Eli", in: [forged]) { _ in nil }.isEmpty)
         // Until the check, the card says nothing about the person or the text, anywhere.
-        #expect(pending.withheldContactReason == "Not verified yet" && pending.sharedContactNote == nil)
+        #expect(pending.withheldContactReason == "Message not verified yet" && pending.sharedContactNote == nil)
         #expect(forged.withheldContactReason == nil, "hidden like any message with an invalid signature")
-        #expect(ChatSummary(peer: StoredPeer(destination: Self.maya), lastMessage: pending).preview == "Contact card · Not verified yet")
-        #expect(MessageNotification(message: pending, senderName: "Maya", badge: 1).body == "Contact card · Not verified yet")
+        #expect(ChatSummary(peer: StoredPeer(destination: Self.maya), lastMessage: pending).preview == "Contact details hidden · Message not verified yet")
+        #expect(MessageNotification(message: pending, senderName: "Maya", badge: 1).body == "Contact details hidden · Message not verified yet")
         #expect(MessageAction.actions(for: pending) == [.info])
-        #expect(pending.infoText == "Contact card" && forged.infoText == SignatureNotice.invalidPreview)
+        #expect(pending.infoText == "Contact details hidden" && forged.infoText == SignatureNotice.invalidPreview)
         #expect(ChatSearch.matches("Eli", in: [pending]) { _ in nil }.isEmpty)
         #expect(ChatSearch.matches("Driver", in: [pending]) { _ in nil }.isEmpty)
         let index = MessageSearchIndex()
@@ -440,6 +440,126 @@ struct SharedContactModelTests {
             Issue.record("not saved once verified")
             return
         }
+    }
+
+    @Test("A card whose check can no longer happen stays hidden, with no way to try again")
+    func checkEnded() async throws {
+        let harness = try await Harness()
+        var ended = try receive(Self.card, title: "Driver", signature: .unknownSender, in: harness)
+        ended.signatureCheckEnded = true
+        #expect(ended.withheldContactReason == "Couldn’t verify message" && ended.sharedContactNote == nil)
+        #expect(ended.infoText == "Contact details hidden" && SignatureNotice(ended).infoValue == "Couldn’t verify")
+        #expect(MessageAction.actions(for: ended) == [.info])
+        #expect(harness.contacts.sharedContactState(of: ended) == .unverified)
+        let peer = StoredPeer(destination: Self.maya)
+        let shown = [
+            ChatSummary(peer: peer, lastMessage: ended).preview,
+            MessageNotification(message: ended, senderName: "Maya", badge: 1).body,
+            MessengerModel.excerpt(of: ended),
+        ]
+        for text in shown {
+            #expect(text == "Contact details hidden · Couldn’t verify message")
+        }
+        #expect(ended.searchText.isEmpty && ended.canBeEvidence == false)
+    }
+
+    // MARK: - Reports
+
+    /// What of the card must never be in a report: the name, the address, whole or in part, and the text
+    /// the sender added.
+    nonisolated static let secrets = ["Eli", "Brooks", eli.hex, String(eli.hex.prefix(6)), "Driver", "seats"]
+
+    @Test("A hidden card never gets into a report, not even as its plain text", arguments: [false, true])
+    func hiddenEvidence(isEnded: Bool) async throws {
+        let harness = try await Harness()
+        let model = harness.model
+        let plain = try receive(nil, text: "Hello", hash: 2, in: harness)
+        let hidden = try receive(
+            Self.card, title: "Driver", text: "Ask him about the seats", hash: 1, signature: .unknownSender, in: harness
+        )
+        let fallback = try receive(Self.card, hash: 3, signature: .unknownSender, in: harness)
+        #expect(!hidden.canBeEvidence && !fallback.canBeEvidence && plain.canBeEvidence)
+        // The builder refuses it, whoever chose it.
+        var draft = ReportDraft(destination: Self.maya, highlightedMessageID: hidden.id)
+        draft.reason = .spam
+        draft.includeHighlightedMessage()
+        draft.selectedMessageIDs.formUnion([plain.id, fallback.id])
+        var conversation = model.messages(with: Self.maya)
+        if isEnded {
+            for index in conversation.indices where conversation[index].signature == .unknownSender {
+                conversation[index].signatureCheckEnded = true
+            }
+        }
+        #expect(throws: ReportBuildError.hiddenMessage) {
+            try ReportBuilder.build(draft, conversation: conversation, createdAt: Self.now)
+        }
+        // The draft does not keep it, and the rest goes on.
+        _ = model.startReport(about: Self.maya, message: hidden.id)
+        #expect(!model.updateReportDraft(draft))
+        guard case .success(let report) = model.reviewReport(about: Self.maya) else {
+            Issue.record("the other message can still be reported")
+            return
+        }
+        #expect(report.messages.map(\.text) == ["Hello"])
+        let body = String(decoding: try report.canonicalBody(), as: UTF8.self)
+        let preview = try #require(model.reportPreviewText(about: Self.maya))
+        for secret in Self.secrets {
+            #expect(!body.contains(secret) && !preview.contains(secret), "\(secret) leaves the device")
+        }
+        // Without any message the sender can be reported too.
+        draft.selectedMessageIDs = []
+        #expect(model.updateReportDraft(draft))
+        guard case .success(let empty) = model.reviewReport(about: Self.maya) else {
+            Issue.record("the sender can be reported without a message")
+            return
+        }
+        #expect(empty.messages.isEmpty)
+    }
+
+    @Test("A card verified later is not chosen by itself, and can then be chosen")
+    func verifiedEvidence() async throws {
+        let harness = try await Harness()
+        let model = harness.model
+        let hidden = try receive(Self.card, hash: 1, signature: .unknownSender, in: harness)
+        var draft = model.startReport(about: Self.maya, message: hidden.id)
+        draft.reason = .spam
+        draft.includeHighlightedMessage()
+        #expect(!model.updateReportDraft(draft))
+        model.handle(.signatureUpdated(messageHash: Data(repeating: 1, count: 32), signature: .valid))
+        guard case .success(let before) = model.reviewReport(about: Self.maya) else {
+            Issue.record("no report")
+            return
+        }
+        #expect(before.messages.isEmpty, "it needs a new choice")
+        #expect(model.updateReportDraft(draft))
+        guard case .success(let after) = model.reviewReport(about: Self.maya) else {
+            Issue.record("no report after the choice")
+            return
+        }
+        #expect(after.messages.map(\.text) == [Self.card.fallbackText])
+    }
+
+    @Test("A chosen message that gets hidden after the review stops the report until a new review")
+    func hiddenAfterReview() async throws {
+        let harness = try await Harness()
+        let model = harness.model
+        let plain = try receive(nil, text: "Hello", hash: 2, in: harness)
+        let card = try receive(Self.card, hash: 1, in: harness)
+        var draft = model.startReport(about: Self.maya, message: card.id)
+        draft.reason = .spam
+        draft.alsoBlock = false
+        draft.selectedMessageIDs = [card.id, plain.id]
+        #expect(model.updateReportDraft(draft))
+        // Hidden behind the back of the screens.
+        model.handle(.signatureUpdated(messageHash: Data(repeating: 1, count: 32), signature: .unknownSender))
+        #expect(model.message(card.id, with: Self.maya)?.canBeEvidence == false)
+        #expect(await model.submitReport(about: Self.maya) == .idle, "nothing goes out")
+        guard case .success(let rest) = model.reviewReport(about: Self.maya) else {
+            Issue.record("the rest can be reviewed")
+            return
+        }
+        #expect(rest.messages.map(\.text) == ["Hello"])
+        #expect(rest.id != draft.submissionID.uuidString.lowercased(), "another report than the one reviewed")
     }
 
     // MARK: - Text
@@ -534,7 +654,10 @@ struct SharedContactModelTests {
             return
         }
         let cards = store.messages(with: peer).filter { $0.sharedContact != nil }
-        #expect(cards.count == (board == .states ? 7 : [.received, .review, .saved].contains(board) ? 3 : 1))
+        #expect(cards.count == (board == .states ? 8 : [.received, .review, .saved].contains(board) ? 3 : 1))
+        // The states show a card that waits for its check, and one whose check has ended.
+        let hidden = Set(cards.compactMap(\.withheldContactReason))
+        #expect(hidden.count == (board == .states ? 2 : [.received, .review, .saved].contains(board) ? 1 : 0))
         #expect(cards.count { $0.direction == .outbound } == (board == .sent || board == .states ? 1 : 0))
     }
 }

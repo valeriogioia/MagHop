@@ -14,13 +14,33 @@ Design proposal for an update after 1.0.0. Verify supported transport modes, rad
 - A Wi-Fi bridge can use TCP locally. Keep it out of the **TCP servers** total and never treat it as a faster server route. Preserve the combined status, peer deduplication and separate reconnect controls from [Connection](../README.md#tcp-servers-and-a-bluetooth-radio).
 - Pass the active RNode’s confirmed bandwidth, spreading factor and coding rate to the [radio attachment preview](../radio-send/README.md#before-transmission). With no saved TCP server, [Send by radio?](../radio-send/index.html?screen=radio-only) offers only **Send by radio** and **Cancel**.
 
+## Confirmed transmit power
+
+Open [Radio settings after Apply](index.html?screen=power) or choose a connected radio. The example offers 0–22 dBm, requests 20 dBm and receives a successful confirmation of 17 dBm. All values are illustrative. Use the connected radio’s supported settings and applicable operating limits in the app.
+
+- Use the confirmed value in **TX power**, the radio summary and saved settings. Apply this to both a manual change and a profile that sets power. While editing, keep the last confirmed value in the summary.
+- If the radio accepts less power than requested, show **The radio reduced transmit power from 20 to 17 dBm.** immediately below the field. Substitute the two actual values. Keep the normal connected state. Skip dialogs, error styling and a second Apply.
+- Announce the adjustment once through VoiceOver. Associate the note with the field, let it wrap and keep the note visible until the next edit or exit. Reopening shows the confirmed value alone. A matching confirmation needs no note.
+- Require the radio driver to report a successful adjustment. A missing reply, rejection or unexplained mismatch follows the existing failure flow. Do not silently treat an arbitrary mismatch as a successful connection.
+
+In the interactive example, try 14 dBm and choose **Apply** for a matching confirmation. Then try 20 dBm for the adjusted one. **Back** and reopening the RNode preserve the confirmed value.
+
+## Radio send limit
+
+Open [Connection at the limit](index.html?screen=limit) or [without a reliable time](index.html?screen=limit&resume=unknown). Use **View message** to compare the [waiting message](../radio-send/index.html?screen=limit). **Hide time** and **Show time** in the reference simulate the two cases.
+
+- Keep **Connected** in the header and on the RNode row. Only transmission through that radio is paused. Receiving, TCP servers and other usable routes stay available. Keep the clock and a single neutral note directly under that radio, regardless of how many messages are waiting.
+- When the engine reports only that the limit has been reached, show **Radio send limit reached. Sending resumes automatically.** This is the default with a Boolean signal alone. Never infer a reset on the hour or derive a time from the attachment estimate.
+- With a reliable next transmission opportunity, show **Radio send limit reached. Sending resumes automatically at 10:15.** Use the same local time as the message and include the day if it changes. The time describes radio availability. Individual messages may wait longer in the queue.
+- Sending resumes automatically while the app is open. Recheck availability when the app returns to the foreground. Drop an outdated time immediately. Remove the note as soon as the limit clears. Do not require a retry, reconnection or settings change. Announce the transition once with VoiceOver, allow the text to wrap, and leave the user’s focus and reading position intact.
+
 ## Access and layout
 
 Use a button per route. VoiceOver reads the radio name, method, spreading factor, connection state and available action. Announce status transitions once. Return focus to the radio row on success. Identify an error beside the form and focus the affected field. Wrap labels and stack values with large text. Keep both fields and the action scrollable above the keyboard. In a narrow window, push one page at a time. iPad uses an inset sheet, Mac a compact window. Keep the folded Duo system rail clear. For other Duo positions use the [Connection fold rules](../duo/README.md#tcp-servers-and-a-bluetooth-radio), preserving the draft and connection attempt across the fold.
 
 ## Boards
 
-Open any scene in the [interactive reference](index.html). Change device, theme or appearance and select **View PNG**. Each folder contains six examples per device, with the device name followed by connection, choose, wifi, connected, error or bluetooth.
+Open any scene in the [interactive reference](index.html). Change device, theme or appearance and select **View PNG**. Each folder contains eight examples per device, with the device name followed by connection, choose, wifi, connected, error, bluetooth, power or limit.
 
 | Device | Pop Light | Pop Dark | Glass Light | Glass Dark |
 | --- | --- | --- | --- | --- |
@@ -28,3 +48,11 @@ Open any scene in the [interactive reference](index.html). Change device, theme 
 | iPad | [Connection](boards/pop-light/ipad-connected.png) | [Connection](boards/pop-dark/ipad-connected.png) | [Connection](boards/glass-light/ipad-connected.png) | [Connection](boards/glass-dark/ipad-connected.png) |
 | Mac | [Connection](boards/pop-light/mac-connected.png) | [Connection](boards/pop-dark/mac-connected.png) | [Connection](boards/glass-light/mac-connected.png) | [Connection](boards/glass-dark/mac-connected.png) |
 | iPhone Duo | [Connection](boards/pop-light/duo-connected.png) | [Connection](boards/pop-dark/duo-connected.png) | [Connection](boards/glass-light/duo-connected.png) | [Connection](boards/glass-dark/duo-connected.png) |
+| [iPhone · TX power](index.html?device=iphone&screen=power) | [Power](boards/pop-light/iphone-power.png) | [Power](boards/pop-dark/iphone-power.png) | [Power](boards/glass-light/iphone-power.png) | [Power](boards/glass-dark/iphone-power.png) |
+| [iPad · TX power](index.html?device=ipad&screen=power) | [Power](boards/pop-light/ipad-power.png) | [Power](boards/pop-dark/ipad-power.png) | [Power](boards/glass-light/ipad-power.png) | [Power](boards/glass-dark/ipad-power.png) |
+| [Mac · TX power](index.html?device=mac&screen=power) | [Power](boards/pop-light/mac-power.png) | [Power](boards/pop-dark/mac-power.png) | [Power](boards/glass-light/mac-power.png) | [Power](boards/glass-dark/mac-power.png) |
+| [iPhone Duo · TX power](index.html?device=duo&screen=power) | [Power](boards/pop-light/duo-power.png) | [Power](boards/pop-dark/duo-power.png) | [Power](boards/glass-light/duo-power.png) | [Power](boards/glass-dark/duo-power.png) |
+| [iPhone · Radio send limit](index.html?device=iphone&screen=limit) | [Limit](boards/pop-light/iphone-limit.png) | [Limit](boards/pop-dark/iphone-limit.png) | [Limit](boards/glass-light/iphone-limit.png) | [Limit](boards/glass-dark/iphone-limit.png) |
+| [iPad · Radio send limit](index.html?device=ipad&screen=limit) | [Limit](boards/pop-light/ipad-limit.png) | [Limit](boards/pop-dark/ipad-limit.png) | [Limit](boards/glass-light/ipad-limit.png) | [Limit](boards/glass-dark/ipad-limit.png) |
+| [Mac · Radio send limit](index.html?device=mac&screen=limit) | [Limit](boards/pop-light/mac-limit.png) | [Limit](boards/pop-dark/mac-limit.png) | [Limit](boards/glass-light/mac-limit.png) | [Limit](boards/glass-dark/mac-limit.png) |
+| [iPhone Duo · Radio send limit](index.html?device=duo&screen=limit) | [Limit](boards/pop-light/duo-limit.png) | [Limit](boards/pop-dark/duo-limit.png) | [Limit](boards/glass-light/duo-limit.png) | [Limit](boards/glass-dark/duo-limit.png) |

@@ -87,8 +87,8 @@ private struct MacShareContactForm: View {
         .focusEffectDisabled()
         .focused($focus, equals: .screen)
         .onKeyPress(.tab) {
-            // As in Contacts, while the Mac moves the focus only between text fields.
-            guard !NSApp.isFullKeyboardAccessEnabled, focus == .screen else { return .ignored }
+            // The first Tab goes to the search, also while Tab moves between all controls.
+            guard focus == .screen else { return .ignored }
             focus = results.showsField ? .field : .offer
             return .handled
         }
@@ -219,7 +219,8 @@ private struct MacShareContactForm: View {
                 try? await Task.sleep(for: .milliseconds(40))
                 focus = target
             }
-        case .open(let destination): share.choose(destination, on: .wide)
+        // Only chooses: a key held or pressed again does not take the choice back.
+        case .open(let destination): share.select(destination)
         case .close: leave()
         case .handled, .cancelConfirmation, .addContact, .back: break
         }

@@ -187,6 +187,10 @@ struct ActivePeersGroup: View {
 /// One active peer: photo or initials, the name, when it was heard, In contacts or Blocked, and
 /// a chevron. The name and the photo come from the network, so a row without a name or with a
 /// name used twice also shows its short address.
+///
+/// A personal status stands alone under the name, and the time then moves beside the name. The row
+/// reads it itself: the list, its order and its count never depend on it, and only rows on screen
+/// look it up.
 private struct ActivePeerRowView: View {
     let match: ActivePeerMatch
     let now: Date
@@ -199,6 +203,7 @@ private struct ActivePeerRowView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.followActivePeer) private var follow
     @Environment(\.activePeerSplit) private var split
+    @Environment(\.activePeerRowPlaces) private var places
 
     /// The person of the row.
     private var row: ActivePeerRow { match.row }
@@ -208,8 +213,9 @@ private struct ActivePeerRowView: View {
 
     /// The row as one button, with the same actions for VoiceOver.
     var body: some View {
+        let status = peers.contacts.messenger.personalStatus(for: row.destination, at: now)
         Button(action: open) {
-            content
+            content(status)
                 .contentShape(Rectangle())
         }
         .buttonStyle(ActivePeerRowStyle(
@@ -226,7 +232,7 @@ private struct ActivePeerRowView: View {
         .activePeerSecondaryClick(open)
         .anchorPreference(key: ActivePeerAnchors.self, value: .bounds) { [row.destination: $0] }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(match.accessibilityLabel(now: now))
+        .accessibilityLabel(match.accessibilityLabel(now: now, status: status))
         .accessibilityHint("Show actions.")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }
@@ -236,33 +242,42 @@ private struct ActivePeerRowView: View {
             }
         }
         .accessibilityFocused(focus.voiceOver, equals: .row(row.destination))
+        .onChange(of: status?.text) { places?.keepForNewHeight() }
     }
 
     /// The row's layout for the device and the text size.
     @ViewBuilder
-    private var content: some View {
+    private func content(_ status: PeerPersonalStatus?) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
-            stacked
+            stacked(status)
         } else if MagHopDevice.isPhone {
-            compact
+            compact(status)
         } else {
             // A narrow window or a long name leaves no room for the columns.
             ViewThatFits(in: .horizontal) {
-                wide
-                compact
+                wide(status)
+                compact(status)
             }
         }
     }
 
-    /// iPhone: the name over the state, the short address and the time.
-    private var compact: some View {
+    /// iPhone: the name over the state, the short address and the time; with a personal status the
+    /// time stands beside the name.
+    private func compact(_ status: PeerPersonalStatus?) -> some View {
         HStack(spacing: 10) {
             avatar(size: 37)
             VStack(alignment: .leading, spacing: 2) {
-                name.lineLimit(2)
-                detail
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    name.lineLimit(2)
+                    if status != nil {
+                        Spacer(minLength: 0)
+                        line(verbatim: time).fixedSize()
+                    }
+                }
+                if let status { note(status) }
+                detail(showsTime: status == nil)
             }
-            Spacer(minLength: 8)
+            if status == nil { Spacer(minLength: 8) }
             marker
             chevron
         }
@@ -272,7 +287,7 @@ private struct ActivePeerRowView: View {
     }
 
     /// The largest text sizes: the name beside the avatar, then every detail on its own line.
-    private var stacked: some View {
+    private func stacked(_ status: PeerPersonalStatus?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 avatar(size: 44)
@@ -282,7 +297,8 @@ private struct ActivePeerRowView: View {
             }
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach([match.announcedText].compactMap { $0 } + details, id: \.self) { line(verbatim: $0) }
+                    if let status { note(status) }
+                    ForEach([match.announcedText].compactMap { $0 } + details(showsTime: true), id: \.self) { line(verbatim: $0) }
                 }
                 Spacer(minLength: 0)
                 chevron
@@ -293,12 +309,22 @@ private struct ActivePeerRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// iPad and Mac: the state in words and the time in their own columns.
-    private var wide: some View {
+    /// iPad and Mac: the state in words and the time in their own columns, level with the name when
+    /// a personal status stands under it.
+    private func wide(_ status: PeerPersonalStatus?) -> some View {
         HStack(spacing: 11) {
             avatar(size: settingsPane ? 30 : 34)
             VStack(alignment: .leading, spacing: 2) {
-                name.lineLimit(1)
+                if let status {
+                    HStack(alignment: .firstTextBaseline, spacing: 11) {
+                        name.lineLimit(1)
+                        Spacer(minLength: 12)
+                        columns
+                    }
+                    note(status)
+                } else {
+                    name.lineLimit(1)
+                }
                 if let announced = match.announcedText {
                     Text(verbatim: announced)
                         .lineLimit(1)
@@ -308,23 +334,45 @@ private struct ActivePeerRowView: View {
                         .font(settingsPane ? .system(size: 12, design: .monospaced) : .system(.footnote, design: .monospaced))
                 }
             }
-            Spacer(minLength: 12)
-            if let label = row.state.label {
-                Label(label, systemImage: markerSymbol)
-                    .labelStyle(.titleAndIcon)
-                    .fixedSize()
+            if status == nil {
+                Spacer(minLength: 12)
+                columns
             }
-            Text(time)
-                .monospacedDigit()
-                .fixedSize()
-                .frame(minWidth: settingsPane ? 80 : 90, alignment: .trailing)
             chevron
         }
         .font(settingsPane ? .system(size: 12) : .subheadline)
         .foregroundStyle(.secondary)
         .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 15)
-        .padding(.vertical, 7)
+        // The note fits into the height of the other rows.
+        .padding(.vertical, status == nil ? 7 : 4)
         .frame(minHeight: settingsPane ? 44 : 52)
+    }
+
+    /// The state in words and the time, on iPad and Mac.
+    @ViewBuilder
+    private var columns: some View {
+        if let label = row.state.label {
+            Label(label, systemImage: markerSymbol)
+                .labelStyle(.titleAndIcon)
+                .fixedSize()
+        }
+        Text(time)
+            .monospacedDigit()
+            .fixedSize()
+            .frame(minWidth: settingsPane ? 80 : 90, alignment: .trailing)
+    }
+
+    /// The personal status: one line at the standard sizes, all of it at the largest. Its length
+    /// never decides between the layouts of a row.
+    private func note(_ status: PeerPersonalStatus) -> some View {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        return Text(verbatim: status.isolatedText)
+            .font(settingsPane ? .system(size: 12) : .subheadline)
+            .foregroundStyle(Color.primary)
+            .multilineTextAlignment(.leading)
+            .lineLimit(isLarge ? nil : 1)
+            .fixedSize(horizontal: false, vertical: isLarge)
+            .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
     /// The photo, or the initials.
@@ -345,19 +393,22 @@ private struct ActivePeerRowView: View {
         split != nil && peers.selection?.destination == row.destination
     }
 
-    /// Why the person matches, then "Blocked · 2ea9c0…4cc3 · 26 min ago".
-    private var detail: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let announced = match.announcedText {
-                line(verbatim: announced)
-            }
+    /// Why the person matches, then "Blocked · 2ea9c0…4cc3 · 26 min ago"; nothing when neither
+    /// applies.
+    @ViewBuilder
+    private func detail(showsTime: Bool) -> some View {
+        let details = details(showsTime: showsTime)
+        if let announced = match.announcedText {
+            line(verbatim: announced)
+        }
+        if !details.isEmpty {
             line(verbatim: details.joined(separator: " · "))
         }
     }
 
     /// The state of a blocked person, the short address and the time, with only those that apply.
-    private var details: [String] {
-        [row.state == .blocked ? row.state.label : nil, row.shortAddress, time].compactMap { $0 }
+    private func details(showsTime: Bool) -> [String] {
+        [row.state == .blocked ? row.state.label : nil, row.shortAddress, showsTime ? time : nil].compactMap { $0 }
     }
 
     /// A line under the name.
@@ -463,7 +514,9 @@ struct ActivePeerRowKeyboard: ViewModifier {
                     self.press(press.key == .upArrow ? .up : .down) ? .handled : .ignored
                     #endif
                 }
-                .onKeyPress(keys: [.return, .space], phases: .down) { _ in
+                .onKeyPress(keys: [.return, .space], phases: .down) { press in
+                    // Command-Return belongs to the screen, as Send in Share contact.
+                    guard !press.modifiers.contains(.command) else { return .ignored }
                     open()
                     return .handled
                 }

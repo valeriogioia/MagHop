@@ -31,6 +31,17 @@
 .setup .group :is(input,select){border:none;padding:7px 4px;background:none;min-width:0;text-align:right;font-size:1em;font-weight:420;flex:1}
 .setup .group :is(input,select):focus{outline:none}
 .setup .group label:focus-within{box-shadow:inset 0 0 0 2px var(--accent);border-radius:12px}
+.setup .power-note{display:flex;align-items:flex-start;gap:8px;color:var(--ink);background:var(--soft);border-top:1px solid var(--divider);padding:12px 14px;font-size:.9em;line-height:1.38}
+.setup .power-note svg{color:var(--accent);margin-top:1px}
+.setup .power-note span{overflow-wrap:anywhere;text-wrap:balance}
+.setup .airtime-note{display:flex;align-items:flex-start;gap:8px;color:var(--muted);background:var(--muted-fill);border-top:1px solid var(--divider);padding:11px 14px;font-size:.9em;line-height:1.38}
+.setup .airtime-note svg{margin-top:1px}
+.setup .airtime-note span{overflow-wrap:anywhere;text-wrap:balance}
+.setup .airtime-note time{color:var(--ink);font-weight:620;font-variant-numeric:tabular-nums}
+.setup .screen-body:has(#tx)>h1{margin-bottom:18px}
+.setup .screen-body>a.link{min-height:var(--size)}
+.setup [data-act="apply"]{margin-bottom:14px}
+.setup .screen-body>a.link+[data-act="choose"]{margin-inline:auto}
 #issue{color:var(--danger);font-size:.93em;margin-left:6px}
 .setup .announce{position:absolute;bottom:15px;align-self:center;background:var(--ink);color:var(--bg);font-size:.9em;padding:8px 18px;border-radius:20px;pointer-events:none;animation:radio-status 3s forwards}
 .setup .announce:empty{display:none}

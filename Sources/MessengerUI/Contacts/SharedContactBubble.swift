@@ -108,7 +108,7 @@ struct SharedContactBubble: View {
             SharedContactIdentity(card: card, isOutgoing: isOutgoing, isOwn: state == .ownAddress)
                 .padding(Self.insets)
             if let note {
-                Text(verbatim: note)
+                ProseWithAddresses(note)
                     .font(ConversationType.body)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -142,7 +142,7 @@ struct SharedContactButtonRole: ViewModifier {
 
 /// In place of a card whose signature is not verified: what it is and why it says no more.
 struct SharedContactPlaceholder: View {
-    /// "Not verified yet", or that no check can follow.
+    /// "Message not verified yet", or that no check can follow.
     let reason: String
 
     #if os(macOS)
@@ -187,7 +187,7 @@ struct SharedContactRule: View {
 struct SharedContactIdentity: View {
     let card: SharedContact
     let isOutgoing: Bool
-    /// Whether the address is ours: it then stands under "Your address".
+    /// Whether the address is ours: it then stands under "This is your address".
     var isOwn = false
 
     @Environment(\.conversationColors) private var colors

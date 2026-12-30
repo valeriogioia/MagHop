@@ -22,6 +22,7 @@
 .mv .ni-info section+section{margin-top:18px}
 .mv .ni-info h3{margin:0 0 4px;line-height:1.22;font-size:1.03em;letter-spacing:-.02em}
 .mv .ni-info p{margin:0;font-size:.95em;line-height:1.32;color:var(--sub)}
+.mv .ni-info p+p{margin-top:.65em}
 .mv .ni-info .ni-link{margin-top:9px}
 .mv.ni-phone.ax{font-size:36px}
 .mv.ni-phone.ax .mv-title{font-size:1.17em}

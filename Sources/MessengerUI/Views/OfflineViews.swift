@@ -166,9 +166,10 @@ struct MessageInfoView: View {
                     .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(verbatim: message.infoText)
+            ProseWithAddresses(message.infoText)
                 .foregroundStyle(.secondary)
-                .lineLimit(6)
+                // An address is never cut.
+                .lineLimit(AddressesInText.ranges(in: message.infoText).isEmpty ? 6 : nil)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)

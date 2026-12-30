@@ -89,9 +89,11 @@ struct ActivePeerChoiceView: View {
         isPhone && peers.step == .confirmUnblock ? .choice : peers.step
     }
 
-    /// The photo or initials, the title of the step, the state and the last-heard time.
+    /// The photo or initials, the title of the step, the personal status in full, the state, and the
+    /// last-heard time after the source of the status.
     private func hero(now: Date) -> some View {
         let heard = ActivePeerText.lastHeard(peers.lastHeard, now: now)
+        let status = shownStep == .choice ? peers.personalStatus(at: now) : nil
         return VStack(spacing: 4) {
             if let destination = peers.shown?.destination, !(isPhone && shownStep == .review) {
                 PeerAvatar(
@@ -106,6 +108,13 @@ struct ActivePeerChoiceView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($headingFocused)
+            if let status {
+                Text(verbatim: status.isolatedText)
+                    .font(isMac ? .system(size: 15) : .body)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(status.noteAccessibilityLabel)
+            }
             if shownStep == .choice {
                 if peers.state == .blocked {
                     BlockedLabel()
@@ -114,7 +123,7 @@ struct ActivePeerChoiceView: View {
                         .font(isMac ? .system(size: 12, weight: .semibold) : .subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
-                caption(heard)
+                caption(status?.secondaryLine(activity: heard) ?? heard)
             } else if shownStep == .review, !isPhone {
                 caption("\(peers.title) · \(heard)")
             }

@@ -27,12 +27,14 @@ marked text alone while the input method composes, and measure only the committe
 The status audience is independent of `profilePhotoAudience`. A private status has no automatic
 expiry.
 
-## Peers: New chat, Find by name, contact details
+## Peers: New chat, Find by name, Active peers, contact details
 
 | Board element | API |
 | --- | --- |
 | One line under the name, when available | `model.personalStatus(for: destination)?.text` |
 | Public notes marked **Public**; compact address and time last heard on their own line | `status.isPublic`; `ContactFormatting.candidateLine(_:lastHeard:now:)` |
+| Active peers: the text alone under the name, without its source; the time last heard beside the name | Each row reads `personalStatus(for:at:)` itself, so a note never changes the rows of `ActivePeerSearchModel.results(now:)`, their order or their count. VoiceOver: `status.rowAccessibilityLabel` |
+| Active peers, the open sheet or popover, and the card beside the list of iPhone Duo: the full note, then its source beside the time last heard | `ActivePeerActionsModel.personalStatus(at:)`, `status.secondaryLine(activity:)` |
 | Full note centered under the contact name, then the source and network activity | `status.sourceSymbol` (`lock` or `globe`), `ContactStatusLine(status:activity:now:).text`, for example "Shared privately · Active" |
 | No status time in the interface or VoiceOver | `status.updatedAt` and `status.age(at:)` stay internal: they only drive the 24-hour public expiry |
 | Hide at 24 hours, or on revocation, with no placeholder | `personalStatus(for:at:)` returns nil. Pass the time from a `TimelineView` so the row goes at 24 h. `model.publicStatuses` and `model.privateStatuses` are observable, and a revocation removes the entry. |
@@ -49,4 +51,5 @@ receipts as they are: a status update creates none of them.
 ## Demo data
 
 `MockMessengerEngine` in the demo behavior gives Alice a private status and Bob's Pi a public
-one, so the screens can be previewed.
+one, so the screens can be previewed. On the active peer boards Nina Vale has a public one, Maya Chen
+a private one, and Léa Tran of the search boards one that is longer than a row.
