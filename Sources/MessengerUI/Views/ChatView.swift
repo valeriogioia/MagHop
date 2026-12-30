@@ -1777,7 +1777,8 @@ struct ChatView: View {
     }
 
     /// Scrolls to the end again, never animated, if a scroll that went there missed it, short of it
-    /// or past it: the rows on the way get their heights only then. Looks first after `delay`
+    /// or past it: the rows on the way get their heights only then. The same if the end was reached
+    /// but not reported, which would leave Jump to latest message there. Looks first after `delay`
     /// nanoseconds, when it also calls `arrived`. Ends when the reader scrolls. With `glides`, on
     /// the Mac, it first goes there itself, and a key ends it too; the way to a new message goes on
     /// while the reader types.
@@ -1797,9 +1798,18 @@ struct ChatView: View {
             for (index, delay) in [delay, 150_000_000, 300_000_000].enumerated() {
                 try? await Task.sleep(nanoseconds: delay)
                 guard !Task.isCancelled, !isDragging else { return }
-                if visibleRows.viewport?.isAtEnd == false {
+                if let viewport = visibleRows.viewport, !viewport.isAtEnd {
                     var transaction = Transaction()
                     transaction.disablesAnimations = true
+                    // On a busy device the last report can be an older place, with the conversation
+                    // at its end already: going there again would move nothing and report nothing.
+                    // So it stops 1 pt short of the end first.
+                    let height = max(viewport.visibleHeight, 2)
+                    withTransaction(transaction) {
+                        scroll(proxy, to: AnyHashable(Self.bottomID), anchor: UnitPoint(x: 0.5, y: height / (height - 1)))
+                    }
+                    try? await Task.sleep(for: .milliseconds(16))
+                    guard !Task.isCancelled, !isDragging else { return }
                     withTransaction(transaction) {
                         scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
                     }
@@ -2427,6 +2437,8 @@ private struct ScrollBottomTracking: ViewModifier {
     var dragged: () -> Void = {}
     /// Called with each new viewport.
     var moved: (ConversationViewport) -> Void = { _ in }
+    /// Which reports count: all, except in tests.
+    @Environment(\.takesViewportReport) private var takesReport
 
     #if os(macOS)
     /// The content with the scroll observers.
@@ -2439,6 +2451,7 @@ private struct ScrollBottomTracking: ViewModifier {
             .onScrollGeometryChange(for: ConversationViewport.self) { geometry in
                 ConversationViewport(geometry)
             } action: { old, new in
+                guard takesReport?(new) != false else { return }
                 moved(new)
                 isNearBottom = new.isNearEnd(after: old, wasNearEnd: isNearBottom)
                 if !isDragging, new.coversEnd(after: old) {
@@ -2457,6 +2470,7 @@ private struct ScrollBottomTracking: ViewModifier {
             .onScrollGeometryChange(for: ConversationViewport.self) { geometry in
                 ConversationViewport(geometry)
             } action: { old, new in
+                guard takesReport?(new) != false else { return }
                 moved(new)
                 contentFits = new.contentFits
                 isNearBottom = new.isNearEnd(after: old, wasNearEnd: isNearBottom)
