@@ -417,11 +417,15 @@ public final class MessengerStore {
 
     /// Stores a message we are about to send, in the queued state, with a retry window of
     /// `StoredMessage.retryWindow` from `date`.
+    ///
+    /// Send the message with the date of the returned one (`Date.asStored`), which is part of its
+    /// LXMF hash, so that a relaunch builds the same message again.
     @discardableResult
     public func addOutbound(
         id: UUID, to destination: Data, text: String, at date: Date, attachments: [StoredAttachment]? = nil,
         encodedSize: Int? = nil, sendsDirectly: Bool? = nil, reply: OutgoingReply? = nil, preparation: PendingPreparation? = nil
     ) -> StoredMessage {
+        let date = date.asStored
         var message = StoredMessage(
             id: id,
             peer: destination,
@@ -1367,6 +1371,18 @@ public final class MessengerStore {
     }
 }
 
+extension Date {
+    /// This time as a store file gives it back. The files keep milliseconds since 1970, and the
+    /// conversion there and back changes the last bit of some times. The result no longer changes,
+    /// however often it is saved and loaded.
+    ///
+    /// Every time that goes into a new LXMF message must be one of these: the time is part of the
+    /// message hash, by which the recipient recognizes a second copy, and a relaunch builds a
+    /// pending message again from the saved time.
+    var asStored: Date {
+        Date(timeIntervalSince1970: timeIntervalSince1970 * 1000 / 1000)
+    }
+}
 
 /// A write of `peers.json` started by `MessengerStore.startPeersWrite()`.
 public struct PeersWrite: Sendable {

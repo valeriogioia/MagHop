@@ -220,7 +220,9 @@ extension MessengerStore {
             hashes.append(entry.messageHash)
             return true
         }
-        let pending = PendingReceipt(id: UUID(), peer: peer, messageHashes: hashes, issuedAt: now, retryUntil: now.addingTimeInterval(window))
+        let pending = PendingReceipt(
+            id: UUID(), peer: peer, messageHashes: hashes, issuedAt: now.asStored, retryUntil: now.addingTimeInterval(window)
+        )
         receiptLedger.pending.append(pending)
         receiptLedger.sentTimes.append(now)
         receiptsDirty = true

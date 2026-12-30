@@ -522,7 +522,7 @@ extension MessengerModel {
             revision = store.profileLedger.received.first { $0.peer == peer }?.revision ?? 0
         }
         let pending = PendingProfileMessage(
-            id: UUID(), peer: Data(peer), kind: kind, revision: revision, digest: digest, issuedAt: time,
+            id: UUID(), peer: Data(peer), kind: kind, revision: revision, digest: digest, issuedAt: time.asStored,
             retryUntil: time.addingTimeInterval(Self.profileMessageWindow)
         )
         store.mutateProfiles { ledger in

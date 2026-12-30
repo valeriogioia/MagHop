@@ -213,10 +213,10 @@ extension MessengerModel {
             await engine.stopSending(id: earlier.id)
         }
         // Strictly after the owner's last change, so every device orders it last.
-        var issuedAt = now()
+        var issuedAt = now().asStored
         let lastOwn = [ownConfirmedReaction(to: target, in: peer)?.sentAt, earlier?.issuedAt].compactMap { $0 }.max()
         if let lastOwn, issuedAt <= lastOwn {
-            issuedAt = lastOwn.addingTimeInterval(0.001)
+            issuedAt = lastOwn.addingTimeInterval(0.001).asStored
         }
         let retryUntil = issuedAt.addingTimeInterval(Self.reactionWindow)
         let pending = PendingReaction(id: UUID(), peer: peer, target: target, change: change, issuedAt: issuedAt, retryUntil: retryUntil)

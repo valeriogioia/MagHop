@@ -598,7 +598,7 @@ extension MessengerModel {
             }
         }
         let pending = PendingStatusMessage(
-            id: UUID(), peer: Data(peer), kind: kind, revision: revision, version: version, text: text, issuedAt: time,
+            id: UUID(), peer: Data(peer), kind: kind, revision: revision, version: version, text: text, issuedAt: time.asStored,
             retryUntil: time.addingTimeInterval(Self.statusMessageWindow)
         )
         store.mutateStatuses { ledger in
