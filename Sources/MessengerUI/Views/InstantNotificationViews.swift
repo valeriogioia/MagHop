@@ -7,6 +7,15 @@ import SwiftUI
 
 // MARK: - Shared parts
 
+/// The tone of the texts that say what the server learns: the muted ink of the boards, which
+/// reads better than the system's secondary label.
+struct InstantNotificationTextStyle: ShapeStyle {
+    /// The muted ink of the theme.
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.magHopTheme.palette(for: environment.colorScheme).muted
+    }
+}
+
 /// The switch of Instant notifications, in the notice and in Settings: the whole row moves it.
 /// VoiceOver reads its name, its value, whether it is available, and the note shown near it. At
 /// accessibility text sizes the switch stands under its name.
@@ -46,17 +55,15 @@ struct InstantNotificationSwitch: View {
 /// A text link with a chevron that leads to another page, at least 44 pt high.
 struct InstantNotificationLinkLabel: View {
     let title: String
-    /// The symbol after the title: a chevron, or the arrow of a page on the web.
-    var systemImage = "chevron.right"
 
-    /// The title and the symbol in the accent.
+    /// The title and the chevron in the accent.
     var body: some View {
         HStack(spacing: 5) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-            Image(systemName: systemImage)
+            Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .accessibilityHidden(true)
         }
@@ -75,7 +82,7 @@ struct InstantNotificationSymbol: View {
         Image(systemName: systemImage)
             .font(.system(size: 26, weight: .medium))
             .foregroundStyle(MagHopThemedStyle.accent)
-            .frame(width: 64, height: 64)
+            .frame(width: 72, height: 72)
             .background(MagHopThemedStyle.infoFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .accessibilityHidden(true)
     }
@@ -144,7 +151,7 @@ struct InstantNotificationExplanation: View {
                         .accessibilityAddTraits(.isHeader)
                     Text(section.body)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(InstantNotificationTextStyle())
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -152,7 +159,7 @@ struct InstantNotificationExplanation: View {
                 Button {
                     openURL(SupportContact.privacyPolicyURL)
                 } label: {
-                    InstantNotificationLinkLabel(title: InstantNotificationText.policy, systemImage: "arrow.up.right")
+                    InstantNotificationLinkLabel(title: InstantNotificationText.policy)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(.isLink)
@@ -276,7 +283,7 @@ struct InstantNotificationNotice: View {
                 .accessibilityFocused($focus, equals: .title)
             Text(InstantNotificationText.summary)
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(InstantNotificationTextStyle())
                 .fixedSize(horizontal: false, vertical: true)
         }
         .multilineTextAlignment(isCentered ? .center : .leading)
@@ -531,7 +538,7 @@ struct AddMagHopServerView: View {
                     if style == .phone {
                         Text(InstantNotificationText.otherServers)
                             .font(.body)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(InstantNotificationTextStyle())
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

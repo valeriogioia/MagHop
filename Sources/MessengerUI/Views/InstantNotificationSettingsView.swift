@@ -203,7 +203,7 @@ struct InstantNotificationSettingsView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(note.text)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(InstantNotificationTextStyle())
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(true)
             Button {
