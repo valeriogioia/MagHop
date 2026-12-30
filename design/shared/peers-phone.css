@@ -10,6 +10,12 @@
 .mv .ap-row{gap:10px;padding-block:8px;min-height:54px}
 .mv .ap-row .mv-ava{width:37px;height:37px;font-size:14px}
 .mv .ap-row .mv-txt small{margin-top:2px;font-variant-numeric:tabular-nums}
+.mv .ap-heading{display:flex;align-items:baseline;gap:8px;justify-content:space-between}
+.mv .ap-heading strong{min-width:0}
+.mv .ap-row .ap-heading small{margin:0;white-space:nowrap;flex:none;font-size:.76em}
+.mv .ap-row .mv-txt .ap-note{font-size:.86em;color:var(--rt-body);font-variant-numeric:normal}
+.mv:not(.ax) .ap-row .ap-note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv .ap-identity .ps-note{margin:6px 0}
 .mv .ap-row[data-peer=unnamed] small{font-size:.77em}
 .mv .ap-marker{color:var(--sub)}
 .mv .ap-marker .glyph{width:18px;height:18px}

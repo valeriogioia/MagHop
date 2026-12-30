@@ -17,8 +17,25 @@ window.ActivePeers = (() => {
   /** A recent observation describes an event and makes no presence claim. */
   const last = person => person.heard === 0 ? 'Last heard just now' : 'Last heard '+person.heard+' min ago';
 
+  // Simulated accepted statuses for this identity. Public age is independent of last heard.
+  const statuses = new Map([
+    [samples[0].addr, {text:'Back Monday', source:'public', ageMinutes:5}],
+    [samples[1].addr, {text:'On a hike 🏔️', source:'private'}],
+    ['9e3779b140828d75c3ee2d17a15664a7', {text:'On the trail until sunset. Back this evening.', source:'private'}]
+  ]);
+  /** Resolve the note by destination on each render, including in an open peer sheet. */
+  function personal(person) {
+    if (person.blocked || person.statusRevoked) return null;
+    const note = statuses.get(person.addr.toLowerCase());
+    if (!note || !['private','public'].includes(note.source)) return null;
+    if (note.source === 'public' && !(note.ageMinutes >= 0 && note.ageMinutes < 1440)) return null;
+    const text = note.text.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,' ').trim();
+    if (!text || new TextEncoder().encode(text).length > 50) return null;
+    return {text, source:note.source, spoken:'Status, \u2068'+text+'\u2069'};
+  }
+
   return Object.freeze({
-    samples, create, label, short, last,
+    samples, create, label, short, last, personal,
     notice:'Names and photos aren’t verified. Check the address.',
     privacy:'Saved on this device. They won’t be notified.'
   });

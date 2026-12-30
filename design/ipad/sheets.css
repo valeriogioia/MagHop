@@ -282,10 +282,17 @@
 #app .ni-system .pref-row, #app .ni-server .pref-row { flex-wrap:wrap }
 #app .ni-intro .pref-group + p { margin:12px 0 0 }
 #app .ni-sheet section.ni-info { padding:8px 26px 18px }
-#app .ni-sheet section.ni-info h3 { font-weight:var(--p-weight); font-size:18px; letter-spacing:-.24px }
-#app .ni-sheet section.ni-info p { margin:4px 0 18px; line-height:1.4; color:var(--muted); font-size:16px }
-#app .ni-sheet a svg { transform:rotate(45deg) }
-#app .ni-sheet a { display:inline-flex; align-items:center; gap:6px; font-weight:600; text-decoration:none }
+#app .pref-locked .pref-actions { flex-direction:column-reverse; gap:0 }
+#app .pref-locked .pref-actions .pref-btn { width:100% }
+#app .pref-locked .pref-danger { color:var(--danger) }
+#app .pref-locked .pref-note { overflow-wrap:anywhere }
+#app .pref-heading #ni-title { outline:none }
+#app .pref-body .ni-info { padding-top:10px }
+#app .pref-body .ni-info a { color:var(--accent); min-height:44px }
+#app .pref-window section.ni-info h3 { font-weight:var(--p-weight); font-size:18px; letter-spacing:-.24px }
+#app .pref-window section.ni-info p { margin:4px 0 18px; line-height:1.4; color:var(--muted); font-size:16px }
+#app .pref-window .ni-info a svg { transform:rotate(45deg) }
+#app .pref-window .ni-info a { display:inline-flex; align-items:center; gap:6px; font-weight:600; text-decoration:none }
 #app .ni-sheet.ni-permission { width:min(332px,100%); background:var(--surface) }
 #app .ni-sheet .ni-question { text-align:center; font-size:14px; padding:24px 0 0 }
 #app .ni-sheet .ni-question h2 { font-size:18px; letter-spacing:-.2px; margin:0 22px; font-weight:650 }

@@ -101,6 +101,7 @@
 .directory-chat .mv-thread .mv-message{max-width:85%}
 .directory-chat .mv-bub{line-height:1.3}
 .directory-chat .mv-message[data-contacts-card]{width:269px}
+.directory-chat .mv-message.in[data-contacts-card]{width:289px}
 :root .directory-chat [data-contacts-card] .mv-bub{width:100%;padding:0;white-space:normal;overflow:hidden}
 .directory-inside{display:flex;align-items:center;gap:12px;padding:16px 15px 15px}
 .directory-inside .mv-ava{width:51px;height:51px;font-size:18px}

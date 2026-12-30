@@ -3,7 +3,7 @@
   const pad=!!window.PadScenes;
   const catalog=window.PadScenes||window.MacScenes;
   const scenes={
-    'peer-server':['Active peers on a server','Select a row on the server or Connection to see who announced. An announce does not establish a live link.'],
+    'peer-server':['Active peers on a server','A personal status appears under the name when available. Choose the row to read it in full. The time shows when this server last heard the person.'],
     'peer-pressed':['Active peer · pressed','Highlight the whole row while pressed. A hold or secondary click opens the same actions.'],
     'peer-focused':['Active peer · focused','Use Tab or the arrow keys to reach a peer. Return, Space or Shift+F10 opens the same choice.'],
     'peer-new':['A new peer','Check the full LXMF address before choosing Message or Add contact. A name and photo are unverified.'],
@@ -33,7 +33,9 @@
   const badge=p=>p.blocked?M.icon('ban',16)+'Blocked':p.saved?checked+'In contacts':'';
   const face=(p,n)=>M.avatar(p.name||'?',n,false,p.addr);
   const command=(id,title,cls='')=>'<button type="button" class="ap-command '+cls+'" data-ap="'+id+'">'+title+'</button>';
-  const speak=p=>[A.label(p),p.blocked?'Blocked':p.saved?'In contacts':'',A.last(p),'Address ending in '+p.addr.slice(-4).split('').join(' ')].filter(Boolean).join(', ');
+  const speak=(p,note)=>[A.label(p),note?.spoken,p.blocked?'Blocked':p.saved?'In contacts':'',A.last(p),'Address ending in '+p.addr.slice(-4).split('').join(' ')].filter(Boolean).join(', ');
+  /** Keep authorship separate from the time of the latest network observation. */
+  const statusLine=note=>note?'<small class="ap-personal"><bdi dir="auto">'+esc(note.text)+'</bdi></small>':'';
 
   /** Gallery states use fixed board IDs. All user actions resolve the full address. */
   function prepare(id){
@@ -80,9 +82,10 @@
     const ambiguous=!p.name||P.ambiguous(all,p);
     const state=p.id==='new'&&demo==='peer-pressed'?' ap-pressed':p.id==='new'&&demo==='peer-focused'?' ap-focused':'';
     const alias=P.matchedAlias(p,term);
-    const name=alias?speak(p)+', announced as '+alias:speak(p);
+    const note=A.personal(p);
+    const name=speak(p,note)+(alias?', announced as '+alias:'');
     return '<button class="net-row ap-row'+state+'" data-ap-peer="'+esc(p.id)+'" data-ap-address="'+p.addr+'" aria-label="'+esc(name)+'" aria-description="Show actions" aria-haspopup="dialog" aria-expanded="false">'+
-      face(p,pad?34:30)+'<span class="net-meta"><strong dir="auto">'+esc(A.label(p))+'</strong>'+
+      face(p,pad?34:30)+'<span class="net-meta"><strong dir="auto">'+esc(A.label(p))+'</strong>'+statusLine(note)+
       (alias?'<small>Announced as <bdi>'+esc(alias)+'</bdi></small>':'')+
       (ambiguous?'<small class="ap-short">'+A.short(p)+'</small>':'')+'</span>'+
       (p.blocked||p.saved?'<span class="ap-tag">'+badge(p)+'</span>':'')+
@@ -138,7 +141,19 @@
     if(!app.querySelector('.ap-region')||!Array.isArray(e.detail?.rows))return;
     // Expiring from Active peers does not erase the local history or a pinned selection.
     for(const p of peers)remembered.set(p.addr,p);
-    peers=P.scope(e.detail.rows);
+    const previous=byAddress(selection);
+    const incoming=e.detail.rows.map(p=>{
+      const old=remembered.get(p.addr);
+      // A repeated announce never restores a status cleared by a block or revocation.
+      const item=p.blocked||p.statusRevoked||old?.blocked||old?.statusRevoked?{...p,statusRevoked:true}:p;
+      remembered.set(item.addr,item);
+      return item;
+    });
+    peers=P.scope(incoming);
+    const nextPeer=byAddress(selection);
+    if(previous&&nextPeer&&(previous.blocked!==nextPeer.blocked||A.personal(previous)?.text!==A.personal(nextPeer)?.text)){
+      updateOpenPeer(nextPeer);
+    }
     if(typeof e.detail.offline==='boolean')M.state.connected=!e.detail.offline;
     if(!search()){M.render();return}
     // Sync only the summary, server counts and connection controls around the live field.
@@ -151,6 +166,20 @@
     }
     refresh(true);
   });
+
+  /** Refresh the affected popover without disturbing the live list, its keyboard focus or its scroll offset. */
+  function updateOpenPeer(p){
+    const pop=app.querySelector('.ap-pop');
+    if(!pop)return;
+    if(p.blocked&&view==='review'||!p.blocked&&view==='confirm')view='choice';
+    if(view!=='choice')return;
+    const active=pop.contains(document.activeElement)?document.activeElement:null;
+    const top=pop.querySelector('.ap-inner').scrollTop;
+    pop.outerHTML=content(p);
+    const body=app.querySelector('.ap-inner');
+    body.scrollTop=top;
+    if(active)(body.querySelector('[data-ap="'+active.dataset.ap+'"]')||body.querySelector('.ap-close')).focus({preventScroll:true});
+  }
 
   /** Reuse New chat, including locally heard people outside the active window. */
   function broaden(){
@@ -173,7 +202,7 @@
         '<p class="helper">Check this address with your contact before messaging.</p>'+command('write','Message'):standard;
     }
     return found.map(p=>'<button class="'+(pad?'mh':'mac')+'-row" data-ap="known" data-ap-address="'+p.addr+'">'+face(p,36)+
-      '<span class="ap-known"><strong dir="auto">'+esc(A.label(p))+'</strong><small>'+A.short(p)+' · '+
+      '<span class="ap-known"><strong dir="auto">'+esc(A.label(p))+'</strong>'+statusLine(A.personal(p))+'<small>'+A.short(p)+' · '+
       (p.blocked?'Blocked':esc(p.elapsed||A.last(p)))+'</small></span>'+M.icon('chevron',15)+'</button>').join('');
   }
   function historyPeer(button){
@@ -198,9 +227,12 @@
     const label=esc(A.label(p)),review=view==='review',confirm=view==='confirm';
     const title=confirm?'Unblock '+label+'?':review?'Review contact':label;
     const address='<div class="ap-address"><span>LXMF address</span><code dir="ltr">'+p.addr+'</code></div>';
+    const note=view==='choice'?A.personal(p):null;
+    const sourceLabel=note?(note.source==='public'?'Public':'Shared privately')+' · ':'';
     const last=esc(p.elapsed||A.last(p));
     const heading='<div class="ap-hero">'+face(p,pad?62:54)+'<h2 id="ap-person" dir="auto">'+title+'</h2>'+
-      (review?'<p>'+label+' · '+last+'</p>':confirm?'':'<p>'+last+'</p>')+
+      (note?'<div class="ap-full-note" id="ap-status"><bdi dir="auto">'+esc(note.text)+'</bdi><p>'+sourceLabel+last+'</p></div>':
+        review?'<p>'+label+' · '+last+'</p>':confirm?'':'<p>'+last+'</p>')+
       (p.blocked&&!confirm?'<span class="ap-tag">'+badge(p)+'</span>':'')+'</div>';
     let info,actions;
     if(confirm){
@@ -215,7 +247,7 @@
       actions=p.blocked?command('unblock','Unblock…'):command('message','Message','primary')+
         (p.saved?command('details','Contact details'):command('add','Add contact'));
     }
-    return '<section class="ap-pop" role="'+(confirm?'alertdialog':'dialog')+'" aria-modal="true" aria-labelledby="ap-person" aria-describedby="ap-summary">'+
+    return '<section class="ap-pop" role="'+(confirm?'alertdialog':'dialog')+'" aria-modal="true" aria-labelledby="ap-person" aria-describedby="'+(note?'ap-status ':'')+'ap-summary">'+
       '<div class="ap-inner"><button type="button" aria-label="Close" class="ap-close" data-ap="close">'+M.icon('close',16)+'</button>'+
       heading+'<div id="ap-summary">'+address+info+'</div><div class="ap-actions">'+actions+'</div></div></section>';
   }
@@ -345,7 +377,7 @@
     if(id==='confirm'&&p.blocked){
       const offset=app.querySelector('.net-body')?.scrollTop;
       const listOffset=app.querySelector('.ap-rows')?.scrollTop;
-      p.blocked=false;view='choice';M.render();
+      p.statusRevoked=true;p.blocked=false;view='choice';M.render();
       const list=app.querySelector('.ap-rows');
       if(list&&listOffset!=null)list.scrollTop=listOffset;
       if(offset!=null)app.querySelector('.net-body').scrollTop=offset;

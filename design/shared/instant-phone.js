@@ -10,7 +10,7 @@ const phoneInstant=(()=>{
   ['mvp-instant-states','Instant notification states',[
    ['niOff','Instant notifications off','The device stops using instant notifications. Remove the link from the server. Ordinary delivery and the preview choice stay available.','Independence|Turning instant notifications off never changes system permission. Messages can still arrive later.','nOn,niOffline,nDenied'],
    ['niRetry','Waiting to activate','The choice is on, but the device could not register yet. Keep the notice in place without an alert.','Recovery|Retry when the connection is available. If the person switches off in the meantime, cancel pending activation.','niOffline,nOn'],
-   ['niOffline','Removal pending','Turn off at once. Keep the note until the server confirms the link is gone.','Offline|Retry removal when online. Keep the pending request for the correct address and device across launches.','niOff,niRetry,idConfirmDelete,ikConfirm'],
+   ['niOffline','Removal pending','Turn off at once. Keep the note until the server confirms the link is gone.','Offline|Retry removal when online. Keep the pending request for the correct address and device across launches.','niOff,niRetry,idConfirmDelete,ikConfirm,lkErase'],
    ['niOther','Other servers only','Keep other servers working. Some alerts may arrive late. Offer to review the MagHop server without adding it automatically.','Connection|Keep this switch on. Adding a server and choosing an offline inbox are independent.','niServer,nOn,svList'],
    ['niServer','Review MagHop server','Review Prometheus One before adding it. Back leaves the server list untouched.','Save|Add this address once, preserving existing servers, their order and the offline inbox choice.','niOther,nOn,svList']]],
   ['mvp-instant-alerts','Private fallback alerts',[
@@ -20,32 +20,36 @@ const phoneInstant=(()=>{
  const presets={niNotice:'notice',niInfo:'on',niUpdate:'update',niLarge:'on',niOff:'off',niRetry:'pending',niOffline:'removing',niOther:'other',niServer:'other',nAsk:'ask',nOn:'on',nPrompt:'ask',nDenied:'denied'};
  const frames=new Set([...Object.keys(presets),'niLate','niQuiet']);
  const notices=new Set(['niNotice','niUpdate']);
- let state=N.create('on'),origin='nOn',resume=null,returnFromPrompt='',firstSetup=false,fromSettings=false;
+ let state=N.create('on'),origin='nOn',resume=null,returnFromPrompt='',firstSetup=false;
  const permission=()=>state.permission==='ask'?'nAsk':state.permission==='granted'?'nOn':'nDenied';
- const linked=()=>state.reviewed&&(state.enabled&&state.permission==='granted'||state.offline);
+ const linked=()=>N.linked(state);
  const promptBackground=snapshot=>!snapshot&&returnFromPrompt==='settings'?screen('nAsk',false):mvScreen(mid('empty'),true);
  const noticeDue=()=>firstSetup&&!state.reviewed;
- /** A new onboarding run has no reviewed choice or active address association. */
+ let pendingSetup = null;
+ /** Carry the system decision and device preference through the name and server steps. */
+ function changeIdentity(replacing=false){
+  pendingSetup=N.changeIdentity(state,replacing);
+ }
+ /** A fresh installation starts with a new draft and no permission decision. */
  function reset(server){
-  state=N.create('notice');state.other=Boolean(server&&server.endpoint!==onboardingServer.endpoint);firstSetup=true;permissionDemo='nAsk';returnFromPrompt='';
+  state=pendingSetup||N.create('notice');pendingSetup=null;
+  state.other=Boolean(server&&server.endpoint!==onboardingServer.endpoint);
+  firstSetup=!state.reviewed;permissionDemo=permission();returnFromPrompt='';
  }
  /** Independent gallery fixtures reset on selection, never on a round trip within the flow. */
  function prepare(frame,from,remember){
   if(!(frame in presets))return;
+  pendingSetup=null;
   if(frame==='niInfo'&&resume)return;
-  if(notices.has(frame)&&from!=='niInfo')fromSettings=from==='nAsk'&&frame==='niNotice';
   if(npMoving||(!remember&&['nSystem','nPrompt','niInfo','niServer'].includes(from)))return;
+  if(frame==='nPrompt'&&from==='nAsk'&&returnFromPrompt==='settings')return;
   if(frame==='nPrompt'&&!notices.has(from))returnFromPrompt='';
   if(frame==='niInfo')origin='nOn';
-  if(frame==='niNotice'&&from==='nAsk'){
-   state.reviewed=false;return;
-  }
   if(frame==='nPrompt'&&notices.has(from))return;
   if(frame==='niNotice'&&from==='online'&&noticeDue())return;
   if(frame===permission()&&from==='settings'&&state.reviewed)return;
   if(frame==='niServer'&&from==='niOther')return;
   state=N.create(presets[frame]);
-  if(frame==='nAsk')state.reviewed=false;
   if(frame!=='niInfo')resume=null;
   permissionDemo=permission();
  }
@@ -142,7 +146,9 @@ const phoneInstant=(()=>{
     const top=resume?.top||0;
     visit(mid(origin),false);resume=null;restore('niExplain',top);break;
    }
-   case 'niEnable':visit(mid('niNotice'),false);break;
+   case 'niEnable':
+    returnFromPrompt='settings';
+    visit(mid('nPrompt'),false);break;
    case 'niToggle':{
     if(N.disabled(state))break;
     const area=$('#mock .ni-read')||$('#mock .ni-phone .mv-body'),top=area.scrollTop;
@@ -151,7 +157,7 @@ const phoneInstant=(()=>{
    case 'niContinue':{
     const result=N.proceed(state);
     firstSetup=false;
-    const source=fromSettings?'settings':frame==='niUpdate'?'chats':'empty';
+    const source=frame==='niUpdate'?'chats':'empty';
     if(result==='prompt'){
      returnFromPrompt=source;
      visit(mid('nPrompt'),false);
@@ -177,5 +183,5 @@ const phoneInstant=(()=>{
   returnFromPrompt='';
   visit(mid(!next||next==='settings'?permissionDemo:next),false);
  }
- return {boards,frames,prepare,screen,action,mount,reset,linked,authorize,noticeDue,promptBackground};
+ return {boards,frames,prepare,screen,action,mount,reset,changeIdentity,linked,authorize,noticeDue,promptBackground};
 })();

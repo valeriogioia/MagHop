@@ -25,6 +25,7 @@ window.InstantNotifications = (() => {
     add: 'Add MagHop server',
     delete: unlink,
     replace: unlink,
+    eraseWarning: 'This permanently removes the identity, chats, contacts and pending messages from this device. Without a backup or private key, the identity is lost. This can’t be undone.',
     alertTitle: 'MagHop',
     alertBody: 'New message'
   });
@@ -40,6 +41,15 @@ window.InstantNotifications = (() => {
     };
   }
 
+  /** Keep device-level choices. A fresh setup after deletion needs a new review. */
+  function changeIdentity(state, replacing) {
+    const next = create();
+    next.enabled = state.enabled;
+    next.permission = state.permission;
+    next.reviewed = replacing && state.reviewed;
+    return next;
+  }
+
   /** A denied system permission preserves the previous choice. */
   function disabled(state) {
     return state.reviewed && state.permission === 'denied';
@@ -52,6 +62,16 @@ window.InstantNotifications = (() => {
     if (!state.enabled) return state.offline ? copy.removing : copy.off;
     if (state.offline) return copy.pending;
     return state.other ? copy.other : copy.note;
+  }
+
+  /** A request may have reached the server even when its reply is still pending. */
+  function linked(state) {
+    return state.reviewed && ((state.enabled && state.permission === 'granted') || state.offline);
+  }
+
+  /** Keep the existing warning and include the link only for an affected identity. */
+  function erasure(linkedIdentity) {
+    return copy.eraseWarning + (linkedIdentity ? ' ' + unlink : '');
   }
 
   /** Before Continue the selection stays a draft, even when toggled twice. */
@@ -71,5 +91,5 @@ window.InstantNotifications = (() => {
     state.permission = allowed ? 'granted' : 'denied';
   }
 
-  return Object.freeze({ copy, create, disabled, note, toggle, proceed, authorize });
+  return Object.freeze({ copy, create, changeIdentity, disabled, note, linked, erasure, toggle, proceed, authorize });
 })();

@@ -96,6 +96,10 @@ window.SavedContacts = (() => {
     return filter(rows,query).filter(p=>!excluded.has(addressOf(p)) && card(p));
   }
 
+  /** Escape the entire text first. The break opportunity adds no characters to a copied address. */
+  const addressText=(text,escape)=>escape(text).replace(/\b([0-9a-f]{16})([0-9a-f]{16})\b/gi,
+    '<code class="directory-lxmf" dir="ltr">$1<wbr>$2</code>');
+
   // These labels describe the current card, never a private nickname.
   const preview=(card,mine=false)=>(mine?'You: ':'')+(card.name?'Contact · '+card.name:'Contact');
   const shareNote=card=>card.name?'Only the public name and LXMF address will be sent.':'Only the LXMF address will be sent.';
@@ -114,7 +118,14 @@ window.SavedContacts = (() => {
       {time:'09:41',caption:'Eli can give you a ride.',card:card(create().find(p=>p.id==='eli'))}
     ];
   }
-  const waiting=()=>'<span class="card-waiting">'+icon(22)+'<span>Contact card<small>Not verified yet</small></span></span>';
+  // A missing check has no payload in these fixtures, including previews and accessibility text.
+  const ownAddress='This is your address';
+  const hiddenTitle='Contact details hidden';
+  const hiddenState=new URLSearchParams(location.search).get('cardCheck')==='ended'?'unverified':'unchecked';
+  const hiddenReason=hiddenState==='unverified'
+    ?'Couldn’t verify message':'Message not verified yet';
+  const hiddenPreview=hiddenTitle+' · '+hiddenReason;
+  const waiting=()=>'<span class="card-waiting">'+icon(22)+'<span>'+hiddenTitle+'<small>'+hiddenReason+'</small></span></span>';
 
   function removeNote(p) {
     if (p?.blocked) return 'Your messages will stay. This address will stay blocked.';
@@ -129,5 +140,5 @@ window.SavedContacts = (() => {
     check:'M4 13l5 5L20 6'
   };
   const actionIcon=(key,size=21)=>`<svg aria-hidden="true" focusable="false" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${key==='send'?'currentColor':'none'}" stroke="${key==='send'?'none':'currentColor'}" stroke-width="${key==='check'?2.6:1.85}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key] || ''}"/></svg>`;
-  return Object.freeze({create,filter,groups,short,secondary,count,icon,card,recipients,removeNote,actionIcon,preview,shareNote,trustNote,unavailable,receivedCards,waiting});
+  return Object.freeze({create,filter,groups,short,secondary,count,icon,addressText,card,recipients,removeNote,actionIcon,preview,shareNote,trustNote,unavailable,receivedCards,ownAddress,hiddenState,hiddenTitle,hiddenPreview,waiting});
 })();
