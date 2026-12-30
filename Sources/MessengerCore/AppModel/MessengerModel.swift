@@ -364,6 +364,9 @@ public final class MessengerModel {
     @ObservationIgnored private var heardSaveTask: Task<Void, Never>?
     /// How to remove the identity from this device; nil until the app provides it.
     @ObservationIgnored private var identityRemoval: IdentityRemoval?
+    /// Instant notifications of this device, told about the connection and about an identity
+    /// that goes; nil without the feature (see `enableInstantNotifications(_:)`).
+    public internal(set) var instantNotifications: InstantNotifications?
     /// When strangers were last forgotten (`pruneStrangers()`); nil before the first time.
     @ObservationIgnored private(set) var lastStrangerPrune: Date?
     /// Seconds between two passes that forget strangers while the app runs: hourly, checked on
@@ -1367,9 +1370,11 @@ public final class MessengerModel {
     /// - Returns: Whether the identity was deleted.
     @discardableResult
     public func deleteIdentity() async -> Bool {
-        await removeIdentity(failure: .failed, finished: .deleted) { removal, settings in
+        let isDeleted = await removeIdentity(failure: .failed, finished: .deleted) { removal, settings in
             try removal.remove(keeping: settings)
         }
+        if isDeleted { instantNotifications?.useNoIdentity() }
+        return isDeleted
     }
 
     /// Replaces the identity with an imported one after the user confirmed it, through the
@@ -1384,10 +1389,13 @@ public final class MessengerModel {
     /// - Returns: Whether the identity was replaced.
     @discardableResult
     public func replaceIdentity(with replacement: Identity) async -> Bool {
-        guard replacement.destinationHash(for: .lxmfDelivery) != ownDestination else { return false }
-        return await removeIdentity(failure: .idle, finished: .replaced) { removal, settings in
+        let address = replacement.destinationHash(for: .lxmfDelivery)
+        guard address != ownDestination else { return false }
+        let isReplaced = await removeIdentity(failure: .idle, finished: .replaced) { removal, settings in
             try removal.replace(with: replacement, keeping: settings)
         }
+        if isReplaced { instantNotifications?.useIdentity(address) }
+        return isReplaced
     }
 
     /// The shared path of deletion and replacement: writes pending changes, stops the engine and
@@ -1520,6 +1528,7 @@ public final class MessengerModel {
         case .outboundMessage, .deliveryReceipt, .profileMessage, .statusMessage, .relayActivity, .reaction:
             break
         case .connection(let status):
+            if status == .connected, connection != .connected { instantNotifications?.connectionReturned() }
             connection = status
             if status != .connected {
                 // No server is connected: every link died with its connection. A check the
