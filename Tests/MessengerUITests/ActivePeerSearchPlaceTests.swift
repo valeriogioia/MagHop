@@ -91,4 +91,18 @@ import Testing
         report([9, 1, 2, 3, 4], to: places)
         #expect(moved.isEmpty)
     }
+
+    /// A personal status that comes above the first person in view makes its row higher, and the
+    /// list scrolls by as much.
+    @Test func followsWhenARowAboveGrows() {
+        let places = places([1, 2, 3, 4], offset: 90)
+        var moved: [CGFloat] = []
+        places.move = { moved.append($0) }
+        places.keepForNewHeight()
+        places.report(CGRect(x: 0, y: 30, width: 300, height: 68), of: Data([1]))
+        for row in 2...4 as ClosedRange<UInt8> {
+            places.report(CGRect(x: 0, y: 48 + CGFloat(row - 1) * 50, width: 300, height: 50), of: Data([row]))
+        }
+        #expect(moved == [108])
+    }
 }

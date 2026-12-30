@@ -135,6 +135,12 @@ extension DemoNetwork {
         [(searchMaya, "Maya Chen")]
             + searchNames.enumerated().filter { $0.offset % 7 == 0 }.map { (searchDestination($0.offset), $0.element) }
 
+    /// The private personal statuses on the active peer boards: Maya Chen, and Léa Tran with one that
+    /// is longer than a row.
+    static let boardStatuses: [(destination: Data, text: String)] = [
+        (searchMaya, "On a hike 🏔️"), (searchDestination(0), "On the trail until sunset. Back this evening."),
+    ]
+
     /// Kai Brooks, blocked on the search boards.
     static let blockedSearchPeer = boardPeers[2].destination
 

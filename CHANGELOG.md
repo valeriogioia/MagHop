@@ -60,6 +60,10 @@
   largest text. Before, iPhone broke it anywhere and added a hyphen that is not a part of it.
 - Two people whose names look the same also show the end of their address in Chats when the names differ
   only in invisible characters, case or accents. Before, such a name could pass for somebody else's.
+- **Active peers**, in **Connection**, in a server's details and while you search, shows a person's status
+  under the name, also of people who are not in your contacts. The time you last heard them then stands
+  beside the name. The sheet of a person shows the status in full, with **Public** or **Shared privately**.
+  Nothing is asked of the network for it, and a search still looks only at names and addresses.
 - Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
   behind and no longer followed new messages after the display woke up.
 - iPad and iPhone Duo, open: the menu of a held message opens at the message. Before, it opened at the edge

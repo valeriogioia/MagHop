@@ -99,9 +99,10 @@ public struct ActivePeerMatch: Equatable, Identifiable, Sendable {
         announcedAs.map { "Announced as \(FileNameText.isolated($0))" }
     }
 
-    /// What VoiceOver reads: name, announced name, state, last heard, and the last four digits.
-    public func accessibilityLabel(now: Date) -> String {
-        row.accessibilityLabel(now: now, announcedText: announcedText)
+    /// What VoiceOver reads: name, personal status, announced name, state, last heard, and the last
+    /// four digits.
+    public func accessibilityLabel(now: Date, status: PeerPersonalStatus? = nil) -> String {
+        row.accessibilityLabel(now: now, status: status, announcedText: announcedText)
     }
 }
 

@@ -63,13 +63,19 @@ extension MockMessengerEngine: PersonalStatusHandling {
             receivedAt: now.addingTimeInterval(-25 * 60),
             route: .direct
         )))
+        for (destination, text) in DemoNetwork.boardStatuses where scenario.people.contains(where: { $0.destination == destination }) {
+            emit(.statusMessage(IncomingStatusMessage(
+                source: destination, payload: .status(revision: 1, text: text), receivedAt: now.addingTimeInterval(-25 * 60), route: .direct
+            )))
+        }
     }
 }
 
 extension DemoNetwork {
-    /// The public status a demo peer announces: Bob's Pi and three people of the Contacts
-    /// boards have one.
+    /// The public status a demo peer announces: Bob's Pi, Nina Vale of the active peer boards and
+    /// three people of the Contacts boards have one.
     static func publicStatus(of peer: Peer) -> PublicStatusExtension {
+        if peer.destination == boardPeers[0].destination { return .text("Back Monday") }
         if peer.destination == peers[1].destination { return .text("Solar node, back online") }
         return savedPeople.first { $0.destination == peer.destination }?.status.map { .text($0) } ?? .absent
     }

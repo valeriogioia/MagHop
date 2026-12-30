@@ -71,6 +71,85 @@ struct ActivePeersTests {
             == "Maya Chen, In contacts, Last heard 11 min ago, Address ending in 4 6 7 0")
     }
 
+    /// Reports a personal status of a peer: private, or public in an announce heard `minutes` ago.
+    func note(_ text: String, of destination: Data, revision: UInt64 = 1, publicMinutesAgo minutes: Double? = nil, in harness: Harness) {
+        guard let minutes else {
+            harness.model.handle(.statusMessage(IncomingStatusMessage(
+                source: destination, payload: .status(revision: revision, text: text), receivedAt: Self.now, route: .direct
+            )))
+            return
+        }
+        let at = Self.now.addingTimeInterval(-minutes * 60)
+        harness.model.handle(.peer(PeerAnnouncement(
+            destination: destination, displayName: "Nina Vale", identityHash: Data(repeating: 0xEE, count: 16), heardAt: at, hops: 1,
+            rawPacket: Data("announce".utf8) + destination, publicStatus: .text(text)
+        )))
+    }
+
+    @Test("VoiceOver reads the whole status after the name, and never where it comes from")
+    func spokenStatus() async throws {
+        let harness = try await Harness(saved: [Self.maya])
+        hear(Self.maya, "Maya Chen", minutesAgo: 11, in: harness)
+        let long = "On the trail until sunset. Back this evening."
+        let row = try #require(rows(harness).first)
+        let match = try #require(ActivePeerResults(rows: [row], query: PeerSearchQuery("maya"), connection: .connected).matches.first)
+        #expect(match.accessibilityLabel(now: Self.now) == "Maya Chen, In contacts, Last heard 11 min ago, Address ending in 4 6 7 0")
+        for provenance in [StatusProvenance.privateContact, .publicAnnounce] {
+            let status = PeerPersonalStatus(text: long, provenance: provenance, updatedAt: Self.now)
+            #expect(match.accessibilityLabel(now: Self.now, status: status)
+                == "Maya Chen, Status, \u{2068}\(long)\u{2069}, In contacts, Last heard 11 min ago, Address ending in 4 6 7 0")
+        }
+    }
+
+    @Test("A status changes neither the order, the count and the times of the list, nor what a search finds")
+    func statusLeavesTheListAlone() async throws {
+        let harness = try await Harness()
+        hear(Self.maya, "Maya Chen", minutesAgo: 11, in: harness)
+        hear(Self.nina, "Nina Vale", minutesAgo: 5, in: harness)
+        let search = ActivePeerSearchModel(contacts: harness.contacts)
+        let before = search.results(now: Self.now)
+        try #require(before.destinations == [Self.nina, Self.maya])
+        note("On a hike", of: Self.maya, in: harness)
+        try #require(harness.model.personalStatus(for: Self.maya, at: Self.now)?.text == "On a hike")
+        #expect(search.results(now: Self.now) == before)
+        search.text = "hike"
+        #expect(search.results(now: Self.now).state == .noMatch)
+        search.text = ""
+        harness.model.handle(.statusMessage(IncomingStatusMessage(
+            source: Self.maya, payload: .removal(revision: 2), receivedAt: Self.now, route: .direct
+        )))
+        #expect(harness.model.personalStatus(for: Self.maya, at: Self.now) == nil)
+        #expect(search.results(now: Self.now) == before)
+    }
+
+    @Test("An open choice shows the status until it is withdrawn, expires, or the person is blocked, and asks for none")
+    func statusOfTheChoice() async throws {
+        let harness = try await Harness()
+        hear(Self.nina, "Nina Vale", minutesAgo: 5, in: harness)
+        let peers = ActivePeerActionsModel(contacts: harness.contacts)
+        #expect(peers.personalStatus(at: Self.now) == nil)
+        peers.open(try #require(rows(harness).first))
+        let calls = harness.engine.calls.count
+        #expect(peers.personalStatus(at: Self.now) == nil)
+        // A public one goes 24 hours after the announce, whenever the person was heard since.
+        note("Back Monday", of: Self.nina, publicMinutesAgo: 4, in: harness)
+        let status = try #require(peers.personalStatus(at: Self.now))
+        #expect(status.secondaryLine(activity: "Last heard 5 min ago") == "Public · Last heard 5 min ago")
+        #expect(peers.personalStatus(at: Self.now.addingTimeInterval(24 * 3_600)) == nil)
+        note("At the lake", of: Self.nina, in: harness)
+        #expect(peers.personalStatus(at: Self.now)?.sourceLabel == "Shared privately")
+        #expect(harness.engine.calls.count == calls, "no status is asked for")
+        // Another identity in use: the choice shows nothing of it.
+        let identity = harness.model.ownDestination
+        peers.currentIdentity = { Data(repeating: 0x44, count: 16) }
+        #expect(peers.personalStatus(at: Self.now) == nil)
+        peers.currentIdentity = { identity }
+        #expect(peers.personalStatus(at: Self.now)?.text == "At the lake")
+        #expect(await harness.model.block(Self.nina) == .changed)
+        #expect(peers.personalStatus(at: Self.now) == nil)
+        #expect(peers.selection?.destination == Self.nina, "the choice stays open")
+    }
+
     @Test("Names that look alike show the address, also when the contact of that name is not active")
     func duplicateNames() async throws {
         let harness = try await Harness()

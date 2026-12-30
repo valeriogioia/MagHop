@@ -98,14 +98,16 @@ public struct ActivePeerRow: Equatable, Identifiable, Sendable {
         showsAddress ? ActivePeerText.shortAddress(destination) : nil
     }
 
-    /// What VoiceOver reads: name, state, last heard, and the last four address digits.
+    /// What VoiceOver reads: name, personal status, state, last heard, and the last four address
+    /// digits.
     ///
     /// - Parameters:
     ///   - now: The time the last heard time is measured from.
-    ///   - announcedText: Why the person matches a search, read after the name.
-    public func accessibilityLabel(now: Date, announcedText: String? = nil) -> String {
+    ///   - status: The person's status, read in full after the name.
+    ///   - announcedText: Why the person matches a search, read before the state.
+    public func accessibilityLabel(now: Date, status: PeerPersonalStatus? = nil, announcedText: String? = nil) -> String {
         [
-            title, announcedText, state.label, ActivePeerText.lastHeard(lastHeard, now: now),
+            title, status?.rowAccessibilityLabel, announcedText, state.label, ActivePeerText.lastHeard(lastHeard, now: now),
             "Address ending in \(ActivePeerText.spelled(destination.hex.suffix(4)))",
         ].compactMap { $0 }.joined(separator: ", ")
     }
@@ -414,6 +416,13 @@ public final class ActivePeerActionsModel {
         let messenger = contacts.messenger
         let servers = server.map { [$0] } ?? messenger.settings.servers.servers.map(\.id)
         return [shown.lastHeard, messenger.lastHeard(shown.destination, onAnyOf: servers)].compactMap { $0 }.max()
+    }
+
+    /// The person's status at `date`, or nil: withdrawn, expired and blocked ones leave the open
+    /// choice too, and one held for another identity is not shown. Nothing is asked of the network.
+    public func personalStatus(at date: Date) -> PeerPersonalStatus? {
+        guard let shown, shown.identity == currentIdentity() else { return nil }
+        return contacts.messenger.personalStatus(for: shown.destination, at: date)
     }
 
     /// Whether a message would wait, because no server is connected.
