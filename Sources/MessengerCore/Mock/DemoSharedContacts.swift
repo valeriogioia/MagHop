@@ -180,11 +180,18 @@ public enum SharedContactBoard: String, CaseIterable, Sendable {
         _ text: String, card: SharedContact? = nil, from peer: Data, at date: Date, signature: MessageSignature = .valid,
         store: MessengerStore
     ) {
+        let hash = Data("card-\(Int(date.timeIntervalSince1970 * 10))".utf8) + peer
         _ = store.addInbound(InboundMessage(
-            messageHash: Data("card-\(Int(date.timeIntervalSince1970 * 10))".utf8) + peer, source: peer, sentAt: date,
+            messageHash: hash, source: peer, sentAt: date,
             receivedAt: date.addingTimeInterval(2), title: "", content: text, signature: signature, route: .direct,
             sharedContact: card
         ), read: true)
+        guard signature == .unknownSender else { return }
+        // Its bytes wait for the sender's key, so the check has not ended.
+        store.applyAwaitingKeyChange(MessagesAwaitingKeyChange(added: [MessageAwaitingKey(
+            messageHash: hash, source: peer, receivedAt: date.addingTimeInterval(2), route: .direct,
+            packed: Data(repeating: 0x01, count: 64)
+        )], removed: []))
     }
 
     /// Stores a message of ours, delivered or failed.

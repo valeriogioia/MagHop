@@ -77,11 +77,19 @@ private struct MacShareContactForm: View {
             }
             .buttonStyle(.macPanel(.main))
             .disabled(share.recipient == nil || share.isSending)
+            // Return chooses the recipient, so Send takes Command-Return.
+            .keyboardShortcut(.return, modifiers: .command)
             .accessibilityLabel(share.spokenSendTitle)
         }
         .focusable()
         .focusEffectDisabled()
         .focused($focus, equals: .screen)
+        .onKeyPress(.tab) {
+            // As in Contacts, while the Mac moves the focus only between text fields.
+            guard !NSApp.isFullKeyboardAccessEnabled, focus == .screen else { return .ignored }
+            focus = results.showsField ? .field : .offer
+            return .handled
+        }
         .onAppear { focus = .screen }
         .onChange(of: results.focus(keeping: focus)) { _, kept in
             if focus != kept { focus = kept }
