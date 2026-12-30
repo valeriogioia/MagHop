@@ -84,16 +84,18 @@ struct LostAddressTests {
         await route.stop()
     }
 
-    @Test("Without any network the connections stay until there is one again")
+    @Test("Without any network the connections are closed after the grace, not before")
     func noNetwork() async throws {
         let route = try await start()
         await route.engine.core.listAddresses(["::1"])
         await route.engine.networkPathChanged(signature: Path.none)
-        await route.clock.pass(30)
+        await route.clock.pass(2)
         #expect(keptConnections(route))
-        await route.engine.networkPathChanged(signature: Path.cellular)
-        await route.clock.pass(8)
+        await route.clock.pass(5)
+        // The nodes of this test can be reached all the same, so there is a new connection at once.
         #expect(await eventually { route.nodes.allSatisfy { $0.connections == 2 } })
+        await route.clock.pass(30)
+        #expect(route.nodes.allSatisfy { $0.connections == 2 }, "a connection made without a network stays")
         await route.stop()
     }
 

@@ -589,6 +589,8 @@ enum OutgoingPurpose: Sendable, Equatable {
     case deliveryProof
     /// A packet of the link protocol (proofs, keepalive answers, closes, rejects).
     case link(String)
+    /// The packet that carries an outbound message on the link with this id.
+    case linkMessage(UUID, linkID: Data)
     /// Our signed tunnel synthesis, the first packet of a connection.
     case tunnelSynthesis
 }

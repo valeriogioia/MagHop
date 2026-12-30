@@ -292,7 +292,24 @@ enum NetworkPathSignature {
     /// Every IP address of this device, as `TCPClientInterface.localAddress` writes them: without an
     /// IPv6 zone, in lowercase. Empty when the system does not tell them.
     static func deviceAddresses() -> Set<String> {
-        Set(addresses { _ in true }.map { String($0.prefix { $0 != "%" }).lowercased() })
+        deviceAddresses { _ in true }
+    }
+
+    /// The same of the interfaces that may lead to a local network without the internet.
+    static func localNetworkAddresses() -> Set<String> {
+        deviceAddresses(where: isLocalNetwork)
+    }
+
+    /// Whether an interface is a Wi-Fi, an Ethernet or a bridge of them, or a personal hotspot; not
+    /// mobile data nor a VPN.
+    static func isLocalNetwork(_ name: String) -> Bool {
+        ["en", "bridge", "ap"].contains(String(name.prefix { !$0.isNumber }))
+    }
+
+    /// The addresses of the interfaces whose name `isIncluded` accepts, without an IPv6 zone, in
+    /// lowercase.
+    private static func deviceAddresses(where isIncluded: (String) -> Bool) -> Set<String> {
+        Set(addresses(where: isIncluded).map { String($0.prefix { $0 != "%" }).lowercased() })
     }
 
     /// The IPv4 and IPv6 addresses (`getifaddrs`) of the interfaces whose name `isIncluded` accepts.

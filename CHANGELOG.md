@@ -58,6 +58,9 @@
   MagHop was closed and opened again before the next attempt. In that case it happened to about one
   message in fifty, and to any message if MagHop was ended within two seconds after Send. The
   correction applies to messages written from this version on.
+- Without a network, for example in airplane mode, a new message says **Queued** and goes out when the network
+  is back. Before, it could say **Sent** at once although nothing had left the device, and MagHop still
+  showed itself as connected.
 
 ## 1.0.0 - 2026-12-28
 

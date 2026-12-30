@@ -38,7 +38,7 @@ actor EngineCore {
         let wallConnectedAt: Date
         /// The address of this device it uses; nil when the device did not list that address
         /// (see `EngineCore+LostAddress`).
-        let localAddress: String?
+        var localAddress: String?
         /// The interface hash of the tunnel synthesis sent on this connection.
         let tunnelInterfaceHash: Data
         /// What the server said about itself in its tunnel synthesis, once it answered.
@@ -180,6 +180,8 @@ actor EngineCore {
     var addressWatch = AddressWatch()
     /// Reads the IP addresses of this device. Only tests change it.
     var deviceAddresses: @Sendable () -> Set<String> = { NetworkPathSignature.deviceAddresses() }
+    /// Reads those of them that belong to a Wi-Fi or Ethernet interface. Only tests change it.
+    var localNetworkAddresses: @Sendable () -> Set<String> = { NetworkPathSignature.localNetworkAddresses() }
     /// Every interface of this engine that may still be open: a closed one lingers until it is
     /// `minimumSessionDuration` old. `connectionsHeldUntil()` reads and prunes it.
     var recentInterfaces: [TCPClientInterface] = []
@@ -1593,6 +1595,12 @@ actor EngineCore {
             log(error.map { "PROOF NOT SENT: \($0)" } ?? "SENT >  DELIVERY PROOF  \(packet.raw.count) B")
         case .link(let label):
             log(error.map { "\(label) NOT SENT: \($0)" } ?? "SENT >  \(label)  \(packet.raw.count) B")
+        case .linkMessage(let id, let linkID):
+            let label = Self.label(ofLinkPacket: packet.raw)
+            log(error.map { "\(label) NOT SENT: \($0)" } ?? "SENT >  \(label)  \(packet.raw.count) B")
+            if error == nil {
+                linkMessageWritten(id, linkID: linkID)
+            }
         case .message(let id, let copy):
             if let copy {
                 messageWritten(id, copy: copy, connection: number, error: error)
@@ -2434,7 +2442,7 @@ actor EngineCore {
     /// engine stops: closing its links then leaves their messages queued.
     func advance(_ id: UUID) {
         defer { reportAttemptState(id) }
-        guard let message = outbound[id], isConnected, running else { return }
+        guard let message = outbound[id], canWrite, running else { return }
         switch message.phase {
         case .preparing, .sending, .awaitingProof, .waitingForPath, .linking, .directSending, .depositPreparing, .depositing,
              .retryWait:
@@ -2771,8 +2779,9 @@ actor EngineCore {
                 fail(id, reason: "The message packet was refused: \(error)")
                 return
             case .failed?, nil:
-                // The node may have received it: wait for a proof as if it had.
-                log("\(outboundLogPrefix(id))\(id) write failed (\(error)); counted as sent")
+                // The node may have received it: wait for a proof as if it had, without calling it
+                // Sent. The connection ends with this error, and the message goes again.
+                log("\(outboundLogPrefix(id))\(id) write failed (\(error)); waiting for the connection")
             }
         }
         let wait = proofWait(for: message)
@@ -2784,7 +2793,7 @@ actor EngineCore {
         }
         noteTextSent(id, at: time)
         noteOutboundRoute(id, .opportunistic)
-        if !message.sentReported {
+        if !message.sentReported, error == nil {
             outbound[id]?.sentReported = true
             emit(.outbound(id: id, status: .sent(at: time)))
         }
