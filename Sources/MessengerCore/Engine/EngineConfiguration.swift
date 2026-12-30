@@ -71,7 +71,7 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Seconds a message waits for an answer from its recipient before it goes to a relay, on
     /// ordinary routes. Its other direct attempts go on beside the relay; without a relay that may
     /// take it they all come first. See `EngineCore.relayDelay(for:)`.
-    public var relayDelay: TimeInterval = 10
+    public var relayDelay: TimeInterval = 3
     /// Hops up to which `relayDelay` is enough on a route whose answers were not measured yet: two
     /// contacts on one server are 2 hops apart, on servers connected over the internet 3 or 4.
     public var relayDelayHops = 4
@@ -81,14 +81,15 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// The longest wait on a route whose answers were not measured. The path to a contact that is
     /// away is an old one, so its length says little.
     public var relayDelayMaximum: TimeInterval = 15
-    /// The wait, instead of `relayDelay`, for a contact that just left a message unanswered.
-    public var silentContactRelayDelay: TimeInterval = 4
-    /// Seconds that shorter wait applies after an unanswered message. A proof ends it. Zero turns
-    /// it off.
-    public var silentContactDuration: TimeInterval = 120
-    /// Seconds before the end of the wait at which the deposit is prepared: its proof of work can
-    /// take a few seconds, and is wasted on a message that is confirmed directly.
-    public var relayPreparationLead: TimeInterval = 3
+    /// Seconds before the end of the wait at which the deposit is prepared, when the answer is
+    /// overdue by then: its proof of work is wasted on a message that is confirmed directly. A
+    /// stamp of cost 20 takes hundredths of a second, one of cost 26 about a second.
+    public var relayPreparationLead: TimeInterval = 1.5
+    /// Bytes up to which a deposit is prepared before the end of the wait. Sealing a video takes its
+    /// size in memory once more, and next to its upload the time saved is nothing.
+    public var relayPreparationMaximumSize = 1_000_000
+    /// Seconds after the measured time of an answer from which the answer is overdue.
+    public var answerOverdue: TimeInterval = 1
     /// Seconds a proof is still awaited after the recipient announced again on
     /// the current connection, when the transmission used a route from an
     /// earlier connection. Then the message is sent again on the fresh route.
@@ -115,7 +116,8 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var slowRepeatDuration: TimeInterval = 300
     /// When a text gets an extra copy on a route on which the contact never answered, in seconds after
     /// the first copy. Such a route may lead over a slow radio, so there are no other repeats on it. Both
-    /// come before a relay usually has the text (`relayDelay`), or soon after: the contact finds it there.
+    /// leave after a relay usually has the text (`relayDelay`): a contact that is back by then need not
+    /// check the relay.
     public var extraCopyTimes: [TimeInterval] = [5, 12]
     /// Contacts to which texts or link requests are repeated at the same time.
     public var maximumRepeatedContacts = 5

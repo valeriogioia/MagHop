@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- When a contact does not answer, MagHop now gives the message to **Offline delivery** after about 3
+  seconds instead of 10, and keeps trying directly as before. A contact whose answers usually take
+  longer still gets twice that time, and a route of more than 4 hops more time too. The contact sees the
+  message once, even when both copies arrive.
 - A contact without a photo has the same avatar color everywhere, the one it has in Chats. Before, in the
   Pop theme, Contacts, New chat, contact details, Connection and a few other screens used other colors,
   and on iPad the color changed while the chat was open beside the list.

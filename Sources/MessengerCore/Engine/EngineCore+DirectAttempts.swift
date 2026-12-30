@@ -89,8 +89,6 @@ struct DirectAttemptState: Sendable {
     var copyTimes: [Data: (destination: Data, route: Route?, sentAt: Date)] = [:]
     /// When the latest proof of a copy came, by contact.
     var lastProofs: [Data: Date] = [:]
-    /// Contacts that left a message unanswered, and until when that shortens the wait of the next.
-    var silentUntil: [Data: Date] = [:]
     /// Direct copies still to send, by message.
     var copies: [UUID: Copies] = [:]
     /// The texts without an answer, by message (`EngineCore+Repeats`).
@@ -104,7 +102,7 @@ struct DirectAttemptState: Sendable {
 /// Direct delivery next to a relay.
 ///
 /// A message goes straight to its recipient first. Without an answer within `relayDelay(for:)`,
-/// 10 s on ordinary routes and at most 15 s on longer ones not measured yet, it goes to a relay,
+/// 3 s on ordinary routes and at most 15 s on longer ones not measured yet, it goes to a relay,
 /// and the direct way goes on beside it:
 ///
 /// - A message in one packet keeps the copies it has left (`maximumTransmissions`), at their usual
@@ -121,8 +119,7 @@ extension EngineCore {
     /// Seconds a message to `destination` waits for an answer before it goes to a relay.
     ///
     /// Twice the measured time of an answer when there is one, otherwise a time that grows with
-    /// the hops above `relayDelayHops`, up to `relayDelayMaximum`; never less than `relayDelay`, or
-    /// than `silentContactRelayDelay` right after the contact left another message unanswered. The
+    /// the hops above `relayDelayHops`, up to `relayDelayMaximum`; never less than `relayDelay`. The
     /// number of hops does not tell a slow radio from the internet: only a measurement does, and
     /// only a measurement waits longer than that maximum.
     ///
@@ -133,15 +130,22 @@ extension EngineCore {
         let time = now()
         let hops = router.path(to: destination, at: time)?.hops ?? peers.entry(for: destination)?.recipient.pathHops ?? 1
         let ordinary = max(configuration.relayDelay, 0)
-        let isSilent = directAttempts.silentUntil[destination].map { time < $0 } ?? false
-        let shortest = isSilent ? min(max(configuration.silentContactRelayDelay, 0), ordinary) : ordinary
         if let measured = answerTime(of: destination) {
-            return max(shortest, 2 * measured)
+            return max(ordinary, 2 * measured)
         }
         let extraHops = max(0, hops - configuration.relayDelayHops)
-        guard extraHops > 0 else { return shortest }
+        guard extraHops > 0 else { return ordinary }
         let byLength = ordinary + Double(extraHops) * max(configuration.relayDelayPerHop, 0)
         return isCapped ? min(byLength, max(ordinary, configuration.relayDelayMaximum)) : byLength
+    }
+
+    /// Seconds before the end of a wait of `delay` at which the deposit is prepared: at most
+    /// `relayPreparationLead`, and not before the answer is overdue by its measured time. A deposit
+    /// whose proof of work takes longer leaves that much later.
+    func relayPreparationLead(for destination: Data, delay: TimeInterval) -> TimeInterval {
+        let longest = max(configuration.relayPreparationLead, 0)
+        guard let measured = answerTime(of: destination) else { return longest }
+        return min(longest, max(0, delay - measured - max(configuration.answerOverdue, 0)))
     }
 
     /// How long an answer from `destination` takes on its present route: the round trip of a link
@@ -175,10 +179,7 @@ extension EngineCore {
     /// another one does not count either: a phone that wakes up proves all it received at once, which
     /// says nothing about the route. Returns that time when it is known.
     @discardableResult
-    func noteAnswer(_ packetHash: Data, from destination: Data?, at time: Date) -> TimeInterval? {
-        if let destination {
-            directAttempts.silentUntil[destination] = nil
-        }
+    func noteAnswer(_ packetHash: Data, at time: Date) -> TimeInterval? {
         guard let copy = directAttempts.copyTimes.removeValue(forKey: Data(packetHash.prefix(RNSHash.truncatedLength))) else { return nil }
         let taken = max(0, time.timeIntervalSince(copy.sentAt))
         let earlier = directAttempts.lastProofs.updateValue(time, forKey: copy.destination)
@@ -242,7 +243,6 @@ extension EngineCore {
         let longest = configuration.proofTimeout * Double(max(1, configuration.maximumTransmissions))
         directAttempts.copyTimes = directAttempts.copyTimes.filter { time.timeIntervalSince($0.value.sentAt) < longest }
         directAttempts.lastProofs = directAttempts.lastProofs.filter { abs(time.timeIntervalSince($0.value)) < DirectAttemptState.proofBurst }
-        directAttempts.silentUntil = directAttempts.silentUntil.filter { time < $0.value }
         directAttempts.announceRetries = directAttempts.announceRetries.filter {
             $0.value.contains { countsAsAnnounceRetry($0, at: time) }
         }
@@ -340,7 +340,9 @@ extension EngineCore {
         let delay = relayDelay(for: message.destination)
         // A copy or a link request that just left has a moment too, for example on a new route.
         let due = max(since.addingTimeInterval(delay), latest.addingTimeInterval(min(configuration.freshRouteGrace, delay)))
-        guard time >= due.addingTimeInterval(-max(configuration.relayPreparationLead, 0)), mayUseRelay(message) else { return false }
+        guard time >= due.addingTimeInterval(-relayPreparationLead(for: message.destination, delay: delay)), mayUseRelay(message) else {
+            return false
+        }
         guard time >= due else {
             prepareDepositAhead(id)
             return false
@@ -348,17 +350,19 @@ extension EngineCore {
         if case .linking = message.phase {
             outbound[id]?.directLinkAttempts += 1
         }
-        directAttempts.silentUntil[message.destination] = time.addingTimeInterval(max(configuration.silentContactDuration, 0))
         goToRelay(id, reason: String(format: "no answer from the recipient within %.0f s", time.timeIntervalSince(since)))
         return true
     }
 
     /// Prepares the deposit of a message that still waits for its recipient, once, so that it can
-    /// leave when the wait ends. A proof meanwhile stops the work (`finish`).
+    /// leave when the wait ends. A proof meanwhile stops the work (`finish`). It is sealed and stamped
+    /// only: nothing is sent and no link is opened. When the stamp takes longer than the wait, the
+    /// deposit leaves once it is found (`prepareDeposit`).
     func prepareDepositAhead(_ id: UUID) {
         guard let message = outbound[id], message.preparingAhead == nil, preparationTasks[id] == nil,
               let recipient = peers.entry(for: message.destination)?.recipient,
               recipient.stampCost == nil || (message.stamp != nil && message.stampCost == recipient.stampCost),
+              depositSizeEstimate(message) <= configuration.relayPreparationMaximumSize,
               let node = chooseRelay(for: message), message.deposits[node] == nil else { return }
         outbound[id]?.preparingAhead = node
         startDepositPreparation(id, node: node, recipient: recipient)

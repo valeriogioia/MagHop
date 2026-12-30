@@ -80,14 +80,13 @@ extension WaitHarness {
 struct RecipientReturnsTests {
     @Test("A new announce sends a text again at once when its copy had 5 s for an answer")
     func newAnnounceSendsAgain() async throws {
-        let harness = try await WaitHarness.start()
+        let harness = try await WaitHarness.start(hearsRelay: false)
         let id = await harness.sendFirstCopy()
         await harness.pass(6)
         try await harness.announcePeer()
         #expect(await eventually { harness.copies.count == 2 })
         try harness.prove(harness.copies[1])
         #expect(await eventually { harness.events.outbound(id).last.map(isDelivered) == true })
-        #expect(harness.deposits == 0)
         #expect(pathRequestsForPeer(harness.node) == 0)
         await harness.finish()
     }
@@ -193,13 +192,14 @@ struct RecipientReturnsTests {
         await harness.finish()
     }
 
-    @Test("A text a relay holds already goes to the recipient at once too")
+    @Test("A text a relay holds already goes to the recipient too, once its copy had 5 s for an answer")
     func storedText() async throws {
         let harness = try await WaitHarness.start()
         let id = await harness.sendFirstCopy()
         #expect(await harness.seconds { harness.events.outbound(id).contains(where: isStored) } != nil)
         try await harness.announcePeer()
-        #expect(await eventually { harness.copies.count == 2 })
+        let taken = try #require(await harness.seconds(upTo: 10) { harness.copies.count == 2 })
+        #expect(taken <= 3, "\(taken)")
         try harness.prove(harness.copies[1])
         #expect(await eventually { harness.events.outbound(id).last.map(isDelivered) == true })
         #expect(harness.deposits == 1)
@@ -227,7 +227,7 @@ struct RecipientReturnsTests {
     func otherServer() async throws {
         var configuration = testConfiguration()
         configuration.proofTimeout = 30
-        configuration.relayDelay = 10
+        configuration.relayDelay = EngineConfiguration().relayDelay
         let harness = try await RouteHarness.start(configuration, servers: 2)
         let announce = PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now()))
         for node in harness.nodes { node.send(announce) }

@@ -35,7 +35,6 @@ struct WaitHarness {
         let app = EngineConfiguration()
         var configuration = testConfiguration()
         configuration.relayDelay = app.relayDelay
-        configuration.silentContactDuration = app.silentContactDuration
         configuration.proofTimeout = app.proofTimeout
         configuration.pathTimeout = app.pathTimeout
         configuration.pathRequestRetryTimes = app.pathRequestRetryTimes
@@ -130,14 +129,14 @@ struct WaitHarness {
 }
 
 /// When a message goes to a relay, and what goes on beside it.
-@Suite("A relay after about 10 seconds", .serialized)
+@Suite("A relay after about 3 seconds", .serialized)
 struct RelaySoonerTests {
-    @Test("A sleeping recipient: one copy, the relay after 10 s, the other copies at 30 and 60 s, then nothing")
+    @Test("A sleeping recipient: one copy, the relay after 3 s, the other copies at 30 and 60 s, then nothing")
     func sleepingRecipient() async throws {
         let harness = try await WaitHarness.start()
         let id = await harness.send()
         let taken = try #require(await harness.seconds { harness.events.outbound(id).contains(where: isStored) })
-        #expect(taken >= 10 && taken <= 13, "\(taken)")
+        #expect(taken >= 3 && taken <= 6, "\(taken)")
         #expect(harness.copies.count == 1)
         // The first copy left at 0 s, the wait ended at `taken`.
         let second = try #require(await harness.seconds { harness.copies.count == 2 })
@@ -157,7 +156,7 @@ struct RelaySoonerTests {
         await harness.finish()
     }
 
-    @Test("A recipient that answers in time costs the relay nothing", arguments: [0.2, 2, 6])
+    @Test("A recipient that answers in time costs the relay nothing", arguments: [0.2, 1, 2])
     func answersInTime(delay: TimeInterval) async throws {
         let harness = try await WaitHarness.start()
         let id = try await harness.sendAnswered(after: delay)
@@ -170,21 +169,57 @@ struct RelaySoonerTests {
         await harness.finish()
     }
 
-    @Test("The deposit is prepared 3 s before the wait ends, not earlier, and a proof stops that work")
+    @Test("The deposit is prepared 1.5 s before the wait ends, not earlier, and a proof stops that work")
     func preparation() async throws {
         // A stamp nobody finds in time.
         let harness = try await WaitHarness.start { $0.minimumRelayStampCost = 60 }
+        // The link of the inbox check that follows the connect.
+        #expect(await harness.seconds { harness.relay.linkRequests == 1 } != nil)
+        let links = harness.relay.linkRequests
         let id = await harness.send()
         #expect(await eventually { harness.events.outbound(id).contains(where: isSent) })
-        for _ in 0 ..< 6 { await harness.clock.step() }
+        await harness.pass(1)
         #expect(await harness.engine.core.preparationTasks.isEmpty)
-        for _ in 0 ..< 2 { await harness.clock.step() }
+        await harness.pass(1)
         #expect(await harness.engine.core.preparationTasks[id] != nil)
         // Nothing of it shows while the recipient may still answer.
         #expect(harness.events.outbound(id).last.map(isSent) == true)
+        #expect(harness.relay.linkRequests == links, "preparing sends nothing")
         try harness.prove(try #require(harness.copies.first))
         #expect(await eventually { harness.events.outbound(id).last.map(isDelivered) == true })
         #expect(await harness.engine.core.preparationTasks.isEmpty)
+        await harness.finish()
+    }
+
+    @Test("A stamp that takes longer than the wait only delays the deposit, and an answer meanwhile stops it")
+    func slowStamp() async throws {
+        // A stamp nobody finds in time, as on a slow phone.
+        let harness = try await WaitHarness.start { $0.minimumRelayStampCost = 60 }
+        let id = await harness.send()
+        #expect(await harness.seconds { harness.events.outbound(id).contains(.preparing) } != nil)
+        await harness.clock.pass(10)
+        #expect(harness.deposits == 0)
+        #expect(!harness.events.outbound(id).contains { if case .failed = $0 { true } else { false } })
+        #expect(await harness.engine.core.preparationTasks[id] != nil)
+        try harness.prove(try #require(harness.copies.first))
+        #expect(await eventually { harness.events.outbound(id).last.map(isDelivered) == true })
+        #expect(await harness.engine.core.preparationTasks.isEmpty)
+        await harness.clock.pass(5)
+        #expect(harness.deposits == 0)
+        await harness.finish()
+    }
+
+    @Test("The deposit is not prepared before the measured answer is a second late")
+    func preparationAfterTheUsualAnswer() async throws {
+        let harness = try await WaitHarness.start()
+        let core = harness.engine.core
+        let peer = PeerFactory.destination
+        #expect(await core.relayPreparationLead(for: peer, delay: 3) == 1.5)
+        for _ in 0 ..< 2 { _ = try await harness.sendAnswered(after: 2) }
+        #expect(await core.relayDelay(for: peer) == 4)
+        #expect(await core.relayPreparationLead(for: peer, delay: 4) == 1)
+        // The work can begin with the end of the wait only: a stamp found later leaves later.
+        #expect(await core.relayPreparationLead(for: peer, delay: 2) == 0)
         await harness.finish()
     }
 
@@ -193,7 +228,7 @@ struct RelaySoonerTests {
         let harness = try await WaitHarness.start { $0.minimumRelayStampCost = 60 }
         let id = await harness.send()
         #expect(await eventually { harness.events.outbound(id).contains(where: isSent) })
-        for _ in 0 ..< 8 { await harness.clock.step() }
+        await harness.pass(2)
         #expect(await harness.engine.core.preparationTasks[id] != nil)
         await harness.engine.setRelayChoice(.off, previous: nil)
         #expect(await harness.engine.core.preparationTasks.isEmpty)
@@ -249,15 +284,15 @@ struct RelaySoonerTests {
         await harness.finish()
     }
 
-    @Test("Up to 4 hops the relay comes after 10 s, on a longer route after 15 s at most", arguments: [(4, 10.0), (15, 15.0)], [false, true])
+    @Test("Up to 4 hops the relay comes after 3 s, on a longer route after 15 s at most", arguments: [(4, 3.0), (15, 15.0)], [false, true])
     func longestWait(route: (hops: Int, wait: TimeInterval), isLong: Bool) async throws {
-        let harness = try await WaitHarness.start(hops: route.hops) { $0.silentContactDuration = 0 }
+        let harness = try await WaitHarness.start(hops: route.hops)
         let id = await harness.send(isLong ? textOverALink : "Are you there?")
         let taken = try #require(await harness.seconds { harness.events.outbound(id).contains(where: isStored) })
         #expect(taken >= route.wait && taken <= route.wait + 4, "\(taken)")
         #expect(harness.deposits == 1)
         // What no relay may take keeps the pace of its copies.
-        #expect(await harness.engine.core.relayDelay(for: PeerFactory.destination, isCapped: false) == (route.hops == 4 ? 10 : 76))
+        #expect(await harness.engine.core.relayDelay(for: PeerFactory.destination, isCapped: false) == (route.hops == 4 ? 3 : 69))
         if !isLong {
             // The other copies still go beside the relay.
             #expect(await harness.seconds { harness.copies.count == 3 } != nil)
@@ -276,7 +311,7 @@ struct RelaySoonerTests {
             directOnly: false, sentAt: harness.clock.now(), retryUntil: nil
         )
         #expect(await eventually { harness.linksToPeer == 1 })
-        for _ in 0 ..< 8 { await harness.clock.step() }
+        for _ in 0 ..< 2 { await harness.clock.step() }
         let message = try #require(await core.outbound[id])
         let known = try #require(message.packedSize)
         // Exact, also with the stamp a recipient may ask for.
@@ -290,7 +325,7 @@ struct RelaySoonerTests {
 
     @Test("A longer route waits longer, until its answers are measured")
     func routeLength() async throws {
-        let harness = try await WaitHarness.start(hops: 6) { $0.silentContactDuration = 0 }
+        let harness = try await WaitHarness.start(hops: 6)
         let core = harness.engine.core
         let peer = PeerFactory.destination
         #expect(await core.relayDelay(for: peer) == 15)
@@ -300,13 +335,13 @@ struct RelaySoonerTests {
         _ = try await harness.sendAnswered(after: 1)
         #expect(await core.relayDelay(for: peer) == 15)
         _ = try await harness.sendAnswered(after: 1)
-        #expect(await core.relayDelay(for: peer) == 10)
+        #expect(await core.relayDelay(for: peer) == 3)
         await harness.finish()
     }
 
     @Test("A long route measured as slow keeps twice its fastest answer, over 15 s")
     func slowLongRoute() async throws {
-        let harness = try await WaitHarness.start(hops: 15) { $0.silentContactDuration = 0 }
+        let harness = try await WaitHarness.start(hops: 15)
         for _ in 0 ..< 2 { _ = try await harness.sendAnswered(after: 12) }
         #expect(await harness.engine.core.relayDelay(for: PeerFactory.destination) == 24)
         let taken = try #require(await harness.secondsToStorage())
@@ -316,38 +351,21 @@ struct RelaySoonerTests {
 
     @Test("A route measured as slow gets twice its fastest answer; one late proof changes nothing")
     func slowRoute() async throws {
-        let harness = try await WaitHarness.start { $0.silentContactDuration = 0 }
+        let harness = try await WaitHarness.start()
         let core = harness.engine.core
         let peer = PeerFactory.destination
         // A phone that woke up after 9 s.
         _ = try await harness.sendAnswered(after: 9)
-        #expect(await core.relayDelay(for: peer) == 10)
+        #expect(await core.relayDelay(for: peer) == 3)
         _ = try await harness.sendAnswered(after: 8)
         #expect(await core.relayDelay(for: peer) == 16)
         // An answer after 14 s is in time now.
+        let deposits = harness.deposits
         _ = try await harness.sendAnswered(after: 14)
-        #expect(harness.deposits == 0)
-        // One fast answer is enough to wait 10 s again.
+        #expect(harness.deposits == deposits)
+        // One fast answer is enough to wait 3 s again.
         _ = try await harness.sendAnswered(after: 1)
-        #expect(await core.relayDelay(for: peer) == 10)
-        await harness.finish()
-    }
-
-    @Test("After an unanswered message the next ones wait 4 s; a proof or 2 minutes end that")
-    func silentContact() async throws {
-        let harness = try await WaitHarness.start()
-        let core = harness.engine.core
-        let peer = PeerFactory.destination
-        let first = try #require(await harness.secondsToStorage())
-        #expect(first >= 10, "\(first)")
-        let second = try #require(await harness.secondsToStorage())
-        #expect(second >= 4 && second <= 7, "\(second)")
-        _ = try await harness.sendAnswered(after: 1)
-        #expect(await core.relayDelay(for: peer) == 10)
-        _ = await harness.secondsToStorage()
-        #expect(await core.relayDelay(for: peer) == 4)
-        await harness.clock.pass(121)
-        #expect(await core.relayDelay(for: peer) == 10)
+        #expect(await core.relayDelay(for: peer) == 3)
         await harness.finish()
     }
 
@@ -390,13 +408,13 @@ struct RelaySoonerTests {
         let harness = try await WaitHarness.start()
         let id = await harness.send()
         #expect(await eventually { harness.events.outbound(id).contains(where: isSent) })
-        for _ in 0 ..< 3 { await harness.clock.step() }
-        // Awake it waits 10 s in all. With the time asleep that stays well below the 30 s after which
+        await harness.clock.step()
+        // Awake it waits 3 s in all. With the time asleep that stays well below the 30 s after which
         // a second copy leaves, which would put off the relay.
         await harness.clock.step(by: 15)
         #expect(harness.events.outbound(id).last.map(isSent) == true)
         let rest = try #require(await harness.seconds { harness.events.outbound(id).contains(where: isStored) })
-        #expect(rest >= 6 && rest <= 10, "\(rest)")
+        #expect(rest >= 1 && rest <= 5, "\(rest)")
         await harness.finish()
     }
 
@@ -407,7 +425,7 @@ struct RelaySoonerTests {
         let sentAt = harness.clock.now()
         await harness.engine.send(id: id, to: PeerFactory.destination, content: "Back soon", sentAt: sentAt, retryUntil: nil)
         #expect(await eventually { harness.events.outbound(id).contains(where: isSent) })
-        for _ in 0 ..< 5 { await harness.clock.step() }
+        await harness.clock.step()
         await harness.engine.stop()
         for _ in 0 ..< 15 { harness.clock.advance(by: 1) }
         await harness.engine.start(
@@ -431,7 +449,7 @@ struct RelaySoonerTests {
     func longMessage() async throws {
         let harness = try await WaitHarness.start()
         let taken = try #require(await harness.secondsToStorage(textOverALink))
-        #expect(taken >= 10 && taken <= 14, "\(taken)")
+        #expect(taken >= 3 && taken <= 7, "\(taken)")
         await harness.clock.pass(60)
         #expect(harness.linksToPeer == 1)
         #expect(harness.deposits == 1)
@@ -461,7 +479,7 @@ struct RelaySoonerTests {
         let wait = try #require(await harness.seconds {
             harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north))
         })
-        #expect(wait >= 9 && wait <= 14, "\(wait)")
+        #expect(wait >= 2 && wait <= 7, "\(wait)")
         await harness.finish()
     }
 
@@ -490,7 +508,9 @@ struct RelaySoonerTests {
         #expect(await harness.seconds { harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north)) } != nil)
         await harness.engine.core.exhaustLinkTakeBacks(id)
         let peer = LinkAgent(node: harness.node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue)
-        await harness.clock.pass(12)
+        // The first request is given up after 18 s, 6 s and 6 s for each of its 2 hops.
+        #expect(await harness.seconds(upTo: 30) { harness.linksToPeer == 2 } != nil)
+        await harness.clock.pass(3)
         #expect(harness.linksToPeer == 2)
         #expect(peer.resources.isEmpty)
         #expect(!harness.events.outbound(id).contains(where: isDelivered))
