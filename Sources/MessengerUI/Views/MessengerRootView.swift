@@ -394,6 +394,8 @@ struct HomeView: View {
     let onboardingStart: OnboardingStart?
 
     @ViewState private var path: [MainRoute] = []
+    /// What was changed in Get messages sooner, kept while the notice moves between displays.
+    @ViewState private var noticeDraft = InstantNoticeDraft()
     /// Whether the setup is on screen; it stays until the user opens the chats.
     @ViewState private var isOnboarding: Bool
     /// The connection phase last announced to VoiceOver.
@@ -494,7 +496,9 @@ struct HomeView: View {
             .standsAboveMeasuredFold()
         } else {
             mainScreens
-            .modifier(InstantNoticePresenter(instant: model.instantNotifications, isDuo: isOnDuo, isPad: Self.isPad))
+            .modifier(InstantNoticePresenter(
+                instant: model.instantNotifications, style: isOnDuo ? nil : Self.isPad ? .pad : .phone, draft: $noticeDraft
+            ))
             .environment(\.pushRoute, PushRoute(push: push))
             .environment(\.savedContactReturn, path.contains(.contacts) ? SavedContactReturn(show: showSavedContact) : nil)
             .onAppear {
@@ -585,6 +589,7 @@ struct HomeView: View {
         return splitScreens(layout: layout, listWidth: listWidth, gap: gap, keepsConversation: true)
         // Behind the fold.
         .background(MagHopSurface.background.ignoresSafeArea())
+        .modifier(InstantNoticePresenter(instant: model.instantNotifications, style: .duo, draft: $noticeDraft))
         .environment(\.windowLayout, layout)
         .environment(\.conversationAnchors, anchors)
         .onChange(of: ActivePeerSplit(arrangement: arrangement, seating: nil) != nil, initial: true) { _, hasPanes in
@@ -1558,7 +1563,7 @@ struct HomeView: View {
         case .notifications:
             NotificationSettingsView(previews: NotificationPreviewEnvironment.settings, model: model)
         case .instantNotificationDetails:
-            InstantNotificationExplanation()
+            InstantNotificationExplanation(isPad: Self.isPad)
         case .addMagHopServer:
             AddMagHopServerView(model: model, style: isOnDuo ? .duo : .phone) { _ in
                 if path.last == .addMagHopServer { path.removeLast() }

@@ -55,15 +55,20 @@ struct InstantNotificationSwitch: View {
 /// A text link with a chevron that leads to another page, at least 44 pt high.
 struct InstantNotificationLinkLabel: View {
     let title: String
+    /// The symbol after the title: a chevron, or on iPad the arrow of a page on the web.
+    var systemImage = "chevron.right"
+    /// Whether the link is a row of a group, with its symbol at the end.
+    var fillsRow = false
 
-    /// The title and the chevron in the accent.
+    /// The title and the symbol in the accent.
     var body: some View {
         HStack(spacing: 5) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(fillsRow ? .body : .subheadline.weight(.semibold))
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-            Image(systemName: "chevron.right")
+            if fillsRow { Spacer(minLength: 8) }
+            Image(systemName: systemImage)
                 .font(.caption.weight(.semibold))
                 .accessibilityHidden(true)
         }
@@ -88,6 +93,29 @@ struct InstantNotificationSymbol: View {
     }
 }
 
+/// The canvas behind an action that stays at the lower edge, fading out above it: at the largest
+/// text sizes the page scrolls under the action, and must not show through around it.
+struct InstantNotificationFooter: ViewModifier {
+    /// The height of the fade above the action.
+    private static let fade: CGFloat = 16
+
+    /// The action on the canvas.
+    func body(content: Content) -> some View {
+        content.background {
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(MagHopSurface.background)
+                    .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom))
+                    .frame(height: Self.fade)
+                Rectangle()
+                    .fill(MagHopSurface.background)
+            }
+            .padding(.top, -Self.fade)
+            .ignoresSafeArea(edges: .bottom)
+        }
+    }
+}
+
 // MARK: - What our server sees
 
 /// What our server sees: one explanation for the notice and for Settings. Opening it, or the
@@ -96,8 +124,12 @@ struct InstantNotificationSymbol: View {
 struct InstantNotificationExplanation: View {
     /// Whether the page has the whole display of an iPhone Duo, not a sheet on it.
     var fillsDuo = false
+    /// Whether the page is on iPad. There and on iPhone Duo the link to the policy has the arrow
+    /// of a web page.
+    var isPad = false
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.isDuo) private var isDuo
     @Environment(\.duoArrangement) private var arrangement
 
     /// The number of parts about who sees what, which stay together.
@@ -159,7 +191,9 @@ struct InstantNotificationExplanation: View {
                 Button {
                     openURL(SupportContact.privacyPolicyURL)
                 } label: {
-                    InstantNotificationLinkLabel(title: InstantNotificationText.policy)
+                    InstantNotificationLinkLabel(
+                        title: InstantNotificationText.policy, systemImage: isPad || isDuo ? "arrow.up.right" : "chevron.right"
+                    )
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(.isLink)
@@ -223,7 +257,7 @@ struct InstantNotificationNotice: View {
             page
                 .navigationBarHiddenOnIOS()
                 .navigationDestination(for: Bool.self) { _ in
-                    InstantNotificationExplanation(fillsDuo: style == .duo)
+                    InstantNotificationExplanation(fillsDuo: style == .duo, isPad: style == .pad)
                 }
         }
         .interactiveDismissDisabled()
@@ -262,8 +296,9 @@ struct InstantNotificationNotice: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 next
                     .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(MagHopSurface.background.ignoresSafeArea())
+                    .padding(.top, 12)
+                    .padding(.bottom, style == .pad ? 24 : 12)
+                    .modifier(InstantNotificationFooter())
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
             }
             .background(MagHopSurface.background.ignoresSafeArea())
@@ -301,10 +336,16 @@ struct InstantNotificationNotice: View {
                     row
                     Divider().magHopGroupDividerInsets(leading: 16)
                     explanationLink
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 4)
                 }
+            } else if style == .duo {
+                // On the card the group is the canvas.
+                row
+                    .background {
+                        RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous)
+                            .fill(MagHopThemedStyle.canvas)
+                            .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
+                    }
+                explanationLink
             } else {
                 RowGroup { row }
                 explanationLink
@@ -317,7 +358,14 @@ struct InstantNotificationNotice: View {
         Button {
             draft.showsExplanation = true
         } label: {
-            InstantNotificationLinkLabel(title: InstantNotificationText.explanation)
+            if style == .pad {
+                InstantNotificationLinkLabel(title: InstantNotificationText.explanation, fillsRow: true)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+            } else {
+                InstantNotificationLinkLabel(title: InstantNotificationText.explanation)
+            }
         }
         .buttonStyle(.plain)
         .accessibilityFocused($focus, equals: .explanation)
@@ -385,12 +433,12 @@ struct InstantNotificationNotice: View {
             next
         }
         .padding(20)
-        .background(MagHopSurface.group, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .overlay {
+        .background {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .fill(MagHopSurface.group)
                 .strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1)
+                .shadow(color: .black.opacity(0.1), radius: 18, y: 8)
         }
-        .shadow(color: .black.opacity(0.1), radius: 18, y: 8)
     }
 
     /// Content at one end of the space, which scrolls when it does not fit.
@@ -442,20 +490,23 @@ private struct InstantNoticeSize: ViewModifier {
 struct InstantNoticePresenter: ViewModifier {
     /// Instant notifications; nil where the feature does not exist.
     let instant: InstantNotifications?
-    let isDuo: Bool
-    let isPad: Bool
-
-    @ViewState private var draft = InstantNoticeDraft()
+    /// How this place shows it; nil shows nothing.
+    let style: InstantNotificationNotice.Style?
+    @Binding var draft: InstantNoticeDraft
 
     /// The chats under the notice.
     func body(content: Content) -> some View {
         #if os(iOS)
         content
-            .sheet(isPresented: isPresented(!isDuo)) {
-                notice(isPad ? .pad : .phone)
+            .sheet(isPresented: isPresented(style == .phone || style == .pad)) {
+                notice(style ?? .phone)
             }
-            .fullScreenCover(isPresented: isPresented(isDuo)) {
-                duoNotice
+            .fullScreenCover(isPresented: isPresented(style == .duo)) {
+                InstantNoticeDuoPage { notice(.duo) }
+            }
+            .onChange(of: instant?.isNoticeDue) { _, isDue in
+                // The next notice, after another setup, starts from the saved switch.
+                if isDue != true { draft = InstantNoticeDraft() }
             }
         #else
         content
@@ -474,17 +525,27 @@ struct InstantNoticePresenter: ViewModifier {
             InstantNotificationNotice(instant: instant, style: style, draft: $draft)
         }
     }
+}
 
-    /// The notice over the whole display of an iPhone Duo, which follows its fold.
-    @ViewBuilder
-    private var duoNotice: some View {
-        if #available(iOS 27.1, macOS 27.1, *) {
-            DuoReader { _ in notice(.duo) }
-                .measuresDuoFold()
-                .modifier(TestedDuoPoseFrame())
-        } else {
-            notice(.duo)
+/// A page over the whole display of an iPhone Duo, which follows its fold, or the pose of
+/// `--duo-poses`.
+private struct InstantNoticeDuoPage<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    @Environment(\.testedDuoPose) private var pose
+
+    /// The page with the arrangement of the display in its environment.
+    var body: some View {
+        Group {
+            if pose == nil, #available(iOS 27.1, macOS 27.1, *) {
+                DuoReader { _ in content() }
+            } else {
+                content()
+            }
         }
+        .environment(\.isDuo, true)
+        .measuresDuoFold()
+        .modifier(TestedDuoPoseFrame())
     }
 }
 
@@ -509,11 +570,13 @@ struct AddMagHopServerView: View {
     let close: (Bool) -> Void
 
     @Environment(\.magHopTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ViewState private var isSaving = false
     /// Why the server could not be added.
     @ViewState private var problem: String?
-    /// The measured height, for the sheet.
-    @ViewState private var contentHeight: CGFloat = 330
+
+    /// The symbol of the server on iPad and iPhone Duo.
+    private static let networkSymbol = "point.3.connected.trianglepath.dotted"
 
     /// The title of the review.
     private var title: String {
@@ -524,53 +587,65 @@ struct AddMagHopServerView: View {
         }
     }
 
-    /// The server and the actions.
+    /// The page or the sheet, which is as high as its content while that fits.
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if style != .duo {
-                    InstantNotificationSymbol(systemImage: "globe")
+        Group {
+            if style == .sheet {
+                ViewThatFits(in: .vertical) {
+                    review
+                    ScrollView { review }
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    heading
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    if style == .phone {
-                        Text(InstantNotificationText.otherServers)
-                            .font(.body)
-                            .foregroundStyle(InstantNotificationTextStyle())
-                            .fixedSize(horizontal: false, vertical: true)
+                .frame(idealWidth: typeSize.isAccessibilitySize ? 640 : 470)
+            } else {
+                ScrollView { review }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .safeAreaInset(edge: .bottom) {
+                        if style == .phone {
+                            add
+                                .magHopScreenInsets()
+                                .padding(.vertical, 8)
+                                .modifier(InstantNotificationFooter())
+                        }
                     }
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    RowGroup { server }
-                    Text(style == .duo ? "Your existing servers will stay connected." : "Your other servers will stay connected.")
-                        .magHopSettingsNote()
-                }
-                if let problem {
-                    Text(problem)
-                        .font(.subheadline)
-                        .foregroundStyle(MagHopTone.badText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if style != .phone { actions }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, style == .sheet ? 24 : MagHopStyle.screenInset)
-            .padding(.top, style == .sheet ? 24 : 12)
-            .padding(.bottom, 24)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom) {
-            if style == .phone {
-                add
-                    .magHopScreenInsets()
-                    .padding(.vertical, 8)
             }
         }
         .background(MagHopSurface.background.ignoresSafeArea())
-        .frame(idealWidth: style == .sheet ? 470 : nil, idealHeight: style == .sheet ? contentHeight : nil)
+    }
+
+    /// The server and, but for iPhone, the actions.
+    private var review: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if style != .duo {
+                InstantNotificationSymbol(systemImage: style == .sheet ? Self.networkSymbol : "globe")
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                heading
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if style == .phone {
+                    Text(InstantNotificationText.otherServers)
+                        .font(.body)
+                        .foregroundStyle(InstantNotificationTextStyle())
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                RowGroup { server }
+                Text(style == .duo ? "Your existing servers will stay connected." : "Your other servers will stay connected.")
+                    .magHopSettingsNote()
+            }
+            if let problem {
+                Text(problem)
+                    .font(.subheadline)
+                    .foregroundStyle(MagHopTone.badText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if style != .phone { actions }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, style == .sheet ? 24 : MagHopStyle.screenInset)
+        .padding(.top, style == .sheet ? 24 : 12)
+        .padding(.bottom, 24)
     }
 
     /// The title, in the size of a page or of a sheet.
@@ -587,13 +662,17 @@ struct AddMagHopServerView: View {
     @ViewBuilder
     private var server: some View {
         if style == .duo {
-            CardRow(systemImage: "globe", title: DefaultServer.name)
+            CardRow(systemImage: Self.networkSymbol, title: DefaultServer.name)
             Divider().magHopGroupDividerInsets(leading: 16)
             CardRow(systemImage: nil, title: "Server", value: DefaultServer.endpoint.host)
             Divider().magHopGroupDividerInsets(leading: 16)
             CardRow(systemImage: nil, title: "Port", value: String(DefaultServer.endpoint.port))
         } else {
-            CardRow(systemImage: "globe", title: DefaultServer.name, subtitle: DefaultServer.address)
+            let isOneLine = style == .sheet && !typeSize.isAccessibilitySize
+            CardRow(
+                systemImage: style == .sheet ? nil : "globe", title: DefaultServer.name,
+                subtitle: isOneLine ? nil : DefaultServer.address, value: isOneLine ? DefaultServer.address : nil
+            )
         }
     }
 

@@ -58,6 +58,7 @@ struct InstantNotificationSettingsView: View {
                 MagHopPrimaryButton(title: LocalizedStringKey(action.title), action: action.perform)
                     .magHopScreenInsets()
                     .padding(.vertical, 8)
+                    .modifier(InstantNotificationFooter())
             }
         }
         .magHopNavigationTitle()
@@ -183,13 +184,17 @@ struct InstantNotificationSettingsView: View {
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(statusLabel)
-                .foregroundStyle(
-                    isPane && authorization.status == .authorized ? AnyShapeStyle(MagHopStyle.connected) : AnyShapeStyle(.secondary)
-                )
+                .foregroundStyle(statusStyle)
         }
         .fixedSize(horizontal: false, vertical: true)
         .magHopGroupRowInsets(vertical: 10, minHeight: 54)
         .accessibilityElement(children: .combine)
+    }
+
+    /// The tone of the state: on iPad green while notifications are on, and the ink otherwise.
+    private var statusStyle: AnyShapeStyle {
+        guard isPane else { return AnyShapeStyle(.secondary) }
+        return authorization.status == .authorized ? AnyShapeStyle(MagHopStyle.connected) : AnyShapeStyle(.primary)
     }
 
     /// The state of the permission; iPad and iPhone Duo say Not set.
@@ -228,9 +233,11 @@ struct InstantNotificationSettingsView: View {
     private var previewLink: some View {
         RowGroup {
             NavigationLink(value: MainRoute.notificationPreviews) {
+                let isOneLine = isDuo && !typeSize.isAccessibilitySize
                 CardRow(
                     systemImage: isDuo ? nil : "bell", title: "Notification previews",
-                    subtitle: previews.preview.title, showsChevron: true
+                    subtitle: isOneLine ? nil : previews.preview.title, showsChevron: true,
+                    value: isOneLine ? previews.preview.title : nil
                 )
             }
             .buttonStyle(.plain)
