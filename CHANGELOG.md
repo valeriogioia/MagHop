@@ -22,14 +22,6 @@
   the first copy is still on its way.
 - When someone shares a personal status publicly and also with you, the newer one shows. Before, the one
   shared with you stayed, however old it was. When both are the same, it says **Public**.
-- When a contact does not answer, MagHop now gives a short text to **Offline delivery** after about 3
-  seconds instead of 10, and keeps trying directly as before. Short means up to about 200 characters, or
-  fewer with accents, emoji or a quoted message. Longer texts, photos, videos, files and voice notes
-  still wait 10 seconds. If your contact usually takes longer to answer, MagHop waits longer too.
-  In a simulated network, a short text to a contact who was away was on the relay after 4 seconds instead
-  of 11 (medians of 100 texts each). Of 200 texts to a contact known to answer after 1 to 4 seconds, none
-  was stored on the relay. The first texts over a very slow radio also go to the relay, until MagHop knows
-  how long the answers take. Your contact sees each message once.
 - While MagHop looks for a contact, the line below a message no longer changes for a moment to say that the
   attempt is over, just before the next one starts. It could happen when a search ended at the wrong
   moment, and again and again in the first minute after a change of the network, for example from Wi-Fi to
