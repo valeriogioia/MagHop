@@ -1858,10 +1858,10 @@ public final class MessengerModel {
         await startEngine()
     }
 
-    /// Whether the user disconnected the servers while a radio is chosen: the engine then runs for
+    /// Whether the user disconnected the servers while a radio is in use: the engine then runs for
     /// the radio alone.
     var runsWithoutServers: Bool {
-        !settings.connectionEnabled && radio?.configuration != nil
+        !settings.connectionEnabled && radio?.isInUse == true
     }
 
     /// Starts the engine for a radio that was just chosen, or stops it when the only way into the

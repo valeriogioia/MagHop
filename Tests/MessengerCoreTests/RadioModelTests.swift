@@ -187,6 +187,43 @@ struct RadioModelTests {
         bench.finish()
     }
 
+    /// A radio that the user disconnected stays chosen and off, also after a restart and when Bluetooth
+    /// comes back, until it is asked for. Another one on trial does not bring it back either.
+    @Test func staysDisconnected() async {
+        let bench = Bench()
+        let model = bench.model()
+        var choices = 0
+        model.onChoice = { choices += 1 }
+        let radio = RadioConfiguration(way: Self.way, settings: Self.settings)
+        model.use(radio)
+        await bench.turnOn(1)
+        #expect(await until { model.isReady })
+        choices = 0
+        model.disconnect()
+        #expect(model.state == .off && model.configuration == radio && !model.isInUse && choices == 1)
+        #expect(model.presentation?.ending == .reconnect)
+        #expect(await until { bench.lines[0].reading == nil })
+        model.bluetoothReturned()
+        model.checkPermission()
+        let again = bench.model()
+        again.connectSaved()
+        #expect(again.state == .off && again.configuration == radio && again.isConfirmed)
+
+        model.replace(with: RadioConfiguration(way: .bluetooth(id: UUID(), name: "RNode 1A2B"), settings: Self.settings))
+        await bench.say(.closed(.pairingFailed), on: 2)
+        #expect(await until { model.candidate?.failure == .transport(.pairingFailed) })
+        #expect(model.state == .off && bench.lines.count == 2)
+        model.cancelReplacement()
+        #expect(model.state == .off)
+
+        model.reconnect()
+        #expect(model.isInUse && choices == 2)
+        await bench.turnOn(3)
+        #expect(await until { model.isReady })
+        #expect(bench.model().isInUse)
+        bench.finish()
+    }
+
     /// The firmware may answer over Wi-Fi only a moment after Bluetooth ended, so that change is tried
     /// twice.
     @Test func triesWiFiTwiceAfterBluetooth() async {
@@ -264,7 +301,7 @@ struct RadioModelTests {
     }
 
     /// The servers go and the radio stays: the engine runs on, also after a restart of the app, and stops
-    /// when the radio is forgotten too.
+    /// when the radio is disconnected or forgotten too.
     @Test func outlivesTheServers() async throws {
         let bench = Bench()
         let directory = try TemporaryDirectory()
@@ -293,6 +330,10 @@ struct RadioModelTests {
         #expect(again.settings.connectionEnabled)
         #expect(engine.calls.contains { if case .start(let endpoint, _, _) = $0 { !endpoint.host.isEmpty } else { false } })
         await ServersModel(model: again).disconnectAll()
+        radio.disconnect()
+        #expect(await until { !again.isEngineRunning })
+        radio.reconnect()
+        #expect(await until { again.isEngineRunning })
         radio.remove()
         #expect(await until { !again.isEngineRunning })
         bench.finish()

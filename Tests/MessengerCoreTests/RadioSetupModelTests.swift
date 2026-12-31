@@ -121,6 +121,12 @@ struct RadioSetupModelTests {
         #expect(setup.isConnecting)
         #expect(await until { setup.follow(); return setup.finished == 1 })
         #expect(bench.radio.configuration == bench.asked.first && !setup.isConnecting && setup.problem == nil)
+        // The row takes the focus once.
+        #expect(setup.takeReturn() && !setup.takeReturn())
+        setup.disconnect()
+        #expect(setup.returnsToRow && bench.radio.presentation?.ending == .reconnect)
+        setup.begin()
+        #expect(!setup.returnsToRow)
         bench.finish()
     }
 

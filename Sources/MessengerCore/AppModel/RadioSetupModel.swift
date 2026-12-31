@@ -39,6 +39,8 @@ public final class RadioSetupModel {
     public private(set) var form: RadioSettingsModel
     /// Counts the radios that came on, for the screens to close.
     public private(set) var finished = 0
+    /// Whether VoiceOver should go to the row of the radio once Connection is back on the screen.
+    public private(set) var returnsToRow = false
     /// Whether an attempt was started here and is neither on nor given up.
     private var isAsked = false
     /// How many times each screen is on the display.
@@ -57,6 +59,7 @@ public final class RadioSetupModel {
     public func begin() {
         cancel()
         (nearby, searchProblem, way) = ([], nil, nil)
+        returnsToRow = false
         (host, port) = ("", String(TCPRadioTransport.defaultPort))
         form = RadioSettingsModel(newOn: radio)
     }
@@ -171,8 +174,25 @@ public final class RadioSetupModel {
     public func follow() {
         guard isAsked, radio.candidate == nil else { return }
         isAsked = false
-        if radio.isReady { finished += 1 }
+        guard radio.isReady else { return }
+        finished += 1
+        returnsToRow = true
     }
+
+    /// Disconnects the present radio from its details, which then close.
+    public func disconnect() {
+        radio.disconnect()
+        returnsToRow = true
+    }
+
+    /// Whether the row of the radio takes the focus now. True once for each return.
+    public func takeReturn() -> Bool {
+        defer { returnsToRow = false }
+        return returnsToRow
+    }
+
+    /// Whether a screen of the setup is on the display. It tells the news of the radio itself.
+    public var isOpen: Bool { screens.values.contains { $0 > 0 } }
 
     /// A screen of the setup came.
     public func enter(_ step: Step) {

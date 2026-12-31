@@ -105,6 +105,7 @@ struct RadioRows: View {
             .accessibilityFocused($isRowSpoken)
             // Once for each reason and for the return, not for every new attempt.
             .onChange(of: RadioNews(isOn: presentation.isOn, problem: presentation.problem)) {
+                guard !setup.isOpen else { return }
                 AccessibilityNotification.Announcement(presentation.announcement).post()
                 if presentation.isOn, usedAction {
                     usedAction = false
@@ -113,6 +114,12 @@ struct RadioRows: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { radio.checkPermission() }
+            }
+            // From the setup or the details, once the way back is over: until then the row is covered.
+            .task(id: setup.returnsToRow) {
+                guard setup.returnsToRow else { return }
+                try? await Task.sleep(for: .milliseconds(700))
+                if !Task.isCancelled, setup.takeReturn() { isRowSpoken = true }
             }
         if let problem = presentation.problem {
             Divider()

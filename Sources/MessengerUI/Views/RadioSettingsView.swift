@@ -107,26 +107,58 @@ struct RadioSettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius, style: .continuous))
     }
 
-    /// Apply, the way to another radio or method, and Remove radio… as in the details of a server.
+    /// Apply, the way to another radio or method, Disconnect radio on iPad and Mac, and Remove radio… as
+    /// in the details of a server.
     @ViewBuilder private var actions: some View {
         let change = ScreenAction(title: "Change connection method") { open(.method) }
         let apply = ScreenAction(title: "Apply", isEnabled: form.canApply, isDefault: true) { form.apply() }
-        let buttons = ScreenActions(primary: form.offersApply ? apply : nil, secondary: change)
+        let disconnect = MagHopDevice.isPhone || form.radio.state == .off
+            ? nil : ScreenAction(title: "Disconnect radio", action: disconnect)
         #if os(macOS)
         if settingsPane {
-            HStack(spacing: 8) {
-                Button("Remove radio…", role: .destructive) { confirmsRemoval = true }
-                    .buttonStyle(.macPanel(.dangerLink))
-                    .modifier(question)
-                Spacer(minLength: 0)
-                buttons
+            // On one line where the window has room for it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    removeLink
+                    Spacer(minLength: 0)
+                    ScreenActions(primary: form.offersApply ? apply : nil, secondary: change, tertiary: disconnect)
+                }
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        removeLink
+                        Spacer(minLength: 0)
+                        ScreenActions(secondary: disconnect)
+                    }
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        ScreenActions(primary: form.offersApply ? apply : nil, secondary: change)
+                    }
+                }
             }
+            .modifier(question)
         } else {
-            stacked(buttons)
+            stacked(ScreenActions(primary: form.offersApply ? apply : nil, secondary: change, tertiary: disconnect))
         }
         #else
-        stacked(buttons)
+        stacked(ScreenActions(primary: form.offersApply ? apply : nil, secondary: change, tertiary: disconnect))
         #endif
+    }
+
+    #if os(macOS)
+    /// Remove radio… at the start of a Mac line.
+    private var removeLink: some View {
+        Button("Remove radio…", role: .destructive) { confirmsRemoval = true }
+            .buttonStyle(.macPanel(.dangerLink))
+            .fixedSize()
+    }
+    #endif
+
+    /// Disconnects the radio and goes back to Connection, whose row offers Reconnect.
+    private func disconnect() {
+        let name = form.radio.presentation?.name ?? "Radio"
+        setup.disconnect()
+        AccessibilityNotification.Announcement("\(name) disconnected.").post()
+        pushRoute?.leave { $0.isRadio }
     }
 
     /// The actions below each other.

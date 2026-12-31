@@ -84,6 +84,8 @@ public final class RadioModel {
         let settings: RNodeSettings
         /// Whether a radio confirmed the settings; missing in earlier files.
         let isConfirmed: Bool?
+        /// Whether the user disconnected the radio; missing in earlier files.
+        let isDisconnected: Bool?
     }
 
     public private(set) var state = State.off
@@ -98,6 +100,8 @@ public final class RadioModel {
     public private(set) var configuration: RadioConfiguration?
     /// Whether the radio confirmed the settings in `configuration`.
     public private(set) var isConfirmed = false
+    /// Whether the user disconnected the radio. It stays chosen, and is connected again only when asked.
+    public private(set) var isDisconnected = false
     /// Settings that were applied and not confirmed: they stay as a draft.
     public private(set) var draft: RNodeSettings?
     /// Why the radio did not take `draft` over, while it goes on with its earlier settings.
@@ -112,7 +116,7 @@ public final class RadioModel {
     /// Seconds before a radio on trial is asked a second time (see `connect(changingTo:)`).
     @ObservationIgnored var pauseAfterBluetooth: TimeInterval = 3
 
-    /// Called when a radio was chosen or forgotten.
+    /// Called when a radio was chosen or forgotten, disconnected or connected again.
     @ObservationIgnored var onChoice: (@MainActor () -> Void)?
     /// Hands a radio with these settings to the engine, and tells what happens to it.
     @ObservationIgnored private let open: @MainActor (RadioConfiguration) async -> AsyncStream<RadioStatus>
@@ -163,6 +167,7 @@ public final class RadioModel {
         let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
         configuration = saved.map { RadioConfiguration(way: $0.way, settings: $0.settings) }
         isConfirmed = saved?.isConfirmed ?? false
+        isDisconnected = saved?.isDisconnected ?? false
     }
 
     deinit {
@@ -170,16 +175,20 @@ public final class RadioModel {
         run?.cancel()
     }
 
-    /// Connects the saved radio, at launch. Does nothing without one.
+    /// Connects the saved radio, at launch. Does nothing without one, or when the user disconnected it.
     public func connectSaved() {
-        if run == nil, configuration != nil { connect() }
+        if run == nil, isInUse { connect() }
     }
+
+    /// Whether a radio is chosen and the user did not disconnect it.
+    public var isInUse: Bool { configuration != nil && !isDisconnected }
 
     /// Chooses a radio, saves the choice and connects.
     public func use(_ configuration: RadioConfiguration) {
         candidate = nil
         self.configuration = configuration
         isConfirmed = false
+        isDisconnected = false
         failure = nil
         discardDraft()
         save()
@@ -201,7 +210,7 @@ public final class RadioModel {
         guard let candidate else { return }
         self.candidate = nil
         guard candidate.isTrying else { return }
-        if configuration != nil { connect() } else { turnOff() }
+        if isInUse { connect() } else { turnOff() }
     }
 
     /// Asks the chosen radio for other settings. Once it confirmed them they are saved. When it does not,
@@ -212,6 +221,7 @@ public final class RadioModel {
         configuration.settings = settings
         candidate = nil
         discardDraft()
+        useAgain()
         if isConfirmed {
             connect(changingTo: configuration)
         } else {
@@ -231,7 +241,28 @@ public final class RadioModel {
     /// Connects the chosen radio now, without waiting for the next try. An attempt that runs goes on.
     public func reconnect() {
         guard state != .connecting else { return }
+        useAgain()
         connect()
+    }
+
+    /// Disconnects the radio and keeps it chosen, also after a restart, until `reconnect()`.
+    public func disconnect() {
+        guard configuration != nil else { return }
+        candidate = nil
+        isDisconnected = true
+        failure = nil
+        discardDraft()
+        save()
+        turnOff()
+        onChoice?()
+    }
+
+    /// Takes back `disconnect()`.
+    private func useAgain() {
+        guard isDisconnected else { return }
+        isDisconnected = false
+        save()
+        onChoice?()
     }
 
     /// Bluetooth can be used again: connects now when the radio waited only for that.
@@ -256,6 +287,7 @@ public final class RadioModel {
         candidate = nil
         configuration = nil
         isConfirmed = false
+        isDisconnected = false
         failure = nil
         discardDraft()
         save()
@@ -321,7 +353,7 @@ public final class RadioModel {
                     continue
                 }
                 if self?.keepsEarlierRadio(after: failure, number: number) == true {
-                    guard let configuration else { return await stop() }
+                    guard let configuration, self?.isDisconnected == false else { return await stop() }
                     asked = configuration
                     continue
                 }
@@ -357,6 +389,7 @@ public final class RadioModel {
             guard isReplacement || !isConfirmed || configuration != confirmed else { break }
             configuration = confirmed
             isConfirmed = true
+            if isReplacement { isDisconnected = false }
             save()
             if isReplacement { onChoice?() }
         case .powerReduced(let reduction): powerReduction = reduction
@@ -377,7 +410,7 @@ public final class RadioModel {
     private func keepsEarlierRadio(after failure: RadioFailure, number: Int) -> Bool {
         guard runNumber == number, candidate?.isTrying == true else { return false }
         candidate?.failure = failure
-        state = configuration == nil ? .off : .connecting
+        state = isInUse ? .connecting : .off
         return true
     }
 
@@ -413,7 +446,7 @@ public final class RadioModel {
 
     /// Writes the choice.
     private func save() {
-        let saved = configuration.map { Saved(way: $0.way, settings: $0.settings, isConfirmed: isConfirmed) }
+        let saved = configuration.map { Saved(way: $0.way, settings: $0.settings, isConfirmed: isConfirmed, isDisconnected: isDisconnected) }
         guard let saved, let data = try? JSONEncoder().encode(saved) else {
             try? FileManager.default.removeItem(at: file)
             return
