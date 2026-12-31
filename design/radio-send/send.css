@@ -70,6 +70,7 @@ progress{width:100%;height:5px;accent-color:currentColor;display:block;margin:10
 [data-theme=glass] .prompt{background:color-mix(in srgb,var(--surface) 91%,transparent);backdrop-filter:blur(20px) saturate(1.2)}
 .prompt .symbol{width:53px;height:53px;background:var(--soft);color:var(--accent);border-radius:18px;margin:0 auto 15px;justify-content:center}
 .prompt p{font-size:.92em;line-height:1.36;letter-spacing:-.13px;color:var(--muted);margin:10px 0}
+.prompt:has(.choices.oversize) p{text-wrap:balance}
 .prompt p strong{color:var(--ink);font-weight:var(--weight);white-space:nowrap}
 .prompt button{font-weight:550;justify-content:center;gap:8px;width:100%;margin-top:5px}
 .prompt .cancel{border-top:1px solid var(--divider);padding-top:6px}
@@ -82,6 +83,9 @@ progress{width:100%;height:5px;accent-color:currentColor;display:block;margin:10
 [data-device=mac] .prompt{width:380px;border-radius:18px}
 [data-device=mac] .choices{margin-top:20px;display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:6px}
 [data-device=mac] .choices:not(:has([data-act=wait])){grid-template-columns:1fr 1fr}
+[data-device=mac] .choices.oversize{grid-template-columns:1fr 1fr}
+[data-device=mac] .choices.oversize:has(button:only-child){grid-template-columns:1fr}
+[data-device=mac] #preview .choices.oversize button:only-child{width:auto;padding-inline:16px;justify-self:end}
 [data-device=mac] #preview .choices button{padding:6px 5px;border-radius:9px;border:1px solid var(--divider);font-size:13px;margin:0;width:100%;white-space:nowrap}
 [data-device=mac] .choices button:first-child{order:3}
 [data-device=mac] .choices button:last-child{order:-1}
