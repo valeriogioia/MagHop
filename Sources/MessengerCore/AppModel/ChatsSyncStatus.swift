@@ -87,6 +87,7 @@ public struct ChatsSyncStatus: Equatable, Sendable {
     /// - Parameters:
     ///   - transport: The combined connection of the servers.
     ///   - usesRelays: Whether relays are checked at all (false with relay selection Off).
+    ///   - isByRadio: Whether our radio is the only connection now, which reaches no relay.
     ///   - check: The state of the latest check.
     ///   - isStale: Whether `check` was running when the transport was lost, so what it still
     ///     says about its progress no longer counts.
@@ -94,12 +95,12 @@ public struct ChatsSyncStatus: Equatable, Sendable {
     ///   - lastSuccess: When a check last completed, shown under a failure.
     ///   - now: The current time.
     public static func make(
-        transport: ConnectionSummary, usesRelays: Bool, check: InboxSyncProgress, isStale: Bool = false,
+        transport: ConnectionSummary, usesRelays: Bool, isByRadio: Bool = false, check: InboxSyncProgress, isStale: Bool = false,
         manual: ManualCheck = ManualCheck(), lastSuccess: Date? = nil, now: Date
     ) -> ChatsSyncStatus {
         let isConnected = transport == .connected
         var status = ChatsSyncStatus(
-            label: transport.label, phase: usesRelays ? .idle : .off, canCheck: isConnected && usesRelays
+            label: transport.label, phase: usesRelays ? .idle : .off, canCheck: isConnected && usesRelays && !isByRadio
         )
         guard status.canCheck else { return status }
 
@@ -178,13 +179,14 @@ extension MessengerModel {
     /// control (see `ChatsSyncStatus`).
     public func chatsSyncStatus(now: Date) -> ChatsSyncStatus {
         ChatsSyncStatus.make(
-            transport: overallSummary, usesRelays: chatsSyncUsesRelays, check: inboxSync,
+            transport: overallSummary, usesRelays: chatsSyncUsesRelays, isByRadio: radio?.canSend == true && connection != .connected,
+            check: inboxSync,
             isStale: inboxSyncLostTransport, manual: manualInboxCheck, lastSuccess: lastInboxSyncAt, now: now
         )
     }
 
     /// Whether relays are checked at all: the only place where Chats decides it.
     private var chatsSyncUsesRelays: Bool {
-        usesRelays
+        canUseRelays
     }
 }

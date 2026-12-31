@@ -235,7 +235,7 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
     /// Schedules the next refresh, when the settings allow connecting. A pending request with
     /// the same identifier is replaced.
     private func scheduleRefresh() {
-        guard let model = session.model, model.canRunInBackground else { return }
+        guard let model = session.model, model.canRefreshInBackground else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskIdentifier)
         request.earliestBeginDate = Date(timeIntervalSinceNow: Self.refreshInterval)
         do {

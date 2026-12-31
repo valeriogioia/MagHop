@@ -445,8 +445,11 @@ public final class MessengerModel {
     }
 
     /// Whether the user still has to complete the settings (the display name, at first launch).
+    ///
+    /// Where a radio can be used, having no server is a choice that was made, also after the radio was
+    /// removed. Elsewhere, as after a change to an earlier version, it asks for a server.
     public var needsSetup: Bool {
-        !settings.isComplete
+        settings.servers.isEmpty && radio != nil ? !settings.hasName : !settings.isComplete
     }
 
     /// The connection as the screens present it (see `ConnectionPhase`).
@@ -460,9 +463,10 @@ public final class MessengerModel {
     }
 
     /// The servers the engine should use: the enabled ones, or the primary server when every
-    /// server is off (see `ServersModel.isActive(_:)`).
+    /// server is off (see `ServersModel.isActive(_:)`). None when no server is saved.
     public var engineServers: [ServerEndpoint] {
         let list = settings.servers
+        guard !list.isEmpty else { return [] }
         let entries = list.hasEnabledServer ? list.enabledServers : [list.primary]
         return entries.map { ServerEndpoint(id: $0.id, endpoint: $0.endpoint) }
     }
@@ -898,7 +902,7 @@ public final class MessengerModel {
         store.updateSettings(updated)
         saveNow()
 
-        guard updated.connectionEnabled else {
+        guard usesServers else {
             // Our radio alone tells the new name too.
             if isEngineRunning, updated.displayName != previous.displayName, let engine = engine as? any DisplayNameUpdating {
                 await engine.setDisplayName(updated.displayName)
@@ -926,14 +930,26 @@ public final class MessengerModel {
 
     /// Saves a new server list and brings the running engine in line without a restart: new
     /// servers connect, removed or turned-off ones close, and the others keep their
-    /// connections.
+    /// connections. Without any server left, our radio goes on alone. The first server after none
+    /// connects at once.
     public func updateServers(_ list: ServerList) async {
         guard list != settings.servers else { return }
+        let hadNone = settings.servers.isEmpty
         settings.servers = list
+        // A disconnection was about the servers that are gone.
+        if list.isEmpty { settings.connectionEnabled = true }
         store.updateSettings(settings)
         saveNow()
-        guard isEngineRunning, settings.connectionEnabled else { return }
-        await updateEngineServers()
+        if list.isEmpty {
+            noteNewServers([])
+            await leaveServers()
+        } else if usesServers {
+            if isEngineRunning {
+                await updateEngineServers()
+            } else if hadNone {
+                await startEngine()
+            }
+        }
     }
 
     /// Moves a server to a position of the server lists and saves the order. Only the display
@@ -1029,7 +1045,11 @@ public final class MessengerModel {
             store.updateSettings(settings)
             saveNow()
         }
-        guard settings.isComplete else { return }
+        guard settings.isComplete else {
+            // Without a server there is only our radio, which goes on by itself.
+            if !isEngineRunning { await startEngineIfReady() }
+            return
+        }
         await startEngine()
     }
 
@@ -1132,16 +1152,22 @@ public final class MessengerModel {
 
     /// Disconnects from the node and stays disconnected at later launches, until `connect()`.
     public func disconnect() async {
+        guard !settings.servers.isEmpty else { return }
         if settings.connectionEnabled {
             settings.connectionEnabled = false
             store.updateSettings(settings)
             saveNow()
         }
+        await leaveServers()
+    }
+
+    /// Closes the connections to the servers. The engine goes on for our radio, and stops without one.
+    private func leaveServers() async {
         lastConnectionFailure = nil
         if runsWithoutServers, isEngineRunning {
             // Our radio goes on: only the servers go.
             await engine.updateServers([])
-            guard !settings.connectionEnabled else { return }
+            guard !usesServers else { return }
         } else {
             isEngineRunning = false
             await engine.stop()
@@ -1881,21 +1907,26 @@ public final class MessengerModel {
         await startEngine()
     }
 
-    /// Whether the user disconnected the servers while a radio is in use: the engine then runs for
-    /// the radio alone.
+    /// Whether the app connects to servers: some are saved, and the user did not disconnect them.
+    var usesServers: Bool {
+        settings.connectionEnabled && !settings.servers.isEmpty
+    }
+
+    /// Whether a radio is in use and the servers are not, because the user disconnected them or saved
+    /// none: the engine then runs for the radio alone.
     var runsWithoutServers: Bool {
-        !settings.connectionEnabled && radio?.isInUse == true
+        !usesServers && radio?.isInUse == true
     }
 
     /// Starts the engine for a radio that was just chosen, or stops it when the only way into the
     /// network was forgotten.
     private func radioChoiceChanged() async {
         await shareKnownContacts()
-        guard !settings.connectionEnabled else { return }
+        guard !usesServers else { return }
         if runsWithoutServers {
             if !isEngineRunning { await startEngineIfReady() }
         } else if isEngineRunning {
-            await disconnect()
+            await leaveServers()
         }
     }
 
@@ -2197,7 +2228,12 @@ public final class MessengerModel {
     /// Whether the settings are complete and the user did not turn the connection off, so
     /// background work can connect. A chosen radio is a connection too.
     public var canRunInBackground: Bool {
-        settings.isComplete && (settings.connectionEnabled || runsWithoutServers)
+        settings.isComplete && usesServers || settings.hasName && runsWithoutServers
+    }
+
+    /// Whether a background refresh has a server to connect to.
+    public var canRefreshInBackground: Bool {
+        settings.isComplete && usesServers
     }
 
     /// Whether an outgoing message is being attempted at `now`: while connected, a message

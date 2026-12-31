@@ -10,7 +10,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// built-in server, so the host stays empty until the user enters one.
     public static let defaultPort: UInt16 = 4242
 
-    /// The servers to connect to; never empty.
+    /// The servers to connect to; empty for somebody who uses a radio alone (`ServerList.none`).
     public var servers: ServerList {
         didSet { serverOrder.reconcile(with: servers) }
     }
@@ -88,7 +88,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Decodes saved settings; values missing from files written by earlier versions take
     /// their defaults, so existing users keep their server and name. Settings without a
     /// usable server list are migrated: their single endpoint becomes the first server. A file
-    /// with no server at all gets an empty host, which sends the user to the server step.
+    /// with no server at all gets an empty host, which sends the user to the server step. A list that
+    /// was saved empty stays empty: that is somebody who uses a radio alone.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = AppSettings()
@@ -109,7 +110,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         serverOrder.reconcile(with: servers)
     }
 
-    /// Encodes the settings with the server list and, for earlier versions, the primary server.
+    /// Encodes the settings with the server list and, for earlier versions, the primary server. For an
+    /// empty list its host is empty: an earlier version then keeps the name and asks for a server.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(servers, forKey: .servers)
@@ -125,7 +127,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     /// Whether the settings are enough to start the engine: a valid endpoint and a display name.
     public var isComplete: Bool {
-        SettingsForm(settings: self).isValid
+        !servers.isEmpty && SettingsForm(settings: self).isValid
+    }
+
+    /// Whether the display name is one that can be announced.
+    public var hasName: Bool {
+        SettingsForm(settings: self).displayNameError == nil
     }
 
     /// The node name to show: the chosen name, or the host when the name is empty.
@@ -153,6 +160,8 @@ public struct SettingsForm: Equatable, Sendable {
     /// A new server list to save with the form, set by the server list screens; nil keeps
     /// the saved list. The node name, host, and port then apply to its primary server.
     public var servers: ServerList?
+    /// Whether no server is saved by choice, so that an empty address is no mistake.
+    private let isWithoutServer: Bool
 
     /// Creates a form filled with saved settings.
     public init(settings: AppSettings) {
@@ -161,6 +170,7 @@ public struct SettingsForm: Equatable, Sendable {
         self.host = settings.endpoint.host
         self.port = String(settings.endpoint.port)
         self.servers = nil
+        isWithoutServer = settings.servers.isEmpty
     }
 
     /// The display name without surrounding whitespace.
@@ -224,9 +234,11 @@ public struct SettingsForm: Equatable, Sendable {
         trimmedNodeName.count > ServerDraft.maximumNameLength ? "The name is too long." : nil
     }
 
-    /// Whether every field is valid.
+    /// Whether every field is valid. Without a saved server, by choice, the address may stay empty.
     public var isValid: Bool {
-        displayNameError == nil && hostError == nil && portError == nil && nodeNameError == nil
+        guard displayNameError == nil else { return false }
+        if isWithoutServer, trimmedHost.isEmpty { return true }
+        return hostError == nil && portError == nil && nodeNameError == nil
     }
 
     /// The settings these fields describe, keeping the other values of `base`; nil when not valid.
@@ -237,8 +249,8 @@ public struct SettingsForm: Equatable, Sendable {
             settings.servers = servers
         }
         settings.displayName = trimmedDisplayName
-        settings.nodeName = trimmedNodeName
         settings.endpoint = NodeEndpoint(host: trimmedHost, port: portNumber)
+        settings.nodeName = trimmedNodeName
         return settings
     }
 }

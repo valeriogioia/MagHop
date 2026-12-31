@@ -87,6 +87,10 @@ public struct RelaySummary: Equatable, Identifiable, Sendable {
 public enum RelayPresentation {
     /// The lede of Offline delivery.
     public static let lede = "A relay holds encrypted messages while you’re offline."
+    /// What replaces it while no server is saved: relays are used over servers only, not by radio.
+    public static let needsServer = "Offline delivery needs a server."
+    /// The note under LoRa radio where the first connection is chosen.
+    public static let radioNote = "Large files may not send. \(needsServer)"
     /// The privacy note under Offline delivery, except in Off.
     public static let privacy = "The relay sees check times, deposit times and message sizes. Messages stay end-to-end encrypted."
     /// The hint under Relay selection in Off.

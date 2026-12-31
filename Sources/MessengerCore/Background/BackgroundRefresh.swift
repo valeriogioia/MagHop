@@ -144,7 +144,7 @@ public final class BackgroundRefresh {
     ///   when the app was suspended (its connection is probably dead), false right after a
     ///   launch that already started it.
     public func run(restartEngine: Bool = true) async -> Outcome {
-        guard host.canRunInBackground else { return .skipped }
+        guard host.canRefreshInBackground else { return .skipped }
         let start = clock.now()
         let deadline = start.addingTimeInterval(configuration.budget)
         let initialInbox = host.inboxSync

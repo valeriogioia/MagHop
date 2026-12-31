@@ -80,7 +80,7 @@ struct OfflineDeliveryView: View {
                     .font(.largeTitle.bold())
                     .accessibilityAddTraits(.isHeader)
                 if notice == nil, previous == nil, mode != .off, !isPadPane {
-                    Text(RelayPresentation.lede)
+                    Text(model.offlineDeliveryNeedsServer ? RelayPresentation.needsServer : RelayPresentation.lede)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -135,7 +135,7 @@ struct OfflineDeliveryView: View {
             if let notice {
                 RelayNoticeCallout(notice: notice, now: now)
             } else if mode != .off {
-                RelayHint(text: RelayPresentation.paneLede)
+                RelayHint(text: model.offlineDeliveryNeedsServer ? RelayPresentation.needsServer : RelayPresentation.paneLede)
             }
             // The iPad pane keeps the action at the bottom, like the iPhone screen.
             if settingsPane, let action = noticeAction(notice: notice) {

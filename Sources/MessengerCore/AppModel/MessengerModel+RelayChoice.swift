@@ -27,6 +27,22 @@ extension MessengerModel {
         relayChoice.mode != .off
     }
 
+    /// Whether a relay could be used at all: relays are in use and a server is saved. By radio no relay is
+    /// used, so without a server nothing is checked, and no screen offers a check or promises a relay.
+    public var canUseRelays: Bool {
+        usesRelays && !settings.servers.isEmpty
+    }
+
+    /// The relay the engine selected, unless no server is saved that could reach it.
+    public var usableRelay: RelaySelection? {
+        settings.servers.isEmpty ? nil : relay
+    }
+
+    /// Whether Offline delivery has to say that it needs a server.
+    public var offlineDeliveryNeedsServer: Bool {
+        usesRelays && settings.servers.isEmpty
+    }
+
     /// Whether Automatic prefers the MagHop inbox (Prefer MagHop inboxes). Kept in every mode.
     public var prefersMagHopInboxes: Bool {
         relayChoice.prefersMagHopInboxes
@@ -49,10 +65,11 @@ extension MessengerModel {
         relayChoice.specific.map { relaySummary($0).displayName }
     }
 
-    /// The relay in use: the chosen one, else the one the engine selected; nil in Off.
+    /// The relay in use: the chosen one, else the one the engine selected; nil in Off. Without a server
+    /// only the choice is left.
     public var currentRelayDestination: Data? {
         guard usesRelays else { return nil }
-        return relayChoice.specific ?? relay?.destination
+        return relayChoice.specific ?? usableRelay?.destination
     }
 
     /// What is known about one relay: its latest announce and this device's observations.
@@ -94,6 +111,9 @@ extension MessengerModel {
         let status: String
         if connection != .connected, settings.connectionEnabled == false {
             status = "Disconnected"
+        } else if settings.servers.isEmpty {
+            // Relays are used over servers only.
+            status = "No relay available"
         } else if let notice = relayNotice(now: now) {
             status = notice.title
         } else if let current = currentRelayDestination {
@@ -106,7 +126,8 @@ extension MessengerModel {
 
     /// The problem of the chosen relay to show in Offline delivery, if any; nil in Automatic.
     public func relayNotice(now: Date) -> RelayNotice? {
-        guard let chosen = relayChoice.specific else { return nil }
+        // Without a server nothing is asked of the relay: the screen says so instead.
+        guard let chosen = relayChoice.specific, !settings.servers.isEmpty else { return nil }
         let summary = relaySummary(chosen)
         guard summary.isHeard else {
             var stillWaiting = false

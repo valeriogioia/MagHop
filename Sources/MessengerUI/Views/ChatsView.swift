@@ -182,7 +182,7 @@ struct ChatsView: View {
                 // Only the fold needs it, so other devices never render Chats again for it.
                 if isDuo { listViewport = height }
             }
-            .modifier(PullToRefreshMessages(isEnabled: model.usesRelays, refresh: refreshMessages))
+            .modifier(PullToRefreshMessages(isEnabled: model.canUseRelays, refresh: refreshMessages))
             .overlay(alignment: .bottom) {
                 ChatsSyncResultNotice(model: model)
             }
@@ -312,7 +312,7 @@ struct ChatsView: View {
     /// Whether the refresh button is beside the filters: in the split window of the iPad and
     /// on the inner display of iPhone Duo. The cover display checks by pulling the chats down.
     private var showsRefreshButton: Bool {
-        ((isDuo && !isDuoCover) || windowLayout?.isSplit == true) && model.usesRelays
+        ((isDuo && !isDuoCover) || windowLayout?.isSplit == true) && model.canUseRelays
     }
 
     /// The Refresh messages VoiceOver action, offered while connected.
@@ -677,7 +677,7 @@ struct ChatsView: View {
                 .keyboardShortcut("n", modifiers: .command)
             Button("Search chats") { isSearchFocused = true }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
-            if !showsRefreshButton, model.usesRelays {
+            if !showsRefreshButton, model.canUseRelays {
                 Button("Refresh messages") { Task { await refreshMessages() } }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(!model.canRefreshInbox)

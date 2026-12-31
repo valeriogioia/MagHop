@@ -138,10 +138,18 @@ extension RadioModel {
 }
 
 extension MessengerModel {
+    /// Whether a radio is saved, also one that is away, disconnected or may only listen.
+    public var hasSavedRadio: Bool {
+        radio?.configuration != nil
+    }
+
     /// The connection over every way into the network, for the overall status: Connected while our
-    /// radio is on and may send, else the state of the servers.
+    /// radio is on and may send, else the state of the servers. Without a server it is that of the radio:
+    /// Connecting until its first answer, then Disconnected while it is away.
     public var overallPhase: ConnectionPhase {
-        radio?.canSend == true ? .connected : connectionPhase
+        if radio?.canSend == true { return .connected }
+        if settings.servers.isEmpty, let radio, radio.state == .connecting, radio.failure == nil { return .connecting }
+        return connectionPhase
     }
 
     /// Whether the only way into the network is a radio that may only receive

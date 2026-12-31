@@ -206,7 +206,7 @@ struct DeliveryPathView: View {
                     title: "Path unavailable",
                     message: "There’s no current path information on this device."
                 )
-            } else if model.relay != nil {
+            } else if model.usableRelay != nil {
                 DeliveryPathEmptyCard(
                     systemImage: "tray",
                     name: name,

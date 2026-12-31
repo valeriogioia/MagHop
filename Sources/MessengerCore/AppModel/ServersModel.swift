@@ -219,9 +219,24 @@ public final class ServersModel {
         list.server(id)
     }
 
-    /// Whether servers can be removed: not when only one is left.
+    /// Whether servers can be removed: the last one only while a radio is saved, also when the radio
+    /// is away or may only listen.
     public var canRemoveServers: Bool {
-        list.canRemove
+        list.canRemove || model.hasSavedRadio
+    }
+
+    /// What the user should know before the last server goes: how the radio that is left stands now
+    /// (design/radio/README.md, Managing the last connection). Nil while other servers are saved.
+    public func lastServerWarning(for id: UUID) -> String? {
+        guard servers.count == 1, let server = list.server(id), model.hasSavedRadio else { return nil }
+        let consequence = if model.radio?.isReady != true {
+            "Your radio is disconnected. You’ll be offline until it reconnects or you add a server."
+        } else if model.radio?.advice?.isListenOnly == true {
+            "Your radio is set to listen only. You won’t be able to send messages."
+        } else {
+            "If it disconnects, you’ll be offline."
+        }
+        return "Without \(server.label), MagHop will rely on your radio. \(consequence)"
     }
 
     /// Whether the app tries to reach this server: the app is connected and the server is
@@ -395,16 +410,17 @@ public final class ServersModel {
         return result
     }
 
-    /// Removes a server. The last server cannot be removed; it can only be disconnected.
+    /// Removes a server. Without a saved radio the last server cannot be removed; it can only be
+    /// disconnected. The radio may have gone since the question, so this checks again.
     public func remove(_ id: UUID) async -> ServerChangeResult {
         let wasActive = isActive(id)
         var list = list
         do throws(ServerListError) {
-            try list.remove(id)
+            try list.remove(id, mayBecomeEmpty: model.hasSavedRadio)
         } catch {
             return .failed(error.message)
         }
-        if wasActive, !list.hasEnabledServer {
+        if wasActive, !list.hasEnabledServer, !list.isEmpty {
             // The removed server was the only one on: disconnect rather than connect to a
             // server the user turned off.
             await model.disconnect()
@@ -455,7 +471,7 @@ public final class ServersModel {
     /// Saves a new list with the other settings unchanged.
     private func save(_ list: ServerList) async -> ServerChangeResult {
         guard list != self.list else { return .saved(nil) }
-        guard model.settings.isComplete else {
+        guard model.settings.isComplete || model.settings.servers.isEmpty && model.settings.hasName else {
             return .failed("Choose your display name in Settings first.")
         }
         await model.updateServers(list)

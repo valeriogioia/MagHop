@@ -194,6 +194,9 @@ struct RadioStopTests {
         let record = kept.record
         #expect(record.owner == nil && record.announcedAt == nil && record.answeredAt == nil && record.latestEmission == nil)
         #expect(record.copies == nil && record.budget.used(at: clock.now()) == 1)
+        // The radio itself belongs to the device: the next identity finds it with its settings.
+        let saved = RadioModel(engine: engine, directory: folder.url.appendingPathComponent("radio"), store: kept) { _ in line }
+        #expect(saved.configuration == radio.configuration && saved.configuration != nil && saved.isInUse && saved.isConfirmed)
 
         // The model of the old identity may still try to connect. It gets nothing, and the next identity
         // keeps the radio, and announces itself at once.

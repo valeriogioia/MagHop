@@ -95,7 +95,10 @@ public enum ServerListError: Error, Equatable, Sendable {
     }
 }
 
-/// The servers the app connects to, never empty, with no two at the same address.
+/// The servers the app connects to, with no two at the same address.
+///
+/// The list is empty only for somebody who uses a radio alone (`ServerList.none`). Before the first
+/// choice it has one entry with an empty host, which opens the setup.
 ///
 /// Every enabled server is meant to be connected at the same time, like parallel Reticulum
 /// interfaces. Until the engine connects to several, it uses `primary`: the first enabled
@@ -103,6 +106,18 @@ public enum ServerListError: Error, Equatable, Sendable {
 public struct ServerList: Codable, Equatable, Sendable {
     /// The servers, in the order the user added them.
     public private(set) var servers: [ServerEntry]
+
+    /// No server, by choice.
+    public static let none = ServerList()
+    /// Stands for the first server in an empty list: it has no address, and its id is in no list.
+    private static let placeholder = ServerEntry(
+        id: UUID(uuidString: "4D487230-5244-4F01-8000-000000000002")!, name: "", host: "", port: AppSettings.defaultPort
+    )
+
+    /// Creates the empty list.
+    private init() {
+        servers = []
+    }
 
     /// Creates a list with one server.
     public init(_ server: ServerEntry) {
@@ -139,12 +154,12 @@ public struct ServerList: Codable, Equatable, Sendable {
         ))
     }
 
-    /// Decodes a saved list; fails when it holds no usable server, so that the caller can
-    /// fall back to the single endpoint.
+    /// Decodes a saved list. A list that was saved empty stays empty; one that holds entries and no
+    /// usable server fails, so that the caller can fall back to the single endpoint.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         let saved = try container.decode([ServerEntry].self)
-        guard let list = ServerList(servers: saved) else {
+        guard let list = saved.isEmpty ? Self.none : ServerList(servers: saved) else {
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "No usable server")
         }
         self = list
@@ -164,9 +179,14 @@ public struct ServerList: Codable, Equatable, Sendable {
     }
 
     /// The server the engine uses while it connects to one server only: the first enabled
-    /// server, or the first server when none is enabled.
+    /// server, or the first server when none is enabled. An entry without an address in an empty list.
     public var primary: ServerEntry {
-        servers.first(where: \.isEnabled) ?? servers[0]
+        servers.first(where: \.isEnabled) ?? servers.first ?? Self.placeholder
+    }
+
+    /// Whether no server is saved, by choice.
+    public var isEmpty: Bool {
+        servers.isEmpty
     }
 
     /// The servers the user wants connected.
@@ -190,7 +210,8 @@ public struct ServerList: Codable, Equatable, Sendable {
         return servers.contains { $0.id != excluded && $0.addressKey == key }
     }
 
-    /// Whether a server can be removed: every server but the last one can.
+    /// Whether a server can be removed: every server but the last one can. With a saved radio the last
+    /// one can go too (`ServersModel.canRemoveServers`).
     public var canRemove: Bool {
         servers.count > 1
     }
@@ -212,10 +233,12 @@ public struct ServerList: Codable, Equatable, Sendable {
         servers[index] = server
     }
 
-    /// Removes a server; the last one cannot be removed.
-    public mutating func remove(_ id: UUID) throws(ServerListError) {
+    /// Removes a server.
+    ///
+    /// - Parameter mayBecomeEmpty: Whether the last one may go, because a radio is saved.
+    public mutating func remove(_ id: UUID, mayBecomeEmpty: Bool = false) throws(ServerListError) {
         guard let index = servers.firstIndex(where: { $0.id == id }) else { throw .notFound }
-        guard servers.count > 1 else { throw .lastServer }
+        guard mayBecomeEmpty || canRemove else { throw .lastServer }
         servers.remove(at: index)
     }
 
@@ -226,10 +249,15 @@ public struct ServerList: Codable, Equatable, Sendable {
     }
 
     /// Changes the address of `primary`, for the single-server settings: another server with
-    /// the new address is merged into it (removed), so the list never holds the address twice.
+    /// the new address is merged into it (removed), so the list never holds the address twice. In an
+    /// empty list it adds a server, if there is an address.
     public mutating func setPrimaryEndpoint(_ endpoint: NodeEndpoint) {
-        let id = primary.id
         let host = endpoint.host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isEmpty else {
+            if !host.isEmpty { servers = [ServerEntry(name: "", host: host, port: endpoint.port)] }
+            return
+        }
+        let id = primary.id
         let key = Self.addressKey(host: host, port: endpoint.port)
         servers.removeAll { $0.id != id && $0.addressKey == key }
         guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
@@ -481,6 +509,9 @@ extension ServerList {
     /// A short summary for the Settings row: the server's name when there is one server,
     /// otherwise how many servers are on, for example `2 of 3 servers on`.
     public var summary: String {
+        if isEmpty {
+            return "None saved"
+        }
         if servers.count == 1 {
             return servers[0].label
         }

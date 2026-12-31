@@ -41,6 +41,9 @@ public struct SystemBackgroundClock: BackgroundClock {
 public protocol BackgroundWorkHost: AnyObject {
     /// Whether the settings are complete and the user did not turn the connection off.
     var canRunInBackground: Bool { get }
+
+    /// Whether a refresh has a server to connect to. A radio alone has no relay to check.
+    var canRefreshInBackground: Bool { get }
     /// Whether the app is in the foreground. Background work stops early when it comes back,
     /// and leaves the engine running for the screens.
     var isInForeground: Bool { get }
@@ -109,3 +112,8 @@ extension BackgroundWorkHost {
 /// The app model drives the background routines (its members are in the "Background refresh
 /// and notifications" part of `MessengerModel`).
 extension MessengerModel: BackgroundWorkHost {}
+
+extension BackgroundWorkHost {
+    /// By default whatever can run can refresh.
+    public var canRefreshInBackground: Bool { canRunInBackground }
+}
