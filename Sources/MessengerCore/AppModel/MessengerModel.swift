@@ -1227,16 +1227,17 @@ public final class MessengerModel {
     /// with its original text and send time, goes back to the engine with a new 24-hour window
     /// from now.
     ///
+    /// - Parameter byRadio: The answer to `radioFileQuestion(retrying:)`; nil when nothing was asked.
     /// - Returns: false when the message is unknown or cannot be retried.
     @discardableResult
-    public func retry(messageID: UUID) async -> Bool {
+    public func retry(messageID: UUID, byRadio: Bool? = nil) async -> Bool {
         if let stored = store.outboundMessage(id: messageID), stored.hasAttachments, !canResendAttachments(of: stored) {
             return false
         }
         if let stored = store.outboundMessage(id: messageID), isBlocked(stored.peer) {
             return false
         }
-        guard let message = store.resetForRetry(id: messageID, now: now()) else { return false }
+        guard let message = store.resetForRetry(id: messageID, byRadio: byRadio, now: now()) else { return false }
         saveNow()
         reloadConversation(message.peer)
         outboundTransfers[messageID] = nil

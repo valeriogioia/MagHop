@@ -532,13 +532,14 @@ public final class MessengerStore {
 
     /// Puts a message that failed, expired, or was stopped back in the queued state with a new
     /// retry window of `StoredMessage.retryWindow` from `now`, before the app hands it to the
-    /// engine again. It keeps its id, text, and original send time. Returns the message, or nil
-    /// when it cannot be retried.
+    /// engine again. It keeps its id, text, and original send time. `byRadio` replaces the choice for
+    /// our radio, unless it is nil. Returns the message, or nil when it cannot be retried.
     @discardableResult
-    public func resetForRetry(id: UUID, now: Date) -> StoredMessage? {
+    public func resetForRetry(id: UUID, byRadio: Bool? = nil, now: Date) -> StoredMessage? {
         mutateOutbound(id) { message in
             guard message.delivery?.isRetryable == true else { return false }
             message.delivery = .queued
+            if let byRadio { message.sendsByRadio = byRadio ? true : nil }
             message.preparation?.problem = nil
             message.preparation?.problemItem = nil
             message.retryStartedAt = now

@@ -483,8 +483,19 @@ extension MessengerModel {
             stopPreparation(of: messageID, problem: .failed)
             return
         }
-        // While the engine is stopped the message waits like any other; the next start takes it.
-        if isEngineRunning { await dispatchOutbound(ready, resuming: false) }
+        if ready.sendsByRadio == true, radioFileQuestion(retrying: messageID)?.isTooLarge == true {
+            // Only now is it known. It does not wait for a server unless the person says so: Try again asks.
+            _ = store.mutateOutbound(messageID) { message in
+                message.delivery = .failed(reason: RadioFileQuestion.tooLargeReason)
+                return true
+            }
+            saveNow()
+            reloadConversation(ready.peer)
+            announce("\(RadioFileQuestion.tooLargeReason).")
+        } else if isEngineRunning {
+            // While the engine is stopped the message waits like any other; the next start takes it.
+            await dispatchOutbound(ready, resuming: false)
+        }
         backgroundActivity?.end(.preparation(messageID))
     }
 

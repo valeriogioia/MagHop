@@ -682,8 +682,8 @@ struct AttachFlow {
     var isRecording = false
     /// Send directly?
     var directConfirmation: DirectConfirmation?
-    /// Send by radio?, with whether Send directly was confirmed before.
-    var radioQuestion: (question: RadioFileQuestion, sendDirectly: Bool)?
+    /// Send by radio?, about the draft or about a message that is tried again.
+    var radioQuestion: RadioFileRequest?
     /// The item waiting for Replace photo?, Replace voice note? or Replace video?
     var replacement: ReplacementRequest?
     /// Access the user denied (camera), for Open Settings.

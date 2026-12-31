@@ -488,6 +488,39 @@ extension VideoModelTests {
             #expect(run.sent.isEmpty)
         }
 
+        @Test("Sent by radio before its size was known, and too large: it stops, and only Wait for server sends it")
+        func tooLargeForRadio() async throws {
+            let run = try Run()
+            let clock = ManualClock()
+            let line = FakeLine(clock: clock)
+            let engine = LXMFMessengerEngine(
+                identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: testConfiguration(), now: clock.now
+            )
+            let radio = RadioModel(engine: engine, directory: run.directory.url.appendingPathComponent("radio"), store: RadioStore()) { _ in line }
+            run.model.radio = radio
+            await run.model.launch()
+            let settings = RNodeSettings(frequency: 867_200_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 8, codingRate: 5)
+            radio.use(RadioConfiguration(way: .wifi(host: "radio.local", port: 7633), settings: settings))
+            try await run.wait("the radio connects") { line.state.withLock { $0.continuation != nil } }
+            line.say(.session(.ready(settings)))
+            try await run.wait("the radio is on") { radio.canSend }
+
+            try await run.attachVideo()
+            let draft = run.model.attachmentDraft(for: Self.peer)
+            let question = try #require(run.model.radioFileQuestion(caption: "", draft: draft))
+            #expect(question.item == .video && question.size == nil && !question.isTooLarge)
+            #expect(await run.model.send("", attachments: draft, sendDirectly: false, byRadio: true, to: Self.peer) == .sent)
+            let message = try #require(run.messages.last)
+            await run.preparer.end(size: 60_000)
+            try await run.wait("it stops") { run.message(message.id)?.delivery?.isRetryable == true }
+            #expect(run.message(message.id)?.delivery == .failed(reason: "File too large for radio"))
+            #expect(run.sent.isEmpty)
+
+            #expect(run.model.radioFileQuestion(retrying: message.id)?.isTooLarge == true)
+            #expect(await run.model.retry(messageID: message.id, byRadio: false))
+            #expect(run.sent.count == 1 && run.message(message.id)?.sendsByRadio == nil)
+        }
+
         @Test("Over the relay limit: the message asks, also after a restart, and goes directly only with a yes")
         func relayLimit() async throws {
             let run = try Run()

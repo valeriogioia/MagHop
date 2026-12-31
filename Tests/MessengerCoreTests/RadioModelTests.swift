@@ -221,6 +221,15 @@ struct RadioModelTests {
         }
         let again = try MessengerStore(directory: directory.url)
         #expect(again.messages(with: peer).map(\.sendsByRadio) == [true, nil])
+        // Try again asks again, and the new answer counts.
+        let first = try #require(store.messages(with: peer).first).id
+        #expect(await model.stopSending(messageID: first))
+        let retried = try #require(model.radioFileQuestion(retrying: first))
+        #expect(retried.isRetry && !retried.isTooLarge && retried.size != nil && retried.item == .file)
+        #expect(await model.retry(messageID: first, byRadio: false))
+        #expect(store.messages(with: peer).first?.sendsByRadio == nil)
+        let old = RadioFileQuestion(item: .file, size: 40_000, isTooLarge: true, hasServer: false, isRetry: true)
+        #expect(old.cancelTitle == "Back to chat" && !old.message.contains("draft"))
         model.handle(.connection(.connected))
         #expect(model.radioFileQuestion(caption: "", draft: draft(2000)) == nil)
         bench.finish()

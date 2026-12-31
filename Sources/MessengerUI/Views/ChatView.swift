@@ -571,22 +571,7 @@ struct ChatView: View {
                 send(sendDirectly: true)
             }
         }
-        .alert(
-            attach.radioQuestion?.question.title ?? "",
-            isPresented: Binding { attach.radioQuestion != nil } set: { if !$0 { attach.radioQuestion = nil } },
-            presenting: attach.radioQuestion
-        ) { asked in
-            if asked.question.hasServer {
-                Button(RadioFileQuestion.waitTitle) { send(sendDirectly: asked.sendDirectly, byRadio: false) }
-                    .keyboardShortcut(.defaultAction)
-            }
-            if !asked.question.isTooLarge {
-                Button(RadioFileQuestion.radioTitle) { send(sendDirectly: asked.sendDirectly, byRadio: true) }
-            }
-            Button(asked.question.cancelTitle, role: .cancel) {}
-        } message: { asked in
-            Text(asked.question.message)
-        }
+        .radioFileAlert($attach.radioQuestion)
         .onChange(of: attachments) { _, updated in
             endReveal()
             model.setAttachmentDraft(updated, for: destination)
@@ -1080,10 +1065,15 @@ struct ChatView: View {
     }
 
     /// Sends a failed, expired, or stopped message again with a new 24-hour window (Try again
-    /// under the bubble or in its menu).
-    private func retry(_ id: UUID) {
+    /// under the bubble or in its menu). A file that would go by our radio asks again first; `byRadio`
+    /// is the answer.
+    private func retry(_ id: UUID, byRadio: Bool? = nil) {
+        if byRadio == nil, let question = model.radioFileQuestion(retrying: id) {
+            attach.radioQuestion = RadioFileRequest(question: question) { retry(id, byRadio: $0) }
+            return
+        }
         Task {
-            if await model.retry(messageID: id) {
+            if await model.retry(messageID: id, byRadio: byRadio) {
                 AccessibilityNotification.Announcement("Trying again.").post()
             }
         }
@@ -1428,7 +1418,7 @@ struct ChatView: View {
             }
         }
         if byRadio == nil, let question = model.radioFileQuestion(caption: draft, draft: pending) {
-            attach.radioQuestion = (question, sendDirectly)
+            attach.radioQuestion = RadioFileRequest(question: question) { send(sendDirectly: sendDirectly, byRadio: $0) }
             return
         }
         let text = draft
