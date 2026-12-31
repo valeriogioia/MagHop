@@ -66,12 +66,26 @@ struct RadioQueue: Sendable {
         return dropped
     }
 
+    /// Whether another packet of this use would push out an earlier one.
+    func isFull(for use: RadioBudget.Use) -> Bool {
+        let rank = Self.rank(use)
+        return items.count { Self.rank($0.use) == rank } >= Self.maximumItems
+    }
+
+    /// Drops the confirmations that waited for too long, and says which.
+    @discardableResult
+    mutating func expire(at now: Date) -> [UUID] {
+        let expired = items.filter { item in
+            guard case .confirmation = item.use else { return false }
+            return now.timeIntervalSince(item.addedAt) >= Self.confirmationLifetime
+        }.map(\.id)
+        if !expired.isEmpty { items.removeAll { expired.contains($0.id) } }
+        return expired
+    }
+
     /// Says what to do next, and drops confirmations that waited for too long.
     mutating func next(budget: RadioBudget, limit: Double, radio: RadioBudget.RadioReport, at now: Date) -> Step {
-        items.removeAll { item in
-            if case .confirmation = item.use { return now.timeIntervalSince(item.addedAt) >= Self.confirmationLifetime }
-            return false
-        }
+        expire(at: now)
         guard !items.isEmpty else { return .empty }
         var times: [Date] = []
         // Whether something waits for a moment that nobody knows.

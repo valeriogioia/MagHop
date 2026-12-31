@@ -11,6 +11,11 @@ import RNSKit
 /// It is about the air and not about an identity, so it is kept apart from the identity's data and
 /// stays when the identity is replaced. Each packet is written down as soon as the radio took it. A
 /// file that cannot be read counts as an hour used up: a restart must never give a fresh budget.
+///
+/// It also has the clock of the budget. While the app runs that clock follows the time since the device
+/// started, which goes on during sleep and which nobody can set. After a restart of the app two clocks
+/// tell how long it was gone, and the shorter time counts. So a clock that was set forward gives no
+/// fresh budget, and one that was set back blocks the radio for an hour at most.
 public final class RadioStore: @unchecked Sendable {
     /// What is saved.
     struct Record: Codable, Equatable, Sendable {
@@ -22,27 +27,75 @@ public final class RadioStore: @unchecked Sendable {
         /// The latest emission time that only the radio carried. A node that hears us both ways goes
         /// by the latest one, so the servers need a newer announce when they are back.
         var latestEmission: Date?
+        /// Copies of each message that the radio took. Without it a restart would send three more.
+        var copies: [UUID: Copies]?
+        /// When this was written.
+        var written: Moment?
     }
+
+    /// How often the radio carried a message.
+    struct Copies: Codable, Equatable, Sendable {
+        var count: Int
+        /// When it carried the latest one.
+        var at: Date
+    }
+
+    /// One moment on three clocks.
+    struct Moment: Codable, Equatable, Sendable {
+        /// The clock of the budget.
+        let budget: Date
+        /// The clock of the device, which the user or the network can set.
+        let wall: Date
+        /// Seconds since the device started, sleep included.
+        let uptime: TimeInterval
+    }
+
+    /// Seconds after which the copies of a message are forgotten: longer than any message is tried.
+    static let copiesLifetime: TimeInterval = 48 * 3600
+    /// Most messages whose copies are remembered.
+    static let maximumCopies = 512
 
     private let file: URL?
     private let lock = NSLock()
+    private let wall: @Sendable () -> Date
+    /// Seconds since the device started, or nil when the caller's clock counts, as in tests.
+    private let uptime: (@Sendable () -> TimeInterval)?
+    /// What the clock of the budget showed when the device started.
+    private let base: Date
     // Guarded by `lock`.
     private var saved: Record
 
     /// Opens the store in `file`.
     public convenience init(file: URL) {
-        self.init(file: file, at: Date())
+        self.init(file: file, wall: { Date() }, uptime: Self.systemUptime)
     }
 
-    /// Opens the store in `file` at a time of the caller's clock.
-    init(file: URL, at now: Date) {
+    /// Seconds since the device started, sleep included.
+    private static let systemUptime: @Sendable () -> TimeInterval = {
+        TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
+    }
+
+    /// Opens the store in `file` with the clocks of the caller. See `uptime`.
+    init(file: URL, wall: @escaping @Sendable () -> Date, uptime: (@Sendable () -> TimeInterval)? = nil) {
         self.file = file
+        self.wall = wall
+        self.uptime = uptime
+        let now = wall()
+        let running = uptime?() ?? 0
+        base = now.addingTimeInterval(-running)
         guard FileManager.default.fileExists(atPath: file.path) else {
             saved = Record()
             return
         }
         if let data = try? Data(contentsOf: file), let record = try? JSONDecoder().decode(Record.self, from: data) {
             saved = record
+            if uptime != nil, let written = record.written {
+                let byWall = max(0, now.timeIntervalSince(written.wall))
+                // After a restart of the device only the time since then is known for sure.
+                let byUptime = running >= written.uptime ? running - written.uptime : running
+                saved.budget.move(by: now.timeIntervalSince(written.budget) - min(byWall, byUptime))
+            }
+            saved.budget.prune(at: now)
         } else {
             saved = Record(budget: .usedUp(at: now))
             write()
@@ -52,11 +105,37 @@ public final class RadioStore: @unchecked Sendable {
     /// Creates a store that keeps `record` in memory only.
     init(record: Record = Record()) {
         file = nil
+        wall = { Date() }
+        uptime = nil
+        base = .distantPast
         saved = record
     }
 
     /// The present values.
     var record: Record { lock.withLock { saved } }
+
+    /// The time on the clock of the budget, when the device's clock shows `wall`.
+    func time(at wall: Date) -> Date {
+        uptime.map { base.addingTimeInterval($0()) } ?? wall
+    }
+
+    /// Corrects entries from the future, which only a clock that was set back can leave.
+    func settle(at time: Date) {
+        guard record.budget.isAhead(of: time) else { return }
+        update { $0.budget.prune(at: time) }
+    }
+
+    /// Counts one more copy of a message.
+    func countCopy(of id: UUID, at time: Date) {
+        update { record in
+            var copies = (record.copies ?? [:]).filter { abs(time.timeIntervalSince($0.value.at)) < Self.copiesLifetime }
+            if copies[id] == nil, copies.count >= Self.maximumCopies, let oldest = copies.min(by: { $0.value.at < $1.value.at })?.key {
+                copies[oldest] = nil
+            }
+            copies[id] = Copies(count: (copies[id]?.count ?? 0) + 1, at: time)
+            record.copies = copies
+        }
+    }
 
     /// Changes the values and writes them.
     func update(_ change: (inout Record) -> Void) {
@@ -68,7 +147,10 @@ public final class RadioStore: @unchecked Sendable {
 
     /// Writes the values. When that fails, they still count until the app ends.
     private func write() {
-        guard let file, let data = try? JSONEncoder().encode(saved) else { return }
+        guard let file else { return }
+        let now = wall()
+        if let uptime { saved.written = Moment(budget: time(at: now), wall: now, uptime: uptime()) }
+        guard let data = try? JSONEncoder().encode(saved) else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
     }

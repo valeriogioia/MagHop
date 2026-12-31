@@ -43,6 +43,9 @@ extension RadioConnection: RadioLine {
 /// It is no server, and the engine never treats it as one. Every packet for it is handed over by a
 /// line that says `RadioBudget.Use`, so nothing goes out by radio only because it goes to all servers.
 ///
+/// Inside, every time is that of `RadioStore.time(at:)`, which nobody can set. Times that leave it are
+/// turned back into those of the engine's clock.
+///
 /// All mutable state is confined to a private serial queue, so that the engine knows at once whether
 /// a packet was taken.
 final class RadioPort: @unchecked Sendable {
@@ -56,7 +59,8 @@ final class RadioPort: @unchecked Sendable {
         case heard(Data, RNodeSession.Reception)
         /// The radio took a packet, which will have left it at this time.
         case handedOver(UUID, leavesAt: Date)
-        /// A packet will not go: it is too long for the radio, or too many others waited.
+        /// A packet will not go: it is too long for the radio, too many others waited, or it was a
+        /// confirmation that waited for too long.
         case dropped(UUID)
         /// Packets wait because of the airtime. The time is given only when it is known.
         case waiting(until: Date?)
@@ -113,21 +117,33 @@ final class RadioPort: @unchecked Sendable {
         line.stop()
     }
 
-    /// Takes a packet. While the radio is not on nothing is taken: the engine keeps its messages.
+    /// Takes a packet. While the radio is not on nothing is taken: the engine keeps its messages. Neither
+    /// is a packet whose airtime is more than its use may ever have (`fits(_:for:)`): it would hold up
+    /// all others.
     ///
     /// - Parameter delay: Seconds the packet waits first, see `RadioQueue.backgroundSpread`.
     /// - Returns: Whether the packet waits for its turn now.
     @discardableResult
     func add(_ packet: Data, for use: RadioBudget.Use, id: UUID = UUID(), delay: TimeInterval = 0) -> Bool {
         queue.sync {
-            guard let reading = line.reading,
-                  let airtime = reading.settings.airtime(ofPacket: packet.count, preambleSymbols: reading.preambleSymbols) else { return false }
-            if let dropped = waiting.add(packet, for: use, airtime: airtime, delay: delay, id: id, at: now()) {
+            guard let airtime = fittingAirtime(packet.count, for: use) else { return false }
+            if let dropped = waiting.add(packet, for: use, airtime: airtime, delay: delay, id: id, at: time()) {
                 continuation?.yield(.dropped(dropped.id))
             }
             handOver()
             return true
         }
+    }
+
+    /// Whether a packet of `length` bytes can ever go for this use with the present settings. True while
+    /// the radio is not on.
+    func fits(_ length: Int, for use: RadioBudget.Use) -> Bool {
+        queue.sync { line.reading == nil || fittingAirtime(length, for: use) != nil }
+    }
+
+    /// Whether a packet of this use can be taken without dropping another one.
+    func hasRoom(for use: RadioBudget.Use) -> Bool {
+        queue.sync { !waiting.isFull(for: use) }
     }
 
     /// Takes a packet back that nobody needs any more, if it did not leave yet.
@@ -142,9 +158,12 @@ final class RadioPort: @unchecked Sendable {
     func wait(of id: UUID) -> RadioBudget.Decision {
         queue.sync {
             guard let reading = line.reading else { return .now }
-            return waiting.wait(
-                of: id, budget: store.record.budget, limit: RadioBudget.limit(for: reading.settings), radio: reading.report, at: now()
+            let time = time()
+            let decision = waiting.wait(
+                of: id, budget: store.record.budget, limit: RadioBudget.limit(for: reading.settings), radio: reading.report, at: time
             )
+            guard case .later(let until?) = decision else { return decision }
+            return .later(now().addingTimeInterval(until.timeIntervalSince(time)))
         }
     }
 
@@ -155,14 +174,27 @@ final class RadioPort: @unchecked Sendable {
 
     // MARK: - Steps
 
+    /// The time on the clock that nobody can set.
+    private func time() -> Date { store.time(at: now()) }
+
+    /// The airtime of a packet, or nil when it can never go for this use. Runs on the queue.
+    private func fittingAirtime(_ length: Int, for use: RadioBudget.Use) -> TimeInterval? {
+        guard let reading = line.reading,
+              let airtime = reading.settings.airtime(ofPacket: length, preambleSymbols: reading.preambleSymbols),
+              RadioBudget.fits(airtime, for: use, limit: RadioBudget.limit(for: reading.settings)) else { return nil }
+        return airtime
+    }
+
     /// Hands over what may go now, and looks again when the next one may. Runs on the queue.
     private func handOver() {
         timer?.cancel()
         timer = nil
         guard let reading = line.reading else { return }
         let limit = RadioBudget.limit(for: reading.settings)
+        store.settle(at: time())
         while true {
-            let time = now()
+            let time = time()
+            for id in waiting.expire(at: time) { continuation?.yield(.dropped(id)) }
             switch waiting.next(budget: store.record.budget, limit: limit, radio: line.reading?.report ?? reading.report, at: time) {
             case .empty:
                 tell(nil)
@@ -171,23 +203,24 @@ final class RadioPort: @unchecked Sendable {
                 // A short random delay is no wait for airtime.
                 let isDelay = waiting.items.allSatisfy { $0.notBefore > time }
                 tell(isDelay ? nil : .some(until))
-                look(at: until ?? time.addingTimeInterval(Self.lookInterval))
+                look(in: until?.timeIntervalSince(time) ?? Self.lookInterval)
                 return
             case .send(let item):
                 do throws(RNodeSession.SendError) {
                     let leavesAt = try line.send(item.packet)
                     store.update { $0.budget.record(item.use, airtime: item.airtime, at: time) }
                     waiting.remove(item.id)
-                    tell(nil)
+                    // A confirmation passes those that wait for airtime, and says nothing about them.
+                    if case .confirmation = item.use {} else { tell(nil) }
                     continuation?.yield(.handedOver(item.id, leavesAt: leavesAt))
                 } catch {
                     switch error {
                     case .busy(let until):
-                        look(at: until)
+                        look(in: until.timeIntervalSince(now()))
                         return
                     case .airtimeLimit:
                         tell(.some(nil))
-                        look(at: time.addingTimeInterval(Self.lookInterval))
+                        look(in: Self.lookInterval)
                         return
                     case .notReady:
                         return
@@ -230,15 +263,16 @@ final class RadioPort: @unchecked Sendable {
         toldWait = wait
         switch wait {
         case .none: continuation?.yield(.resumed)
-        case .some(let until): continuation?.yield(.waiting(until: until))
+        case .some(let until):
+            continuation?.yield(.waiting(until: until.map { now().addingTimeInterval($0.timeIntervalSince(time())) }))
         }
     }
 
-    /// Looks at the packets again at a time. Runs on the queue.
-    private func look(at time: Date) {
+    /// Looks at the packets again after some seconds. Runs on the queue.
+    private func look(in seconds: TimeInterval) {
         guard runsTimer else { return }
         let timer = DispatchWorkItem { [weak self] in self?.handOver() }
         self.timer = timer
-        queue.asyncAfter(deadline: .now() + max(time.timeIntervalSince(now()), 0.02), execute: timer)
+        queue.asyncAfter(deadline: .now() + max(seconds, 0.02), execute: timer)
     }
 }

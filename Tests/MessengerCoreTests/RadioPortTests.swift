@@ -168,7 +168,7 @@ struct RadioPortTests {
         let clock = ManualClock()
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("radio-\(UUID().uuidString)/airtime.json")
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        let store = RadioStore(file: file, at: clock.now())
+        let store = RadioStore(file: file, wall: { clock.now() })
         #expect(store.record == RadioStore.Record())
         let line = FakeLine(clock: clock)
         let port = RadioPort(line: line, store: store, runsTimer: false, now: { clock.now() })
@@ -178,13 +178,94 @@ struct RadioPortTests {
         port.add(Data(count: 200), for: .text)
         let used = store.record.budget.used(at: clock.now())
         #expect(used > 0)
-        #expect(RadioStore(file: file, at: clock.now()).record.budget.used(at: clock.now()) == used)
+        #expect(RadioStore(file: file, wall: { clock.now() }).record.budget.used(at: clock.now()) == used)
 
         try Data("no record".utf8).write(to: file)
         for _ in 0 ..< 2 {
-            let damaged = RadioStore(file: file, at: clock.now()).record.budget
+            let damaged = RadioStore(file: file, wall: { clock.now() }).record.budget
             #expect(damaged.decision(for: .confirmation(.stranger), airtime: 0.1, limit: RadioBudget.wideLimit, at: clock.now()) != .now)
             #expect(damaged.used(at: clock.now().addingTimeInterval(3601)) == 0)
         }
+    }
+
+    /// A clock that is set changes nothing while the app runs. After a restart the shorter of the two
+    /// times counts, and the hour before a restart of the device counts again for an hour at most.
+    @Test func believesNoClockThatWasSet() throws {
+        let wall = ManualClock()
+        let uptime = OSAllocatedUnfairLock(initialState: 5000.0)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("radio-\(UUID().uuidString)/airtime.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        /// Opens the store as a start of the app does.
+        func open() -> RadioStore { RadioStore(file: file, wall: { wall.now() }, uptime: { uptime.withLock { $0 } }) }
+        /// Seconds used, on the clock of the store.
+        func used(_ store: RadioStore) -> TimeInterval { store.record.budget.used(at: store.time(at: wall.now())) }
+
+        let store = open()
+        store.update { $0.budget.record(.text, airtime: 30, at: store.time(at: wall.now())) }
+        wall.advance(by: 86_400)
+        #expect(used(store) == 30)
+        wall.advance(by: -2 * 86_400)
+        #expect(used(store) == 30)
+        uptime.withLock { $0 += 1800 }
+        #expect(used(store) == 30)
+
+        // Set forward by a day between two starts, then back by two.
+        wall.advance(by: 86_400)
+        #expect(used(open()) == 30)
+        wall.advance(by: -2 * 86_400)
+        let later = open()
+        #expect(used(later) == 30)
+        uptime.withLock { $0 += 3601 }
+        #expect(used(later) == 0)
+
+        // The device restarted: nothing says how long it was off but the clock that anybody can set.
+        later.update { $0.budget.record(.text, airtime: 20, at: later.time(at: wall.now())) }
+        wall.advance(by: 86_400)
+        uptime.withLock { $0 = 60 }
+        let restarted = open()
+        #expect(used(restarted) == 20)
+        uptime.withLock { $0 += 3541 }
+        #expect(used(restarted) == 0)
+    }
+
+    /// Entries from the future, left by a clock that was set back, block for an hour at most.
+    @Test func correctsTheFuture() async {
+        let clock = ManualClock()
+        let (port, line, _) = await open(budget: .usedUp(at: clock.now().addingTimeInterval(86_400)), clock: clock)
+        port.add(Data(count: 200), for: .text)
+        for _ in 0 ..< 61 {
+            clock.advance(by: 60)
+            port.pump()
+        }
+        #expect(line.sent.count == 1)
+    }
+
+    /// A packet that is longer than its use may ever be is refused, and the others go.
+    @Test func refusesWhatNeverFits() async {
+        let clock = ManualClock()
+        let line = FakeLine(clock: clock)
+        let port = RadioPort(line: line, store: RadioStore(), runsTimer: false, now: { clock.now() })
+        var events = port.start().makeAsyncIterator()
+        // A packet of 500 bytes takes longer than the 34.2 s that texts have in an hour.
+        line.say(.session(.ready(RNodeSettings(frequency: 867_200_000, bandwidth: 62_500, txPower: 14, spreadingFactor: 12, codingRate: 5))))
+        _ = await events.next()
+        #expect(!port.add(Data(count: 500), for: .text))
+        #expect(!port.fits(500, for: .text) && port.fits(100, for: .text))
+        #expect(port.add(Data(count: 100), for: .text))
+        #expect(line.sent.map(\.count) == [100])
+    }
+
+    /// A confirmation that waited for too long is reported, so that it does not count as sent.
+    @Test func reportsExpiredConfirmations() async {
+        let clock = ManualClock()
+        let (port, line, stream) = await open(clock: clock)
+        var events = stream.makeAsyncIterator()
+        line.state.withLock { $0.error = .airtimeLimit }
+        let id = UUID()
+        port.add(Data(count: 100), for: .confirmation(.stranger), id: id)
+        #expect(await events.next() == .waiting(until: nil))
+        clock.advance(by: 61)
+        port.pump()
+        #expect(await events.next() == .dropped(id))
     }
 }

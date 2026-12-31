@@ -12,7 +12,8 @@ import RNSKit
 /// 60 minutes. It is saved, so that a restart of the app does not forget it. Small things may use
 /// only a part of it, so they never keep a message or its confirmation from going out.
 ///
-/// It decides and counts; it knows no radio and has no clock of its own.
+/// It decides and counts; it knows no radio and has no clock of its own. The times it gets come from
+/// one clock that nobody sets (`RadioStore.time(at:)`).
 struct RadioBudget: Codable, Equatable, Sendable {
     /// Whose message a confirmation is for.
     enum Sender: Codable, Hashable, Sendable {
@@ -131,11 +132,16 @@ struct RadioBudget: Codable, Equatable, Sendable {
             if seconds > used(at: now), seconds + airtime > use.share * budget { return .later(nil) }
         }
         var latest = now
-        for (part, matches) in rules(for: use) {
+        for (part, matches) in Self.rules(for: use) {
             guard let time = firstTime(airtime, within: part * budget, at: now, matches) else { return .later(nil) }
             latest = max(latest, time)
         }
         return latest <= now ? .now : .later(latest)
+    }
+
+    /// Whether a packet of `airtime` seconds can go for this use at all, with nothing used yet.
+    static func fits(_ airtime: TimeInterval, for use: Use, limit: Double) -> Bool {
+        rules(for: use).allSatisfy { airtime <= $0.part * limit * period }
     }
 
     /// Counts a packet that was handed to the radio.
@@ -162,16 +168,29 @@ struct RadioBudget: Codable, Equatable, Sendable {
         }
     }
 
+    /// Whether an entry is from the future, so that `prune(at:)` has to correct it.
+    func isAhead(of now: Date) -> Bool {
+        entries.contains { $0.at > now }
+    }
+
+    /// Moves every entry by `seconds`, to go on with another clock.
+    mutating func move(by seconds: TimeInterval) {
+        for index in entries.indices {
+            entries[index].startedAt.addTimeInterval(seconds)
+            entries[index].at.addTimeInterval(seconds)
+        }
+    }
+
     // MARK: - Counting
 
     /// The parts of the budget a use must fit into, each with the entries that count for it.
-    private func rules(for use: Use) -> [(part: Double, matches: (Use) -> Bool)] {
+    private static func rules(for use: Use) -> [(part: Double, matches: (Use) -> Bool)] {
         let all: (part: Double, matches: (Use) -> Bool) = (use.share, { _ in true })
         guard case .confirmation(let sender) = use else { return [all] }
         return [
             all,
-            (Self.confirmationShare, { if case .confirmation = $0 { true } else { false } }),
-            (sender == .stranger ? Self.strangerShare : Self.contactShare, { $0 == use }),
+            (confirmationShare, { if case .confirmation = $0 { true } else { false } }),
+            (sender == .stranger ? strangerShare : contactShare, { $0 == use }),
         ]
     }
 
