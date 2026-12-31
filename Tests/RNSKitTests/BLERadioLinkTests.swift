@@ -124,11 +124,23 @@ struct BLERadioLinkTests {
         link = openLink()
         #expect(link.availability(.off, at: Self.start) == [.disconnect, .report(.closed(.bluetoothOff))])
         link = BLERadioLink()
-        _ = link.availability(.on, at: Self.start)
-        // A radio that is off may take as long as it wants.
+        // The system may be asking for the permission.
         #expect(link.tick(at: Self.start + 3600).isEmpty)
+        _ = link.availability(.on, at: Self.start)
         _ = link.connected(at: Self.start)
         #expect(link.discovered(maximumWriteLength: nil, at: Self.start) == [.disconnect, .report(.closed(.notARadio))])
+    }
+
+    /// A radio that is off ends the link after 15 s, so that its owner can say why. The time counts from
+    /// each search, not from the first one.
+    @Test func givesUpARadioThatIsOff() {
+        var link = BLERadioLink()
+        _ = link.availability(.on, at: Self.start)
+        #expect(link.tick(at: Self.start + 14).isEmpty)
+        #expect(link.disconnected(at: Self.start + 14) == [.connect])
+        #expect(link.tick(at: Self.start + 28).isEmpty)
+        #expect(link.tick(at: Self.start + 29) == [.disconnect, .report(.closed(.unreachable(nil)))])
+        #expect(link.connected(at: Self.start + 30).isEmpty)
     }
 
     /// A radio the system does not know, and bytes nobody takes, end the link with their reason.

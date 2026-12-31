@@ -21,6 +21,9 @@ public struct BLERadioLink: Sendable {
     public static let writeUUID = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
     /// The characteristic that notifies us.
     public static let notifyUUID = "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
+    /// Seconds until the radio must have answered the search of the system. One that is on takes a few;
+    /// the system itself would wait for ever for one that is off, and nobody would learn why.
+    static let connectTimeout: TimeInterval = 15
     /// Seconds each step after the connection may take.
     static let stepTimeout: TimeInterval = 10
     /// Seconds for entering the code: the radio takes one for 35 s.
@@ -36,7 +39,7 @@ public struct BLERadioLink: Sendable {
 
     /// Something for the caller to do.
     public enum Action: Sendable, Equatable {
-        /// Connect. The system waits as long as it takes, also for a radio that is off.
+        /// Connect. The system waits without a limit, so the link has one (`connectTimeout`).
         case connect
         /// Find the service and its two characteristics.
         case discover
@@ -175,17 +178,19 @@ public struct BLERadioLink: Sendable {
         end(.overflow)
     }
 
-    /// Runs the timers. A connection that is not there yet has no time limit.
+    /// Runs the timers. Waiting for Bluetooth itself has no limit: the system may be asking for the
+    /// permission.
     public mutating func tick(at now: Date) -> [Action] {
         let age = now.timeIntervalSince(stepStartedAt)
         switch state {
+        case .connecting: return age >= Self.connectTimeout ? end(.unreachable(nil)) : []
         case .discovering, .subscribing: return age >= Self.stepTimeout ? end(.unreachable(nil)) : []
         case .pairing: return age >= Self.pairingTimeout ? end(.pairingFailed) : []
         case .settling: return age >= Self.settleTime ? open() : []
         // The system did not say that it disconnected.
         case .retrying: return age >= Self.settleTime ? enter(.connecting, [.connect], at: now) : []
         case .closing: return age >= TCPRadioTransport.closeTimeout ? end(nil) : []
-        case .waitingForBluetooth, .connecting, .open, .closed: return []
+        case .waitingForBluetooth, .open, .closed: return []
         }
     }
 
