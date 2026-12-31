@@ -279,6 +279,9 @@ public final class MessengerModel {
         didSet { radio?.onChoice = { [weak self] in Task { await self?.radioChoiceChanged() } } }
     }
 
+    /// What the radio keeps across restarts; the part of the identity goes with it.
+    @ObservationIgnored public var radioStore: RadioStore?
+
     @ObservationIgnored let engine: any MessengerEngine
     @ObservationIgnored let store: MessengerStore
     /// On-device voice note transcription of this identity (RM-088): its transcripts live
@@ -1463,6 +1466,8 @@ public final class MessengerModel {
             return false
         }
 
+        await (engine as? LXMFMessengerEngine)?.retireRadio()
+        radioStore?.forgetIdentity()
         eventTask?.cancel()
         eventTask = nil
         settings = IdentityRemoval.settingsKept(from: settings)

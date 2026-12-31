@@ -74,7 +74,7 @@ enum EngineFactory {
     /// The access to Bluetooth radios, one for the process. The system is asked at the first use.
     static let bluetoothRadios = BluetoothRadios()
     /// The airtime of our radio. It is about the air, not the identity, so one store serves every engine.
-    private static let radioStore = radioDirectory.map { RadioStore(file: $0.appendingPathComponent("airtime.json")) }
+    static let radioStore = radioDirectory.map { RadioStore(file: $0.appendingPathComponent("airtime.json")) }
     private static let radioDirectory = try? MessengerStore.defaultDirectory(name: "Radio")
 
     /// The radio of this device for `engine`, not connected yet. Debug builds only, until the
@@ -273,6 +273,8 @@ enum MessengerBootstrap {
             RadioSendBoard.addRadio(to: model)
         } else {
             model.radio = EngineFactory.makeRadio(engine: engine)
+            // Not for a demo model, whose deletion must not touch what the real identity left.
+            if model.radio != nil { model.radioStore = EngineFactory.radioStore }
             model.radio?.connectSaved()
         }
         #endif
