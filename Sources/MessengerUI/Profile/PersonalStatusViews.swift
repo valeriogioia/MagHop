@@ -276,21 +276,34 @@ struct PersonalStatusEditor: View {
     }
 }
 
+/// Where the Personal status editor opens. Each presentation is made for its page, so it never shows
+/// the page of the one before.
+enum PersonalStatusPage: Identifiable {
+    /// The text.
+    case text
+    /// Status privacy, over the text.
+    case audience
+
+    var id: Self { self }
+}
+
 #if os(iOS)
 extension View {
     /// Presents the Personal status editor: over the whole display on iPhone, where it splits at the
     /// fold of a Duo by itself (`DuoFoldingPage`), and as a sheet on iPad.
-    func personalStatusEditor(isPresented: Binding<Bool>, @ViewBuilder editor: @escaping () -> some View) -> some View {
-        /// Whether the editor is open in the presentation of iPhone, or in the one of iPad.
-        func isOpen(onPhone: Bool) -> Binding<Bool> {
-            Binding(get: { isPresented.wrappedValue && MagHopDevice.isPhone == onPhone }, set: { isPresented.wrappedValue = $0 })
+    func personalStatusEditor(
+        _ page: Binding<PersonalStatusPage?>, @ViewBuilder editor: @escaping (PersonalStatusPage) -> some View
+    ) -> some View {
+        /// The page in the presentation of iPhone, or in the one of iPad.
+        func presented(onPhone: Bool) -> Binding<PersonalStatusPage?> {
+            Binding(get: { MagHopDevice.isPhone == onPhone ? page.wrappedValue : nil }, set: { page.wrappedValue = $0 })
         }
-        return fullScreenCover(isPresented: isOpen(onPhone: true)) {
-            editor()
+        return fullScreenCover(item: presented(onPhone: true)) {
+            editor($0)
                 .measuresDuoFold()
                 .modifier(TestedDuoPoseFrame())
         }
-        .sheet(isPresented: isOpen(onPhone: false), content: editor)
+        .sheet(item: presented(onPhone: false), content: editor)
     }
 }
 #endif
@@ -412,7 +425,7 @@ struct MacPersonalStatusEditor: View {
         } label: {
             HStack(spacing: 8) {
                 Text("Who can see it")
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                 Spacer(minLength: 8)
                 Image(systemName: draft.audience.symbol(.panel))
                 Text(draft.audience.title)

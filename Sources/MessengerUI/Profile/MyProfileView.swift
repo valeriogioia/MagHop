@@ -84,10 +84,8 @@ struct MyProfileView: View {
     @ViewState private var pickFailed = false
     /// Whether a picked photo is being prepared.
     @ViewState private var isPreparing = false
-    /// Whether the Personal status editor is open.
-    @ViewState private var editsStatus = false
-    /// Whether it opens at Status privacy.
-    @ViewState private var choosesStatusAudience = false
+    /// The page at which the Personal status editor is open.
+    @ViewState private var statusPage: PersonalStatusPage?
     /// Whether the Mac Public name editor is open.
     @ViewState private var editsName = false
     /// The VoiceOver focus, returned to the photo action after a sheet, a cancel, or a removal.
@@ -137,7 +135,7 @@ struct MyProfileView: View {
                         .buttonStyle(.plain)
                         Divider().magHopGroupDividerInsets(leading: 56)
                         PersonalStatusOwnerRow(model: model) {
-                            editsStatus = true
+                            statusPage = .text
                         }
                         Divider().magHopGroupDividerInsets(leading: 56)
                         Button {
@@ -196,19 +194,19 @@ struct MyProfileView: View {
             cropView(session)
                 .standsAboveMeasuredFold()
         }
-        .personalStatusEditor(isPresented: $editsStatus) { statusEditor }
+        .personalStatusEditor($statusPage) { statusEditor($0) }
         #else
         .sheet(item: $cropping) { session in
             cropView(session)
         }
-        .sheet(isPresented: $editsStatus) {
+        .sheet(item: $statusPage) { page in
             if settingsPane {
                 // The Mac panel titled as on the board, not the iPhone editor.
-                MacPersonalStatusEditor(model: model, text: screenshotStatusText, choosesAudience: choosesStatusAudience) {
-                    editsStatus = false
+                MacPersonalStatusEditor(model: model, text: screenshotStatusText, choosesAudience: page == .audience) {
+                    statusPage = nil
                 }
             } else {
-                statusEditor
+                statusEditor(page)
             }
         }
         .sheet(isPresented: $editsName) {
@@ -328,8 +326,7 @@ struct MyProfileView: View {
                 .accessibilityHint("Edit your public name")
                 Divider().magHopGroupDividerInsets(leading: 16)
                 Button {
-                    choosesStatusAudience = false
-                    editsStatus = true
+                    statusPage = .text
                 } label: {
                     CardRow(
                         systemImage: nil, title: "Personal status", showsChevron: true,
@@ -347,8 +344,7 @@ struct MyProfileView: View {
             RowGroup {
                 Button {
                     // Only the editor's Save shares the text with others.
-                    choosesStatusAudience = true
-                    editsStatus = true
+                    statusPage = .audience
                 } label: {
                     CardRow(
                         systemImage: nil, title: "Status privacy", showsChevron: true,
@@ -471,9 +467,9 @@ struct MyProfileView: View {
     }
 
     /// The Personal status editor; Save and Cancel both close it.
-    private var statusEditor: some View {
-        PersonalStatusEditor(model: model, text: screenshotStatusText, choosesAudience: choosesStatusAudience) {
-            editsStatus = false
+    private func statusEditor(_ page: PersonalStatusPage) -> some View {
+        PersonalStatusEditor(model: model, text: screenshotStatusText, choosesAudience: page == .audience) {
+            statusPage = nil
         }
     }
 
@@ -535,10 +531,9 @@ struct MyProfileView: View {
         case .remove?:
             confirmsRemoval = true
         case .status?, .statusOver?, .statusClear?:
-            editsStatus = true
+            statusPage = .text
         case .statusPrivacy?:
-            choosesStatusAudience = true
-            editsStatus = true
+            statusPage = .audience
         case .statusEveryone?, .statusContacts?, .statusChats?, .statusNobody?, .statusEmpty?, nil:
             break
         }
