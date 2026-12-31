@@ -41,6 +41,8 @@
   became wider. When the width changed just as a chat opened, it could also land near its beginning.
 - **Jump to latest message** no longer flashes when a chat opens, or when a message arrives or you send
   one at the end of a chat.
+- On **iPhone Duo and iPad**, a search result no longer slips out of view when you open, close or fold the
+  device, or change the width, just after the chat opened at it.
 
 ## 1.1.0 - 2026-12-31
 

@@ -332,7 +332,9 @@ struct ChatView: View {
             .modifier(ScrollBottomTracking(isNearBottom: $isNearBottom, isDragging: $isDragging, contentFits: $contentFits) { animated in
                 // The keyboard opened or the composer grew while the reader was at the end, or
                 // the conversation outgrew the screen: the latest message stays just above the
-                // composer.
+                // composer. While a new width is laid out the rows have no height yet, and the end can
+                // seem to be on screen: `holdPosition` keeps the reader's place, also at the end.
+                guard !reading.isHeld else { return }
                 scrollToBottom(proxy, animated: animated && isPositioned)
             } dragged: {
                 endReveal()
@@ -1679,11 +1681,8 @@ struct ChatView: View {
     /// it out of view. A message in view is left alone: SwiftUI would center it again when the
     /// composer grows. Ends when the reader drags or attaches a file, and when the end is shown.
     private func reveal(_ request: ScrollRequest, proxy: ScrollViewProxy) {
-        // The first and the last message can't be centered; SwiftUI would leave a gap there.
-        let messages = model.messages(with: destination)
-        let isLast = request.id == messages.last?.id
-        let target = isLast ? AnyHashable(Self.bottomID) : AnyHashable(request.id)
-        let anchor: UnitPoint = isLast ? .bottom : request.id == messages.first?.id ? .top : .center
+        let (target, anchor) = jumpTarget(for: request.id)
+        let isLast = target == AnyHashable(Self.bottomID)
         endReveal()
         visibleRows.revealed = nil
         revealTarget = request.id
@@ -1729,6 +1728,14 @@ struct ChatView: View {
                 highlighted = nil
             }
         }
+    }
+
+    /// Where a jump to a message goes: to its middle, except for the first and the last message, which
+    /// can't be centered; SwiftUI would leave a gap there.
+    private func jumpTarget(for message: UUID) -> (id: AnyHashable, anchor: UnitPoint) {
+        let messages = model.messages(with: destination)
+        if message == messages.last?.id { return (AnyHashable(Self.bottomID), .bottom) }
+        return (AnyHashable(message), message == messages.first?.id ? .top : .center)
     }
 
     /// Leaves the conversation where it is after a jump, and stops measuring its message.
@@ -1787,7 +1794,8 @@ struct ChatView: View {
         if isInLowerHalf(id) {
             // Already on screen below the fold; the thread shows what comes right before it.
             proxy.scrollTo(AnyHashable(Self.bottomID), anchor: .bottom)
-        } else if let message = id.base as? UUID, followedReading?.height(of: id) == nil, visibleRows.revealed?.message != message {
+        } else if let message = id.base as? UUID,
+                  !(followedReading.map { $0.height(of: id) != nil } ?? (visibleRows.revealed?.message == message)) {
             // By its own id, not the `AnyHashable` of its row: a row that is not built yet is
             // known only by the id of its message, and any other is ignored. That id stands for
             // what is above the message too, such as the unread divider, so a row that is built,
@@ -1972,7 +1980,9 @@ struct ChatView: View {
     }
 
     /// Keeps the reading position while a new width wraps the messages again, never animated:
-    /// at once, then as the row heights settle. A reader who starts to drag takes over.
+    /// at once, then as the row heights settle. A reader who starts to drag takes over. A jump that
+    /// still settles goes on to its message: the two would move the conversation in turn, and the
+    /// message could end up out of view.
     private func holdPosition(_ proxy: ScrollViewProxy) {
         holdTask?.cancel()
         guard isPositioned, let position = reading.position else {
@@ -1981,17 +1991,24 @@ struct ChatView: View {
             return
         }
         let openingRow = reading.isOpening ? openingRow : nil
+        // Now: the jump can end before the task starts.
+        let jumpedTo = revealTarget
         holdTask = Task { @MainActor in
+            var message = jumpedTo
             for delay: UInt64 in [0, 50_000_000, 150_000_000, 300_000_000] {
                 if delay > 0 {
                     try? await Task.sleep(nanoseconds: delay)
                 }
                 guard !Task.isCancelled else { return }
                 if isDragging { break }
+                message = revealTarget ?? message
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
-                    if let openingRow {
+                    if let message {
+                        let target = jumpTarget(for: message)
+                        scroll(proxy, to: target.id, anchor: target.anchor)
+                    } else if let openingRow {
                         scroll(proxy, to: openingRow.id, anchor: openingRow.anchor)
                     } else {
                         scroll(proxy, to: position)
