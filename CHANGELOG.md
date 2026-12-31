@@ -6,6 +6,8 @@
   attempt is over, just before the next one starts. It could happen when a search ended at the wrong
   moment, and again and again in the first minute after a change of the network, for example from Wi-Fi to
   mobile data.
+- iPad: in a small window, the menu of the topmost message opens below the buttons of the window. Before,
+  they covered a part of its first emoji.
 
 ## 1.1.0 - 2026-12-31
 
