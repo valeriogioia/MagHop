@@ -309,7 +309,10 @@ struct MessageMenuOverlay: View {
                 bubble: request.frame, window: window, width: columnWidth,
                 isTrailing: request.isOutgoing, direction: layoutDirection
             )
-            let y = min(max(desired, 8), maxY)
+            // Below the buttons of a small iPad window, which lie over the menu.
+            let corners = proxy.containerCornerInsets
+            let top = max(8, corners.topLeading.height, corners.topTrailing.height)
+            let y = min(max(desired, top), maxY)
             let fit = MessageMenuFit(height: height, bar: barHeight, preview: previewHeight, actions: menuHeight)
             // At accessibility sizes the menu takes the width inside the margins.
             let largeWidth = dynamicTypeSize.isAccessibilitySize ? min(max(0, proxy.size.width - 32), 420) : nil

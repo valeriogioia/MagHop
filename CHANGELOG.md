@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- iPad: in a small window, the menu of the topmost message opens below the buttons of the window. Before,
+  they covered a part of its first emoji.
 - A contact without a photo has the same avatar color everywhere, the one it has in Chats. Before, in the
   Pop theme, Contacts, New chat, contact details, Connection and a few other screens used other colors,
   and on iPad the color changed while the chat was open beside the list.
