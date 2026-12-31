@@ -97,6 +97,40 @@ struct MessageMenuLayoutTests {
         #expect(size(cells, proposal: ProposedViewSize(width: 100, height: nil)).width == 188)
     }
 
+    @Test("The menu stands at the side of its bubble, and inside the window")
+    func side() {
+        let pad = CGRect(x: 0, y: 24, width: 1376, height: 980)
+        /// The offset for a bubble from `minX` to `maxX`.
+        func offset(
+            _ minX: CGFloat, _ maxX: CGFloat, in window: CGRect, width: CGFloat = 330, isTrailing: Bool = false,
+            direction: LayoutDirection = .leftToRight
+        ) -> CGFloat {
+            MessageMenuSide.offset(
+                bubble: CGRect(x: minX, y: 300, width: maxX - minX, height: 60), window: window, width: width,
+                isTrailing: isTrailing, direction: direction
+            )
+        }
+        // iPhone: the bubble is at the margin already, on both sides.
+        let phone = CGRect(x: 0, y: 59, width: 402, height: 780)
+        #expect(offset(16, 200, in: phone) == 0 && offset(250, 386, in: phone, isTrailing: true) == 0)
+        // iPad: the chat is a column beside the list of chats.
+        #expect(offset(489.5, 729.5, in: pad) == 473.5, "the left sides are the same")
+        #expect(offset(969.5, 1209.5, in: pad, isTrailing: true) == -150.5, "the right sides are the same")
+        // The first layout does not know the width yet: the place is the same, so the menu does not move as it appears.
+        #expect(offset(489.5, 729.5, in: pad, width: 0) == 473.5 && offset(969.5, 1209.5, in: pad, width: 0, isTrailing: true) == -150.5)
+        // Right to left: ours are at the left side, and an offset goes from right to left.
+        #expect(offset(166.5, 414, in: pad, isTrailing: true, direction: .rightToLeft) == -150.5)
+        #expect(offset(646.5, 886.5, in: pad, direction: .rightToLeft) == 473.5)
+        // A window that does not start at the edge of the screen.
+        #expect(offset(620, 800, in: pad.offsetBy(dx: 130, dy: 0)) == 474)
+        // A menu wider than the room beside its bubble stays inside the window.
+        let narrow = CGRect(x: 0, y: 0, width: 400, height: 800)
+        #expect(offset(100, 180, in: narrow) == 38 && offset(220, 300, in: narrow, isTrailing: true) == -38)
+        #expect(offset(100, 180, in: narrow, width: 390) == 0)
+        // Not measured.
+        #expect(MessageMenuSide.offset(bubble: .zero, window: pad, width: 330, isTrailing: true, direction: .leftToRight) == 0)
+    }
+
     @Test("The lifted preview draws a message of files only, and never a player or a removed file")
     func liftedFiles() {
         func attachment(_ name: String, kind: AttachmentKind = .file, isRemoved: Bool = false) -> StoredAttachment {
