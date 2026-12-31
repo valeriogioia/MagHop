@@ -66,7 +66,7 @@ struct RadioTrialView: View {
                 LabeledContent("Status", value: RadioTrialReport.text(radio.state))
                 LabeledContent("Asked for", value: RadioTrialReport.text(configuration.settings))
                 if let reduction = radio.powerReduction {
-                    LabeledContent("Power", value: "\(reduction.confirmed) instead of \(reduction.requested) dBm")
+                    Text(RadioPresentation.powerNote(reduction))
                 }
                 if let wait = radio.airtimeWait {
                     LabeledContent("Airtime used up", value: wait.until.map { "until \($0.formatted(date: .omitted, time: .standard))" } ?? "time unknown")

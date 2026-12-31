@@ -92,6 +92,21 @@ struct RadioQueue: Sendable {
         return .wait(until: isOpen ? nil : times.min())
     }
 
+    /// Why a packet waits: `later` when it waits for airtime, else `now`. The time is given only for
+    /// a packet that no other one goes before.
+    func wait(of id: UUID, budget: RadioBudget, limit: Double, radio: RadioBudget.RadioReport, at now: Date) -> RadioBudget.Decision {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].notBefore <= now else { return .now }
+        let earlier = items[..<index].filter { item in
+            if case .confirmation = item.use { return false }
+            return item.notBefore <= now
+        }
+        let isHeld = earlier.contains { budget.decision(for: $0.use, airtime: $0.airtime, limit: limit, radio: radio, at: now) != .now }
+        if isHeld { return .later(nil) }
+        let decision = budget.decision(for: items[index].use, airtime: items[index].airtime, limit: limit, radio: radio, at: now)
+        if case .later(_?) = decision, !earlier.isEmpty { return .later(nil) }
+        return decision
+    }
+
     /// Forgets a packet that the radio took, or that nobody needs any more.
     mutating func remove(_ id: UUID) {
         items.removeAll { $0.id == id }

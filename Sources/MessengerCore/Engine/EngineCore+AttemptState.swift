@@ -11,6 +11,7 @@ extension EngineCore {
     /// itself before the end of its retry window.
     func attemptState(of message: OutboundMessage) -> OutboundAttemptState? {
         guard running, canWrite || isOnRadio(message.id) else { return .waitingForConnection }
+        if let state = airtimeState(of: message.id) { return state }
         switch message.phase {
         case .linking:
             return isOpeningLink(to: message.destination) ? .reachingRecipient : .waitingForLink

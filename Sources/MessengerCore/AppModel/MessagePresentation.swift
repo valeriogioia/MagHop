@@ -24,6 +24,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
         case waitingForPath
         /// Waiting for one of the engine's links to become free.
         case waitingForLink
+        /// Our radio used up its airtime; the message goes when it may send again.
+        case waitingForAirtime
         /// A link transfer of the message is under way; not every part went out yet.
         case sending
         /// Handed off to the network.
@@ -117,7 +119,13 @@ public struct DeliveryReceipt: Equatable, Sendable {
         let next = OutboundRetryText.next(attempt, now: now, calendar: calendar, locale: locale)
         // The line of an interrupted transfer tells what happens next: the note leaves it out.
         let isInterrupted = visibleTransfer == .interrupted
-        if let live = Self.liveAttempt(attempt, state: state, recipientName: recipientName) {
+        if case .waitingForAirtime(let until)? = attempt, state.isStoppable {
+            // A time that passed says nothing any more.
+            let time = until.flatMap { $0 > now ? $0 : nil }.map { "Next try \(OutboundRetryText.time($0, now: now, calendar: calendar, locale: locale))" }
+            self.init(
+                kind: .waitingForAirtime, text: "Radio limit reached · \(time ?? "Will retry automatically")", note: nil, canRetry: false
+            )
+        } else if let live = Self.liveAttempt(attempt, state: state, recipientName: recipientName) {
             self.init(kind: live.kind, text: live.text, note: nil, canRetry: false)
         } else {
             self.init(
@@ -178,7 +186,7 @@ public struct DeliveryReceipt: Equatable, Sendable {
             return (.waitingForLink, "Waiting for link")
         case .waitingForConnection? where state == .waitingForPath, .trying? where state == .waitingForPath:
             return (.queued, "Queued")
-        case .waitingForConnection?, .trying?, .scheduled?, nil:
+        case .waitingForConnection?, .trying?, .scheduled?, .waitingForAirtime?, nil:
             return nil
         }
     }
@@ -711,6 +719,8 @@ public struct OutboundMessageInfo: Equatable, Sendable {
     public let lastAttempt: String?
     /// The Next attempt row, while the engine has one scheduled; nil otherwise.
     public let nextAttempt: String?
+    /// The title of that row: "Next try" when the message waits for the airtime of our radio.
+    public let nextAttemptTitle: String
     /// The Retry window ended row, after the window ended without delivery; nil otherwise.
     public let windowEnded: String?
     /// The explanation under the rows while the message is still trying.
@@ -729,6 +739,9 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         "MagHop retries while the app is open."
         #endif
     }()
+
+    /// The explanation of a message that waits for the airtime of our radio.
+    public static let airtimeHint = "Radio limit reached. MagHop will try again automatically when airtime is available and the app is open."
 
     /// Creates the information of an outbound message at `now`.
     ///
@@ -757,11 +770,15 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         transfer: OutboundTransferState? = nil
     ) {
         let state = message.delivery ?? .queued
-        if case .scheduled(let date)? = attempt, state.isInProgress, now < message.retryDeadline {
-            nextAttempt = MessageInfo.describeRelative(date, now: now, calendar: calendar, locale: locale)
-        } else {
-            nextAttempt = nil
+        let waitsForAirtime = if case .waitingForAirtime? = attempt { state.isStoppable } else { false }
+        nextAttemptTitle = waitsForAirtime ? "Next try" : "Next attempt"
+        let next: Date? = switch attempt {
+        case .scheduled(let date)?: date
+        case .waitingForAirtime(let until)? where waitsForAirtime: until.flatMap { $0 > now ? $0 : nil }
+        default: nil
         }
+        nextAttempt = state.isInProgress && now < message.retryDeadline
+            ? next.map { MessageInfo.describeRelative($0, now: now, calendar: calendar, locale: locale) } : nil
         sent = MessageInfo.describeRelative(message.date, now: now, calendar: calendar, locale: locale)
         let receipt = DeliveryReceipt(
             message: message, recipientName: recipientName, now: now, calendar: calendar, locale: locale, transfer: transfer,
@@ -783,7 +800,7 @@ public struct OutboundMessageInfo: Equatable, Sendable {
             } else {
                 lastAttempt = message.retryStartedAt != nil ? "No attempts yet" : "Unavailable"
             }
-            hint = message.isAwaitingPreparation ? nil : Self.retryHint
+            hint = message.isAwaitingPreparation ? nil : waitsForAirtime ? Self.airtimeHint : Self.retryHint
             windowEnded = nil
         } else {
             tryingUntil = nil
@@ -842,9 +859,17 @@ public enum OutboundRetryText {
             return "Next attempt \(day.lowercasedFirstLetter)."
         case .waitingForConnection?:
             return "Waiting for a connection to the server."
-        case .waitingForLink?, nil:
+        case .waitingForLink?, .waitingForAirtime?, nil:
             return whileOpen
         }
+    }
+
+    /// "at 09:49", or with the day when it is not today: "tomorrow at 00:15".
+    public static func time(_ date: Date, now: Date, calendar: Calendar, locale: Locale) -> String {
+        guard !calendar.isDate(date, inSameDayAs: now) else {
+            return "at \(ConversationLateness.time(date, calendar: calendar, locale: locale))"
+        }
+        return MessageInfo.describeRelative(date, now: now, calendar: calendar, locale: locale).lowercasedFirstLetter
     }
 }
 

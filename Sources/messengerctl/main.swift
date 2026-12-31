@@ -257,6 +257,7 @@ func describe(_ event: MessengerEvent) -> String {
         case .trying?: next = "now"
         case .scheduled(let at)?: next = String(format: "in %.0f s", at.timeIntervalSinceNow)
         case .waitingForConnection?: next = "when connected"
+        case .waitingForAirtime?: next = "when the radio may send again"
         case nil: next = "none scheduled"
         }
         return "OUTBOUND \(id.uuidString.prefix(8)) next attempt: \(next)"

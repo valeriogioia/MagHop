@@ -507,9 +507,9 @@ public final class MessengerModel {
         heardOn[server]?.values.max()
     }
 
-    /// Whether Announce now can be used: some server is connected.
+    /// Whether Announce now can be used: some server is connected, or our radio is on.
     public var canAnnounce: Bool {
-        isEngineRunning && connection == .connected
+        isEngineRunning && (connection == .connected || radio?.isReady == true)
     }
 
     /// How recently a peer must have announced to count as active. It also bounds what
@@ -517,14 +517,14 @@ public final class MessengerModel {
     public static let activePeerWindow: TimeInterval = 30 * 60
 
     /// The entries of `heard` still inside `activePeerWindow` at `now`, for the servers that
-    /// are in `servers`: what a launch restores into `heardOn`.
+    /// are in `servers` and for our radio: what a launch restores into `heardOn`.
     ///
     /// - Parameters:
     ///   - heard: The saved destinations per server (`MessengerStore.heardPeers`).
     ///   - servers: The saved server list; entries of other servers are dropped.
     ///   - now: The end of the active window.
     static func restoredHeard(_ heard: [UUID: [Data: Date]], servers: ServerList, now: Date) -> [UUID: [Data: Date]] {
-        let known = Set(servers.servers.map(\.id))
+        let known = Set(servers.servers.map(\.id) + [RadioModel.route])
         return heard
             .filter { known.contains($0.key) }
             .mapValues { Self.activeEntries($0, now: now) }

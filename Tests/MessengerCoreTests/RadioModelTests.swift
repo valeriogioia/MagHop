@@ -4,7 +4,7 @@
 
 import Foundation
 @testable import MessengerCore
-import RNSKit
+@testable import RNSKit
 import Testing
 
 @Suite("The radio of this device")
@@ -87,6 +87,52 @@ struct RadioModelTests {
         #expect(await until { model.state == .failed(.transport(.pairingRemoved), retryAt: nil) })
         try await Task.sleep(for: .milliseconds(200))
         #expect(bench.lines.count == 2)
+        bench.finish()
+    }
+
+    /// The row of each state, and the note with a time only while that time is ahead.
+    @Test func describesTheRadio() {
+        let bluetooth = RadioConfiguration(way: .bluetooth(id: UUID(), name: "RNode 1A2B"), settings: Self.settings)
+        let connected = RadioPresentation(bluetooth, state: .connected(Self.settings))
+        #expect(connected.name == "RNode 1A2B" && connected.detail == "Bluetooth LE · SF8" && connected.status == "Connected")
+        let wifi = RadioConfiguration(way: Self.way, settings: Self.settings)
+        #expect(RadioPresentation(wifi, state: .connecting).status == "Connecting…")
+        let lost = RadioPresentation(wifi, state: .failed(.transport(.lost(nil)), retryAt: Date()))
+        #expect(lost.detail == "Wi-Fi · Disconnected" && lost.status == "Reconnect" && lost.spoken == "radio.local, Wi-Fi · Disconnected")
+
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+        let unknown = "Radio send limit reached. Sending resumes automatically."
+        #expect(RadioPresentation.limitNote(.init(until: nil), now: noon).text == unknown)
+        #expect(RadioPresentation.limitNote(.init(until: noon), now: noon).text == unknown)
+        let later = RadioPresentation.limitNote(.init(until: noon.addingTimeInterval(900)), now: noon)
+        #expect(later.time.map { later.text == "Radio send limit reached. Sending resumes automatically at \($0)." } == true)
+        let tomorrow = RadioPresentation.limitNote(.init(until: noon.addingTimeInterval(13 * 3600)), now: noon)
+        #expect(tomorrow.text.contains("automatically tomorrow"))
+        #expect(RadioPresentation.powerNote(.init(requested: 20, confirmed: 17)) == "The radio reduced transmit power from 20 to 17 dBm.")
+    }
+
+    /// With the radio alone the app is connected, can announce, and shows who was heard by radio;
+    /// without it nothing of that remains.
+    @Test func countsAsAConnection() async throws {
+        let bench = Bench()
+        let radio = bench.model()
+        let peer = Fixture.destination(1)
+        let directory = try TemporaryDirectory()
+        let engine = MockMessengerEngine(ownDestination: Fixture.destination(0x99), maximumContentLength: 20)
+        let model = MessengerModel(engine: engine, store: try MessengerStore(directory: directory.url))
+        model.radio = radio
+        let servers = ServersModel(model: model)
+        model.handle(.peer(Fixture.announce(peer, name: "Maya", heardAt: Date())))
+        model.handle(.heard(destination: peer, server: RadioModel.route, at: Date()))
+        #expect(model.overallPhase == model.connectionPhase && model.overallPhase != .connected)
+        #expect(servers.activePeers(now: Date()).isEmpty)
+        radio.use(RadioConfiguration(way: Self.way, settings: Self.settings))
+        await bench.turnOn(1)
+        #expect(await until { model.overallPhase == .connected })
+        #expect(model.connectionPhase != .connected && model.connectedServerCount.connected == 0)
+        #expect(servers.activePeers(now: Date()).map(\.destination) == [peer])
+        radio.remove()
+        #expect(model.overallPhase != .connected && servers.activePeers(now: Date()).isEmpty)
         bench.finish()
     }
 

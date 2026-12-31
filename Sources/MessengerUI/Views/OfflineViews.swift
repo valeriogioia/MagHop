@@ -285,7 +285,7 @@ struct MessageInfoView: View {
                 }
                 if let next = info.nextAttempt {
                     Divider().padding(.leading, 56)
-                    CardRow(systemImage: "arrow.clockwise", title: "Next attempt", subtitle: next)
+                    CardRow(systemImage: "arrow.clockwise", title: info.nextAttemptTitle, subtitle: next)
                 }
                 if let ended = info.windowEnded {
                     Divider().padding(.leading, 56)

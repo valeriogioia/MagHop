@@ -138,6 +138,16 @@ final class RadioPort: @unchecked Sendable {
         }
     }
 
+    /// Whether a packet waits for airtime, and until when if that is known for it.
+    func wait(of id: UUID) -> RadioBudget.Decision {
+        queue.sync {
+            guard let reading = line.reading else { return .now }
+            return waiting.wait(
+                of: id, budget: store.record.budget, limit: RadioBudget.limit(for: reading.settings), radio: reading.report, at: now()
+            )
+        }
+    }
+
     /// Looks at the packets again. The port does so by itself when it is time.
     func pump() {
         queue.sync { handOver() }

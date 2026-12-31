@@ -51,7 +51,7 @@ struct MacChatsStatus: View {
             Button(action: openConnection) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(Self.tone(of: model.connectionPhase.summary).color)
+                        .fill(Self.tone(of: model.overallPhase.summary).color)
                         .frame(width: 7, height: 7)
                     Text(status.label)
                         .font(.system(size: 12, weight: .semibold))

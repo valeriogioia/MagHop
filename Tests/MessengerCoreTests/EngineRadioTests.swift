@@ -20,10 +20,12 @@ struct EngineRadioTests {
         let events: EventLog
         let clock: ManualClock
         let line: FakeLine
+        let start: Date
 
         /// Starts them. The radio announced us a moment ago, unless `isNew`.
         static func start(server: Bool = false, isNew: Bool = false, budget: RadioBudget = RadioBudget()) async throws -> Harness {
-            let clock = ManualClock(start: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)))
+            let start = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+            let clock = ManualClock(start: start)
             var configuration = testConfiguration()
             configuration.proofTimeout = 30
             let engine = LXMFMessengerEngine(
@@ -45,7 +47,7 @@ struct EngineRadioTests {
             _ = await engine.core.useRadio(line, store: store)
             line.say(.session(.ready(EngineRadioTests.settings)))
             #expect(await eventuallyAsync { await engine.core.isRadioReady })
-            return Harness(engine: engine, node: node, events: events, clock: clock, line: line)
+            return Harness(engine: engine, node: node, events: events, clock: clock, line: line, start: start)
         }
 
         /// Sends a text that may be tried for two hours.
@@ -248,6 +250,12 @@ struct EngineRadioTests {
         await harness.send(UUID())
         await harness.pass(60)
         #expect(harness.texts == 0)
+        let states = harness.events.all.compactMap { if case .outboundSchedule(_, let state) = $0 { state } else { nil } }
+        guard case .waitingForAirtime(let until?)? = states.last ?? nil else {
+            Issue.record("The text does not say that it waits for airtime: \(states)")
+            return await harness.finish()
+        }
+        #expect(abs(until.timeIntervalSince(harness.start) - 3600) <= 1)
         #expect(await harness.engine.core.radio?.port.store.record.budget.used(at: harness.clock.now()) == 34.1)
         await harness.finish()
     }

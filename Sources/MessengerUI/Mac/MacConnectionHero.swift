@@ -42,6 +42,12 @@ enum MacConnectionLine: Hashable {
         }
     }
 
+    /// The line of Connected with a radio beside the servers.
+    init(besideRadioConnected connected: Int, total: Int) {
+        let count = "\(connected) of \(total) TCP servers connected"
+        self = .count(connected == 0 ? "Radio only · \(count)" : count)
+    }
+
     /// The status over the line: the phase, or "Waiting to retry" where the line says when.
     static func title(of phase: ConnectionPhase, now: Date) -> String {
         switch phase {

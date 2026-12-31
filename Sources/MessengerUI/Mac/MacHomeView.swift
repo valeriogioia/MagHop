@@ -120,7 +120,8 @@ struct MacHomeView: View {
             model.clearRequestedConversation()
             select(destination)
         }
-        .onChange(of: model.connectionPhase) { _, phase in
+        .announcesRadioLimit(model)
+        .onChange(of: model.overallPhase) { _, phase in
             let previous = announcedPhase
             announcedPhase = phase
             if let text = phase.announcement(from: previous) {

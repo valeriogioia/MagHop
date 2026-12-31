@@ -85,7 +85,7 @@ struct ConnectionOverviewView: View {
             #endif
         }
         .activePeerChoice(peers, focus: peerFocus, search: search) {
-            settingsPane || showsPeers(model.connectionPhase) || search.isEditing
+            settingsPane || showsPeers(model.overallPhase) || search.isEditing
         }
     }
 
@@ -104,7 +104,7 @@ struct ConnectionOverviewView: View {
 
     /// The screen at a given time.
     private func content(now: Date) -> some View {
-        let phase = model.connectionPhase
+        let phase = model.overallPhase
         let isSeated = split?.isSeated == true
         // Beside the choice on iPhone Duo the search has its title over the list, not in the bar,
         // which spans both panes.
@@ -128,12 +128,16 @@ struct ConnectionOverviewView: View {
                 }
                 AnnounceReceiptLine(model: model, now: now)
             }
-            serversSection(now: now)
+            if let radio = model.radio, let presentation = radio.presentation {
+                routesSection(radio: radio, presentation: presentation, now: now)
+            } else {
+                serversSection(now: now)
+            }
             // Beside the choice on iPhone Duo the people come first (`peer-open`).
             if split == nil {
                 relaySection(now: now)
             }
-            notice(for: phase, now: now)
+            notice(for: model.connectionPhase, now: now)
         } below: {
             if split != nil {
                 relaySection(now: now)
@@ -211,7 +215,8 @@ struct ConnectionOverviewView: View {
     /// review.
     private func serversSummary(phase: ConnectionPhase, now: Date) -> String? {
         let (connected, total) = model.connectedServerCount
-        guard total > 1 else { return nil }
+        // With a radio, the TCP servers row has the count.
+        guard total > 1, model.radio?.configuration == nil else { return nil }
         let summary = "Connected to \(connected) of \(total) servers"
         guard phase == .connected else { return summary }
         let count = servers.activePeers(now: now).count
@@ -246,6 +251,29 @@ struct ConnectionOverviewView: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    /// The servers and our radio in one card (`mvp-connection-radio`): the servers behind one row,
+    /// the radio under it.
+    private func routesSection(radio: RadioModel, presentation: RadioPresentation, now: Date) -> some View {
+        let connected = model.connectedServerCount.connected
+        let phase = model.connectionPhase
+        return RowGroup {
+            Button {
+                pushRoute?(.servers)
+            } label: {
+                RouteRow(
+                    systemImage: "globe", title: "TCP servers", detail: "\(model.settings.servers.servers.count) saved",
+                    status: connected > 0 ? "\(connected) connected" : phase == .connecting ? phase.label : "Disconnected",
+                    tone: connected > 0 ? .good : phase == .connecting ? .progress : .neutral
+                )
+            }
+            .buttonStyle(.plain)
+            Divider().magHopGroupDividerInsets(leading: 56)
+            RadioRows(radio: radio, presentation: presentation, now: now)
+        }
+        // The note under the radio follows the corners of the card.
+        .clipShape(RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
     }
 
     /// The notices of problems: the retry countdown, the first-attempt failure, or the blocked
@@ -354,10 +382,19 @@ struct ConnectionOverviewView: View {
     /// Nothing comes or goes above the search field when the connection changes, and the pane
     /// keeps its height during a search, so the field stays where it is.
     private func paneContent(now: Date) -> some View {
-        let phase = model.connectionPhase
+        let phase = model.overallPhase
         return SettingsPaneScroll(title: "Connection", keepsHeight: search.isEditing || !search.text.isEmpty) {
             paneHero(phase: phase, now: now)
             paneServers(now: now)
+            if let radio = model.radio, let presentation = radio.presentation {
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionTitle(text: "Radio")
+                    RowGroup {
+                        RadioRows(radio: radio, presentation: presentation, now: now)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: MagHopStyle.settingsGroupRadius, style: .continuous))
+                }
+            }
             panePeers(now: now)
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Delivery and diagnostics")
@@ -387,10 +424,15 @@ struct ConnectionOverviewView: View {
         .toolbar {
             // In the sheet Done goes back to the chats, and Disconnect sits beside it as on the
             // board.
-            if !offersOpenChats && phase != .off {
+            if !offersOpenChats && model.connectionPhase != .off {
                 ToolbarItem(placement: .cancellationAction) {
                     // The place brings Escape with it, which belongs to Done.
                     paneDisconnectButton
+                        .keyboardShortcut(nil)
+                }
+            } else if !offersOpenChats && phase == .connected {
+                ToolbarItem(placement: .cancellationAction) {
+                    connectServersButton
                         .keyboardShortcut(nil)
                 }
             }
@@ -403,7 +445,9 @@ struct ConnectionOverviewView: View {
         let (connected, total) = model.connectedServerCount
         return MacConnectionHero(
             title: MacConnectionLine.title(of: phase, now: now),
-            line: MacConnectionLine(phase: phase, connected: connected, total: total),
+            line: model.radio?.configuration == nil || phase != .connected
+                ? MacConnectionLine(phase: phase, connected: connected, total: total)
+                : MacConnectionLine(besideRadioConnected: connected, total: total),
             tone: MagHopTone(phase),
             serverCount: total,
             isAnnounced: model.showsAnnounceReceipt(now: now),
@@ -420,8 +464,11 @@ struct ConnectionOverviewView: View {
     private func paneEndActions(for phase: ConnectionPhase) -> some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
-            if phase != .off {
+            if model.connectionPhase != .off {
                 paneDisconnectButton
+                    .buttonStyle(.macPanel(.plain))
+            } else if phase == .connected {
+                connectServersButton
                     .buttonStyle(.macPanel(.plain))
             }
             Button("Open chats", action: openChats)
@@ -429,9 +476,14 @@ struct ConnectionOverviewView: View {
         }
     }
 
-    /// Disconnect, or Disconnect all with several servers.
+    /// Connect servers, while only the radio is connected.
+    private var connectServersButton: some View {
+        Button("Connect servers") { Task { await servers.connectAll() } }
+    }
+
+    /// Disconnect, or Disconnect all with several servers; with a radio it names the servers.
     private var paneDisconnectButton: some View {
-        Button(servers.namesServers ? "Disconnect all" : "Disconnect") {
+        Button(model.radio?.configuration != nil ? "Disconnect servers" : servers.namesServers ? "Disconnect all" : "Disconnect") {
             Task {
                 await servers.disconnectAll()
                 AccessibilityNotification.Announcement("Disconnected").post()
@@ -444,7 +496,7 @@ struct ConnectionOverviewView: View {
     /// its details, then Add server in the same group.
     private func paneServers(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Servers")
+            SectionTitle(text: model.radio?.configuration == nil ? "Servers" : "TCP servers")
             RowGroup {
                 ServerReorderList(servers: servers) { server in
                     ServerRow(

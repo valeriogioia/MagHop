@@ -224,6 +224,14 @@ extension EngineCore {
         }
     }
 
+    /// The state of a text whose first copy waits for airtime; nil for any other. A text that went
+    /// out before stays Sent while a further copy waits.
+    func airtimeState(of id: UUID) -> OutboundAttemptState? {
+        guard isOnRadio(id), let radio, let text = radio.texts[id], text.copies == 0, let copy = text.waiting,
+              case .later(let until) = radio.port.wait(of: copy) else { return nil }
+        return .waitingForAirtime(until: until)
+    }
+
     /// Hands the next copy of a text to the radio, or looks for its recipient first.
     func advanceByRadio(_ id: UUID) {
         guard let message = outbound[id] else { return }
@@ -505,6 +513,7 @@ extension EngineCore {
               announce.destinationHash != ownDestination, let recipient = try? LXMFRecipient(announcePacket: packet) else { return }
         let destination = announce.destinationHash
         radio?.router.learnPath(from: packet, announce: announce, on: Self.radioInterface, at: time)
+        emit(.heard(destination: destination, server: RadioModel.route, at: time))
         let (remembered, updates) = receiver.remember(announce, at: time)
         if remembered { senderKeyArrived(destination) }
         // A copy of an announce that a server brought must not take that server's route away.

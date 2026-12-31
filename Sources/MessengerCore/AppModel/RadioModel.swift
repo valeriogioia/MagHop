@@ -125,6 +125,11 @@ public final class RadioModel {
         connect()
     }
 
+    /// Connects the chosen radio now, without waiting for the next try.
+    public func reconnect() {
+        connect()
+    }
+
     /// Turns the radio off and forgets it. The airtime it used still counts.
     public func remove() {
         configuration = nil

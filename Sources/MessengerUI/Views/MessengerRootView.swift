@@ -470,7 +470,8 @@ struct HomeView: View {
             try? await Task.sleep(for: .seconds(4))
             mayBecomeDuo = false
         }
-        .onChange(of: model.connectionPhase) { _, phase in
+        .announcesRadioLimit(model)
+        .onChange(of: model.overallPhase) { _, phase in
             announce(phase)
         }
         .onChange(of: model.announcement) { _, announcement in

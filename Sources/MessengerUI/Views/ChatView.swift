@@ -4117,7 +4117,7 @@ struct MessageRow: View {
     /// The symbol of a receipt.
     static func symbol(for kind: DeliveryReceipt.Kind) -> String {
         switch kind {
-        case .queued: "clock"
+        case .queued, .waitingForAirtime: "clock"
         case .reaching: "antenna.radiowaves.left.and.right"
         case .waitingForPath, .waitingForLink: "hourglass"
         case .sending: "arrow.up.circle"
